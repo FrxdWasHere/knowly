@@ -11,7 +11,6 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 import { KnowlyProvider } from "@/store/knowly";
 import { AuthProvider } from "@/store/auth";
 import { CloudSyncProvider } from "@/store/cloud-sync";
@@ -46,7 +45,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    // Report error to console only — no Lovable telemetry
   }, [error]);
 
   return (
@@ -88,7 +87,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content:
           "Track XP, streaks, weak topics and decks in Knowly — a study workspace for AI-generated JSON question banks, stored in your browser.",
       },
-      { name: "author", content: "Lovable" },
+      { name: "author", content: "Frederic Liam De Guzman" },
       { property: "og:title", content: "Knowly — Local study dashboard" },
       {
         property: "og:description",
@@ -97,7 +96,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
+      { name: "twitter:site", content: "@knowlyapp" },
       { name: "twitter:title", content: "Knowly — Local study dashboard" },
       {
         name: "twitter:description",
@@ -107,12 +106,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         property: "og:image",
         content:
-          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/73a20bc8-a697-475c-adfb-64348f72b302/id-preview-91177294--aae57bb8-07a6-43ea-a58c-114412ffe651.lovable.app-1785229173023.png",
+          "/favicon.png",
       },
       {
         name: "twitter:image",
         content:
-          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/73a20bc8-a697-475c-adfb-64348f72b302/id-preview-91177294--aae57bb8-07a6-43ea-a58c-114412ffe651.lovable.app-1785229173023.png",
+          "/favicon.png",
       },
     ],
     links: [
