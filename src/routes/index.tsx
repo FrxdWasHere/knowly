@@ -144,7 +144,7 @@ function Landing() {
             <button
               type="button"
               onClick={openApp}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border-2 border-black bg-[#FF6B6B] px-3 py-2 text-sm font-bold text-black shadow-[3px_3px_0_0_#000] transition-transform hover:-translate-y-0.5 hover:shadow-[4px_4px_0_0_#000] sm:gap-2 sm:px-4"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border-2 border-black bg-[#B4232D] px-3 py-2 text-sm font-bold text-white shadow-[3px_3px_0_0_#000] transition-all hover:-translate-y-0.5 hover:bg-[#941C25] hover:shadow-[4px_4px_0_0_#000] sm:gap-2 sm:px-4"
             >
               Try Knowly
               <ArrowUpRight className="size-4" />
@@ -227,7 +227,7 @@ function Landing() {
                 <button
                   type="button"
                   onClick={openApp}
-                  className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#FF6B6B] px-5 py-3 font-bold text-black shadow-[4px_4px_0_0_#000] transition-transform hover:-translate-y-0.5 hover:shadow-[5px_5px_0_0_#000]"
+                  className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#B4232D] px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_#000] transition-all hover:-translate-y-0.5 hover:bg-[#941C25] hover:shadow-[5px_5px_0_0_#000]"
                 >
                   Start studying
                   <ArrowRight className="size-4" />
@@ -242,7 +242,7 @@ function Landing() {
               <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-black/70 dark:text-foreground/70">
                 {["Free forever.", "Free account sync.", "Works offline."].map((item) => (
                   <li key={item} className="inline-flex items-center gap-1.5">
-                    <Check className="size-4 text-[#047857]" />
+                    <Check className="size-4 text-success" />
                     {item}
                   </li>
                 ))}
@@ -437,7 +437,7 @@ function Landing() {
             <button
               type="button"
               onClick={openApp}
-              className="inline-flex w-fit shrink-0 items-center gap-2 rounded-lg border-2 border-black bg-[#FF6B6B] px-5 py-3 font-bold text-black shadow-[4px_4px_0_0_#000] transition-transform hover:-translate-y-0.5 hover:shadow-[5px_5px_0_0_#000]"
+              className="inline-flex w-fit shrink-0 items-center gap-2 rounded-lg border-2 border-black bg-[#B4232D] px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_#000] transition-all hover:-translate-y-0.5 hover:bg-[#941C25] hover:shadow-[5px_5px_0_0_#000]"
             >
               Try Knowly
               <ArrowUpRight className="size-4" />
