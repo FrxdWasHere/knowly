@@ -70,7 +70,7 @@ import type { Settings } from "@/lib/types";
 import { DEFAULT_SIDEBAR_GROUPS } from "@/lib/sidebar-preferences";
 import { buildSampleProfile } from "@/lib/sample-profile";
 import { loadSampleNotebook } from "@/lib/sample-notes";
-import { unlockDeveloperMode } from "@/lib/developer-mode";
+import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { InstallAppButton } from "@/components/app-install";
 import { useAppInstall } from "@/lib/app-install-context";
 
@@ -350,7 +350,7 @@ function SettingsPage() {
   const [demoPassAnswer, setDemoPassAnswer] = useState("");
   const [demoPassError, setDemoPassError] = useState("");
   const [confirmDemoLoad, setConfirmDemoLoad] = useState(false);
-  const devHatchPassword = import.meta.env.DEV
+  const devHatchPassword = isDevHatchEnabled()
     ? import.meta.env.VITE_DEV_HATCH_PASSWORD?.trim()
     : undefined;
   const profileHasData =
@@ -1186,7 +1186,7 @@ function SettingsPage() {
           </div>
         </Group>
 
-        {import.meta.env.DEV && secretRevealed && (
+        {isDevHatchEnabled() && secretRevealed && (
           <Group title="The Knowledge Attic">
             <div className="flex gap-3 px-4 py-4">
               <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
@@ -1239,7 +1239,7 @@ function SettingsPage() {
           <div className="px-4 py-3 space-y-3">
             <div>
               <p className="text-[13px] text-muted-foreground mb-1">Version</p>
-              {import.meta.env.DEV ? (
+              {isDevHatchEnabled() ? (
                 <button
                   type="button"
                   aria-label="Knowly version"
