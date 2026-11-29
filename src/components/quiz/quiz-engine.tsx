@@ -41,7 +41,13 @@ import { useKnowly } from "@/store/knowly";
 import { useCoarsePointer } from "@/hooks/use-mobile";
 import { checkAnswer, questionFeedbackExplanation, shuffleArray, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive, parseMultipleSelect } from "@/lib/interactive";
-import { xpForAnswer, comboMultiplier } from "@/lib/gamification";
+import {
+  xpForAnswer,
+  comboMultiplier,
+  overrideQuizAnswer,
+  bestComboOfAnswers,
+} from "@/lib/gamification";
+import { gradeFromOutcome, type SrsGrade } from "@/lib/srs";
 import { questionTypes } from "@/lib/schema";
 import { cn } from "@/lib/utils";
 import { createId } from "@/lib/id";
@@ -83,9 +89,11 @@ export function QuizEngine({
 }: { exam?: boolean; initialDeckId?: string; lockedDeckId?: string } = {}) {
   const {
     state,
+    setState,
     updateDeck,
     updateSettings,
     recordSession,
+    reviewQuestion,
     saveQuizSession,
     deleteSavedQuizSession,
     spendXp,
@@ -133,6 +141,16 @@ export function QuizEngine({
   const [pool, setPool] = useState<Question[]>([]);
   const [result, setResult] = useState<QuizResult | null>(null);
   const [resumeSession, setResumeSession] = useState<SavedQuizSession | null>(null);
+  // What onFinish recorded for the result currently on screen, so an
+  // "I was actually right" override can amend the stored session by the
+  // exact delta instead of re-recording the whole quiz (which would
+  // double-count answers, XP and time). Updated after every override.
+  const recordedRef = useRef<{
+    resultId: string;
+    correct: number;
+    xpEarned: number;
+    percentage: number;
+  } | null>(null);
 
   const decks = state.decks;
   const widgets = state.settings.quizWidgets;
@@ -192,22 +210,88 @@ export function QuizEngine({
         questions={pool}
         exam={exam}
         onOverride={(index) => {
-          setResult((r) => {
-            if (!r) return r;
-            const answers = r.answers.map((a, i) =>
-              i === index && !a.correct ? { ...a, correct: true, overridden: true } : a,
+          // Persist the override: recompute the result from the corrected
+          // answers, then amend the stored session by the exact delta so
+          // the report, history/journal, saved result, XP, totals and
+          // mastered card all agree. Re-running recordSession would
+          // double-count the whole quiz, so it is deliberately not used.
+          const corrected = overrideQuizAnswer(
+            result,
+            index,
+            config.xpEnabled && state.settings.xpEnabled,
+          );
+          if (!corrected) return;
+          const prev = recordedRef.current;
+          setResult(corrected);
+          if (!prev || prev.resultId !== result.id) return;
+          const answer = corrected.answers[index];
+          // The card was graded "again" when it was first answered wrong
+          // (#7); grade the corrected outcome on top of that so SRS
+          // reflects the override. This adds one extra rep to the card.
+          const grade = gradeFromOutcome("correct", answer.timeMs);
+          if (grade && answer.deckId) reviewQuestion(answer.deckId, answer.questionId, grade);
+          const correctDelta = corrected.score - prev.correct;
+          const xpDelta = corrected.xpEarned - prev.xpEarned;
+          const answered = result.answers.filter((a) => !a.skipped).length;
+          setState((s) => {
+            // The history summary for this session: the most recent quiz
+            // entry with the same duration, answered count and decks.
+            // durationMs is millisecond-precise, so a false match would
+            // need an identical quiz finished in the same millisecond.
+            const historyIndex = s.history.findIndex(
+              (h) =>
+                h.mode === "quiz" &&
+                h.durationMs === result.durationMs &&
+                h.answered === answered &&
+                h.deckTitles.join(" · ") === result.deckTitles.join(" · "),
             );
-            const answered = answers.filter((a) => !a.skipped).length;
-            const score = answers.filter((a) => a.correct).length;
-            const percentage = answered ? Math.round((score / answered) * 100) : 0;
+            const conceptStats = { ...s.progress.conceptStats };
+            if (answer.concept) {
+              const cs = conceptStats[answer.concept] ?? { correct: 0, total: 0 };
+              conceptStats[answer.concept] = { correct: cs.correct + 1, total: cs.total };
+            }
             return {
-              ...r,
-              answers,
-              score,
-              percentage,
-              passed: percentage >= r.config.passingScore,
+              ...s,
+              progress: {
+                ...s.progress,
+                xp: s.progress.xp + xpDelta,
+                lifetimeXp: s.progress.lifetimeXp + xpDelta,
+                totalCorrect: s.progress.totalCorrect + correctDelta,
+                totalIncorrect: s.progress.totalIncorrect - correctDelta,
+                perfectQuizzes:
+                  s.progress.perfectQuizzes +
+                  (corrected.percentage === 100 && prev.percentage < 100 ? 1 : 0),
+                bestAccuracy: Math.max(s.progress.bestAccuracy, corrected.percentage),
+                bestCombo: Math.max(s.progress.bestCombo, bestComboOfAnswers(corrected.answers)),
+                conceptStats,
+              },
+              decks: s.decks.map((d) =>
+                d.id === answer.deckId && !d.masteredIds.includes(answer.questionId)
+                  ? { ...d, masteredIds: [...d.masteredIds, answer.questionId] }
+                  : d,
+              ),
+              history:
+                historyIndex === -1
+                  ? s.history
+                  : s.history.map((h, i) =>
+                      i === historyIndex
+                        ? {
+                            ...h,
+                            correct: corrected.score,
+                            xpEarned: corrected.xpEarned,
+                            percentage: corrected.percentage,
+                          }
+                        : h,
+                    ),
+              results: s.results.map((r) => (r.id === result.id ? corrected : r)),
             };
           });
+          recordedRef.current = {
+            resultId: result.id,
+            correct: corrected.score,
+            xpEarned: corrected.xpEarned,
+            percentage: corrected.percentage,
+          };
         }}
         onRetry={() => {
           setResult(null);
@@ -238,6 +322,7 @@ export function QuizEngine({
         pool={pool}
         decks={decks}
         updateDeck={updateDeck}
+        reviewQuestion={reviewQuestion}
         config={config}
         initialSession={resumeSession}
         widgets={widgets}
@@ -326,6 +411,12 @@ export function QuizEngine({
             conceptStats,
             result: quizResult,
           });
+          recordedRef.current = {
+            resultId: quizResult.id,
+            correct,
+            xpEarned: quizResult.xpEarned,
+            percentage,
+          };
           if (resumeSession) deleteSavedQuizSession(resumeSession.id);
           setResumeSession(null);
           setResult(quizResult);
@@ -840,6 +931,7 @@ function QuizRun({
   pool,
   decks,
   updateDeck,
+  reviewQuestion,
   config,
   initialSession,
   widgets,
@@ -855,6 +947,8 @@ function QuizRun({
   pool: Question[];
   decks: Deck[];
   updateDeck: (id: string, patch: Partial<Deck>) => void;
+  /** grade one question's spaced-repetition card (same as study does) */
+  reviewQuestion: (deckId: string, questionId: string, grade: SrsGrade) => void;
   config: QuizConfig;
   initialSession: SavedQuizSession | null;
   widgets: QuizWidgets;
@@ -964,10 +1058,16 @@ function QuizRun({
   }, [bookmarked, question, questionDeck, updateDeck]);
 
   const commit = useCallback(
-    (given: string | null, skipped: boolean) => {
+    (given: string | null, skipped: boolean, selfGradedCorrect?: boolean) => {
       if (!question || committedIndex.current === index) return;
       committedIndex.current = index;
-      const correct = !skipped && given !== null && checkAnswer(question, given);
+      // Flashcards are self-graded ("Got it / Missed it") and never routed
+      // through checkAnswer, which must never auto-pass them.
+      const correct =
+        !skipped &&
+        (question.type === "flashcard"
+          ? selfGradedCorrect === true
+          : given !== null && checkAnswer(question, given));
       const nextHearts = !exam && !correct ? Math.max(0, hearts - 1) : hearts;
       const record: AnswerRecord = {
         questionId: question.id,
@@ -980,6 +1080,13 @@ function QuizRun({
         timeMs: Date.now() - questionStart.current,
         given: given ?? undefined,
       };
+      // Grade the answer into SRS, as study does, so a due card answered in
+      // a quiz/exam stops being due. Skips leave the card untouched.
+      const grade = gradeFromOutcome(
+        skipped ? "skip" : correct ? "correct" : "incorrect",
+        record.timeMs,
+      );
+      if (grade && record.deckId) reviewQuestion(record.deckId, question.id, grade);
       const gained = config.xpEnabled ? xpForAnswer(record, combo) : 0;
       const nextCombo = correct ? combo + 1 : 0;
       const nextAnswers = [...answers, record];
@@ -1076,6 +1183,7 @@ function QuizRun({
       onFinish,
       pool,
       question,
+      reviewQuestion,
       total,
       xp,
     ],
@@ -1582,7 +1690,7 @@ function QuizRun({
           </div>
         )}
 
-        {["fill-blank", "short-answer", "flashcard"].includes(question.type) && (
+        {["fill-blank", "short-answer"].includes(question.type) && (
           <div className="mt-6 space-y-3">
             <Input
               ref={answerInput}
@@ -1603,6 +1711,36 @@ function QuizRun({
             >
               Submit answer
             </Button>
+          </div>
+        )}
+
+        {question.type === "flashcard" && (
+          <div className="mt-6 space-y-3">
+            <div className="rounded-xl border border-border bg-surface-2/50 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Answer
+              </p>
+              <p className="mt-2 text-sm leading-6">
+                <MathText text={displayAnswer(question)} />
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                className="min-h-[44px]"
+                disabled={!!feedback}
+                onClick={() => commit(null, false, false)}
+              >
+                <X className="size-4" /> Missed it
+              </Button>
+              <Button
+                className="min-h-[44px]"
+                disabled={!!feedback}
+                onClick={() => commit(null, false, true)}
+              >
+                <Check className="size-4" /> Got it
+              </Button>
+            </div>
           </div>
         )}
 

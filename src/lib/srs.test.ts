@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  capRetryGrade,
   cardStage,
   collectDue,
   collectLeeches,
@@ -198,5 +199,71 @@ describe("gradeFromOutcome", () => {
     expect(gradeFromOutcome("incorrect")).toBe("again");
     expect(gradeFromOutcome("correct", 3000)).toBe("easy");
     expect(gradeFromOutcome("correct", 20_000)).toBe("good");
+  });
+});
+
+describe("bug bash 2", () => {
+  it("#6: a correct retry must not re-grade a card already graded 'again' this round", () => {
+    // Missed, then answered correctly seconds later when it comes back.
+    const afterMiss = schedule(undefined, "again", NOW);
+    expect(afterMiss.interval).toBe(0);
+    expect(afterMiss.due).toBe(NOW + 10 * 60_000);
+    // The retry grade is capped away entirely, so the card keeps interval 0
+    // (a "good" here would otherwise schedule it 3 days out).
+    expect(capRetryGrade("good", true)).toBeNull();
+    expect(capRetryGrade("easy", true)).toBeNull();
+    expect(capRetryGrade("again", true)).toBeNull();
+    // Cards not graded "again" this round grade normally.
+    expect(capRetryGrade("good", false)).toBe("good");
+    expect(capRetryGrade("easy", false)).toBe("easy");
+    expect(capRetryGrade("again", false)).toBe("again");
+  });
+
+  it("#19: a suspended card with no lapses is not a leech", () => {
+    const d = deck("d1", [q("a"), q("b")], {
+      suspended: ["a"],
+      srs: {
+        a: { ...newCard(NOW), reps: 3, interval: 1, ease: 2.5, lapses: 0, streak: 2 },
+        b: { ...newCard(NOW), reps: 5, interval: 1, ease: 1.5, lapses: 4, streak: 0 },
+      },
+    });
+    expect(collectLeeches([d]).map((i) => i.question.id)).toEqual(["b"]);
+    const onlyPaused = deck("d2", [q("a")], {
+      suspended: ["a"],
+      srs: { a: { ...newCard(NOW), reps: 3, interval: 1, ease: 2.5, lapses: 0, streak: 2 } },
+    });
+    expect(collectLeeches([onlyPaused])).toHaveLength(0);
+  });
+
+  it("#20: the 7-day forecast excludes suspended cards", () => {
+    const d = deck("d1", [q("a"), q("b")], {
+      suspended: ["a"],
+      srs: {
+        a: { ...newCard(NOW), reps: 1, interval: 2, due: NOW + 2 * DAY_MS },
+        b: { ...newCard(NOW), reps: 1, interval: 1, due: NOW + DAY_MS },
+      },
+    });
+    const days = forecast([d], 7, NOW);
+    expect(days.reduce((n, day) => n + day.count, 0)).toBe(1);
+    expect(days[1].count).toBe(1); // only b, due tomorrow
+    expect(days[2].count).toBe(0); // a is suspended
+  });
+
+  it("#21: health counts young cards in full, matching the dashboard widget", () => {
+    const allYoung = deck("d1", [q("a"), q("b")], {
+      srs: {
+        a: { ...newCard(NOW), reps: 1, interval: 5, due: NOW + 5 * DAY_MS },
+        b: { ...newCard(NOW), reps: 1, interval: 10, due: NOW + 10 * DAY_MS },
+      },
+    });
+    expect(deckSrs(allYoung, NOW).health).toBe(100);
+    const mixed = deck("d2", [q("a"), q("b"), q("c"), q("d")], {
+      srs: {
+        a: { ...newCard(NOW), reps: 1, interval: 5, due: NOW + 5 * DAY_MS },
+        b: { ...newCard(NOW), reps: 1, interval: 30, due: NOW + 30 * DAY_MS },
+      },
+    });
+    // (young 1 + mature 1) / total 4 = 50%
+    expect(deckSrs(mixed, NOW).health).toBe(50);
   });
 });

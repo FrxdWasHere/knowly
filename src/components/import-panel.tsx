@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { TYPE_LABELS } from "@/lib/answers";
 import { validateCourseJson } from "@/lib/course-schema";
@@ -115,6 +116,7 @@ export function ImportPanel() {
   const [newDeckTitle, setNewDeckTitle] = useState("");
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirmBackup, setConfirmBackup] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const { open } = request;
@@ -278,10 +280,16 @@ export function ImportPanel() {
                 : "Import";
 
   const loadFile = async (file: File) => {
-    const text = await file.text();
-    setRaw(text);
-    setFileName(file.name);
-    setChoice("auto");
+    try {
+      const text = await file.text();
+      setRaw(text);
+      setFileName(file.name);
+      setChoice("auto");
+    } catch {
+      toast.error("That file couldn't be read", {
+        description: "It may have been moved or deleted — try choosing it again.",
+      });
+    }
   };
 
   const doImport = async () => {
@@ -392,7 +400,11 @@ export function ImportPanel() {
     <DialogPrimitive.Root
       open={open}
       onOpenChange={(next) => {
-        if (!next) closeImportPanel();
+        if (!next) {
+          // Don't let an in-flight import be dismissed mid-write.
+          if (busy) return;
+          closeImportPanel();
+        }
       }}
     >
       <DialogPrimitive.Portal>
@@ -681,16 +693,38 @@ export function ImportPanel() {
           <div className="shrink-0 border-t border-border bg-surface px-5 py-3">
             <div className="flex flex-wrap items-center justify-end gap-2">
               <p className="mr-auto text-[11px] text-muted-foreground">
-                Nothing is added until you press import.
+                {raw.trim() && !canImport
+                  ? "Fix the issues above before importing."
+                  : "Nothing is added until you press import."}
               </p>
-              <Button variant="ghost" onClick={closeImportPanel}>
+              <Button variant="ghost" onClick={closeImportPanel} disabled={busy}>
                 Cancel
               </Button>
-              <Button onClick={() => void doImport()} disabled={!canImport}>
+              <Button
+                onClick={() => {
+                  // A backup replaces the whole library, so it gets a
+                  // confirmation step instead of importing on one click.
+                  if (kind === "backup") setConfirmBackup(true);
+                  else void doImport();
+                }}
+                disabled={!canImport}
+              >
                 <Download className="size-4" /> {busy ? "Importing…" : actionLabel}
               </Button>
             </div>
           </div>
+          <ConfirmDialog
+            open={confirmBackup}
+            onOpenChange={setConfirmBackup}
+            title="Replace your whole library?"
+            description="This backup replaces your decks, courses, modules, progress and settings on this device. Export a backup first if you want to keep what you have now."
+            confirmLabel="Replace my library"
+            destructive
+            onConfirm={() => {
+              setConfirmBackup(false);
+              void doImport();
+            }}
+          />
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

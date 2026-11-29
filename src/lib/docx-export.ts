@@ -705,36 +705,59 @@ function answerLines(questions: Question[], design: DocxPaperDesign): Paragraph[
 }
 
 /**
+ * Maps a data-URL image MIME type to the `docx` ImageRun type the library can
+ * embed, or `undefined` for types it cannot (WebP, SVG, …) — those fall back
+ * to the `[Image]` placeholder instead of being embedded under a wrong type.
+ */
+export function docxImageType(mime: string): "jpg" | "png" | "gif" | "bmp" | undefined {
+  switch (mime) {
+    case "image/jpeg":
+      return "jpg";
+    case "image/png":
+      return "png";
+    case "image/gif":
+      return "gif";
+    case "image/bmp":
+      return "bmp";
+    default:
+      return undefined;
+  }
+}
+
+/**
  * Render block images embedded in the DOCX or as placeholders.
  */
 async function imageChildren(block: CourseBlock, design: DocxPaperDesign): Promise<Paragraph[]> {
   if (block.url?.startsWith("data:image/")) {
-    try {
-      const comma = block.url.indexOf(",");
-      const mime = block.url.slice(5, block.url.indexOf(";"));
-      const bytes = Uint8Array.from(atob(block.url.slice(comma + 1)), (c) => c.charCodeAt(0));
-      const bitmap = await createImageBitmap(
-        new Blob([bytes.buffer as ArrayBuffer], { type: mime }),
-      );
-      const scale = Math.min(1, 460 / bitmap.width);
-      return [
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          spacing: { before: 80, after: 80 },
-          children: [
-            new ImageRun({
-              type: mime === "image/jpeg" ? "jpg" : "png",
-              data: bytes,
-              transformation: {
-                width: Math.round(bitmap.width * scale),
-                height: Math.round(bitmap.height * scale),
-              },
-            }),
-          ],
-        }),
-      ];
-    } catch {
-      // fall through to the placeholder
+    const comma = block.url.indexOf(",");
+    const mime = block.url.slice(5, block.url.indexOf(";"));
+    const imageType = docxImageType(mime);
+    if (imageType) {
+      try {
+        const bytes = Uint8Array.from(atob(block.url.slice(comma + 1)), (c) => c.charCodeAt(0));
+        const bitmap = await createImageBitmap(
+          new Blob([bytes.buffer as ArrayBuffer], { type: mime }),
+        );
+        const scale = Math.min(1, 460 / bitmap.width);
+        return [
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 80, after: 80 },
+            children: [
+              new ImageRun({
+                type: imageType,
+                data: bytes,
+                transformation: {
+                  width: Math.round(bitmap.width * scale),
+                  height: Math.round(bitmap.height * scale),
+                },
+              }),
+            ],
+          }),
+        ];
+      } catch {
+        // fall through to the placeholder
+      }
     }
   }
   return [

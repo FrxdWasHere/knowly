@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -7,6 +7,7 @@ import {
   CloudDownload,
   CloudUpload,
   FileDown,
+  History,
   LogOut,
   RefreshCw,
   AlertTriangle,
@@ -25,6 +26,7 @@ import {
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
+import type { RecoveryBackupMeta } from "@/store/cloud-sync";
 import { resolveBackNavigation } from "@/lib/back-navigation";
 
 export const Route = createFileRoute("/account")({
@@ -33,7 +35,7 @@ export const Route = createFileRoute("/account")({
   component: AccountPage,
 });
 
-type Confirmation = "upload" | "restore" | null;
+type Confirmation = "upload" | "restore" | "recovery" | null;
 
 function AccountPage() {
   const { configured, loading: authLoading, user, signOut } = useAuth();
@@ -46,14 +48,38 @@ function AccountPage() {
     uploadThisDevice,
     restoreFromCloud,
     downloadCloudBackup,
+    listRecoveryBackups,
+    restoreRecoveryBackup,
     retry,
   } = useCloudSync();
   const { state, exportState } = useKnowly();
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
+  const [recoveryBackups, setRecoveryBackups] = useState<RecoveryBackupMeta[]>([]);
+  const [recoveryLoading, setRecoveryLoading] = useState(false);
+  const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
   const router = useRouter();
   const navigate = useNavigate();
+
+  const refreshRecoveryBackups = useCallback(async () => {
+    if (!user) {
+      setRecoveryBackups([]);
+      return;
+    }
+    setRecoveryLoading(true);
+    try {
+      setRecoveryBackups(await listRecoveryBackups());
+    } catch {
+      setRecoveryBackups([]);
+    } finally {
+      setRecoveryLoading(false);
+    }
+  }, [user, listRecoveryBackups]);
+
+  useEffect(() => {
+    void refreshRecoveryBackups();
+  }, [refreshRecoveryBackups]);
 
   // Bug-bash-1 bug 7: return to the last page in router history instead of
   // a fixed location. canGoBack() is false when the user landed directly
@@ -229,6 +255,58 @@ function AccountPage() {
               )}
             </div>
 
+            <div className="space-y-3 border-t border-border pt-4">
+              <div className="flex items-center gap-2">
+                <History className="size-4 text-muted-foreground" />
+                <h2 className="font-display text-base font-bold">Recovery backups</h2>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Before your library is ever replaced — by “Load cloud copy” or a sync from another
+                device — the library on this device is saved here first. Restoring one replaces this
+                device and your cloud copy with it. Only the two most recent backups are kept.
+              </p>
+              {recoveryLoading ? (
+                <p className="text-sm text-muted-foreground" role="status">
+                  Loading recovery backups…
+                </p>
+              ) : recoveryBackups.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No recovery backups saved on this device yet.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {recoveryBackups.map((backup) => (
+                    <li
+                      key={backup.key}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-border bg-surface-2/60 p-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold">
+                          {new Date(backup.createdAt).toLocaleString()}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {backup.deckCount === null
+                            ? "Library size unknown — this backup may be damaged"
+                            : `${backup.deckCount} decks · ${backup.courseCount ?? 0} courses · ${backup.sessionCount ?? 0} study sessions`}
+                        </p>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setRecoveryKey(backup.key);
+                          setConfirmation("recovery");
+                        }}
+                        disabled={busy}
+                      >
+                        Restore
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
             <div className="border-t border-border pt-4">
               <Button
                 variant="ghost"
@@ -245,27 +323,49 @@ function AccountPage() {
 
       <AlertDialog
         open={confirmation !== null}
-        onOpenChange={(open) => !open && setConfirmation(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirmation(null);
+            setRecoveryKey(null);
+          }
+        }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirmation === "upload" ? "Replace the cloud copy?" : "Load the cloud copy?"}
+              {confirmation === "upload"
+                ? "Replace the cloud copy?"
+                : confirmation === "recovery"
+                  ? "Restore this recovery backup?"
+                  : "Load the cloud copy?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirmation === "upload"
                 ? "Everything stored under your account will be replaced with the decks, courses, notes and settings from this device."
-                : "Everything on this device will be replaced with the copy stored under your account. Your current device data is saved as a recovery backup first."}
+                : confirmation === "recovery"
+                  ? "Everything on this device and in your cloud copy will be replaced with the library saved in this backup."
+                  : "Everything on this device will be replaced with the copy stored under your account. Your current device data is saved as a recovery backup first."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() =>
-                void run(confirmation === "upload" ? uploadThisDevice : restoreFromCloud)
-              }
+              onClick={() => {
+                if (confirmation === "recovery" && recoveryKey) {
+                  void run(async () => {
+                    await restoreRecoveryBackup(recoveryKey);
+                    await refreshRecoveryBackups();
+                  });
+                } else {
+                  void run(confirmation === "upload" ? uploadThisDevice : restoreFromCloud);
+                }
+              }}
             >
-              {confirmation === "upload" ? "Replace cloud copy" : "Load cloud copy"}
+              {confirmation === "upload"
+                ? "Replace cloud copy"
+                : confirmation === "recovery"
+                  ? "Restore backup"
+                  : "Load cloud copy"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

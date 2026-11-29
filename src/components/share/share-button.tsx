@@ -315,6 +315,9 @@ function ShareDialog({
                 Share links require a Supabase-backed Knowly account. Local-only accounts cannot
                 create or manage links.
               </p>
+              <Button asChild size="sm" variant="outline">
+                <Link to="/account">Check account settings</Link>
+              </Button>
             </div>
           ) : !user ? (
             <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-4">
@@ -480,6 +483,12 @@ function ShareDialog({
                   className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive"
                 >
                   {error}
+                </p>
+              )}
+
+              {visibility === "restricted" && emails.length === 0 && (
+                <p className="text-[11px] leading-4 text-muted-foreground">
+                  Add at least one invited email — the save button stays off until then.
                 </p>
               )}
 

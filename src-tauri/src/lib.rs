@@ -1,13 +1,166 @@
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
 use std::time::Duration;
 
 use tauri::Manager;
 use tauri_plugin_shell::ShellExt;
 
+/// Local address the bundled Node server listens on. Auth deep links are
+/// translated back to this origin so the app's own webview — and Supabase's
+/// `detectSessionInUrl` — sees a normal `/auth/*` navigation.
+const LOCAL_APP_ORIGIN: &str = "http://127.0.0.1:3000";
+
+/// Shared deep-link state (bug-bash-2 #2).
+///
+/// A `knowly://auth/*` link can arrive before the bundled server is up
+/// (cold start via the link) or while the app runs. The link is stashed
+/// here until the main window can be navigated to it: the server-ready
+/// branch delivers a cold-start link, and the running-app handler
+/// delivers later ones once `server_ready` is set.
+struct AppDeepLinkState {
+    /// Set once the bundled Node server answers on 127.0.0.1:3000.
+    server_ready: AtomicBool,
+    /// Latest auth deep link not yet delivered to the window.
+    pending_auth_link: Mutex<Option<String>>,
+}
+
+/// Translates a `knowly://auth/callback` / `knowly://auth/reset-password`
+/// deep link into the matching local URL, preserving query and fragment
+/// (Supabase's implicit flow carries the session tokens in the fragment).
+/// Anything else returns `None` and is ignored.
+fn translate_auth_deep_link(url: &url::Url) -> Option<String> {
+    if url.scheme() != "knowly" || url.host_str() != Some("auth") {
+        return None;
+    }
+    let path = match url.path() {
+        "/callback" => "/auth/callback",
+        "/reset-password" => "/auth/reset-password",
+        _ => return None,
+    };
+    let mut target = format!("{LOCAL_APP_ORIGIN}{path}");
+    if let Some(query) = url.query() {
+        target.push('?');
+        target.push_str(query);
+    }
+    if let Some(fragment) = url.fragment() {
+        target.push('#');
+        target.push_str(fragment);
+    }
+    Some(target)
+}
+
+/// Delivers a stashed auth deep link to the main window, if there is one
+/// and the window exists. Returns true when a link was navigated to.
+fn deliver_pending_auth_link(app: &tauri::AppHandle) -> bool {
+    let state = app.state::<AppDeepLinkState>();
+    let target = {
+        let Ok(mut pending) = state.pending_auth_link.lock() else {
+            return false;
+        };
+        pending.take()
+    };
+    let Some(target) = target else {
+        return false;
+    };
+    let Some(window) = app.get_webview_window("main") else {
+        // No window yet: hold the link for the next delivery attempt
+        // instead of dropping it.
+        if let Ok(mut pending) = state.pending_auth_link.lock() {
+            *pending = Some(target);
+        }
+        return false;
+    };
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    match window.navigate(target.parse().unwrap()) {
+        Ok(()) => true,
+        Err(err) => {
+            eprintln!("Failed to navigate Knowly window to auth deep link: {err}");
+            false
+        }
+    }
+}
+
+/// Handles one incoming deep link: auth links are stashed and delivered
+/// to the main window as soon as the server is up; anything else is
+/// ignored.
+fn handle_auth_deep_link(app: &tauri::AppHandle, url: &url::Url) {
+    let Some(target) = translate_auth_deep_link(url) else {
+        return;
+    };
+    let state = app.state::<AppDeepLinkState>();
+    if let Ok(mut pending) = state.pending_auth_link.lock() {
+        *pending = Some(target);
+    }
+    if state.server_ready.load(Ordering::SeqCst) {
+        deliver_pending_auth_link(app);
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    // Bug-bash-2 #2: the single-instance plugin must be registered first
+    // (it routes a clicked knowly:// link to the running app instead of
+    // spawning a second copy), then the deep-link plugin. Both are
+    // desktop-only; other targets skip them.
+    let mut builder = tauri::Builder::default();
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }));
+        builder = builder.plugin(tauri_plugin_deep_link::init());
+    }
+    builder
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+
+                app.manage(AppDeepLinkState {
+                    server_ready: AtomicBool::new(false),
+                    pending_auth_link: Mutex::new(None),
+                });
+
+                // Register knowly:// with the OS when possible. Installed
+                // builds get this from the bundler, but an AppImage run
+                // without a launcher integration has no installer to do
+                // it, so register at runtime too. A failure here must not
+                // stop the app from starting.
+                if cfg!(any(target_os = "windows", target_os = "linux")) {
+                    if let Err(err) = app.deep_link().register_all() {
+                        eprintln!("Could not register knowly:// scheme: {err}");
+                    }
+                }
+
+                let handle = app.handle().clone();
+                let handle_for_links = handle.clone();
+                let _ = app.deep_link().on_open_url(move |event| {
+                    for url in event.urls() {
+                        handle_auth_deep_link(&handle_for_links, &url);
+                    }
+                });
+
+                // Link that launched the app (cold start). The plugin
+                // keeps it in `current` because its launch event fires
+                // before this listener exists.
+                match app.deep_link().get_current() {
+                    Ok(Some(urls)) => {
+                        for url in urls {
+                            handle_auth_deep_link(&handle, &url);
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(err) => eprintln!("Could not read launch deep link: {err}"),
+                }
+            }
+
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
@@ -109,10 +262,38 @@ tauri::async_runtime::spawn(async move {
                 if let Some(window) = app_handle.get_webview_window("main") {
                     println!("Navigating Knowly window to Nitro server...");
 
-                    if let Err(err) =
-                        window.navigate("http://127.0.0.1:3000".parse().unwrap())
+                    // A knowly://auth/* link may have launched the app
+                    // (cold start). Navigate to it instead of the plain
+                    // origin so the sign-in completes in this window.
+                    // The pending link is claimed and the server marked
+                    // ready under one lock, and the lock is held across
+                    // the navigation: a link arriving at this exact
+                    // moment waits on it and is delivered right after,
+                    // instead of being overwritten by this navigation.
+                    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
                     {
-                        eprintln!("Failed to navigate Knowly window: {err}");
+                        let state = app_handle.state::<AppDeepLinkState>();
+                        let mut pending = state
+                            .pending_auth_link
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        let target = pending
+                            .take()
+                            .unwrap_or_else(|| LOCAL_APP_ORIGIN.to_string());
+                        state.server_ready.store(true, Ordering::SeqCst);
+                        if let Err(err) = window.navigate(target.parse().unwrap()) {
+                            eprintln!("Failed to navigate Knowly window: {err}");
+                        }
+                    }
+                    #[cfg(not(any(
+                        target_os = "macos",
+                        target_os = "windows",
+                        target_os = "linux"
+                    )))]
+                    {
+                        if let Err(err) = window.navigate(LOCAL_APP_ORIGIN.parse().unwrap()) {
+                            eprintln!("Failed to navigate Knowly window: {err}");
+                        }
                     }
                 } else {
                     eprintln!("Could not find the main Knowly window.");
@@ -123,4 +304,54 @@ tauri::async_runtime::spawn(async move {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+#[cfg(test)]
+mod tests {
+    use super::translate_auth_deep_link;
+
+    fn translated(raw: &str) -> Option<String> {
+        translate_auth_deep_link(&url::Url::parse(raw).unwrap())
+    }
+
+    #[test]
+    fn translates_callback_keeping_fragment_tokens() {
+        // Supabase's implicit flow carries the session in the fragment.
+        assert_eq!(
+            translated("knowly://auth/callback#access_token=abc&refresh_token=def&type=signup")
+                .as_deref(),
+            Some("http://127.0.0.1:3000/auth/callback#access_token=abc&refresh_token=def&type=signup")
+        );
+    }
+
+    #[test]
+    fn translates_reset_password_keeping_query_and_fragment() {
+        assert_eq!(
+            translated("knowly://auth/reset-password?next=/dashboard#access_token=abc&type=recovery")
+                .as_deref(),
+            Some(
+                "http://127.0.0.1:3000/auth/reset-password?next=/dashboard#access_token=abc&type=recovery"
+            )
+        );
+    }
+
+    #[test]
+    fn translates_plain_callback_without_tokens() {
+        assert_eq!(
+            translated("knowly://auth/callback").as_deref(),
+            Some("http://127.0.0.1:3000/auth/callback")
+        );
+    }
+
+    #[test]
+    fn rejects_anything_that_is_not_an_auth_deep_link() {
+        for raw in [
+            "https://auth/callback",
+            "knowly://other/callback",
+            "knowly://auth/dashboard",
+            "knowly://auth/",
+            "knowly://auth/callback/extra",
+        ] {
+            assert_eq!(translated(raw), None, "{raw} must not translate");
+        }
+    }
 }
