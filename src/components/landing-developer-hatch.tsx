@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { loadSampleNotebook } from "@/lib/sample-notes";
 import { buildSampleProfile } from "@/lib/sample-profile";
-import { unlockDeveloperMode } from "@/lib/developer-mode";
+import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
 
@@ -38,7 +38,7 @@ export function LandingDeveloperHatch({
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [confirmLoad, setConfirmLoad] = useState(false);
-  const hatchPassword = import.meta.env.DEV
+  const hatchPassword = isDevHatchEnabled()
     ? import.meta.env.VITE_DEV_HATCH_PASSWORD?.trim()
     : undefined;
   const profileHasData =
@@ -50,7 +50,7 @@ export function LandingDeveloperHatch({
     state.results.length > 0 ||
     state.journal.length > 0;
 
-  if (!import.meta.env.DEV) return null;
+  if (!isDevHatchEnabled()) return null;
 
   const loadSample = async () => {
     if (authLoading) {
