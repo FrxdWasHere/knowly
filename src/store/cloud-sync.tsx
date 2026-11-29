@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
+import { DEFAULT_STATE } from "@/lib/defaults";
+import { decideInitialCloudLoad } from "@/lib/cloud-account-switch";
 import {
   createCloudAppState,
   loadCloudAppState,
@@ -27,6 +29,7 @@ import {
 const ACTIVE_USER_KEY = "knowly.cloud-sync.active-user.v1";
 const LAST_SEEN_PREFIX = "knowly.cloud-sync.last-seen.v1";
 const BACKUP_PREFIX = "knowly.cloud-sync.pre-download.v1";
+const LOCAL_SNAPSHOT_PREFIX = "knowly.cloud-sync.local-snapshot.v1";
 
 function serializeSnapshot(value: unknown): string {
   const normalize = (item: unknown): unknown => {
@@ -66,6 +69,53 @@ function readActiveUser() {
 
 function readLastSeen(userId: string) {
   return readStorage(`${LAST_SEEN_PREFIX}.${userId}`);
+}
+
+/** A fresh, empty library for an account that has no cloud copy and no local data of its own. */
+function freshDefaultSnapshot(): CloudSnapshot {
+  return {
+    ...DEFAULT_STATE,
+    restorePoints: [],
+    modulePrintPages: {},
+    notes: { notebooks: [], pages: [] },
+  };
+}
+
+/**
+ * The stored local profile for one account: the last snapshot this device
+ * held for them. Switching accounts stashes the outgoing library here so
+ * switching back restores it even when the account's cloud copy is gone.
+ */
+function localSnapshotKey(userId: string) {
+  return `${LOCAL_SNAPSHOT_PREFIX}.${userId}`;
+}
+
+async function saveLocalSnapshot(userId: string, snapshot: CloudSnapshot) {
+  try {
+    await storage.setItem(localSnapshotKey(userId), JSON.stringify(snapshot));
+  } catch (snapshotError) {
+    console.warn("[Cloud sync] Could not save a local snapshot for this account:", snapshotError);
+  }
+}
+
+async function readLocalSnapshot(userId: string): Promise<CloudSnapshot | null> {
+  try {
+    const raw = await storage.getItem(localSnapshotKey(userId));
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return parsed as CloudSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+async function hasLocalSnapshot(userId: string) {
+  try {
+    return (await storage.getItem(localSnapshotKey(userId))) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /** The device's whole library: app state plus every notebook page. */
@@ -124,6 +174,9 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     lastUploaded.current = serializeSnapshot(snapshot);
     writeStorage(ACTIVE_USER_KEY, id);
     writeStorage(`${LAST_SEEN_PREFIX}.${id}`, updatedAt);
+    // Keep this account's stored local profile current, so switching to
+    // another account and back restores it without re-downloading.
+    void saveLocalSnapshot(id, snapshot);
     setRemote({ state: snapshot, updatedAt });
   }, []);
 
@@ -163,47 +216,104 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         const loaded = await loadCloudAppState(userId);
         if (!active) return;
 
-        if (!loaded) {
-          // First sync for this account: the library on this device becomes the
-          // account copy, so nothing the learner already has is thrown away.
-          const snapshot = await captureSnapshot(stateRef.current);
-          const updatedAt = await createCloudAppState(userId, snapshot);
-          if (!active) return;
-          markSynced(userId, updatedAt, snapshot);
-          setNotice("Cloud copy created from this device.");
-          setStatus("synced");
-          return;
-        }
+        const activeUserId = readActiveUser();
+        const localSnapshot = await captureSnapshot(stateRef.current);
+        const plan = decideInitialCloudLoad({
+          userId,
+          activeUserId,
+          cloudUpdatedAt: loaded ? loaded.updatedAt : null,
+          lastSeen: readLastSeen(userId),
+          localMatchesCloud: loaded
+            ? serializeSnapshot(localSnapshot) === serializeSnapshot(loaded.state)
+            : false,
+          hasLocalSnapshot: await hasLocalSnapshot(userId),
+        });
+        if (!active) return;
 
-        // A device that is new to this account starts blank and adopts the
-        // account copy. A device that already owns the copy keeps its newer
-        // edits — unless another device wrote to the account since.
-        const ownsCopy = readActiveUser() === userId;
-        const lastSeen = readLastSeen(userId);
-        const cloudChangedElsewhere =
-          !lastSeen || Date.parse(loaded.updatedAt) > Date.parse(lastSeen);
+        // The library on this device belongs to another account. Stash it
+        // under that account before replacing it, so switching back to them
+        // restores their library instead of losing it.
+        const stashOutgoingLibrary = async () => {
+          if (activeUserId && activeUserId !== userId) {
+            await saveLocalSnapshot(activeUserId, localSnapshot);
+          }
+        };
 
-        if (ownsCopy && !cloudChangedElsewhere) {
-          const snapshot = await captureSnapshot(stateRef.current);
-          if (serializeSnapshot(snapshot) === serializeSnapshot(loaded.state)) {
+        switch (plan.kind) {
+          case "create-from-local": {
+            // First sync for this account: the library on this device is
+            // this account's own (or belongs to nobody), so it becomes the
+            // account copy and nothing the learner already has is thrown away.
+            const updatedAt = await createCloudAppState(userId, localSnapshot);
             if (!active) return;
-            markSynced(userId, loaded.updatedAt, snapshot);
+            markSynced(userId, updatedAt, localSnapshot);
+            setNotice("Cloud copy created from this device.");
             setStatus("synced");
             return;
           }
-          const updatedAt = await overwriteCloudAppState(userId, snapshot);
-          if (!active) return;
-          markSynced(userId, updatedAt, snapshot);
-          setStatus("synced");
-          return;
+          case "create-from-default": {
+            // The device library belongs to another account, so it must not
+            // become this account's cloud copy. Start a fresh library.
+            await stashOutgoingLibrary();
+            const fresh = freshDefaultSnapshot();
+            const updatedAt = await createCloudAppState(userId, fresh);
+            if (!active) return;
+            await applySnapshot(fresh, importStateRef.current);
+            if (!active) return;
+            markSynced(userId, updatedAt, fresh);
+            setNotice("Started a fresh library for this account.");
+            setStatus("synced");
+            return;
+          }
+          case "restore-local-snapshot": {
+            // This account used this device before but has no cloud copy
+            // anymore. Its own stashed library comes back — not the other
+            // account's library on this device, and not a blank one.
+            await stashOutgoingLibrary();
+            const stashed = await readLocalSnapshot(userId);
+            // The plan only picks this when a snapshot exists; fall back to
+            // a fresh library if it vanished between the check and the read.
+            const snapshot = stashed ?? freshDefaultSnapshot();
+            const updatedAt = await createCloudAppState(userId, snapshot);
+            if (!active) return;
+            await applySnapshot(snapshot, importStateRef.current);
+            if (!active) return;
+            markSynced(userId, updatedAt, snapshot);
+            setNotice("Your saved library was restored onto this device.");
+            setStatus("synced");
+            return;
+          }
+          case "already-in-sync": {
+            if (!loaded) return;
+            markSynced(userId, loaded.updatedAt, localSnapshot);
+            setStatus("synced");
+            return;
+          }
+          case "upload-local": {
+            if (!loaded) return;
+            // This device owns the cloud copy and holds newer edits.
+            const updatedAt = await overwriteCloudAppState(userId, localSnapshot);
+            if (!active) return;
+            markSynced(userId, updatedAt, localSnapshot);
+            setStatus("synced");
+            return;
+          }
+          case "download-cloud": {
+            if (!loaded) return;
+            // A device that is new to this account starts blank and adopts
+            // the account copy. A device that already owns the copy keeps
+            // its newer edits — unless another device wrote to the account
+            // since.
+            await stashOutgoingLibrary();
+            await saveRecoveryBackup(userId, localSnapshot);
+            await applySnapshot(loaded.state, importStateRef.current);
+            if (!active) return;
+            markSynced(userId, loaded.updatedAt, loaded.state);
+            setNotice("Cloud copy loaded onto this device.");
+            setStatus("synced");
+            return;
+          }
         }
-
-        await saveRecoveryBackup(userId, await captureSnapshot(stateRef.current));
-        await applySnapshot(loaded.state, importStateRef.current);
-        if (!active) return;
-        markSynced(userId, loaded.updatedAt, loaded.state);
-        setNotice("Cloud copy loaded onto this device.");
-        setStatus("synced");
       } catch (loadError: unknown) {
         if (!active) return;
         console.error("[Cloud sync] Could not open the account copy:", loadError);

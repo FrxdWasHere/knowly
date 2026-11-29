@@ -18,7 +18,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/store/auth-context";
+import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
+import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { cn } from "@/lib/utils";
 import { buildSampleProfile } from "@/lib/sample-profile";
@@ -88,8 +90,24 @@ function LoginPage() {
     signOut,
   } = useAuth();
   const { state, hydrated, importState, updateSettings, completeOnboarding } = useKnowly();
+  const { status: cloudStatus } = useCloudSync();
   const navigate = useNavigate();
   const isAuthenticated = Boolean(user);
+  const cloudSettled = isCloudOnboardingStateSettled({
+    configured,
+    userId: user?.id,
+    status: cloudStatus,
+  });
+  // Where this account goes after sign-in. Null while the account's own
+  // cloud state is still loading — routing on the local flag before then
+  // would send a returning account to onboarding (or a new one past it).
+  const postSignInDestination = resolveOnboardingRoute({
+    hydrated,
+    authenticated: isAuthenticated,
+    cloudConfigured: configured,
+    cloudSettled,
+    onboardingComplete: state.onboardingComplete,
+  });
   const [mode, setMode] = useState<Mode>("signup");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -100,13 +118,10 @@ function LoginPage() {
   const avatarUrl = useAvatarUrl(state.settings.avatarImage);
 
   useEffect(() => {
-    if (!loading && hydrated && isAuthenticated) {
-      void navigate({
-        to: state.onboardingComplete ? "/dashboard" : "/onboarding",
-        replace: true,
-      });
+    if (!loading && isAuthenticated && postSignInDestination) {
+      void navigate({ to: postSignInDestination, replace: true });
     }
-  }, [loading, hydrated, isAuthenticated, state.onboardingComplete, navigate]);
+  }, [loading, isAuthenticated, postSignInDestination, navigate]);
 
   const switchMode = (next: Mode) => {
     setMode(next);
@@ -388,7 +403,7 @@ function LoginPage() {
                   </div>
                   <div className="grid gap-2">
                     <Button asChild size="lg" className="w-full">
-                      <Link to={state.onboardingComplete ? "/dashboard" : "/onboarding"}>
+                      <Link to={postSignInDestination ?? "/login"}>
                         Continue to Knowly <ArrowRight />
                       </Link>
                     </Button>

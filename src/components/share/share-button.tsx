@@ -37,6 +37,7 @@ import {
 import { useAuth } from "@/store/auth-context";
 import { isDeveloperModeUnlocked } from "@/lib/developer-mode";
 import { registerDevSharePreview } from "@/lib/dev-share-preview";
+import { buildShareUrl } from "@/lib/share-url";
 import { useKnowly } from "@/store/knowly";
 
 type ShareButtonProps = {
@@ -144,13 +145,12 @@ function ShareDialog({
   const customSlugValid = !normalizedCustomSlug || isValidCustomShareSlug(normalizedCustomSlug);
   const customSlugChanged = token !== null && normalizedCustomSlug !== (savedCustomSlug ?? "");
   const shareUrl = useMemo(() => {
-    if (typeof window === "undefined") return "";
     const identifier = normalizedCustomSlug
       ? customSlugValid
         ? normalizedCustomSlug
         : null
       : token;
-    return identifier ? `${window.location.origin}/share/${identifier}` : "";
+    return buildShareUrl(identifier);
   }, [customSlugValid, normalizedCustomSlug, token]);
   const canCopyShareUrl = Boolean(token && shareUrl && !customSlugChanged);
 

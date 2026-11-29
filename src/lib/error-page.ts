@@ -43,7 +43,7 @@ export function renderErrorPage(): string {
         --primary-foreground: oklch(0.14 0.01 75);
         --muted-foreground: oklch(0.755 0.016 82);
         --border: oklch(0.925 0.012 85);
-        --shadow: oklch(0.925 0.012 85);
+        --shadow: oklch(0.12 0.005 75);
       }
       * { box-sizing: border-box; }
       body {

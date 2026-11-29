@@ -17,7 +17,10 @@ import { InstallAppButton } from "@/components/app-install";
 import { CopyrightNotice } from "@/components/copyright-notice";
 import { LandingDeveloperHatch } from "@/components/landing-developer-hatch";
 import { useAuth } from "@/store/auth-context";
+import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
+import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
+import { isDevHatchEnabled } from "@/lib/developer-mode";
 
 export const Route = createFileRoute("/")({
   ssr: false,
@@ -81,7 +84,8 @@ const STUDY_TOOLS = [
 function Landing() {
   const navigate = useNavigate();
   const { state, hydrated } = useKnowly();
-  const { loading: authLoading, user } = useAuth();
+  const { configured, loading: authLoading, user } = useAuth();
+  const { status: cloudStatus } = useCloudSync();
   const [hatchTaps, setHatchTaps] = useState(0);
   const [hatchOpen, setHatchOpen] = useState(false);
 
@@ -100,7 +104,21 @@ function Landing() {
       void navigate({ to: "/login" });
       return;
     }
-    void navigate({ to: state.onboardingComplete ? "/dashboard" : "/onboarding" });
+    const destination = resolveOnboardingRoute({
+      hydrated,
+      authenticated: Boolean(user),
+      cloudConfigured: configured,
+      cloudSettled: isCloudOnboardingStateSettled({
+        configured,
+        userId: user?.id,
+        status: cloudStatus,
+      }),
+      onboardingComplete: state.onboardingComplete,
+    });
+    // A signed-in account whose cloud state is still loading goes through
+    // /login, which holds until the account's own state is known instead of
+    // routing on the previous account's (or the default) local flag.
+    void navigate({ to: destination ?? "/login" });
   };
 
   return (
@@ -137,7 +155,7 @@ function Landing() {
             <InstallAppButton className="hidden lg:inline-flex" />
             <Link
               to="/login"
-              className="hidden rounded-lg px-3 py-2 text-sm font-semibold transition-colors hover:bg-[#FFE66D] md:inline-flex"
+              className="hidden rounded-lg px-3 py-2 text-sm font-semibold transition-colors hover:bg-[#FFE66D] hover:text-black md:inline-flex"
             >
               Sign in
             </Link>
@@ -159,7 +177,7 @@ function Landing() {
             >
               <summary
                 aria-label="Open site navigation"
-                className="grid size-9 cursor-pointer list-none place-items-center rounded-lg border-2 border-black bg-white shadow-[2px_2px_0_0_#000] [&::-webkit-details-marker]:hidden dark:bg-surface"
+                className="grid size-9 cursor-pointer list-none place-items-center rounded-lg border-2 border-black bg-white shadow-[2px_2px_0_0_#000] [&::-webkit-details-marker]:hidden dark:border-border dark:bg-surface"
               >
                 <Menu className="size-4" />
               </summary>
@@ -178,7 +196,7 @@ function Landing() {
                 ))}
                 <Link
                   to="/login"
-                  className="mt-1 block rounded-lg border-t border-black/15 px-3 py-2.5 text-sm font-semibold hover:bg-[#FFE66D] dark:border-border"
+                  className="mt-1 block rounded-lg border-t border-black/15 px-3 py-2.5 text-sm font-semibold hover:bg-[#FFE66D] hover:text-black dark:border-border"
                 >
                   Sign in
                 </Link>
@@ -234,7 +252,7 @@ function Landing() {
                 </button>
                 <a
                   href="#what-you-get"
-                  className="rounded-lg px-4 py-3 font-semibold underline decoration-2 underline-offset-4 hover:bg-[#FFE66D]"
+                  className="rounded-lg px-4 py-3 font-semibold underline decoration-2 underline-offset-4 hover:bg-[#FFE66D] hover:text-black"
                 >
                   Take a look around.
                 </a>
@@ -299,7 +317,7 @@ function Landing() {
               {STUDY_TOOLS.map((tool, index) => (
                 <article
                   key={tool.title}
-                  className={`group grid gap-4 rounded-xl border-l-4 border-black/20 px-4 py-7 transition-colors sm:grid-cols-[3rem_1fr_1.1fr] sm:items-start sm:gap-6 ${tool.surface} ${tool.wash}`}
+                  className={`group grid gap-4 rounded-xl border-l-4 border-black/20 px-4 py-7 transition-colors sm:grid-cols-[3rem_1fr_1.1fr] sm:items-start sm:gap-6 dark:border-border/40 ${tool.surface} ${tool.wash}`}
                 >
                   <span
                     className={`grid size-11 place-items-center rounded-lg border-2 border-black text-black transition-transform group-hover:rotate-6 group-hover:scale-110 ${tool.tone}`}
@@ -446,7 +464,7 @@ function Landing() {
         </section>
       </main>
 
-      <footer className="border-t-2 border-black bg-white dark:bg-surface">
+      <footer className="border-t-2 border-black bg-white dark:border-border dark:bg-surface">
         <div className="mx-auto flex max-w-6xl flex-col gap-5 px-5 py-7 sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <div className="flex items-center gap-3">
             <span className="grid size-9 place-items-center rounded-lg border-2 border-black bg-gradient-to-br from-[#FF6B6B] to-[#A855F7]">
@@ -495,7 +513,7 @@ function DashboardPreview({ onSecretTap }: { onSecretTap: () => void }) {
       className="min-w-0 overflow-hidden rounded-xl border-2 border-black bg-white text-black shadow-[8px_8px_0_0_#000] sm:rounded-2xl"
     >
       <div className="flex h-10 items-center gap-2 border-b-2 border-black px-4">
-        {import.meta.env.DEV ? (
+        {isDevHatchEnabled() ? (
           <button
             type="button"
             aria-label="Preview window control"

@@ -1,0 +1,45 @@
+import type { CloudSyncStatus } from "@/store/cloud-sync-context";
+
+/**
+ * Where a signed-in (or local-only) account goes after sign-in, once the
+ * account's own onboarding state is known. Returns null while the decision
+ * cannot be made yet — the caller waits instead of guessing.
+ */
+export type OnboardingRoute = "/dashboard" | "/onboarding";
+
+export function resolveOnboardingRoute(input: {
+  /** Local state has hydrated from this device's storage. */
+  hydrated: boolean;
+  /** A Supabase session exists for the account. */
+  authenticated: boolean;
+  /** Supabase is configured, so a cloud copy may exist for this account. */
+  cloudConfigured: boolean;
+  /** The initial cloud load for this account has finished (synced or failed). */
+  cloudSettled: boolean;
+  /** The local onboarding flag — only trustworthy once the cloud load settled. */
+  onboardingComplete: boolean;
+}): OnboardingRoute | null {
+  if (!input.hydrated) return null;
+  // A signed-in account's local flag is the previous account's flag (or the
+  // default) until that account's cloud state has loaded. Routing on it
+  // would send a returning account to /onboarding, or a new account to the
+  // dashboard — so wait for the cloud load to settle first.
+  if (input.authenticated && input.cloudConfigured && !input.cloudSettled) return null;
+  return input.onboardingComplete ? "/dashboard" : "/onboarding";
+}
+
+/**
+ * Whether the signing-in account's onboarding state may be read from local
+ * state yet. While Supabase is configured and a user is signed in, local
+ * state is only trustworthy after the initial cloud load for that user has
+ * settled (synced, or failed and fallen back to local). Local-only users and
+ * unconfigured builds have no cloud copy to wait for.
+ */
+export function isCloudOnboardingStateSettled(input: {
+  configured: boolean;
+  userId: string | null | undefined;
+  status: CloudSyncStatus;
+}): boolean {
+  if (!input.configured || !input.userId) return true;
+  return input.status === "synced" || input.status === "error";
+}
