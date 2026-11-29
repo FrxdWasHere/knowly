@@ -19,22 +19,41 @@ interface BrokerReply {
   value: string | null;
 }
 
+function readBrokerReply(data: unknown, requestId: string): BrokerReply | null {
+  if (typeof data !== "object" || data === null) return null;
+  if (!("type" in data) || data.type !== "preview-auth:result") return null;
+  if (!("requestId" in data) || data.requestId !== requestId) return null;
+  return {
+    ok: "ok" in data && Boolean(data.ok),
+    value: "value" in data && typeof data.value === "string" ? data.value : null,
+  };
+}
+
 /**
  * On a preview surface, broker the auth session to the editor over
  * postMessage so the project's preview surfaces share one login; else localStorage.
  */
 export function brokeredPreviewStorage(): PreviewAuthStorage | undefined {
-  if (typeof window === 'undefined') return undefined;
+  if (typeof window === "undefined") return undefined;
   const host = location.hostname;
-  const PREVIEW_ZONES = ["lovableproject.com", "lovableproject-dev.com", "lovable.app", "gpt-eng.com", "gptengineer.run"];
+  const PREVIEW_ZONES = [
+    "lovableproject.com",
+    "lovableproject-dev.com",
+    "lovable.app",
+    "gpt-eng.com",
+    "gptengineer.run",
+  ];
   const onPreviewZone = PREVIEW_ZONES.some((z) => host === z || host.endsWith("." + z));
   // Read the id only from non-user-controlled host positions, so a user-named
   // preview--<name> host can't smuggle another project's id.
   const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
   const projectId = onPreviewZone
-    ? (new RegExp("^(?:id-preview(?:-[a-z0-9]+)?|project)--(" + UUID + ")(?:-dev)?(?=\\.|$)", "i").exec(host?.[1]
-        ?? new RegExp("^live--(" + UUID + ")(?:-thr_[a-z0-9]+)?(?=\\.|$)", "i").exec(host?.[1])
-        ?? new RegExp("^(" + UUID + ")(?=[.-])", "i").exec(host?.[1]))[1]
+    ? (new RegExp(
+        "^(?:id-preview(?:-[a-z0-9]+)?|project)--(" + UUID + ")(?:-dev)?(?=\\.|$)",
+        "i",
+      ).exec(host)?.[1] ??
+      new RegExp("^live--(" + UUID + ")(?:-thr_[a-z0-9]+)?(?=\\.|$)", "i").exec(host)?.[1] ??
+      new RegExp("^(" + UUID + ")(?=[.-])", "i").exec(host)?.[1])
     : undefined;
   // lib.dom types window.parent and location.ancestorOrigins as always set, but a
   // detached frame has no parent and not every browser implements ancestorOrigins.
@@ -49,10 +68,10 @@ export function brokeredPreviewStorage(): PreviewAuthStorage | undefined {
     ? /^https:\/\/([a-z0-9-]+\.)*(localhost|127\.0\.0\.1)(?::[0-9]+)?$|^http:\/\/localhost:3000$/
     : /^https:\/\/([a-z0-9-]+\.)*(localhost|127\.0\.0\.1)(?::[0-9]+)?$/;
   const ancestorOrigins = location.ancestorOrigins as DOMStringList | undefined;
-  const ancestor = ancestorOrigins?.[0] ?? (document.referrer ? new URL(document.referrer).origin : "");
-  const editorOrigins = ancestor && EDITOR.test(ancestor)
-    ? [ancestor]
-    : (dev ? ["https://localhost:3000"] : []);
+  const ancestor =
+    ancestorOrigins?.[0] ?? (document.referrer ? new URL(document.referrer).origin : "");
+  const editorOrigins =
+    ancestor && EDITOR.test(ancestor) ? [ancestor] : dev ? ["https://localhost:3000"] : [];
   const TIMEOUT = 2000;
   const newId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
@@ -73,7 +92,9 @@ export function brokeredPreviewStorage(): PreviewAuthStorage | undefined {
         if (reply) finish(reply);
       };
       window.addEventListener("message", onMessage);
-      const timer = setTimeout(() => { finish(null); }, TIMEOUT);
+      const timer = setTimeout(() => {
+        finish(null);
+      }, TIMEOUT);
       const msg: BrokerRequest = { type, requestId, key };
       if (value !== undefined) msg.value = value;
       // targetOrigin per trusted editor origin, so a session token never reaches an arbitrary embedder.
@@ -84,7 +105,13 @@ export function brokeredPreviewStorage(): PreviewAuthStorage | undefined {
   let firstGet = true;
   const RETRY_DELAY = 250;
   // Blocked third-party storage throws here; seeding must not break broker reads.
-  const readLocal = (key: string): string | null | undefined => { try { return localStorage.getItem(key); } catch { return undefined; } };
+  const readLocal = (key: string): string | null | undefined => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return undefined;
+    }
+  };
 
   return {
     getItem: async (key) => {
@@ -105,7 +132,11 @@ export function brokeredPreviewStorage(): PreviewAuthStorage | undefined {
         }
         // Seed this origin so a new tab, whose editor holds no session, stays signed in.
         if (local === null && readLocal(key) === null) {
-          try { localStorage.setItem(key, res.value); } catch { /* storage full: still return the editor's session */ }
+          try {
+            localStorage.setItem(key, res.value);
+          } catch {
+            /* storage full: still return the editor's session */
+          }
         }
         return res.value;
       }
