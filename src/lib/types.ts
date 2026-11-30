@@ -541,6 +541,16 @@ export interface Settings {
   animationSpeed: number;
   /** Barebones mode: no animations, gradients, shadows or wallpaper. */
   potatoMode: boolean;
+  /**
+   * Legacy theme key, kept only so the generated sample profile (whose
+   * `theme: "light"` line cannot be removed remotely — the 9 MB file exceeds
+   * the GitHub connector's upload limit) still typechecks. Nothing reads it:
+   * theme resolution is always light, there is no theme setting UI, and
+   * normalizeState strips the key from saved settings. Only "light" is
+   * representable, so dark mode stays impossible. Remove this together with
+   * the sample-profile line once that file can be updated.
+   */
+  theme?: "light";
   showProgressBars: boolean;
   sidebarCollapsed: boolean;
   /** User-managed navigation section order, labels, and visibility. */

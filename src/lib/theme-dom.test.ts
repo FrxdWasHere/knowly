@@ -31,7 +31,8 @@ function lightSettings(): Settings {
 
 /** A settings object as an older save would carry it: theme still present. */
 function legacyDarkSettings(): Settings {
-  return { ...DEFAULT_SETTINGS, theme: "dark" } as Settings;
+  // Deliberately an invalid Settings: "dark" is no longer representable.
+  return { ...DEFAULT_SETTINGS, theme: "dark" } as unknown as Settings;
 }
 
 interface FakeStyle {
