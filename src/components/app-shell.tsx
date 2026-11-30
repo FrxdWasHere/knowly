@@ -341,9 +341,7 @@ export function AppShell({
     : undefined;
   const courseMode = Boolean(activeCourse);
   /** Sections stay open by default; a click on the heading tucks it away. */
-  const [closedGroups, setClosedGroups] = useState<string[]>(() =>
-    navGroups.slice(2).map((group) => group.id),
-  );
+  const [closedGroups, setClosedGroups] = useState<string[]>([]);
   const activeGroupId = navGroups.find((group) =>
     group.items.some((item) => isNavItemActive(item, pathname)),
   )?.id;
