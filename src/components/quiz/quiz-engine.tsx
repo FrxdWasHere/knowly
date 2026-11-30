@@ -41,6 +41,7 @@ import { useKnowly } from "@/store/knowly";
 import { useCoarsePointer } from "@/hooks/use-mobile";
 import { checkAnswer, questionFeedbackExplanation, shuffleArray, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive, parseMultipleSelect } from "@/lib/interactive";
+import { shuffleQuestionChoices } from "@/lib/question-display";
 import {
   xpForAnswer,
   comboMultiplier,
@@ -1024,6 +1025,18 @@ function QuizRun({
   const committedIndex = useRef<number | null>(null);
 
   const question = pool[index];
+  // One shuffled display copy per question per attempt: multiple-choice
+  // options render from this, and multiple-select gets the same order via
+  // InteractiveQuestion. Keyed on the question object and index — the pool
+  // entry is stable while a question is on screen, so hints, timers and
+  // feedback re-renders do not reshuffle; advancing (or resuming at a new
+  // index) reshuffles. Grading stays by option text (checkAnswer in
+  // commit), so the display copy grades identically.
+  const displayQuestion = useMemo(
+    () => (question ? shuffleQuestionChoices(question) : question),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [question, index],
+  );
   const questionDeckId = (question as (Question & { deckId?: string }) | undefined)?.deckId;
   const questionDeck = decks.find((deck) => deck.id === questionDeckId);
   const bookmarked =
@@ -1038,15 +1051,17 @@ function QuizRun({
   const showHint = useCallback(() => {
     if (!question || exam || !settings.showHints) return;
     setShowHintText(true);
-    if (question.type !== "multiple-choice" || !question.options) return;
-    const remainingWrong = question.options.filter(
-      (option) => option !== question.answer && !eliminated.includes(option),
+    // 50/50 works on option TEXT against the display copy, so an
+    // eliminated option stays eliminated in the order on screen.
+    if (displayQuestion?.type !== "multiple-choice" || !displayQuestion?.options) return;
+    const remainingWrong = displayQuestion.options.filter(
+      (option) => option !== displayQuestion.answer && !eliminated.includes(option),
     );
     if (remainingWrong.length <= 1) return;
     const eliminatedOption = remainingWrong[Math.floor(Math.random() * remainingWrong.length)];
     setEliminated((current) => [...current, eliminatedOption]);
     setHintsUsed((current) => current + 1);
-  }, [eliminated, exam, question, settings.showHints]);
+  }, [displayQuestion, eliminated, exam, question, settings.showHints]);
 
   const toggleBookmark = useCallback(() => {
     if (!question || !questionDeck) return;
@@ -1633,9 +1648,9 @@ function QuizRun({
           </div>
         )}
 
-        {isChoice && question.options && showOptions && (
+        {isChoice && displayQuestion?.options && showOptions && (
           <ul className="mt-6 grid gap-2">
-            {question.options.map((o) => (
+            {displayQuestion.options.map((o) => (
               <li key={o}>
                 <button
                   disabled={!!feedback || eliminated.includes(o)}
@@ -1648,11 +1663,11 @@ function QuizRun({
                     selected === o && "border-primary bg-primary/10",
                     eliminated.includes(o) && "opacity-40 line-through",
                     feedback &&
-                      o === question.answer &&
+                      o === displayQuestion.answer &&
                       "border-success bg-success/10 text-success",
                     feedback &&
                       selected === o &&
-                      o !== question.answer &&
+                      o !== displayQuestion.answer &&
                       "border-destructive bg-destructive/10 text-destructive",
                   )}
                 >
@@ -1747,7 +1762,7 @@ function QuizRun({
         {isInteractive(question.type) && (
           <div className="space-y-3">
             <InteractiveQuestion
-              question={question}
+              question={displayQuestion ?? question}
               value={input}
               onChange={setInput}
               disabled={!!feedback}
@@ -1755,7 +1770,7 @@ function QuizRun({
             />
             <Button
               className="min-h-[44px]"
-              disabled={!!feedback || !isInteractiveComplete(question, input)}
+              disabled={!!feedback || !isInteractiveComplete(displayQuestion ?? question, input)}
               onClick={() => commit(input, false)}
             >
               Submit answer
@@ -1772,7 +1787,7 @@ function QuizRun({
                   variant="outline"
                   size="sm"
                   className="min-h-[40px]"
-                  disabled={!!feedback || (!question.hint && !question.options?.length)}
+                  disabled={!!feedback || (!question.hint && !displayQuestion?.options?.length)}
                   onClick={showHint}
                 >
                   <Lightbulb /> Hint
@@ -1829,7 +1844,7 @@ function QuizRun({
 
             {explainOpen && (
               <div className="mt-4 rounded-xl border border-border bg-surface/50 p-4">
-                <QuestionRationales question={question} />
+                <QuestionRationales question={displayQuestion ?? question} />
                 {!question.explanation &&
                   !question.incorrectExplanation &&
                   !question.tutor?.whyCorrect &&
@@ -1842,7 +1857,10 @@ function QuizRun({
             )}
 
             {tutorOpen && (
-              <QuestionTutorPanel question={question} onClose={() => setTutorOpen(false)} />
+              <QuestionTutorPanel
+                question={displayQuestion ?? question}
+                onClose={() => setTutorOpen(false)}
+              />
             )}
 
             {noteOpen && questionDeck && (

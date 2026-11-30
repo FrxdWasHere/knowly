@@ -23,6 +23,7 @@ import {
   TYPE_LABELS,
 } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
+import { shuffleQuestionChoices } from "@/lib/question-display";
 import {
   InteractiveQuestion,
   isInteractiveComplete,
@@ -77,10 +78,17 @@ export function DeckArena({ deckId }: { deckId: string }) {
   const feedbackExplanation = question
     ? questionFeedbackExplanation(question, input, Boolean(wasCorrect))
     : undefined;
-  const shuffledOptions = useMemo(
-    () => (question?.options ? shuffleArray(question.options) : []),
+  // One shuffled display copy per question: multiple-choice renders from
+  // its options, and multiple-select gets the same order via
+  // InteractiveQuestion below. Keyed on the question object, which only
+  // changes when the queue advances (the per-second timer re-renders do
+  // not reshuffle). Non-MC/MS types come back as the same reference, so
+  // ordering/matching/word-bank keep their own internal shuffles.
+  const displayQuestion = useMemo(
+    () => (question ? shuffleQuestionChoices(question) : question),
     [question],
   );
+  const shuffledOptions = displayQuestion?.options ?? [];
 
   const pushFloater = (text: string, good: boolean) => {
     const id = ++floatId.current;
@@ -407,7 +415,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
         ) : isInteractive(question.type) ? (
           <div className="space-y-3">
             <InteractiveQuestion
-              question={question}
+              question={displayQuestion ?? question}
               value={input}
               onChange={setInput}
               disabled={revealed}

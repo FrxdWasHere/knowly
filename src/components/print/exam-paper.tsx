@@ -10,7 +10,9 @@ import {
   type QuestionEdit,
 } from "@/lib/exam-print";
 import { X } from "lucide-react";
+import { useMemo } from "react";
 import type { Question } from "@/lib/types";
+import { seededShuffle, shuffleQuestionChoices } from "@/lib/question-display";
 import { MathText } from "@/components/math/math-text";
 import { cn } from "@/lib/utils";
 
@@ -243,6 +245,23 @@ export function ExamPaper({
   const commit = (key: keyof ExamOptions) =>
     onChange ? (v: string) => onChange({ [key]: v } as Partial<ExamOptions>) : undefined;
 
+  // MC/MS options print in a seeded shuffle (seed = question id) so a
+  // re-print shuffles identically. The answer key shows answer text
+  // (printableAnswer), so it needs no change. `perm` is the permutation
+  // the helper applied — the same seededShuffle call on indices, same
+  // seed — so a type-over edit on a displayed option maps back to the
+  // stored option index; null when the question was not shuffled.
+  const displayQuestions = useMemo(
+    () =>
+      questions.map((q) => {
+        const display = shuffleQuestionChoices(q, q.id);
+        const perm =
+          display === q ? null : seededShuffle((q.options ?? []).map((_, i) => i), q.id);
+        return { original: q, display, perm };
+      }),
+    [questions],
+  );
+
   return (
     <div
       className={cn(
@@ -367,7 +386,7 @@ export function ExamPaper({
           options.columns === 2 && "md:columns-2 md:gap-10 md:[&>li]:mb-6",
         )}
       >
-        {questions.map((q, i) => (
+        {displayQuestions.map(({ original: q, display, perm }, i) => (
           <li
             key={q.id}
             className={cn(
@@ -403,12 +422,15 @@ export function ExamPaper({
                   )}
                 </p>
                 <QuestionBody
-                  q={q}
+                  q={display}
                   options={options}
                   editing={editing}
                   onEditOption={
                     onEditQuestion
-                      ? (index, value) => onEditQuestion(q.id, { options: { [index]: value } })
+                      ? (index, value) =>
+                          onEditQuestion(q.id, {
+                            options: { [perm?.[index] ?? index]: value },
+                          })
                       : undefined
                   }
                 />

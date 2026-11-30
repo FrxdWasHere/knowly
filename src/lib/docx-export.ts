@@ -986,9 +986,11 @@ function metaRun(q: Question, design: DocxPaperDesign): TextRun {
  *
  * Ordering items, matching right-hand options and the word bank are shown in
  * a seeded shuffle (H2/M10) — the stored order IS the answer, so printing
- * it would give the answer away. `printableAnswer` (stored order) is what
- * the answer key uses, so the key stays correct. The seed is the question
- * id, so a re-export shuffles identically.
+ * it would give the answer away. Multiple-choice / multiple-select options
+ * are shuffled the same way, so the stored (usually correct-first) order
+ * never leaks. `printableAnswer` (stored order) is what the answer key
+ * uses, so the key stays correct. The seed is the question id, so a
+ * re-export shuffles identically.
  */
 function questionChildren(
   q: Question,
@@ -1043,7 +1045,7 @@ function questionChildren(
   switch (q.type) {
     case "multiple-choice":
     case "multiple-select":
-      options.forEach((option, index, all) =>
+      seededShuffle(options, seed).forEach((option, index, all) =>
         out.push(
           followUp(
             [
@@ -2579,7 +2581,10 @@ function examQuestionChildren(
   switch (question.type) {
     case "multiple-choice":
     case "multiple-select":
-      mcOptions.forEach((option, optionIndex, allOptions) =>
+      // MC/MS options are a seeded shuffle of the stored order, so the
+      // stored (usually correct-first) order never leaks. Same seed
+      // convention as ordering/matching/word-bank above.
+      seededShuffle(mcOptions, seed).forEach((option, optionIndex, allOptions) =>
         appendLine(
           [
             new TextRun({

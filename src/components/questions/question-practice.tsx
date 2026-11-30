@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, RotateCcw, X } from "lucide-react";
 import {
   InteractiveQuestion,
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { MathText } from "@/components/math/math-text";
 import { checkAnswer } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
+import { shuffleQuestionChoices } from "@/lib/question-display";
 import { cn } from "@/lib/utils";
 import type { Question } from "@/lib/types";
 
@@ -21,10 +22,21 @@ export function QuestionPractice({
 }) {
   const [response, setResponse] = useState("");
   const [result, setResult] = useState<boolean | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // One shuffled display copy per question per attempt: multiple-choice
+  // options render from this, and multiple-select gets the same order via
+  // InteractiveQuestion. Non-MC/MS types come back as the same reference,
+  // untouched. Grading is by option text, so the display copy grades
+  // identically to the stored question.
+  const displayQuestion = useMemo(
+    () => shuffleQuestionChoices(question),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [question.id, attempt],
+  );
 
   const submit = (answer = response) => {
     if (result !== null || !answer.trim()) return;
-    const correct = checkAnswer(question, answer);
+    const correct = checkAnswer(displayQuestion, answer);
     setResponse(answer);
     setResult(correct);
     onAnswered?.(correct);
@@ -39,9 +51,10 @@ export function QuestionPractice({
   const retry = () => {
     setResponse("");
     setResult(null);
+    setAttempt((a) => a + 1);
   };
-  const answerReady = isInteractive(question.type)
-    ? isInteractiveComplete(question, response)
+  const answerReady = isInteractive(displayQuestion.type)
+    ? isInteractiveComplete(displayQuestion, response)
     : Boolean(response.trim());
 
   return (
@@ -67,9 +80,9 @@ export function QuestionPractice({
             </div>
           )}
         </div>
-      ) : question.type === "multiple-choice" && question.options?.length ? (
+      ) : question.type === "multiple-choice" && displayQuestion.options?.length ? (
         <div className="grid gap-2">
-          {question.options.map((option, index) => (
+          {displayQuestion.options.map((option, index) => (
             <button
               key={`${index}-${option}`}
               type="button"
@@ -79,7 +92,7 @@ export function QuestionPractice({
                 "w-full rounded-lg border border-border px-3 py-2.5 text-left text-sm transition-colors hover:border-primary/60",
                 response === option && result === null && "border-primary bg-primary/10",
                 result !== null &&
-                  option === question.answer &&
+                  option === displayQuestion.answer &&
                   "border-success bg-success/10 text-success",
                 result === false &&
                   response === option &&
@@ -115,7 +128,7 @@ export function QuestionPractice({
         </div>
       ) : isInteractive(question.type) ? (
         <InteractiveQuestion
-          question={question}
+          question={displayQuestion}
           value={response}
           onChange={setResponse}
           disabled={result !== null}

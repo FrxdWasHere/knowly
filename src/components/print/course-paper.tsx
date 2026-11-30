@@ -25,6 +25,7 @@ import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-
 import { readableAccent } from "@/lib/print-colors";
 import { documentThemeStyle, getDocumentThemeDesign } from "@/lib/document-themes";
 import { TYPE_LABELS } from "@/lib/answers";
+import { shuffleQuestionChoices } from "@/lib/question-display";
 import {
   type Course,
   type CourseBlock,
@@ -1671,14 +1672,20 @@ function QuestionView({
 }
 
 function QuestionBody({ question }: { question: Question }) {
-  switch (question.type) {
+  // MC/MS options print in a seeded shuffle (seed = question id) so a
+  // re-print shows the same order. Every question on the paper — lesson
+  // checks, quizzes, the final exam and linked decks — renders here.
+  // The answer key shows answer text (printableAnswer), so it needs no
+  // change. Other types are returned unchanged by the helper.
+  const display = shuffleQuestionChoices(question, question.id);
+  switch (display.type) {
     case "multiple-choice":
     case "multiple-select":
       return (
         <ol className="mt-2 space-y-1">
-          {(question.options ?? []).map((option, index) => (
+          {(display.options ?? []).map((option, index) => (
             <li key={`${option}-${index}`} className="flex gap-2">
-              {question.type === "multiple-select" ? (
+              {display.type === "multiple-select" ? (
                 <span
                   aria-hidden
                   className="mt-0.5 inline-block size-3 shrink-0 border border-foreground/60"
