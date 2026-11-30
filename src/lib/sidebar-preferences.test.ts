@@ -12,7 +12,6 @@ describe("normalizeSidebarGroups", () => {
       "Learning",
       "Study",
       "Progress",
-      "Social",
       "Settings",
     ]);
     expect(ids(normalizeSidebarGroups(undefined))).toEqual(ids(DEFAULT_SIDEBAR_GROUPS));
@@ -59,7 +58,6 @@ describe("normalizeSidebarGroups", () => {
       "Create",
       "Study",
       "Progress",
-      "Social",
       "Settings",
     ]);
     expect(result.find((group) => group.id === "Library")).toMatchObject({
@@ -73,10 +71,14 @@ describe("normalizeSidebarGroups", () => {
     const saved = [
       { id: "Home", label: "Home", visible: true },
       { id: "Gone", label: "Removed section", visible: true },
+      // The Social section was removed (its items moved to Home); a save
+      // from before the move drops it instead of resurrecting it.
+      { id: "Social", label: "Social", visible: true },
       { id: "Home", label: "Home again", visible: true },
     ];
     const result = normalizeSidebarGroups(saved);
     expect(ids(result)).not.toContain("Gone");
+    expect(ids(result)).not.toContain("Social");
     expect(ids(result).filter((id) => id === "Home")).toHaveLength(1);
     expect(result).toHaveLength(DEFAULT_SIDEBAR_GROUPS.length);
   });

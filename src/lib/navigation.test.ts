@@ -39,6 +39,7 @@ const ALL_DESTINATIONS = [
   "/report",
   "/journal",
   "/friends",
+  "/social-profile",
   "/settings",
   "/snapshots",
   "/shortcuts",
@@ -67,6 +68,8 @@ describe("sidebar navigation structure", () => {
     expect(tos("Progress")).toContain("/journal");
     // Binder labels are a global organisation preference.
     expect(tos("Settings")).toContain("/labels");
+    // Friends and the social profile live under Home, not their own section.
+    expect(tos("Home")).toEqual(["/dashboard", "/friends", "/social-profile"]);
   });
 
   it("sidebar sections cover exactly the default-order sections", () => {
@@ -75,7 +78,7 @@ describe("sidebar navigation structure", () => {
     );
   });
 
-  it("default sidebar order is home, create, library, learning, study, progress, social, settings", () => {
+  it("default sidebar order is home, create, library, learning, study, progress, settings", () => {
     expect(DEFAULT_SIDEBAR_GROUPS.map((entry) => entry.id)).toEqual([
       "Home",
       "Create",
@@ -83,7 +86,6 @@ describe("sidebar navigation structure", () => {
       "Learning",
       "Study",
       "Progress",
-      "Social",
       "Settings",
     ]);
   });
