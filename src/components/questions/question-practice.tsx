@@ -29,6 +29,13 @@ export function QuestionPractice({
     setResult(correct);
     onAnswered?.(correct);
   };
+  // Flashcards are self-graded ("Got it / Missed it") and never routed
+  // through checkAnswer, which must never auto-pass them.
+  const selfGrade = (correct: boolean) => {
+    if (result !== null) return;
+    setResult(correct);
+    onAnswered?.(correct);
+  };
   const retry = () => {
     setResponse("");
     setResult(null);
@@ -39,7 +46,28 @@ export function QuestionPractice({
 
   return (
     <div className="space-y-3">
-      {question.type === "multiple-choice" && question.options?.length ? (
+      {question.type === "flashcard" ? (
+        <div className="space-y-3">
+          <div className="rounded-lg border border-border bg-surface-2/50 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Answer
+            </p>
+            <p className="mt-2 text-sm leading-6">
+              <MathText text={displayAnswer(question)} />
+            </p>
+          </div>
+          {result === null && (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => selfGrade(false)}>
+                <X className="size-4" /> Missed it
+              </Button>
+              <Button onClick={() => selfGrade(true)}>
+                <Check className="size-4" /> Got it
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : question.type === "multiple-choice" && question.options?.length ? (
         <div className="grid gap-2">
           {question.options.map((option, index) => (
             <button

@@ -199,7 +199,14 @@ async function readZipText(
 
 export async function extractFromDOCX(file: File): Promise<ExtractedContent> {
   const { text: xml } = await readZipText(file, (entries) =>
-    entries.filter((entry) => entry === "word/document.xml"),
+    entries.filter(
+      (entry) =>
+        entry === "word/document.xml" ||
+        entry === "word/footnotes.xml" ||
+        entry === "word/endnotes.xml" ||
+        /^word\/header\d+\.xml$/.test(entry) ||
+        /^word\/footer\d+\.xml$/.test(entry),
+    ),
   );
   if (!xml) throw new Error("This Word file has no readable document body.");
 
@@ -230,7 +237,9 @@ export async function extractFromPPTX(file: File): Promise<ExtractedContent> {
   );
   if (!xml) throw new Error("This PowerPoint file has no readable slides.");
 
-  const slides = xml.split(/(?=<p:sld[ >])/).filter(Boolean);
+  // The joined XML starts with an <?xml …?> declaration before the first
+  // <p:sld, which the split would otherwise keep as a phantom empty slide.
+  const slides = xml.split(/(?=<p:sld[ >])/).filter((chunk) => chunk.includes("<p:sld"));
   const text = tidy(
     slides
       .map((slide, index) => {

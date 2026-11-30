@@ -30,7 +30,7 @@ export function CommandPalette({
   const navigate = useNavigate();
   const { state, updateSettings } = useKnowly();
 
-  const decks = useMemo(() => state.decks.slice(0, 40), [state.decks]);
+  const decks = useMemo(() => state.decks, [state.decks]);
 
   const go = (to: string) => {
     onOpenChange(false);

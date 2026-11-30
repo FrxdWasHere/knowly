@@ -28,10 +28,11 @@ import { collectDue } from "@/lib/srs";
 import { pathStats } from "@/lib/learning-paths";
 import { useKnowly } from "@/store/knowly";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
+import { toast } from "sonner";
 import { levelFromXp, ACHIEVEMENTS } from "@/lib/gamification";
 import { dayKey, formatDuration } from "@/lib/answers";
 import { cn } from "@/lib/utils";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -141,7 +142,35 @@ function Dashboard() {
   const avatarUrl = useAvatarUrl(settings.avatarImage);
   const { level, pct, intoLevel, needed } = levelFromXp(progress.lifetimeXp);
   const hidden = settings.hiddenWidgets;
-  const hide = (id: string) => updateSettings({ hiddenWidgets: [...hidden, id] });
+  const hiddenRef = useRef(hidden);
+  hiddenRef.current = hidden;
+  const hide = (id: string) => {
+    updateSettings({ hiddenWidgets: [...hidden, id] });
+    // The eye icon gives no feedback on its own; say what happened and
+    // offer a way back, since "Reset layout" at the foot of the page is
+    // easy to miss.
+    const titles: Record<string, string> = {
+      srs: "Review schedule",
+      continue: "Continue studying",
+      goal: "Today's goal",
+      subjects: "Your subjects",
+      level: "Level & XP",
+      streak: "Study streak",
+      due: "Cards due",
+      activity: "Recent activity",
+      weak: "Weak topics",
+      decks: "Recent decks",
+      achievements: "Achievements",
+      stats: "Lifetime stats",
+    };
+    const title = titles[id] ?? "Widget";
+    toast.success(`${title} widget hidden`, {
+      action: {
+        label: "Undo",
+        onClick: () => updateSettings({ hiddenWidgets: hiddenRef.current.filter((w) => w !== id) }),
+      },
+    });
+  };
   const show = (id: string) => !hidden.includes(id);
 
   const todayCount = progress.studyDays[dayKey()] ?? 0;

@@ -58,12 +58,20 @@ const GROUPS: { title: string; items: { keys: string[]; what: string }[] }[] = [
       { keys: ["Enter"], what: "Submit a typed answer" },
     ],
   },
+  {
+    title: "Cram blitz",
+    items: [
+      { keys: ["Space"], what: "Reveal the answer" },
+      { keys: ["1", "J"], what: "Mark as still shaky" },
+      { keys: ["2", "K"], what: "Mark as got it" },
+    ],
+  },
 ];
 
 const FAQ: { q: string; a: string }[] = [
   {
     q: "Where is my data stored?",
-    a: "Everything lives in this browser on this device. Nothing is uploaded anywhere, and the app works with no internet connection.",
+    a: "By default everything lives on this device, and the app works with no internet connection. If you create a free account and turn on sync, your library is also kept in sync across your devices — nothing is used for ads.",
   },
   {
     q: "How do I move my library to another device?",
@@ -130,9 +138,10 @@ function ShortcutsPage() {
           ))}
         </div>
         <div className="mt-6 flex items-center gap-2">
-          <Badge variant="secondary">Offline</Badge>
+          <Badge variant="secondary">Offline-first</Badge>
           <span className="text-xs text-muted-foreground">
-            No accounts, no syncing, no network calls — ever.
+            Your library lives on this device and works with no connection — a free account
+            optionally syncs it across devices.
           </span>
         </div>
       </section>

@@ -11,6 +11,14 @@
  * - "already-in-sync": this device owns the cloud copy and nothing changed.
  * - "upload-local": this device owns the cloud copy and holds newer edits.
  * - "download-cloud": the cloud copy is the authority — adopt it.
+ * - "defer-empty-local": no cloud copy yet and the local library is
+ *   effectively empty — create nothing. An empty cloud copy would let a
+ *   later sign-in on the device with the real library download it over
+ *   that library (bug-bash-2 #2), so the copy is created on the next
+ *   sign-in instead, once this device has something to upload. The
+ *   caller (the initial cloud load in `cloud-sync.tsx`) must handle this
+ *   kind: create no cloud copy, settle sync without an error, and leave
+ *   the remote unset so the auto-push cannot fire.
  */
 export type InitialCloudLoadPlan =
   | { kind: "create-from-local" }
@@ -18,7 +26,8 @@ export type InitialCloudLoadPlan =
   | { kind: "restore-local-snapshot" }
   | { kind: "already-in-sync" }
   | { kind: "upload-local" }
-  | { kind: "download-cloud" };
+  | { kind: "download-cloud" }
+  | { kind: "defer-empty-local" };
 
 export interface InitialCloudLoadInput {
   userId: string;
@@ -32,6 +41,66 @@ export interface InitialCloudLoadInput {
   localMatchesCloud: boolean;
   /** A stashed local snapshot exists for the signing-in account. */
   hasLocalSnapshot: boolean;
+  /**
+   * The local library holds effectively no content (no decks, courses,
+   * modules, notes, journal/history, papers, or restore points).
+   * Callers that do not report it leave this unset, which preserves the
+   * previous behaviour (assumed non-empty). See `isEffectivelyEmptyLibrary`.
+   */
+  localIsEmpty?: boolean;
+}
+
+/**
+ * The local library's content, as the pieces the empty-library guard
+ * counts. A `CloudSnapshot` is assignable to this shape. Settings and
+ * progress alone never count: a profile with a name and no content is
+ * still effectively empty, and deferring its first cloud copy loses
+ * nothing — the copy is created on the next sign-in, once there is
+ * something to upload.
+ */
+export interface LocalLibraryContents {
+  decks?: unknown;
+  courses?: unknown;
+  modules?: unknown;
+  history?: unknown;
+  results?: unknown;
+  templates?: unknown;
+  journal?: unknown;
+  timetable?: unknown;
+  labels?: unknown;
+  papers?: unknown;
+  readingHighlights?: unknown;
+  savedQuizSessions?: unknown;
+  notes?: { notebooks?: unknown; pages?: unknown } | null;
+  restorePoints?: unknown;
+}
+
+function hasItems(value: unknown): boolean {
+  return Array.isArray(value) && value.length > 0;
+}
+
+/** True when the local library holds nothing worth preserving as a cloud copy. */
+export function isEffectivelyEmptyLibrary(
+  contents: LocalLibraryContents | null | undefined,
+): boolean {
+  if (!contents) return true;
+  return (
+    !hasItems(contents.decks) &&
+    !hasItems(contents.courses) &&
+    !hasItems(contents.modules) &&
+    !hasItems(contents.history) &&
+    !hasItems(contents.results) &&
+    !hasItems(contents.templates) &&
+    !hasItems(contents.journal) &&
+    !hasItems(contents.timetable) &&
+    !hasItems(contents.labels) &&
+    !hasItems(contents.papers) &&
+    !hasItems(contents.readingHighlights) &&
+    !hasItems(contents.savedQuizSessions) &&
+    !hasItems(contents.notes?.notebooks) &&
+    !hasItems(contents.notes?.pages) &&
+    !hasItems(contents.restorePoints)
+  );
 }
 
 export function decideInitialCloudLoad(input: InitialCloudLoadInput): InitialCloudLoadPlan {
@@ -45,6 +114,20 @@ export function decideInitialCloudLoad(input: InitialCloudLoadInput): InitialClo
       return input.hasLocalSnapshot
         ? { kind: "restore-local-snapshot" }
         : { kind: "create-from-default" };
+    }
+    // Bug-bash-2 #2: the local library is effectively empty and there is
+    // no cloud copy yet. Uploading it as the account's first cloud copy
+    // would plant an empty copy that a later sign-in on the device with
+    // the real library downloads over that library. Do not create a copy
+    // at all — unless this account has its own stashed snapshot, which is
+    // its own data coming back and is safe to restore. (Deliberately
+    // scoped to this branch only: when the library belongs to another
+    // account the branch above still applies, because deferring there
+    // would leave the other account's library visible to the signer-in.)
+    if (input.localIsEmpty === true) {
+      return input.hasLocalSnapshot
+        ? { kind: "restore-local-snapshot" }
+        : { kind: "defer-empty-local" };
     }
     return { kind: "create-from-local" };
   }

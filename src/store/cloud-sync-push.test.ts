@@ -1,0 +1,194 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Bug-bash-2 #5: the debounced auto-upload effect checked its entry guard
+// once, then a timer fired an async closure with no re-check of the signed-in
+// user after any await — an in-flight sync could write/overwrite after
+// sign-out or account switch. The push body lives in the exported
+// runCloudPush so the identity re-checks after every await are testable
+// here (the repo has no DOM test environment, so the timer effect itself
+// cannot be rendered in a test).
+
+vi.mock("@/store/auth-context", () => ({ useAuth: vi.fn() }));
+vi.mock("@/store/knowly", () => ({ useKnowly: vi.fn() }));
+vi.mock("@/lib/cloud-app-state", () => ({
+  createCloudAppState: vi.fn(),
+  loadCloudAppState: vi.fn(),
+  overwriteCloudAppState: vi.fn(),
+  replaceCloudAppState: vi.fn(),
+}));
+vi.mock("@/lib/notes/db", () => ({
+  exportAllNotes: vi.fn(),
+  replaceAllNotes: vi.fn(),
+  subscribeNotesChanges: vi.fn(() => () => {}),
+}));
+vi.mock("@/lib/cloud-local-content", () => ({
+  exportCloudLocalContent: vi.fn(),
+  replaceCloudLocalContent: vi.fn(),
+  subscribeCloudLocalContent: vi.fn(() => () => {}),
+}));
+vi.mock("@/lib/avatar-store", () => ({ saveAvatar: vi.fn() }));
+vi.mock("@/lib/storage", () => ({
+  getItem: vi.fn(),
+  setItem: vi.fn(),
+  removeItem: vi.fn(),
+  keys: vi.fn(),
+}));
+
+import { runCloudPush, type CloudPushDeps } from "./cloud-sync";
+import type { CloudAppState, CloudSnapshot } from "@/lib/cloud-app-state";
+
+const localSnapshot = { decks: [] } as unknown as CloudSnapshot;
+const cloudSnapshot = { decks: [{ id: "cloud-deck" }] } as unknown as CloudSnapshot;
+
+interface Harness {
+  deps: CloudPushDeps;
+  currentUser: string | null;
+  signOut: () => void;
+  switchUser: (id: string) => void;
+}
+
+function buildHarness(overrides: Partial<CloudPushDeps> = {}): Harness {
+  const harness = {
+    currentUser: "user-1" as string | null,
+    signOut() {
+      harness.currentUser = null;
+    },
+    switchUser(id: string) {
+      harness.currentUser = id;
+    },
+  } as Harness;
+  const deps: CloudPushDeps = {
+    userId: "user-1",
+    isStillCurrent: () => harness.currentUser === "user-1",
+    captureSnapshot: vi.fn(async () => localSnapshot),
+    getLastUploadedSerialized: vi.fn(() => ""),
+    getRemoteUpdatedAt: vi.fn(() => "t1"),
+    replaceCloudAppState: vi.fn(async () => "t2"),
+    loadCloudAppState: vi.fn(async (): Promise<CloudAppState | null> => null),
+    saveRecoveryBackup: vi.fn(async () => {}),
+    applySnapshot: vi.fn(async () => {}),
+    markSynced: vi.fn(),
+    setStatus: vi.fn(),
+    setNotice: vi.fn(),
+    setError: vi.fn(),
+    ...overrides,
+  };
+  harness.deps = deps;
+  return harness;
+}
+
+describe("runCloudPush (bug-bash-2 #5)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("pushes local changes and marks synced", async () => {
+    const { deps } = buildHarness();
+
+    await runCloudPush(deps);
+
+    expect(deps.replaceCloudAppState).toHaveBeenCalledWith("user-1", localSnapshot, "t1");
+    expect(deps.markSynced).toHaveBeenCalledWith("user-1", "t2", localSnapshot);
+    expect(deps.setStatus).toHaveBeenCalledWith("syncing");
+    expect(deps.setStatus).toHaveBeenCalledWith("synced");
+    expect(deps.setError).toHaveBeenCalledWith(null);
+  });
+
+  it("does nothing when the snapshot already matches the last upload", async () => {
+    const { deps } = buildHarness({
+      getLastUploadedSerialized: vi.fn(() => JSON.stringify({ decks: [] })),
+    });
+
+    await runCloudPush(deps);
+
+    expect(deps.replaceCloudAppState).not.toHaveBeenCalled();
+    expect(deps.setStatus).not.toHaveBeenCalled();
+  });
+
+  it("abandons the push when the user signs out while the upload is in flight", async () => {
+    const harness = buildHarness();
+    vi.mocked(harness.deps.replaceCloudAppState).mockImplementation(async () => {
+      harness.signOut();
+      return "t2";
+    });
+
+    await runCloudPush(harness.deps);
+
+    expect(harness.deps.markSynced).not.toHaveBeenCalled();
+    expect(harness.deps.setStatus).not.toHaveBeenCalledWith("synced");
+    expect(harness.deps.setError).not.toHaveBeenCalled();
+  });
+
+  it("abandons the push when the account switches while capturing the snapshot", async () => {
+    const harness = buildHarness();
+    vi.mocked(harness.deps.captureSnapshot).mockImplementation(async () => {
+      harness.switchUser("user-2");
+      return localSnapshot;
+    });
+
+    await runCloudPush(harness.deps);
+
+    expect(harness.deps.replaceCloudAppState).not.toHaveBeenCalled();
+    expect(harness.deps.setStatus).not.toHaveBeenCalled();
+    expect(harness.deps.markSynced).not.toHaveBeenCalled();
+  });
+
+  it("downloads the cloud copy on conflict and marks synced", async () => {
+    const { deps } = buildHarness({
+      replaceCloudAppState: vi.fn(async () => null),
+      loadCloudAppState: vi.fn(async () => ({ state: cloudSnapshot, updatedAt: "t9" })),
+    });
+
+    await runCloudPush(deps);
+
+    expect(deps.saveRecoveryBackup).toHaveBeenCalledWith("user-1", localSnapshot);
+    expect(deps.applySnapshot).toHaveBeenCalledWith(cloudSnapshot);
+    expect(deps.markSynced).toHaveBeenCalledWith("user-1", "t9", cloudSnapshot);
+    expect(deps.setStatus).toHaveBeenCalledWith("synced");
+    expect(deps.setNotice).toHaveBeenCalledWith(
+      "Cloud copy changed on another device — this device now matches it.",
+    );
+  });
+
+  it("abandons the conflict download when the user signs out mid-download", async () => {
+    const harness = buildHarness({
+      replaceCloudAppState: vi.fn(async () => null),
+    });
+    vi.mocked(harness.deps.loadCloudAppState).mockImplementation(async () => {
+      harness.signOut();
+      return { state: cloudSnapshot, updatedAt: "t9" };
+    });
+
+    await runCloudPush(harness.deps);
+
+    expect(harness.deps.applySnapshot).not.toHaveBeenCalled();
+    expect(harness.deps.markSynced).not.toHaveBeenCalled();
+    expect(harness.deps.setStatus).not.toHaveBeenCalledWith("synced");
+  });
+
+  it("reports the error when the upload fails", async () => {
+    const { deps } = buildHarness({
+      replaceCloudAppState: vi.fn(async () => {
+        throw new Error("network down");
+      }),
+    });
+
+    await runCloudPush(deps);
+
+    expect(deps.setError).toHaveBeenCalledWith("network down");
+    expect(deps.setStatus).toHaveBeenCalledWith("error");
+  });
+
+  it("does not report the error when the user signed out before the failure surfaces", async () => {
+    const harness = buildHarness();
+    vi.mocked(harness.deps.replaceCloudAppState).mockImplementation(async () => {
+      harness.signOut();
+      throw new Error("network down");
+    });
+
+    await runCloudPush(harness.deps);
+
+    expect(harness.deps.setError).not.toHaveBeenCalled();
+    expect(harness.deps.setStatus).not.toHaveBeenCalledWith("error");
+  });
+});

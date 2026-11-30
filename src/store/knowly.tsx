@@ -64,26 +64,52 @@ import { SpeedInsights } from "@vercel/speed-insights/next"
 import { Analytics } from "@vercel/analytics/next"
 
 const STORAGE_KEY = "studyforge.state.v1";
+/**
+ * Quarantine key: when a load fails, the raw blob is copied here before
+ * anything else can overwrite it, so the autosave can never destroy the only
+ * copy of a corrupt library. It is only ever written by `loadPersistedState`
+ * and only ever cleared by an explicit user wipe (`resetAll`) or a successful
+ * import (`importState`).
+ */
+export const STORAGE_CORRUPT_KEY = `${STORAGE_KEY}.corrupt`;
 const HISTORY_LIMIT = 200;
 const RESULTS_LIMIT = 50;
+
+/** Non-array (including explicit `null`) → empty array. */
+function asArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? value : [];
+}
+
+/** Non-object (including explicit `null`) → empty record. */
+function asRecord<T>(value: unknown): Record<string, T> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, T>)
+    : {};
+}
 
 /**
  * Repairs older persisted progress: earlier versions stored the night-owl and
  * early-bird achievements as `__nightowl` / `__earlybird` keys inside
  * `studyDays`, which polluted per-day statistics. Pull them out into booleans.
- * Idempotent — safe to run on any state.
+ * Idempotent — safe to run on any state. Defensive: a `null` / non-object
+ * progress (or a `null` `unlockedAchievements` / `studyDays`) repairs to
+ * defaults instead of throwing, so one bad field never wipes the library.
  */
-function normalizeProgress(input: Progress): Progress {
-  const studyDays = input.studyDays ?? {};
+function normalizeProgress(input: unknown): Progress {
+  const safe = asRecord<unknown>(input);
+  const rawDays = asRecord<number>(safe.studyDays);
   const days: Record<string, number> = {};
-  for (const [key, value] of Object.entries(studyDays)) {
+  for (const [key, value] of Object.entries(rawDays)) {
     if (!key.startsWith("__")) days[key] = value;
   }
   return {
-    ...input,
+    ...DEFAULT_PROGRESS,
+    ...(safe as Partial<Progress>),
     studyDays: days,
-    nightOwl: Boolean(input.nightOwl) || Boolean(studyDays["__nightowl"]),
-    earlyBird: Boolean(input.earlyBird) || Boolean(studyDays["__earlybird"]),
+    nightOwl: Boolean(safe.nightOwl) || Boolean(rawDays["__nightowl"]),
+    earlyBird: Boolean(safe.earlyBird) || Boolean(rawDays["__earlybird"]),
+    unlockedAchievements: asArray<string>(safe.unlockedAchievements),
+    conceptStats: asRecord<{ correct: number; total: number }>(safe.conceptStats),
   };
 }
 
@@ -93,14 +119,52 @@ function normalizeProgress(input: Progress): Progress {
  * recorded on an existing path.
  */
 function ensureDeckLearningPath(deck: Deck): Deck {
-  if (deck.learningPath || !deck.questions.length) return deck;
-  return {
-    ...deck,
-    learningPath: buildLearningPath(deck, {
-      source: "auto",
-      lengthPreset: "regular",
-    }),
-  };
+  if (deck.learningPath || !deck.questions?.length) return deck;
+  try {
+    return {
+      ...deck,
+      learningPath: buildLearningPath(deck, {
+        source: "auto",
+        lengthPreset: "regular",
+      }),
+    };
+  } catch (err) {
+    // A deck whose questions can't build a path still keeps its cards.
+    console.warn("[Storage] Could not build a learning path for deck", deck.id, err);
+    return deck;
+  }
+}
+
+/**
+ * Repairs one deck from a persisted/imported blob. A deck with no `color`,
+ * no `questions` array, or other malformed fields is repaired in place; an
+ * entry that isn't a usable deck at all (null, a string, …) returns `null`
+ * so the caller drops it. Never throws — one bad deck must never wipe the
+ * whole library.
+ */
+function normalizeDeck(raw: unknown): Deck | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  try {
+    const deck = raw as Partial<Deck>;
+    const repaired: Deck = {
+      ...(deck as Deck),
+      id: typeof deck.id === "string" && deck.id ? deck.id : createId("deck"),
+      title: typeof deck.title === "string" ? deck.title : "Untitled deck",
+      subject: typeof deck.subject === "string" ? deck.subject : "",
+      color: oceanDeckColor(typeof deck.color === "string" ? deck.color : ""),
+      tags: asArray(deck.tags),
+      createdAt: typeof deck.createdAt === "number" ? deck.createdAt : Date.now(),
+      favorite: Boolean(deck.favorite),
+      questions: asArray(deck.questions),
+      masteredIds: asArray(deck.masteredIds),
+      bookmarks: asArray(deck.bookmarks),
+      notes: asRecord(deck.notes),
+    };
+    return ensureDeckLearningPath(repaired);
+  } catch (err) {
+    console.warn("[Storage] Skipping a deck that could not be repaired:", err);
+    return null;
+  }
 }
 
 /** Upgrades a state snapshot by exactly one version. */
@@ -137,7 +201,14 @@ const MIGRATIONS: Partial<Record<number, Migration>> = {
   // v6 → v7: every deck becomes a Learning Path.
   6: (state) => ({
     ...state,
-    decks: (state.decks ?? []).map(ensureDeckLearningPath),
+    decks: (state.decks ?? []).map((deck) => {
+      try {
+        return ensureDeckLearningPath(deck);
+      } catch {
+        // Left for normalizeState's per-deck repair (or drop) below.
+        return deck;
+      }
+    }),
   }),
   // v7 → v8: persistent reading highlights and shared document theme.
   7: (state) => ({ ...state, readingHighlights: state.readingHighlights ?? [] }),
@@ -161,6 +232,30 @@ const MIGRATIONS: Partial<Record<number, Migration>> = {
 /** Applies every migration needed to bring `parsed` up to `STATE_VERSION`. */
 function migrate(parsed: Partial<AppState>): AppState {
   let state = { ...DEFAULT_STATE, ...parsed } as AppState;
+  // A single malformed top-level field (`settings: null`, `decks: {...}`,
+  // `progress: null`) must not throw out of any migration step below — coerce
+  // the shapes first so every step reads what it expects.
+  state = {
+    ...state,
+    decks: asArray(state.decks),
+    courses: asArray(state.courses),
+    modules: asArray(state.modules),
+    timetable: asArray(state.timetable),
+    labels: asArray(state.labels),
+    papers: asArray(state.papers),
+    readingHighlights: asArray(state.readingHighlights),
+    savedQuizSessions: asArray(state.savedQuizSessions),
+    courseProgress: asRecord(state.courseProgress),
+    moduleProgress: asRecord(state.moduleProgress),
+    settings:
+      state.settings && typeof state.settings === "object" && !Array.isArray(state.settings)
+        ? state.settings
+        : DEFAULT_SETTINGS,
+    progress:
+      state.progress && typeof state.progress === "object" && !Array.isArray(state.progress)
+        ? state.progress
+        : DEFAULT_PROGRESS,
+  };
   let version = typeof state.version === "number" ? state.version : 1;
   while (version < STATE_VERSION) {
     const step = MIGRATIONS[version];
@@ -170,10 +265,17 @@ function migrate(parsed: Partial<AppState>): AppState {
   return { ...state, version: STATE_VERSION };
 }
 
-/** Merges defaults, applies migrations, and repairs known field shapes. */
-function normalizeState(parsed: Partial<AppState>): AppState {
+/**
+ * Merges defaults, applies migrations, and repairs known field shapes.
+ * Defensive by design: it must not throw on any JSON-shaped input — a bad
+ * deck is repaired or dropped, an explicit `null` collection becomes `[]`,
+ * and a `null` settings/progress repairs to defaults. Exported so snapshot
+ * restore (and any other load path) runs the same normalization as import.
+ */
+export function normalizeState(parsed: Partial<AppState>): AppState {
   const state = migrate(parsed);
-  const settings = state.settings ?? DEFAULT_SETTINGS;
+  const settings =
+    state.settings && typeof state.settings === "object" ? state.settings : DEFAULT_SETTINGS;
   const accent = ACCENTS.some((item) => item.id === settings.accent)
     ? settings.accent
     : DEFAULT_SETTINGS.accent;
@@ -186,7 +288,9 @@ function normalizeState(parsed: Partial<AppState>): AppState {
   const legacyTheme =
     settings.colorTheme && settings.colorTheme !== "default"
       ? (getColorTheme(settings.colorTheme) ??
-        settings.customThemes?.find((theme) => theme.id === settings.colorTheme))
+        (Array.isArray(settings.customThemes)
+          ? settings.customThemes.find((theme) => theme.id === settings.colorTheme)
+          : undefined))
       : undefined;
   const theme = legacyTheme?.mode ?? settings.theme;
   return {
@@ -206,40 +310,89 @@ function normalizeState(parsed: Partial<AppState>): AppState {
       },
       srs: { ...DEFAULT_SETTINGS.srs, ...(settings.srs ?? {}) },
     },
-    decks: (state.decks ?? []).map((deck) =>
-      ensureDeckLearningPath({ ...deck, color: oceanDeckColor(deck.color) }),
-    ),
-    courses: state.courses ?? [],
-    courseProgress: state.courseProgress ?? {},
-    modules: state.modules ?? [],
-    moduleProgress: state.moduleProgress ?? {},
-    timetable: state.timetable ?? [],
-    labels: state.labels ?? [],
-    papers: state.papers ?? [],
-    readingHighlights: state.readingHighlights ?? [],
-    savedQuizSessions: (state.savedQuizSessions ?? []).map((session) => ({
+    decks: state.decks
+      .map((deck) => normalizeDeck(deck))
+      .filter((deck): deck is Deck => deck !== null),
+    courses: asArray(state.courses),
+    courseProgress: asRecord(state.courseProgress),
+    modules: asArray(state.modules),
+    moduleProgress: asRecord(state.moduleProgress),
+    timetable: asArray(state.timetable),
+    labels: asArray(state.labels),
+    papers: asArray(state.papers),
+    readingHighlights: asArray(state.readingHighlights),
+    savedQuizSessions: asArray<SavedQuizSession>(state.savedQuizSessions).map((session) => ({
       ...session,
-      config: { ...DEFAULT_SETTINGS.defaultQuizConfig, ...session.config },
+      config: { ...DEFAULT_SETTINGS.defaultQuizConfig, ...(session?.config ?? {}) },
     })),
-    progress: normalizeProgress({ ...DEFAULT_PROGRESS, ...state.progress }),
+    // Explicit `null`s survive a plain `??` spread via `...state`, so repair
+    // them here — later code assumes arrays (state.history.length, .map).
+    history: asArray(state.history),
+    results: asArray(state.results),
+    templates: asArray(state.templates),
+    journal: asArray(state.journal),
+    progress: normalizeProgress(state.progress),
   };
 }
 
-async function loadPersistedState(): Promise<AppState> {
-  if (typeof window === "undefined") return DEFAULT_STATE;
+export interface LoadPersistedResult {
+  state: AppState;
+  /**
+   * True when the stored blob could not be parsed or normalized at all.
+   * While this is true the autosave must stay paused (see `canAutosave`) so
+   * it never overwrites the quarantined original.
+   */
+  loadFailed: boolean;
+}
+
+/**
+ * Loads the persisted blob. On failure it returns an empty state *and*
+ * quarantines the raw blob under `STORAGE_CORRUPT_KEY` — the caller must not
+ * autosave over the original until the user confirms (see `loadFailed` in
+ * the provider context).
+ */
+export async function loadPersistedState(): Promise<LoadPersistedResult> {
+  if (typeof window === "undefined") return { state: DEFAULT_STATE, loadFailed: false };
   try {
     const raw = await storage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_STATE;
-    return normalizeState(JSON.parse(raw) as Partial<AppState>);
+    if (!raw) return { state: DEFAULT_STATE, loadFailed: false };
+    return { state: normalizeState(JSON.parse(raw) as Partial<AppState>), loadFailed: false };
   } catch (err) {
     console.error("[Storage] Error loading persisted state:", err);
-    return DEFAULT_STATE;
+    try {
+      const raw = await storage.getItem(STORAGE_KEY);
+      if (raw) await storage.setItem(STORAGE_CORRUPT_KEY, raw);
+    } catch (quarantineErr) {
+      console.error("[Storage] Could not quarantine the corrupt state blob:", quarantineErr);
+    }
+    return { state: DEFAULT_STATE, loadFailed: true };
   }
+}
+
+/**
+ * The autosave may only run once hydration succeeded without a load failure.
+ * Kept as a pure helper so the rule is unit-testable and has exactly one
+ * definition.
+ */
+export function canAutosave(hydrated: boolean, loadFailed: boolean): boolean {
+  return hydrated && !loadFailed;
 }
 
 interface Ctx {
   state: AppState;
   hydrated: boolean;
+  /**
+   * True when the persisted blob failed to load and was quarantined under
+   * `STORAGE_CORRUPT_KEY`. While true the autosave is paused, so the empty
+   * state never overwrites the original blob.
+   */
+  loadFailed: boolean;
+  /**
+   * The user confirmed the load failure (e.g. restored a backup, or accepted
+   * starting empty). Re-enables the autosave; the quarantined copy is kept
+   * for manual recovery.
+   */
+  acknowledgeLoadFailure: () => void;
   setState: (updater: (s: AppState) => AppState) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   /** Persist (or clear) the wallpaper. Stored in IndexedDB, not the state blob. */
@@ -342,10 +495,16 @@ const KnowlyContext = (g.__knowlyCtx ??= createContext<Ctx | null>(null));
 export function KnowlyProvider({ children }: { children: ReactNode }) {
   const [state, setInternal] = useState<AppState>(DEFAULT_STATE);
   const [hydrated, setHydrated] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const seenAchievements = useRef<string[] | null>(null);
   const saveErrorShown = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  /** Keeps the `loadFailed` state and the autosave guard in sync. */
+  const setLoadFailedFlag = useCallback((value: boolean) => {
+    setLoadFailed(value);
+  }, []);
 
   useEffect(() => {
     // Parse + swap the persisted blob as a transition so the first paint and
@@ -355,13 +514,14 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       try {
         const persisted = await loadPersistedState();
         if (cancelled) return;
+        setLoadFailedFlag(persisted.loadFailed);
         startTransition(() => {
-          setInternal(persisted);
+          setInternal(persisted.state);
         });
 
         // Migrate a legacy inline wallpaper out of the blob, otherwise hydrate
         // the wallpaper from its own store.
-        const legacy = persisted.settings.wallpaper;
+        const legacy = persisted.state.settings.wallpaper;
         if (legacy) {
           await saveWallpaper(legacy);
         } else {
@@ -375,6 +535,14 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         const avatar = await loadAvatar();
         if (!cancelled && avatar) {
           setInternal((s) => ({ ...s, settings: { ...s.settings, avatarImage: avatar } }));
+        }
+
+        if (persisted.loadFailed && !cancelled) {
+          toast.error("Couldn't load your saved library", {
+            id: "storage-load-failed",
+            description:
+              "Your saved data couldn't be read, so Knowly started empty. A copy was preserved — restore a backup from Snapshots to recover it.",
+          });
         }
 
         if (!cancelled) setHydrated(true);
@@ -393,7 +561,10 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!hydrated || typeof window === "undefined") return;
+    // While a load failure is unacknowledged the autosave stays paused, so
+    // the empty fallback state can never overwrite the quarantined blob.
+    if (!canAutosave(hydrated, loadFailed)) return;
+    if (typeof window === "undefined") return;
     const timer = window.setTimeout(async () => {
       try {
         // The wallpaper is persisted separately (IndexedDB) so a large image
@@ -416,7 +587,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [state, hydrated]);
+  }, [state, hydrated, loadFailed]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -1154,6 +1325,8 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     () => ({
       state,
       hydrated,
+      loadFailed,
+      acknowledgeLoadFailure: () => setLoadFailedFlag(false),
       setState,
       updateSettings: (patch) => setState((s) => ({ ...s, settings: { ...s.settings, ...patch } })),
       setWallpaper: (dataUrl) => {
@@ -1221,6 +1394,13 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           settings: { ...DEFAULT_SETTINGS, developerMode: s.settings.developerMode },
         }));
         void saveWallpaper(null);
+        // The avatar lives in IndexedDB, not the state blob — clear it too,
+        // or it resurrects on the next reload.
+        void saveAvatar(null);
+        // An explicit wipe is the user's confirmation: drop the quarantine
+        // and let the autosave run again.
+        setLoadFailedFlag(false);
+        void storage.removeItem(STORAGE_CORRUPT_KEY);
       },
       exportState: () => JSON.stringify(state, null, 2),
       importState: (json) => {
@@ -1236,6 +1416,13 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
             },
           }));
           void saveWallpaper(next.settings.wallpaper ?? null);
+          // The avatar lives in IndexedDB, not the state blob — sync it to
+          // the imported value (or clear it when the backup has none), or
+          // the old avatar resurrects on the next reload.
+          void saveAvatar(next.settings.avatarImage ?? null);
+          // A successful import replaces the blob by the user's choice.
+          setLoadFailedFlag(false);
+          void storage.removeItem(STORAGE_CORRUPT_KEY);
           return true;
         } catch {
           return false;
@@ -1245,6 +1432,8 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     [
       state,
       hydrated,
+      loadFailed,
+      setLoadFailedFlag,
       setState,
       addDeck,
       addQuestions,

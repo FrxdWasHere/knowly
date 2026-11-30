@@ -5,8 +5,7 @@ import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useKnowly } from "@/store/knowly";
-import { DEFAULT_STATE } from "@/lib/defaults";
+import { useKnowly, normalizeState } from "@/store/knowly";
 import { createId } from "@/lib/id";
 import { loadRestorePoints, saveRestorePoints, type RestorePoint } from "@/lib/cloud-local-content";
 import type { AppState } from "@/lib/types";
@@ -47,7 +46,7 @@ function fmt(ts: number) {
 }
 
 function SnapshotsPage() {
-  const { state, setState } = useKnowly();
+  const { state, setState, loadFailed, acknowledgeLoadFailure } = useKnowly();
   const [snapshots, setSnapshots] = useState<RestorePoint[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -83,7 +82,19 @@ function SnapshotsPage() {
   };
 
   const restore = (snap: RestorePoint) => {
-    setState(() => snap.data);
+    // Route through the same normalization/migration as import — a restore
+    // point taken on an old version must not land verbatim and crash pages
+    // that expect newer collections.
+    setState((current) => {
+      const next = normalizeState(snap.data);
+      return {
+        ...next,
+        settings: { ...next.settings, developerMode: current.settings.developerMode },
+      };
+    });
+    // Restoring is the user's confirmation to replace the (possibly
+    // quarantined) blob — re-enable the autosave.
+    acknowledgeLoadFailure();
     flash("Library restored.");
   };
 
@@ -110,13 +121,17 @@ function SnapshotsPage() {
         flash("That file does not look like a Knowly backup.");
         return;
       }
+      // Normalize the uploaded backup the same way an import does, so a
+      // malformed deck or an explicit-null collection can't brick the
+      // snapshot it becomes.
+      const data = normalizeState(parsed);
       const snap: RestorePoint = {
         id: createId("snap"),
-        label: `Imported · ${parsed.decks.length} decks`,
+        label: `Imported · ${data.decks.length} decks`,
         createdAt: Date.now(),
-        deckCount: parsed.decks.length,
-        cardCount: parsed.decks.reduce((n, d) => n + d.questions.length, 0),
-        data: { ...DEFAULT_STATE, ...parsed },
+        deckCount: data.decks.length,
+        cardCount: data.decks.reduce((n, d) => n + d.questions.length, 0),
+        data,
       };
       const list = [snap, ...loadRestorePoints()].slice(0, 20);
       saveRestorePoints(list);
@@ -174,6 +189,19 @@ function SnapshotsPage() {
       {notice && (
         <div className="mb-6 rounded-lg border border-primary/40 bg-primary/10 px-4 py-3 text-sm">
           {notice}
+        </div>
+      )}
+
+      {loadFailed && (
+        <div className="mb-6 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
+          <p className="font-medium">Your saved library couldn&apos;t be loaded.</p>
+          <p className="mt-1 text-muted-foreground">
+            Knowly started empty and a copy of the unreadable data was preserved, so nothing has
+            been overwritten. Restore a backup below to recover it, or start fresh.
+          </p>
+          <Button size="sm" variant="outline" className="mt-3" onClick={acknowledgeLoadFailure}>
+            Start fresh — my old data wasn&apos;t loaded
+          </Button>
         </div>
       )}
 

@@ -26,3 +26,13 @@ tauri-plugin-log = "2"
 tauri-plugin-shell = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 tokio = { version = "1", features = ["time"] }
+url = "2"
+
+# Bug-bash-2 #2: desktop email auth links use the knowly:// scheme. The
+# deep-link plugin registers the scheme and delivers clicked links; the
+# single-instance plugin (with its deep-link feature) makes sure a link
+# clicked while the app runs reaches the running instance instead of
+# spawning a second one. Desktop-only: mobile builds never see these.
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }

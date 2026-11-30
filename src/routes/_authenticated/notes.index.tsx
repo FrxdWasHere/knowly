@@ -133,6 +133,7 @@ function NotesLibraryPage() {
   const [newOpen, setNewOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<NotebookMeta | null>(null);
   const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null);
+  const [importing, setImporting] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
 
@@ -180,11 +181,16 @@ function NotesLibraryPage() {
 
   const toggleFavorite = async (notebook: NotebookMeta) => {
     const next = { ...notebook, favorite: !notebook.favorite, updatedAt: Date.now() };
-    await putNotebook(next);
-    setNotebooks((items) => items.map((item) => (item.id === notebook.id ? next : item)));
+    try {
+      await putNotebook(next);
+      setNotebooks((items) => items.map((item) => (item.id === notebook.id ? next : item)));
+    } catch {
+      toast.error("Couldn't update that favourite — try again");
+    }
   };
 
   const importJson = async (file: File) => {
+    setImporting(true);
     try {
       const raw = await file.text();
       const notebook = await importNotebookBundle(raw);
@@ -198,10 +204,13 @@ function NotesLibraryPage() {
       toast.error("Couldn't import that notebook", {
         description: error instanceof Error ? error.message : "Knowly may be out of room to save.",
       });
+    } finally {
+      setImporting(false);
     }
   };
 
   const importPdf = async (file: File) => {
+    setImporting(true);
     toast.info("Importing PDF pages…", { description: "Rendering each page for annotation." });
     try {
       const notebookId = createId();
@@ -236,6 +245,8 @@ function NotesLibraryPage() {
       toast.error("Couldn't import that PDF", {
         description: error instanceof Error ? error.message : "Unknown error",
       });
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -268,10 +279,14 @@ function NotesLibraryPage() {
                 if (file) void importPdf(file);
               }}
             />
-            <Button variant="outline" onClick={() => importRef.current?.click()}>
+            <Button
+              variant="outline"
+              disabled={importing}
+              onClick={() => importRef.current?.click()}
+            >
               <UploadCloud className="size-4" /> Import notebook
             </Button>
-            <Button variant="outline" onClick={() => pdfRef.current?.click()}>
+            <Button variant="outline" disabled={importing} onClick={() => pdfRef.current?.click()}>
               <FileText className="size-4" /> Import PDF
             </Button>
             <Button onClick={() => setNewOpen(true)}>
@@ -314,24 +329,31 @@ function NotesLibraryPage() {
         <NewNotebookPanel
           onClose={() => setNewOpen(false)}
           onCreated={async (notebook) => {
-            setNewOpen(false);
-            await putNotebook(notebook);
-            const page = emptyPage(
-              notebook.id,
-              notebook.defaultTemplate,
-              notebook.width,
-              notebook.height,
-            );
-            await putPage(page);
-            await putNotebook({ ...notebook, pageIds: [page.id] });
-            navigate({ to: "/notes/$notebookId", params: { notebookId: notebook.id } });
+            try {
+              await putNotebook(notebook);
+              const page = emptyPage(
+                notebook.id,
+                notebook.defaultTemplate,
+                notebook.width,
+                notebook.height,
+              );
+              await putPage(page);
+              await putNotebook({ ...notebook, pageIds: [page.id] });
+              setNewOpen(false);
+              navigate({ to: "/notes/$notebookId", params: { notebookId: notebook.id } });
+            } catch {
+              toast.error("Couldn't create that notebook — try again");
+            }
           }}
         />
       )}
 
       {loading ? (
         <div className="grid min-h-48 place-items-center">
-          <div className="size-7 animate-spin rounded-full border-2 border-border border-t-primary" />
+          <div className="flex flex-col items-center gap-3">
+            <div className="size-7 animate-spin rounded-full border-2 border-border border-t-primary" />
+            <p className="text-sm text-muted-foreground">Loading notebooks…</p>
+          </div>
         </div>
       ) : notebooks.length === 0 ? (
         <EmptyNotebooks
@@ -352,7 +374,9 @@ function NotesLibraryPage() {
           </div>
           {filtered.length === 0 && (
             <div className="panel mt-4 p-8 text-center text-sm text-muted-foreground">
-              No notebook titles match that search.
+              {hits.length > 0
+                ? "No notebook titles match that search — see the matching pages below."
+                : `Nothing matches “${query.trim()}” — no notebook titles or note pages found.`}
             </div>
           )}
         </>
@@ -414,11 +438,15 @@ function NotesLibraryPage() {
         destructive
         onConfirm={() => {
           if (!deleteTarget) return;
-          void deleteNotebook(deleteTarget.id).then(() => {
-            setNotebooks((items) => items.filter((item) => item.id !== deleteTarget.id));
-            setDeleteTarget(null);
-            toast.success("Notebook deleted");
-          });
+          void deleteNotebook(deleteTarget.id)
+            .then(() => {
+              setNotebooks((items) => items.filter((item) => item.id !== deleteTarget.id));
+              setDeleteTarget(null);
+              toast.success("Notebook deleted");
+            })
+            .catch(() => {
+              toast.error("Couldn't delete that notebook — try again");
+            });
         }}
       />
     </AppPage>

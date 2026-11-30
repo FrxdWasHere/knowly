@@ -57,8 +57,9 @@ describe("checkAnswer", () => {
     expect(checkAnswer(q, "rigid lattice")).toBe(false);
   });
 
-  it("treats flashcards as always correct", () => {
-    expect(checkAnswer(make({ type: "flashcard", answer: "x" }), "anything")).toBe(true);
+  it("never auto-passes flashcards (they are self-graded)", () => {
+    expect(checkAnswer(make({ type: "flashcard", answer: "x" }), "anything")).toBe(false);
+    expect(checkAnswer(make({ type: "flashcard", answer: "x" }), "x")).toBe(false);
   });
 
   it("accepts close fill-blank answers", () => {

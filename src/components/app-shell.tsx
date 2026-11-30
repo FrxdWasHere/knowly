@@ -91,6 +91,8 @@ interface NavItem {
 }
 
 interface NavGroup {
+  /** Stable key for the section — never renamed by the user. */
+  id: string;
   label: string;
   icon: typeof LayoutDashboard;
   /** One-liner shown next to the section heading. */
@@ -105,6 +107,7 @@ interface NavGroup {
  */
 const NAV_GROUPS: NavGroup[] = [
   {
+    id: "Home",
     label: "Home",
     icon: LayoutDashboard,
     items: [
@@ -118,6 +121,7 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "Study",
     label: "Study",
     icon: Brain,
     hint: "Every way to practice",
@@ -174,6 +178,7 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "Learning",
     label: "Learning",
     icon: BookMarked,
     hint: "Courses, modules, and your class schedule",
@@ -202,6 +207,7 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "Library",
     label: "Library",
     icon: Library,
     hint: "Browse and organize your study materials",
@@ -265,6 +271,7 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "Create",
     label: "Create",
     icon: Wand2,
     hint: "Build, generate, or import study materials",
@@ -301,6 +308,7 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "Progress",
     label: "Progress",
     icon: Activity,
     hint: "See how you're doing",
@@ -350,6 +358,7 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "Settings",
     label: "Settings",
     icon: SlidersHorizontal,
     hint: "Backups and preferences",
@@ -390,7 +399,12 @@ function resolveNavGroups(
     if (!group) return [];
     const custom = byId.get(id);
     return [
-      { ...group, label: custom?.label.trim() || group.label, visible: custom?.visible ?? true },
+      {
+        ...group,
+        id,
+        label: custom?.label.trim() || group.label,
+        visible: custom?.visible ?? true,
+      },
     ];
   });
 }
@@ -529,6 +543,7 @@ export function AppShell({
     typeof sharedView === "object"
       ? [
           {
+            id: "this-deck",
             label: "This deck",
             icon: BookOpen,
             visible: true,
@@ -545,6 +560,7 @@ export function AppShell({
             ],
           },
           {
+            id: "study-this-deck",
             label: "Study this deck",
             icon: Brain,
             hint: "Try Knowly's study tools with this deck",
@@ -617,6 +633,7 @@ export function AppShell({
             ],
           },
           {
+            id: "deck-tools",
             label: "Deck tools",
             icon: Library,
             visible: true,
@@ -635,6 +652,7 @@ export function AppShell({
       : sharedView === true
         ? [
             {
+              id: "shared-resource",
               label: "Shared resource",
               icon: BookOpen,
               visible: true,
@@ -651,7 +669,8 @@ export function AppShell({
           ]
         : resolveNavGroups(state.settings.sidebarGroups);
   const visibleNavGroups = navGroups.filter((group) => group.visible);
-  const navItems = visibleNavGroups.flatMap((group) => group.items);
+  // The palette lists every page even when its sidebar section is hidden.
+  const paletteTargets = navGroups.flatMap((group) => group.items);
   const courseMatch = pathname.match(/^\/courses\/([^/]+)/);
   const activeCourse = courseMatch
     ? state.courses.find((course) => course.id === courseMatch[1])
@@ -659,22 +678,20 @@ export function AppShell({
   const courseMode = Boolean(activeCourse);
   /** Sections stay open by default; a click on the heading tucks it away. */
   const [closedGroups, setClosedGroups] = useState<string[]>(() =>
-    navGroups.slice(2).map((group) => group.label),
+    navGroups.slice(2).map((group) => group.id),
   );
-  const activeGroupLabel = visibleNavGroups.find((group) =>
+  const activeGroupId = navGroups.find((group) =>
     group.items.some((item) => isNavItemActive(item, pathname)),
-  )?.label;
+  )?.id;
   useEffect(() => {
-    if (!activeGroupLabel) return;
+    if (!activeGroupId) return;
     setClosedGroups((current) =>
-      current.includes(activeGroupLabel)
-        ? current.filter((label) => label !== activeGroupLabel)
-        : current,
+      current.includes(activeGroupId) ? current.filter((id) => id !== activeGroupId) : current,
     );
-  }, [activeGroupLabel, pathname]);
-  const toggleGroup = (label: string) =>
+  }, [activeGroupId, pathname]);
+  const toggleGroup = (id: string) =>
     setClosedGroups((current) =>
-      current.includes(label) ? current.filter((name) => name !== label) : [...current, label],
+      current.includes(id) ? current.filter((name) => name !== id) : [...current, id],
     );
   const { level, pct, intoLevel, needed } = levelFromXp(state.progress.lifetimeXp);
   const dueCount = useMemo(() => {
@@ -795,7 +812,7 @@ export function AppShell({
             <nav className="relative flex-1 overflow-y-auto px-3 pb-2">
               {collapsed ? (
                 visibleNavGroups.map((group) => (
-                  <div key={group.label} className="mt-4 space-y-0.5 first:mt-1">
+                  <div key={group.id} className="mt-4 space-y-0.5 first:mt-1">
                     <div aria-hidden className="mx-3 mb-2 border-t border-sidebar-border" />
                     {group.items.map((item, index) => {
                       const active = isNavItemActive(item, pathname);
@@ -807,7 +824,7 @@ export function AppShell({
                       const title = item.hint ? `${item.label} — ${item.hint}` : item.label;
                       const button = item.onClick ? (
                         <button
-                          key={`${group.label}-${item.to}-${item.label}-${index}`}
+                          key={`${group.id}-${item.to}-${item.label}-${index}`}
                           type="button"
                           onClick={item.onClick}
                           title={title}
@@ -817,7 +834,7 @@ export function AppShell({
                         </button>
                       ) : (
                         <Link
-                          key={`${group.label}-${item.to}-${item.label}-${index}`}
+                          key={`${group.id}-${item.to}-${item.label}-${index}`}
                           to={item.to}
                           title={title}
                           className={cn(navLinkClass(active), "justify-center px-2")}
@@ -826,7 +843,7 @@ export function AppShell({
                         </Link>
                       );
                       return (
-                        <div key={`${group.label}-${item.to}-${item.label}-${index}`}>
+                        <div key={`${group.id}-${item.to}-${item.label}-${index}`}>
                           {button}
                           {index < group.items.length - 1 && (
                             <div
@@ -842,16 +859,12 @@ export function AppShell({
               ) : (
                 <>
                   {visibleNavGroups.map((group) => {
-                    const closed = closedGroups.includes(group.label);
+                    const closed = closedGroups.includes(group.id);
                     const hasActive = group.items.some((item) => isNavItemActive(item, pathname));
-                    const panelId = `sidebar-section-${group.label.replace(/[^a-z]/gi, "-").toLowerCase()}`;
+                    const panelId = `sidebar-section-${group.id.replace(/[^a-z0-9]/gi, "-").toLowerCase()}`;
                     return (
-                      <section
-                        key={group.label}
-                        className="mt-4 first:mt-1"
-                        aria-label={group.label}
-                      >
-                        {group.label !== "Home" && (
+                      <section key={group.id} className="mt-4 first:mt-1" aria-label={group.label}>
+                        {group.id !== "Home" && (
                           <div aria-hidden className="mx-3 mb-2 border-t border-sidebar-border" />
                         )}
                         <button
@@ -859,7 +872,7 @@ export function AppShell({
                           aria-expanded={!closed}
                           aria-controls={panelId}
                           title={group.hint ? `${group.label} — ${group.hint}` : group.label}
-                          onClick={() => toggleGroup(group.label)}
+                          onClick={() => toggleGroup(group.id)}
                           className="press group/head mb-1 flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-left"
                         >
                           <span
@@ -886,7 +899,7 @@ export function AppShell({
                         {!closed && (
                           <ul id={panelId} className="space-y-0.5">
                             {group.items.map((item, index) => (
-                              <li key={`${group.label}-${item.to}-${item.label}-${index}`}>
+                              <li key={`${group.id}-${item.to}-${item.label}-${index}`}>
                                 <NavRow
                                   item={item}
                                   active={isNavItemActive(item, pathname)}
@@ -1080,14 +1093,14 @@ export function AppShell({
             className="print-hide relative flex gap-1 overflow-x-auto border-b-[3px] border-border bg-surface px-2.5 py-2 md:hidden"
           >
             {visibleNavGroups.slice(0, 2).map((group, groupIndex) => (
-              <div key={group.label} className="flex items-center gap-1.5">
+              <div key={group.id} className="flex items-center gap-1.5">
                 {groupIndex > 0 && (
                   <span aria-hidden className="h-5 w-px shrink-0 bg-sidebar-border" />
                 )}
                 {group.items[0] &&
                   renderMobileItem(
                     group.items[0],
-                    `${group.label}-${group.items[0].to}-${group.items[0].label}`,
+                    `${group.id}-${group.items[0].to}-${group.items[0].label}`,
                     mobilePillClass,
                   )}
               </div>
@@ -1115,7 +1128,7 @@ export function AppShell({
                     const menuItems = groupIndex < 2 ? group.items.slice(1) : group.items;
                     if (!menuItems.length) return null;
                     return (
-                      <section key={group.label} className="py-1">
+                      <section key={group.id} className="py-1">
                         <h2 className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                           {group.label}
                         </h2>
@@ -1123,7 +1136,7 @@ export function AppShell({
                           {menuItems.map((item) =>
                             renderMobileItem(
                               item,
-                              `${group.label}-${item.to}-${item.label}`,
+                              `${group.id}-${item.to}-${item.label}`,
                               mobileMoreItemClass,
                             ),
                           )}
@@ -1154,7 +1167,7 @@ export function AppShell({
           <CommandPalette
             open={palette.open}
             onOpenChange={palette.setOpen}
-            targets={navItems.map((item) => ({ to: item.to, label: item.label }))}
+            targets={paletteTargets.map((item) => ({ to: item.to, label: item.label }))}
           />
           {isDeveloperModeUnlocked() && state.settings.developerMode && <DeveloperDashboard />}
         </>

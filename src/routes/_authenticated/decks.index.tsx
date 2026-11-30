@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, Star, Plus, Layers } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
@@ -53,6 +53,20 @@ function DeckLibrary() {
   const [sort, setSort] = useState("recent");
   const [tag, setTag] = useState("all");
   const [labelFilter, setLabelFilter] = useState("all");
+
+  // Dashboard subject chips link here with ?q=<subject>; pick that up even
+  // when navigating from an already-open library page.
+  useEffect(() => {
+    setQ(search.q ?? "");
+  }, [search.q]);
+
+  const filtersActive = q !== "" || sort !== "recent" || tag !== "all" || labelFilter !== "all";
+  const clearFilters = () => {
+    setQ("");
+    setSort("recent");
+    setTag("all");
+    setLabelFilter("all");
+  };
 
   const tags = useMemo(
     () => Array.from(new Set(state.decks.flatMap((d) => d.tags))),
@@ -108,6 +122,7 @@ function DeckLibrary() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search decks, subjects, tags…"
+            aria-label="Search decks, subjects, tags"
             className="pl-9"
           />
         </div>
@@ -180,13 +195,25 @@ function DeckLibrary() {
       {decks.length === 0 ? (
         <div className="panel grid place-items-center p-16 text-center">
           <Layers className="size-8 text-muted-foreground" />
-          <p className="mt-4 font-medium">No decks found</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Copy Knowly's instructions into your AI, then bring the finished cards back here.
+          <p className="mt-4 font-medium">
+            {state.decks.length === 0 ? "No decks yet" : "No decks match those filters"}
           </p>
-          <Button className="mt-5" asChild>
-            <Link to="/generate">Open Prompt Forge</Link>
-          </Button>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {state.decks.length === 0
+              ? "Copy Knowly's instructions into your AI, then bring the finished cards back here."
+              : "Try a different search term, or clear the filters to see the whole library."}
+          </p>
+          {state.decks.length === 0 ? (
+            <Button className="mt-5" asChild>
+              <Link to="/generate">Open Prompt Forge</Link>
+            </Button>
+          ) : (
+            filtersActive && (
+              <Button className="mt-5" variant="outline" onClick={clearFilters}>
+                Clear search &amp; filters
+              </Button>
+            )
+          )}
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">

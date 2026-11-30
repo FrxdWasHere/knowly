@@ -76,6 +76,83 @@ export const Route = createFileRoute("/_authenticated/onboarding")({
   component: Onboarding,
 });
 
+/**
+ * Bug-bash-2 bug #25: where onboarding sends the user after `finish()`.
+ * The three deep links that need their own route params keep their
+ * special cases; every other same-origin `returnTo` path is restored
+ * generically. Anything missing, unsafe, or pointing back at onboarding
+ * itself falls back to the button's default destination. Pure so it can
+ * be unit-tested without a router harness; `finish()` only performs the
+ * navigation.
+ */
+export type OnboardingFinishDestination =
+  | {
+      kind: "study";
+      deckId: string;
+      part?: string;
+      stageId?: string;
+      activityId?: string;
+    }
+  | { kind: "arena"; deckId: string }
+  | { kind: "quiz"; deckId?: string }
+  | { kind: "path"; to: string; search: Record<string, string> }
+  | { kind: "fallback"; to: "/dashboard" | "/generate" | "/format" | "/decks" };
+
+export type OnboardingFinishFallback = "/dashboard" | "/generate" | "/format" | "/decks";
+
+/** Same-origin path, not onboarding itself, with nothing smuggled in it. */
+function isSafeReturnToPath(path: string): boolean {
+  if (!path.startsWith("/") || path.startsWith("//")) return false;
+  if (path === "/onboarding" || path.startsWith("/onboarding/")) return false;
+  // No backslashes, colons (scheme tricks) or whitespace: a returnTo is a
+  // plain in-app path, and deck ids never contain these.
+  if (/[\s\\:]/.test(path)) return false;
+  return true;
+}
+
+export function resolveOnboardingReturnTo(
+  returnTo: string | undefined,
+  fallback: OnboardingFinishFallback,
+): OnboardingFinishDestination {
+  const [path, query = ""] = (returnTo ?? "").split("?", 2);
+  const search = new URLSearchParams(query);
+  const decodedDeckId = (value: string) => {
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return "";
+    }
+  };
+
+  if (path.startsWith("/study/")) {
+    const deckId = decodedDeckId(path.slice("/study/".length));
+    if (deckId) {
+      return {
+        kind: "study",
+        deckId,
+        part: search.get("part") ?? undefined,
+        stageId: search.get("stageId") ?? undefined,
+        activityId: search.get("activityId") ?? undefined,
+      };
+    }
+    return { kind: "fallback", to: fallback };
+  }
+  if (path.startsWith("/arena/")) {
+    const deckId = decodedDeckId(path.slice("/arena/".length));
+    if (deckId) {
+      return { kind: "arena", deckId };
+    }
+    return { kind: "fallback", to: fallback };
+  }
+  if (path === "/quiz") {
+    return { kind: "quiz", deckId: search.get("deckId") ?? undefined };
+  }
+  if (isSafeReturnToPath(path)) {
+    return { kind: "path", to: path, search: Object.fromEntries(search.entries()) };
+  }
+  return { kind: "fallback", to: fallback };
+}
+
 const STEP_META = [
   { label: "Welcome", icon: Flame },
   { label: "How it works", icon: Bot },
@@ -274,51 +351,43 @@ function Onboarding() {
     setStep(next);
   };
 
-  const finish = (to: "/dashboard" | "/generate" | "/format" | "/decks") => {
+  const finish = (to: OnboardingFinishFallback) => {
     completeOnboarding();
-    const [path, query = ""] = (returnTo ?? "").split("?", 2);
-    const search = new URLSearchParams(query);
-    const decodedDeckId = (value: string) => {
-      try {
-        return decodeURIComponent(value);
-      } catch {
-        return "";
-      }
-    };
-
-    if (path.startsWith("/study/")) {
-      const deckId = decodedDeckId(path.slice("/study/".length));
-      if (deckId) {
+    const destination = resolveOnboardingReturnTo(returnTo, to);
+    switch (destination.kind) {
+      case "study":
         navigate({
           to: "/study/$deckId",
-          params: { deckId },
+          params: { deckId: destination.deckId },
           search: {
-            part: search.get("part") ?? undefined,
-            stageId: search.get("stageId") ?? undefined,
-            activityId: search.get("activityId") ?? undefined,
+            part: destination.part,
+            stageId: destination.stageId,
+            activityId: destination.activityId,
           },
           replace: true,
         });
         return;
-      }
-    }
-    if (path.startsWith("/arena/")) {
-      const deckId = decodedDeckId(path.slice("/arena/".length));
-      if (deckId) {
-        navigate({ to: "/arena/$deckId", params: { deckId }, replace: true });
+      case "arena":
+        navigate({ to: "/arena/$deckId", params: { deckId: destination.deckId }, replace: true });
         return;
-      }
+      case "quiz":
+        navigate({
+          to: "/quiz",
+          search: destination.deckId ? { deckId: destination.deckId } : {},
+          replace: true,
+        });
+        return;
+      case "path":
+        navigate({
+          to: destination.to as never,
+          search: destination.search as never,
+          replace: true,
+        });
+        return;
+      case "fallback":
+        navigate({ to: destination.to });
+        return;
     }
-    if (path === "/quiz") {
-      const deckId = search.get("deckId") ?? undefined;
-      navigate({
-        to: "/quiz",
-        search: deckId ? { deckId } : {},
-        replace: true,
-      });
-      return;
-    }
-    navigate({ to });
   };
 
   const doImport = () => {

@@ -63,8 +63,10 @@ function PaperShelfPage() {
         <div className="mb-6 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface-2/60 px-4 py-3 text-sm">
           <Award className="size-4 text-primary" />
           <span>
-            {papers.length} {papers.length === 1 ? "paper" : "papers"} · {average}% average across
-            every logged sitting
+            {papers.length} {papers.length === 1 ? "paper" : "papers"} ·{" "}
+            {average !== null
+              ? `${average}% average across every logged sitting`
+              : "no sittings logged yet"}
           </span>
         </div>
       )}
@@ -229,7 +231,7 @@ function PaperCard({
         />
         <Stat
           label="Best"
-          value={best ? `${best.score}/${best.total} (${best.percentage}%)` : "—"}
+          value={best ? `${best.score}/${best.total} (${best.percentage}%)` : "not sat yet"}
         />
       </div>
 
@@ -278,11 +280,12 @@ function PaperCard({
                 <button
                   type="button"
                   aria-label="Remove this sitting"
-                  onClick={() =>
+                  onClick={() => {
                     updatePaper(paper.id, {
                       sittings: paper.sittings.filter((x) => x.id !== sitting.id),
-                    })
-                  }
+                    });
+                    toast.success("Sitting removed");
+                  }}
                   className="ml-auto text-muted-foreground hover:text-destructive"
                 >
                   <Trash2 className="size-3" />
@@ -304,6 +307,31 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
+/**
+ * Validates the raw sitting-dialog inputs. Returns an error message, or null
+ * when the sitting is valid. Score must be a whole number within range;
+ * minutes is optional but, when given, must be a whole number >= 0.
+ */
+export function validateSittingInput(score: string, minutes: string, total: number): string | null {
+  const rawScore = Number(score);
+  if (
+    score === "" ||
+    Number.isNaN(rawScore) ||
+    !Number.isInteger(rawScore) ||
+    rawScore < 0 ||
+    rawScore > total
+  ) {
+    return `Enter a whole number of correct answers between 0 and ${total}`;
+  }
+  if (minutes !== "") {
+    const rawMinutes = Number(minutes);
+    if (Number.isNaN(rawMinutes) || !Number.isInteger(rawMinutes) || rawMinutes < 0) {
+      return "Time taken must be a whole number of minutes, 0 or more";
+    }
+  }
+  return null;
+}
+
 function SittingDialog({
   paper,
   onClose,
@@ -322,8 +350,9 @@ function SittingDialog({
   const percentage = total ? Math.round((Math.min(rawScore, total) / total) * 100) : 0;
 
   const submit = () => {
-    if (score === "" || Number.isNaN(rawScore) || rawScore < 0) {
-      toast.error("Enter the number of questions you got right");
+    const error = validateSittingInput(score, minutes, total);
+    if (error) {
+      toast.error(error);
       return;
     }
     onSubmit({
@@ -372,7 +401,7 @@ function SittingDialog({
               />
             </div>
           </div>
-          {score !== "" && (
+          {score !== "" && validateSittingInput(score, minutes, total) === null && (
             <Badge variant="outline" className="justify-center py-2 text-sm">
               {percentage}% —{" "}
               {percentage >= 70 ? "strong" : percentage >= 40 ? "getting there" : "needs work"}
