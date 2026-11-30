@@ -1,0 +1,352 @@
+import {
+  Activity,
+  BarChart3,
+  BookMarked,
+  BookOpen,
+  Brain,
+  BrainCircuit,
+  Bug,
+  CalendarCheck,
+  CalendarClock,
+  Camera,
+  Download,
+  FileBarChart,
+  FileText,
+  GraduationCap,
+  Hammer,
+  Hash,
+  Keyboard,
+  Library,
+  NotebookPen,
+  NotebookText,
+  Printer,
+  Rocket,
+  Settings as SettingsIcon,
+  Shuffle,
+  SlidersHorizontal,
+  Star,
+  Table2,
+  Tags,
+  Target,
+  Timer,
+  Trophy,
+  Wand2,
+  LayoutDashboard,
+  type LucideIcon,
+} from "lucide-react";
+import { openImportPanel } from "@/lib/import-panel";
+
+export interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  exact: boolean;
+  active?: boolean;
+  /** Short line explaining what the feature does — shown under the label. */
+  hint?: string;
+  /** When set the row runs an action instead of navigating (e.g. open the import panel). */
+  onClick?: () => void;
+}
+
+export interface NavGroup {
+  /** Stable key for the section — never renamed by the user. */
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  /** One-liner shown next to the section heading. */
+  hint?: string;
+  items: NavItem[];
+}
+
+/**
+ * Every sidebar section and its items. The order they appear in is controlled by
+ * `DEFAULT_SIDEBAR_GROUPS` (and each user's saved `settings.sidebarGroups`), so this
+ * array only declares what lives inside each section.
+ *
+ * Library holds exactly three things — decks, modules, and courses. Everything else
+ * that used to live there has a home elsewhere: card-browsing tools under Study,
+ * deck manipulation under Create, notebooks and the timetable under Learning,
+ * the study journal under Progress, and binder labels under Settings.
+ */
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    id: "Home",
+    label: "Home",
+    icon: LayoutDashboard,
+    items: [
+      {
+        to: "/dashboard",
+        label: "Dashboard",
+        icon: LayoutDashboard,
+        exact: true,
+        hint: "Daily snapshot — due cards, streak, weak topics",
+      },
+    ],
+  },
+  {
+    id: "Create",
+    label: "Create",
+    icon: Wand2,
+    hint: "Build, generate, or import study materials",
+    items: [
+      {
+        to: "/generate",
+        label: "Prompt Studio",
+        icon: Wand2,
+        exact: false,
+        hint: "Create deck, course, or module prompts in one studio",
+      },
+      {
+        to: "/import",
+        label: "Import",
+        icon: Download,
+        exact: false,
+        hint: "Any Knowly file: deck, questions, course, module, notebook, backup",
+        onClick: () => openImportPanel(),
+      },
+      {
+        to: "/forge",
+        label: "Deck Forge",
+        icon: Hammer,
+        exact: false,
+        hint: "Build cards by hand",
+      },
+      {
+        to: "/modules/forge",
+        label: "Module Forge",
+        icon: Hammer,
+        exact: false,
+        hint: "Build a module block by block",
+      },
+      {
+        to: "/deck-tools",
+        label: "Merge & Split",
+        icon: Shuffle,
+        exact: false,
+        hint: "Combine decks or split one by tag",
+      },
+    ],
+  },
+  {
+    id: "Library",
+    label: "Library",
+    icon: Library,
+    hint: "Decks, modules, and courses",
+    items: [
+      {
+        to: "/decks",
+        label: "Deck Library",
+        icon: Library,
+        exact: false,
+        hint: "All decks with due-count and mastery",
+      },
+      {
+        to: "/modules",
+        label: "Modules",
+        icon: BookOpen,
+        exact: true,
+        hint: "Standalone lessons",
+      },
+      {
+        to: "/courses",
+        label: "Courses",
+        icon: BookMarked,
+        exact: false,
+        hint: "Structured lessons, checkpoints, and exams",
+      },
+    ],
+  },
+  {
+    id: "Learning",
+    label: "Learning",
+    icon: BookMarked,
+    hint: "Notebooks and your class schedule",
+    items: [
+      {
+        to: "/notes",
+        label: "Notebooks",
+        icon: NotebookText,
+        exact: false,
+        hint: "Handwriting, drawing, PDF pages and audio",
+      },
+      {
+        to: "/timetable",
+        label: "Timetable",
+        icon: CalendarClock,
+        exact: true,
+        hint: "Your weekly classes and revision plan",
+      },
+    ],
+  },
+  {
+    id: "Study",
+    label: "Study",
+    icon: Brain,
+    hint: "Every way to practice",
+    items: [
+      {
+        to: "/review",
+        label: "Daily Review",
+        icon: Brain,
+        exact: false,
+        hint: "Cards due today, on a smart schedule",
+      },
+      {
+        to: "/cram",
+        label: "Cram Mode",
+        icon: Rocket,
+        exact: false,
+        hint: "Last-minute blitz — ignores the schedule",
+      },
+      {
+        to: "/quiz",
+        label: "Practice Quiz",
+        icon: BrainCircuit,
+        exact: false,
+        hint: "Build a custom quiz from any decks",
+      },
+      {
+        to: "/exam",
+        label: "Exam Simulator",
+        icon: GraduationCap,
+        exact: false,
+        hint: "Timed mock exam, graded after submit",
+      },
+      {
+        to: "/print",
+        label: "Print Exam",
+        icon: Printer,
+        exact: false,
+        hint: "Paper exam + answer key, ready to print",
+      },
+      {
+        to: "/papers",
+        label: "Paper Shelf",
+        icon: FileText,
+        exact: true,
+        hint: "Saved papers with every sitting's score",
+      },
+      {
+        to: "/focus",
+        label: "Focus Timer",
+        icon: Timer,
+        exact: false,
+        hint: "Pomodoro rounds with session tracking",
+      },
+      {
+        to: "/cards",
+        label: "Card Browser",
+        icon: Table2,
+        exact: false,
+        hint: "One searchable table of every question",
+      },
+      {
+        to: "/tags",
+        label: "Tag Explorer",
+        icon: Hash,
+        exact: false,
+        hint: "Browse by tag and concept",
+      },
+      {
+        to: "/bookmarks",
+        label: "Bookmarks & Notes",
+        icon: Star,
+        exact: false,
+        hint: "Starred cards with your personal notes",
+      },
+    ],
+  },
+  {
+    id: "Progress",
+    label: "Progress",
+    icon: Activity,
+    hint: "See how you're doing",
+    items: [
+      {
+        to: "/stats",
+        label: "Statistics",
+        icon: BarChart3,
+        exact: false,
+        hint: "Heatmap, study time, accuracy trends",
+      },
+      {
+        to: "/goals",
+        label: "Goals & Streaks",
+        icon: CalendarCheck,
+        exact: false,
+        hint: "Daily question goals and streak milestones",
+      },
+      {
+        to: "/achievements",
+        label: "Achievements",
+        icon: Trophy,
+        exact: false,
+        hint: "Badges unlocked as you study",
+      },
+      {
+        to: "/weak-spots",
+        label: "Weak Spots",
+        icon: Target,
+        exact: false,
+        hint: "Find your shakiest cards and concepts",
+      },
+      {
+        to: "/leeches",
+        label: "Trouble Cards",
+        icon: Bug,
+        exact: false,
+        hint: "Fix the cards you keep forgetting",
+      },
+      {
+        to: "/report",
+        label: "Progress Report",
+        icon: FileBarChart,
+        exact: false,
+        hint: "Printable summary for any date range",
+      },
+      {
+        to: "/journal",
+        label: "Study Journal",
+        icon: NotebookPen,
+        exact: false,
+        hint: "Daily reflections with mood and tags",
+      },
+    ],
+  },
+  {
+    id: "Settings",
+    label: "Settings",
+    icon: SlidersHorizontal,
+    hint: "Backups and preferences",
+    items: [
+      {
+        to: "/settings",
+        label: "Settings",
+        icon: SettingsIcon,
+        exact: false,
+        hint: "Appearance, study behavior, and sidebar preferences",
+      },
+      {
+        to: "/snapshots",
+        label: "Snapshots",
+        icon: Camera,
+        exact: false,
+        hint: "Back up or restore your entire library",
+      },
+      {
+        to: "/shortcuts",
+        label: "Shortcuts & Help",
+        icon: Keyboard,
+        exact: false,
+        hint: "Every keyboard shortcut and FAQ",
+      },
+      {
+        to: "/labels",
+        label: "Binder Labels",
+        icon: Tags,
+        exact: true,
+        hint: "Colour-code decks, courses and papers",
+      },
+    ],
+  },
+];

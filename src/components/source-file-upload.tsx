@@ -307,15 +307,16 @@ export function SourceFileUpload({
  * Get accept attribute for file input
  */
 function getAcceptAttribute(): string {
+  // Legacy .doc / .ppt are NOT listed: they are rejected by
+  // isSupportedFileType, so offering them in the picker only produced a
+  // generic "No supported files found" with no explanation (finding 16).
   const extensions = [
     ".txt",
     ".md",
     ".rtf",
     ".pdf",
     ".docx",
-    ".doc",
     ".pptx",
-    ".ppt",
     ".html",
     ".htm",
     ".json",
@@ -327,9 +328,7 @@ function getAcceptAttribute(): string {
     "text/rtf",
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/msword",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    "application/vnd.ms-powerpoint",
     "text/html",
     "application/json",
     "text/csv",

@@ -10,7 +10,7 @@ import {
   Layers,
   Sparkles,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDownToLine } from "lucide-react";
 import { AppPage } from "@/components/app-page";
@@ -149,6 +149,10 @@ function PrintExamPage() {
     { kind: "idle" } | { kind: "working"; message: string } | { kind: "error"; log: string }
   >({ kind: "idle" });
   const docxWorking = exportState.kind === "working";
+  // The in-flight export's AbortController: the Cancel button aborts it,
+  // and the exporter stops at the next chunk boundary.
+  const exportAbortRef = useRef<AbortController | null>(null);
+  const cancelExport = () => exportAbortRef.current?.abort();
 
   const pool = useMemo<Question[]>(() => {
     if (source === "json") return jsonQuestions ?? [];
@@ -262,10 +266,18 @@ function PrintExamPage() {
   };
 
   const handleExportDocx = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExportState({ kind: "working", message: "Preparing the export…" });
     try {
-      const { examDocxBlob } = await import("@/lib/docx-export");
+      const {
+        examDocxBlob,
+        DocxExportWarnings,
+        warningsToastDescription,
+      } = await import("@/lib/docx-export");
       const { defaultCoursePrintOptions } = await import("@/components/print/course-paper");
+      const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
+      const warnings = new DocxExportWarnings();
       const blob = await examDocxBlob(
         options.title || "Exam",
         paperQuestions,
@@ -273,20 +285,26 @@ function PrintExamPage() {
         defaultCoursePrintOptions,
         undefined,
         (message) => setExportState({ kind: "working", message }),
+        warnings,
+        { signal: controller.signal },
       );
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `${options.title || "exam"}.docx`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `${sanitizeDocxFilename(options.title || "exam")}.docx`);
       setExportState({ kind: "idle" });
-      toast.success("Word document downloaded");
+      toast.success("Word document downloaded", {
+        description: warningsToastDescription(warnings),
+      });
     } catch (error) {
+      if (error instanceof Error && error.name === "DocxExportAbortedError") {
+        setExportState({ kind: "idle" });
+        toast.info("Word export cancelled");
+        return;
+      }
       console.error("DOCX export failed:", error);
       const message = error instanceof Error ? error.message : String(error);
       setExportState({ kind: "error", log: message });
       toast.error("The Word file didn't download", { description: message.slice(0, 200) });
+    } finally {
+      if (exportAbortRef.current === controller) exportAbortRef.current = null;
     }
   };
 
@@ -403,6 +421,9 @@ function PrintExamPage() {
               <div className="flex items-center gap-2">
                 <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                 <span className="text-sm font-medium">{exportState.message}</span>
+                <Button variant="outline" size="sm" className="ml-auto" onClick={cancelExport}>
+                  Cancel export
+                </Button>
               </div>
               {/* Extract percentage from message like "50% ..." or "Rendering (20%)..." */}
               {(() => {

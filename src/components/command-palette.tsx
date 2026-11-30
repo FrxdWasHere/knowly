@@ -104,15 +104,6 @@ export function CommandPalette({
           >
             {state.settings.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           </CommandItem>
-          <CommandItem
-            value="action switch theme dark light"
-            onSelect={() => {
-              updateSettings({ theme: state.settings.theme === "dark" ? "light" : "dark" });
-              onOpenChange(false);
-            }}
-          >
-            Switch to {state.settings.theme === "dark" ? "light" : "dark"} theme
-          </CommandItem>
           <CommandItem value="action keyboard shortcuts help" onSelect={() => go("/shortcuts")}>
             Keyboard shortcuts
           </CommandItem>

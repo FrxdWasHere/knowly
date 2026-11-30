@@ -82,7 +82,22 @@ describe("normalizeState — defensive per-field repair (#1)", () => {
   it("repairs an old backup with settings: null", () => {
     const next = normalizeState({ settings: null } as never);
     expect(next.settings.accent).toBe(DEFAULT_STATE.settings.accent);
-    expect(next.settings.theme).toBe("light");
+    // The theme setting is gone: a repaired backup carries no theme key.
+    expect("theme" in next.settings).toBe(false);
+  });
+
+  it("fills in potatoMode: false for saves made before Potato Mode existed", () => {
+    const { potatoMode: _dropped, ...oldSettings } = DEFAULT_STATE.settings;
+    void _dropped;
+    const next = normalizeState({ settings: oldSettings } as never);
+    expect(next.settings.potatoMode).toBe(false);
+  });
+
+  it("keeps potatoMode: true from a save that has it", () => {
+    const next = normalizeState({
+      settings: { ...DEFAULT_STATE.settings, potatoMode: true },
+    } as never);
+    expect(next.settings.potatoMode).toBe(true);
   });
 
   it("repairs progress: null at version 1", () => {

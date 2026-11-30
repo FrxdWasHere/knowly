@@ -501,11 +501,10 @@ export interface Settings {
   studyReason: string;
   dailyGoal: number;
   confirmBeforeExit: boolean;
-  // appearance
-  theme: "dark" | "light";
+  // appearance — Knowly is light-only; there is no theme setting.
   /** Shared interior theme for Module and Course reading and print views. */
   documentTheme?: ExamTheme;
-  /** legacy palette id; app theming now comes from the built-in light/dark themes */
+  /** legacy palette id; app theming now comes from the built-in light theme */
   colorTheme: string;
   /** legacy custom palette, kept so older backups still restore cleanly */
   customTheme: {
@@ -540,6 +539,8 @@ export interface Settings {
   radius: number;
   buttonSize: "sm" | "default" | "lg";
   animationSpeed: number;
+  /** Barebones mode: no animations, gradients, shadows or wallpaper. */
+  potatoMode: boolean;
   showProgressBars: boolean;
   sidebarCollapsed: boolean;
   /** User-managed navigation section order, labels, and visibility. */

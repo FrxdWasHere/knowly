@@ -18,6 +18,7 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  ExternalHyperlink,
   Footer,
   Header,
   HeadingLevel,
@@ -34,7 +35,6 @@ import {
   TabStopType,
   Table,
   TableCell,
-  TableOfContents,
   TableRow,
   TextRun,
   TextWrappingType,
@@ -74,11 +74,27 @@ import {
 } from "@/lib/types";
 import {
   computedColorToHex,
+  containsRtl,
+  estimateDocxExport,
+  fitImageDimensions,
+  footerTextBudget,
   resolveHex,
+  seededShuffle,
   tint,
+  truncateWithEllipsis,
   px,
+  yieldToEventLoop,
+  throwIfAborted,
+  DocxExportAbortedError,
+  DocxImageBudget,
   CALLOUT_TONES,
+  DOCX_IMAGE_DECODE_LIMIT_BYTES,
+  DOCX_MAX_IMAGE_BYTES,
+  DOCX_SIZE_WARNING_BYTES,
+  DOCX_TOTAL_IMAGE_BYTES,
+  sanitizeDocxFilename,
   type CalloutTone,
+  type DocxExportEstimate,
   type FlowStyle,
   type Shading,
   type BorderLeft,
@@ -86,6 +102,306 @@ import {
 import { type ExamOptions } from "@/lib/exam-print";
 import { splitMath } from "@/lib/math";
 import { latexToDocxMath } from "@/lib/docx-math";
+
+/**
+ * Warnings collected while building a document (bug bash 3, H1): a bad
+ * LaTeX snippet no longer aborts the whole export — the raw source is kept
+ * as plain text (matching the UI's KaTeX `throwOnError: false` behaviour)
+ * and the offending question/field is recorded here so the export toast can
+ * tell the user which equations were downgraded. The caller creates one,
+ * passes it to a `*DocxBlob` function, and reads `.list` afterwards.
+ */
+export interface DocxExportWarning {
+  field: string;
+  source: string;
+}
+
+export class DocxExportWarnings {
+  readonly list: DocxExportWarning[] = [];
+  add(field: string, source: string): void {
+    if (!this.list.some((w) => w.field === field && w.source === source)) {
+      this.list.push({ field, source });
+    }
+  }
+  get size(): number {
+    return this.list.length;
+  }
+}
+
+/** Paragraph direction for RTL content (L4): bidi on, Word right-aligns. */
+function rtlProps(text: string): { bidirectional?: boolean } {
+  return containsRtl(text) ? { bidirectional: true } : {};
+}
+
+/** Strip common raw-HTML tags (and decode the usual entities) from markdown. */
+function stripHtmlTags(text: string): string {
+  return text
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<\/?(b|strong|i|em|u|s|del|code|span|div|p|a|sup|sub|mark|small)[^>]*>/gi, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+}
+
+/**
+ * Markdown backslash escapes (`\*`, `\$`, `\_`, `\\`, …) are protected with
+ * private-use placeholders before inline parsing so `\*foo\*` stays literal
+ * instead of becoming italic, then restored when the runs are built.
+ */
+const ESCAPED_CHAR = /\\([\\`*_{}[\]()#+\-.!<>$])/g;
+const protectEscapes = (text: string): string =>
+  text.replace(ESCAPED_CHAR, (_, c: string) => `\uE000${c.charCodeAt(0).toString(16)}\uE001`);
+const restoreEscapes = (text: string): string =>
+  text.replace(/\uE000([0-9a-f]+)\uE001/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+
+/** Activity squares carry the deck id in `block.markdown` (module-schema). */
+export function activityDeckId(block: CourseBlock): string | undefined {
+  if (!block || block.type !== "activity") return undefined;
+  const id = typeof block.markdown === "string" ? block.markdown.trim() : "";
+  return id ? id : undefined;
+}
+
+function activityDeckIds(blocks: CourseBlock[]): string[] {
+  return [...new Set(blocks.flatMap((b) => activityDeckId(b) ?? []))];
+}
+
+/** Rough byte size of a data-URL image without decoding it. */
+function dataUrlByteLength(url: string): number {
+  if (!url.startsWith("data:")) return 0;
+  const comma = url.indexOf(",");
+  return comma < 0 ? 0 : Math.floor((url.length - comma - 1) * 0.75);
+}
+
+/** Rough byte size of data-URL images embedded in blocks (L1 estimate). */
+function dataUrlImageBytes(blocks: CourseBlock[]): number {
+  let bytes = 0;
+  for (const block of blocks ?? []) {
+    if (block?.type === "image" && block.url) bytes += dataUrlByteLength(block.url);
+  }
+  return bytes;
+}
+
+/* ================================================================== *
+ * HEAVY-DOCUMENT ROBUSTNESS (bug bash 3, follow-up)
+ *
+ * A 500-page export used to be one long synchronous build: one bad
+ * question killed it, the tab froze while it ran, and the whole document
+ * plus the whole zip sat in memory twice over. The pieces below fix what
+ * can be fixed inside this library:
+ * - every question / block / answer renders in its own try/catch, so one
+ *   poisoned input becomes a placeholder + warning, never a dead export;
+ * - the chunked loops yield to the event loop per lesson / per 25 exam
+ *   questions / per 16 blocks, with real section counts on `onStatus`;
+ * - an AbortSignal threads through the same loops, so the UI can cancel;
+ * - images have a per-image byte cap, a per-export total budget, and a
+ *   decode limit, so one monster photo cannot OOM the tab;
+ * - a preflight estimate (counts + bytes) warns up front and recommends
+ *   the per-module split export for the biggest courses.
+ *
+ * What is NOT fixed here, deliberately: true streaming of the .docx
+ * package. Verified against the installed `docx` 9.13.0: `Packer.pack`
+ * calls `compiler.compile(...).generateAsync(...)` — JSZip builds the
+ * whole zip in memory — and `Packer.toStream` only wraps that same
+ * `generateAsync({ type: "nodebuffer" })` call, emitting the finished
+ * buffer as a single chunk. There is no streaming path to switch to
+ * without reimplementing the library's Compiler (serialising the whole
+ * Document graph to XML part by part and zipping it with a streaming
+ * writer); that is a named next step, not something to half-do here.
+ * The memory wins shipped instead: image budgets (the biggest
+ * uncontrolled allocation), direct embeds reusing the fetched bytes
+ * instead of copying them, and no duplicate copies of image data in the
+ * export path.
+ * ================================================================== */
+
+/** Per-run options for the heavy-document path (all optional, backward compatible). */
+export interface DocxExportRunOptions {
+  /** Cancels the export at the next chunk boundary. */
+  signal?: AbortSignal;
+  /** Per-image byte cap after downscale/re-encode (default DOCX_MAX_IMAGE_BYTES). */
+  maxImageBytes?: number;
+  /** Total embedded-image budget for this export (default DOCX_TOTAL_IMAGE_BYTES). */
+  totalImageBytes?: number;
+}
+
+/** Coerce a possibly-malformed stored array field to an array (never throws). */
+function asArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
+/** A visible placeholder for content that could not be rendered. */
+function placeholderParagraph(text: string, design: DocxPaperDesign): Paragraph {
+  return new Paragraph({
+    spacing: { before: 80, after: 80 },
+    children: [
+      new TextRun({ text, italics: true, color: design.muted }),
+    ],
+  });
+}
+
+/**
+ * One question, isolated: any throw while rendering it (malformed stored
+ * data, a bad option list, a null question) becomes a placeholder paragraph
+ * plus a warning entry, and the rest of the export carries on.
+ */
+function safeQuestionChildren(
+  q: Question,
+  number: number,
+  design: DocxPaperDesign,
+  warnings?: DocxExportWarnings,
+): Paragraph[] {
+  try {
+    if (!q || typeof q !== "object") throw new Error("missing question");
+    return questionChildren(q, number, design, warnings);
+  } catch {
+    warnings?.add(`Question ${number}`, `Question ${q?.id ?? number} could not be rendered`);
+    return [placeholderParagraph(`[Question ${number} could not be rendered]`, design)];
+  }
+}
+
+/** One exam question, isolated the same way. */
+function safeExamQuestionChildren(
+  question: Question,
+  index: number,
+  design: DocxPaperDesign,
+  options: ExamOptions,
+  warnings?: DocxExportWarnings,
+): Paragraph[] {
+  try {
+    if (!question || typeof question !== "object") throw new Error("missing question");
+    return examQuestionChildren(question, index, design, options, warnings);
+  } catch {
+    warnings?.add(`Exam question ${index}`, `Exam question ${index} could not be rendered`);
+    return [placeholderParagraph(`[Exam question ${index} could not be rendered]`, design)];
+  }
+}
+
+/** One answer-key line, isolated: a bad answer never kills the whole key. */
+function safeAnswerParagraph(
+  question: Question,
+  index: number,
+  design: DocxPaperDesign,
+  warnings?: DocxExportWarnings,
+): Paragraph {
+  try {
+    if (!question || typeof question !== "object") throw new Error("missing question");
+    return new Paragraph({
+      spacing: { after: 50 },
+      children: [
+        new TextRun({ text: `${index + 1}. `, bold: true }),
+        ...inlineRuns(printableAnswer(question), { bold: true }, [], undefined, warnings, `Answer ${index + 1}`),
+        ...(question.explanation
+          ? inlineRuns(` — ${question.explanation}`, {
+              italics: true,
+              color: design.muted,
+            }, [], undefined, warnings, `Answer ${index + 1}`)
+          : []),
+      ],
+      ...rtlProps(printableAnswer(question)),
+    });
+  } catch {
+    warnings?.add(`Answer ${index + 1}`, `Answer ${index + 1} could not be rendered`);
+    return placeholderParagraph(`[Answer ${index + 1} could not be rendered]`, design);
+  }
+}
+
+/**
+ * Toast description for the warnings collector. Warnings now cover more
+ * than bad equations (skipped images, unrenderable questions/tables), so
+ * the routes share this generic wording instead of each claiming the
+ * count is equations.
+ */
+export function warningsToastDescription(warnings: DocxExportWarnings): string | undefined {
+  if (warnings.size === 0) return undefined;
+  const n = warnings.size;
+  return `${n} item${n === 1 ? "" : "s"} couldn't be rendered fully and ${n === 1 ? "was" : "were"} kept as a placeholder or plain text.`;
+}
+
+/** Count the content behind a course for preflight (tolerates malformed data). */
+function countCourseContent(course: Course): {
+  questionCount: number;
+  blockCount: number;
+  textChars: number;
+  imageBytes: number;
+} {
+  let questionCount = 0;
+  let blockCount = 0;
+  let textChars = (course.title?.length ?? 0) + (course.description?.length ?? 0);
+  let imageBytes = 0;
+  for (const module of course.modules ?? []) {
+    if (!module || typeof module !== "object") continue;
+    for (const lesson of module.lessons ?? []) {
+      if (!lesson || typeof lesson !== "object") continue;
+      questionCount += lesson.questions?.length ?? 0;
+      blockCount += lesson.blocks?.length ?? 0;
+      textChars += lesson.summary?.length ?? 0;
+      for (const block of lesson.blocks ?? []) {
+        textChars += (block?.markdown?.length ?? 0) + (block?.title?.length ?? 0);
+      }
+      imageBytes += dataUrlImageBytes(lesson.blocks ?? []);
+    }
+    questionCount += module.quiz?.questions.length ?? 0;
+  }
+  questionCount += course.finalExam?.questions.length ?? 0;
+  return { questionCount, blockCount, textChars, imageBytes };
+}
+
+/** Preflight estimate for a whole course (pure, sync — safe to call before starting). */
+export function estimateCourseDocx(course: Course): DocxExportEstimate {
+  return estimateDocxExport(countCourseContent(course));
+}
+
+/** Preflight estimate for a single module. */
+export function estimateModuleDocx(module: Module): DocxExportEstimate {
+  const questionCount = module.questions?.length ?? 0;
+  let textChars = (module.title?.length ?? 0) + (module.notes?.length ?? 0);
+  for (const block of module.blocks ?? []) {
+    textChars += (block?.markdown?.length ?? 0) + (block?.title?.length ?? 0);
+  }
+  return estimateDocxExport({
+    questionCount,
+    blockCount: module.blocks?.length ?? 0,
+    textChars,
+    imageBytes: dataUrlImageBytes(module.blocks ?? []),
+  });
+}
+
+/** Preflight estimate for an exam paper. */
+export function estimateExamDocx(questions: Question[]): DocxExportEstimate {
+  const list = questions ?? [];
+  let textChars = 0;
+  for (const q of list) {
+    if (!q || typeof q !== "object") continue;
+    textChars += (q.question?.length ?? 0) + (q.answer?.length ?? 0);
+    for (const option of asArray<string>(q.options)) textChars += option?.length ?? 0;
+  }
+  return estimateDocxExport({ questionCount: list.length, textChars });
+}
+
+/**
+ * Preflight report (replaces the old bare `warnIfHugeExport`): counts and
+ * megabytes up front, plus the split-export suggestion for the biggest
+ * courses. This is a warning, not a cap — the export still runs.
+ */
+function reportPreflight(
+  estimate: DocxExportEstimate,
+  onStatus?: (message: string) => void,
+): void {
+  if (estimate.bytes <= DOCX_SIZE_WARNING_BYTES) return;
+  const mb = (estimate.bytes / 1_000_000).toFixed(1);
+  const splitHint = estimate.splitRecommended
+    ? " For the fastest result, export it in per-module parts instead."
+    : "";
+  onStatus?.(
+    `Large export — about ${mb} MB (${estimate.questionCount} questions, ${estimate.blockCount} blocks). This may take a moment…${splitHint}`,
+  );
+}
+
+// Re-exported for routes/tests that need the abort error type.
+export { DocxExportAbortedError };
 
 /* ================================================================== *
  * MARKDOWN-TO-DOCX CONVERSION
@@ -133,8 +449,11 @@ function markdownTextRuns(
   style: InlineRunStyle = {},
   suggestedHighlights: string[] = [],
   highlightFill?: string,
-): TextRun[] {
-  const runs: TextRun[] = [];
+): ParagraphChild[] {
+  const runs: ParagraphChild[] = [];
+  // Raw HTML is stripped (M7) and backslash escapes are protected (M7) before
+  // inline parsing, so `\*foo\*` stays literal and `<b>x</b>` renders as `x`.
+  const cleanText = protectEscapes(stripHtmlTags(text));
   const inheritedStyle = {
     ...(style.bold === undefined ? {} : { bold: style.bold }),
     ...(style.italics === undefined ? {} : { italics: style.italics }),
@@ -146,26 +465,49 @@ function markdownTextRuns(
   };
   const append = (value: string, formatting: TextRunFormatting = {}) => {
     const lowerValue = value.toLocaleLowerCase();
+    // Highlight EVERY occurrence of each phrase (M7), not just the first.
     const matches = suggestedHighlights
-      .map((phrase) => {
-        const start = lowerValue.indexOf(phrase.toLocaleLowerCase());
-        return start < 0 ? null : { start, end: start + phrase.length };
+      .flatMap((phrase) => {
+        const needle = phrase.toLocaleLowerCase();
+        if (!needle) return [];
+        const found: { start: number; end: number }[] = [];
+        let from = 0;
+        while (true) {
+          const start = lowerValue.indexOf(needle, from);
+          if (start < 0) break;
+          found.push({ start, end: start + phrase.length });
+          from = start + phrase.length;
+        }
+        return found;
       })
-      .filter((match): match is { start: number; end: number } => match !== null)
-      .sort((a, b) => a.start - b.start);
+      .sort((a, b) => a.start - b.start || b.end - a.end);
     let cursor = 0;
     const push = (segment: string, highlighted: boolean) => {
       if (!segment) return;
-      runs.push(
-        new TextRun({
-          ...inheritedStyle,
-          ...formatting,
-          text: segment,
-          ...(highlighted && highlightFill
-            ? { shading: { type: ShadingType.CLEAR, fill: highlightFill } }
-            : {}),
-        }),
-      );
+      // Newlines become real line breaks and tabs stay tabs (M8): `docx`
+      // emits a raw `\n` inside `<w:t>` otherwise, which Word renders as a
+      // space (or drops entirely).
+      for (const part of restoreEscapes(segment).split(/(\n|\t)/)) {
+        if (!part) continue;
+        if (part === "\n") {
+          runs.push(new TextRun({ break: 1 }));
+          continue;
+        }
+        if (part === "\t") {
+          runs.push(new TextRun({ children: ["\t"] }));
+          continue;
+        }
+        runs.push(
+          new TextRun({
+            ...inheritedStyle,
+            ...formatting,
+            text: part,
+            ...(highlighted && highlightFill
+              ? { shading: { type: ShadingType.CLEAR, fill: highlightFill } }
+              : {}),
+          }),
+        );
+      }
     };
 
     for (const match of matches) {
@@ -188,10 +530,10 @@ function markdownTextRuns(
   let last = 0;
   let match: RegExpExecArray | null;
 
-  while ((match = pattern.exec(text))) {
+  while ((match = pattern.exec(cleanText))) {
     // Add plain text before this match
     if (match.index > last) {
-      append(text.slice(last, match.index));
+      append(cleanText.slice(last, match.index));
     }
 
     // Bold-italic: ***...***
@@ -218,13 +560,23 @@ function markdownTextRuns(
     else if (match[6] != null) {
       append(match[6], { font: "Consolas", color: "1E293B" });
     }
-    // Link: [text](url) (groups 9-10)
+    // Link: [text](url) (groups 9-10) — a real clickable hyperlink (M4),
+    // not styled text with the URL dumped inline.
     else if (match[7] != null && match[8] != null) {
-      append(`${match[7]} (${match[8]})`, {
-        style: "Hyperlink",
-        color: "0563C1",
-        underline: { type: "single" },
-      });
+      runs.push(
+        new ExternalHyperlink({
+          link: match[8],
+          children: [
+            new TextRun({
+              ...inheritedStyle,
+              text: restoreEscapes(match[7]),
+              style: "Hyperlink",
+              color: "0563C1",
+              underline: { type: "single" },
+            }),
+          ],
+        }),
+      );
     }
     // Italic: *...* (group 11)
     else if (match[9] != null) {
@@ -239,8 +591,8 @@ function markdownTextRuns(
   }
 
   // Add remaining text
-  if (last < text.length) {
-    append(text.slice(last));
+  if (last < cleanText.length) {
+    append(cleanText.slice(last));
   }
 
   return runs.length > 0 ? runs : [new TextRun("")];
@@ -251,6 +603,8 @@ function inlineRuns(
   style: InlineRunStyle = {},
   suggestedHighlights: string[] = [],
   highlightFill?: string,
+  warnings?: DocxExportWarnings,
+  field = "content",
 ): ParagraphChild[] {
   const runs: ParagraphChild[] = [];
   const segments = splitMath(text);
@@ -258,7 +612,19 @@ function inlineRuns(
   segments.forEach((segment, index) => {
     if (segment.kind === "math") {
       if (segment.display && runs.length > 0) runs.push(new TextRun({ break: 1 }));
-      runs.push(latexToDocxMath(segment.source));
+      try {
+        runs.push(latexToDocxMath(segment.source));
+      } catch {
+        // H1: one bad equation must not kill the whole export. Fall back to
+        // the raw source as plain text (the UI's KaTeX renders it the same
+        // way with throwOnError: false) and record it for the export toast.
+        warnings?.add(field, segment.source);
+        runs.push(
+          new TextRun({
+            text: segment.display ? `$$${segment.source}$$` : `$${segment.source}$`,
+          }),
+        );
+      }
       if (segment.display && index < segments.length - 1) runs.push(new TextRun({ break: 1 }));
     } else {
       runs.push(...markdownTextRuns(segment.source, style, suggestedHighlights, highlightFill));
@@ -269,7 +635,10 @@ function inlineRuns(
 }
 
 /**
- * Parse markdown tables into Word table objects.
+ * Parse markdown tables into Word table objects. Every row is normalized to
+ * the header's cell count (H5): short rows are padded, extra cells merge
+ * into the last cell, so the `<w:tblGrid>` built from the header always
+ * matches every row.
  */
 function mdTable(
   header: string[],
@@ -277,6 +646,7 @@ function mdTable(
   design: DocxPaperDesign,
   suggestedHighlights: string[],
   highlightFill?: string,
+  warnings?: DocxExportWarnings,
 ): Table {
   const borderStyle =
     design.tableStyle === "editorial"
@@ -294,10 +664,19 @@ function mdTable(
     right: { style: borderStyle, size: borderSize, color: design.border },
   };
   const headerFill = design.style === "friendly" ? "F1F5F9" : tint(design.accent, 0.84);
+  const normalizeRow = (cells: string[]): string[] => {
+    const out = [...cells];
+    while (out.length < header.length) out.push("");
+    if (out.length > header.length) {
+      const extra = out.splice(header.length - 1);
+      out[header.length - 1] = extra.join(" | ");
+    }
+    return out;
+  };
   const rowOf = (cells: string[], isHeader: boolean) =>
     new TableRow({
       tableHeader: isHeader,
-      children: cells.map(
+      children: normalizeRow(cells).map(
         (cell) =>
           new TableCell({
             borders,
@@ -310,6 +689,8 @@ function mdTable(
                   isHeader ? { bold: true, color: design.ink } : {},
                   suggestedHighlights,
                   highlightFill,
+                  warnings,
+                  "Table",
                 ),
                 spacing: { line: 300, lineRule: "auto" },
               }),
@@ -333,6 +714,8 @@ function markdownToDocx(
   design: DocxPaperDesign,
   style: FlowStyle = {},
   suggestedHighlights: string[] = [],
+  warnings?: DocxExportWarnings,
+  field = "Lesson content",
 ): (Paragraph | Table)[] {
   const out: (Paragraph | Table)[] = [];
   const shading: Shading | undefined = style.fill
@@ -379,9 +762,11 @@ function markdownToDocx(
       }
       continue;
     }
-    const heading = line.match(/^(#{1,4})\s+(.*)$/);
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
     if (heading) {
       const level = heading[1].length;
+      // h5/h6 have no Word heading style here — they render as H4 (bold,
+      // via the style) rather than literally as `##### text` (M7).
       out.push(
         new Paragraph({
           heading:
@@ -392,8 +777,9 @@ function markdownToDocx(
                 : level === 3
                   ? HeadingLevel.HEADING_3
                   : HeadingLevel.HEADING_4,
-          children: inlineRuns(heading[2], {}, suggestedHighlights, highlightFill),
+          children: inlineRuns(heading[2], {}, suggestedHighlights, highlightFill, warnings, field),
           spacing: { before: level <= 2 ? 200 : 140, after: 80 },
+          ...rtlProps(heading[2]),
         }),
       );
       i++;
@@ -401,13 +787,15 @@ function markdownToDocx(
     }
     const separator = lines[i + 1] ?? "";
     if (line.trim().startsWith("|") && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(separator)) {
+      // A `\|` inside a cell is an escaped pipe, not a cell boundary (H5).
       const parse = (l: string) =>
         l
           .trim()
           .replace(/^\|/, "")
           .replace(/\|$/, "")
+          .replace(/\\\|/g, "\uE000")
           .split("|")
-          .map((c) => c.trim());
+          .map((c) => c.trim().replace(/\uE000/g, "|"));
       const header = parse(line);
       i += 2;
       const rows: string[][] = [];
@@ -415,12 +803,30 @@ function markdownToDocx(
         rows.push(parse(lines[i]));
         i++;
       }
-      out.push(mdTable(header, rows, design, suggestedHighlights, highlightFill));
+      // One poisoned table must not kill a 500-page export: a table that
+      // throws while building becomes a placeholder + warning instead.
+      try {
+        out.push(mdTable(header, rows, design, suggestedHighlights, highlightFill, warnings));
+      } catch {
+        warnings?.add(field, `Table could not be rendered: ${truncateWithEllipsis(header.join(" | "), 80)}`);
+        out.push(
+          new Paragraph({
+            children: [
+              new TextRun({
+                text: "[Table could not be rendered]",
+                italics: true,
+                color: design.muted,
+              }),
+            ],
+          }),
+        );
+      }
       out.push(new Paragraph({ spacing: { after: 80 }, children: [] }));
       continue;
     }
     if (line.trim().startsWith(">")) {
       while (i < lines.length && lines[i].trim().startsWith(">")) {
+        const quoteText = lines[i].replace(/^\s*>\s?/, "");
         out.push(
           new Paragraph({
             indent: { left: 360 },
@@ -428,10 +834,12 @@ function markdownToDocx(
               left: { style: BorderStyle.SINGLE, size: 18, color: design.accent, space: 10 },
             },
             children: inlineRuns(
-              lines[i].replace(/^\s*>\s?/, ""),
+              quoteText,
               { italics: true },
               suggestedHighlights,
               highlightFill,
+              warnings,
+              field,
             ),
             shading: { type: ShadingType.CLEAR, fill: design.soft },
             spacing: {
@@ -440,6 +848,7 @@ function markdownToDocx(
               line: design.lineSpacing,
               lineRule: "auto",
             },
+            ...rtlProps(quoteText),
           }),
         );
         i++;
@@ -448,19 +857,25 @@ function markdownToDocx(
     }
     if (/^\s*[-*+]\s+/.test(line)) {
       while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+        // Two spaces of indent per nesting level (M7), capped at level 8.
+        const indent = lines[i].match(/^\s*/)?.[0].length ?? 0;
+        const itemText = lines[i].replace(/^\s*[-*+]\s+/, "");
         out.push(
           new Paragraph({
-            bullet: { level: 0 },
+            bullet: { level: Math.min(8, Math.floor(indent / 2)) },
             children: inlineRuns(
-              lines[i].replace(/^\s*[-*+]\s+/, ""),
+              itemText,
               style,
               suggestedHighlights,
               highlightFill,
+              warnings,
+              field,
             ),
             shading,
             border,
             indent: style.fill ? { left: 40 } : undefined,
             spacing: { after: 60, line: design.lineSpacing, lineRule: "auto" },
+            ...rtlProps(itemText),
           }),
         );
         i++;
@@ -469,23 +884,29 @@ function markdownToDocx(
     }
     const ordered = /^\s*(\d+)[.)]\s+/;
     if (ordered.test(line)) {
+      // Renumber from 1 (M7): source lists are often all `1.` by mistake.
+      let number = 0;
       while (i < lines.length && ordered.test(lines[i])) {
-        const marker = lines[i].match(ordered)![1];
+        number++;
+        const itemText = lines[i].replace(ordered, "");
         out.push(
           new Paragraph({
             indent: { left: 360, hanging: 360 },
             children: [
-              new TextRun({ text: `${marker}. `, bold: true }),
+              new TextRun({ text: `${number}. `, bold: true }),
               ...inlineRuns(
-                lines[i].replace(ordered, ""),
+                itemText,
                 style,
                 suggestedHighlights,
                 highlightFill,
+                warnings,
+                field,
               ),
             ],
             shading,
             border,
             spacing: { after: 60, line: design.lineSpacing, lineRule: "auto" },
+            ...rtlProps(itemText),
           }),
         );
         i++;
@@ -521,16 +942,17 @@ function markdownToDocx(
     while (
       i < lines.length &&
       lines[i].trim() &&
-      !/^\s*([-*+]\s+|>|#{1,4}\s|\||```|\d+[.)]\s)/.test(lines[i]) &&
+      !/^\s*([-*+]\s+|>|#{1,6}\s|\||```|\d+[.)]\s)/.test(lines[i]) &&
       !/^\s*(---+|\*\*\*+|___+)\s*$/.test(lines[i])
     ) {
       buf.push(lines[i].trim());
       i++;
     }
     // tables inside callouts lose their fill; paragraphs carry the shaded style
+    const paraText = buf.join(" ");
     out.push(
       new Paragraph({
-        children: inlineRuns(buf.join(" "), style, suggestedHighlights, highlightFill),
+        children: inlineRuns(paraText, style, suggestedHighlights, highlightFill, warnings, field),
         shading,
         border,
         indent: style.fill ? { left: 40 } : undefined,
@@ -540,6 +962,7 @@ function markdownToDocx(
           line: design.lineSpacing,
           lineRule: "auto",
         },
+        ...rtlProps(paraText),
       }),
     );
   }
@@ -560,17 +983,41 @@ function metaRun(q: Question, design: DocxPaperDesign): TextRun {
 
 /**
  * Render a complete question with its options, blanks, or other interactive elements.
+ *
+ * Ordering items, matching right-hand options and the word bank are shown in
+ * a seeded shuffle (H2/M10) — the stored order IS the answer, so printing
+ * it would give the answer away. `printableAnswer` (stored order) is what
+ * the answer key uses, so the key stays correct. The seed is the question
+ * id, so a re-export shuffles identically.
  */
-function questionChildren(q: Question, number: number, design: DocxPaperDesign): Paragraph[] {
+function questionChildren(
+  q: Question,
+  number: number,
+  design: DocxPaperDesign,
+  warnings?: DocxExportWarnings,
+): Paragraph[] {
   const out: Paragraph[] = [];
+  const field = `Question ${number}`;
+  // Stored data is not always well-formed (a pasted import can leave
+  // `options` a string, or `id` missing): coerce list fields to arrays so
+  // a malformed question renders oddly instead of throwing.
+  const seed = typeof q.id === "string" && q.id ? q.id : `question-${number}`;
+  const options = asArray<string>(q.options);
+  const items = asArray<string>(q.items);
+  const pairs = asArray<{ left: string; right: string }>(q.pairs);
+  const wordBank = asArray<string>(q.wordBank);
+  const blanks = asArray<string>(q.blanks);
 
-  // Styled question number with background
+  // Styled question number with background. keepNext/keepLines (M2) keep
+  // the stem with its options instead of stranding it at a page bottom.
   out.push(
     new Paragraph({
       spacing: { before: 200, after: 80, line: 300, lineRule: "auto" },
       border: {
         top: { style: BorderStyle.SINGLE, size: 6, color: design.border, space: 2 },
       },
+      keepNext: true,
+      keepLines: true,
       children: [
         new TextRun({
           text: `${number}. `,
@@ -578,89 +1025,111 @@ function questionChildren(q: Question, number: number, design: DocxPaperDesign):
           size: 24 * 2,
           color: design.accent,
         }),
-        ...inlineRuns(q.question),
+        ...inlineRuns(q.question, {}, [], undefined, warnings, field),
         metaRun(q, design),
       ],
+      ...rtlProps(q.question),
     }),
   );
+  // Every follow-up line keeps its own lines together and, except the last
+  // one, stays with the line after it — a short question moves as a unit.
+  const followUp = (children: ParagraphChild[], last: boolean): Paragraph =>
+    new Paragraph({
+      indent: { left: 360 },
+      keepLines: true,
+      keepNext: !last,
+      children,
+    });
   switch (q.type) {
     case "multiple-choice":
     case "multiple-select":
-      (q.options ?? []).forEach((option, index) =>
+      options.forEach((option, index, all) =>
         out.push(
-          new Paragraph({
-            indent: { left: 360 },
-            children: [
+          followUp(
+            [
               new TextRun({
                 text: q.type === "multiple-select" ? "☐ " : `${LETTERS[index] ?? index + 1}. `,
                 bold: q.type !== "multiple-select",
               }),
-              ...inlineRuns(option),
+              ...inlineRuns(option, {}, [], undefined, warnings, field),
             ],
-          }),
+            index === all.length - 1,
+          ),
         ),
       );
       break;
     case "true-false":
       out.push(
-        new Paragraph({ indent: { left: 360 }, children: [new TextRun("☐ True        ☐ False")] }),
+        followUp([new TextRun("☐ True        ☐ False")], true),
       );
       break;
     case "ordering":
-      (q.items ?? []).forEach((item) =>
+      seededShuffle(items, seed).forEach((item, index, all) =>
         out.push(
-          new Paragraph({
-            indent: { left: 360 },
-            children: [new TextRun("________  "), ...inlineRuns(item)],
-          }),
+          followUp(
+            [new TextRun("________  "), ...inlineRuns(item, {}, [], undefined, warnings, field)],
+            index === all.length - 1,
+          ),
         ),
       );
       break;
     case "matching": {
-      (q.pairs ?? []).forEach((pair) =>
+      pairs.forEach((pair, index) =>
         out.push(
-          new Paragraph({
-            indent: { left: 360 },
-            children: [new TextRun("________  "), ...inlineRuns(pair.left)],
-          }),
+          followUp(
+            [new TextRun("________  "), ...inlineRuns(pair.left, {}, [], undefined, warnings, field)],
+            false,
+          ),
         ),
       );
-      (q.pairs ?? []).forEach((pair, index) =>
+      seededShuffle(
+        pairs.map((pair) => pair.right),
+        `${seed}:matching`,
+      ).forEach((right, index, all) =>
         out.push(
-          new Paragraph({
-            indent: { left: 360 },
-            children: [
+          followUp(
+            [
               new TextRun({ text: `${LETTERS[index] ?? index + 1}. `, bold: true }),
-              ...inlineRuns(pair.right),
+              ...inlineRuns(right, {}, [], undefined, warnings, field),
             ],
-          }),
+            index === all.length - 1,
+          ),
         ),
       );
       break;
     }
     case "word-bank": {
-      if (q.wordBank?.length) {
+      if (wordBank.length) {
         out.push(
-          new Paragraph({
-            indent: { left: 360 },
-            children: [
+          followUp(
+            [
               new TextRun({ text: "Word bank: ", bold: true }),
-              ...inlineRuns(q.wordBank.join(" · ")),
+              ...inlineRuns(
+                seededShuffle(wordBank, `${seed}:word-bank`).join(" · "),
+                {},
+                [],
+                undefined,
+                warnings,
+                field,
+              ),
             ],
-          }),
+            false,
+          ),
         );
       }
-      const blanks = Math.max(1, q.blanks?.length ?? 1);
-      for (let blank = 0; blank < blanks; blank++) {
-        out.push(new Paragraph({ indent: { left: 360 }, children: [new TextRun("____________")] }));
+      const blankCount = Math.max(1, blanks.length || 1);
+      for (let blank = 0; blank < blankCount; blank++) {
+        out.push(followUp([new TextRun("____________")], blank === blankCount - 1));
       }
       break;
     }
+    case "fill-blank":
+      // The blanks are already in the question text — no extra ruled lines
+      // (M10); those belong to short-answer questions.
+      break;
     default:
       for (let line = 0; line < 3; line++) {
-        out.push(
-          new Paragraph({ indent: { left: 360 }, children: [new TextRun("____________________")] }),
-        );
+        out.push(followUp([new TextRun("____________________")], line === 2));
       }
       break;
   }
@@ -670,37 +1139,35 @@ function questionChildren(q: Question, number: number, design: DocxPaperDesign):
 /**
  * Render a set of questions with a section heading.
  */
-function questionSet(label: string, questions: Question[], design: DocxPaperDesign): Paragraph[] {
-  if (questions.length === 0) return [];
+function questionSet(
+  label: string,
+  questions: Question[],
+  design: DocxPaperDesign,
+  warnings?: DocxExportWarnings,
+): Paragraph[] {
+  const list = questions ?? [];
+  if (list.length === 0) return [];
   return [
     new Paragraph({
       heading: HeadingLevel.HEADING_4,
       spacing: { before: 200, after: 60 },
       children: [new TextRun(label)],
     }),
-    ...questions.flatMap((q, index) => questionChildren(q, index + 1, design)),
+    ...list.flatMap((q, index) => safeQuestionChildren(q, index + 1, design, warnings)),
   ];
 }
 
 /**
- * Render answer lines with explanations for the answer key.
+ * Render answer lines with explanations for the answer key. Each line is
+ * isolated (see `safeAnswerParagraph`): one bad answer cannot kill the key.
  */
-function answerLines(questions: Question[], design: DocxPaperDesign): Paragraph[] {
-  return questions.map(
-    (question, index) =>
-      new Paragraph({
-        spacing: { after: 50 },
-        children: [
-          new TextRun({ text: `${index + 1}. `, bold: true }),
-          ...inlineRuns(printableAnswer(question), { bold: true }),
-          ...(question.explanation
-            ? inlineRuns(` — ${question.explanation}`, {
-                italics: true,
-                color: design.muted,
-              })
-            : []),
-        ],
-      }),
+function answerLines(
+  questions: Question[],
+  design: DocxPaperDesign,
+  warnings?: DocxExportWarnings,
+): Paragraph[] {
+  return (questions ?? []).map((question, index) =>
+    safeAnswerParagraph(question, index, design, warnings),
   );
 }
 
@@ -724,43 +1191,168 @@ export function docxImageType(mime: string): "jpg" | "png" | "gif" | "bmp" | und
   }
 }
 
+/** Longest side an embedded image may have; larger images are downscaled. */
+const MAX_IMAGE_DIMENSION = 1200;
+/** Widest/tallest an image is displayed on the page (px). */
+const MAX_DISPLAY_WIDTH = 460;
+const MAX_DISPLAY_HEIGHT = 480;
+
 /**
- * Render block images embedded in the DOCX or as placeholders.
+ * Fetch image bytes from a data: URL or a remote URL. Remote fetches are
+ * subject to CORS (M1): a host that does not send `Access-Control-Allow-Origin`
+ * rejects the fetch, and the export falls back to the `[Image]` placeholder
+ * — same-origin and CORS-enabled hosts embed fine. Returns null when the
+ * image cannot be obtained at all.
  */
-async function imageChildren(block: CourseBlock, design: DocxPaperDesign): Promise<Paragraph[]> {
-  if (block.url?.startsWith("data:image/")) {
-    const comma = block.url.indexOf(",");
-    const mime = block.url.slice(5, block.url.indexOf(";"));
-    const imageType = docxImageType(mime);
-    if (imageType) {
-      try {
-        const bytes = Uint8Array.from(atob(block.url.slice(comma + 1)), (c) => c.charCodeAt(0));
-        const bitmap = await createImageBitmap(
-          new Blob([bytes.buffer as ArrayBuffer], { type: mime }),
-        );
-        const scale = Math.min(1, 460 / bitmap.width);
-        return [
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 80, after: 80 },
-            children: [
-              new ImageRun({
-                type: imageType,
-                data: bytes,
-                transformation: {
-                  width: Math.round(bitmap.width * scale),
-                  height: Math.round(bitmap.height * scale),
-                },
-              }),
-            ],
-          }),
-        ];
-      } catch {
-        // fall through to the placeholder
-      }
+async function fetchImageBytes(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  if (url.startsWith("data:image/")) {
+    const comma = url.indexOf(",");
+    if (comma < 0) return null;
+    const mime = url.slice(5, url.indexOf(";"));
+    try {
+      return {
+        bytes: Uint8Array.from(atob(url.slice(comma + 1)), (c) => c.charCodeAt(0)),
+        mime,
+      };
+    } catch {
+      return null;
     }
   }
-  return [
+  if (/^https?:\/\//i.test(url)) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) return null;
+      const mime = response.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
+      return { bytes: new Uint8Array(await response.arrayBuffer()), mime };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function makeCanvas(
+  width: number,
+  height: number,
+): { getContext: (kind: "2d") => { drawImage: (...args: unknown[]) => void } | null; convertToBlob?: (options?: { type?: string }) => Promise<Blob>; toBlob?: (callback: (blob: Blob | null) => void, type?: string) => void } | null {
+  if (typeof OffscreenCanvas !== "undefined") {
+    return new OffscreenCanvas(width, height) as unknown as ReturnType<typeof makeCanvas>;
+  }
+  if (typeof document !== "undefined") {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    return canvas as unknown as ReturnType<typeof makeCanvas>;
+  }
+  return null;
+}
+
+async function canvasToBytes(
+  canvas: NonNullable<ReturnType<typeof makeCanvas>>,
+  mime: "image/png" | "image/jpeg",
+  quality?: number,
+): Promise<Uint8Array | null> {
+  // `makeCanvas` returns the narrowest common shape (OffscreenCanvas in
+  // workers, HTMLCanvasElement in the page); both accept a quality for
+  // JPEG, so cast to the shared surface once, here.
+  const drawable = canvas as unknown as {
+    convertToBlob?: (options?: { type?: string; quality?: number }) => Promise<Blob>;
+    toBlob?: (callback: (blob: Blob | null) => void, type?: string, quality?: number) => void;
+  };
+  try {
+    if (typeof drawable.convertToBlob === "function") {
+      const blob = await drawable.convertToBlob({ type: mime, quality });
+      return new Uint8Array(await blob.arrayBuffer());
+    }
+    if (typeof drawable.toBlob === "function") {
+      const blob = await new Promise<Blob | null>((resolve) =>
+        drawable.toBlob!((b) => resolve(b), mime, quality),
+      );
+      return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+type PreparedImage = {
+  bytes: Uint8Array;
+  type: "jpg" | "png" | "gif" | "bmp";
+  width: number;
+  height: number;
+};
+
+/**
+ * Prepare image bytes for embedding (M1): decode with `createImageBitmap`,
+ * rasterize anything the `docx` library cannot embed directly (WebP, SVG —
+ * TIFF is generally NOT decodable by `createImageBitmap`, so it still falls
+ * back to the placeholder) to PNG via canvas, and downscale/re-encode to
+ * `MAX_IMAGE_DIMENSION` so a 5 MB photo does not stay 5 MB in the file.
+ * Images already in an embeddable type and within the budget are embedded
+ * as-is — the fetched bytes are reused, not copied. Returns `null` when the
+ * image cannot be decoded at all (no `createImageBitmap` in this
+ * environment, unsupported type, corrupt data) and `"oversize"` when it was
+ * decoded fine but is still over `maxBytes` after downscale/re-encode, so
+ * the caller can warn about the size instead of silently dropping it.
+ */
+async function prepareImageForEmbed(
+  bytes: Uint8Array,
+  mime: string,
+  maxBytes: number = DOCX_MAX_IMAGE_BYTES,
+): Promise<PreparedImage | "oversize" | null> {
+  if (typeof createImageBitmap === "undefined") return null;
+  let bitmap: { width: number; height: number; close?: () => void };
+  try {
+    bitmap = await createImageBitmap(new Blob([bytes.buffer as ArrayBuffer], { type: mime }));
+  } catch {
+    return null;
+  }
+  try {
+    const fitted = fitImageDimensions(bitmap.width, bitmap.height, MAX_IMAGE_DIMENSION);
+    const directType = docxImageType(mime);
+    const withinDims = fitted.width === bitmap.width && fitted.height === bitmap.height;
+    if (directType && withinDims && bytes.length <= maxBytes) {
+      return { bytes, type: directType, width: bitmap.width, height: bitmap.height };
+    }
+    const canvas = makeCanvas(fitted.width, fitted.height);
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) return null;
+    context.drawImage(bitmap, 0, 0, fitted.width, fitted.height);
+    // A JPEG that only needs shrinking (dimensions already fit) is
+    // re-encoded as JPEG — rasterizing it to PNG would usually make it
+    // BIGGER, not smaller. Anything resized becomes PNG.
+    const reencoded =
+      mime === "image/jpeg" && withinDims
+        ? await canvasToBytes(canvas, "image/jpeg", 0.82)
+        : await canvasToBytes(canvas, "image/png");
+    if (!reencoded) return null;
+    if (reencoded.length > maxBytes) return "oversize";
+    return {
+      bytes: reencoded,
+      type: mime === "image/jpeg" && withinDims ? "jpg" : "png",
+      width: fitted.width,
+      height: fitted.height,
+    };
+  } finally {
+    bitmap.close?.();
+  }
+}
+
+/**
+ * Render block images embedded in the DOCX or as placeholders. Never
+ * throws: a fetch/decode/embed failure, an oversized image, or a spent
+ * image budget all degrade to a placeholder — with a warning entry for
+ * the oversized/budget cases so the export toast can say what was skipped.
+ * (Plain undecodable/CORS-blocked images keep the old silent placeholder:
+ * that is the pre-existing M1 behaviour, not a skip worth alarming over.)
+ */
+async function imageChildren(
+  block: CourseBlock,
+  design: DocxPaperDesign,
+  context: { warnings?: DocxExportWarnings; imageBudget?: DocxImageBudget; maxImageBytes?: number } = {},
+): Promise<Paragraph[]> {
+  const placeholder = (): Paragraph[] => [
     new Paragraph({
       alignment: AlignmentType.CENTER,
       children: [
@@ -772,21 +1364,199 @@ async function imageChildren(block: CourseBlock, design: DocxPaperDesign): Promi
       ],
     }),
   ];
+  const label = block.caption
+    ? `Image "${truncateWithEllipsis(block.caption, 60)}"`
+    : "Image";
+  try {
+    if (!block.url) return placeholder();
+    // Never decode a monster: the bitmap alone could OOM the tab.
+    if (dataUrlByteLength(block.url) > DOCX_IMAGE_DECODE_LIMIT_BYTES) {
+      context.warnings?.add(label, "Image skipped: too large to process (over 32 MB)");
+      return placeholder();
+    }
+    const maxBytes = context.maxImageBytes ?? DOCX_MAX_IMAGE_BYTES;
+    const fetched = await fetchImageBytes(block.url);
+    if (!fetched) return placeholder();
+    if (fetched.bytes.length > DOCX_IMAGE_DECODE_LIMIT_BYTES) {
+      context.warnings?.add(label, "Image skipped: too large to process (over 32 MB)");
+      return placeholder();
+    }
+    const prepared = await prepareImageForEmbed(fetched.bytes, fetched.mime, maxBytes);
+    if (prepared === "oversize") {
+      context.warnings?.add(
+        label,
+        `Image skipped: still over ${Math.round(maxBytes / 1_000_000)} MB after downscaling`,
+      );
+      return placeholder();
+    }
+    if (!prepared) return placeholder();
+    const image = prepared;
+    if (context.imageBudget && !context.imageBudget.tryReserve(image.bytes.length)) {
+      context.warnings?.add(label, "Image skipped: total image budget for this export is spent");
+      return placeholder();
+    }
+    const scale = Math.min(
+      1,
+      MAX_DISPLAY_WIDTH / image.width,
+      MAX_DISPLAY_HEIGHT / image.height,
+    );
+    return [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 80, after: 80 },
+        children: [
+          new ImageRun({
+            type: image.type,
+            data: image.bytes,
+            transformation: {
+              width: Math.round(image.width * scale),
+              height: Math.round(image.height * scale),
+            },
+          }),
+        ],
+      }),
+    ];
+  } catch {
+    context.warnings?.add(label, "Image could not be embedded");
+    return placeholder();
+  }
+}
+
+/** What `blockChildren` needs beyond the blocks themselves. */
+interface BlockContext {
+  /** Decks by id, for activity squares (`block.markdown` is the deck id). */
+  decksById?: Map<string, Deck>;
+  /** The lesson/module's own questions, for checkpoint markers. */
+  questions?: Question[];
+  warnings?: DocxExportWarnings;
+  /** Cancels the export at the next chunk boundary. */
+  signal?: AbortSignal;
+  /** Running total of embedded image bytes for this export. */
+  imageBudget?: DocxImageBudget;
+  /** Per-image byte cap (default DOCX_MAX_IMAGE_BYTES). */
+  maxImageBytes?: number;
+}
+
+/**
+ * One markdown source, isolated: a throw anywhere inside markdown parsing
+ * (a poisoned table, a pathological inline run) becomes a placeholder
+ * paragraph + warning instead of killing the whole export.
+ */
+function safeMarkdownToDocx(
+  md: string,
+  design: DocxPaperDesign,
+  style: FlowStyle = {},
+  suggestedHighlights: string[] = [],
+  warnings?: DocxExportWarnings,
+  field = "Lesson content",
+): (Paragraph | Table)[] {
+  try {
+    return markdownToDocx(md ?? "", design, style, suggestedHighlights, warnings, field);
+  } catch {
+    warnings?.add(field, `Content could not be rendered: ${truncateWithEllipsis(String(md ?? "").slice(0, 80), 80)}`);
+    return [placeholderParagraph("[Content could not be rendered]", design)];
+  }
 }
 
 /**
  * Render course blocks (markdown, callouts, images, dividers) into DOCX elements.
+ * Chunked: yields to the event loop every 16 blocks and honours `signal`,
+ * so a block-heavy lesson cannot freeze the tab or ignore a cancel.
  */
 async function blockChildren(
   blocks: CourseBlock[],
   design: DocxPaperDesign,
   onStatus?: (message: string) => void,
+  context: BlockContext = {},
 ): Promise<(Paragraph | Table)[]> {
   const out: (Paragraph | Table)[] = [];
-  for (const block of blocks) {
-    if (block.type === "checkpoint") continue;
+  const { decksById, questions, warnings, signal, imageBudget, maxImageBytes } = context;
+  const list = blocks ?? [];
+  for (const [blockIndex, block] of list.entries()) {
+    if (blockIndex > 0 && blockIndex % 16 === 0) {
+      throwIfAborted(signal);
+      await yieldToEventLoop();
+    }
+    if (!block || typeof block !== "object") {
+      warnings?.add(`Block ${blockIndex + 1}`, "Block could not be rendered");
+      out.push(placeholderParagraph(`[Block ${blockIndex + 1} could not be rendered]`, design));
+      continue;
+    }
+    if (block.type === "checkpoint") {
+      // M3: the checkpoint keeps its inline position as a marker. The
+      // question itself is still rendered at the end under "Check your
+      // understanding", so the marker names it instead of duplicating it
+      // (duplicating would also break the answer-key numbering).
+      const index = questions?.findIndex((q) => q?.id === block.questionId) ?? -1;
+      out.push(
+        new Paragraph({
+          shading: { type: ShadingType.CLEAR, fill: tint(design.accent, 0.94) },
+          border: {
+            left: { style: BorderStyle.SINGLE, size: 18, color: design.accent, space: 8 },
+          },
+          indent: { left: 60 },
+          spacing: { before: 120, after: 80, line: 300, lineRule: "auto" },
+          children: [
+            new TextRun({
+              text: index >= 0 ? `◆ Checkpoint · Question ${index + 1}` : "◆ Checkpoint",
+              bold: true,
+              color: design.accent,
+            }),
+            new TextRun({
+              text:
+                index >= 0
+                  ? " — see “Check your understanding” below"
+                  : " — question not found in this lesson",
+              italics: true,
+              color: design.muted,
+            }),
+          ],
+        }),
+      );
+      continue;
+    }
+    if (block.type === "activity") {
+      // H3: an activity square renders as a callout-style "Practice · {deck
+      // title}" paragraph, exactly like the print preview — it used to
+      // vanish from the .docx entirely, deck and all.
+      const deckId = activityDeckId(block);
+      const deck = deckId ? decksById?.get(deckId) : undefined;
+      const label = block.title || deck?.title || "Linked deck";
+      out.push(
+        new Paragraph({
+          shading: { type: ShadingType.CLEAR, fill: tint(design.accent, 0.94) },
+          border: {
+            left: { style: BorderStyle.SINGLE, size: 24, color: design.accent, space: 8 },
+          },
+          indent: { left: 60 },
+          spacing: { before: 160, after: 40, line: 300, lineRule: "auto" },
+          children: [
+            new TextRun({ text: `Practice · ${label}`, bold: true, size: 22 * 2, color: design.accent }),
+          ],
+        }),
+      );
+      out.push(
+        new Paragraph({
+          shading: { type: ShadingType.CLEAR, fill: tint(design.accent, 0.94) },
+          border: {
+            left: { style: BorderStyle.SINGLE, size: 24, color: design.accent, space: 8 },
+          },
+          indent: { left: 60 },
+          spacing: { before: 0, after: 80, line: 300, lineRule: "auto" },
+          children: [
+            new TextRun({
+              text: deck
+                ? `${deck.subject} · ${deck.questions?.length ?? 0} cards ready to study`
+                : "Relink this activity to a deck in the module editor.",
+              color: design.muted,
+            }),
+          ],
+        }),
+      );
+      continue;
+    }
     if (block.type === "markdown") {
-      out.push(...markdownToDocx(block.markdown ?? "", design, {}, block.highlightedText));
+      out.push(...safeMarkdownToDocx(block.markdown ?? "", design, {}, block.highlightedText, warnings));
     } else if (block.type === "callout" || block.type === "example") {
       const toneName = block.type === "example" ? "example" : (block.tone ?? "info");
       const onAccent = toneName === "info" || toneName === "tip" || toneName === "definition";
@@ -818,16 +1588,17 @@ async function blockChildren(
         }),
       );
       out.push(
-        ...markdownToDocx(
+        ...safeMarkdownToDocx(
           block.markdown ?? "",
           design,
           { fill, borderColor: border },
           block.highlightedText,
+          warnings,
         ),
       );
     } else if (block.type === "image") {
       onStatus?.("Embedding image…");
-      out.push(...(await imageChildren(block, design)));
+      out.push(...(await imageChildren(block, design, { warnings, imageBudget, maxImageBytes })));
     } else if (block.type === "divider") {
       // Better styled divider with more breathing room
       out.push(
@@ -857,6 +1628,7 @@ function coverChildren(
   design: DocxPaperDesign,
   options: CoursePrintOptions,
   dims: PaperDims,
+  warnings?: DocxExportWarnings,
 ): (Paragraph | Table)[] {
   const stats = courseStats(course, progress);
   const themed = options.coverStyle === "book";
@@ -878,7 +1650,7 @@ function coverChildren(
       spacing: { after: 40 },
       children: [
         new TextRun({ text: `${course.emoji || "📘"}  `, size: 44 * 2 }),
-        ...inlineRuns(subject, { bold: true, color: ink, size: 22 * 2, allCaps: true }),
+        ...inlineRuns(subject, { bold: true, color: ink, size: 22 * 2, allCaps: true }, [], undefined, warnings, "Cover"),
       ],
     }),
     new Paragraph({
@@ -891,7 +1663,7 @@ function coverChildren(
     new Paragraph({ spacing: { before: Math.round(dims.height * 0.2 * 15) }, children: [] }),
     new Paragraph({
       spacing: { after: 240, line: 320, lineRule: "auto" },
-      children: inlineRuns(course.title, { bold: true, color: ink, size: 64 * 2 }),
+      children: inlineRuns(course.title, { bold: true, color: ink, size: 64 * 2 }, [], undefined, warnings, "Cover"),
     }),
   );
 
@@ -899,7 +1671,7 @@ function coverChildren(
     out.push(
       new Paragraph({
         spacing: { after: 160 },
-        children: [...inlineRuns(course.description, { italics: true, color: muted, size: 24 })],
+        children: [...inlineRuns(course.description, { italics: true, color: muted, size: 24 }, [], undefined, warnings, "Cover")],
       }),
     );
   }
@@ -913,7 +1685,7 @@ function coverChildren(
           indent: { left: 240, hanging: 240 },
           children: [
             new TextRun({ text: "•  ", color: design.accent, bold: true }),
-            ...inlineRuns(objective, { color: design.ink, size: 21 }),
+            ...inlineRuns(objective, { color: design.ink, size: 21 }, [], undefined, warnings, "Cover"),
           ],
         }),
       );
@@ -952,7 +1724,7 @@ function coverChildren(
         spacing: { after: 80 },
         children: course.tags.flatMap((tag, index) => [
           ...(index > 0 ? [new TextRun({ text: "  ·  ", color: muted, size: 18 })] : []),
-          ...inlineRuns(tag, { color: ink, size: 18 }),
+          ...inlineRuns(tag, { color: ink, size: 18 }, [], undefined, warnings, "Cover"),
         ]),
       }),
     );
@@ -976,7 +1748,10 @@ function coverChildren(
 
 /**
  * Export a complete course to DOCX format, including modules, lessons,
- * assessments, answer key, and optional cover/contents.
+ * assessments, answer key, and optional cover/contents. Chunked: yields
+ * to the event loop after every lesson (with real section counts on
+ * `onStatus`) and honours `runOpts.signal`, so a 500-page course neither
+ * freezes the tab nor ignores a cancel.
  */
 export async function courseDocxBlob(
   course: Course,
@@ -984,7 +1759,15 @@ export async function courseDocxBlob(
   decks: Deck[],
   options: CoursePrintOptions,
   onStatus?: (message: string) => void,
+  warnings?: DocxExportWarnings,
+  runOpts?: DocxExportRunOptions,
 ): Promise<Blob> {
+  const signal = runOpts?.signal;
+  throwIfAborted(signal);
+  const imageBudget = new DocxImageBudget(
+    runOpts?.totalImageBytes ?? DOCX_TOTAL_IMAGE_BYTES,
+  );
+  const maxImageBytes = runOpts?.maxImageBytes ?? DOCX_MAX_IMAGE_BYTES;
   const design = resolveDocxDesign({
     theme: options.theme,
     palette: options.palette,
@@ -992,19 +1775,31 @@ export async function courseDocxBlob(
     style: options.printStyle,
   });
   const dims = getPaperDims(options.paper, options.orientation);
+  const modules = course.modules ?? [];
 
   onStatus?.("Gathering course content…");
 
-  const children: (Paragraph | Table | TableOfContents)[] = [];
+  // Preflight: counts + size up front, so a photo-heavy course warns
+  // instead of silently producing a 100 MB file.
+  reportPreflight(estimateCourseDocx(course), onStatus);
+
+  const children: (Paragraph | Table)[] = [];
   const pushAll = (parts: (Paragraph | Table)[]) => {
     for (const part of parts) children.push(part);
   };
-  const newPage = () => children.push(new Paragraph({ children: [new PageBreak()] }));
+  // H4: page breaks are controlled ONLY at call sites now (the Heading 1
+  // style no longer breaks). `brokePage` tracks an explicit break so the
+  // next heading does not add a second one on top of it.
+  let brokePage = false;
+  const newPage = () => {
+    children.push(new Paragraph({ children: [new PageBreak()] }));
+    brokePage = true;
+  };
 
   /* cover */
   if (options.includeCover) {
     onStatus?.("Creating cover page…");
-    pushAll(coverChildren(course, progress, design, options, dims));
+    pushAll(coverChildren(course, progress, design, options, dims, warnings));
     // a compact hero shares page 1 with the contents that follow
     if (options.heroLayout !== "compact") newPage();
   }
@@ -1012,18 +1807,62 @@ export async function courseDocxBlob(
   /* contents */
   if (options.includeToc) {
     onStatus?.("Generating table of contents…");
+    // M11: a static contents list, not a live TOC field. The field is empty
+    // until updated — Word auto-updates it on open, but LibreOffice and
+    // Google Docs ignore it, so the TOC showed as empty there. Static
+    // entries work everywhere (without page numbers: Word paginates this
+    // file when it opens it, so no page number written here could be right).
+    // The "Contents" title is a styled paragraph, not a heading, so it does
+    // not list itself.
     children.push(
       new Paragraph({
-        heading: HeadingLevel.HEADING_1,
         spacing: { after: 160 },
-        children: [new TextRun("Contents")],
+        children: [
+          new TextRun({ text: "Contents", bold: true, size: 36, color: design.accent }),
+        ],
       }),
-      new TableOfContents("Contents", { hyperlink: true, headingStyleRange: "1-3" }),
+    );
+    for (const [moduleIndex, module] of modules.entries()) {
+      if (!module || typeof module !== "object") continue;
+      children.push(
+        new Paragraph({
+          spacing: { after: 30 },
+          children: inlineRuns(`Module ${moduleIndex + 1} · ${module.title}`, { bold: true }, [], undefined, warnings, "Contents"),
+        }),
+      );
+      for (const [lessonIndex, lesson] of (module.lessons ?? []).entries()) {
+        if (!lesson || typeof lesson !== "object") continue;
+        children.push(
+          new Paragraph({
+            indent: { left: 360 },
+            spacing: { after: 30 },
+            children: inlineRuns(`Lesson ${lessonIndex + 1} · ${lesson.title}`, {}, [], undefined, warnings, "Contents"),
+          }),
+        );
+      }
+    }
+    if (course.finalExam?.questions.length) {
+      children.push(
+        new Paragraph({
+          spacing: { after: 30 },
+          children: inlineRuns(`Final exam · ${course.finalExam.title}`, { bold: true }, [], undefined, warnings, "Contents"),
+        }),
+      );
+    }
+    if (options.includeAnswerKey) {
+      children.push(
+        new Paragraph({
+          spacing: { after: 30 },
+          children: [new TextRun({ text: "Answer key", bold: true })],
+        }),
+      );
+    }
+    children.push(
       new Paragraph({
         spacing: { before: 160 },
         children: [
           new TextRun({
-            text: 'In Word: right-click the table and choose "Update Field" to refresh the page numbers.',
+            text: "Contents lists the sections in order. Page numbers are not shown: Word paginates this file when it opens it.",
             italics: true,
             color: design.muted,
             size: 18,
@@ -1032,6 +1871,10 @@ export async function courseDocxBlob(
       }),
     );
     if (options.breaks !== "lessons") newPage();
+    // With breaks === "lessons" there is no break after the TOC, so the TOC
+    // content now occupies the current page and the first module heading
+    // must break on its own (the cover break above must not suppress it).
+    else brokePage = false;
   }
 
   /* modules */
@@ -1042,63 +1885,83 @@ export async function courseDocxBlob(
   const pushDeck = (ids: string[], breakBeforeLessons: boolean) => {
     for (const id of ids) {
       const deck = deckById.get(id);
-      if (!deck || deck.questions.length === 0 || printedDecks.has(id)) continue;
+      if (!deck || !(deck.questions?.length) || printedDecks.has(id)) continue;
       printedDecks.add(id);
       children.push(
         new Paragraph({
           heading: HeadingLevel.HEADING_3,
           pageBreakBefore: breakBeforeLessons,
           spacing: { before: 200, after: 40 },
-          children: inlineRuns(`Practice deck · ${deck.title}`),
+          children: inlineRuns(`Practice deck · ${deck.title}`, {}, [], undefined, warnings, "Practice deck"),
         }),
       );
       if (deck.description) {
         children.push(
           new Paragraph({
             spacing: { after: 80 },
-            children: inlineRuns(deck.description, { color: design.muted }),
+            children: inlineRuns(deck.description, { color: design.muted }, [], undefined, warnings, "Practice deck"),
           }),
         );
       }
       deck.questions.forEach((question, index) =>
-        children.push(...questionChildren(question, index + 1, design)),
+        children.push(...safeQuestionChildren(question, index + 1, design, warnings)),
       );
     }
   };
 
-  for (const [moduleIndex, module] of course.modules.entries()) {
-    const progressPercent = Math.round((moduleIndex / course.modules.length) * 40 + 10); // 10-50%
+  // Running count for the chunked progress messages below.
+  let renderedQuestions = 0;
+  for (const [moduleIndex, module] of modules.entries()) {
+    throwIfAborted(signal);
+    if (!module || typeof module !== "object") {
+      warnings?.add(`Module ${moduleIndex + 1}`, "Module could not be rendered");
+      continue;
+    }
+    // 10–50% of the job is gathering module content, weighted by module
+    // index (L1: the percentage tracks real module progress, not a timer).
+    const progressPercent = Math.round((moduleIndex / modules.length) * 40 + 10);
     onStatus?.(
-      `Processing content: ${progressPercent}% (Module ${moduleIndex + 1}/${course.modules.length})`,
+      `Processing content: ${progressPercent}% (Module ${moduleIndex + 1}/${modules.length})`,
     );
+    // H4/M5: break before a module only when something is already on the
+    // page, no break was just emitted (cover/TOC), and breaks is not "flow".
+    const breakBeforeModule =
+      options.breaks !== "flow" && children.length > 0 && !brokePage;
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
-        pageBreakBefore: true,
+        pageBreakBefore: breakBeforeModule,
         spacing: { after: 80 },
-        children: inlineRuns(`Module ${moduleIndex + 1} · ${module.title}`),
+        children: inlineRuns(`Module ${moduleIndex + 1} · ${module.title}`, {}, [], undefined, warnings, "Module heading"),
       }),
     );
+    brokePage = false;
     if (module.summary) {
-      pushAll(markdownToDocx(module.summary, design));
+      pushAll(safeMarkdownToDocx(module.summary, design, {}, [], warnings, "Module summary"));
     }
-    for (const objective of module.objectives) {
+    for (const objective of module.objectives ?? []) {
       children.push(
         new Paragraph({
           bullet: { level: 0 },
           spacing: { after: 30 },
-          children: inlineRuns(objective),
+          children: inlineRuns(objective, {}, [], undefined, warnings, "Module objective"),
         }),
       );
     }
 
-    for (const [lessonIndex, lesson] of module.lessons.entries()) {
+    const lessons = module.lessons ?? [];
+    for (const [lessonIndex, lesson] of lessons.entries()) {
+      throwIfAborted(signal);
+      if (!lesson || typeof lesson !== "object") {
+        warnings?.add(`Lesson ${lessonIndex + 1}`, "Lesson could not be rendered");
+        continue;
+      }
       children.push(
         new Paragraph({
           heading: HeadingLevel.HEADING_2,
           pageBreakBefore: options.breaks === "lessons",
           spacing: { before: 240, after: 60 },
-          children: inlineRuns(`Lesson ${lessonIndex + 1} · ${lesson.title}`),
+          children: inlineRuns(`Lesson ${lessonIndex + 1} · ${lesson.title}`, {}, [], undefined, warnings, "Lesson heading"),
         }),
       );
       const meta = [
@@ -1114,19 +1977,36 @@ export async function courseDocxBlob(
         }),
       );
       if (lesson.summary) {
-        pushAll(markdownToDocx(lesson.summary, design));
+        pushAll(safeMarkdownToDocx(lesson.summary, design, {}, [], warnings, "Lesson summary"));
       }
-      for (const objective of lesson.objectives) {
+      for (const objective of lesson.objectives ?? []) {
         children.push(
           new Paragraph({
             bullet: { level: 0 },
             spacing: { after: 30 },
-            children: inlineRuns(objective),
+            children: inlineRuns(objective, {}, [], undefined, warnings, "Lesson objective"),
           }),
         );
       }
 
-      pushAll(await blockChildren(lesson.blocks, design, onStatus));
+      pushAll(
+        await blockChildren(lesson.blocks, design, onStatus, {
+          decksById: deckById,
+          questions: lesson.questions,
+          warnings,
+          signal,
+          imageBudget,
+          maxImageBytes,
+        }),
+      );
+      renderedQuestions += lesson.questions?.length ?? 0;
+      // Chunk boundary: yield to the event loop after every lesson so the
+      // tab stays alive on a 500-page course, and report real counts.
+      onStatus?.(
+        `Processing content: ${Math.round(((moduleIndex + (lessonIndex + 1) / Math.max(1, lessons.length)) / Math.max(1, modules.length)) * 40 + 10)}% (Module ${moduleIndex + 1}/${modules.length} · Lesson ${lessonIndex + 1}/${lessons.length} · ${renderedQuestions} questions)`,
+      );
+      await yieldToEventLoop();
+      throwIfAborted(signal);
 
       const lessonState = progress?.lessons[lesson.id];
       if (lessonState?.notes && options.includeNotes) {
@@ -1139,11 +2019,11 @@ export async function courseDocxBlob(
           }),
         );
         pushAll(
-          markdownToDocx(lessonState.notes, design, { borderColor: design.rule, italics: true }),
+          safeMarkdownToDocx(lessonState.notes, design, { borderColor: design.rule, italics: true }, [], warnings, "Lesson notes"),
         );
       }
 
-      pushAll(questionSet("Check your understanding", lesson.questions, design));
+      pushAll(questionSet("Check your understanding", lesson.questions, design, warnings));
     }
 
     if (module.quiz?.questions.length) {
@@ -1152,7 +2032,7 @@ export async function courseDocxBlob(
           heading: HeadingLevel.HEADING_2,
           spacing: { before: 240, after: 40 },
           pageBreakBefore: options.breaks === "lessons",
-          children: inlineRuns(`Module quiz · ${module.quiz.title}`),
+          children: inlineRuns(`Module quiz · ${module.quiz.title}`, {}, [], undefined, warnings, "Module quiz"),
         }),
       );
       children.push(
@@ -1169,11 +2049,23 @@ export async function courseDocxBlob(
         }),
       );
       module.quiz.questions.forEach((question, index) =>
-        children.push(...questionChildren(question, index + 1, design)),
+        children.push(...safeQuestionChildren(question, index + 1, design, warnings)),
       );
     }
 
-    pushDeck(module.linkedDeckIds, options.breaks === "lessons");
+    // H3: activity squares link decks too (deck id in block.markdown), so
+    // their decks print even when not in linkedDeckIds.
+    const moduleActivityDeckIds = (module.lessons ?? []).flatMap((lesson) =>
+      activityDeckIds(lesson.blocks ?? []),
+    );
+    pushDeck(
+      [...(module.linkedDeckIds ?? []), ...moduleActivityDeckIds],
+      options.breaks === "lessons",
+    );
+    // Yield between modules too: a module with many lessons already yields
+    // per lesson, but a lesson-free module would otherwise never yield.
+    await yieldToEventLoop();
+    throwIfAborted(signal);
   }
 
   /* final exam */
@@ -1181,9 +2073,9 @@ export async function courseDocxBlob(
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
-        pageBreakBefore: true,
+        pageBreakBefore: children.length > 0,
         spacing: { after: 40 },
-        children: inlineRuns(`Final exam · ${course.finalExam.title}`),
+        children: inlineRuns(`Final exam · ${course.finalExam.title}`, {}, [], undefined, warnings, "Final exam"),
       }),
       new Paragraph({
         spacing: { after: 100 },
@@ -1198,92 +2090,99 @@ export async function courseDocxBlob(
       }),
     );
     course.finalExam.questions.forEach((question, index) =>
-      children.push(...questionChildren(question, index + 1, design)),
+      children.push(...safeQuestionChildren(question, index + 1, design, warnings)),
     );
   }
 
   /* course practice decks */
-  pushDeck(course.linkedDeckIds, options.breaks === "lessons");
+  pushDeck(course.linkedDeckIds ?? [], options.breaks === "lessons");
 
   /* answer key */
   if (options.includeAnswerKey) {
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
-        pageBreakBefore: true,
+        pageBreakBefore: children.length > 0,
         spacing: { after: 120 },
         children: [new TextRun("Answer key")],
       }),
     );
-    course.modules.forEach((module, moduleIndex) => {
+    // The key is built module by module with a yield between modules, so
+    // it cannot become one long synchronous stretch on a huge course.
+    for (const [moduleIndex, module] of modules.entries()) {
+      throwIfAborted(signal);
+      if (!module || typeof module !== "object") continue;
       children.push(
         new Paragraph({
           heading: HeadingLevel.HEADING_2,
           spacing: { before: 200, after: 40 },
-          children: inlineRuns(`Module ${moduleIndex + 1} · ${module.title}`),
+          children: inlineRuns(`Module ${moduleIndex + 1} · ${module.title}`, {}, [], undefined, warnings, "Answer key"),
         }),
       );
-      module.lessons.forEach((lesson) => {
-        if (!lesson.questions.length) return;
+      (module.lessons ?? []).forEach((lesson) => {
+        if (!lesson || !lesson.questions?.length) return;
         children.push(
           new Paragraph({
             heading: HeadingLevel.HEADING_3,
             spacing: { before: 140, after: 40 },
-            children: inlineRuns(`Lesson · ${lesson.title}`),
+            children: inlineRuns(`Lesson · ${lesson.title}`, {}, [], undefined, warnings, "Answer key"),
           }),
         );
-        children.push(...answerLines(lesson.questions, design));
+        children.push(...answerLines(lesson.questions, design, warnings));
       });
       if (module.quiz?.questions.length) {
         children.push(
           new Paragraph({
             heading: HeadingLevel.HEADING_3,
             spacing: { before: 140, after: 40 },
-            children: inlineRuns(`Module quiz · ${module.quiz.title}`),
+            children: inlineRuns(`Module quiz · ${module.quiz.title}`, {}, [], undefined, warnings, "Answer key"),
           }),
         );
-        children.push(...answerLines(module.quiz.questions, design));
+        children.push(...answerLines(module.quiz.questions, design, warnings));
       }
-      module.linkedDeckIds.forEach((id) => {
+      // Activity-linked decks get their answers too (H3).
+      [...(module.linkedDeckIds ?? []), ...(module.lessons ?? []).flatMap((l) => activityDeckIds(l.blocks ?? []))].forEach((id) => {
         const deck = deckById.get(id);
-        if (!deck || !deck.questions.length || answeredDecks.has(id)) return;
+        if (!deck || !deck.questions?.length || answeredDecks.has(id)) return;
         answeredDecks.add(id);
         children.push(
           new Paragraph({
             heading: HeadingLevel.HEADING_3,
             spacing: { before: 140, after: 40 },
-            children: inlineRuns(`Practice deck · ${deck.title}`),
+            children: inlineRuns(`Practice deck · ${deck.title}`, {}, [], undefined, warnings, "Answer key"),
           }),
         );
-        children.push(...answerLines(deck.questions, design));
+        children.push(...answerLines(deck.questions, design, warnings));
       });
-    });
+      await yieldToEventLoop();
+    }
     if (course.finalExam?.questions.length) {
       children.push(
         new Paragraph({
           heading: HeadingLevel.HEADING_2,
           spacing: { before: 200, after: 40 },
-          children: inlineRuns(`Final exam · ${course.finalExam.title}`),
+          children: inlineRuns(`Final exam · ${course.finalExam.title}`, {}, [], undefined, warnings, "Answer key"),
         }),
       );
-      children.push(...answerLines(course.finalExam.questions, design));
+      children.push(...answerLines(course.finalExam.questions, design, warnings));
     }
-    course.linkedDeckIds.forEach((id) => {
+    course.linkedDeckIds?.forEach((id) => {
       const deck = deckById.get(id);
-      if (!deck || !deck.questions.length || answeredDecks.has(id)) return;
+      if (!deck || !deck.questions?.length || answeredDecks.has(id)) return;
       answeredDecks.add(id);
       children.push(
         new Paragraph({
           heading: HeadingLevel.HEADING_2,
           spacing: { before: 200, after: 40 },
-          children: inlineRuns(`Practice deck · ${deck.title}`),
+          children: inlineRuns(`Practice deck · ${deck.title}`, {}, [], undefined, warnings, "Answer key"),
         }),
       );
-      children.push(...answerLines(deck.questions, design));
+      children.push(...answerLines(deck.questions, design, warnings));
     });
   }
 
   onStatus?.("Rendering the paper design (60%)…");
+  throwIfAborted(signal);
   const art = await buildDocxPaperArt(design, dims, {
     cover: options.includeCover && options.coverStyle === "book",
     wash: true,
@@ -1301,7 +2200,76 @@ export async function courseDocxBlob(
     runningHeader: options.runningHeader ? course.title : null,
     coverDark: Boolean(options.includeCover && options.coverStyle === "book" && art.cover),
     onStatus,
+    warnings,
+    signal,
   });
+}
+
+/**
+ * Split export for the biggest courses: one .docx per module, zipped
+ * together (JSZip, the same dynamic-import pattern document-extraction
+ * uses — no new dependency). Each part is a single-module course built by
+ * `courseDocxBlob`, so every part gets the chunked build, the per-question
+ * isolation and the image budgets for free. The cover goes on part 1 only,
+ * each part carries its own answer key for its module, and the final exam
+ * (if any) rides in the last part. The route offers this when the
+ * preflight estimate recommends splitting.
+ */
+export async function courseDocxSplitZip(
+  course: Course,
+  progress: CourseProgress | undefined,
+  decks: Deck[],
+  options: CoursePrintOptions,
+  onStatus?: (message: string) => void,
+  warnings?: DocxExportWarnings,
+  runOpts?: DocxExportRunOptions,
+): Promise<Blob> {
+  const modules = course.modules ?? [];
+  if (modules.length < 2) {
+    throw new Error("Splitting needs at least two modules — export this course as one file instead.");
+  }
+  const signal = runOpts?.signal;
+  throwIfAborted(signal);
+  const JSZip = (await import("jszip")).default;
+  const zip = new JSZip();
+  for (const [index, module] of modules.entries()) {
+    throwIfAborted(signal);
+    const partNumber = index + 1;
+    onStatus?.(
+      `Building part ${partNumber} of ${modules.length}… (${Math.round(((index + 1) / modules.length) * 90)}%)`,
+    );
+    const partCourse: Course = {
+      ...course,
+      modules: [module],
+      // The final exam and the course-level decks belong in the last part.
+      finalExam: index === modules.length - 1 ? course.finalExam : undefined,
+      linkedDeckIds: index === modules.length - 1 ? (course.linkedDeckIds ?? []) : [],
+    };
+    const part = await courseDocxBlob(
+      partCourse,
+      progress,
+      decks,
+      {
+        ...options,
+        includeCover: index === 0 && options.includeCover,
+        includeToc: false,
+      },
+      onStatus,
+      warnings,
+      runOpts,
+    );
+    zip.file(
+      `${String(partNumber).padStart(2, "0")} - ${sanitizeDocxFilename(module.title, "module")}.docx`,
+      part,
+    );
+    await yieldToEventLoop();
+  }
+  onStatus?.("Zipping the parts… (95%)");
+  throwIfAborted(signal);
+  // DEFLATE, not JSZip's STORE default: the parts are whole .docx files,
+  // and storing them raw would bloat the zip and leave their inner zip
+  // signatures visible to naive zip scanners.
+  return zip.generateAsync({ type: "blob", compression: "DEFLATE" });
 }
 
 /**
@@ -1327,7 +2295,8 @@ export interface ModuleDocxOptions {
 
 /**
  * Export a module to DOCX format — similar to course export but without
- * cover, contents, or course-level assessments.
+ * cover, contents, or course-level assessments. Chunked like the course
+ * export: yields after the blocks and honours `runOpts.signal`.
  */
 export async function moduleDocxBlob(
   module: Module,
@@ -1335,7 +2304,15 @@ export async function moduleDocxBlob(
   progressNotes: string | undefined,
   options: ModuleDocxOptions,
   onStatus?: (message: string) => void,
+  warnings?: DocxExportWarnings,
+  runOpts?: DocxExportRunOptions,
 ): Promise<Blob> {
+  const signal = runOpts?.signal;
+  throwIfAborted(signal);
+  const imageBudget = new DocxImageBudget(
+    runOpts?.totalImageBytes ?? DOCX_TOTAL_IMAGE_BYTES,
+  );
+  const maxImageBytes = runOpts?.maxImageBytes ?? DOCX_MAX_IMAGE_BYTES;
   const design = resolveDocxDesign({
     theme: options.theme,
     palette: options.palette,
@@ -1347,8 +2324,11 @@ export async function moduleDocxBlob(
   const titleInk = themedTitle ? design.cover.ink : design.ink;
   const titleMuted = themedTitle ? design.cover.muted : design.muted;
   const titleLine = themedTitle ? design.cover.line : design.border;
+  const moduleQuestions = module.questions ?? [];
+  const moduleBlocks = module.blocks ?? [];
 
   onStatus?.("Gathering module content…");
+  reportPreflight(estimateModuleDocx(module), onStatus);
   const children: (Paragraph | Table)[] = [];
   const pushAll = (parts: (Paragraph | Table)[]) => {
     for (const part of parts) children.push(part);
@@ -1363,18 +2343,19 @@ export async function moduleDocxBlob(
     new Paragraph({
       heading: HeadingLevel.HEADING_1,
       spacing: { before: 120, after: 60 },
-      children: inlineRuns(module.title, { bold: true, color: titleInk }),
+      children: inlineRuns(module.title, { bold: true, color: titleInk }, [], undefined, warnings, "Module title"),
+      ...rtlProps(module.title),
     }),
     new Paragraph({
       spacing: { after: 160 },
       children: inlineRuns(
-        `${module.subject} · ${module.questions.length} questions · ${module.estimatedMinutes} min`,
+        `${module.subject} · ${moduleQuestions.length} questions · ${module.estimatedMinutes} min`,
         { color: titleMuted, size: 16, allCaps: true },
       ),
     }),
   );
 
-  if (module.objectives.length) {
+  if ((module.objectives ?? []).length) {
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_3,
@@ -1382,14 +2363,14 @@ export async function moduleDocxBlob(
         children: [new TextRun({ text: "What you'll learn", color: titleInk })],
       }),
     );
-    for (const objective of module.objectives) {
+    for (const objective of module.objectives ?? []) {
       children.push(
         new Paragraph({
           indent: { left: 240, hanging: 240 },
           spacing: { after: 40 },
           children: [
             new TextRun({ text: "•  ", color: design.accent, bold: true }),
-            ...inlineRuns(objective, { color: titleInk, size: 21 }),
+            ...inlineRuns(objective, { color: titleInk, size: 21 }, [], undefined, warnings, "Module objective"),
           ],
         }),
       );
@@ -1413,10 +2394,22 @@ export async function moduleDocxBlob(
   }
 
   if (module.notes) {
-    pushAll(markdownToDocx(module.notes, design));
+    pushAll(safeMarkdownToDocx(module.notes, design, {}, [], warnings, "Module notes"));
   }
 
-  pushAll(await blockChildren(module.blocks, design, onStatus));
+  const deckById = new Map(decks.map((deck) => [deck.id, deck]));
+  pushAll(
+    await blockChildren(moduleBlocks, design, onStatus, {
+      decksById: deckById,
+      questions: moduleQuestions,
+      warnings,
+      signal,
+      imageBudget,
+      maxImageBytes,
+    }),
+  );
+  await yieldToEventLoop();
+  throwIfAborted(signal);
 
   if (options.includeNotes && progressNotes) {
     children.push(
@@ -1427,29 +2420,31 @@ export async function moduleDocxBlob(
         children: [new TextRun({ text: "Your notes", bold: true, color: design.muted })],
       }),
     );
-    pushAll(markdownToDocx(progressNotes, design, { borderColor: design.rule, italics: true }));
+    pushAll(
+      safeMarkdownToDocx(progressNotes, design, { borderColor: design.rule, italics: true }, [], warnings, "Your notes"),
+    );
   }
 
-  pushAll(questionSet("Practice questions", module.questions, design));
+  pushAll(questionSet("Practice questions", moduleQuestions, design, warnings));
 
-  const deckById = new Map(decks.map((deck) => [deck.id, deck]));
-  const practiceDecks = module.linkedDeckIds
+  // H3: practice decks include activity-linked decks, not just linkedDeckIds.
+  const practiceDecks = [...new Set([...(module.linkedDeckIds ?? []), ...activityDeckIds(moduleBlocks)])]
     .map((id) => deckById.get(id))
-    .filter((deck): deck is Deck => !!deck && deck.questions.length > 0);
+    .filter((deck): deck is Deck => !!deck && (deck.questions?.length ?? 0) > 0);
   for (const deck of practiceDecks) {
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_3,
         spacing: { before: 200, after: 40 },
-        children: inlineRuns(`Practice deck · ${deck.title}`),
+        children: inlineRuns(`Practice deck · ${deck.title}`, {}, [], undefined, warnings, "Practice deck"),
       }),
     );
     deck.questions.forEach((question, index) =>
-      children.push(...questionChildren(question, index + 1, design)),
+      children.push(...safeQuestionChildren(question, index + 1, design, warnings)),
     );
   }
 
-  if (options.includeAnswerKey && (module.questions.length || practiceDecks.length)) {
+  if (options.includeAnswerKey && (moduleQuestions.length || practiceDecks.length)) {
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
@@ -1458,22 +2453,23 @@ export async function moduleDocxBlob(
         children: [new TextRun("Answer key")],
       }),
     );
-    if (module.questions.length) {
-      children.push(...answerLines(module.questions, design));
+    if (moduleQuestions.length) {
+      children.push(...answerLines(moduleQuestions, design, warnings));
     }
     for (const deck of practiceDecks) {
       children.push(
         new Paragraph({
           heading: HeadingLevel.HEADING_3,
           spacing: { before: 140, after: 40 },
-          children: inlineRuns(`Practice deck · ${deck.title}`),
+          children: inlineRuns(`Practice deck · ${deck.title}`, {}, [], undefined, warnings, "Answer key"),
         }),
-        ...answerLines(deck.questions, design),
+        ...answerLines(deck.questions, design, warnings),
       );
     }
   }
 
   onStatus?.("Rendering the paper design (60%)…");
+  throwIfAborted(signal);
   const art = await buildDocxPaperArt(design, dims, {
     cover: themedTitle,
     wash: true,
@@ -1490,6 +2486,8 @@ export async function moduleDocxBlob(
     runningHeader: null,
     coverDark: themedTitle && Boolean(art.cover),
     onStatus,
+    warnings,
+    signal,
   });
 }
 
@@ -1505,16 +2503,27 @@ function examQuestionChildren(
   index: number,
   design: DocxPaperDesign,
   options: ExamOptions,
+  warnings?: DocxExportWarnings,
 ): Paragraph[] {
   const children: Paragraph[] = [];
+  const field = `Exam question ${index}`;
   const compact = options.spacing === "compact";
   const before = compact ? 60 : 160;
   const after = compact ? 30 : 100;
   const optionAfter = compact ? 20 : 60;
   const answerLineCount = Math.max(0, Math.trunc(options.answerLines));
+  // Stored data is not always well-formed: coerce list fields to arrays so
+  // a malformed question renders oddly instead of throwing (see
+  // `questionChildren` for the course-side equivalent).
+  const seed = typeof question.id === "string" && question.id ? question.id : `exam-question-${index}`;
+  const mcOptions = asArray<string>(question.options);
+  const orderItems = asArray<string>(question.items);
+  const matchPairs = asArray<{ left: string; right: string }>(question.pairs);
+  const bankWords = asArray<string>(question.wordBank);
+  const blankList = asArray<string>(question.blanks);
   const hasFollowup =
     question.type === "multiple-choice" || question.type === "multiple-select"
-      ? (question.options?.length ?? 0) > 0
+      ? mcOptions.length > 0
       : question.type === "true-false" ||
         question.type === "ordering" ||
         question.type === "matching" ||
@@ -1524,13 +2533,15 @@ function examQuestionChildren(
   children.push(
     new Paragraph({
       spacing: { before, after: hasFollowup ? optionAfter : after },
+      keepNext: true,
+      keepLines: true,
       children: [
         new TextRun({
           text: `${examQuestionLabel(index - 1, options.numberStyle)} `,
           bold: true,
           color: design.accent,
         }),
-        ...inlineRuns(question.question),
+        ...inlineRuns(question.question, {}, [], undefined, warnings, field),
         ...(options.showPoints
           ? [
               new TextRun({
@@ -1541,14 +2552,25 @@ function examQuestionChildren(
             ]
           : []),
       ],
+      ...rtlProps(question.question),
     }),
   );
 
-  const appendLine = (runs: ParagraphChild[], indent = 360, spacingAfter = optionAfter) => {
+  // M2: option lines keep together and stay with the next line, so a
+  // short question moves as a unit instead of splitting across pages.
+  // `last` marks the final line of the question (no keepNext after it).
+  const appendLine = (
+    runs: ParagraphChild[],
+    indent = 360,
+    spacingAfter = optionAfter,
+    last = false,
+  ) => {
     children.push(
       new Paragraph({
         indent: { left: indent },
         spacing: { after: spacingAfter },
+        keepLines: true,
+        keepNext: !last,
         children: runs,
       }),
     );
@@ -1557,7 +2579,7 @@ function examQuestionChildren(
   switch (question.type) {
     case "multiple-choice":
     case "multiple-select":
-      (question.options ?? []).forEach((option, optionIndex, allOptions) =>
+      mcOptions.forEach((option, optionIndex, allOptions) =>
         appendLine(
           [
             new TextRun({
@@ -1568,19 +2590,21 @@ function examQuestionChildren(
               bold: question.type !== "multiple-select",
               color: design.accent,
             }),
-            ...inlineRuns(option),
+            ...inlineRuns(option, {}, [], undefined, warnings, field),
           ],
           360,
           optionIndex === allOptions.length - 1 ? after : optionAfter,
+          optionIndex === allOptions.length - 1,
         ),
       );
       break;
     case "true-false":
-      appendLine([new TextRun("◯ True        ◯ False")], 360, after);
+      appendLine([new TextRun("◯ True        ◯ False")], 360, after, true);
       break;
     case "ordering":
       {
-        const items = question.items ?? [];
+        // H2: display order is a seeded shuffle of the stored (correct) order.
+        const items = seededShuffle(orderItems, seed);
         appendLine(
           [new TextRun({ text: "Arrange in order:", italics: true, color: design.muted })],
           0,
@@ -1588,15 +2612,16 @@ function examQuestionChildren(
         );
         items.forEach((item, itemIndex) =>
           appendLine(
-            [new TextRun("________  "), ...inlineRuns(item)],
+            [new TextRun("________  "), ...inlineRuns(item, {}, [], undefined, warnings, field)],
             360,
             itemIndex === items.length - 1 ? after : optionAfter,
+            itemIndex === items.length - 1,
           ),
         );
       }
       break;
     case "matching": {
-      const pairs = question.pairs ?? [];
+      const pairs = matchPairs;
       appendLine(
         [new TextRun({ text: "Match each item:", italics: true, color: design.muted })],
         0,
@@ -1604,12 +2629,17 @@ function examQuestionChildren(
       );
       pairs.forEach((pair, pairIndex) =>
         appendLine(
-          [new TextRun(`${pairIndex + 1}. ________  `), ...inlineRuns(pair.left)],
+          [new TextRun(`${pairIndex + 1}. ________  `), ...inlineRuns(pair.left, {}, [], undefined, warnings, field)],
           360,
           optionAfter,
         ),
       );
-      pairs.forEach((pair, pairIndex) =>
+      // H2: the right-hand options are a seeded shuffle of the stored order,
+      // so 1=A, 2=B, … no longer gives the answers away.
+      seededShuffle(
+        pairs.map((pair) => pair.right),
+        `${seed}:matching`,
+      ).forEach((right, pairIndex, allRights) =>
         appendLine(
           [
             new TextRun({
@@ -1617,41 +2647,55 @@ function examQuestionChildren(
               bold: true,
               color: design.accent,
             }),
-            ...inlineRuns(pair.right),
+            ...inlineRuns(right, {}, [], undefined, warnings, field),
           ],
           360,
-          pairIndex === pairs.length - 1 ? after : optionAfter,
+          pairIndex === allRights.length - 1 ? after : optionAfter,
+          pairIndex === allRights.length - 1,
         ),
       );
       break;
     }
     case "word-bank": {
-      if (question.wordBank?.length) {
+      if (bankWords.length) {
         appendLine(
           [
             new TextRun({ text: "Word bank: ", bold: true }),
-            ...inlineRuns(question.wordBank.join(", ")),
+            ...inlineRuns(
+              seededShuffle(bankWords, `${seed}:word-bank`).join(", "),
+              {},
+              [],
+              undefined,
+              warnings,
+              field,
+            ),
           ],
           360,
           optionAfter,
         );
       }
-      const blankCount = Math.max(1, question.blanks?.length ?? 1);
+      const blankCount = Math.max(1, blankList.length || 1);
       for (let blank = 0; blank < blankCount; blank++) {
         appendLine(
           [new TextRun("____________________")],
           360,
           blank === blankCount - 1 ? after : optionAfter,
+          blank === blankCount - 1,
         );
       }
       break;
     }
+    case "fill-blank":
+      // M10: the blanks are already in the question text — no extra ruled
+      // lines (those belong to short-answer questions).
+      break;
     default:
       for (let line = 0; line < answerLineCount; line++) {
         appendLine(
           [new TextRun("______________________________")],
           360,
           line === answerLineCount - 1 ? after : optionAfter,
+          line === answerLineCount - 1,
         );
       }
       break;
@@ -1673,7 +2717,7 @@ function examQuestionsTable(questionBlocks: Paragraph[][]): Table {
           children: block ?? [new Paragraph({ children: [] })],
         }),
     );
-    rows.push(new TableRow({ children: cells }));
+    rows.push(new TableRow({ cantSplit: true, children: cells }));
   }
 
   const noBorder = { style: BorderStyle.NIL, size: 0, color: "FFFFFF", space: 0 };
@@ -1698,43 +2742,51 @@ function examAnswerLines(
   questions: Question[],
   design: DocxPaperDesign,
   options: ExamOptions,
+  warnings?: DocxExportWarnings,
 ): Paragraph[] {
   const lines: Paragraph[] = [];
 
-  questions.forEach((question, index) => {
-    const answer = printableAnswer(question);
-    const typeLabel = TYPE_LABELS[question.type] || question.type;
+  (questions ?? []).forEach((question, index) => {
+    // One bad answer must not kill the whole key.
+    try {
+      if (!question || typeof question !== "object") throw new Error("missing question");
+      const answer = printableAnswer(question);
+      const typeLabel = TYPE_LABELS[question.type] || question.type;
 
-    lines.push(
-      new Paragraph({
-        spacing: { before: 80, after: 40 },
-        children: [
-          new TextRun({
-            text: `${examQuestionLabel(index, options.numberStyle)} `,
-            bold: true,
-            color: design.accent,
-          }),
-          ...inlineRuns(answer, { bold: true }),
-          new TextRun({
-            text: ` — ${typeLabel}`,
-            color: design.muted,
-            italics: true,
-          }),
-        ],
-      }),
-    );
-
-    if (question.explanation) {
       lines.push(
         new Paragraph({
-          spacing: { after: 80 },
-          indent: { left: 360 },
-          children: inlineRuns(question.explanation, {
-            italics: true,
-            color: design.muted,
-          }),
+          spacing: { before: 80, after: 40 },
+          children: [
+            new TextRun({
+              text: `${examQuestionLabel(index, options.numberStyle)} `,
+              bold: true,
+              color: design.accent,
+            }),
+            ...inlineRuns(answer, { bold: true }, [], undefined, warnings, `Exam answer ${index + 1}`),
+            new TextRun({
+              text: ` — ${typeLabel}`,
+              color: design.muted,
+              italics: true,
+            }),
+          ],
         }),
       );
+
+      if (question.explanation) {
+        lines.push(
+          new Paragraph({
+            spacing: { after: 80 },
+            indent: { left: 360 },
+            children: inlineRuns(question.explanation, {
+              italics: true,
+              color: design.muted,
+            }, [], undefined, warnings, `Exam answer ${index + 1}`),
+          }),
+        );
+      }
+    } catch {
+      warnings?.add(`Exam answer ${index + 1}`, `Exam answer ${index + 1} could not be rendered`);
+      lines.push(placeholderParagraph(`[Exam answer ${index + 1} could not be rendered]`, design));
     }
   });
 
@@ -1742,7 +2794,9 @@ function examAnswerLines(
 }
 
 /**
- * Export an exam paper to DOCX format.
+ * Export an exam paper to DOCX format. Chunked: yields to the event loop
+ * every 25 questions (with real counts on `onStatus`) and honours
+ * `runOpts.signal`.
  */
 export async function examDocxBlob(
   title: string,
@@ -1751,7 +2805,12 @@ export async function examDocxBlob(
   coursePrintOptions: CoursePrintOptions,
   courseColor?: string,
   onStatus?: (message: string) => void,
+  warnings?: DocxExportWarnings,
+  runOpts?: DocxExportRunOptions,
 ): Promise<Blob> {
+  const signal = runOpts?.signal;
+  throwIfAborted(signal);
+  const list = questions ?? [];
   const appearance = resolveDocxExamAppearance(
     options,
     coursePrintOptions,
@@ -1763,6 +2822,7 @@ export async function examDocxBlob(
   const scaledFontSize = (factor: number) => Math.round(baseFontSizeHalfPoints * factor);
 
   onStatus?.("Building the exam…");
+  reportPreflight(estimateExamDocx(list), onStatus);
 
   const children: (Paragraph | Table)[] = [];
   const titleAlignment =
@@ -1777,7 +2837,7 @@ export async function examDocxBlob(
           bold: true,
           size: scaledFontSize(1.6),
           color: design.ink,
-        }),
+        }, [], undefined, warnings, "Exam title"),
       ],
     }),
   );
@@ -1791,7 +2851,7 @@ export async function examDocxBlob(
           italics: true,
           size: scaledFontSize(0.9),
           color: design.muted,
-        }),
+        }, [], undefined, warnings, "Exam subject"),
       }),
     );
   }
@@ -1801,9 +2861,9 @@ export async function examDocxBlob(
       new Paragraph({
         spacing: { after: 40 },
         children: [
-          ...inlineRuns(`Name: ${options.studentName || "________________"}    `),
-          ...inlineRuns(`Class: ${options.studentClass || "________________"}    `),
-          ...inlineRuns(`Date: ${options.date || "________________"}    `),
+          ...inlineRuns(`Name: ${options.studentName || "________________"}    `, {}, [], undefined, warnings, "Exam header"),
+          ...inlineRuns(`Class: ${options.studentClass || "________________"}    `, {}, [], undefined, warnings, "Exam header"),
+          ...inlineRuns(`Date: ${options.date || "________________"}    `, {}, [], undefined, warnings, "Exam header"),
           new TextRun("Score: ______"),
         ],
       }),
@@ -1813,7 +2873,7 @@ export async function examDocxBlob(
       new Paragraph({
         alignment: AlignmentType.RIGHT,
         spacing: { after: 120 },
-        children: inlineRuns(`Date: ${options.date}`, { italics: true }),
+        children: inlineRuns(`Date: ${options.date}`, { italics: true }, [], undefined, warnings, "Exam header"),
       }),
     );
   }
@@ -1830,14 +2890,14 @@ export async function examDocxBlob(
     children.push(
       new Paragraph({
         spacing: { after: 120 },
-        children: inlineRuns(options.instructions),
+        children: inlineRuns(options.instructions, {}, [], undefined, warnings, "Instructions"),
       }),
     );
   }
 
-  const totalPoints = options.pointsPerQuestion * questions.length;
+  const totalPoints = options.pointsPerQuestion * list.length;
   const headerMeta = [
-    `${questions.length} question${questions.length === 1 ? "" : "s"}`,
+    `${list.length} question${list.length === 1 ? "" : "s"}`,
     options.showPoints ? `${totalPoints} point${totalPoints === 1 ? "" : "s"}` : null,
   ]
     .filter(Boolean)
@@ -1867,14 +2927,29 @@ export async function examDocxBlob(
   }
 
   const questionBlocks: Paragraph[][] = [];
-  onStatus?.(`Formatting ${questions.length} questions…`);
-  questions.forEach((question, index) => {
+  onStatus?.(`Formatting ${list.length} questions…`);
+  for (const [index, question] of list.entries()) {
     if (index > 0 && index % 25 === 0) {
-      onStatus?.(`Formatting questions: ${index} of ${questions.length}`);
+      // Chunk boundary: yield + report real counts, so a 500-question
+      // paper cannot freeze the tab, and a cancel lands promptly.
+      onStatus?.(`Formatting questions: ${index} of ${list.length}`);
+      await yieldToEventLoop();
+      throwIfAborted(signal);
     }
-    questionBlocks.push(examQuestionChildren(question, index + 1, design, options));
-  });
-  if (options.columns === 2) {
+    questionBlocks.push(safeExamQuestionChildren(question, index + 1, design, options, warnings));
+  }
+  // L5: two columns waste half a row and can split a long question inside
+  // its cell, so a very long question drops the whole paper to one column.
+  const examQuestionLength = (q: Question): number =>
+    [
+      q?.question,
+      ...asArray<string>(q?.options),
+      ...asArray<string>(q?.items),
+      ...asArray<{ left: string; right: string }>(q?.pairs).flatMap((pair) => [pair?.left, pair?.right]),
+      ...asArray<string>(q?.wordBank),
+    ].join(" ").length;
+  const hasLongQuestion = list.some((q) => examQuestionLength(q) > 800);
+  if (options.columns === 2 && !hasLongQuestion) {
     if (questionBlocks.length) children.push(examQuestionsTable(questionBlocks));
   } else {
     children.push(...questionBlocks.flat());
@@ -1882,18 +2957,21 @@ export async function examDocxBlob(
 
   if (options.includeAnswerKey) {
     onStatus?.("Generating answer key…");
-    children.push(new Paragraph({ children: [new PageBreak()] }));
+    // H4: the break lives on the heading itself — no explicit PageBreak
+    // paragraph on top of it (that combination made a blank page).
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
+        pageBreakBefore: true,
         spacing: { after: 120 },
         children: [new TextRun("Answer key")],
       }),
     );
-    children.push(...examAnswerLines(questions, design, options));
+    children.push(...examAnswerLines(list, design, options, warnings));
   }
 
   onStatus?.("Rendering the paper design (20%)…");
+  throwIfAborted(signal);
   const art = await buildDocxPaperArt(design, dims, {
     cover: false,
     wash: true,
@@ -1903,7 +2981,13 @@ export async function examDocxBlob(
   return assembleDocx({
     title,
     children,
-    options: { ...coursePrintOptions, fontScale: options.fontSize },
+    // M6: the exam's spacing ("compact" | "roomy") maps onto the document's
+    // line spacing; previously the course default ("normal") always won.
+    options: {
+      ...coursePrintOptions,
+      fontScale: options.fontSize,
+      spacing: options.spacing === "roomy" ? "relaxed" : "compact",
+    },
     design,
     art,
     footerLeft: options.footerText?.trim() || title,
@@ -1912,6 +2996,8 @@ export async function examDocxBlob(
     headerAlignment: titleAlignment,
     coverDark: false,
     onStatus,
+    warnings,
+    signal,
   });
 }
 
@@ -1929,8 +3015,15 @@ function pageFooter(
   contentWidth: number,
   fontSizeHalfPoints: number,
   fontFamily: string,
+  warnings?: DocxExportWarnings,
 ): Footer | undefined {
   if (style === "none") return undefined;
+  // M12: a long title used to push the page number off the right edge or
+  // wrap the footer to two lines — truncate it with an ellipsis.
+  const footerLeft = truncateWithEllipsis(
+    left,
+    footerTextBudget(contentWidth, fontSizeHalfPoints),
+  );
   const numbers: string[] =
     style === "of"
       ? ["Page ", PageNumber.CURRENT, " of ", PageNumber.TOTAL_PAGES]
@@ -1942,13 +3035,13 @@ function pageFooter(
       new Paragraph({
         tabStops: [{ type: TabStopType.RIGHT, position: contentWidth }],
         children: [
-          ...(left
+          ...(footerLeft
             ? [
-                ...inlineRuns(left, {
+                ...inlineRuns(footerLeft, {
                   size: Math.round(fontSizeHalfPoints * 0.8),
                   font: fontFamily,
                   color,
-                }),
+                }, [], undefined, warnings, "Footer"),
               ]
             : []),
           new TextRun({
@@ -1976,6 +3069,7 @@ function pageHeader(
   fontSizeHalfPoints: number,
   fontFamily: string,
   alignment: (typeof AlignmentType)[keyof typeof AlignmentType],
+  warnings?: DocxExportWarnings,
 ): Header | undefined {
   if (!data && !runningHeader) return undefined;
   const children: ParagraphChild[] = [];
@@ -2005,7 +3099,7 @@ function pageHeader(
         allCaps: true,
         characterSpacing: 60,
         color,
-      }),
+      }, [], undefined, warnings, "Header"),
     );
   }
   return new Header({
@@ -2036,10 +3130,12 @@ async function assembleDocx({
   headerAlignment = AlignmentType.CENTER,
   coverDark,
   onStatus,
+  warnings,
+  signal,
 }: {
   title: string;
   description?: string;
-  children: (Paragraph | Table | TableOfContents)[];
+  children: (Paragraph | Table)[];
   options: {
     paper: PaperSizeId;
     orientation: PaperOrientation;
@@ -2057,6 +3153,8 @@ async function assembleDocx({
   /** true when page one carries the dark/light themed cover art */
   coverDark: boolean;
   onStatus?: (message: string) => void;
+  warnings?: DocxExportWarnings;
+  signal?: AbortSignal;
 }): Promise<Blob> {
   const dims = getPaperDims(options.paper, options.orientation);
   const contentWidth = px(dims.width - PRINT_MARGIN_PX * 2);
@@ -2123,7 +3221,6 @@ async function assembleDocx({
                 space: 6,
               },
             },
-            pageBreakBefore: true,
           }
         : {}),
     },
@@ -2137,6 +3234,7 @@ async function assembleDocx({
     bodyFontSizeHalfPoints,
     design.headingFont,
     headerAlignment,
+    warnings,
   );
   const bodyFooter = pageFooter(
     options.footerStyle,
@@ -2145,6 +3243,7 @@ async function assembleDocx({
     contentWidth,
     bodyFontSizeHalfPoints,
     design.headingFont,
+    warnings,
   );
   const coverHeader = coverDark
     ? pageHeader(
@@ -2155,6 +3254,7 @@ async function assembleDocx({
         bodyFontSizeHalfPoints,
         design.headingFont,
         headerAlignment,
+        warnings,
       )
     : undefined;
   const coverFooter = coverDark
@@ -2165,6 +3265,7 @@ async function assembleDocx({
         contentWidth,
         bodyFontSizeHalfPoints,
         design.headingFont,
+        warnings,
       )
     : undefined;
 
@@ -2231,6 +3332,13 @@ async function assembleDocx({
   });
 
   onStatus?.("Compressing the Word document (90%)…");
+  // Last chance to cancel before the pack: `Packer.toBlob` itself is one
+  // monolithic, uncancellable step (see the streaming note at the top of
+  // this file) — yield first so the tab gets a final paint and a cancel
+  // click lands before the zip build starts.
+  throwIfAborted(signal);
+  await yieldToEventLoop();
+  throwIfAborted(signal);
   const blob = await Packer.toBlob(docxDocument);
   onStatus?.("Done! Download ready (100%)");
   return blob;
