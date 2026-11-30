@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { RecoveryBackupMeta } from "./cloud-sync";
 
 export type CloudSyncStatus =
   "unavailable" | "signed-out" | "checking" | "syncing" | "synced" | "error";
@@ -15,6 +16,13 @@ export interface CloudSyncContextValue {
   /** Explicitly replace this device with the account copy. */
   restoreFromCloud: () => Promise<void>;
   downloadCloudBackup: () => void;
+  /** Newest-first recovery backups saved on this device before a replace. */
+  listRecoveryBackups: () => Promise<RecoveryBackupMeta[]>;
+  /**
+   * Replace this device with a recovery backup, then upload it so the cloud
+   * copy matches. Rejects when the backup is missing or damaged.
+   */
+  restoreRecoveryBackup: (key: string) => Promise<void>;
   /** Re-run the account check after a failure. */
   retry: () => void;
 }

@@ -25,7 +25,7 @@ export interface ColorTheme {
 
 /**
  * Print-cover palettes. App theming is hand-built in styles.css and limited to
- * the Daylight / Midnight modes; these swatches only colour printed covers.
+ * the light theme; these swatches only colour printed covers.
  */
 export const COLOR_THEMES: ColorTheme[] = [
   {

@@ -14,7 +14,7 @@ import {
   Sparkles,
   Type,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
@@ -142,6 +142,10 @@ function CoursePrintPage() {
   const [options, setOptions] = useState<CoursePrintOptions>(loadOptionsSync);
   const [exportState, setExportState] = useState<ExportState>({ kind: "idle" });
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
+  // The in-flight export's AbortController: the working overlay's Cancel
+  // button aborts it, and the exporter stops at the next chunk boundary.
+  const exportAbortRef = useRef<AbortController | null>(null);
+  const cancelExport = () => exportAbortRef.current?.abort();
   const docxWorking = exportState.kind === "working";
   const dims = getPaperDims(options.paper, options.orientation);
 
@@ -188,27 +192,96 @@ function CoursePrintPage() {
     setOptions((current) => ({ ...current, ...changes }));
 
   const handleExportDocx = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExportState({ kind: "working", message: "Preparing the export…" });
     try {
       // docx is a ~1 MB library — keep it out of the route chunk and load it
       // only when a Word export is actually requested.
-      const { courseDocxBlob } = await import("@/lib/docx-export");
-      const blob = await courseDocxBlob(course, progress, linkedDecks, options, (message) =>
-        setExportState({ kind: "working", message }),
+      const {
+        courseDocxBlob,
+        DocxExportWarnings,
+        warningsToastDescription,
+      } = await import("@/lib/docx-export");
+      const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
+      const warnings = new DocxExportWarnings();
+      // Pass ALL decks, not just linkedDecks: activity squares link decks by
+      // id in their blocks, and the exporter only prints decks it is given.
+      // Passing the full list is safe — it prints only decks the course
+      // references (linked ids + activity ids).
+      const blob = await courseDocxBlob(
+        course,
+        progress,
+        state.decks,
+        options,
+        (message) => setExportState({ kind: "working", message }),
+        warnings,
+        { signal: controller.signal },
       );
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `${course.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || "course"} — study pack.docx`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `${sanitizeDocxFilename(course.title, "course")} — study pack.docx`);
       setExportState({ kind: "idle" });
-      toast.success("Word document downloaded");
+      toast.success("Word document downloaded", {
+        description: warningsToastDescription(warnings),
+      });
     } catch (error) {
+      if (error instanceof Error && error.name === "DocxExportAbortedError") {
+        setExportState({ kind: "idle" });
+        toast.info("Word export cancelled");
+        return;
+      }
       console.error("DOCX export failed:", error);
       setExportState({ kind: "error", log: buildErrorLog(error) });
       const message = error instanceof Error ? error.message : String(error);
       toast.error("The Word file didn't download", { description: message.slice(0, 200) });
+    } finally {
+      if (exportAbortRef.current === controller) exportAbortRef.current = null;
+    }
+  };
+
+  // Split export for very large courses: one Word file per module, zipped.
+  // Offered when the preflight estimate recommends splitting (or whenever
+  // the course has more than one module — the button stays hidden for
+  // single-module courses, where splitting is meaningless).
+  const handleExportSplit = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setExportState({ kind: "working", message: "Preparing the split export…" });
+    try {
+      const {
+        courseDocxSplitZip,
+        DocxExportWarnings,
+        warningsToastDescription,
+      } = await import("@/lib/docx-export");
+      const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
+      const warnings = new DocxExportWarnings();
+      const blob = await courseDocxSplitZip(
+        course,
+        progress,
+        state.decks,
+        options,
+        (message) => setExportState({ kind: "working", message }),
+        warnings,
+        { signal: controller.signal },
+      );
+      downloadBlob(blob, `${sanitizeDocxFilename(course.title, "course")} — split study pack.zip`);
+      setExportState({ kind: "idle" });
+      toast.success("Split Word files downloaded", {
+        description:
+          warningsToastDescription(warnings) ??
+          `One Word file per module (${course.modules.length} parts) in a single zip.`,
+      });
+    } catch (error) {
+      if (error instanceof Error && error.name === "DocxExportAbortedError") {
+        setExportState({ kind: "idle" });
+        toast.info("Split export cancelled");
+        return;
+      }
+      console.error("DOCX split export failed:", error);
+      setExportState({ kind: "error", log: buildErrorLog(error) });
+      const message = error instanceof Error ? error.message : String(error);
+      toast.error("The split files didn't download", { description: message.slice(0, 200) });
+    } finally {
+      if (exportAbortRef.current === controller) exportAbortRef.current = null;
     }
   };
 
@@ -224,6 +297,16 @@ function CoursePrintPage() {
                 <Button variant="outline" onClick={handleExportDocx} disabled={docxWorking}>
                   <ArrowDownToLine /> Save as Word file
                 </Button>
+                {course.modules.length > 1 && (
+                  <Button
+                    variant="outline"
+                    onClick={handleExportSplit}
+                    disabled={docxWorking}
+                    title="One Word file per module, in a single zip — for very large courses"
+                  >
+                    <Columns2 /> Split into Word files
+                  </Button>
+                )}
                 <Button onClick={() => window.print()}>
                   <Printer /> Print / Save as PDF
                 </Button>
@@ -310,6 +393,10 @@ function CoursePrintPage() {
               <p className="mt-3 text-[11px] leading-4 text-muted-foreground">
                 Everything is created on this device — larger courses take a few seconds.
               </p>
+
+              <Button variant="outline" size="sm" className="mt-4" onClick={cancelExport}>
+                Cancel export
+              </Button>
             </div>
           </div>
         )}

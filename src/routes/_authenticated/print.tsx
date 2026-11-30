@@ -10,7 +10,7 @@ import {
   Layers,
   Sparkles,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDownToLine } from "lucide-react";
 import { AppPage } from "@/components/app-page";
@@ -85,21 +85,25 @@ export const Route = createFileRoute("/_authenticated/print")({
 function Chip({
   active,
   onClick,
+  disabled,
   children,
 }: {
   active: boolean;
   onClick: () => void;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       className={cn(
         "press rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
         active
           ? "border-primary bg-primary/15 text-foreground"
           : "border-border text-muted-foreground hover:border-primary/40",
+        disabled && "cursor-not-allowed opacity-50 hover:border-border",
       )}
     >
       {children}
@@ -145,6 +149,10 @@ function PrintExamPage() {
     { kind: "idle" } | { kind: "working"; message: string } | { kind: "error"; log: string }
   >({ kind: "idle" });
   const docxWorking = exportState.kind === "working";
+  // The in-flight export's AbortController: the Cancel button aborts it,
+  // and the exporter stops at the next chunk boundary.
+  const exportAbortRef = useRef<AbortController | null>(null);
+  const cancelExport = () => exportAbortRef.current?.abort();
 
   const pool = useMemo<Question[]>(() => {
     if (source === "json") return jsonQuestions ?? [];
@@ -258,10 +266,18 @@ function PrintExamPage() {
   };
 
   const handleExportDocx = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExportState({ kind: "working", message: "Preparing the export…" });
     try {
-      const { examDocxBlob } = await import("@/lib/docx-export");
+      const {
+        examDocxBlob,
+        DocxExportWarnings,
+        warningsToastDescription,
+      } = await import("@/lib/docx-export");
       const { defaultCoursePrintOptions } = await import("@/components/print/course-paper");
+      const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
+      const warnings = new DocxExportWarnings();
       const blob = await examDocxBlob(
         options.title || "Exam",
         paperQuestions,
@@ -269,20 +285,26 @@ function PrintExamPage() {
         defaultCoursePrintOptions,
         undefined,
         (message) => setExportState({ kind: "working", message }),
+        warnings,
+        { signal: controller.signal },
       );
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `${options.title || "exam"}.docx`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `${sanitizeDocxFilename(options.title || "exam")}.docx`);
       setExportState({ kind: "idle" });
-      toast.success("Word document downloaded");
+      toast.success("Word document downloaded", {
+        description: warningsToastDescription(warnings),
+      });
     } catch (error) {
+      if (error instanceof Error && error.name === "DocxExportAbortedError") {
+        setExportState({ kind: "idle" });
+        toast.info("Word export cancelled");
+        return;
+      }
       console.error("DOCX export failed:", error);
       const message = error instanceof Error ? error.message : String(error);
       setExportState({ kind: "error", log: message });
       toast.error("The Word file didn't download", { description: message.slice(0, 200) });
+    } finally {
+      if (exportAbortRef.current === controller) exportAbortRef.current = null;
     }
   };
 
@@ -346,7 +368,7 @@ function PrintExamPage() {
                 >
                   <FolderPlus /> Save to paper shelf
                 </Button>
-                <Button onClick={() => window.print()} disabled={!questions.length}>
+                <Button onClick={() => window.print()} disabled={!paperQuestions.length}>
                   <Printer /> Print / Save as PDF
                 </Button>
               </div>
@@ -399,6 +421,9 @@ function PrintExamPage() {
               <div className="flex items-center gap-2">
                 <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                 <span className="text-sm font-medium">{exportState.message}</span>
+                <Button variant="outline" size="sm" className="ml-auto" onClick={cancelExport}>
+                  Cancel export
+                </Button>
               </div>
               {/* Extract percentage from message like "50% ..." or "Rendering (20%)..." */}
               {(() => {
@@ -448,26 +473,33 @@ function PrintExamPage() {
       <div className="print-hide grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         <div className="space-y-6">
           <section className="panel p-5">
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant={source === "decks" ? "default" : "outline"}
-                onClick={() => setSource("decks")}
-              >
-                <Library /> My decks
-              </Button>
-              {!search.deckId && (
+            {fromPaper ? (
+              <p className="mt-4 text-xs leading-5 text-muted-foreground">
+                Reprinting “{fromPaper.title}” — this saved paper always prints exactly as it was,
+                so the deck picker is hidden here. Build a new paper to choose different questions.
+              </p>
+            ) : (
+              <div className="flex gap-2">
                 <Button
                   size="sm"
-                  variant={source === "json" ? "default" : "outline"}
-                  onClick={() => setSource("json")}
+                  variant={source === "decks" ? "default" : "outline"}
+                  onClick={() => setSource("decks")}
                 >
-                  <FileJson /> Paste questions
+                  <Library /> My decks
                 </Button>
-              )}
-            </div>
+                {!search.deckId && (
+                  <Button
+                    size="sm"
+                    variant={source === "json" ? "default" : "outline"}
+                    onClick={() => setSource("json")}
+                  >
+                    <FileJson /> Paste questions
+                  </Button>
+                )}
+              </div>
+            )}
 
-            {source === "decks" ? (
+            {fromPaper ? null : source === "decks" ? (
               <div className="mt-4 space-y-2">
                 {decks.length === 0 && (
                   <p className="text-xs text-muted-foreground">
@@ -542,6 +574,12 @@ function PrintExamPage() {
 
           <section className="panel space-y-4 p-5">
             <h2 className="text-sm font-semibold">What goes on the paper</h2>
+            {fromPaper && (
+              <p className="text-xs leading-5 text-muted-foreground">
+                A saved paper reprints exactly as it was — question count, types, difficulty and
+                shuffling don’t change it.
+              </p>
+            )}
 
             {mode === "single" && (
               <div className="space-y-2">
@@ -554,6 +592,7 @@ function PrintExamPage() {
                   min={1}
                   step={1}
                   value={count}
+                  disabled={Boolean(fromPaper)}
                   onChange={(e) => {
                     const raw = e.target.value;
                     if (raw === "") {
@@ -565,6 +604,12 @@ function PrintExamPage() {
                   }}
                   className="max-w-[120px]"
                 />
+                {!fromPaper && pool.length > 0 && count > pool.length && (
+                  <p className="text-[11px] leading-4 text-muted-foreground">
+                    Only {pool.length} questions match your filters — the paper will use all of
+                    them.
+                  </p>
+                )}
               </div>
             )}
 
@@ -575,6 +620,7 @@ function PrintExamPage() {
                   <Chip
                     key={t}
                     active={types.includes(t)}
+                    disabled={Boolean(fromPaper)}
                     onClick={() => toggle(types, t, setTypes)}
                   >
                     {TYPE_LABELS[t]}
@@ -590,6 +636,7 @@ function PrintExamPage() {
                   <Chip
                     key={d}
                     active={difficulties.includes(d)}
+                    disabled={Boolean(fromPaper)}
                     onClick={() => toggle(difficulties, d, setDifficulties)}
                   >
                     {d}
@@ -606,7 +653,11 @@ function PrintExamPage() {
                     Reshuffle
                   </Button>
                 )}
-                <Switch checked={shuffle} onCheckedChange={setShuffle} />
+                <Switch
+                  checked={shuffle}
+                  disabled={Boolean(fromPaper)}
+                  onCheckedChange={setShuffle}
+                />
               </div>
             </div>
           </section>
@@ -870,7 +921,9 @@ function PrintExamPage() {
                   type="number"
                   min={0}
                   value={options.pointsPerQuestion}
-                  onChange={(e) => set({ pointsPerQuestion: Number(e.target.value) || 0 })}
+                  onChange={(e) =>
+                    set({ pointsPerQuestion: Math.max(0, Number(e.target.value) || 0) })
+                  }
                 />
               </div>
               <div className="space-y-2">

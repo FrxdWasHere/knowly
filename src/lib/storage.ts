@@ -57,32 +57,47 @@ export async function getItem(key: string): Promise<string | null> {
 
 /**
  * Set a value in IndexedDB, with localStorage fallback.
+ *
+ * Rejects when the value could not be written anywhere, so callers that
+ * must know about a failed save (e.g. the autosave) can react. A successful
+ * localStorage fallback still resolves: the value did land.
  */
 export async function setItem(key: string, value: string): Promise<void> {
   if (!hasIndexedDb()) {
     try {
       window.localStorage.setItem(key, value);
-    } catch {
-      console.warn(`[Storage] Could not save to localStorage (${key}): quota exceeded or private mode`);
+      return;
+    } catch (err) {
+      console.warn(
+        `[Storage] Could not save to localStorage (${key}): quota exceeded or private mode`,
+      );
+      throw err instanceof Error ? err : new Error(`Could not save to localStorage (${key})`);
     }
-    return;
   }
 
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
-      const request = db.transaction(STORE_NAME, "readwrite").objectStore(STORE_NAME).put(value, key);
+      const request = db
+        .transaction(STORE_NAME, "readwrite")
+        .objectStore(STORE_NAME)
+        .put(value, key);
       request.onsuccess = () => resolve();
       request.onerror = () => reject(request.error);
     });
     db.close();
+    return;
   } catch (err) {
     console.warn(`[Storage] Error writing to IndexedDB (${key}):`, err);
-    try {
-      window.localStorage.setItem(key, value);
-    } catch {
-      console.warn(`[Storage] Could not save to localStorage (${key}): quota exceeded or private mode`);
-    }
+  }
+
+  try {
+    window.localStorage.setItem(key, value);
+  } catch (fallbackError) {
+    console.warn(
+      `[Storage] Could not save to localStorage (${key}): quota exceeded or private mode`,
+    );
+    throw fallbackError instanceof Error ? fallbackError : new Error(`Could not save (${key})`);
   }
 }
 

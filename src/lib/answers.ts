@@ -35,7 +35,10 @@ export function checkAnswer(question: Question, given: string): boolean {
     case "short-answer":
       return g === a || similarity(given, question.answer) >= 0.55;
     case "flashcard":
-      return true;
+      // Flashcards are self-graded ("Got it / Missed it") and must never be
+      // auto-passed by a typed answer: returning false here is fail-closed
+      // for any caller that still routes one through checkAnswer.
+      return false;
     default:
       return g === a;
   }

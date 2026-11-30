@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { NAV_GROUPS } from "./navigation";
+import { DEFAULT_SIDEBAR_GROUPS } from "./sidebar-preferences";
+
+const group = (id: string) => NAV_GROUPS.find((entry) => entry.id === id)!;
+const tos = (id: string) => group(id).items.map((item) => item.to);
+
+/**
+ * The full destination inventory. The restructure moves items between sections
+ * but must not lose, duplicate, or orphan any destination.
+ */
+const ALL_DESTINATIONS = [
+  "/dashboard",
+  "/generate",
+  "/import",
+  "/forge",
+  "/modules/forge",
+  "/deck-tools",
+  "/decks",
+  "/modules",
+  "/courses",
+  "/notes",
+  "/timetable",
+  "/review",
+  "/cram",
+  "/quiz",
+  "/exam",
+  "/print",
+  "/papers",
+  "/focus",
+  "/cards",
+  "/tags",
+  "/bookmarks",
+  "/stats",
+  "/goals",
+  "/achievements",
+  "/weak-spots",
+  "/leeches",
+  "/report",
+  "/journal",
+  "/settings",
+  "/snapshots",
+  "/shortcuts",
+  "/labels",
+];
+
+describe("sidebar navigation structure", () => {
+  it("Library holds exactly decks, modules, and courses", () => {
+    expect(tos("Library")).toEqual(["/decks", "/modules", "/courses"]);
+  });
+
+  it("every destination appears in exactly one section, none lost or orphaned", () => {
+    const all = NAV_GROUPS.flatMap((entry) => entry.items.map((item) => item.to));
+    expect(new Set(all).size).toBe(all.length);
+    expect([...all].sort()).toEqual([...ALL_DESTINATIONS].sort());
+  });
+
+  it("moved items live in their new homes", () => {
+    // Card-browsing tools are study tools.
+    expect(tos("Study")).toEqual(expect.arrayContaining(["/cards", "/tags", "/bookmarks"]));
+    // Deck manipulation is building study material.
+    expect(tos("Create")).toContain("/deck-tools");
+    // Notebooks sit with the class schedule.
+    expect(tos("Learning")).toEqual(["/notes", "/timetable"]);
+    // The journal reflects on how studying went.
+    expect(tos("Progress")).toContain("/journal");
+    // Binder labels are a global organisation preference.
+    expect(tos("Settings")).toContain("/labels");
+  });
+
+  it("sidebar sections cover exactly the default-order sections", () => {
+    expect(NAV_GROUPS.map((entry) => entry.id).sort()).toEqual(
+      DEFAULT_SIDEBAR_GROUPS.map((entry) => entry.id).sort(),
+    );
+  });
+
+  it("default sidebar order is home, create, library, learning, study, progress, settings", () => {
+    expect(DEFAULT_SIDEBAR_GROUPS.map((entry) => entry.id)).toEqual([
+      "Home",
+      "Create",
+      "Library",
+      "Learning",
+      "Study",
+      "Progress",
+      "Settings",
+    ]);
+  });
+});

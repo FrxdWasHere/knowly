@@ -16,6 +16,12 @@ export interface RestorePoint {
 export interface CloudLocalContent {
   restorePoints: RestorePoint[];
   modulePrintPages: Record<string, string[]>;
+  /**
+   * Entries skipped while exporting because they were malformed. The export
+   * never throws for a bad entry (one corrupt restore point used to brick
+   * every sync), so the count is how callers learn something was dropped.
+   */
+  skippedEntries?: number;
 }
 
 function isRestorePoint(value: unknown): value is RestorePoint {
@@ -89,30 +95,58 @@ export function saveRestorePoints(restorePoints: RestorePoint[]): void {
 }
 
 export async function exportCloudLocalContent(): Promise<CloudLocalContent> {
+  // One malformed entry must never brick the export (and therefore sync):
+  // skip it with a warning and count it, instead of throwing.
+  let skippedEntries = 0;
   const keys = [...new Set([...(await storage.keys()), ...localStorageKeys()])];
   const pageKeys = keys.filter((key) => key.startsWith(MODULE_PRINT_PAGES_PREFIX));
   const pageEntries = await Promise.all(
     pageKeys.map(async (key) => {
       const raw = (await storage.getItem(key)) ?? readLocalStorageItem(key);
       if (raw === null) return null;
-      const pages: unknown = JSON.parse(raw);
+      let pages: unknown;
+      try {
+        pages = JSON.parse(raw);
+      } catch {
+        console.warn(`[Cloud sync] Skipping saved module print pages with invalid JSON (${key}).`);
+        skippedEntries += 1;
+        return null;
+      }
       if (!Array.isArray(pages) || !pages.every((page) => typeof page === "string")) {
-        throw new Error(`Saved module print pages are invalid (${key}).`);
+        console.warn(`[Cloud sync] Skipping invalid saved module print pages (${key}).`);
+        skippedEntries += 1;
+        return null;
       }
       return [key.slice(MODULE_PRINT_PAGES_PREFIX.length), pages] as const;
     }),
   );
-  const restorePointsRaw = localStorage.getItem(RESTORE_POINTS_KEY);
-  const restorePoints: unknown = restorePointsRaw ? JSON.parse(restorePointsRaw) : [];
-  if (!Array.isArray(restorePoints) || !restorePoints.every(isRestorePoint)) {
-    throw new Error("Saved restore points are invalid.");
+  let restorePoints: RestorePoint[] = [];
+  try {
+    const restorePointsRaw = localStorage.getItem(RESTORE_POINTS_KEY);
+    const parsed: unknown = restorePointsRaw ? JSON.parse(restorePointsRaw) : [];
+    if (!Array.isArray(parsed)) {
+      console.warn("[Cloud sync] Skipping saved restore points: not a list.");
+      skippedEntries += 1;
+    } else {
+      restorePoints = parsed.filter((point) => {
+        if (isRestorePoint(point)) return true;
+        console.warn("[Cloud sync] Skipping an invalid saved restore point.");
+        skippedEntries += 1;
+        return false;
+      });
+    }
+  } catch {
+    console.warn("[Cloud sync] Skipping saved restore points with invalid JSON.");
+    skippedEntries += 1;
+    restorePoints = [];
   }
 
   return {
-    restorePoints: restorePoints as RestorePoint[],
+    restorePoints,
     modulePrintPages: Object.fromEntries(
       pageEntries.filter((entry): entry is readonly [string, string[]] => entry !== null),
     ),
+    skippedEntries,
   };
 }
 

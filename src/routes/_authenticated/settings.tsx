@@ -39,7 +39,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
-import { ThemePicker } from "@/components/theme-picker";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,7 +80,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
       {
         name: "description",
         content:
-          "Tune the Knowly light or dark theme, density, accessibility, study behaviour and gamification, then export, import or wipe all locally stored Knowly data.",
+          "Tune the Knowly appearance, density, accessibility, study behaviour and gamification, then export, import or wipe all locally stored Knowly data.",
       },
       { property: "og:title", content: "Settings — Knowly" },
       {
@@ -342,6 +341,7 @@ function SettingsPage() {
   const wallpaperRef = useRef<HTMLInputElement>(null);
   const avatarRef = useRef<HTMLInputElement>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
+  const [confirmResetSettings, setConfirmResetSettings] = useState(false);
   const [usage, setUsage] = useState<StorageUsage | null>(null);
   const [cropDialogOpen, setCropDialogOpen] = useState(false);
   const [pendingCropImage, setPendingCropImage] = useState<string | null>(null);
@@ -383,14 +383,18 @@ function SettingsPage() {
     updateSettings({ [key]: value } as Partial<Settings>);
 
   const download = () => {
-    const blob = new Blob([exportState()], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `knowly-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success("Backup downloaded");
+    try {
+      const blob = new Blob([exportState()], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `knowly-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Backup downloaded");
+    } catch {
+      toast.error("Couldn't create the backup file");
+    }
   };
 
   const answerDemoPassQuestion = (event: React.FormEvent<HTMLFormElement>) => {
@@ -473,7 +477,7 @@ function SettingsPage() {
         title="Settings"
         description="Everything is stored on this device and kept in step with your account."
         action={
-          <Button variant="outline" size="sm" onClick={resetSettings}>
+          <Button variant="outline" size="sm" onClick={() => setConfirmResetSettings(true)}>
             <RotateCcw /> Reset settings
           </Button>
         }
@@ -513,7 +517,7 @@ function SettingsPage() {
             <div className="min-w-0 flex-1">
               <p className="font-medium">Account & cloud sync</p>
               <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
-                {user?.email ?? "Signed in"}
+                {user?.email ?? "Not signed in"}
               </p>
             </div>
             <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" aria-hidden />
@@ -834,13 +838,15 @@ function SettingsPage() {
           </div>
         </Group>
 
-        <Group
-          title="Appearance"
-          footer="Knowly has two hand-built themes, designed together so switching modes keeps the same character. Density, type size and control size are yours to tune."
-        >
-          <div className="px-4 py-4">
-            <ThemePicker />
-          </div>
+        <Group title="Appearance" footer="Density, type size and control size are yours to tune.">
+          <ToggleRow
+            icon={Zap}
+            tint="--chart-4"
+            label="Potato Mode"
+            hint="Barebones — no fancy graphics or animations"
+            checked={s.potatoMode}
+            onChange={(v) => set("potatoMode", v)}
+          />
           <SliderBlock
             icon={Gauge}
             tint="--chart-4"
@@ -1123,10 +1129,14 @@ function SettingsPage() {
             onChange={async (e) => {
               const file = e.target.files?.[0];
               if (!file) return;
-              const ok = importState(await file.text());
-              toast[ok ? "success" : "error"](
-                ok ? "Backup restored" : "That file isn't a valid Knowly backup",
-              );
+              try {
+                const ok = importState(await file.text());
+                toast[ok ? "success" : "error"](
+                  ok ? "Backup restored" : "That file isn't a valid Knowly backup",
+                );
+              } catch {
+                toast.error("That backup file couldn't be read");
+              }
               e.target.value = "";
             }}
           />
@@ -1134,21 +1144,10 @@ function SettingsPage() {
             <Tile icon={Trash2} tint="--destructive" />
             <button
               type="button"
-              onClick={() => {
-                if (!confirmWipe) {
-                  setConfirmWipe(true);
-                  return;
-                }
-                resetAll();
-                setConfirmWipe(false);
-                toast.success("All data erased");
-              }}
-              className={cn(
-                "flex-1 truncate text-left text-[15px] text-destructive",
-                !confirmWipe && "hover:underline",
-              )}
+              onClick={() => setConfirmWipe(true)}
+              className="flex-1 truncate text-left text-[15px] text-destructive hover:underline"
             >
-              {confirmWipe ? "Tap again to confirm erasing" : "Erase all data"}
+              Erase all data
             </button>
           </div>
           <div className="space-y-2 px-4 py-3">
@@ -1225,6 +1224,12 @@ function SettingsPage() {
                     Unlock
                   </Button>
                 </form>
+                {!devHatchPassword && (
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    No passphrase is set in this build, so unlocking is off — set
+                    VITE_DEV_HATCH_PASSWORD in your local environment first.
+                  </p>
+                )}
                 {demoPassError && (
                   <p role="alert" className="mt-2 text-sm text-destructive">
                     {demoPassError}
@@ -1284,6 +1289,54 @@ function SettingsPage() {
           </p>
         </div>
       </div>
+
+      <AlertDialog open={confirmResetSettings} onOpenChange={setConfirmResetSettings}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reset all settings?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your appearance, study, review and sidebar settings go back to their defaults. Your
+              decks, courses, notes and progress are untouched.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep my settings</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                resetSettings();
+                toast.success("Settings reset to defaults");
+              }}
+            >
+              Reset settings
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmWipe} onOpenChange={setConfirmWipe}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Erase all Knowly data on this device?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This deletes your decks, courses, modules, progress, history and settings from this
+              device. Notebooks are stored separately and will remain. This can’t be undone — export
+              a backup first if you want to keep anything.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep my data</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                resetAll();
+                toast.success("All data erased");
+              }}
+            >
+              Erase everything
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirmDemoLoad} onOpenChange={setConfirmDemoLoad}>
         <AlertDialogContent>

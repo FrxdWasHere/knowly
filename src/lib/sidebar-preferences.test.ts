@@ -7,10 +7,10 @@ describe("normalizeSidebarGroups", () => {
   it("returns the default order when nothing is stored", () => {
     expect(ids(DEFAULT_SIDEBAR_GROUPS)).toEqual([
       "Home",
-      "Study",
-      "Learning",
-      "Library",
       "Create",
+      "Library",
+      "Learning",
+      "Study",
       "Progress",
       "Settings",
     ]);
@@ -25,7 +25,7 @@ describe("normalizeSidebarGroups", () => {
   it("slots a newly shipped section into its default position", () => {
     const legacy = DEFAULT_SIDEBAR_GROUPS.filter((group) => group.id !== "Create");
     const result = normalizeSidebarGroups(legacy.map((group) => ({ ...group })));
-    expect(ids(result).slice(0, 5)).toEqual(["Home", "Study", "Learning", "Library", "Create"]);
+    expect(ids(result).slice(0, 5)).toEqual(["Home", "Create", "Library", "Learning", "Study"]);
   });
 
   it("keeps renamed labels and visibility", () => {

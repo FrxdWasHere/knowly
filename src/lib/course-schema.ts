@@ -6,7 +6,7 @@ import type { Course, CourseAssessment, CourseBlock, CourseLesson, CourseModule 
 
 export const courseBlockSchema = z.object({
   id: z.string().optional(),
-  type: z.enum(["markdown", "callout", "example", "image", "checkpoint", "divider"]),
+  type: z.enum(["markdown", "callout", "example", "image", "checkpoint", "divider", "activity"]),
   markdown: z.string().optional(),
   highlightedText: z
     .array(z.string().min(1))
@@ -18,6 +18,8 @@ export const courseBlockSchema = z.object({
   alt: z.string().optional(),
   caption: z.string().optional(),
   questionId: z.string().optional(),
+  /** activity squares: id of the deck this activity points at (original device) */
+  deckId: z.string().optional(),
 });
 
 export const courseLessonSchema = z.object({
@@ -106,18 +108,25 @@ function buildQuestions(
 }
 
 function buildBlocks(raw: z.infer<typeof courseBlockSchema>[]): CourseBlock[] {
-  return raw.map((block) => ({
-    id: block.id || uid(),
-    type: block.type,
-    markdown: block.markdown,
-    highlightedText: block.highlightedText,
-    tone: block.tone,
-    title: block.title,
-    url: block.url,
-    alt: block.alt,
-    caption: block.caption,
-    questionId: block.questionId,
-  }));
+  return raw.map((block) => {
+    const built: CourseBlock = {
+      id: block.id || uid(),
+      type: block.type,
+      markdown: block.markdown,
+      highlightedText: block.highlightedText,
+      tone: block.tone,
+      title: block.title,
+      url: block.url,
+      alt: block.alt,
+      caption: block.caption,
+      questionId: block.questionId,
+    };
+    // activity squares carry the deck id in the markdown field internally
+    if (block.type === "activity") {
+      built.markdown = block.deckId || block.markdown;
+    }
+    return built;
+  });
 }
 
 function buildAssessment(
@@ -235,6 +244,15 @@ export function validateCourseJson(raw: string): CourseValidationResult {
   };
 
   if (!course.objectives.length) warnings.push("The course overview has no goals listed.");
+  if (
+    course.modules.some((module) =>
+      module.lessons.some((lesson) => lesson.blocks.some((block) => block.type === "activity")),
+    )
+  ) {
+    warnings.push(
+      "Activity squares link to decks on the device that made this course — relink them in Edit mode.",
+    );
+  }
   if (!course.modules.some((module) => module.lessons.some((lesson) => lesson.blocks.length))) {
     warnings.push(
       "This course is just the outline — write the lessons yourself or generate them with Course Forge.",

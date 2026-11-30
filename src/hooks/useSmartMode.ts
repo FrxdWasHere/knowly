@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type {
   AISuggestions,
   SmartModeConfig,
@@ -27,6 +27,21 @@ export interface UseSmartModeResult {
   material: string;
 }
 
+/**
+ * Merges freshly processed entries into a file list keyed by id, keeping
+ * every entry the processed run did not touch exactly as it is. Pure, so
+ * the post-processing write in `processFiles` can apply it to the *latest*
+ * state instead of the snapshot the run started with.
+ */
+export function mergeProcessedFiles(
+  prevFiles: SmartModeSourceFile[],
+  processed: SmartModeSourceFile[],
+): SmartModeSourceFile[] {
+  return prevFiles.map(
+    (file) => processed.find((candidate) => candidate.id === file.id) ?? file,
+  );
+}
+
 export function useSmartMode(initialConfig?: Partial<SmartModeConfig>): UseSmartModeResult {
   const [config, setConfigState] = useState<SmartModeConfig>({
     enabled: initialConfig?.enabled ?? false,
@@ -35,6 +50,12 @@ export function useSmartMode(initialConfig?: Partial<SmartModeConfig>): UseSmart
     lengthPreset: initialConfig?.lengthPreset ?? "regular",
     lengthSliderValue: initialConfig?.lengthSliderValue ?? 50,
   });
+
+  // Latest config, for the post-`await` half of `processFiles`: the closure
+  // snapshot predates any file added or removed while processing ran.
+  // (Same render-synced-ref pattern as `hiddenRef` in dashboard.tsx.)
+  const configRef = useRef(config);
+  configRef.current = config;
 
   const [suggestions, setSuggestionsState] = useState<AISuggestions>({});
   const [isLoading, setIsLoading] = useState(false);
@@ -78,17 +99,26 @@ export function useSmartMode(initialConfig?: Partial<SmartModeConfig>): UseSmart
         processed.push(await processSourceFile({ ...file, processingStatus: "processing" }));
       }
 
-      const nextFiles = config.sourceFiles.map(
-        (file) => processed.find((candidate) => candidate.id === file.id) ?? file,
+      // Merge into the LATEST list, not the snapshot this run started
+      // with: a file added mid-processing must survive, and one removed
+      // mid-processing must not resurrect (bug-hunt #12). The functional
+      // update is the authoritative write; the ref snapshot is only for
+      // the analysis below, which needs the merged list synchronously.
+      const mergedFiles = mergeProcessedFiles(
+        configRef.current.sourceFiles,
+        processed,
       );
-      setConfigState((prev) => ({ ...prev, sourceFiles: nextFiles }));
+      setConfigState((prev) => ({
+        ...prev,
+        sourceFiles: mergeProcessedFiles(prev.sourceFiles, processed),
+      }));
 
       // Analyse the combined text and propose a starting configuration.
-      const analysis = await analyzeSourceFiles(nextFiles);
+      const analysis = await analyzeSourceFiles(mergedFiles);
       if (analysis.suggestions) {
         setSuggestionsState((prev) => ({ ...prev, ...analysis.suggestions }));
       }
-      if (config.autoConfigure) {
+      if (configRef.current.autoConfigure) {
         setConfigState((prev) => ({
           ...prev,
           autoConfigure: true,

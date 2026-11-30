@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
 import { DEFAULT_STATE } from "@/lib/defaults";
-import { decideInitialCloudLoad } from "@/lib/cloud-account-switch";
+import { decideInitialCloudLoad, isEffectivelyEmptyLibrary } from "@/lib/cloud-account-switch";
 import {
   createCloudAppState,
   loadCloudAppState,
@@ -121,7 +121,91 @@ async function hasLocalSnapshot(userId: string) {
 /** The device's whole library: app state plus every notebook page. */
 async function captureSnapshot(state: AppState): Promise<CloudSnapshot> {
   const [notes, localContent] = await Promise.all([exportAllNotes(), exportCloudLocalContent()]);
-  return { ...state, ...localContent, notes };
+  // The skip count is diagnostic, not library data: keep it out of the
+  // cloud copy, but say so in the log when anything was dropped.
+  const { skippedEntries, ...content } = localContent;
+  if (skippedEntries) {
+    console.warn(
+      `[Cloud sync] Skipped ${skippedEntries} invalid saved ${skippedEntries === 1 ? "entry" : "entries"} while preparing the cloud copy.`,
+    );
+  }
+  return { ...state, ...content, notes };
+}
+
+function describeError(syncError: unknown) {
+  return syncError instanceof Error ? syncError.message : "The cloud operation failed.";
+}
+
+/**
+ * The debounced push of local changes to the cloud copy, extracted from the
+ * auto-upload effect so the identity re-checks are unit-testable.
+ *
+ * `isStillCurrent` must stay true only while the user this push started for
+ * is still signed in. It is re-checked after every await: without that, a
+ * push that started for one account could finish after sign-out (or an
+ * account switch) and overwrite the wrong account's cloud copy — or apply
+ * that account's cloud copy onto this device.
+ */
+export interface CloudPushDeps {
+  userId: string;
+  isStillCurrent: () => boolean;
+  captureSnapshot: () => Promise<CloudSnapshot>;
+  getLastUploadedSerialized: () => string;
+  getRemoteUpdatedAt: () => string | null;
+  replaceCloudAppState: (
+    userId: string,
+    snapshot: CloudSnapshot,
+    expectedUpdatedAt: string,
+  ) => Promise<string | null>;
+  loadCloudAppState: (userId: string) => Promise<CloudAppState | null>;
+  saveRecoveryBackup: (userId: string, snapshot: CloudSnapshot) => Promise<void>;
+  applySnapshot: (snapshot: CloudSnapshot) => Promise<void>;
+  markSynced: (userId: string, updatedAt: string, snapshot: CloudSnapshot) => void;
+  setStatus: (status: CloudSyncStatus) => void;
+  setNotice: (notice: string | null) => void;
+  setError: (error: string | null) => void;
+}
+
+export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
+  const { userId } = deps;
+  try {
+    const snapshot = await deps.captureSnapshot();
+    if (!deps.isStillCurrent()) return;
+    const serialized = serializeSnapshot(snapshot);
+    if (serialized === deps.getLastUploadedSerialized()) return;
+
+    deps.setStatus("syncing");
+    const remoteUpdatedAt = deps.getRemoteUpdatedAt();
+    if (!remoteUpdatedAt) return;
+    const updatedAt = await deps.replaceCloudAppState(userId, snapshot, remoteUpdatedAt);
+    if (!deps.isStillCurrent()) return;
+    if (!updatedAt) {
+      // Another device saved first. The account stays the source of truth.
+      const latest = await deps.loadCloudAppState(userId);
+      if (!deps.isStillCurrent()) return;
+      if (!latest) {
+        deps.setStatus("synced");
+        return;
+      }
+      await deps.saveRecoveryBackup(userId, await deps.captureSnapshot());
+      if (!deps.isStillCurrent()) return;
+      await deps.applySnapshot(latest.state);
+      if (!deps.isStillCurrent()) return;
+      deps.markSynced(userId, latest.updatedAt, latest.state);
+      deps.setNotice("Cloud copy changed on another device — this device now matches it.");
+      deps.setError(null);
+      deps.setStatus("synced");
+      return;
+    }
+    deps.markSynced(userId, updatedAt, snapshot);
+    deps.setError(null);
+    deps.setStatus("synced");
+  } catch (syncError: unknown) {
+    if (!deps.isStillCurrent()) return;
+    console.error("[Cloud sync] Could not save local changes:", syncError);
+    deps.setError(describeError(syncError));
+    deps.setStatus("error");
+  }
 }
 
 /** Puts a cloud snapshot onto this device: state, stored media and notebooks. */
@@ -160,6 +244,9 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
   const initializedFor = useRef<string | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
+  // The signed-in user, for identity re-checks after awaits in sync work.
+  const userRef = useRef(user);
+  userRef.current = user;
   // Stable handles: importing a snapshot re-renders the provider, and the
   // initial-load effect must not be cancelled half-way through that.
   const importStateRef = useRef(importState);
@@ -179,9 +266,6 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     void saveLocalSnapshot(id, snapshot);
     setRemote({ state: snapshot, updatedAt });
   }, []);
-
-  const describeError = (syncError: unknown) =>
-    syncError instanceof Error ? syncError.message : "The cloud operation failed.";
 
   useEffect(() => {
     if (!configured) {
@@ -227,6 +311,7 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
             ? serializeSnapshot(localSnapshot) === serializeSnapshot(loaded.state)
             : false,
           hasLocalSnapshot: await hasLocalSnapshot(userId),
+          localIsEmpty: isEffectivelyEmptyLibrary(localSnapshot),
         });
         if (!active) return;
 
@@ -240,6 +325,18 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         };
 
         switch (plan.kind) {
+          case "defer-empty-local": {
+            // Bug-bash-2 #2: this device's library is effectively empty and the
+            // account has no cloud copy yet. Creating one from nothing would let a
+            // later sign-in on the device with the real library download this empty
+            // copy over it, so create nothing. The copy is created on the next
+            // sign-in, once this device has content. Status must settle (else the
+            // auth callback waits forever) but no remote is recorded, so the
+            // auto-push effect cannot fire.
+            setNotice("No cloud copy created yet — this device's library is empty.");
+            setStatus("synced");
+            return;
+          }
           case "create-from-local": {
             // First sync for this account: the library on this device is
             // this account's own (or belongs to nobody), so it becomes the
@@ -336,38 +433,24 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     if (status !== "synced" || !user || !remoteAt.current || activeUser.current !== user.id) return;
 
     const timer = window.setTimeout(() => {
-      void (async () => {
-        try {
-          const snapshot = await captureSnapshot(stateRef.current);
-          const serialized = serializeSnapshot(snapshot);
-          if (serialized === lastUploaded.current) return;
-
-          setStatus("syncing");
-          const updatedAt = await replaceCloudAppState(user.id, snapshot, remoteAt.current!);
-          if (!updatedAt) {
-            // Another device saved first. The account stays the source of truth.
-            const latest = await loadCloudAppState(user.id);
-            if (!latest) {
-              setStatus("synced");
-              return;
-            }
-            await saveRecoveryBackup(user.id, await captureSnapshot(stateRef.current));
-            await applySnapshot(latest.state, importState);
-            markSynced(user.id, latest.updatedAt, latest.state);
-            setNotice("Cloud copy changed on another device — this device now matches it.");
-            setError(null);
-            setStatus("synced");
-            return;
-          }
-          markSynced(user.id, updatedAt, snapshot);
-          setError(null);
-          setStatus("synced");
-        } catch (syncError: unknown) {
-          console.error("[Cloud sync] Could not save local changes:", syncError);
-          setError(describeError(syncError));
-          setStatus("error");
-        }
-      })();
+      // Capture the user id at timer fire; runCloudPush re-checks after
+      // every await that this user is still the signed-in one.
+      const userId = user.id;
+      void runCloudPush({
+        userId,
+        isStillCurrent: () => userRef.current?.id === userId,
+        captureSnapshot: () => captureSnapshot(stateRef.current),
+        getLastUploadedSerialized: () => lastUploaded.current,
+        getRemoteUpdatedAt: () => remoteAt.current,
+        replaceCloudAppState,
+        loadCloudAppState,
+        saveRecoveryBackup,
+        applySnapshot: (snapshot) => applySnapshot(snapshot, importState),
+        markSynced,
+        setStatus,
+        setNotice,
+        setError,
+      });
     }, 1200);
 
     return () => window.clearTimeout(timer);
@@ -418,6 +501,50 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     downloadJson(remote.state, `knowly-cloud-backup-${stamp()}.json`);
   }, [remote]);
 
+  const listRecoveryBackupsForUser = useCallback(async () => {
+    if (!user) return [];
+    return listRecoveryBackups(user.id);
+  }, [user]);
+
+  const restoreRecoveryBackup = useCallback(
+    async (key: string) => {
+      if (!user) throw new Error("Sign in before restoring a recovery backup.");
+      const raw = await storage.getItem(key);
+      if (!raw) throw new Error("That recovery backup is no longer available.");
+      let snapshot: CloudSnapshot;
+      try {
+        snapshot = JSON.parse(raw) as CloudSnapshot;
+      } catch {
+        throw new Error("That recovery backup is damaged and cannot be restored.");
+      }
+      setStatus("syncing");
+      setError(null);
+      setNotice(null);
+      try {
+        await applySnapshot(snapshot, importState);
+        if (userRef.current?.id !== user.id) {
+          // Signed out or switched accounts mid-restore: the backup is on
+          // this device now, but it must not be uploaded to the new
+          // account's cloud copy.
+          setError("Your account changed while the backup was restoring, so it was not uploaded.");
+          setStatus("error");
+          return;
+        }
+        const restored = await captureSnapshot(stateRef.current);
+        const updatedAt = await overwriteCloudAppState(user.id, restored);
+        markSynced(user.id, updatedAt, restored);
+        setNotice("Recovery backup restored — this device and your cloud copy now match it.");
+        setStatus("synced");
+      } catch (restoreError: unknown) {
+        console.error("[Cloud sync] Could not restore the recovery backup:", restoreError);
+        setError(describeError(restoreError));
+        setStatus("error");
+        throw restoreError;
+      }
+    },
+    [user, importState, markSynced],
+  );
+
   const retry = useCallback(() => {
     initializedFor.current = null;
     setRetryKey((count) => count + 1);
@@ -433,9 +560,22 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       uploadThisDevice,
       restoreFromCloud,
       downloadCloudBackup,
+      listRecoveryBackups: listRecoveryBackupsForUser,
+      restoreRecoveryBackup,
       retry,
     }),
-    [status, remote, error, notice, uploadThisDevice, restoreFromCloud, downloadCloudBackup, retry],
+    [
+      status,
+      remote,
+      error,
+      notice,
+      uploadThisDevice,
+      restoreFromCloud,
+      downloadCloudBackup,
+      listRecoveryBackupsForUser,
+      restoreRecoveryBackup,
+      retry,
+    ],
   );
 
   return <CloudSyncContext.Provider value={value}>{children}</CloudSyncContext.Provider>;
@@ -455,11 +595,84 @@ function downloadJson(value: unknown, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+/** How many recovery backups are kept per account; older ones are pruned. */
+export const RECOVERY_BACKUP_KEEP = 2;
+
+export interface RecoveryBackupMeta {
+  /** Storage key; passed back to restoreRecoveryBackup. */
+  key: string;
+  createdAt: number;
+  /** Null when the stored snapshot is damaged and its size is unknown. */
+  deckCount: number | null;
+  courseCount: number | null;
+  sessionCount: number | null;
+}
+
+function recoveryBackupTimestamp(key: string): number {
+  const suffix = key.split(".").pop() ?? "";
+  const parsed = Number(suffix);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/** Newest-first metadata for one account's recovery backups. */
+export async function listRecoveryBackups(userId: string): Promise<RecoveryBackupMeta[]> {
+  const prefix = `${BACKUP_PREFIX}.${userId}.`;
+  const keys = (await storage.keys()).filter((key) => key.startsWith(prefix));
+  const backups = await Promise.all(
+    keys.map(async (key) => {
+      let deckCount: number | null = null;
+      let courseCount: number | null = null;
+      let sessionCount: number | null = null;
+      try {
+        const raw = await storage.getItem(key);
+        if (raw) {
+          const snapshot = JSON.parse(raw) as Partial<CloudSnapshot>;
+          deckCount = Array.isArray(snapshot.decks) ? snapshot.decks.length : null;
+          courseCount = Array.isArray(snapshot.courses) ? snapshot.courses.length : null;
+          sessionCount = Array.isArray(snapshot.history) ? snapshot.history.length : null;
+        }
+      } catch {
+        // A damaged backup still lists (so it can be pruned); its size is
+        // just unknown.
+      }
+      return {
+        key,
+        createdAt: recoveryBackupTimestamp(key),
+        deckCount,
+        courseCount,
+        sessionCount,
+      };
+    }),
+  );
+  return backups.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** Deletes all but the newest `keep` recovery backups for one account. */
+export async function pruneRecoveryBackups(
+  userId: string,
+  keep: number = RECOVERY_BACKUP_KEEP,
+): Promise<void> {
+  const backups = await listRecoveryBackups(userId);
+  await Promise.all(
+    backups.slice(keep).map((backup) =>
+      storage.removeItem(backup.key).catch(() => {
+        /* Pruning is best-effort; a stale backup is harmless. */
+      }),
+    ),
+  );
+}
+
 /** Keeps a local recovery copy before this device's data is replaced. */
-async function saveRecoveryBackup(userId: string, snapshot: CloudSnapshot) {
+export async function saveRecoveryBackup(userId: string, snapshot: CloudSnapshot) {
   try {
     await storage.setItem(`${BACKUP_PREFIX}.${userId}.${Date.now()}`, JSON.stringify(snapshot));
   } catch (backupError) {
     console.warn("[Cloud sync] Could not save a local recovery copy:", backupError);
+    return;
+  }
+  try {
+    await pruneRecoveryBackups(userId);
+  } catch (pruneError) {
+    console.warn("[Cloud sync] Could not prune old recovery backups:", pruneError);
   }
 }

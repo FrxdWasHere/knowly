@@ -10,6 +10,11 @@ import { InteractiveQuestion } from "@/components/questions/interactive-question
 import { QuestionRationales } from "@/components/questions/question-rationales";
 import { MathKeypad, MathText } from "@/components/math/math-text";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
+import {
+  isUnknownReviewDeck,
+  reviewReturnDestination,
+  reviewReturnLabel,
+} from "@/lib/review-navigation";
 import { TYPE_LABELS, formatDuration } from "@/lib/answers";
 import { xpForAnswer } from "@/lib/gamification";
 import { collectDue, collectWeak, formatInterval, type DueItem, type SrsGrade } from "@/lib/srs";
@@ -50,8 +55,9 @@ function ReviewSession() {
   const { state, reviewQuestion, recordSession } = useKnowly();
   const navigate = useNavigate();
   const returnToDeck = useCallback(() => {
-    if (deckFilter?.startsWith("shared-")) {
-      void navigate({ to: "/decks/$deckId", params: { deckId: deckFilter } });
+    const dest = reviewReturnDestination(deckFilter);
+    if (dest.to === "/decks/$deckId") {
+      void navigate({ to: "/decks/$deckId", params: { deckId: dest.deckId } });
       return;
     }
     void navigate({ to: "/dashboard" });
@@ -144,6 +150,24 @@ function ReviewSession() {
     [recordSession, settings.xpEnabled],
   );
 
+  // Re-collect what's due now and start over in place (same as a reload
+  // would, without dropping the SPA state or scrolling to the top).
+  const restart = useCallback(() => {
+    const decks = deckFilter
+      ? stateRef.current.decks.filter((d) => d.id === deckFilter)
+      : stateRef.current.decks;
+    setQueue(weakMode ? collectWeak(decks) : collectDue(decks));
+    setIndex(0);
+    setAnswers([]);
+    setXp(0);
+    setGradeCounts({ again: 0, hard: 0, good: 0, easy: 0 });
+    setRevealed(false);
+    setInput("");
+    setDone(false);
+    started.current = Date.now();
+    questionStart.current = Date.now();
+  }, [deckFilter, weakMode]);
+
   const grade = useCallback(
     (g: SrsGrade) => {
       if (!item) return;
@@ -196,6 +220,31 @@ function ReviewSession() {
   }, [done, grade, revealed]);
 
   if (!ready) return null;
+
+  if (
+    isUnknownReviewDeck(
+      deckFilter,
+      state.decks.map((d) => d.id),
+    )
+  ) {
+    return (
+      <div className="panel mx-auto max-w-xl p-12 text-center">
+        <h1 className="font-display text-2xl font-bold">Deck not found</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          That deck isn&apos;t in your library anymore — it may have been deleted or never finished
+          importing.
+        </p>
+        <div className="mt-7 flex justify-center gap-2">
+          <Button asChild>
+            <Link to="/decks">Back to library</Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link to="/dashboard">Dashboard</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (!total) {
     return (
@@ -275,11 +324,11 @@ function ReviewSession() {
           </div>
         </div>
         <div className="mt-8 flex justify-center gap-2">
-          <Button onClick={() => window.location.reload()}>
+          <Button onClick={restart}>
             <RotateCcw /> Review again
           </Button>
           <Button variant="outline" onClick={returnToDeck}>
-            Return home
+            {reviewReturnLabel(deckFilter)}
           </Button>
         </div>
       </div>
@@ -295,11 +344,7 @@ function ReviewSession() {
       <div className="mb-5 flex items-center justify-between gap-4">
         <Button variant="ghost" size="sm" onClick={returnToDeck}>
           <ArrowLeft />
-          {deckFilter?.startsWith("shared-")
-            ? "Deck overview"
-            : weakMode
-              ? "Weak spots drill"
-              : "Daily review"}
+          {deckFilter ? "Back to deck" : weakMode ? "Weak spots drill" : "Daily review"}
         </Button>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5 text-primary">

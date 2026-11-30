@@ -17,6 +17,10 @@ import {
   Brain,
   BookMarked,
   NotebookPen,
+  GraduationCap,
+  FileText,
+  CalendarDays,
+  Layers,
 } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
@@ -25,13 +29,30 @@ import { Button } from "@/components/ui/button";
 import { SrsDashboardWidget } from "@/components/srs/srs-dashboard-widget";
 import { SrsDueChip } from "@/components/srs/srs-status-badge";
 import { collectDue } from "@/lib/srs";
-import { pathStats } from "@/lib/learning-paths";
 import { useKnowly } from "@/store/knowly";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
+import { toast } from "sonner";
 import { levelFromXp, ACHIEVEMENTS } from "@/lib/gamification";
 import { dayKey, formatDuration } from "@/lib/answers";
 import { cn } from "@/lib/utils";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  continueTarget,
+  hasLibraryContent,
+  recentCourses,
+  recentModules,
+  recentNotebooks,
+  recentPapers,
+  subjectRowLabel,
+  subjectRowProgress,
+  subjectRows,
+  todaysSlots,
+} from "@/lib/dashboard-content";
+import { courseStats } from "@/lib/courses";
+import { bestSitting } from "@/lib/papers";
+import { currentSlot, mondayIndex, prettyTime } from "@/lib/timetable";
+import { listNotebooks } from "@/lib/notes/db";
+import type { NotebookMeta } from "@/lib/notes/types";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -40,13 +61,13 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
       {
         name: "description",
         content:
-          "Track XP, streaks, weak topics and decks in Knowly — an offline study platform for AI-generated JSON question banks.",
+          "Track XP, streaks, weak topics and all your study content in Knowly — an offline study platform for AI-generated JSON question banks.",
       },
       { property: "og:title", content: "Knowly — Local-First Study Dashboard" },
       {
         property: "og:description",
         content:
-          "Track XP, streaks, weak topics and decks in Knowly — an offline study platform for AI-generated JSON question banks.",
+          "Track XP, streaks, weak topics and all your study content in Knowly — an offline study platform for AI-generated JSON question banks.",
       },
     ],
   }),
@@ -137,19 +158,78 @@ function greeting() {
 
 function Dashboard() {
   const { state, updateSettings } = useKnowly();
-  const { decks, progress, history, settings } = state;
+  const {
+    decks,
+    courses,
+    modules,
+    courseProgress,
+    moduleProgress,
+    papers,
+    timetable,
+    progress,
+    history,
+    settings,
+  } = state;
   const avatarUrl = useAvatarUrl(settings.avatarImage);
+  // Notebooks live in IndexedDB, not AppState, so they load async. Until
+  // that load resolves we do not know whether the library is truly empty.
+  const [notebooks, setNotebooks] = useState<NotebookMeta[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    listNotebooks()
+      .then((found) => {
+        if (!cancelled) setNotebooks(found);
+      })
+      .catch(() => {
+        if (!cancelled) setNotebooks([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const notesLoading = notebooks === null;
+  const notebookCount = notebooks?.length ?? 0;
+  const hasContent = hasLibraryContent(state, notebookCount);
   const { level, pct, intoLevel, needed } = levelFromXp(progress.lifetimeXp);
   const hidden = settings.hiddenWidgets;
-  const hide = (id: string) => updateSettings({ hiddenWidgets: [...hidden, id] });
+  const hiddenRef = useRef(hidden);
+  hiddenRef.current = hidden;
+  const hide = (id: string) => {
+    updateSettings({ hiddenWidgets: [...hidden, id] });
+    // The eye icon gives no feedback on its own; say what happened and
+    // offer a way back, since "Reset layout" at the foot of the page is
+    // easy to miss.
+    const titles: Record<string, string> = {
+      srs: "Review schedule",
+      continue: "Continue studying",
+      goal: "Today's goal",
+      subjects: "Your subjects",
+      level: "Level & XP",
+      streak: "Study streak",
+      due: "Cards due",
+      activity: "Recent activity",
+      weak: "Weak topics",
+      decks: "Recent decks",
+      courses: "Courses & modules",
+      papers: "Papers",
+      schedule: "Today's schedule",
+      notebooks: "Notebooks",
+      achievements: "Achievements",
+      stats: "Lifetime stats",
+    };
+    const title = titles[id] ?? "Widget";
+    toast.success(`${title} widget hidden`, {
+      action: {
+        label: "Undo",
+        onClick: () => updateSettings({ hiddenWidgets: hiddenRef.current.filter((w) => w !== id) }),
+      },
+    });
+  };
   const show = (id: string) => !hidden.includes(id);
 
   const todayCount = progress.studyDays[dayKey()] ?? 0;
   const goalPct = Math.min(100, (todayCount / Math.max(1, settings.dailyGoal)) * 100);
-  const recentDeck = [...decks].sort((a, b) => (b.lastStudiedAt ?? 0) - (a.lastStudiedAt ?? 0))[0];
-  const recentStageId = recentDeck?.learningPath
-    ? pathStats(recentDeck.learningPath).currentStage?.id
-    : undefined;
+  const target = continueTarget(state);
   const dueNow = collectDue(decks).length;
   const unmastered = decks.reduce((n, d) => n + (d.questions.length - d.masteredIds.length), 0);
   const accuracy = progress.totalAnswered
@@ -166,23 +246,36 @@ function Dashboard() {
 
   const hello = `${greeting()}, ${settings.displayName || "there"}`;
   const goalMet = todayCount >= settings.dailyGoal;
-  const subjectRows = settings.focusSubjects.map((subject) => {
-    const mine = decks.filter((d) => d.subject.toLowerCase() === subject.toLowerCase());
-    const total = mine.reduce((n, d) => n + d.questions.length, 0);
-    const mastered = mine.reduce((n, d) => n + d.masteredIds.length, 0);
-    return { subject, deckCount: mine.length, total, mastered };
-  });
+  const rows = subjectRows(settings.focusSubjects, decks, courses, courseProgress);
   const contextLine = [settings.gradeLevel, settings.school].filter(Boolean).join(" · ");
+  const now = new Date();
+  const todayList = todaysSlots(timetable, now);
+  const current = currentSlot(timetable, {
+    day: mondayIndex(now),
+    minutes: now.getHours() * 60 + now.getMinutes(),
+  });
+  const courseList = recentCourses(courses);
+  const moduleList = recentModules(modules);
+  const paperList = recentPapers(papers);
+  const notebookList = recentNotebooks(notebooks ?? []);
 
-  if (!decks.length) {
+  if (!hasContent) {
+    if (notesLoading) {
+      return (
+        <div className="mx-auto max-w-3xl">
+          <PageHeader title={hello} description="Loading your library…" />
+          <p className="text-sm text-muted-foreground">Checking what you have so far…</p>
+        </div>
+      );
+    }
     return (
       <div className="mx-auto max-w-3xl">
         <PageHeader
           title={hello}
           description={
             settings.focusSubjects.length
-              ? `Your forge is empty. Start with ${settings.focusSubjects.slice(0, 3).join(", ")} — copy Knowly's instructions into the AI you already use, then bring the finished questions back here.`
-              : "Your forge is empty. Knowly writes the instructions for you — copy them into any AI you use, then bring the finished cards back here to make your first deck."
+              ? `Nothing here yet. Start with ${settings.focusSubjects.slice(0, 3).join(", ")} — copy Knowly's instructions into the AI you already use, then bring the finished content back here.`
+              : "Nothing here yet. Knowly writes the instructions for you — copy them into any AI you use, then bring the finished content back here."
           }
         />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -196,14 +289,14 @@ function Dashboard() {
             {
               to: "/import",
               icon: Download,
-              title: "Bring in a deck",
-              body: "Check the deck your AI made, then add it to your library.",
+              title: "Bring in content",
+              body: "Check what your AI made — a deck, course or module — then add it to your library.",
             },
             {
               to: "/format",
               icon: Library,
-              title: "Deck file format",
-              body: "See what a finished deck looks like.",
+              title: "File formats",
+              body: "See what finished decks, courses and modules look like.",
             },
             {
               to: "/courses/forge",
@@ -212,10 +305,22 @@ function Dashboard() {
               body: "Build a structured course with lessons and checkpoints.",
             },
             {
+              to: "/modules/forge",
+              icon: Layers,
+              title: "Module Forge",
+              body: "Build a single self-contained study module.",
+            },
+            {
               to: "/notes",
               icon: NotebookPen,
               title: "Notebooks",
               body: "Handwrite notes or annotate a PDF on this device.",
+            },
+            {
+              to: "/timetable",
+              icon: CalendarDays,
+              title: "Timetable",
+              body: "Plan your week of classes and study sessions.",
             },
           ].map((c) => (
             <Link
@@ -292,13 +397,29 @@ function Dashboard() {
                 <Brain /> Review {dueNow} due
               </Link>
             </Button>
-          ) : (
-            <Button asChild>
-              <Link to="/quiz">
-                <Play /> Start a quiz
+          ) : target?.kind === "deck" ? (
+            <Button className="press" asChild>
+              <Link
+                to="/study/$deckId"
+                params={{ deckId: target.deckId }}
+                search={{ part: undefined, stageId: target.stageId, activityId: undefined }}
+              >
+                <Play /> Study
               </Link>
             </Button>
-          );
+          ) : target?.kind === "course" ? (
+            <Button className="press" asChild>
+              <Link to="/courses/$courseId" params={{ courseId: target.courseId }}>
+                <GraduationCap /> Open course
+              </Link>
+            </Button>
+          ) : target?.kind === "module" ? (
+            <Button className="press" asChild>
+              <Link to="/modules/$moduleId" params={{ moduleId: target.moduleId }}>
+                <Layers /> Open module
+              </Link>
+            </Button>
+          ) : null;
           return actionNode ? (
             <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:max-w-[45%] sm:justify-end">
               {actionNode}
@@ -320,7 +441,7 @@ function Dashboard() {
           </Widget>
         )}
 
-        {show("continue") && recentDeck && (
+        {show("continue") && target && (
           <Widget
             id="continue"
             title="Continue studying"
@@ -330,33 +451,50 @@ function Dashboard() {
           >
             <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
               <div className="min-w-0">
-                <p className="truncate font-display text-xl font-bold">{recentDeck.title}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {recentDeck.masteredIds.length}/{recentDeck.questions.length} mastered ·{" "}
-                  {recentDeck.subject}
-                </p>
+                <p className="truncate font-display text-xl font-bold">{target.title}</p>
+                <p className="truncate text-xs text-muted-foreground">{target.subtitle}</p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
-                <Button asChild className="min-h-[44px] anim-fade-up press">
-                  <Link
-                    to="/study/$deckId"
-                    params={{ deckId: recentDeck.id }}
-                    search={{ part: undefined, stageId: recentStageId, activityId: undefined }}
-                  >
-                    Study
-                  </Link>
-                </Button>
-                <Button variant="outline" asChild className="min-h-[44px] anim-fade-up press">
-                  <Link to="/quiz">Quiz</Link>
-                </Button>
+                {target.kind === "deck" ? (
+                  <>
+                    <Button asChild className="min-h-[44px] anim-fade-up press">
+                      <Link
+                        to="/study/$deckId"
+                        params={{ deckId: target.deckId }}
+                        search={{
+                          part: undefined,
+                          stageId: target.stageId,
+                          activityId: undefined,
+                        }}
+                      >
+                        Study
+                      </Link>
+                    </Button>
+                    <Button variant="outline" asChild className="min-h-[44px] anim-fade-up press">
+                      <Link to="/quiz">Quiz</Link>
+                    </Button>
+                  </>
+                ) : target.kind === "course" ? (
+                  <Button asChild className="min-h-[44px] anim-fade-up press">
+                    <Link to="/courses/$courseId" params={{ courseId: target.courseId }}>
+                      Open course
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button asChild className="min-h-[44px] anim-fade-up press">
+                    <Link to="/modules/$moduleId" params={{ moduleId: target.moduleId }}>
+                      Open module
+                    </Link>
+                  </Button>
+                )}
               </div>
             </div>
-            {settings.showProgressBars && (
+            {target.progress && settings.showProgressBars && (
               <div className="mt-4 h-2.5 overflow-hidden rounded-full border-[2px] border-border bg-surface-2">
                 <div
                   className="h-full rounded-full bg-primary anim-fade-up"
                   style={{
-                    width: `${(recentDeck.masteredIds.length / Math.max(1, recentDeck.questions.length)) * 100}%`,
+                    width: `${(target.progress.done / Math.max(1, target.progress.total)) * 100}%`,
                   }}
                 />
               </div>
@@ -401,7 +539,7 @@ function Dashboard() {
           </Widget>
         )}
 
-        {show("subjects") && subjectRows.length > 0 && (
+        {show("subjects") && rows.length > 0 && (
           <Widget
             id="subjects"
             title="Your subjects"
@@ -410,29 +548,30 @@ function Dashboard() {
             className="md:col-span-2 xl:col-span-5 anim-fade-up"
           >
             <div className="grid gap-3 sm:grid-cols-2 stagger">
-              {subjectRows.map((s) => (
-                <Link
-                  key={s.subject}
-                  to="/decks"
-                  search={{ q: s.subject }}
-                  className="rounded-xl border border-border/70 bg-surface p-2.5 transition-all hover:border-primary/40 hover:bg-surface-hover anim-fade-up press"
-                >
-                  <p className="text-sm font-bold">{s.subject}</p>
-                  <p className="mt-1 text-xs font-medium text-muted-foreground">
-                    {s.deckCount
-                      ? `${s.deckCount} deck${s.deckCount === 1 ? "" : "s"} · ${s.mastered}/${s.total} mastered`
-                      : "No decks yet — build one"}
-                  </p>
-                  {settings.showProgressBars && s.total > 0 && (
-                    <div className="mt-2 h-2 overflow-hidden rounded-full border-[2px] border-border bg-surface-2">
-                      <div
-                        className="h-full rounded-full bg-primary"
-                        style={{ width: `${(s.mastered / s.total) * 100}%` }}
-                      />
-                    </div>
-                  )}
-                </Link>
-              ))}
+              {rows.map((s) => {
+                const bar = subjectRowProgress(s);
+                return (
+                  <Link
+                    key={s.subject}
+                    to="/decks"
+                    search={{ q: s.subject }}
+                    className="rounded-xl border border-border/70 bg-surface p-2.5 transition-all hover:border-primary/40 hover:bg-surface-hover anim-fade-up press"
+                  >
+                    <p className="text-sm font-bold">{s.subject}</p>
+                    <p className="mt-1 text-xs font-medium text-muted-foreground">
+                      {subjectRowLabel(s)}
+                    </p>
+                    {settings.showProgressBars && bar && (
+                      <div className="mt-2 h-2 overflow-hidden rounded-full border-[2px] border-border bg-surface-2">
+                        <div
+                          className="h-full rounded-full bg-primary"
+                          style={{ width: `${(bar.done / bar.total) * 100}%` }}
+                        />
+                      </div>
+                    )}
+                  </Link>
+                );
+              })}
             </div>
           </Widget>
         )}
@@ -486,7 +625,7 @@ function Dashboard() {
           </Widget>
         )}
 
-        {show("due") && (
+        {show("due") && decks.length > 0 && (
           <Widget
             id="due"
             title="Cards due"
@@ -573,7 +712,7 @@ function Dashboard() {
           </Widget>
         )}
 
-        {show("decks") && (
+        {show("decks") && decks.length > 0 && (
           <Widget
             id="decks"
             title="Recent decks"
@@ -606,6 +745,95 @@ function Dashboard() {
                   </Link>
                 ))}
             </div>
+          </Widget>
+        )}
+
+        {show("courses") && (courseList.length > 0 || moduleList.length > 0) && (
+          <Widget
+            id="courses"
+            title="Courses & modules"
+            icon={GraduationCap}
+            onHide={hide}
+            className="md:col-span-2 xl:col-span-8 anim-fade-up"
+          >
+            <div className="grid gap-3 sm:grid-cols-2 stagger">
+              {courseList.map((c) => {
+                const stats = courseStats(c, courseProgress[c.id]);
+                return (
+                  <Link
+                    key={c.id}
+                    to="/courses/$courseId"
+                    params={{ courseId: c.id }}
+                    className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-all hover:border-primary/40 hover:bg-surface-hover anim-fade-up press"
+                  >
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-lg">
+                      {c.emoji || "📘"}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-bold">{c.title}</span>
+                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                        {c.modules.length} modules · {stats.completedLessons}/{stats.lessons}{" "}
+                        lessons · {c.subject}
+                      </span>
+                    </span>
+                  </Link>
+                );
+              })}
+              {moduleList.map((m) => (
+                <Link
+                  key={m.id}
+                  to="/modules/$moduleId"
+                  params={{ moduleId: m.id }}
+                  className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-all hover:border-primary/40 hover:bg-surface-hover anim-fade-up press"
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-lg">
+                    {m.emoji || "📦"}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-bold">{m.title}</span>
+                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                      {m.questions.length} questions · {m.subject}
+                    </span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+            <Link
+              to="/courses"
+              className="mt-3 inline-block text-xs text-primary hover:underline anim-fade-up"
+            >
+              View all courses →
+            </Link>
+          </Widget>
+        )}
+
+        {show("papers") && paperList.length > 0 && (
+          <Widget
+            id="papers"
+            title="Papers"
+            icon={FileText}
+            onHide={hide}
+            className="xl:col-span-4 anim-fade-up"
+          >
+            <ul className="space-y-2 stagger">
+              {paperList.map((p) => {
+                const best = bestSitting(p);
+                return (
+                  <li key={p.id} className="anim-fade-up">
+                    <Link
+                      to="/papers"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface-2 px-3 py-1.5 text-sm transition-colors hover:bg-surface-hover press"
+                    >
+                      <span className="truncate font-bold">{p.title}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {p.questions.length} questions ·{" "}
+                        {best ? `best ${best.percentage}%` : "no sittings yet"}
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           </Widget>
         )}
 
@@ -656,6 +884,90 @@ function Dashboard() {
                 <dd className="font-semibold">{progress.bestCombo}</dd>
               </div>
             </dl>
+          </Widget>
+        )}
+
+        {show("schedule") && timetable.length > 0 && (
+          <Widget
+            id="schedule"
+            title="Today's schedule"
+            icon={CalendarDays}
+            onHide={hide}
+            className="md:col-span-2 xl:col-span-7 anim-fade-up"
+          >
+            {todayList.length ? (
+              <ul className="space-y-2 stagger">
+                {todayList.map((s) => {
+                  const mark =
+                    current?.slot.id === s.id ? (current.kind === "now" ? "Now" : "Next") : null;
+                  return (
+                    <li
+                      key={s.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface-2 px-3 py-1.5 text-sm anim-fade-up"
+                    >
+                      <span className="truncate">
+                        <span className="font-bold">{s.title}</span>
+                        {s.subject ? ` · ${s.subject}` : ""}
+                        {s.room ? ` · ${s.room}` : ""}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                        {mark && (
+                          <span className="rounded-full bg-primary/10 px-2 py-0.5 font-bold text-primary">
+                            {mark}
+                          </span>
+                        )}
+                        {prettyTime(s.start)}–{prettyTime(s.end)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Nothing scheduled today.{" "}
+                <Link to="/timetable" className="text-primary hover:underline">
+                  Plan your week →
+                </Link>
+              </p>
+            )}
+          </Widget>
+        )}
+
+        {show("notebooks") && notebookList.length > 0 && (
+          <Widget
+            id="notebooks"
+            title="Notebooks"
+            icon={NotebookPen}
+            onHide={hide}
+            className="xl:col-span-5 anim-fade-up"
+          >
+            <div className="grid gap-3 sm:grid-cols-2 stagger">
+              {notebookList.map((n) => (
+                <Link
+                  key={n.id}
+                  to="/notes/$notebookId"
+                  params={{ notebookId: n.id }}
+                  className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-all hover:border-primary/40 hover:bg-surface-hover anim-fade-up press"
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-lg">
+                    {n.emoji || "📓"}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-bold">{n.title}</span>
+                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                      {n.pageIds.length} pages
+                      {n.subject ? ` · ${n.subject}` : ""}
+                    </span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+            <Link
+              to="/notes"
+              className="mt-3 inline-block text-xs text-primary hover:underline anim-fade-up"
+            >
+              View all notebooks →
+            </Link>
           </Widget>
         )}
       </div>
