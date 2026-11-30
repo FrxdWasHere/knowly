@@ -27,6 +27,7 @@ import {
   LogIn,
   LogOut,
   Cloud,
+  Download,
   Swords,
   WifiOff,
 } from "lucide-react";
@@ -38,6 +39,13 @@ import { collectDue } from "@/lib/srs";
 import { courseStats, lessonProgress, nextLesson } from "@/lib/courses";
 import type { Course } from "@/lib/types";
 import { normalizeSidebarGroups } from "@/lib/sidebar-preferences";
+import {
+  getSharedDeckActiveTool,
+  getSharedModuleActiveTool,
+  type SharedModuleTool,
+} from "@/lib/shared-view-tools";
+
+export type { SharedModuleTool } from "@/lib/shared-view-tools";
 import { NAV_GROUPS, type NavGroup, type NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -75,21 +83,6 @@ function resolveNavGroups(
 
 const isNavItemActive = (item: NavItem, pathname: string) =>
   item.active ?? (item.exact ? pathname === item.to : pathname.startsWith(item.to));
-
-function getSharedDeckActiveTool(pathname: string, search: string): SharedDeckTool | undefined {
-  if (pathname.startsWith("/decks/")) return "details";
-  if (pathname.startsWith("/study/")) return "study";
-  if (pathname.startsWith("/arena/")) return "arena";
-  if (pathname === "/review") {
-    return new URLSearchParams(search).get("mode") === "weak" ? "weak-spots" : "review";
-  }
-  if (pathname === "/cram") return "cram";
-  if (pathname === "/quiz") return "quiz";
-  if (pathname === "/exam") return "exam";
-  if (pathname === "/print") return "print";
-  if (pathname === "/cards") return "cards";
-  return undefined;
-}
 
 const navLinkClass = (active: boolean) =>
   cn(
@@ -176,12 +169,20 @@ export interface SharedDeckViewOptions {
   onNavigate: (tool: SharedDeckTool) => void;
 }
 
+export interface SharedModuleViewOptions {
+  kind: "module";
+  moduleId: string;
+  onNavigate: (tool: SharedModuleTool) => void;
+}
+
+export type SharedViewOptions = SharedDeckViewOptions | SharedModuleViewOptions;
+
 export function AppShell({
   children,
   sharedView = false,
 }: {
   children: ReactNode;
-  sharedView?: boolean | SharedDeckViewOptions;
+  sharedView?: boolean | SharedViewOptions;
 }) {
   const { state, updateSettings } = useKnowly();
   const { user, signOut } = useAuth();
@@ -202,10 +203,66 @@ export function AppShell({
   }, []);
   const collapsed = sharedView ? false : state.settings.sidebarCollapsed;
   const activeSharedTool =
-    typeof sharedView === "object" ? getSharedDeckActiveTool(pathname, search) : undefined;
+    typeof sharedView === "object"
+      ? sharedView.kind === "module"
+        ? getSharedModuleActiveTool(pathname)
+        : getSharedDeckActiveTool(pathname, search)
+      : undefined;
   const navGroups: (NavGroup & { visible: boolean })[] =
     typeof sharedView === "object"
-      ? [
+      ? sharedView.kind === "module"
+        ? [
+            {
+              id: "this-module",
+              label: "This module",
+              icon: BookOpen,
+              visible: true,
+              items: [
+                {
+                  to: "/modules/",
+                  label: "Full module view",
+                  icon: Library,
+                  exact: false,
+                  active: activeSharedTool === "details",
+                  onClick: () => sharedView.onNavigate("details"),
+                  hint: "Open all module controls in your local workspace",
+                },
+              ],
+            },
+            {
+              id: "module-tools",
+              label: "Module tools",
+              icon: Library,
+              visible: true,
+              items: [
+                {
+                  to: "/modules/",
+                  label: "Print module",
+                  icon: Printer,
+                  exact: false,
+                  active: activeSharedTool === "print",
+                  onClick: () => sharedView.onNavigate("print"),
+                },
+                {
+                  to: "/modules/",
+                  label: "Export JSON",
+                  icon: Download,
+                  exact: false,
+                  active: false,
+                  onClick: () => sharedView.onNavigate("export"),
+                },
+                {
+                  to: "/modules/",
+                  label: "Mark complete",
+                  icon: CheckCircle2,
+                  exact: false,
+                  active: false,
+                  onClick: () => sharedView.onNavigate("complete"),
+                },
+              ],
+            },
+          ]
+        : [
           {
             id: "this-deck",
             label: "This deck",
@@ -360,7 +417,7 @@ export function AppShell({
   const { level, pct, intoLevel, needed } = levelFromXp(state.progress.lifetimeXp);
   const dueCount = useMemo(() => {
     const decks =
-      typeof sharedView === "object"
+      typeof sharedView === "object" && sharedView.kind === "deck"
         ? state.decks.filter((deck) => deck.id === sharedView.deckId)
         : state.decks;
     return collectDue(decks).length;
@@ -453,7 +510,11 @@ export function AppShell({
                   </div>
                   {sharedView ? (
                     <p className="mt-1.5 truncate text-[10px] uppercase tracking-[0.16em] text-muted-foreground/60">
-                      {typeof sharedView === "object" ? "Deck preview" : "Shared resource"}
+                      {typeof sharedView === "object"
+                        ? sharedView.kind === "module"
+                          ? "Module preview"
+                          : "Deck preview"
+                        : "Shared resource"}
                     </p>
                   ) : (
                     <p className="mt-1.5 inline-flex max-w-full items-center gap-1 truncate text-[10px] uppercase tracking-[0.16em] text-muted-foreground/60">
@@ -592,7 +653,9 @@ export function AppShell({
                   <p className="text-xs font-bold">Limited access</p>
                   <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
                     {typeof sharedView === "object"
-                      ? "Try deck-specific study tools or save a copy to your library."
+                      ? sharedView.kind === "module"
+                        ? "Try the module tools or save a copy to your library."
+                        : "Try deck-specific study tools or save a copy to your library."
                       : "View and print this resource. Shared decks can also be added to your library."}
                   </p>
                   <Button asChild size="sm" className="mt-3 w-full">
@@ -652,7 +715,11 @@ export function AppShell({
             <div className="hidden min-w-0 items-center gap-2 rounded-full border-[2px] border-border bg-surface px-3 py-1.5 text-xs font-bold lg:flex">
               <BookOpen className="size-3.5 shrink-0 text-primary" />
               <span className="truncate">
-                {typeof sharedView === "object" ? "Deck preview" : "Shared resource"} · limited view
+                {typeof sharedView === "object"
+                  ? sharedView.kind === "module"
+                    ? "Module preview"
+                    : "Deck preview"
+                  : "Shared resource"} · limited view
               </span>
             </div>
           ) : (

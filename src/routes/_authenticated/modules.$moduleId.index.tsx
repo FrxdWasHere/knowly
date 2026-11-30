@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MathText } from "@/components/math/math-text";
 import { QuestionPractice } from "@/components/questions/question-practice";
 import { ModuleMarkdownText } from "@/components/module-markdown";
@@ -15,6 +15,7 @@ import {
   Clock3,
   Download,
   Lightbulb,
+  List,
   Pencil,
   Plus,
   Printer,
@@ -40,6 +41,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
+import { extractModuleHeadings } from "@/lib/module-headings";
 import type { ExamTheme } from "@/lib/exam-print";
 import { serializeModuleJson } from "@/lib/module-schema";
 import { buildModuleShareSnapshot } from "@/lib/share-content";
@@ -60,39 +62,6 @@ export const Route = createFileRoute("/_authenticated/modules/$moduleId/")({
 });
 
 const DIFFICULTY_LABEL = ["", "Intro", "Core", "Advanced"] as const;
-
-function extractModuleHeadings(markdown: string, prefix: string) {
-  let index = 0;
-  let inFence = false;
-  const headings: { id: string; level: number; text: string }[] = [];
-
-  for (const line of markdown.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (/^(```|~~~)/.test(trimmed)) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
-
-    const match = /^(#{1,3})\s+(.+?)\s*#*\s*$/.exec(line);
-    if (!match) continue;
-    const headingIndex = index++;
-    const text = match[2]
-      .replace(/\s+#+\s*$/, "")
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-      .replace(/[*_~`$]/g, "")
-      .trim();
-    if (!text) continue;
-
-    headings.push({
-      id: `${prefix}-heading-${headingIndex}`,
-      level: match[1].length,
-      text,
-    });
-  }
-
-  return headings;
-}
 
 function ModuleEditor() {
   const { moduleId } = Route.useParams() as { moduleId: string };
@@ -122,6 +91,37 @@ function ModuleEditor() {
         : [],
     [module],
   );
+
+  const readingRef = useRef<HTMLDivElement>(null);
+  const [contentsOpen, setContentsOpen] = useState(false);
+  const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
+  const showOutline =
+    !editing && ((module?.objectives.length ?? 0) > 0 || moduleHeadings.length > 0);
+
+  // Scroll-spy: highlight the outline entry for the heading nearest the top
+  // of the viewport (objectives included).
+  useEffect(() => {
+    if (editing) return;
+    const root = readingRef.current;
+    if (!root) return;
+    const targets = [
+      ...(module && module.objectives.length > 0
+        ? [root.querySelector("#objectives")]
+        : []),
+      ...moduleHeadings.map((heading) => document.getElementById(heading.id)),
+    ].filter((el): el is HTMLElement => el instanceof HTMLElement);
+    if (targets.length === 0) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) setActiveHeadingId(entry.target.id);
+        }
+      },
+      { rootMargin: "-96px 0px -70% 0px" },
+    );
+    targets.forEach((target) => observer.observe(target));
+    return () => observer.disconnect();
+  }, [editing, module, moduleHeadings]);
 
   if (!module) {
     return (
@@ -265,7 +265,8 @@ function ModuleEditor() {
 
   return (
     <div
-      className="document-reading mx-auto max-w-4xl space-y-6"
+      ref={readingRef}
+      className="document-reading mx-auto max-w-6xl space-y-6"
       data-document-theme={documentTheme}
       data-document-table-style={getDocumentThemeDesign(documentTheme).tableStyle}
       style={documentThemeStyle(documentTheme)}
@@ -322,8 +323,8 @@ function ModuleEditor() {
         </Badge>
       </div>
 
-      {/* Meta strip */}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      {/* Meta strip — light inline row, not a panel */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-border/60 py-2.5 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1">
           <Clock3 className="size-3.5" /> {module.estimatedMinutes} min
         </span>
@@ -336,157 +337,199 @@ function ModuleEditor() {
         </Button>
       </div>
 
-      {/* Objectives */}
-      <section className="panel p-4">
-        <h3 className="mb-2 font-display text-sm font-semibold">Objectives</h3>
-        {editing ? (
-          <Textarea
-            value={module.objectives.join("\n")}
-            onChange={(e) =>
-              patch({
-                objectives: e.target.value
-                  .split("\n")
-                  .map((x) => x.trim())
-                  .filter(Boolean),
-              })
-            }
-            placeholder="One objective per line"
-            className="min-h-20"
-          />
-        ) : module.objectives.length ? (
-          <ul className="space-y-1 pl-1.5 text-sm">
-            {module.objectives.map((o, i) => (
-              <li key={i} className="flex items-start gap-2">
-                <Check className="mt-0.5 size-4 text-success" />
-                <span className="min-w-0">
-                  <MathText text={o} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            No objectives yet — add some in Edit mode.
-          </p>
+      {/* Reading layout: sticky outline + flowing document (Moodle-style).
+          In edit mode the grid is off and this collapses to the existing
+          single-column editing UI. */}
+      <div
+        className={cn(
+          showOutline &&
+            "lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-10",
         )}
-      </section>
+      >
+        {showOutline && (
+          <aside className="mb-6 lg:sticky lg:top-20 lg:mb-0">
+            {/* Mobile: collapsible contents above the document */}
+            <div className="lg:hidden">
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full justify-between"
+                onClick={() => setContentsOpen((open) => !open)}
+                aria-expanded={contentsOpen}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <List className="size-4" /> Contents
+                </span>
+                <ChevronDown
+                  className={cn("size-4 transition-transform", contentsOpen && "rotate-180")}
+                />
+              </Button>
+              {contentsOpen && (
+                <nav className="mt-2" aria-label="Module contents">
+                  <OutlineList
+                    headings={moduleHeadings}
+                    showObjectives={module.objectives.length > 0}
+                    activeId={activeHeadingId}
+                    onNavigate={() => setContentsOpen(false)}
+                  />
+                </nav>
+              )}
+            </div>
+            {/* Desktop: sticky outline */}
+            <nav className="hidden lg:block" aria-label="Module contents">
+              <h2 className="mb-2 px-2 text-[0.72rem] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+                In this module
+              </h2>
+              <OutlineList
+                headings={moduleHeadings}
+                showObjectives={module.objectives.length > 0}
+                activeId={activeHeadingId}
+              />
+            </nav>
+          </aside>
+        )}
 
-      {!editing && moduleHeadings.length > 0 && (
-        <nav className="panel p-4" aria-label="Module contents">
-          <h2 className="font-display text-sm font-semibold">In this module</h2>
-          <ol className="mt-2 space-y-1">
-            {moduleHeadings.map((heading) => (
-              <li key={heading.id} className={heading.level === 3 ? "pl-4" : undefined}>
-                <a href={`#${heading.id}`} className="text-sm text-primary hover:underline">
-                  {heading.text}
-                </a>
-              </li>
-            ))}
-          </ol>
-        </nav>
-      )}
-
-      {/* Title + subject (edit) */}
-      {editing && (
-        <section className="panel grid gap-3 p-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label>Title</Label>
-            <Input value={module.title} onChange={(e) => patch({ title: e.target.value })} />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Subject</Label>
-            <Input value={module.subject} onChange={(e) => patch({ subject: e.target.value })} />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label>Description</Label>
-            <Textarea
-              value={module.notes ?? ""}
-              onChange={(e) => patch({ notes: e.target.value })}
-              className="min-h-16"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Emoji</Label>
-            <Input value={module.emoji} onChange={(e) => patch({ emoji: e.target.value })} />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Color</Label>
-            <Input value={module.color} onChange={(e) => patch({ color: e.target.value })} />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Difficulty</Label>
-            <Select
-              value={String(module.difficulty)}
-              onValueChange={(v) => patch({ difficulty: Number(v) as 1 | 2 | 3 })}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="1">Intro</SelectItem>
-                <SelectItem value="2">Core</SelectItem>
-                <SelectItem value="3">Advanced</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Estimated minutes</Label>
-            <Input
-              type="number"
-              value={module.estimatedMinutes}
-              onChange={(e) => patch({ estimatedMinutes: Number(e.target.value) || 15 })}
-            />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label>Tags (comma separated)</Label>
-            <Input
-              value={module.tags.join(", ")}
-              onChange={(e) =>
-                patch({
-                  tags: e.target.value
-                    .split(",")
-                    .map((x) => x.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
-          </div>
-        </section>
-      )}
-
-      {/* Blocks */}
-      <section className="space-y-4">
-        {module.blocks.map((block, idx) => (
-          <BlockView
-            key={block.id}
-            block={block}
-            headingPrefix={`module-${module.id}-block-${block.id}`}
-            editing={editing}
-            module={module}
-            onChange={(p) => blockPatch(block.id, p)}
-            onMove={(dir) => moveBlock(block.id, dir)}
-            onRemove={() => removeBlock(block.id)}
-            isFirst={idx === 0}
-            isLast={idx === module.blocks.length - 1}
-            decks={state.decks}
-            onAnswer={(qid, correct) => recordModuleQuestion(module.id, qid, correct)}
-            onQuestionChange={(qid, p) => {
-              updateModule(module.id, {
-                questions: module.questions.map((qq) => (qq.id === qid ? { ...qq, ...p } : qq)),
-              });
-            }}
-            documentTheme={documentTheme}
-            highlights={state.readingHighlights.filter(
-              (item) =>
-                item.documentType === "module" &&
-                item.documentId === module.id &&
-                item.locationId === block.id,
+        <div className={cn("min-w-0 space-y-6", !editing && "max-w-3xl")}>
+          {/* Objectives — flowing section, no card */}
+          <section>
+            <h2 id="objectives" className="scroll-mt-24 font-display text-lg font-semibold">
+              Objectives
+            </h2>
+            {editing ? (
+              <Textarea
+                value={module.objectives.join("\n")}
+                onChange={(e) =>
+                  patch({
+                    objectives: e.target.value
+                      .split("\n")
+                      .map((x) => x.trim())
+                      .filter(Boolean),
+                  })
+                }
+                placeholder="One objective per line"
+                className="mt-2 min-h-20"
+              />
+            ) : module.objectives.length ? (
+              <ul className="mt-2 space-y-1.5 pl-1 text-sm">
+                {module.objectives.map((o, i) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <Check className="mt-0.5 size-4 text-success" />
+                    <span className="min-w-0">
+                      <MathText text={o} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-muted-foreground">
+                No objectives yet — add some in Edit mode.
+              </p>
             )}
-            onAddHighlight={(anchor) => addHighlight(block.id, anchor)}
-            onRemoveHighlight={removeHighlight}
-          />
-        ))}
-      </section>
+          </section>
+
+          {/* Title + subject (edit) */}
+          {editing && (
+            <section className="panel grid gap-3 p-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Title</Label>
+                <Input value={module.title} onChange={(e) => patch({ title: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Subject</Label>
+                <Input value={module.subject} onChange={(e) => patch({ subject: e.target.value })} />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>Description</Label>
+                <Textarea
+                  value={module.notes ?? ""}
+                  onChange={(e) => patch({ notes: e.target.value })}
+                  className="min-h-16"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Emoji</Label>
+                <Input value={module.emoji} onChange={(e) => patch({ emoji: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Color</Label>
+                <Input value={module.color} onChange={(e) => patch({ color: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Difficulty</Label>
+                <Select
+                  value={String(module.difficulty)}
+                  onValueChange={(v) => patch({ difficulty: Number(v) as 1 | 2 | 3 })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">Intro</SelectItem>
+                    <SelectItem value="2">Core</SelectItem>
+                    <SelectItem value="3">Advanced</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Estimated minutes</Label>
+                <Input
+                  type="number"
+                  value={module.estimatedMinutes}
+                  onChange={(e) => patch({ estimatedMinutes: Number(e.target.value) || 15 })}
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>Tags (comma separated)</Label>
+                <Input
+                  value={module.tags.join(", ")}
+                  onChange={(e) =>
+                    patch({
+                      tags: e.target.value
+                        .split(",")
+                        .map((x) => x.trim())
+                        .filter(Boolean),
+                    })
+                  }
+                />
+              </div>
+            </section>
+          )}
+
+          {/* Blocks — flowing document in reading mode, edit panels in edit mode */}
+          <section className={cn("space-y-4", !editing && "space-y-7")}>
+            {module.blocks.map((block, idx) => (
+              <BlockView
+                key={block.id}
+                block={block}
+                headingPrefix={`module-${module.id}-block-${block.id}`}
+                editing={editing}
+                module={module}
+                onChange={(p) => blockPatch(block.id, p)}
+                onMove={(dir) => moveBlock(block.id, dir)}
+                onRemove={() => removeBlock(block.id)}
+                isFirst={idx === 0}
+                isLast={idx === module.blocks.length - 1}
+                decks={state.decks}
+                onAnswer={(qid, correct) => recordModuleQuestion(module.id, qid, correct)}
+                onQuestionChange={(qid, p) => {
+                  updateModule(module.id, {
+                    questions: module.questions.map((qq) => (qq.id === qid ? { ...qq, ...p } : qq)),
+                  });
+                }}
+                documentTheme={documentTheme}
+                highlights={state.readingHighlights.filter(
+                  (item) =>
+                    item.documentType === "module" &&
+                    item.documentId === module.id &&
+                    item.locationId === block.id,
+                )}
+                onAddHighlight={(anchor) => addHighlight(block.id, anchor)}
+                onRemoveHighlight={removeHighlight}
+              />
+            ))}
+          </section>
+        </div>
+      </div>
 
       {editing && (
         <div className="flex flex-wrap gap-2">
@@ -526,6 +569,61 @@ function ModuleEditor() {
         </div>
       )}
     </div>
+  );
+}
+
+function OutlineList({
+  headings,
+  showObjectives,
+  activeId,
+  onNavigate,
+}: {
+  headings: { id: string; level: number; text: string }[];
+  showObjectives: boolean;
+  activeId: string | null;
+  onNavigate?: () => void;
+}) {
+  return (
+    <ol className="space-y-0.5">
+      {showObjectives && (
+        <li>
+          <a
+            href="#objectives"
+            onClick={onNavigate}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-foreground/5",
+              activeId === "objectives"
+                ? "bg-primary/10 font-medium text-primary"
+                : "text-foreground/80",
+            )}
+          >
+            <Check className="size-3.5 shrink-0" /> Objectives
+          </a>
+        </li>
+      )}
+      {headings.map((heading) => (
+        <li
+          key={heading.id}
+          className={
+            heading.level === 2 ? "pl-3" : heading.level === 3 ? "pl-6" : undefined
+          }
+        >
+          <a
+            href={`#${heading.id}`}
+            onClick={onNavigate}
+            className={cn(
+              "block rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-foreground/5",
+              activeId === heading.id
+                ? "bg-primary/10 font-medium text-primary"
+                : "text-foreground/80",
+              heading.level === 1 && "font-medium",
+            )}
+          >
+            {heading.text}
+          </a>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -699,7 +797,6 @@ function BlockView({
         suggestedHighlights={block.highlightedText}
         onAddHighlight={onAddHighlight}
         onRemoveHighlight={onRemoveHighlight}
-        className="panel p-5"
       />
     );
   }
@@ -707,16 +804,16 @@ function BlockView({
     const tone = block.tone ?? "info";
     const cls =
       tone === "warning"
-        ? "border-warning/40 bg-warning/10"
+        ? "border-warning/70 bg-warning/5"
         : tone === "definition"
-          ? "border-primary/40 bg-primary/10"
+          ? "border-primary/70 bg-primary/5"
           : tone === "tip"
-            ? "border-success/40 bg-success/10"
-            : "border-border bg-surface/60";
+            ? "border-success/70 bg-success/5"
+            : "border-foreground/20 bg-foreground/[0.03]";
     return (
-      <div className={`document-reading-callout rounded-xl border p-4 ${cls}`}>
+      <div className={`rounded-r-lg border-l-4 py-1 pl-4 ${cls}`}>
         {block.title && (
-          <p className="mb-2 text-[0.72em] font-bold uppercase tracking-[0.18em] text-foreground/70">
+          <p className="mb-1 text-[0.72em] font-bold uppercase tracking-[0.18em] text-foreground/70">
             <MathText text={block.title} />
           </p>
         )}
@@ -735,8 +832,8 @@ function BlockView({
   }
   if (block.type === "example") {
     return (
-      <div className="document-reading-callout rounded-xl border border-border bg-surface/40 p-4">
-        <p className="mb-2 inline-flex items-center gap-1.5 text-[0.72em] font-bold uppercase tracking-[0.18em] text-foreground/70">
+      <div className="rounded-r-lg border-l-4 border-primary/50 bg-primary/[0.04] py-1 pl-4">
+        <p className="mb-1 inline-flex items-center gap-1.5 text-[0.72em] font-bold uppercase tracking-[0.18em] text-foreground/70">
           <Lightbulb className="size-3.5" /> <MathText text={block.title || "Example"} />
         </p>
         <ModuleMarkdownText

@@ -66,6 +66,7 @@ const sharedBlockSchema = z.object({
   url: z.string().optional(),
   alt: z.string().optional(),
   caption: z.string().optional(),
+  questionId: z.string().optional(),
 });
 
 const sharedAssessmentSchema = z.object({
@@ -164,6 +165,7 @@ const shareSnapshotSchema = z.object({
   objectives: z.array(z.string()).optional(),
   estimatedMinutes: z.number().optional(),
   tags: z.array(z.string()).optional(),
+  difficulty: z.number().min(1).max(3).optional(),
   isSTEM: z.boolean().optional(),
   needsEquations: z.boolean().optional(),
   needsGraphs: z.boolean().optional(),
@@ -200,6 +202,13 @@ export interface SharedResource {
 
 export type ViewerDeckCopyResult =
   | { ok: true; deck: Deck; skippedQuestionCount: number }
+  | {
+      ok: false;
+      error: string;
+    };
+
+export type ViewerModuleCopyResult =
+  | { ok: true; module: Module; skippedQuestionCount: number }
   | {
       ok: false;
       error: string;
@@ -333,6 +342,132 @@ export function createViewerDeckCopy(
   };
 }
 
+export function createViewerModuleCopy(
+  resource: SharedResource,
+  id: string,
+  createdAt = Date.now(),
+): ViewerModuleCopyResult {
+  if (resource.resourceType !== "module" || resource.payload.resourceType !== "module") {
+    return { ok: false, error: "Only shared modules can be added to your library." };
+  }
+
+  const sourceQuestions = resource.payload.questions ?? [];
+  const validation = validateQuestionsJson(JSON.stringify(sourceQuestions));
+  const validEntries: { source: SharedQuestion; copy: Question }[] = [];
+  let firstValidationError = validation.errors[0];
+
+  if (validation.ok && validation.questions) {
+    sourceQuestions.forEach((source, index) => {
+      const copy = validation.questions?.[index];
+      if (copy) validEntries.push({ source, copy });
+    });
+  } else {
+    sourceQuestions.forEach((source) => {
+      const individualValidation = validateQuestionsJson(JSON.stringify([source]));
+      const copy = individualValidation.questions?.[0];
+      if (individualValidation.ok && copy) {
+        validEntries.push({ source, copy });
+      } else {
+        firstValidationError ??= individualValidation.errors[0];
+      }
+    });
+  }
+
+  // Mirror createViewerDeckCopy: mint fresh question ids so the copy is
+  // isolated from the original, and remap checkpoint blocks through them.
+  const questionIdMap = new Map(validEntries.map(({ source }) => [source.id, createId()] as const));
+  const validQuestions = validEntries.map(({ source, copy }) => ({
+    ...copy,
+    id: questionIdMap.get(source.id) ?? copy.id,
+  }));
+
+  const knownBlockTypes = [
+    "markdown",
+    "callout",
+    "example",
+    "image",
+    "divider",
+    "checkpoint",
+    "activity",
+  ] as const;
+  const blocks: CourseBlock[] = (resource.payload.blocks ?? []).map((block) => {
+    // Activity blocks are title-only: the snapshot deliberately strips the
+    // linked deck id, so there is nothing else to carry over.
+    if (block.type === "activity") {
+      const activityBlock: CourseBlock = { id: block.id, type: "activity" };
+      if (block.title) activityBlock.title = block.title;
+      return activityBlock;
+    }
+    const type: CourseBlock["type"] = (
+      knownBlockTypes as readonly string[]
+    ).includes(block.type)
+      ? (block.type as CourseBlock["type"])
+      : "markdown";
+    const copied: CourseBlock = { id: block.id, type };
+    if (block.markdown) copied.markdown = block.markdown;
+    if (block.highlightedText?.length) copied.highlightedText = [...block.highlightedText];
+    if (block.title) copied.title = block.title;
+    if (
+      type === "callout" &&
+      block.tone &&
+      ["info", "tip", "warning", "definition"].includes(block.tone)
+    ) {
+      copied.tone = block.tone as CourseBlock["tone"];
+    }
+    if (type === "image") {
+      if (block.url) copied.url = block.url;
+      if (block.alt) copied.alt = block.alt;
+      if (block.caption) copied.caption = block.caption;
+    }
+    if (type === "checkpoint" && block.questionId) {
+      const freshQuestionId = questionIdMap.get(block.questionId);
+      if (freshQuestionId) copied.questionId = freshQuestionId;
+    }
+    return copied;
+  });
+
+  // A reading-only module with blocks but zero questions must still succeed.
+  if (!validQuestions.length && !blocks.length) {
+    return {
+      ok: false,
+      error: firstValidationError ?? "The module does not contain any content.",
+    };
+  }
+
+  return {
+    ok: true,
+    skippedQuestionCount: sourceQuestions.length - validEntries.length,
+    module: {
+      id,
+      title: resource.title,
+      subject: resource.payload.subject ?? "General",
+      color: resource.payload.color ?? "#5477e8",
+      emoji: resource.payload.emoji ?? "📘",
+      tags: [...new Set([...(resource.payload.tags ?? []), "shared"])],
+      isSTEM: resource.payload.isSTEM ?? false,
+      needsEquations: resource.payload.needsEquations ?? false,
+      needsGraphs: resource.payload.needsGraphs ?? false,
+      objectives:
+        resource.payload.objectives ??
+        (resource.payload.description
+          ? resource.payload.description.split("\n").map((s) => s.trim()).filter(Boolean)
+          : []),
+      blocks,
+      questions: validQuestions,
+      linkedDeckIds: [],
+      estimatedMinutes: resource.payload.estimatedMinutes ?? 15,
+      difficulty:
+        resource.payload.difficulty === 1 ||
+        resource.payload.difficulty === 2 ||
+        resource.payload.difficulty === 3
+          ? resource.payload.difficulty
+          : 2,
+      createdAt,
+      updatedAt: createdAt,
+    },
+  };
+}
+
 function publicQuestion(question: Question, includeAnswer = true): SharedQuestion {
   const shared: SharedQuestion = {
     id: question.id,
@@ -379,6 +514,7 @@ function publicBlock(block: CourseBlock): SharedBlock {
   const shared: SharedBlock = { id: block.id, type: block.type };
   if (block.title) shared.title = block.title;
   if (block.type !== "activity" && block.markdown) shared.markdown = block.markdown;
+  if (block.type === "checkpoint" && block.questionId) shared.questionId = block.questionId;
   if (block.highlightedText?.length) shared.highlightedText = [...block.highlightedText];
   if (block.type === "callout" && block.tone) shared.tone = block.tone;
   if (block.type === "image") {
@@ -456,6 +592,15 @@ export function buildModuleShareSnapshot(module: Module, theme?: ExamTheme): Sha
     title: module.title,
     subject: module.subject,
     description: module.objectives.join("\n"),
+    color: module.color,
+    emoji: module.emoji,
+    objectives: [...module.objectives],
+    estimatedMinutes: module.estimatedMinutes,
+    tags: [...module.tags],
+    difficulty: module.difficulty,
+    isSTEM: module.isSTEM,
+    needsEquations: module.needsEquations,
+    needsGraphs: module.needsGraphs,
     theme,
     blocks: module.blocks.map(publicBlock),
     questions: module.questions.map((question) => publicQuestion(question)),

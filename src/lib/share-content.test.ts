@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { defaultExamOptions } from "./exam-print";
 import {
   createViewerDeckCopy,
+  createViewerModuleCopy,
   buildCourseShareSnapshot,
   buildDeckShareSnapshot,
   buildModuleShareSnapshot,
@@ -341,5 +342,202 @@ describe("share content", () => {
     expect(normalizeInviteEmails([" Student@Example.com ", "student@example.com", " "])).toEqual([
       "student@example.com",
     ]);
+  });
+
+  it("creates an isolated local copy of a shared module with remapped checkpoint links", () => {
+    const module: Module = {
+      id: "module-1",
+      title: "Cell membranes",
+      subject: "Biology",
+      color: "#3158a7",
+      emoji: "🧬",
+      tags: ["cells"],
+      isSTEM: false,
+      needsEquations: false,
+      needsGraphs: false,
+      objectives: ["Explain how cell membranes work."],
+      blocks: [
+        { id: "block-1", type: "markdown", markdown: "A cell membrane controls what enters." },
+        { id: "block-2", type: "checkpoint", questionId: matchingQuestion.id },
+      ],
+      questions: [matchingQuestion],
+      linkedDeckIds: [],
+      estimatedMinutes: 25,
+      difficulty: 3,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+
+    const snapshot = buildModuleShareSnapshot(module);
+    expect(snapshot.objectives).toEqual(["Explain how cell membranes work."]);
+    expect(snapshot.difficulty).toBe(3);
+    expect(snapshot.estimatedMinutes).toBe(25);
+    expect(parseShareSnapshot(snapshot)).not.toBeNull();
+
+    const copy = createViewerModuleCopy(
+      { title: module.title, resourceType: "module", payload: snapshot },
+      "shared-module-copy",
+      123,
+    );
+
+    expect(copy.ok).toBe(true);
+    if (!copy.ok) return;
+    expect(copy.skippedQuestionCount).toBe(0);
+    expect(copy.module.id).toBe("shared-module-copy");
+    expect(copy.module.title).toBe("Cell membranes");
+    expect(copy.module.subject).toBe("Biology");
+    expect(copy.module.objectives).toEqual(["Explain how cell membranes work."]);
+    expect(copy.module.tags).toEqual(["cells", "shared"]);
+    expect(copy.module.emoji).toBe("🧬");
+    expect(copy.module.color).toBe("#3158a7");
+    expect(copy.module.difficulty).toBe(3);
+    expect(copy.module.estimatedMinutes).toBe(25);
+    expect(copy.module.createdAt).toBe(123);
+    expect(copy.module.updatedAt).toBe(123);
+    expect(copy.module.linkedDeckIds).toEqual([]);
+    expect(copy.module.questions).toHaveLength(1);
+    expect(copy.module.questions[0]?.id).not.toBe(matchingQuestion.id);
+    const checkpoint = copy.module.blocks.find((block) => block.type === "checkpoint");
+    expect(checkpoint?.questionId).toBe(copy.module.questions[0]?.id);
+  });
+
+  it("keeps valid questions when a shared module contains a malformed word-bank question", () => {
+    const malformedQuestion: Question = {
+      id: "word-bank-1",
+      type: "word-bank",
+      question: "___ ___ ___ ___ ___ ___ ___ ___",
+      answer: "cell | wall | membrane | nucleus",
+      blanks: ["cell", "wall", "membrane", "nucleus"],
+      difficulty: "medium",
+    };
+    const module: Module = {
+      id: "module-with-malformed-question",
+      title: "Cell membranes",
+      subject: "Biology",
+      color: "#3158a7",
+      emoji: "📘",
+      tags: [],
+      isSTEM: false,
+      needsEquations: false,
+      needsGraphs: false,
+      objectives: [],
+      blocks: [{ id: "block-1", type: "markdown", markdown: "Reading material." }],
+      questions: [matchingQuestion, malformedQuestion],
+      linkedDeckIds: [],
+      estimatedMinutes: 10,
+      difficulty: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const result = createViewerModuleCopy(
+      {
+        title: module.title,
+        resourceType: "module",
+        payload: buildModuleShareSnapshot(module),
+      },
+      "shared-module-copy",
+      123,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.skippedQuestionCount).toBe(1);
+    expect(result.module.questions).toHaveLength(1);
+    expect(result.module.questions[0]?.type).toBe("matching");
+  });
+
+  it("rejects an empty shared module with no blocks and no questions", () => {
+    const module: Module = {
+      id: "empty-module",
+      title: "Empty module",
+      subject: "Biology",
+      color: "#3158a7",
+      emoji: "📘",
+      tags: [],
+      isSTEM: false,
+      needsEquations: false,
+      needsGraphs: false,
+      objectives: [],
+      blocks: [],
+      questions: [],
+      linkedDeckIds: [],
+      estimatedMinutes: 10,
+      difficulty: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const result = createViewerModuleCopy(
+      {
+        title: module.title,
+        resourceType: "module",
+        payload: buildModuleShareSnapshot(module),
+      },
+      "shared-module-copy",
+      123,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    // Empty question pack: the bulk validation error is the first error, so
+    // it is reported instead of the no-content fallback.
+    expect(result.error).toBe("questions: A question pack needs at least one question");
+  });
+
+  it("rejects a non-module resource when creating a viewer module copy", () => {
+    const deck: Deck = {
+      id: "deck-1",
+      title: "Biology",
+      subject: "Biology",
+      color: "#3158a7",
+      tags: [],
+      createdAt: 1,
+      favorite: false,
+      questions: [matchingQuestion],
+      masteredIds: [],
+      bookmarks: [],
+      notes: {},
+    };
+    const result = createViewerModuleCopy(
+      {
+        title: deck.title,
+        resourceType: "deck",
+        payload: buildDeckShareSnapshot(deck),
+      },
+      "shared-module-copy",
+      123,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toBe("Only shared modules can be added to your library.");
+  });
+
+  it("still parses and copies old module share links without the new optional fields", () => {
+    const snapshot = parseShareSnapshot({
+      version: 1,
+      resourceType: "module",
+      title: "Old link",
+      blocks: [{ id: "b1", type: "markdown", markdown: "Hello" }],
+    });
+
+    expect(snapshot).not.toBeNull();
+    if (!snapshot) return;
+
+    const copy = createViewerModuleCopy(
+      { title: "Old link", resourceType: "module", payload: snapshot },
+      "shared-module-copy",
+      123,
+    );
+
+    expect(copy.ok).toBe(true);
+    if (!copy.ok) return;
+    expect(copy.skippedQuestionCount).toBe(0);
+    expect(copy.module.objectives).toEqual([]);
+    expect(copy.module.difficulty).toBe(2);
+    expect(copy.module.estimatedMinutes).toBe(15);
+    expect(copy.module.subject).toBe("General");
+    expect(copy.module.tags).toEqual(["shared"]);
+    expect(copy.module.blocks).toHaveLength(1);
+    expect(copy.module.questions).toHaveLength(0);
   });
 });

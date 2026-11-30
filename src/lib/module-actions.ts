@@ -1,0 +1,47 @@
+import { toast } from "sonner";
+import { serializeModuleJson } from "@/lib/module-schema";
+import type { Module, ModuleProgress } from "@/lib/types";
+import type { RecordSessionInput } from "@/store/knowly";
+
+export function downloadModuleJson(module: Module): void {
+  const json = serializeModuleJson(module);
+  const blob = new Blob([json], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `${module.title.replace(/[\/:*?"<>|]+/g, "-").trim() || "module"} — knowly module.json`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+  toast.success("Module file downloaded");
+}
+
+export function markModuleComplete(
+  module: Module,
+  deps: {
+    updateModuleProgress: (
+      moduleId: string,
+      updater: (p: ModuleProgress) => ModuleProgress,
+    ) => void;
+    recordSession: (input: RecordSessionInput) => void;
+  },
+): void {
+  deps.updateModuleProgress(module.id, (p) => ({
+    ...p,
+    status: "completed",
+    completedAt: Date.now(),
+  }));
+  deps.recordSession({
+    mode: "study",
+    deckIds: module.linkedDeckIds,
+    deckTitles: [module.title],
+    answered: module.questions.length,
+    correct: module.questions.length,
+    skipped: 0,
+    durationMs: (module.estimatedMinutes ?? 15) * 60_000,
+    xpEarned: 25,
+    bestCombo: 0,
+    masteredIds: {},
+    conceptStats: {},
+  });
+  toast.success("Module complete — +25 XP");
+}
