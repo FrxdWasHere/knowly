@@ -52,6 +52,7 @@ import { courseStats } from "@/lib/courses";
 import { bestSitting } from "@/lib/papers";
 import { currentSlot, mondayIndex, prettyTime } from "@/lib/timetable";
 import { listNotebooks } from "@/lib/notes/db";
+import { DashboardSocialCards } from "@/components/social/dashboard-social";
 import type { NotebookMeta } from "@/lib/notes/types";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -216,6 +217,9 @@ function Dashboard() {
       notebooks: "Notebooks",
       achievements: "Achievements",
       stats: "Lifetime stats",
+      league: "Weekly league",
+      "social-feed": "Friends activity",
+      duels: "Duels",
     };
     const title = titles[id] ?? "Widget";
     toast.success(`${title} widget hidden`, {
@@ -711,6 +715,8 @@ function Dashboard() {
             )}
           </Widget>
         )}
+
+        <DashboardSocialCards show={show} hide={hide} />
 
         {show("decks") && decks.length > 0 && (
           <Widget

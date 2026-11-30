@@ -1,0 +1,199 @@
+/**
+ * Friendships data access (Knowly 5.1).
+ *
+ * One `friendships` row per unordered pair (DB unique index on
+ * LEAST/GREATEST), status pending | accepted | declined | blocked.
+ * RLS: only the two participants can see or change a row.
+ */
+import {
+  getSocialClient,
+  requireSocialUser,
+  socialError,
+  wrapQuery,
+  type SocialResult,
+} from "./social-client";
+import type { Friendship } from "./types";
+
+/** Send a friend request. A duplicate / existing pair comes back as conflict. */
+export async function sendFriendRequest(addresseeId: string): Promise<SocialResult<Friendship>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  if (addresseeId === auth.userId) {
+    return socialError("unknown", "You cannot add yourself as a friend.");
+  }
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("friendships")
+    .insert({ requester_id: auth.userId, addressee_id: addresseeId, status: "pending" })
+    .select("*")
+    .single();
+  const wrapped = wrapQuery(result, "Could not send the friend request.");
+  if (!wrapped.ok && wrapped.error === "conflict") {
+    return socialError("conflict", "A friend request between you already exists.");
+  }
+  return wrapped as SocialResult<Friendship>;
+}
+
+/** All accepted friendships I am part of (either direction). */
+export async function listFriends(): Promise<SocialResult<Friendship[]>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("friendships")
+    .select("*")
+    .eq("status", "accepted")
+    .or(`requester_id.eq.${auth.userId},addressee_id.eq.${auth.userId}`)
+    .order("updated_at", { ascending: false });
+  return wrapQuery(result) as SocialResult<Friendship[]>;
+}
+
+/** The other side's user id for each accepted friendship. */
+export async function getFriendIds(): Promise<SocialResult<string[]>> {
+  const friends = await listFriends();
+  if (!friends.ok) return friends;
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  return {
+    ok: true,
+    data: friends.data.map((f) =>
+      f.requester_id === auth.userId ? f.addressee_id : f.requester_id,
+    ),
+  };
+}
+
+/** Incoming pending requests (I am the addressee). */
+export async function listIncomingRequests(): Promise<SocialResult<Friendship[]>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("friendships")
+    .select("*")
+    .eq("status", "pending")
+    .eq("addressee_id", auth.userId)
+    .order("created_at", { ascending: false });
+  return wrapQuery(result) as SocialResult<Friendship[]>;
+}
+
+/** Outgoing pending requests (I am the requester). */
+export async function listOutgoingRequests(): Promise<SocialResult<Friendship[]>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("friendships")
+    .select("*")
+    .eq("status", "pending")
+    .eq("requester_id", auth.userId)
+    .order("created_at", { ascending: false });
+  return wrapQuery(result) as SocialResult<Friendship[]>;
+}
+
+/** Accept a pending request (addressee only — enforced by RLS + the eq). */
+export async function acceptFriendRequest(friendshipId: string): Promise<SocialResult<Friendship>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("friendships")
+    .update({ status: "accepted" })
+    .eq("id", friendshipId)
+    .eq("addressee_id", auth.userId)
+    .eq("status", "pending")
+    .select("*")
+    .single();
+  return wrapQuery(result, "Could not accept the friend request.") as SocialResult<Friendship>;
+}
+
+/** Decline a pending request (addressee only). */
+export async function declineFriendRequest(friendshipId: string): Promise<SocialResult<Friendship>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("friendships")
+    .update({ status: "declined" })
+    .eq("id", friendshipId)
+    .eq("addressee_id", auth.userId)
+    .eq("status", "pending")
+    .select("*")
+    .single();
+  return wrapQuery(result, "Could not decline the friend request.") as SocialResult<Friendship>;
+}
+
+/**
+ * Block another user. Creates the pair row as blocked, or flips an existing
+ * row to blocked. Either side may block; a blocked row hides the pair from
+ * friends lists (status filter) and from future requests (unique index).
+ */
+export async function blockUser(otherUserId: string): Promise<SocialResult<Friendship>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  if (otherUserId === auth.userId) {
+    return socialError("unknown", "You cannot block yourself.");
+  }
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const existing = await getFriendshipWith(otherUserId);
+  if (!existing.ok) return existing;
+  if (existing.data) {
+    const result = await client
+      .from("friendships")
+      .update({ status: "blocked" })
+      .eq("id", existing.data.id)
+      .select("*")
+      .single();
+    return wrapQuery(result, "Could not block this user.") as SocialResult<Friendship>;
+  }
+  const result = await client
+    .from("friendships")
+    .insert({ requester_id: auth.userId, addressee_id: otherUserId, status: "blocked" })
+    .select("*")
+    .single();
+  return wrapQuery(result, "Could not block this user.") as SocialResult<Friendship>;
+}
+
+/** Remove a friend (deletes the row) or withdraw my pending request. */
+export async function removeFriendship(friendshipId: string): Promise<SocialResult<null>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client.from("friendships").delete().eq("id", friendshipId);
+  if (result.error) return wrapQuery(result);
+  return { ok: true, data: null };
+}
+
+/** The friendship row between me and another user, if one exists. */
+export async function getFriendshipWith(
+  otherUserId: string,
+): Promise<SocialResult<Friendship | null>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("friendships")
+    .select("*")
+    .or(
+      `and(requester_id.eq.${auth.userId},addressee_id.eq.${otherUserId}),` +
+        `and(requester_id.eq.${otherUserId},addressee_id.eq.${auth.userId})`,
+    )
+    .maybeSingle();
+  if (result.error) return wrapQuery(result);
+  return { ok: true, data: (result.data ?? null) as Friendship | null };
+}
+
+/** True when the other user is an accepted friend. */
+export async function areFriends(otherUserId: string): Promise<SocialResult<boolean>> {
+  const row = await getFriendshipWith(otherUserId);
+  if (!row.ok) return row;
+  return { ok: true, data: row.data?.status === "accepted" };
+}

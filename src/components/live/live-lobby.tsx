@@ -1,0 +1,129 @@
+/**
+ * Live-room lobby (Knowly 5.1, worker 3).
+ *
+ * The pre-game screen: a big copyable join code, a copyable invite link,
+ * the live player list (presence + roster), a host-only Start button and
+ * a Leave button for everyone. Starting needs at least 2 players — that
+ * is the backend state machine's rule, surfaced here before the button
+ * can be pressed.
+ *
+ * QR note: the app has no QR dependency, so there is no QR code yet —
+ * the code + link carry the invite for now. Adding a QR renderer is a
+ * one-dependency follow-up, not a second invite format.
+ */
+import { useState } from "react";
+import { Check, Copy, Link2, LogOut, Play, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { LiveRoom, LiveRoomPlayer } from "@/lib/social/types";
+import { formatInviteCode } from "@/lib/social/invite-codes";
+import { LiveLeaderboard } from "./live-leaderboard";
+import { buildLeaderboard, liveRoomJoinUrl } from "./live-room-logic";
+
+export function LiveLobby({
+  room,
+  players,
+  presentUserIds,
+  currentUserId,
+  isHost,
+  starting,
+  startError,
+  onStart,
+  onLeave,
+}: {
+  room: LiveRoom;
+  players: LiveRoomPlayer[];
+  presentUserIds: ReadonlySet<string>;
+  currentUserId: string;
+  isHost: boolean;
+  starting: boolean;
+  startError: string | null;
+  onStart: () => void;
+  onLeave: () => void;
+}) {
+  const [copied, setCopied] = useState<"code" | "link" | null>(null);
+  const rows = buildLeaderboard(players, presentUserIds);
+  const activeCount = players.filter((p) => p.left_at === null).length;
+  const joinUrl =
+    typeof window !== "undefined" ? liveRoomJoinUrl(window.location.origin, room.code) : "";
+
+  const copy = async (kind: "code" | "link", text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(kind);
+      window.setTimeout(() => setCopied((current) => (current === kind ? null : current)), 2000);
+    } catch {
+      // Clipboard unavailable (non-secure context): the code is still
+      // visible and selectable above, so there is nothing else to do.
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-border bg-surface p-5 text-center sm:p-6">
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Room code — friends join at
+        </p>
+        <p className="mt-1 text-sm font-medium text-primary">
+          {joinUrl.replace(/^https?:\/\//, "")}
+        </p>
+        <p
+          className="mt-3 font-mono text-5xl font-bold tracking-[0.2em] sm:text-6xl"
+          aria-label={`Room code ${room.code}`}
+        >
+          {formatInviteCode(room.code)}
+        </p>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => void copy("code", room.code)}>
+            {copied === "code" ? <Check className="size-4" /> : <Copy className="size-4" />}
+            Copy code
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => void copy("link", joinUrl)}>
+            {copied === "link" ? <Check className="size-4" /> : <Link2 className="size-4" />}
+            Copy invite link
+          </Button>
+        </div>
+      </div>
+
+      <div>
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          <Users className="size-4" />
+          Players ({activeCount})
+        </h2>
+        <div className="mt-3">
+          <LiveLeaderboard
+            rows={rows}
+            currentUserId={currentUserId}
+            hostId={room.host_id}
+            compact
+          />
+        </div>
+      </div>
+
+      {startError && (
+        <p className="rounded-xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {startError}
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {isHost ? (
+          <Button onClick={onStart} disabled={starting || activeCount < 2} size="lg">
+            <Play className="size-4" />
+            {starting ? "Starting…" : "Start quiz"}
+          </Button>
+        ) : (
+          <p className="text-sm text-muted-foreground">Waiting for the host to start the quiz…</p>
+        )}
+        <Button variant="outline" onClick={onLeave} size="lg">
+          <LogOut className="size-4" />
+          Leave room
+        </Button>
+      </div>
+      {isHost && activeCount < 2 && (
+        <p className="text-sm text-muted-foreground">
+          Need at least 2 players to start — share the code above.
+        </p>
+      )}
+    </div>
+  );
+}

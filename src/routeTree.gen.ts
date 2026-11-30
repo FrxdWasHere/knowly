@@ -16,21 +16,26 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AuthenticatedAchievementsRouteImport } from './routes/_authenticated/achievements'
+import { Route as AuthenticatedActivityRouteImport } from './routes/_authenticated/activity'
 import { Route as AuthenticatedBookmarksRouteImport } from './routes/_authenticated/bookmarks'
 import { Route as AuthenticatedCardsRouteImport } from './routes/_authenticated/cards'
 import { Route as AuthenticatedCramRouteImport } from './routes/_authenticated/cram'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedDeckToolsRouteImport } from './routes/_authenticated/deck-tools'
+import { Route as AuthenticatedDuelsRouteImport } from './routes/_authenticated/duels'
 import { Route as AuthenticatedExamRouteImport } from './routes/_authenticated/exam'
 import { Route as AuthenticatedFocusRouteImport } from './routes/_authenticated/focus'
 import { Route as AuthenticatedForgeRouteImport } from './routes/_authenticated/forge'
 import { Route as AuthenticatedFormatRouteImport } from './routes/_authenticated/format'
+import { Route as AuthenticatedFriendsRouteImport } from './routes/_authenticated/friends'
 import { Route as AuthenticatedGenerateRouteImport } from './routes/_authenticated/generate'
 import { Route as AuthenticatedGoalsRouteImport } from './routes/_authenticated/goals'
 import { Route as AuthenticatedImportRouteImport } from './routes/_authenticated/import'
 import { Route as AuthenticatedJournalRouteImport } from './routes/_authenticated/journal'
 import { Route as AuthenticatedLabelsRouteImport } from './routes/_authenticated/labels'
+import { Route as AuthenticatedLeaguesRouteImport } from './routes/_authenticated/leagues'
 import { Route as AuthenticatedLeechesRouteImport } from './routes/_authenticated/leeches'
+import { Route as AuthenticatedLiveRouteImport } from './routes/_authenticated/live'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedPapersRouteImport } from './routes/_authenticated/papers'
 import { Route as AuthenticatedPrintRouteImport } from './routes/_authenticated/print'
@@ -40,7 +45,9 @@ import { Route as AuthenticatedReviewRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedShortcutsRouteImport } from './routes/_authenticated/shortcuts'
 import { Route as AuthenticatedSnapshotsRouteImport } from './routes/_authenticated/snapshots'
+import { Route as AuthenticatedSocialProfileRouteImport } from './routes/_authenticated/social-profile'
 import { Route as AuthenticatedStatsRouteImport } from './routes/_authenticated/stats'
+import { Route as AuthenticatedStreakRacesRouteImport } from './routes/_authenticated/streak-races'
 import { Route as AuthenticatedTagsRouteImport } from './routes/_authenticated/tags'
 import { Route as AuthenticatedTimetableRouteImport } from './routes/_authenticated/timetable'
 import { Route as AuthenticatedWeakSpotsRouteImport } from './routes/_authenticated/weak-spots'
@@ -55,6 +62,8 @@ import { Route as AuthenticatedCoursesForgeRouteImport } from './routes/_authent
 import { Route as AuthenticatedCoursesImportRouteImport } from './routes/_authenticated/courses.import'
 import { Route as AuthenticatedDecksIndexRouteImport } from './routes/_authenticated/decks.index'
 import { Route as AuthenticatedDecksDeckIdRouteImport } from './routes/_authenticated/decks.$deckId'
+import { Route as AuthenticatedDuelsDuelIdRouteImport } from './routes/_authenticated/duels.$duelId'
+import { Route as AuthenticatedLiveCodeRouteImport } from './routes/_authenticated/live.$code'
 import { Route as AuthenticatedModulesIndexRouteImport } from './routes/_authenticated/modules.index'
 import { Route as AuthenticatedModulesModuleIdRouteImport } from './routes/_authenticated/modules.$moduleId'
 import { Route as AuthenticatedModulesForgeRouteImport } from './routes/_authenticated/modules.forge'
@@ -67,6 +76,7 @@ import { Route as AuthenticatedCoursesCourseIdIndexRouteImport } from './routes/
 import { Route as AuthenticatedCoursesCourseIdEditRouteImport } from './routes/_authenticated/courses.$courseId.edit'
 import { Route as AuthenticatedCoursesCourseIdPrintRouteImport } from './routes/_authenticated/courses.$courseId.print'
 import { Route as AuthenticatedCoursesCourseIdQuizRouteImport } from './routes/_authenticated/courses.$courseId.quiz'
+import { Route as AuthenticatedDuelsDuelIdPlayRouteImport } from './routes/_authenticated/duels.$duelId.play'
 import { Route as AuthenticatedModulesModuleIdIndexRouteImport } from './routes/_authenticated/modules.$moduleId.index'
 import { Route as AuthenticatedModulesModuleIdPrintRouteImport } from './routes/_authenticated/modules.$moduleId.print'
 import { Route as AuthenticatedCoursesCourseIdLessonsLessonIdRouteImport } from './routes/_authenticated/courses.$courseId.lessons.$lessonId'
@@ -106,6 +116,11 @@ const AuthenticatedAchievementsRoute =
     path: '/achievements',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedActivityRoute = AuthenticatedActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedBookmarksRoute = AuthenticatedBookmarksRouteImport.update({
   id: '/bookmarks',
   path: '/bookmarks',
@@ -131,6 +146,11 @@ const AuthenticatedDeckToolsRoute = AuthenticatedDeckToolsRouteImport.update({
   path: '/deck-tools',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedDuelsRoute = AuthenticatedDuelsRouteImport.update({
+  id: '/duels',
+  path: '/duels',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedExamRoute = AuthenticatedExamRouteImport.update({
   id: '/exam',
   path: '/exam',
@@ -149,6 +169,11 @@ const AuthenticatedForgeRoute = AuthenticatedForgeRouteImport.update({
 const AuthenticatedFormatRoute = AuthenticatedFormatRouteImport.update({
   id: '/format',
   path: '/format',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedFriendsRoute = AuthenticatedFriendsRouteImport.update({
+  id: '/friends',
+  path: '/friends',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedGenerateRoute = AuthenticatedGenerateRouteImport.update({
@@ -176,9 +201,19 @@ const AuthenticatedLabelsRoute = AuthenticatedLabelsRouteImport.update({
   path: '/labels',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedLeaguesRoute = AuthenticatedLeaguesRouteImport.update({
+  id: '/leagues',
+  path: '/leagues',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedLeechesRoute = AuthenticatedLeechesRouteImport.update({
   id: '/leeches',
   path: '/leeches',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedLiveRoute = AuthenticatedLiveRouteImport.update({
+  id: '/live',
+  path: '/live',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedOnboardingRoute = AuthenticatedOnboardingRouteImport.update({
@@ -226,11 +261,23 @@ const AuthenticatedSnapshotsRoute = AuthenticatedSnapshotsRouteImport.update({
   path: '/snapshots',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSocialProfileRoute =
+  AuthenticatedSocialProfileRouteImport.update({
+    id: '/social-profile',
+    path: '/social-profile',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedStatsRoute = AuthenticatedStatsRouteImport.update({
   id: '/stats',
   path: '/stats',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedStreakRacesRoute =
+  AuthenticatedStreakRacesRouteImport.update({
+    id: '/streak-races',
+    path: '/streak-races',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedTagsRoute = AuthenticatedTagsRouteImport.update({
   id: '/tags',
   path: '/tags',
@@ -307,6 +354,17 @@ const AuthenticatedDecksDeckIdRoute =
     path: '/decks/$deckId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedDuelsDuelIdRoute =
+  AuthenticatedDuelsDuelIdRouteImport.update({
+    id: '/$duelId',
+    path: '/$duelId',
+    getParentRoute: () => AuthenticatedDuelsRoute,
+  } as any)
+const AuthenticatedLiveCodeRoute = AuthenticatedLiveCodeRouteImport.update({
+  id: '/$code',
+  path: '/$code',
+  getParentRoute: () => AuthenticatedLiveRoute,
+} as any)
 const AuthenticatedModulesIndexRoute =
   AuthenticatedModulesIndexRouteImport.update({
     id: '/modules/',
@@ -378,6 +436,12 @@ const AuthenticatedCoursesCourseIdQuizRoute =
     path: '/quiz',
     getParentRoute: () => AuthenticatedCoursesCourseIdRoute,
   } as any)
+const AuthenticatedDuelsDuelIdPlayRoute =
+  AuthenticatedDuelsDuelIdPlayRouteImport.update({
+    id: '/play',
+    path: '/play',
+    getParentRoute: () => AuthenticatedDuelsDuelIdRoute,
+  } as any)
 const AuthenticatedModulesModuleIdIndexRoute =
   AuthenticatedModulesModuleIdIndexRouteImport.update({
     id: '/',
@@ -404,21 +468,26 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/achievements': typeof AuthenticatedAchievementsRoute
+  '/activity': typeof AuthenticatedActivityRoute
   '/bookmarks': typeof AuthenticatedBookmarksRoute
   '/cards': typeof AuthenticatedCardsRoute
   '/cram': typeof AuthenticatedCramRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/deck-tools': typeof AuthenticatedDeckToolsRoute
+  '/duels': typeof AuthenticatedDuelsRouteWithChildren
   '/exam': typeof AuthenticatedExamRoute
   '/focus': typeof AuthenticatedFocusRoute
   '/forge': typeof AuthenticatedForgeRoute
   '/format': typeof AuthenticatedFormatRoute
+  '/friends': typeof AuthenticatedFriendsRoute
   '/generate': typeof AuthenticatedGenerateRoute
   '/goals': typeof AuthenticatedGoalsRoute
   '/import': typeof AuthenticatedImportRoute
   '/journal': typeof AuthenticatedJournalRoute
   '/labels': typeof AuthenticatedLabelsRoute
+  '/leagues': typeof AuthenticatedLeaguesRoute
   '/leeches': typeof AuthenticatedLeechesRoute
+  '/live': typeof AuthenticatedLiveRouteWithChildren
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/papers': typeof AuthenticatedPapersRoute
   '/print': typeof AuthenticatedPrintRoute
@@ -428,7 +497,9 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/shortcuts': typeof AuthenticatedShortcutsRoute
   '/snapshots': typeof AuthenticatedSnapshotsRoute
+  '/social-profile': typeof AuthenticatedSocialProfileRoute
   '/stats': typeof AuthenticatedStatsRoute
+  '/streak-races': typeof AuthenticatedStreakRacesRoute
   '/tags': typeof AuthenticatedTagsRoute
   '/timetable': typeof AuthenticatedTimetableRoute
   '/weak-spots': typeof AuthenticatedWeakSpotsRoute
@@ -441,6 +512,8 @@ export interface FileRoutesByFullPath {
   '/courses/forge': typeof AuthenticatedCoursesForgeRoute
   '/courses/import': typeof AuthenticatedCoursesImportRoute
   '/decks/$deckId': typeof AuthenticatedDecksDeckIdRoute
+  '/duels/$duelId': typeof AuthenticatedDuelsDuelIdRouteWithChildren
+  '/live/$code': typeof AuthenticatedLiveCodeRoute
   '/modules/$moduleId': typeof AuthenticatedModulesModuleIdRouteWithChildren
   '/modules/forge': typeof AuthenticatedModulesForgeRoute
   '/modules/import': typeof AuthenticatedModulesImportRoute
@@ -454,6 +527,7 @@ export interface FileRoutesByFullPath {
   '/courses/$courseId/edit': typeof AuthenticatedCoursesCourseIdEditRoute
   '/courses/$courseId/print': typeof AuthenticatedCoursesCourseIdPrintRoute
   '/courses/$courseId/quiz': typeof AuthenticatedCoursesCourseIdQuizRoute
+  '/duels/$duelId/play': typeof AuthenticatedDuelsDuelIdPlayRoute
   '/modules/$moduleId/print': typeof AuthenticatedModulesModuleIdPrintRoute
   '/courses/$courseId/': typeof AuthenticatedCoursesCourseIdIndexRoute
   '/modules/$moduleId/': typeof AuthenticatedModulesModuleIdIndexRoute
@@ -466,21 +540,26 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/achievements': typeof AuthenticatedAchievementsRoute
+  '/activity': typeof AuthenticatedActivityRoute
   '/bookmarks': typeof AuthenticatedBookmarksRoute
   '/cards': typeof AuthenticatedCardsRoute
   '/cram': typeof AuthenticatedCramRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/deck-tools': typeof AuthenticatedDeckToolsRoute
+  '/duels': typeof AuthenticatedDuelsRouteWithChildren
   '/exam': typeof AuthenticatedExamRoute
   '/focus': typeof AuthenticatedFocusRoute
   '/forge': typeof AuthenticatedForgeRoute
   '/format': typeof AuthenticatedFormatRoute
+  '/friends': typeof AuthenticatedFriendsRoute
   '/generate': typeof AuthenticatedGenerateRoute
   '/goals': typeof AuthenticatedGoalsRoute
   '/import': typeof AuthenticatedImportRoute
   '/journal': typeof AuthenticatedJournalRoute
   '/labels': typeof AuthenticatedLabelsRoute
+  '/leagues': typeof AuthenticatedLeaguesRoute
   '/leeches': typeof AuthenticatedLeechesRoute
+  '/live': typeof AuthenticatedLiveRouteWithChildren
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/papers': typeof AuthenticatedPapersRoute
   '/print': typeof AuthenticatedPrintRoute
@@ -490,7 +569,9 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/shortcuts': typeof AuthenticatedShortcutsRoute
   '/snapshots': typeof AuthenticatedSnapshotsRoute
+  '/social-profile': typeof AuthenticatedSocialProfileRoute
   '/stats': typeof AuthenticatedStatsRoute
+  '/streak-races': typeof AuthenticatedStreakRacesRoute
   '/tags': typeof AuthenticatedTagsRoute
   '/timetable': typeof AuthenticatedTimetableRoute
   '/weak-spots': typeof AuthenticatedWeakSpotsRoute
@@ -502,6 +583,8 @@ export interface FileRoutesByTo {
   '/courses/forge': typeof AuthenticatedCoursesForgeRoute
   '/courses/import': typeof AuthenticatedCoursesImportRoute
   '/decks/$deckId': typeof AuthenticatedDecksDeckIdRoute
+  '/duels/$duelId': typeof AuthenticatedDuelsDuelIdRouteWithChildren
+  '/live/$code': typeof AuthenticatedLiveCodeRoute
   '/modules/forge': typeof AuthenticatedModulesForgeRoute
   '/modules/import': typeof AuthenticatedModulesImportRoute
   '/modules/prompter': typeof AuthenticatedModulesPrompterRoute
@@ -514,6 +597,7 @@ export interface FileRoutesByTo {
   '/courses/$courseId/edit': typeof AuthenticatedCoursesCourseIdEditRoute
   '/courses/$courseId/print': typeof AuthenticatedCoursesCourseIdPrintRoute
   '/courses/$courseId/quiz': typeof AuthenticatedCoursesCourseIdQuizRoute
+  '/duels/$duelId/play': typeof AuthenticatedDuelsDuelIdPlayRoute
   '/modules/$moduleId/print': typeof AuthenticatedModulesModuleIdPrintRoute
   '/courses/$courseId': typeof AuthenticatedCoursesCourseIdIndexRoute
   '/modules/$moduleId': typeof AuthenticatedModulesModuleIdIndexRoute
@@ -528,21 +612,26 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/_authenticated/achievements': typeof AuthenticatedAchievementsRoute
+  '/_authenticated/activity': typeof AuthenticatedActivityRoute
   '/_authenticated/bookmarks': typeof AuthenticatedBookmarksRoute
   '/_authenticated/cards': typeof AuthenticatedCardsRoute
   '/_authenticated/cram': typeof AuthenticatedCramRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/deck-tools': typeof AuthenticatedDeckToolsRoute
+  '/_authenticated/duels': typeof AuthenticatedDuelsRouteWithChildren
   '/_authenticated/exam': typeof AuthenticatedExamRoute
   '/_authenticated/focus': typeof AuthenticatedFocusRoute
   '/_authenticated/forge': typeof AuthenticatedForgeRoute
   '/_authenticated/format': typeof AuthenticatedFormatRoute
+  '/_authenticated/friends': typeof AuthenticatedFriendsRoute
   '/_authenticated/generate': typeof AuthenticatedGenerateRoute
   '/_authenticated/goals': typeof AuthenticatedGoalsRoute
   '/_authenticated/import': typeof AuthenticatedImportRoute
   '/_authenticated/journal': typeof AuthenticatedJournalRoute
   '/_authenticated/labels': typeof AuthenticatedLabelsRoute
+  '/_authenticated/leagues': typeof AuthenticatedLeaguesRoute
   '/_authenticated/leeches': typeof AuthenticatedLeechesRoute
+  '/_authenticated/live': typeof AuthenticatedLiveRouteWithChildren
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/_authenticated/papers': typeof AuthenticatedPapersRoute
   '/_authenticated/print': typeof AuthenticatedPrintRoute
@@ -552,7 +641,9 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/shortcuts': typeof AuthenticatedShortcutsRoute
   '/_authenticated/snapshots': typeof AuthenticatedSnapshotsRoute
+  '/_authenticated/social-profile': typeof AuthenticatedSocialProfileRoute
   '/_authenticated/stats': typeof AuthenticatedStatsRoute
+  '/_authenticated/streak-races': typeof AuthenticatedStreakRacesRoute
   '/_authenticated/tags': typeof AuthenticatedTagsRoute
   '/_authenticated/timetable': typeof AuthenticatedTimetableRoute
   '/_authenticated/weak-spots': typeof AuthenticatedWeakSpotsRoute
@@ -565,6 +656,8 @@ export interface FileRoutesById {
   '/_authenticated/courses/forge': typeof AuthenticatedCoursesForgeRoute
   '/_authenticated/courses/import': typeof AuthenticatedCoursesImportRoute
   '/_authenticated/decks/$deckId': typeof AuthenticatedDecksDeckIdRoute
+  '/_authenticated/duels/$duelId': typeof AuthenticatedDuelsDuelIdRouteWithChildren
+  '/_authenticated/live/$code': typeof AuthenticatedLiveCodeRoute
   '/_authenticated/modules/$moduleId': typeof AuthenticatedModulesModuleIdRouteWithChildren
   '/_authenticated/modules/forge': typeof AuthenticatedModulesForgeRoute
   '/_authenticated/modules/import': typeof AuthenticatedModulesImportRoute
@@ -578,6 +671,7 @@ export interface FileRoutesById {
   '/_authenticated/courses/$courseId/edit': typeof AuthenticatedCoursesCourseIdEditRoute
   '/_authenticated/courses/$courseId/print': typeof AuthenticatedCoursesCourseIdPrintRoute
   '/_authenticated/courses/$courseId/quiz': typeof AuthenticatedCoursesCourseIdQuizRoute
+  '/_authenticated/duels/$duelId/play': typeof AuthenticatedDuelsDuelIdPlayRoute
   '/_authenticated/modules/$moduleId/print': typeof AuthenticatedModulesModuleIdPrintRoute
   '/_authenticated/courses/$courseId/': typeof AuthenticatedCoursesCourseIdIndexRoute
   '/_authenticated/modules/$moduleId/': typeof AuthenticatedModulesModuleIdIndexRoute
@@ -592,21 +686,26 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/achievements'
+    | '/activity'
     | '/bookmarks'
     | '/cards'
     | '/cram'
     | '/dashboard'
     | '/deck-tools'
+    | '/duels'
     | '/exam'
     | '/focus'
     | '/forge'
     | '/format'
+    | '/friends'
     | '/generate'
     | '/goals'
     | '/import'
     | '/journal'
     | '/labels'
+    | '/leagues'
     | '/leeches'
+    | '/live'
     | '/onboarding'
     | '/papers'
     | '/print'
@@ -616,7 +715,9 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shortcuts'
     | '/snapshots'
+    | '/social-profile'
     | '/stats'
+    | '/streak-races'
     | '/tags'
     | '/timetable'
     | '/weak-spots'
@@ -629,6 +730,8 @@ export interface FileRouteTypes {
     | '/courses/forge'
     | '/courses/import'
     | '/decks/$deckId'
+    | '/duels/$duelId'
+    | '/live/$code'
     | '/modules/$moduleId'
     | '/modules/forge'
     | '/modules/import'
@@ -642,6 +745,7 @@ export interface FileRouteTypes {
     | '/courses/$courseId/edit'
     | '/courses/$courseId/print'
     | '/courses/$courseId/quiz'
+    | '/duels/$duelId/play'
     | '/modules/$moduleId/print'
     | '/courses/$courseId/'
     | '/modules/$moduleId/'
@@ -654,21 +758,26 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/achievements'
+    | '/activity'
     | '/bookmarks'
     | '/cards'
     | '/cram'
     | '/dashboard'
     | '/deck-tools'
+    | '/duels'
     | '/exam'
     | '/focus'
     | '/forge'
     | '/format'
+    | '/friends'
     | '/generate'
     | '/goals'
     | '/import'
     | '/journal'
     | '/labels'
+    | '/leagues'
     | '/leeches'
+    | '/live'
     | '/onboarding'
     | '/papers'
     | '/print'
@@ -678,7 +787,9 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shortcuts'
     | '/snapshots'
+    | '/social-profile'
     | '/stats'
+    | '/streak-races'
     | '/tags'
     | '/timetable'
     | '/weak-spots'
@@ -690,6 +801,8 @@ export interface FileRouteTypes {
     | '/courses/forge'
     | '/courses/import'
     | '/decks/$deckId'
+    | '/duels/$duelId'
+    | '/live/$code'
     | '/modules/forge'
     | '/modules/import'
     | '/modules/prompter'
@@ -702,6 +815,7 @@ export interface FileRouteTypes {
     | '/courses/$courseId/edit'
     | '/courses/$courseId/print'
     | '/courses/$courseId/quiz'
+    | '/duels/$duelId/play'
     | '/modules/$moduleId/print'
     | '/courses/$courseId'
     | '/modules/$moduleId'
@@ -715,21 +829,26 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/_authenticated/achievements'
+    | '/_authenticated/activity'
     | '/_authenticated/bookmarks'
     | '/_authenticated/cards'
     | '/_authenticated/cram'
     | '/_authenticated/dashboard'
     | '/_authenticated/deck-tools'
+    | '/_authenticated/duels'
     | '/_authenticated/exam'
     | '/_authenticated/focus'
     | '/_authenticated/forge'
     | '/_authenticated/format'
+    | '/_authenticated/friends'
     | '/_authenticated/generate'
     | '/_authenticated/goals'
     | '/_authenticated/import'
     | '/_authenticated/journal'
     | '/_authenticated/labels'
+    | '/_authenticated/leagues'
     | '/_authenticated/leeches'
+    | '/_authenticated/live'
     | '/_authenticated/onboarding'
     | '/_authenticated/papers'
     | '/_authenticated/print'
@@ -739,7 +858,9 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/_authenticated/shortcuts'
     | '/_authenticated/snapshots'
+    | '/_authenticated/social-profile'
     | '/_authenticated/stats'
+    | '/_authenticated/streak-races'
     | '/_authenticated/tags'
     | '/_authenticated/timetable'
     | '/_authenticated/weak-spots'
@@ -752,6 +873,8 @@ export interface FileRouteTypes {
     | '/_authenticated/courses/forge'
     | '/_authenticated/courses/import'
     | '/_authenticated/decks/$deckId'
+    | '/_authenticated/duels/$duelId'
+    | '/_authenticated/live/$code'
     | '/_authenticated/modules/$moduleId'
     | '/_authenticated/modules/forge'
     | '/_authenticated/modules/import'
@@ -765,6 +888,7 @@ export interface FileRouteTypes {
     | '/_authenticated/courses/$courseId/edit'
     | '/_authenticated/courses/$courseId/print'
     | '/_authenticated/courses/$courseId/quiz'
+    | '/_authenticated/duels/$duelId/play'
     | '/_authenticated/modules/$moduleId/print'
     | '/_authenticated/courses/$courseId/'
     | '/_authenticated/modules/$moduleId/'
@@ -835,6 +959,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAchievementsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/activity': {
+      id: '/_authenticated/activity'
+      path: '/activity'
+      fullPath: '/activity'
+      preLoaderRoute: typeof AuthenticatedActivityRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/bookmarks': {
       id: '/_authenticated/bookmarks'
       path: '/bookmarks'
@@ -870,6 +1001,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDeckToolsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/duels': {
+      id: '/_authenticated/duels'
+      path: '/duels'
+      fullPath: '/duels'
+      preLoaderRoute: typeof AuthenticatedDuelsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/exam': {
       id: '/_authenticated/exam'
       path: '/exam'
@@ -896,6 +1034,13 @@ declare module '@tanstack/react-router' {
       path: '/format'
       fullPath: '/format'
       preLoaderRoute: typeof AuthenticatedFormatRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/friends': {
+      id: '/_authenticated/friends'
+      path: '/friends'
+      fullPath: '/friends'
+      preLoaderRoute: typeof AuthenticatedFriendsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/generate': {
@@ -933,11 +1078,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedLabelsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/leagues': {
+      id: '/_authenticated/leagues'
+      path: '/leagues'
+      fullPath: '/leagues'
+      preLoaderRoute: typeof AuthenticatedLeaguesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/leeches': {
       id: '/_authenticated/leeches'
       path: '/leeches'
       fullPath: '/leeches'
       preLoaderRoute: typeof AuthenticatedLeechesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/live': {
+      id: '/_authenticated/live'
+      path: '/live'
+      fullPath: '/live'
+      preLoaderRoute: typeof AuthenticatedLiveRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/onboarding': {
@@ -1003,11 +1162,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSnapshotsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/social-profile': {
+      id: '/_authenticated/social-profile'
+      path: '/social-profile'
+      fullPath: '/social-profile'
+      preLoaderRoute: typeof AuthenticatedSocialProfileRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/stats': {
       id: '/_authenticated/stats'
       path: '/stats'
       fullPath: '/stats'
       preLoaderRoute: typeof AuthenticatedStatsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/streak-races': {
+      id: '/_authenticated/streak-races'
+      path: '/streak-races'
+      fullPath: '/streak-races'
+      preLoaderRoute: typeof AuthenticatedStreakRacesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/tags': {
@@ -1108,6 +1281,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDecksDeckIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/duels/$duelId': {
+      id: '/_authenticated/duels/$duelId'
+      path: '/$duelId'
+      fullPath: '/duels/$duelId'
+      preLoaderRoute: typeof AuthenticatedDuelsDuelIdRouteImport
+      parentRoute: typeof AuthenticatedDuelsRoute
+    }
+    '/_authenticated/live/$code': {
+      id: '/_authenticated/live/$code'
+      path: '/$code'
+      fullPath: '/live/$code'
+      preLoaderRoute: typeof AuthenticatedLiveCodeRouteImport
+      parentRoute: typeof AuthenticatedLiveRoute
+    }
     '/_authenticated/modules/': {
       id: '/_authenticated/modules/'
       path: '/modules'
@@ -1192,6 +1379,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCoursesCourseIdQuizRouteImport
       parentRoute: typeof AuthenticatedCoursesCourseIdRoute
     }
+    '/_authenticated/duels/$duelId/play': {
+      id: '/_authenticated/duels/$duelId/play'
+      path: '/play'
+      fullPath: '/duels/$duelId/play'
+      preLoaderRoute: typeof AuthenticatedDuelsDuelIdPlayRouteImport
+      parentRoute: typeof AuthenticatedDuelsDuelIdRoute
+    }
     '/_authenticated/modules/$moduleId/': {
       id: '/_authenticated/modules/$moduleId/'
       path: '/'
@@ -1215,6 +1409,42 @@ declare module '@tanstack/react-router' {
     }
   }
 }
+
+interface AuthenticatedDuelsDuelIdRouteChildren {
+  AuthenticatedDuelsDuelIdPlayRoute: typeof AuthenticatedDuelsDuelIdPlayRoute
+}
+
+const AuthenticatedDuelsDuelIdRouteChildren: AuthenticatedDuelsDuelIdRouteChildren =
+  {
+    AuthenticatedDuelsDuelIdPlayRoute: AuthenticatedDuelsDuelIdPlayRoute,
+  }
+
+const AuthenticatedDuelsDuelIdRouteWithChildren =
+  AuthenticatedDuelsDuelIdRoute._addFileChildren(
+    AuthenticatedDuelsDuelIdRouteChildren,
+  )
+
+interface AuthenticatedDuelsRouteChildren {
+  AuthenticatedDuelsDuelIdRoute: typeof AuthenticatedDuelsDuelIdRouteWithChildren
+}
+
+const AuthenticatedDuelsRouteChildren: AuthenticatedDuelsRouteChildren = {
+  AuthenticatedDuelsDuelIdRoute: AuthenticatedDuelsDuelIdRouteWithChildren,
+}
+
+const AuthenticatedDuelsRouteWithChildren =
+  AuthenticatedDuelsRoute._addFileChildren(AuthenticatedDuelsRouteChildren)
+
+interface AuthenticatedLiveRouteChildren {
+  AuthenticatedLiveCodeRoute: typeof AuthenticatedLiveCodeRoute
+}
+
+const AuthenticatedLiveRouteChildren: AuthenticatedLiveRouteChildren = {
+  AuthenticatedLiveCodeRoute: AuthenticatedLiveCodeRoute,
+}
+
+const AuthenticatedLiveRouteWithChildren =
+  AuthenticatedLiveRoute._addFileChildren(AuthenticatedLiveRouteChildren)
 
 interface AuthenticatedCoursesCourseIdRouteChildren {
   AuthenticatedCoursesCourseIdEditRoute: typeof AuthenticatedCoursesCourseIdEditRoute
@@ -1263,21 +1493,26 @@ const AuthenticatedModulesModuleIdRouteWithChildren =
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAchievementsRoute: typeof AuthenticatedAchievementsRoute
+  AuthenticatedActivityRoute: typeof AuthenticatedActivityRoute
   AuthenticatedBookmarksRoute: typeof AuthenticatedBookmarksRoute
   AuthenticatedCardsRoute: typeof AuthenticatedCardsRoute
   AuthenticatedCramRoute: typeof AuthenticatedCramRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDeckToolsRoute: typeof AuthenticatedDeckToolsRoute
+  AuthenticatedDuelsRoute: typeof AuthenticatedDuelsRouteWithChildren
   AuthenticatedExamRoute: typeof AuthenticatedExamRoute
   AuthenticatedFocusRoute: typeof AuthenticatedFocusRoute
   AuthenticatedForgeRoute: typeof AuthenticatedForgeRoute
   AuthenticatedFormatRoute: typeof AuthenticatedFormatRoute
+  AuthenticatedFriendsRoute: typeof AuthenticatedFriendsRoute
   AuthenticatedGenerateRoute: typeof AuthenticatedGenerateRoute
   AuthenticatedGoalsRoute: typeof AuthenticatedGoalsRoute
   AuthenticatedImportRoute: typeof AuthenticatedImportRoute
   AuthenticatedJournalRoute: typeof AuthenticatedJournalRoute
   AuthenticatedLabelsRoute: typeof AuthenticatedLabelsRoute
+  AuthenticatedLeaguesRoute: typeof AuthenticatedLeaguesRoute
   AuthenticatedLeechesRoute: typeof AuthenticatedLeechesRoute
+  AuthenticatedLiveRoute: typeof AuthenticatedLiveRouteWithChildren
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
   AuthenticatedPapersRoute: typeof AuthenticatedPapersRoute
   AuthenticatedPrintRoute: typeof AuthenticatedPrintRoute
@@ -1287,7 +1522,9 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedShortcutsRoute: typeof AuthenticatedShortcutsRoute
   AuthenticatedSnapshotsRoute: typeof AuthenticatedSnapshotsRoute
+  AuthenticatedSocialProfileRoute: typeof AuthenticatedSocialProfileRoute
   AuthenticatedStatsRoute: typeof AuthenticatedStatsRoute
+  AuthenticatedStreakRacesRoute: typeof AuthenticatedStreakRacesRoute
   AuthenticatedTagsRoute: typeof AuthenticatedTagsRoute
   AuthenticatedTimetableRoute: typeof AuthenticatedTimetableRoute
   AuthenticatedWeakSpotsRoute: typeof AuthenticatedWeakSpotsRoute
@@ -1310,21 +1547,26 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAchievementsRoute: AuthenticatedAchievementsRoute,
+  AuthenticatedActivityRoute: AuthenticatedActivityRoute,
   AuthenticatedBookmarksRoute: AuthenticatedBookmarksRoute,
   AuthenticatedCardsRoute: AuthenticatedCardsRoute,
   AuthenticatedCramRoute: AuthenticatedCramRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDeckToolsRoute: AuthenticatedDeckToolsRoute,
+  AuthenticatedDuelsRoute: AuthenticatedDuelsRouteWithChildren,
   AuthenticatedExamRoute: AuthenticatedExamRoute,
   AuthenticatedFocusRoute: AuthenticatedFocusRoute,
   AuthenticatedForgeRoute: AuthenticatedForgeRoute,
   AuthenticatedFormatRoute: AuthenticatedFormatRoute,
+  AuthenticatedFriendsRoute: AuthenticatedFriendsRoute,
   AuthenticatedGenerateRoute: AuthenticatedGenerateRoute,
   AuthenticatedGoalsRoute: AuthenticatedGoalsRoute,
   AuthenticatedImportRoute: AuthenticatedImportRoute,
   AuthenticatedJournalRoute: AuthenticatedJournalRoute,
   AuthenticatedLabelsRoute: AuthenticatedLabelsRoute,
+  AuthenticatedLeaguesRoute: AuthenticatedLeaguesRoute,
   AuthenticatedLeechesRoute: AuthenticatedLeechesRoute,
+  AuthenticatedLiveRoute: AuthenticatedLiveRouteWithChildren,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
   AuthenticatedPapersRoute: AuthenticatedPapersRoute,
   AuthenticatedPrintRoute: AuthenticatedPrintRoute,
@@ -1334,7 +1576,9 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedShortcutsRoute: AuthenticatedShortcutsRoute,
   AuthenticatedSnapshotsRoute: AuthenticatedSnapshotsRoute,
+  AuthenticatedSocialProfileRoute: AuthenticatedSocialProfileRoute,
   AuthenticatedStatsRoute: AuthenticatedStatsRoute,
+  AuthenticatedStreakRacesRoute: AuthenticatedStreakRacesRoute,
   AuthenticatedTagsRoute: AuthenticatedTagsRoute,
   AuthenticatedTimetableRoute: AuthenticatedTimetableRoute,
   AuthenticatedWeakSpotsRoute: AuthenticatedWeakSpotsRoute,

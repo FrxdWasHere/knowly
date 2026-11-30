@@ -30,6 +30,7 @@ import {
   Type,
   Upload,
   UserRound,
+  Users,
   X,
   Zap,
   ChevronRight,
@@ -677,6 +678,27 @@ function SettingsPage() {
             checked={s.confirmBeforeExit}
             onChange={(v) => set("confirmBeforeExit", v)}
           />
+        </Group>
+
+        <Group
+          title="Social profile"
+          footer="Your display name, username, avatar and showcase for friends. Saved locally first, synced online when you're signed in."
+        >
+          <Link
+            to="/social-profile"
+            className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-hover"
+          >
+            <Tile icon={Users} tint="--primary" />
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">Social profile</p>
+              <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
+                {s.displayName
+                  ? `Sharing as ${s.displayName}`
+                  : "Set your username, avatar and showcase"}
+              </p>
+            </div>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" aria-hidden />
+          </Link>
         </Group>
 
         <Group

@@ -1,0 +1,200 @@
+/**
+ * Knowly 5.1 social types.
+ *
+ * These mirror `~/workspace/knowly-5.1-migration.sql` EXACTLY — same table
+ * names, same column names, same value unions. If the migration changes,
+ * change this file in the same commit. The generated
+ * `src/integrations/supabase/types.ts` Database type is extended by hand
+ * with the same tables (see the "5.1 — hand-added" block there) so
+ * `supabase.from("duels")` etc. are typed; this file is the UI-facing
+ * contract the other 5.1 workers build against.
+ */
+
+/** Public showcase columns of a profile (what friends / lookups may see). */
+export interface SocialProfile {
+  id: string;
+  username: string | null;
+  display_name: string;
+  avatar_emoji: string;
+  /** data URL of a user-uploaded avatar image, or null. Same shape as local Settings.avatarImage. */
+  avatar_image: string | null;
+  total_xp: number;
+  current_streak: number;
+  longest_streak: number;
+  grade_level: string;
+  school: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** What the exact-match lookup RPCs return (subset of SocialProfile). */
+export interface PublicProfileSummary {
+  id: string;
+  username: string | null;
+  display_name: string;
+  avatar_emoji: string;
+  avatar_image: string | null;
+  total_xp: number;
+  current_streak: number;
+  longest_streak: number;
+  grade_level: string;
+  school: string;
+}
+
+export type FriendshipStatus = "pending" | "accepted" | "declined" | "blocked";
+
+export interface Friendship {
+  id: string;
+  requester_id: string;
+  addressee_id: string;
+  status: FriendshipStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export type DuelStatus = "pending" | "active" | "completed" | "declined" | "expired";
+
+/** One side's posted result for a duel. */
+export interface DuelResult {
+  score: number;
+  /** Total questions played; normally equals the duel's question_count. */
+  total: number;
+  /** Total time for the attempt, milliseconds. Tie-break: lower wins. */
+  time_ms: number;
+  /** Hints used. Final tie-break: fewer wins. */
+  hints_used: number;
+}
+
+export interface Duel {
+  id: string;
+  challenger_id: string;
+  challenged_id: string;
+  /** Share-link resource id (or local deck id) of the deck snapshot both sides play. */
+  deck_snapshot_id: string;
+  deck_title: string;
+  question_count: number;
+  /** Seed both sides use so they face the same questions (choices still shuffle per player). */
+  seed: string;
+  status: DuelStatus;
+  challenger_score: number | null;
+  challenger_time_ms: number | null;
+  challenger_hints_used: number;
+  challenger_completed_at: string | null;
+  challenged_score: number | null;
+  challenged_time_ms: number | null;
+  challenged_hints_used: number;
+  challenged_completed_at: string | null;
+  /** Winner's user id; null on a dead tie (same score, time and hints). */
+  winner_id: string | null;
+  /** Duels expire 7 days after creation (default in the migration). */
+  expires_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type LiveRoomStatus = "lobby" | "active" | "finished";
+
+export interface LiveRoom {
+  id: string;
+  /** 6-char join code, unambiguous alphabet (no 0/O, 1/I/L). */
+  code: string;
+  host_id: string;
+  deck_snapshot_id: string;
+  deck_title: string;
+  question_count: number;
+  seed: string;
+  status: LiveRoomStatus;
+  current_question_index: number;
+  created_at: string;
+  updated_at: string;
+  finished_at: string | null;
+}
+
+/** One answer inside LiveRoomPlayer.answers (JSONB array). */
+export interface LiveRoomAnswer {
+  questionIndex: number;
+  correct: boolean;
+  /** Milliseconds this player took on this question. */
+  timeMs: number;
+}
+
+export interface LiveRoomPlayer {
+  id: string;
+  room_id: string;
+  user_id: string;
+  display_name: string;
+  score: number;
+  correct_count: number;
+  answers: LiveRoomAnswer[];
+  joined_at: string;
+  last_seen_at: string;
+  left_at: string | null;
+}
+
+/** One weekly XP tally. week_start is the Monday (YYYY-MM-DD) the week begins. */
+export interface LeagueEntry {
+  id: string;
+  user_id: string;
+  week_start: string;
+  xp: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** A ranked league row: the entry plus its computed rank (ties share a rank). */
+export interface LeagueStanding {
+  user_id: string;
+  xp: number;
+  /** 1-based rank; equal XP shares the same rank (competition ranking). */
+  rank: number;
+}
+
+export type ActivityActionType =
+  | "quiz_completed"
+  | "deck_finished"
+  | "streak_milestone"
+  | "duel_completed"
+  | "duel_won"
+  | "level_up"
+  | "deck_published";
+
+export interface ActivityEvent {
+  id: string;
+  user_id: string;
+  action_type: ActivityActionType;
+  deck_title: string | null;
+  deck_snapshot_id: string | null;
+  duel_id: string | null;
+  /** Local quiz result id, when the event came from a quiz. */
+  result_ref: string | null;
+  score: number | null;
+  percentage: number | null;
+  xp_earned: number | null;
+  created_at: string;
+}
+
+export type StreakRaceStatus = "pending" | "active" | "completed" | "cancelled";
+
+export interface StreakRace {
+  id: string;
+  player_a_id: string;
+  player_b_id: string;
+  /** 7 | 14 | 30 days. */
+  duration_days: 7 | 14 | 30;
+  status: StreakRaceStatus;
+  started_at: string | null;
+  ends_at: string | null;
+  winner_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StreakRaceDay {
+  id: string;
+  race_id: string;
+  user_id: string;
+  /** YYYY-MM-DD (local calendar day). */
+  day: string;
+  completed: boolean;
+  completed_at: string | null;
+}

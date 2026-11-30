@@ -38,6 +38,7 @@ const ALL_DESTINATIONS = [
   "/leeches",
   "/report",
   "/journal",
+  "/friends",
   "/settings",
   "/snapshots",
   "/shortcuts",
@@ -74,7 +75,7 @@ describe("sidebar navigation structure", () => {
     );
   });
 
-  it("default sidebar order is home, create, library, learning, study, progress, settings", () => {
+  it("default sidebar order is home, create, library, learning, study, progress, social, settings", () => {
     expect(DEFAULT_SIDEBAR_GROUPS.map((entry) => entry.id)).toEqual([
       "Home",
       "Create",
@@ -82,6 +83,7 @@ describe("sidebar navigation structure", () => {
       "Learning",
       "Study",
       "Progress",
+      "Social",
       "Settings",
     ]);
   });

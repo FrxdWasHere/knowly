@@ -76,6 +76,38 @@ import type {
 
 type Phase = "setup" | "running" | "report";
 
+/**
+ * Duel attempt result, posted to the duel by the duel play route.
+ * `hintsUsed` is the total across the whole attempt (the engine's
+ * per-question hint counter resets on advance, so the run tracks its own
+ * cumulative total — see `totalHintsRef` in QuizRun).
+ */
+export interface DuelAttemptResult {
+  score: number;
+  total: number;
+  timeMs: number;
+  hintsUsed: number;
+  xpEarned: number;
+  percentage: number;
+}
+
+/**
+ * Duel mode for QuizEngine (Knowly 5.1 async duels). When present the
+ * engine skips setup and runs the given questions — pre-selected in seeded
+ * order by the duel play route, so both sides face the same set — with
+ * shuffle, timers and round pauses forced off so the two attempts are
+ * comparable. Quitting or saving-and-exiting abandons the attempt and
+ * returns to the duel; finishing records the normal quiz session AND calls
+ * `onDuelFinish` so the route can submit the result. Nothing else about
+ * the engine changes: no `duel` prop, no duel behaviour.
+ */
+export interface DuelPlayConfig {
+  duelId: string;
+  deckId: string;
+  questions: Question[];
+  onDuelFinish: (result: DuelAttemptResult) => void;
+}
+
 type QuizFeedback = {
   question: Question;
   correct: boolean;
@@ -87,7 +119,13 @@ export function QuizEngine({
   exam = false,
   initialDeckId,
   lockedDeckId,
-}: { exam?: boolean; initialDeckId?: string; lockedDeckId?: string } = {}) {
+  duel,
+}: {
+  exam?: boolean;
+  initialDeckId?: string;
+  lockedDeckId?: string;
+  duel?: DuelPlayConfig;
+} = {}) {
   const {
     state,
     setState,
@@ -101,6 +139,10 @@ export function QuizEngine({
   } = useKnowly();
   const navigate = useNavigate();
   const returnHome = () => {
+    if (duel) {
+      void navigate({ to: "/duels/$duelId", params: { duelId: duel.duelId } });
+      return;
+    }
     if (lockedDeckId?.startsWith("shared-")) {
       void navigate({ to: "/decks/$deckId", params: { deckId: lockedDeckId } });
       return;
@@ -110,9 +152,9 @@ export function QuizEngine({
   const visibleSavedSessions = lockedDeckId
     ? state.savedQuizSessions.filter((session) => session.deckIds.includes(lockedDeckId))
     : state.savedQuizSessions;
-  const [phase, setPhase] = useState<Phase>("setup");
-  const [config, setConfig] = useState<QuizConfig>(() =>
-    exam
+  const [phase, setPhase] = useState<Phase>(duel ? "running" : "setup");
+  const [config, setConfig] = useState<QuizConfig>(() => {
+    const base: QuizConfig = exam
       ? {
           ...state.settings.defaultQuizConfig,
           deckIds: initialDeckId ? [initialDeckId] : [],
@@ -136,10 +178,27 @@ export function QuizEngine({
       : {
           ...state.settings.defaultQuizConfig,
           ...(initialDeckId ? { deckIds: [initialDeckId] } : {}),
-        },
-  );
+        };
+    // Duel mode: fixed deck, fixed seeded question list, no shuffling,
+    // timers or pauses — both sides play the same attempt shape.
+    return duel
+      ? {
+          ...base,
+          deckIds: [duel.deckId],
+          shuffle: false,
+          questionCount: duel.questions.length,
+          unlimited: false,
+          instantFeedback: false,
+          feedbackOnNextQuestion: false,
+          perQuestionSeconds: null,
+          totalMinutes: null,
+          roundPauses: false,
+          pauseAfterSubtopic: false,
+        }
+      : base;
+  });
 
-  const [pool, setPool] = useState<Question[]>([]);
+  const [pool, setPool] = useState<Question[]>(duel?.questions ?? []);
   const [result, setResult] = useState<QuizResult | null>(null);
   const [resumeSession, setResumeSession] = useState<SavedQuizSession | null>(null);
   // What onFinish recorded for the result currently on screen, so an
@@ -295,10 +354,21 @@ export function QuizEngine({
           };
         }}
         onRetry={() => {
+          // Duel mode: no in-engine retry — the attempt is already recorded
+          // (or the submit failed and the duel stays playable from its page).
+          if (duel) {
+            void navigate({ to: "/duels/$duelId", params: { duelId: duel.duelId } });
+            return;
+          }
           setResult(null);
           start();
         }}
         onRetryIncorrect={() => {
+          // Duel mode: no in-engine retry — see onRetry above.
+          if (duel) {
+            void navigate({ to: "/duels/$duelId", params: { duelId: duel.duelId } });
+            return;
+          }
           const wrongIds = result.answers.filter((a) => !a.correct).map((a) => a.questionId);
           const questions = decks
             .filter((deck) => !lockedDeckId || deck.id === lockedDeckId)
@@ -310,6 +380,10 @@ export function QuizEngine({
         }}
         onHome={returnHome}
         onBackToSetup={() => {
+          if (duel) {
+            void navigate({ to: "/duels/$duelId", params: { duelId: duel.duelId } });
+            return;
+          }
           setResult(null);
           setPhase("setup");
         }}
@@ -340,8 +414,20 @@ export function QuizEngine({
             (d) => (d.isSTEM || d.needsEquations) && (!poolIds.size || poolIds.has(d.id)),
           );
         })()}
-        onQuit={() => setPhase("setup")}
+        onQuit={() => {
+          // Duel mode: quitting abandons the attempt and returns to the duel.
+          if (duel) {
+            void navigate({ to: "/duels/$duelId", params: { duelId: duel.duelId } });
+            return;
+          }
+          setPhase("setup");
+        }}
         onSaveAndExit={(session) => {
+          // Duel mode: no saved mid-duel sessions — abandon and return.
+          if (duel) {
+            void navigate({ to: "/duels/$duelId", params: { duelId: duel.duelId } });
+            return;
+          }
           const deckIds = Array.from(
             new Set(
               session.pool
@@ -364,7 +450,7 @@ export function QuizEngine({
             navigate({ to: "/decks" });
           }
         }}
-        onFinish={(answers, durationMs, bestCombo, xpEarned) => {
+        onFinish={(answers, durationMs, bestCombo, xpEarned, hintsUsed = 0) => {
           const answered = answers.filter((a) => !a.skipped).length;
           const correct = answers.filter((a) => a.correct).length;
           const percentage = answered ? Math.round((correct / answered) * 100) : 0;
@@ -422,6 +508,18 @@ export function QuizEngine({
           setResumeSession(null);
           setResult(quizResult);
           setPhase("report");
+          // Duel mode: hand the attempt to the duel play route, which
+          // submits it via submitDuelResult and navigates to the duel.
+          if (duel) {
+            duel.onDuelFinish({
+              score: correct,
+              total: answers.length,
+              timeMs: durationMs,
+              hintsUsed,
+              xpEarned: quizResult.xpEarned,
+              percentage,
+            });
+          }
         }}
       />
     );
@@ -965,6 +1063,8 @@ function QuizRun({
     durationMs: number,
     bestCombo: number,
     xpEarned: number,
+    /** Total hints used across the whole attempt (duel scoring tie-break). */
+    hintsUsed?: number,
   ) => void;
   onQuit: () => void;
   onSaveAndExit: (
@@ -984,6 +1084,10 @@ function QuizRun({
   const [tutorOpen, setTutorOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [explainOpen, setExplainOpen] = useState(false);
+  // Cumulative hints across the whole attempt. The `hintsUsed` state above
+  // resets on every advance (it is per-question), so duel scoring — which
+  // tie-breaks on total hints — needs its own counter.
+  const totalHintsRef = useRef(0);
   const [previousFeedback, setPreviousFeedback] = useState<QuizFeedback | null>(() => {
     if (!initialSession?.config.feedbackOnNextQuestion || initialSession.currentIndex < 1) {
       return null;
@@ -1061,6 +1165,9 @@ function QuizRun({
     const eliminatedOption = remainingWrong[Math.floor(Math.random() * remainingWrong.length)];
     setEliminated((current) => [...current, eliminatedOption]);
     setHintsUsed((current) => current + 1);
+    // Same event as the per-question counter above, but cumulative across
+    // the whole attempt — duel scoring tie-breaks on total hints used.
+    totalHintsRef.current += 1;
   }, [displayQuestion, eliminated, exam, question, settings.showHints]);
 
   const toggleBookmark = useCallback(() => {
@@ -1164,6 +1271,7 @@ function QuizRun({
             Date.now() - started.current,
             Math.max(bestCombo, nextCombo),
             xp + gained,
+            totalHintsRef.current,
           );
         } else {
           setIndex((i) => i + 1);
@@ -1254,7 +1362,7 @@ function QuizRun({
   useEffect(() => {
     if (!totalMinutes) return;
     if (elapsed / 60000 >= totalMinutes) {
-      onFinish(answers, Date.now() - started.current, bestCombo, xp);
+      onFinish(answers, Date.now() - started.current, bestCombo, xp, totalHintsRef.current);
     }
   }, [answers, bestCombo, totalMinutes, elapsed, onFinish, xp]);
 

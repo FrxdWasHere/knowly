@@ -1,0 +1,722 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  Ban,
+  Check,
+  Copy,
+  Flame,
+  QrCode,
+  Search,
+  UserPlus,
+  UserRound,
+  Users,
+  X,
+  Zap,
+} from "lucide-react";
+import { toast } from "sonner";
+import { AppPage } from "@/components/app-page";
+import { PageHeader } from "@/components/app-shell";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { InviteCodeQr } from "@/components/social/invite-code-qr";
+import { SocialAvatar } from "@/components/social/social-avatar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  addFriendBlockReason,
+  describeSocialError,
+  displayHandle,
+  otherUserId,
+  parseInviteCodeInput,
+  parseUsernameInput,
+  suggestInviteCode,
+  suggestUsername,
+} from "@/lib/friends-ui";
+import { formatInviteCode, generateInviteCode } from "@/lib/social/invite-codes";
+import {
+  acceptFriendRequest,
+  blockUser,
+  declineFriendRequest,
+  ensureInviteCode,
+  getMyProfile,
+  getProfilesByIds,
+  listFriends,
+  listIncomingRequests,
+  listOutgoingRequests,
+  lookupByInviteCode,
+  lookupByUsername,
+  removeFriendship,
+  sendFriendRequest,
+  getFriendshipWith,
+  isSocialConfigured,
+} from "@/lib/social";
+import type { Friendship, PublicProfileSummary, SocialProfile } from "@/lib/social/types";
+import { useAuth } from "@/store/auth-context";
+
+export const Route = createFileRoute("/_authenticated/friends")({
+  validateSearch: (search: Record<string, unknown>): { invite?: string } => ({
+    invite: typeof search.invite === "string" ? search.invite : undefined,
+  }),
+  head: () => ({
+    meta: [
+      { title: "Friends — Knowly" },
+      {
+        name: "description",
+        content:
+          "Add friends by username or invite code, answer friend requests, and see your friends' streaks and XP.",
+      },
+      { property: "og:title", content: "Friends — Knowly" },
+      {
+        property: "og:description",
+        content: "Study with people you know — add friends by username or invite code.",
+      },
+    ],
+  }),
+  component: () => (
+    <AppPage>
+      <FriendsPage />
+    </AppPage>
+  ),
+});
+
+type ProfileMap = Map<string, PublicProfileSummary | SocialProfile>;
+
+function profileById(map: ProfileMap, id: string): PublicProfileSummary | null {
+  return map.get(id) ?? null;
+}
+
+function Stat({ icon: Icon, value, label }: { icon: typeof Zap; value: number; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 text-[13px] text-muted-foreground">
+      <Icon className="size-3.5" aria-hidden />
+      <span className="font-semibold tabular-nums text-foreground">{value.toLocaleString()}</span>
+      {label}
+    </span>
+  );
+}
+
+function PersonRow({
+  profile,
+  subtitle,
+  children,
+}: {
+  profile: PublicProfileSummary;
+  subtitle?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-3 px-4 py-3">
+      <SocialAvatar
+        avatarEmoji={profile.avatar_emoji}
+        avatarImage={profile.avatar_image}
+        displayName={profile.display_name}
+      />
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium">{profile.display_name}</p>
+        <p className="truncate text-[13px] text-muted-foreground">
+          {displayHandle(profile)}
+          {subtitle ? ` · ${subtitle}` : ""}
+        </p>
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+          <Stat icon={Zap} value={profile.total_xp} label="XP" />
+          <Stat icon={Flame} value={profile.current_streak} label="day streak" />
+        </p>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Section({
+  title,
+  count,
+  children,
+  empty,
+  isEmpty,
+}: {
+  title: string;
+  count?: number;
+  children?: React.ReactNode;
+  empty?: string;
+  isEmpty?: boolean;
+}) {
+  return (
+    <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
+      <div className="border-b border-border px-4 py-3">
+        <h2 className="font-display text-base font-bold">
+          {title}
+          {typeof count === "number" ? ` (${count})` : ""}
+        </h2>
+      </div>
+      {isEmpty && empty ? (
+        <p className="px-4 py-4 text-sm leading-6 text-muted-foreground">{empty}</p>
+      ) : (
+        children
+      )}
+    </section>
+  );
+}
+
+function FriendsPage() {
+  const { user } = useAuth();
+  const { invite: inviteParam } = Route.useSearch();
+  const configured = isSocialConfigured();
+  const myId = user?.id ?? null;
+
+  const [loading, setLoading] = useState(true);
+  const [myProfile, setMyProfile] = useState<SocialProfile | null>(null);
+  const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [friendRows, setFriendRows] = useState<Friendship[]>([]);
+  const [incomingRows, setIncomingRows] = useState<Friendship[]>([]);
+  const [outgoingRows, setOutgoingRows] = useState<Friendship[]>([]);
+  const [profiles, setProfiles] = useState<ProfileMap>(new Map());
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Add-friend form state.
+  const [addTab, setAddTab] = useState<"username" | "code">("username");
+  const [usernameInput, setUsernameInput] = useState("");
+  const [codeInput, setCodeInput] = useState("");
+  const [lookupResult, setLookupResult] = useState<PublicProfileSummary | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [sendBusy, setSendBusy] = useState(false);
+
+  // Confirm dialogs: which friendship the pending action targets.
+  const [removeTarget, setRemoveTarget] = useState<{ row: Friendship; name: string } | null>(null);
+  const [blockTarget, setBlockTarget] = useState<{ id: string; name: string } | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+
+  const [codeCopied, setCodeCopied] = useState(false);
+  const invitePrefilled = useRef(false);
+
+  const loadAll = useCallback(async () => {
+    if (!configured || !myId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadError(null);
+    const me = await getMyProfile();
+    if (!me.ok) {
+      setLoadError(describeSocialError(me.error, me.message));
+      setLoading(false);
+      return;
+    }
+    setMyProfile(me.data);
+    const [friends, incoming, outgoing] = await Promise.all([
+      listFriends(),
+      listIncomingRequests(),
+      listOutgoingRequests(),
+    ]);
+    const failed = [friends, incoming, outgoing].find((r) => !r.ok);
+    if (failed && !failed.ok) {
+      setLoadError(describeSocialError(failed.error, failed.message));
+      setLoading(false);
+      return;
+    }
+    const friendList = friends.ok ? friends.data : [];
+    const incomingList = incoming.ok ? incoming.data : [];
+    const outgoingList = outgoing.ok ? outgoing.data : [];
+    setFriendRows(friendList);
+    setIncomingRows(incomingList);
+    setOutgoingRows(outgoingList);
+    const ids = new Set<string>();
+    for (const row of [...friendList, ...incomingList, ...outgoingList]) {
+      const other = otherUserId(row, myId);
+      if (other) ids.add(other);
+    }
+    const fetched = await getProfilesByIds([...ids]);
+    if (fetched.ok) {
+      setProfiles(new Map(fetched.data.map((p) => [p.id, p])));
+    }
+    // My invite code: only once my profile row exists.
+    if (me.data) {
+      const code = await ensureInviteCode(() => generateInviteCode());
+      if (code.ok) setInviteCode(code.data);
+    }
+    setLoading(false);
+  }, [configured, myId]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  // A shared link can prefill the invite-code box: /friends?invite=ABC123
+  useEffect(() => {
+    if (invitePrefilled.current || !inviteParam) return;
+    invitePrefilled.current = true;
+    setAddTab("code");
+    setCodeInput(suggestInviteCode(inviteParam));
+  }, [inviteParam]);
+
+  const friends = friendRows;
+  const incoming = incomingRows;
+  const outgoing = outgoingRows;
+
+  const runLookup = async () => {
+    setLookupResult(null);
+    setLookupError(null);
+    if (addTab === "username") {
+      const parsed = parseUsernameInput(usernameInput);
+      if (!parsed.ok) {
+        setLookupError(parsed.error);
+        return;
+      }
+      setLookupBusy(true);
+      const result = await lookupByUsername(parsed.normalized);
+      setLookupBusy(false);
+      if (!result.ok) {
+        setLookupError(describeSocialError(result.error, result.message));
+        return;
+      }
+      if (!result.data) {
+        setLookupError(`No one has the username @${parsed.normalized} yet.`);
+        return;
+      }
+      setLookupResult(result.data);
+    } else {
+      const parsed = parseInviteCodeInput(codeInput);
+      if (!parsed.ok) {
+        setLookupError(parsed.error);
+        return;
+      }
+      setLookupBusy(true);
+      const result = await lookupByInviteCode(parsed.normalized);
+      setLookupBusy(false);
+      if (!result.ok) {
+        setLookupError(describeSocialError(result.error, result.message));
+        return;
+      }
+      if (!result.data) {
+        setLookupError(`No one has the invite code ${formatInviteCode(parsed.normalized)}.`);
+        return;
+      }
+      setLookupResult(result.data);
+    }
+  };
+
+  const sendRequest = async () => {
+    if (!lookupResult || !myId) return;
+    const existing = await getFriendshipWith(lookupResult.id);
+    const blockReason = addFriendBlockReason(
+      lookupResult,
+      myId,
+      existing.ok ? existing.data : null,
+    );
+    if (blockReason) {
+      setLookupError(blockReason);
+      return;
+    }
+    setSendBusy(true);
+    const sent = await sendFriendRequest(lookupResult.id);
+    setSendBusy(false);
+    if (!sent.ok) {
+      setLookupError(describeSocialError(sent.error, sent.message));
+      return;
+    }
+    toast.success(`Friend request sent to ${lookupResult.display_name}`);
+    setLookupResult(null);
+    setUsernameInput("");
+    setCodeInput("");
+    void loadAll();
+  };
+
+  const actOnRequest = async (
+    row: Friendship,
+    action: "accept" | "decline" | "cancel",
+  ) => {
+    setActionBusy(true);
+    const result =
+      action === "accept"
+        ? await acceptFriendRequest(row.id)
+        : action === "decline"
+          ? await declineFriendRequest(row.id)
+          : await removeFriendship(row.id);
+    setActionBusy(false);
+    if (!result.ok) {
+      toast.error(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success(
+      action === "accept"
+        ? "Friend request accepted"
+        : action === "decline"
+          ? "Friend request declined"
+          : "Friend request withdrawn",
+    );
+    void loadAll();
+  };
+
+  const confirmRemove = async () => {
+    if (!removeTarget) return;
+    setActionBusy(true);
+    const result = await removeFriendship(removeTarget.row.id);
+    setActionBusy(false);
+    setRemoveTarget(null);
+    if (!result.ok) {
+      toast.error(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success(`Removed ${removeTarget.name} from your friends`);
+    void loadAll();
+  };
+
+  const confirmBlock = async () => {
+    if (!blockTarget) return;
+    setActionBusy(true);
+    const result = await blockUser(blockTarget.id);
+    setActionBusy(false);
+    setBlockTarget(null);
+    if (!result.ok) {
+      toast.error(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success(`Blocked ${blockTarget.name}`);
+    void loadAll();
+  };
+
+  const copyInviteCode = async () => {
+    if (!inviteCode) return;
+    try {
+      await navigator.clipboard.writeText(inviteCode);
+      setCodeCopied(true);
+      setTimeout(() => setCodeCopied(false), 2000);
+    } catch {
+      toast.error("Couldn't copy — long-press the code to copy it instead.");
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <PageHeader
+        title="Friends"
+        description="Study with people you know. Add friends by username or invite code — there's no public directory, so nobody can browse strangers."
+        action={
+          <Link to="/social-profile">
+            <Button variant="outline" size="sm">
+              <UserRound /> My social profile
+            </Button>
+          </Link>
+        }
+      />
+
+      {!configured ? (
+        <div className="rounded-2xl border border-border bg-card/80 p-5">
+          <h2 className="font-display text-lg font-bold">Friends aren't set up here yet</h2>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            Friends need Supabase configured on this device — the online account that syncs your
+            library. Until then, everything below stays offline and your solo study works exactly
+            as before.
+          </p>
+        </div>
+      ) : !user ? (
+        <div className="rounded-2xl border border-border bg-card/80 p-5">
+          <h2 className="font-display text-lg font-bold">Sign in to add friends</h2>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            Friends live on your Knowly account, so your friends list follows you between
+            devices. Sign in from the account page, then come back here.
+          </p>
+          <Link to="/account" className="mt-4 inline-block">
+            <Button size="sm">Go to account &amp; sign in</Button>
+          </Link>
+        </div>
+      ) : loading ? (
+        <p className="text-sm text-muted-foreground">Loading your friends…</p>
+      ) : (
+        <div className="space-y-6">
+          {loadError && (
+            <div className="rounded-2xl border border-border bg-card/80 p-4">
+              <p className="text-sm leading-6 text-muted-foreground">{loadError}</p>
+              <Button variant="outline" size="sm" className="mt-3" onClick={() => void loadAll()}>
+                Try again
+              </Button>
+            </div>
+          )}
+
+          {!myProfile && !loadError && (
+            <div className="rounded-2xl border border-border bg-card/80 p-5">
+              <h2 className="font-display text-lg font-bold">Set up your social profile first</h2>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                Pick a display name, username and avatar so your friends recognise you — and so
+                you get an invite code to share.
+              </p>
+              <Link to="/social-profile" className="mt-4 inline-block">
+                <Button size="sm">Set up my profile</Button>
+              </Link>
+            </div>
+          )}
+
+          {myProfile && inviteCode && (
+            <section className="overflow-hidden rounded-2xl border border-border bg-card/80 p-4">
+              <div className="flex flex-wrap items-start gap-4">
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-display text-base font-bold">My invite code</h2>
+                  <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                    Share this code — or let a friend scan the QR — and they can add you. Anyone
+                    with the code can find your profile, so only share it with people you know.
+                  </p>
+                  <p className="mt-3 font-mono text-2xl font-bold tracking-[0.2em]">
+                    {formatInviteCode(inviteCode)}
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => void copyInviteCode()}
+                  >
+                    <Copy /> {codeCopied ? "Copied!" : "Copy code"}
+                  </Button>
+                </div>
+                <div className="flex flex-col items-center gap-2">
+                  <InviteCodeQr code={inviteCode} />
+                  <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <QrCode className="size-3.5" aria-hidden /> Scan to see the code
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
+
+          <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
+            <div className="border-b border-border px-4 py-3">
+              <h2 className="flex items-center gap-2 font-display text-base font-bold">
+                <UserPlus className="size-4" aria-hidden /> Add a friend
+              </h2>
+              <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
+                Exact match only — type the username or code your friend shared with you. There
+                is no search or browse.
+              </p>
+            </div>
+            <div className="space-y-4 px-4 py-4">
+              <div className="flex gap-2" role="tablist" aria-label="Add friend by">
+                <Button
+                  variant={addTab === "username" ? "default" : "outline"}
+                  size="sm"
+                  role="tab"
+                  aria-selected={addTab === "username"}
+                  onClick={() => {
+                    setAddTab("username");
+                    setLookupResult(null);
+                    setLookupError(null);
+                  }}
+                >
+                  By username
+                </Button>
+                <Button
+                  variant={addTab === "code" ? "default" : "outline"}
+                  size="sm"
+                  role="tab"
+                  aria-selected={addTab === "code"}
+                  onClick={() => {
+                    setAddTab("code");
+                    setLookupResult(null);
+                    setLookupError(null);
+                  }}
+                >
+                  By invite code
+                </Button>
+              </div>
+
+              {addTab === "username" ? (
+                <div>
+                  <Label htmlFor="add-username">Username</Label>
+                  <div className="mt-1.5 flex gap-2">
+                    <Input
+                      id="add-username"
+                      value={usernameInput}
+                      maxLength={20}
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      placeholder="e.g. jade_10"
+                      onChange={(e) => {
+                        setUsernameInput(suggestUsername(e.target.value));
+                        setLookupResult(null);
+                        setLookupError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void runLookup();
+                      }}
+                    />
+                    <Button onClick={() => void runLookup()} disabled={lookupBusy}>
+                      <Search /> {lookupBusy ? "Looking…" : "Look up"}
+                    </Button>
+                  </div>
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    Usernames are 3–20 characters, start with a letter, and use only letters,
+                    numbers and underscores.
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <Label htmlFor="add-code">Invite code</Label>
+                  <div className="mt-1.5 flex gap-2">
+                    <Input
+                      id="add-code"
+                      value={codeInput}
+                      maxLength={7}
+                      autoCapitalize="characters"
+                      autoCorrect="off"
+                      placeholder="e.g. ABC-DEF"
+                      onChange={(e) => {
+                        setCodeInput(suggestInviteCode(e.target.value));
+                        setLookupResult(null);
+                        setLookupError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void runLookup();
+                      }}
+                    />
+                    <Button onClick={() => void runLookup()} disabled={lookupBusy}>
+                      <Search /> {lookupBusy ? "Looking…" : "Look up"}
+                    </Button>
+                  </div>
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    6 characters, no 0, 1, I or L — so a code read off a whiteboard can&apos;t be
+                    mis-copied.
+                  </p>
+                </div>
+              )}
+
+              {lookupError && (
+                <p role="alert" className="text-sm leading-6 text-destructive">
+                  {lookupError}
+                </p>
+              )}
+
+              {lookupResult && (
+                <div className="overflow-hidden rounded-xl border border-border bg-surface">
+                  <PersonRow profile={lookupResult}>
+                    <Button size="sm" onClick={() => void sendRequest()} disabled={sendBusy}>
+                      <UserPlus /> {sendBusy ? "Sending…" : "Send request"}
+                    </Button>
+                  </PersonRow>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <Section
+            title="Friend requests"
+            count={incoming.length + outgoing.length}
+            isEmpty={incoming.length + outgoing.length === 0}
+            empty="No pending requests. When someone adds you, their request shows up here — accept it to become friends."
+          >
+            {incoming.map((row) => {
+              const p = profileById(profiles, otherUserId(row, myId ?? "") ?? "");
+              if (!p) return null;
+              return (
+                <div key={row.id} className="border-t border-border first:border-t-0">
+                  <PersonRow profile={p} subtitle="wants to be friends">
+                    <div className="flex shrink-0 gap-2">
+                      <Button
+                        size="sm"
+                        disabled={actionBusy}
+                        onClick={() => void actOnRequest(row, "accept")}
+                      >
+                        <Check /> Accept
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={actionBusy}
+                        onClick={() => void actOnRequest(row, "decline")}
+                      >
+                        <X /> Decline
+                      </Button>
+                    </div>
+                  </PersonRow>
+                </div>
+              );
+            })}
+            {outgoing.map((row) => {
+              const p = profileById(profiles, otherUserId(row, myId ?? "") ?? "");
+              if (!p) return null;
+              return (
+                <div key={row.id} className="border-t border-border first:border-t-0">
+                  <PersonRow profile={p} subtitle="request sent — waiting for them">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={actionBusy}
+                      onClick={() => void actOnRequest(row, "cancel")}
+                    >
+                      Cancel
+                    </Button>
+                  </PersonRow>
+                </div>
+              );
+            })}
+          </Section>
+
+          <Section
+            title="Friends"
+            count={friends.length}
+            isEmpty={friends.length === 0}
+            empty="No friends yet. Ask someone you know for their username or invite code — friends can see your display name, avatar, XP and streak, and you'll be able to challenge each other to decks."
+          >
+            {friends.map((row) => {
+              const otherId = otherUserId(row, myId ?? "");
+              const p = otherId ? profileById(profiles, otherId) : null;
+              if (!p) return null;
+              return (
+                <div key={row.id} className="border-t border-border first:border-t-0">
+                  <PersonRow profile={p}>
+                    <div className="flex shrink-0 gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={actionBusy}
+                        onClick={() => setRemoveTarget({ row, name: p.display_name })}
+                      >
+                        Remove
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={actionBusy}
+                        onClick={() =>
+                          setBlockTarget({ id: p.id, name: p.display_name })
+                        }
+                      >
+                        <Ban /> Block
+                      </Button>
+                    </div>
+                  </PersonRow>
+                </div>
+              );
+            })}
+          </Section>
+
+          <p className="flex items-start gap-2 text-xs leading-5 text-muted-foreground">
+            <Users className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            Only you and your friends can see each other&apos;s profiles. Blocking someone
+            removes them from your friends and stops any future requests between you.
+          </p>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={removeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoveTarget(null);
+        }}
+        title={`Remove ${removeTarget?.name ?? "this friend"}?`}
+        description="They'll be removed from your friends list. You can add them again later with a new friend request."
+        confirmLabel="Remove friend"
+        destructive
+        onConfirm={() => void confirmRemove()}
+      />
+      <ConfirmDialog
+        open={blockTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setBlockTarget(null);
+        }}
+        title={`Block ${blockTarget?.name ?? "this person"}?`}
+        description="They won't be able to send you friend requests or see your profile, and they'll disappear from your friends list."
+        confirmLabel="Block"
+        destructive
+        onConfirm={() => void confirmBlock()}
+      />
+    </div>
+  );
+}

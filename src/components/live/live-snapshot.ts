@@ -1,0 +1,101 @@
+/**
+ * Live-room deck snapshots (Knowly 5.1, worker 3).
+ *
+ * THE SNAPSHOT QUESTION — solved by reuse, not by a new format.
+ *
+ * The 5.1 migration has NO `deck_snapshots` table: `live_rooms
+ * .deck_snapshot_id` is opaque text. The share flow already solves the
+ * exact problem — "every player faces the same questions" — by storing a
+ * full deck snapshot as JSON in `share_links.payload` and reading it back
+ * through the `read_shared_resource` RPC (`src/lib/share-links.ts`).
+ *
+ * So a live room's snapshot IS a share link:
+ *  - Create: `buildDeckShareSnapshot(deck)` → `saveShareLink(...)` with
+ *    visibility "anyone"; the returned token is stored as the room's
+ *    `deck_snapshot_id`. The token is only ever visible to room
+ *    participants (the room row is RLS participant-only), so the snapshot
+ *    is not publicly discoverable — the link only works for someone who
+ *    already knows the token.
+ *  - Load: `readSharedResource(token)` → `createViewerDeckCopy(...)`
+ *    (the exact path a shared deck takes) → the deck's questions, from
+ *    which every client derives the same room list with the room seed
+ *    (`selectRoomQuestions` in live-room-logic.ts).
+ *
+ * One consequence worth knowing: `saveShareLink` upserts on
+ * (owner, resource_type, resource_id), so if the host already shared this
+ * deck, creating a room reuses that link's token and refreshes its payload
+ * to the deck's current contents. The room therefore always plays the
+ * deck as it is right now — the same behaviour as re-sharing a deck.
+ */
+import { createId } from "@/lib/id";
+import { buildDeckShareSnapshot, createViewerDeckCopy } from "@/lib/share-content";
+import { readSharedResource, saveShareLink } from "@/lib/share-links";
+import type { Deck, Question } from "@/lib/types";
+import { selectRoomQuestions } from "./live-room-logic";
+
+/**
+ * Store a deck snapshot for a new room and return its id (a share-link
+ * token). Throws with a human-readable message when Supabase cannot
+ * save it; callers show the message and do not create the room.
+ */
+export async function createRoomSnapshot(deck: Deck, ownerId: string): Promise<string> {
+  const snapshot = buildDeckShareSnapshot(deck);
+  const settings = await saveShareLink({
+    ownerId,
+    resourceType: "deck",
+    resourceId: deck.id,
+    title: deck.title,
+    payload: snapshot,
+    visibility: "anyone",
+    allowedEmails: [],
+  });
+  return settings.token;
+}
+
+export type LoadRoomQuestionsResult =
+  | {
+      ok: true;
+      questions: Question[];
+      excludedFlashcardCount: number;
+    }
+  | { ok: false; error: string };
+
+/**
+ * Load a room's questions from its snapshot id (share-link token) and
+ * derive the room's question list with the room seed. Every client that
+ * calls this with the same snapshot id + seed gets the identical list.
+ * Never throws — failures come back as `{ ok: false, error }`.
+ */
+export async function loadRoomQuestions(
+  snapshotId: string,
+  seed: string,
+  questionCount: number,
+): Promise<LoadRoomQuestionsResult> {
+  try {
+    const resource = await readSharedResource(snapshotId);
+    if (!resource) {
+      return { ok: false, error: "This room's deck could not be loaded." };
+    }
+    const copy = createViewerDeckCopy(resource, createId("live-room"));
+    if (!copy.ok) {
+      return { ok: false, error: copy.error };
+    }
+    const selected = selectRoomQuestions(copy.deck.questions, seed, questionCount);
+    if (selected.questions.length === 0) {
+      return {
+        ok: false,
+        error: "This room's deck has no questions that can be raced (flashcards can't be raced).",
+      };
+    }
+    return {
+      ok: true,
+      questions: selected.questions,
+      excludedFlashcardCount: selected.excludedFlashcardCount,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "This room's deck could not be loaded.",
+    };
+  }
+}

@@ -25,7 +25,41 @@ import {
   Clock,
   Sparkles,
   X,
+  Users,
+  UserPlus,
+  QrCode,
+  Copy,
+  Send,
 } from "lucide-react";
+import QRCode from "qrcode";
+import {
+  acceptFriendRequest,
+  claimUsername,
+  createDuel,
+  createRoom,
+  ensureInviteCode,
+  formatInviteCode,
+  generateInviteCode,
+  getProfilesByIds,
+  isSocialConfigured,
+  joinRoomByCode,
+  listIncomingRequests,
+  lookupByInviteCode,
+  lookupByUsername,
+  sendFriendRequest,
+  upsertMyProfile,
+  validateUsername,
+  type PublicProfileSummary,
+} from "@/lib/social";
+import {
+  duelQuestionCount,
+  friendlySocialError,
+  newDuelSeed,
+  pickDuelDeck,
+  resolveFirstSocialMoment,
+  socialStepNote,
+  suggestUsername,
+} from "@/lib/social-onboarding";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { CopyrightNotice } from "@/components/copyright-notice";
@@ -62,13 +96,13 @@ export const Route = createFileRoute("/_authenticated/onboarding")({
       {
         name: "description",
         content:
-          "Set up your Knowly profile, learn the AI-free workflow and bring your library — add a deck or restore a full backup.",
+          "Set up your Knowly profile, find your friends, and bring your library — add a deck or restore a full backup.",
       },
       { property: "og:title", content: "Welcome to Knowly" },
       {
         property: "og:description",
         content:
-          "Build your profile, generate a prompt with your own AI, import the JSON and start studying.",
+          "Build your profile, claim your handle, add your friends and start studying — together or solo.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -154,23 +188,32 @@ export function resolveOnboardingReturnTo(
   return { kind: "fallback", to: fallback };
 }
 
-const STEP_META = [
+/**
+ * The 5.1 social onboarding order: profile first (who you are), then
+ * friends, then what you study — the pitch and the library come after the
+ * people, and the flow ends with one social thing instead of an empty
+ * dashboard. Every social step is skippable; a signed-out, offline user
+ * walks the same flow solo. Exported for the step-order tests.
+ */
+export const STEP_META = [
   { label: "Welcome", icon: Flame },
+  { label: "Your profile", icon: UserRound },
+  { label: "Find friends", icon: Users },
+  { label: "Subjects & plan", icon: BarChart3 },
   { label: "How it works", icon: Bot },
-  { label: "What you get", icon: Swords },
-  { label: "About you", icon: UserRound },
-  { label: "Study plan", icon: BarChart3 },
+  { label: "What you get", icon: Sparkles },
   { label: "Look & feel", icon: Palette },
   { label: "Your library", icon: FileJson },
-  { label: "Ready", icon: Rocket },
+  { label: "Your first move", icon: Swords },
 ] as const;
 
-const STEP_TIPS = [
-  "One workspace for your decks, courses, notebooks, quizzes and progress — offline, on your device, with your data.",
+export const STEP_TIPS = [
+  "One workspace for your decks, courses, notebooks, quizzes and progress — offline, on your device, with your data. And now, the people you study with.",
+  "Your handle is how friends find you — it has to be unique, so claim it early. Your display name and avatar can change any time.",
+  "Friends are invite-only: you add people you know by handle or code. Nobody can browse strangers, and every social step can be skipped.",
+  "These choices tune your daily goal, subject hints and weak-topic suggestions — and tell friends and leagues what you're about. Nothing is locked in.",
   "You bring the AI, Knowly does the rest — Prompt Forge writes the prompt, your favourite AI writes the JSON, and Knowly checks what comes back.",
   "Most study apps do one thing. Knowly does the whole loop — memorise, understand, write, remember, focus, plan and print.",
-  "A name and avatar make your dashboard, reports and arena results feel like yours.",
-  "These choices tune your daily goal, subject hints and weak-topic suggestions. Nothing is locked in.",
   "The comfort settings can all be changed later from Settings.",
   "Bring a deck, restore a full backup, or skip this step and start with a clean library.",
   "Your data is yours — local-first, offline by default, portable JSON export. Sign in for free sync, or never sign in at all.",
@@ -311,6 +354,422 @@ function Onboarding() {
     setAvatar,
   ]);
 
+  // --- 5.1 social onboarding -------------------------------------------------
+  // Every social call below goes through the social lib, which returns a
+  // SocialResult and never throws: when Supabase is unconfigured or the
+  // user is signed out the step degrades to a short explanation and a skip,
+  // never a crash and never a block. Local Settings stay the source of
+  // truth offline; the server profile is a mirror of them.
+  const socialAvailable = isSocialConfigured();
+  const signedIn = Boolean(user);
+  const socialNote = socialStepNote({ signedIn, socialAvailable });
+  const displayNameOrFallback = settings.displayName.trim() || "Scholar";
+
+  const [claimedUsername, setClaimedUsername] = useState<string | null>(null);
+  const [usernameInput, setUsernameInput] = useState("");
+  const [usernameAvailability, setUsernameAvailability] = useState<
+    "unknown" | "available" | "taken"
+  >("unknown");
+  const [usernameBusy, setUsernameBusy] = useState(false);
+  const [usernameMessage, setUsernameMessage] = useState<string | null>(null);
+  const [profileSyncNote, setProfileSyncNote] = useState<string | null>(null);
+
+  const [myInviteCode, setMyInviteCode] = useState<string | null>(null);
+  const [myInviteQr, setMyInviteQr] = useState<string | null>(null);
+  const [inviteCodeBusy, setInviteCodeBusy] = useState(false);
+
+  const [friendSearchMode, setFriendSearchMode] = useState<"username" | "code">("username");
+  const [friendSearchInput, setFriendSearchInput] = useState("");
+  const [friendSearchBusy, setFriendSearchBusy] = useState(false);
+  const [friendSearchMessage, setFriendSearchMessage] = useState<string | null>(null);
+  const [foundPerson, setFoundPerson] = useState<PublicProfileSummary | null>(null);
+  const [requestBusy, setRequestBusy] = useState(false);
+  const [addedFriends, setAddedFriends] = useState<PublicProfileSummary[]>([]);
+  const [incomingRequests, setIncomingRequests] = useState<
+    { friendshipId: string; person: PublicProfileSummary | null }[]
+  >([]);
+  const [incomingBusy, setIncomingBusy] = useState(false);
+
+  const [duelFriendId, setDuelFriendId] = useState("");
+  const [duelDeckId, setDuelDeckId] = useState("");
+  const [duelBusy, setDuelBusy] = useState(false);
+  const [duelSentTo, setDuelSentTo] = useState<string | null>(null);
+  const [roomDeckId, setRoomDeckId] = useState("");
+  const [roomBusy, setRoomBusy] = useState(false);
+  const [createdRoom, setCreatedRoom] = useState<{ code: string; deckTitle: string } | null>(
+    null,
+  );
+  const [joinCode, setJoinCode] = useState("");
+  const [joinBusy, setJoinBusy] = useState(false);
+  const [joinMessage, setJoinMessage] = useState<string | null>(null);
+  const [joinedRoom, setJoinedRoom] = useState<{ code: string } | null>(null);
+
+  const decksWithQuestions = state.decks.filter((d) => d.questions.length > 0);
+  const firstMoment = resolveFirstSocialMoment({
+    signedIn,
+    socialAvailable,
+    friends: addedFriends.map((f) => ({ id: f.id, displayName: f.display_name })),
+    decks: decksWithQuestions.map((d) => ({
+      id: d.id,
+      title: d.title,
+      questionCount: d.questions.length,
+    })),
+  });
+  const suggestedDuelDeck = pickDuelDeck(
+    decksWithQuestions.map((d) => ({
+      id: d.id,
+      title: d.title,
+      questionCount: d.questions.length,
+    })),
+  );
+  const usernameValidation = validateUsername(usernameInput);
+
+  const copyText = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error("Couldn't copy — copy it by hand");
+    }
+  };
+
+  /** Mirror local Settings into the server profile (username/claims excluded). */
+  const syncSocialProfile = async (markComplete = false) => {
+    if (!user || !socialAvailable) return false;
+    const result = await upsertMyProfile({
+      display_name: displayNameOrFallback,
+      avatar_emoji: settings.avatarEmoji,
+      avatar_image: settings.avatarImage,
+      grade_level: settings.gradeLevel,
+      school: settings.school,
+      study_reason: settings.studyReason,
+      focus_subjects: settings.focusSubjects,
+      daily_goal: settings.dailyGoal,
+      ...(markComplete ? { onboarding_complete: true } : {}),
+    });
+    setProfileSyncNote(
+      result.ok
+        ? "Saved to your Knowly profile."
+        : "Couldn't reach Knowly social — your local profile is saved and we'll try again later.",
+    );
+    return result.ok;
+  };
+
+  /** A profile row must exist before claimUsername / ensureInviteCode can update it. */
+  const ensureProfileRow = async () => {
+    if (!user || !socialAvailable) return false;
+    const result = await upsertMyProfile({
+      display_name: displayNameOrFallback,
+      avatar_emoji: settings.avatarEmoji,
+      avatar_image: settings.avatarImage,
+      grade_level: settings.gradeLevel,
+      school: settings.school,
+      study_reason: settings.studyReason,
+      focus_subjects: settings.focusSubjects,
+      daily_goal: settings.dailyGoal,
+    });
+    return result.ok;
+  };
+
+  // Suggest a handle from the display name the first time the profile step
+  // is shown, so the field is never blank for a named user.
+  const usernameSuggestionApplied = useRef(false);
+  useEffect(() => {
+    if (step !== 1 || usernameSuggestionApplied.current) return;
+    const suggestion = suggestUsername(settings.displayName);
+    if (suggestion) {
+      usernameSuggestionApplied.current = true;
+      setUsernameInput(suggestion);
+    }
+  }, [step, settings.displayName]);
+
+  // My invite code (and its QR) loads when the find-friends or first-move
+  // step is shown; the code is created on first use and stable after that.
+  useEffect(() => {
+    if (step !== 2 && step !== 8) return;
+    if (!user || !socialAvailable || myInviteCode || inviteCodeBusy) return;
+    setInviteCodeBusy(true);
+    void (async () => {
+      await ensureProfileRow();
+      const code = await ensureInviteCode(generateInviteCode);
+      setInviteCodeBusy(false);
+      if (code.ok) setMyInviteCode(code.data);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, user, socialAvailable, myInviteCode]);
+
+  useEffect(() => {
+    if (!myInviteCode) {
+      setMyInviteQr(null);
+      return;
+    }
+    let alive = true;
+    QRCode.toDataURL(myInviteCode, { margin: 1, width: 168 })
+      .then((url) => {
+        if (alive) setMyInviteQr(url);
+      })
+      .catch(() => {
+        if (alive) setMyInviteQr(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [myInviteCode]);
+
+  // Incoming friend requests, with names, whenever the find-friends step
+  // is shown. Re-fetches on each visit so an accepted request disappears.
+  useEffect(() => {
+    if (step !== 2 || !user || !socialAvailable) return;
+    let alive = true;
+    setIncomingBusy(true);
+    void (async () => {
+      const requests = await listIncomingRequests();
+      if (!alive) return;
+      if (!requests.ok || requests.data.length === 0) {
+        setIncomingRequests([]);
+        setIncomingBusy(false);
+        return;
+      }
+      const people = await getProfilesByIds(requests.data.map((r) => r.requester_id));
+      if (!alive) return;
+      const byId = new Map(
+        (people.ok ? people.data : []).map((p) => [p.id, p as PublicProfileSummary]),
+      );
+      setIncomingRequests(
+        requests.data.map((r) => ({
+          friendshipId: r.id,
+          person: byId.get(r.requester_id) ?? null,
+        })),
+      );
+      setIncomingBusy(false);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [step, user, socialAvailable]);
+
+  const checkUsername = async () => {
+    const validation = validateUsername(usernameInput);
+    if (!validation.ok) {
+      setUsernameAvailability("unknown");
+      setUsernameMessage(validation.error);
+      return;
+    }
+    if (!user || !socialAvailable) {
+      setUsernameAvailability("unknown");
+      setUsernameMessage(
+        "That handle looks good — sign in to claim it. Your name and avatar work solo right now.",
+      );
+      return;
+    }
+    setUsernameBusy(true);
+    const found = await lookupByUsername(validation.normalized);
+    setUsernameBusy(false);
+    if (!found.ok) {
+      setUsernameAvailability("unknown");
+      setUsernameMessage(friendlySocialError(found.error));
+      return;
+    }
+    if (found.data) {
+      setUsernameAvailability("taken");
+      setUsernameMessage(`@${validation.normalized} is already taken — try another.`);
+      return;
+    }
+    setUsernameAvailability("available");
+    setUsernameMessage(`@${validation.normalized} is free.`);
+  };
+
+  const claimHandle = async () => {
+    const validation = validateUsername(usernameInput);
+    if (!validation.ok) {
+      setUsernameMessage(validation.error);
+      return;
+    }
+    if (!user || !socialAvailable) {
+      setUsernameMessage("Sign in to claim a handle — your name and avatar work solo right now.");
+      return;
+    }
+    setUsernameBusy(true);
+    const rowReady = await ensureProfileRow();
+    if (!rowReady) {
+      setUsernameBusy(false);
+      setUsernameMessage("Couldn't reach Knowly social — try again, or skip this step.");
+      return;
+    }
+    const claimed = await claimUsername(validation.normalized);
+    setUsernameBusy(false);
+    if (!claimed.ok) {
+      setUsernameAvailability("unknown");
+      setUsernameMessage(
+        claimed.error === "conflict"
+          ? "Someone just took that handle — try another."
+          : friendlySocialError(claimed.error),
+      );
+      return;
+    }
+    setClaimedUsername(validation.normalized);
+    setUsernameAvailability("available");
+    setUsernameMessage(`@${validation.normalized} is yours — friends can find you with it.`);
+    toast.success(`Your handle is @${validation.normalized}`);
+  };
+
+  const searchFriend = async () => {
+    const query = friendSearchInput.trim();
+    setFoundPerson(null);
+    if (friendSearchMode === "username") {
+      const validation = validateUsername(query);
+      if (!validation.ok) {
+        setFriendSearchMessage(validation.error);
+        return;
+      }
+      setFriendSearchBusy(true);
+      const found = await lookupByUsername(validation.normalized);
+      setFriendSearchBusy(false);
+      if (!found.ok) {
+        setFriendSearchMessage(friendlySocialError(found.error));
+        return;
+      }
+      if (!found.data) {
+        setFriendSearchMessage(
+          `No one uses @${validation.normalized} yet — check the spelling, or share your code with them instead.`,
+        );
+        return;
+      }
+      if (found.data.id === user?.id) {
+        setFriendSearchMessage("That's you! Search for a friend instead.");
+        return;
+      }
+      setFoundPerson(found.data);
+      setFriendSearchMessage(null);
+      return;
+    }
+    setFriendSearchBusy(true);
+    const found = await lookupByInviteCode(query);
+    setFriendSearchBusy(false);
+    if (!found.ok) {
+      setFriendSearchMessage(friendlySocialError(found.error));
+      return;
+    }
+    if (!found.data) {
+      setFriendSearchMessage(
+        "No one has that invite code — check for a misread letter (codes never use 0, 1, I or L).",
+      );
+      return;
+    }
+    if (found.data.id === user?.id) {
+      setFriendSearchMessage("That's your own code! Share it with a friend instead.");
+      return;
+    }
+    setFoundPerson(found.data);
+    setFriendSearchMessage(null);
+  };
+
+  const sendRequest = async () => {
+    if (!foundPerson) return;
+    setRequestBusy(true);
+    const sent = await sendFriendRequest(foundPerson.id);
+    setRequestBusy(false);
+    if (!sent.ok) {
+      setFriendSearchMessage(
+        sent.error === "conflict"
+          ? "You've already sent a request to this person."
+          : friendlySocialError(sent.error),
+      );
+      return;
+    }
+    setAddedFriends((list) =>
+      list.some((f) => f.id === foundPerson.id) ? list : [...list, foundPerson],
+    );
+    setFoundPerson(null);
+    setFriendSearchInput("");
+    toast.success(`Friend request sent to ${foundPerson.display_name}`);
+  };
+
+  const acceptRequest = async (friendshipId: string, person: PublicProfileSummary | null) => {
+    const accepted = await acceptFriendRequest(friendshipId);
+    if (!accepted.ok) {
+      toast.error(friendlySocialError(accepted.error));
+      return;
+    }
+    setIncomingRequests((list) => list.filter((r) => r.friendshipId !== friendshipId));
+    if (person) {
+      setAddedFriends((list) =>
+        list.some((f) => f.id === person.id) ? list : [...list, person],
+      );
+      toast.success(`${person.display_name} is now your friend`);
+    } else {
+      toast.success("Friend request accepted");
+    }
+  };
+
+  const sendDuel = async () => {
+    const friendId =
+      duelFriendId || (firstMoment.kind === "duel" ? firstMoment.friendId : "");
+    const deckId = duelDeckId || (firstMoment.kind === "duel" ? firstMoment.deckId : "");
+    const friend = addedFriends.find((f) => f.id === friendId);
+    const deck = state.decks.find((d) => d.id === deckId);
+    if (!friend || !deck) return;
+    setDuelBusy(true);
+    const created = await createDuel({
+      challenged_id: friend.id,
+      deck_snapshot_id: deck.id,
+      deck_title: deck.title,
+      question_count: duelQuestionCount(deck.questions.length),
+      seed: newDuelSeed(),
+    });
+    setDuelBusy(false);
+    if (!created.ok) {
+      toast.error(friendlySocialError(created.error));
+      return;
+    }
+    setDuelSentTo(friend.display_name);
+    toast.success(`Duel sent to ${friend.display_name}`);
+  };
+
+  const startRoom = async () => {
+    const deckId = roomDeckId || suggestedDuelDeck?.id || "";
+    const deck = state.decks.find((d) => d.id === deckId);
+    if (!deck) return;
+    setRoomBusy(true);
+    const created = await createRoom({
+      deck_snapshot_id: deck.id,
+      deck_title: deck.title,
+      question_count: duelQuestionCount(deck.questions.length),
+      seed: newDuelSeed(),
+      display_name: displayNameOrFallback,
+    });
+    setRoomBusy(false);
+    if (!created.ok) {
+      toast.error(friendlySocialError(created.error));
+      return;
+    }
+    setCreatedRoom({ code: created.data.code, deckTitle: deck.title });
+    toast.success(`Room created — share the code ${formatInviteCode(created.data.code)}`);
+  };
+
+  const joinRoom = async () => {
+    const code = joinCode.trim();
+    if (!code) {
+      setJoinMessage("Enter the 6-character room code your friend shared.");
+      return;
+    }
+    setJoinBusy(true);
+    const joined = await joinRoomByCode(code, displayNameOrFallback);
+    setJoinBusy(false);
+    if (!joined.ok) {
+      setJoinMessage(
+        joined.error === "not-found"
+          ? "No room uses that code — check it and try again."
+          : friendlySocialError(joined.error),
+      );
+      return;
+    }
+    setJoinedRoom({ code: joined.data.code });
+    setJoinMessage(null);
+    toast.success(`You're in room ${formatInviteCode(joined.data.code)}`);
+  };
+  // --- end 5.1 social onboarding -------------------------------------------
+
   const evaluate = (text: string) => {
     setRaw(text);
     setImported(false);
@@ -348,12 +807,18 @@ function Onboarding() {
   };
 
   const go = (next: number) => {
+    // Leaving the profile or subjects step mirrors the local settings into
+    // the server profile (fire-and-forget — a failed sync never blocks).
+    if ((step === 1 || step === 3) && next !== step) void syncSocialProfile();
     setDir(next > step ? 1 : -1);
     setStep(next);
   };
 
   const finish = (to: OnboardingFinishFallback) => {
     completeOnboarding();
+    // Mark the server profile complete too; local completion is what gates
+    // the route, so this never blocks the navigation.
+    void syncSocialProfile(true);
     const destination = resolveOnboardingReturnTo(returnTo, to);
     switch (destination.kind) {
       case "study":
@@ -419,7 +884,7 @@ function Onboarding() {
     : imported
       ? "Deck imported"
       : "Fresh workspace";
-  const shortStep = step === 0 || step === 1 || step === 2 || step === 7;
+  const shortStep = step === 0 || step === 4 || step === 5 || step === 8;
 
   return (
     <div className="relative flex h-dvh min-h-dvh flex-col overflow-hidden bg-background">
@@ -525,7 +990,7 @@ function Onboarding() {
                     Backup file
                   </span>
                   <span className="absolute -right-10 -top-5 hidden rounded-full border border-border bg-foreground/5 px-2.5 py-1 text-[10px] font-medium text-foreground/80 shadow-sm sm:block">
-                    8-step setup
+                    9-step setup
                   </span>
                 </div>
                 <div className="mt-5 text-center">
@@ -707,6 +1172,12 @@ function Onboarding() {
                         courses, notebooks, quizzes, and progress all live together — and it works
                         offline, on your device, with your data.
                       </p>
+                      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
+                        The part that was missing: the people. Set up who you are, find your
+                        friends, and challenge them to the decks you&apos;re already studying — or
+                        skip all of that and study solo, exactly as before. Every social step in
+                        this setup is optional.
+                      </p>
                       <ul className="stagger mt-8 grid gap-3 text-sm sm:grid-cols-3">
                         {[
                           "One workspace — decks, courses, notebooks, quizzes and progress together",
@@ -725,7 +1196,7 @@ function Onboarding() {
                     </div>
                   )}
 
-                  {step === 1 && (
+                  {step === 4 && (
                     <div>
                       <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
                         The magic trick: you bring the AI, Knowly does the rest
@@ -783,7 +1254,7 @@ function Onboarding() {
                     </div>
                   )}
 
-                  {step === 2 && (
+                  {step === 5 && (
                     <div>
                       <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
                         What you get once a deck lands
@@ -800,15 +1271,16 @@ function Onboarding() {
                     </div>
                   )}
 
-                  {step === 3 && (
+                  {step === 1 && (
                     <div className="space-y-8">
                       <div>
                         <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
-                          Who's studying?
+                          Who are you on Knowly?
                         </h1>
                         <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
-                          Choose a name and avatar to make your study space feel like yours. You can
-                          edit both later in Settings.
+                          This is your Knowly identity — the name, handle and avatar your friends
+                          see on leaderboards, in duels and in live rooms. It works solo too: your
+                          dashboard, reports and arena results all use it.
                         </p>
                       </div>
 
@@ -912,6 +1384,94 @@ function Onboarding() {
                         )}
                       </div>
 
+                      <div className="rounded-xl border border-border bg-surface/60 p-5">
+                        <Label className="text-xs">Your handle — how friends find you</Label>
+                        <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                          Unique across Knowly, 3–20 characters, starting with a letter. Your
+                          friends search for this; your display name above is what they see.
+                        </p>
+                        {claimedUsername ? (
+                          <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-primary">
+                            <CheckCircle2 className="size-4" />@{claimedUsername} is yours
+                          </p>
+                        ) : (
+                          <>
+                            <div className="mt-3 flex gap-2">
+                              <div className="relative min-w-0 flex-1">
+                                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                                  @
+                                </span>
+                                <Input
+                                  value={usernameInput}
+                                  onChange={(e) => {
+                                    setUsernameInput(e.target.value);
+                                    setUsernameAvailability("unknown");
+                                    setUsernameMessage(null);
+                                  }}
+                                  onBlur={() => {
+                                    if (usernameInput.trim()) void checkUsername();
+                                  }}
+                                  placeholder="your_handle"
+                                  maxLength={20}
+                                  className="pl-7 text-base"
+                                  aria-label="Username"
+                                />
+                              </div>
+                              <Button
+                                variant="outline"
+                                className="press shrink-0"
+                                disabled={usernameBusy || !usernameInput.trim()}
+                                onClick={() => void checkUsername()}
+                              >
+                                {usernameBusy ? "Checking…" : "Check"}
+                              </Button>
+                              <Button
+                                className="press shrink-0"
+                                disabled={
+                                  usernameBusy ||
+                                  usernameAvailability !== "available" ||
+                                  !signedIn ||
+                                  !socialAvailable
+                                }
+                                onClick={() => void claimHandle()}
+                              >
+                                Claim it
+                              </Button>
+                            </div>
+                            {usernameInput.trim() && !usernameValidation.ok && (
+                              <p className="mt-2 text-xs text-destructive">
+                                {usernameValidation.error}
+                              </p>
+                            )}
+                            {usernameMessage && (
+                              <p
+                                className={cn(
+                                  "mt-2 text-xs",
+                                  usernameAvailability === "available"
+                                    ? "text-success"
+                                    : usernameAvailability === "taken"
+                                      ? "text-destructive"
+                                      : "text-muted-foreground",
+                                )}
+                              >
+                                {usernameMessage}
+                              </p>
+                            )}
+                            {(!signedIn || !socialAvailable) && (
+                              <p className="mt-2 text-xs text-muted-foreground">
+                                Handles live on your Knowly account — sign in to claim one. Your
+                                name and avatar above already work solo.
+                              </p>
+                            )}
+                          </>
+                        )}
+                        {profileSyncNote && (
+                          <p className="mt-2 text-[11px] text-muted-foreground">
+                            {profileSyncNote}
+                          </p>
+                        )}
+                      </div>
+
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                           <Label className="text-xs">School / institution</Label>
@@ -941,15 +1501,233 @@ function Onboarding() {
                     </div>
                   )}
 
-                  {step === 4 && (
+                  {step === 2 && (
                     <div className="space-y-8">
                       <div>
                         <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
-                          Shape your study plan
+                          Find your people
+                        </h1>
+                        <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
+                          Knowly is better with friends — duels, live rooms, weekly leagues. Add
+                          people you know by handle or invite code. This step is optional: skip it
+                          and add friends later, or never.
+                        </p>
+                      </div>
+
+                      {socialNote ? (
+                        <div className="rounded-xl border border-border bg-surface/60 p-5">
+                          <p className="flex items-start gap-2 text-sm leading-6 text-muted-foreground">
+                            <Users className="mt-0.5 size-4 shrink-0 text-primary" />
+                            {socialNote}
+                          </p>
+                          <p className="mt-3 text-xs leading-5 text-muted-foreground">
+                            When you sign in, this step lights up: your own invite code and QR, a
+                            way to find friends, and any requests waiting for you.
+                          </p>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="rounded-xl border border-border bg-surface/60 p-5">
+                            <Label className="text-xs">Your invite code</Label>
+                            <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-center">
+                              {myInviteQr ? (
+                                <img
+                                  src={myInviteQr}
+                                  alt="QR code for your Knowly invite code"
+                                  className="size-28 shrink-0 rounded-lg border border-border bg-white p-1"
+                                />
+                              ) : (
+                                <div className="grid size-28 shrink-0 place-items-center rounded-lg border border-border bg-surface text-muted-foreground">
+                                  <QrCode className="size-8" />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="font-mono text-2xl font-bold tracking-[0.2em]">
+                                  {myInviteCode ? formatInviteCode(myInviteCode) : "······"}
+                                </p>
+                                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                                  Share this code — or let a friend scan the QR — and they can find
+                                  you from this same step. Your code never changes.
+                                </p>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="press mt-3"
+                                  disabled={!myInviteCode || inviteCodeBusy}
+                                  onClick={() =>
+                                    myInviteCode && void copyText(myInviteCode, "Invite code")
+                                  }
+                                >
+                                  <Copy className="size-4" /> Copy code
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="rounded-xl border border-border bg-surface/60 p-5">
+                            <Label className="text-xs">Add a friend</Label>
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              {(["username", "code"] as const).map((mode) => (
+                                <Chip
+                                  key={mode}
+                                  active={friendSearchMode === mode}
+                                  onClick={() => {
+                                    setFriendSearchMode(mode);
+                                    setFoundPerson(null);
+                                    setFriendSearchMessage(null);
+                                  }}
+                                >
+                                  {mode === "username" ? "By username" : "By invite code"}
+                                </Chip>
+                              ))}
+                            </div>
+                            <div className="mt-3 flex gap-2">
+                              <Input
+                                value={friendSearchInput}
+                                onChange={(e) => {
+                                  setFriendSearchInput(e.target.value);
+                                  setFoundPerson(null);
+                                  setFriendSearchMessage(null);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    void searchFriend();
+                                  }
+                                }}
+                                placeholder={
+                                  friendSearchMode === "username"
+                                    ? "@username or username"
+                                    : "ABC-DEF"
+                                }
+                                maxLength={20}
+                                className="font-mono"
+                              />
+                              <Button
+                                className="press shrink-0"
+                                disabled={friendSearchBusy || !friendSearchInput.trim()}
+                                onClick={() => void searchFriend()}
+                              >
+                                {friendSearchBusy ? "Finding…" : "Find"}
+                              </Button>
+                            </div>
+                            {friendSearchMessage && (
+                              <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                                {friendSearchMessage}
+                              </p>
+                            )}
+                            {foundPerson && (
+                              <div className="anim-fade-up mt-4 flex flex-col gap-3 rounded-xl border border-primary/40 bg-primary/10 p-4 sm:flex-row sm:items-center">
+                                {foundPerson.avatar_image ? (
+                                  <img
+                                    src={foundPerson.avatar_image}
+                                    alt=""
+                                    className="size-12 shrink-0 rounded-lg object-cover border border-border"
+                                  />
+                                ) : (
+                                  <div className="grid size-12 shrink-0 place-items-center rounded-lg border border-border bg-surface text-2xl">
+                                    {foundPerson.avatar_emoji || "🌊"}
+                                  </div>
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-sm font-semibold">
+                                    {foundPerson.display_name}
+                                  </p>
+                                  <p className="truncate text-xs text-muted-foreground">
+                                    {foundPerson.username ? `@${foundPerson.username}` : "No handle yet"}
+                                    {" · "}
+                                    {foundPerson.current_streak}-day streak
+                                    {" · "}
+                                    {foundPerson.total_xp.toLocaleString()} XP
+                                  </p>
+                                </div>
+                                <Button
+                                  className="press shrink-0"
+                                  disabled={requestBusy}
+                                  onClick={() => void sendRequest()}
+                                >
+                                  <UserPlus className="size-4" />
+                                  {requestBusy ? "Sending…" : "Send request"}
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+
+                          {incomingBusy && incomingRequests.length === 0 && (
+                            <p className="text-xs text-muted-foreground">
+                              Checking for friend requests…
+                            </p>
+                          )}
+                          {incomingRequests.length > 0 && (
+                            <div className="rounded-xl border border-border bg-surface/60 p-5">
+                              <Label className="text-xs">Requests waiting for you</Label>
+                              <ul className="mt-3 space-y-3">
+                                {incomingRequests.map(({ friendshipId, person }) => (
+                                  <li
+                                    key={friendshipId}
+                                    className="flex items-center gap-3 rounded-xl border border-border bg-background/50 p-3"
+                                  >
+                                    <div className="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-surface text-xl">
+                                      {person?.avatar_emoji || "🌊"}
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <p className="truncate text-sm font-semibold">
+                                        {person?.display_name ?? "A Knowly user"}
+                                      </p>
+                                      <p className="truncate text-xs text-muted-foreground">
+                                        {person?.username
+                                          ? `@${person.username} wants to be friends`
+                                          : "wants to be friends"}
+                                      </p>
+                                    </div>
+                                    <Button
+                                      size="sm"
+                                      className="press shrink-0"
+                                      onClick={() => void acceptRequest(friendshipId, person)}
+                                    >
+                                      Accept
+                                    </Button>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+
+                          {addedFriends.length > 0 && (
+                            <div className="rounded-xl border border-border bg-surface/60 p-5">
+                              <Label className="text-xs">Friends added</Label>
+                              <div className="mt-3 flex flex-wrap gap-2">
+                                {addedFriends.map((f) => (
+                                  <span
+                                    key={f.id}
+                                    className="inline-flex items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary"
+                                  >
+                                    <span>{f.avatar_emoji || "🌊"}</span>
+                                    {f.display_name}
+                                    {f.username ? ` (@${f.username})` : ""}
+                                  </span>
+                                ))}
+                              </div>
+                              <p className="mt-2 text-[11px] text-muted-foreground">
+                                They&apos;ll show up on the final step when you send your first
+                                duel.
+                              </p>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {step === 3 && (
+                    <div className="space-y-8">
+                      <div>
+                        <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+                          What are you studying?
                         </h1>
                         <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
                           Pick as many or as few as you like — it tunes your goals, reports and
-                          weak-topic hints.
+                          weak-topic hints, and tells friends and leagues what you&apos;re about.
                         </p>
                       </div>
 
@@ -1074,7 +1852,7 @@ function Onboarding() {
                     </div>
                   )}
 
-                  {step === 5 && (
+                  {step === 6 && (
                     <div className="space-y-8">
                       <div>
                         <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
@@ -1167,7 +1945,7 @@ function Onboarding() {
                     </div>
                   )}
 
-                  {step === 6 && (
+                  {step === 7 && (
                     <div className="space-y-6">
                       <div>
                         <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
@@ -1368,8 +2146,251 @@ function Onboarding() {
                     </div>
                   )}
 
-                  {step === 7 && (
-                    <div className="text-center">
+                  {step === 8 && (
+                    <div className="space-y-8">
+                      <div>
+                        <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+                          Your first move
+                        </h1>
+                        <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
+                          Don&apos;t land on an empty dashboard. Do one social thing now — or skip
+                          it and go solo. Everything here is optional, and every card below works
+                          with what you already have.
+                        </p>
+                      </div>
+
+                      {firstMoment.kind === "solo" && (
+                        <div className="rounded-xl border border-border bg-surface/60 p-5">
+                          <p className="flex items-start gap-2 text-sm leading-6 text-muted-foreground">
+                            <Users className="mt-0.5 size-4 shrink-0 text-primary" />
+                            {socialNote ??
+                              "You're set up solo — sign in any time to claim a handle, add friends and duel. Nothing here needs an account."}
+                          </p>
+                        </div>
+                      )}
+
+                      {signedIn && socialAvailable && addedFriends.length > 0 && decksWithQuestions.length > 0 && (
+                        <div className="rounded-xl border border-primary/40 bg-primary/[0.06] p-5">
+                          <p className="flex items-center gap-2 text-sm font-semibold">
+                            <Swords className="size-4 text-primary" />
+                            {firstMoment.kind === "duel"
+                              ? "Your first duel — one tap"
+                              : "Challenge a friend to a duel"}
+                          </p>
+                          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                            Same deck, same questions, both sides play when they want. Score, then
+                            time, decides the winner — losing still counts as studying.
+                          </p>
+                          {duelSentTo ? (
+                            <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-primary">
+                              <CheckCircle2 className="size-4" />
+                              Duel sent to {duelSentTo} — they play their side when they&apos;re
+                              ready.
+                            </p>
+                          ) : (
+                            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                              <div className="space-y-1.5">
+                                <Label className="text-xs">Challenge</Label>
+                                <select
+                                  value={
+                                    duelFriendId ||
+                                    (firstMoment.kind === "duel"
+                                      ? firstMoment.friendId
+                                      : addedFriends[0]?.id ?? "")
+                                  }
+                                  onChange={(e) => setDuelFriendId(e.target.value)}
+                                  className="h-9 w-full rounded-md border border-border bg-surface/60 px-3 text-sm outline-none focus-visible:border-primary"
+                                >
+                                  {addedFriends.map((f) => (
+                                    <option key={f.id} value={f.id}>
+                                      {f.display_name}
+                                      {f.username ? ` (@${f.username})` : ""}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label className="text-xs">On deck</Label>
+                                <select
+                                  value={
+                                    duelDeckId ||
+                                    (firstMoment.kind === "duel"
+                                      ? firstMoment.deckId
+                                      : suggestedDuelDeck?.id ?? "")
+                                  }
+                                  onChange={(e) => setDuelDeckId(e.target.value)}
+                                  className="h-9 w-full rounded-md border border-border bg-surface/60 px-3 text-sm outline-none focus-visible:border-primary"
+                                >
+                                  {decksWithQuestions.map((d) => (
+                                    <option key={d.id} value={d.id}>
+                                      {d.title} ({d.questions.length} questions)
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <Button
+                                className="press"
+                                disabled={duelBusy}
+                                onClick={() => void sendDuel()}
+                              >
+                                <Send className="size-4" />
+                                {duelBusy ? "Sending…" : "Send duel"}
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {signedIn && socialAvailable && decksWithQuestions.length > 0 && (
+                        <div className="rounded-xl border border-border bg-surface/60 p-5">
+                          <p className="flex items-center gap-2 text-sm font-semibold">
+                            <Users className="size-4 text-primary" />
+                            Start a live room
+                          </p>
+                          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                            Get a 6-character code, paste it in the class group chat, and everyone
+                            races the same questions live. No friend list needed — the code is the
+                            invitation.
+                          </p>
+                          {createdRoom ? (
+                            <div className="mt-4 rounded-xl border border-primary/40 bg-primary/10 p-4 text-center">
+                              <p className="text-xs text-muted-foreground">
+                                Room code for {createdRoom.deckTitle} — share it
+                              </p>
+                              <p className="mt-1 font-mono text-3xl font-bold tracking-[0.2em]">
+                                {formatInviteCode(createdRoom.code)}
+                              </p>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="press mt-3"
+                                onClick={() => void copyText(createdRoom.code, "Room code")}
+                              >
+                                <Copy className="size-4" /> Copy code
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                              <div className="space-y-1.5">
+                                <Label className="text-xs">Deck for the room</Label>
+                                <select
+                                  value={roomDeckId || suggestedDuelDeck?.id || ""}
+                                  onChange={(e) => setRoomDeckId(e.target.value)}
+                                  className="h-9 w-full rounded-md border border-border bg-surface/60 px-3 text-sm outline-none focus-visible:border-primary"
+                                >
+                                  {decksWithQuestions.map((d) => (
+                                    <option key={d.id} value={d.id}>
+                                      {d.title} ({d.questions.length} questions)
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <Button
+                                className="press"
+                                disabled={roomBusy}
+                                onClick={() => void startRoom()}
+                              >
+                                {roomBusy ? "Creating…" : "Create room"}
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {signedIn && socialAvailable && (
+                        <div className="rounded-xl border border-border bg-surface/60 p-5">
+                          <p className="flex items-center gap-2 text-sm font-semibold">
+                            <QrCode className="size-4 text-primary" />
+                            Join a room with a code
+                          </p>
+                          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                            A friend already started a room? Paste their 6-character code and
+                            you&apos;re in — the host starts it when everyone&apos;s ready.
+                          </p>
+                          {joinedRoom ? (
+                            <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-primary">
+                              <CheckCircle2 className="size-4" />
+                              You&apos;re in room {formatInviteCode(joinedRoom.code)} — the host
+                              starts it when everyone&apos;s ready.
+                            </p>
+                          ) : (
+                            <>
+                              <div className="mt-4 flex gap-2">
+                                <Input
+                                  value={joinCode}
+                                  onChange={(e) => {
+                                    setJoinCode(e.target.value);
+                                    setJoinMessage(null);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      void joinRoom();
+                                    }
+                                  }}
+                                  placeholder="ABC-DEF"
+                                  maxLength={7}
+                                  className="font-mono"
+                                />
+                                <Button
+                                  variant="outline"
+                                  className="press shrink-0"
+                                  disabled={joinBusy || !joinCode.trim()}
+                                  onClick={() => void joinRoom()}
+                                >
+                                  {joinBusy ? "Joining…" : "Join room"}
+                                </Button>
+                              </div>
+                              {joinMessage && (
+                                <p className="mt-2 text-xs text-muted-foreground">{joinMessage}</p>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
+
+                      {signedIn &&
+                        socialAvailable &&
+                        addedFriends.length === 0 &&
+                        decksWithQuestions.length === 0 && (
+                          <div className="rounded-xl border border-border bg-surface/60 p-5">
+                            <p className="flex items-center gap-2 text-sm font-semibold">
+                              <UserPlus className="size-4 text-primary" />
+                              Invite your first friend
+                            </p>
+                            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                              No deck and no friends yet — so the move is the invitation itself.
+                              Share your code and the duels and rooms unlock when someone adds you.
+                            </p>
+                            <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
+                              {myInviteQr && (
+                                <img
+                                  src={myInviteQr}
+                                  alt="QR code for your Knowly invite code"
+                                  className="size-24 shrink-0 rounded-lg border border-border bg-white p-1"
+                                />
+                              )}
+                              <div>
+                                <p className="font-mono text-2xl font-bold tracking-[0.2em]">
+                                  {myInviteCode ? formatInviteCode(myInviteCode) : "······"}
+                                </p>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="press mt-2"
+                                  disabled={!myInviteCode}
+                                  onClick={() =>
+                                    myInviteCode && void copyText(myInviteCode, "Invite code")
+                                  }
+                                >
+                                  <Copy className="size-4" /> Copy code
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                      <div className="text-center">
                       <div className="anim-pop mx-auto grid size-20 place-items-center rounded-[28px] border-[3px] border-border bg-block-lemon text-ink shadow-[5px_5px_0_0_var(--shadow-ink)]">
                         <Rocket className="size-9" />
                       </div>
@@ -1438,6 +2459,7 @@ function Onboarding() {
                           {backupRestored ? "Browse decks" : "Go to dashboard"}
                         </Button>
                       </div>
+                    </div>
                     </div>
                   )}
 
@@ -1515,7 +2537,7 @@ function Onboarding() {
           <button
             type="button"
             className="underline-offset-4 transition-colors hover:text-foreground hover:underline"
-            onClick={() => go(6)}
+            onClick={() => go(7)}
           >
             I have a deck or backup — bring it now
           </button>

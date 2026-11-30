@@ -12,6 +12,7 @@ describe("normalizeSidebarGroups", () => {
       "Learning",
       "Study",
       "Progress",
+      "Social",
       "Settings",
     ]);
     expect(ids(normalizeSidebarGroups(undefined))).toEqual(ids(DEFAULT_SIDEBAR_GROUPS));
@@ -58,6 +59,7 @@ describe("normalizeSidebarGroups", () => {
       "Create",
       "Study",
       "Progress",
+      "Social",
       "Settings",
     ]);
     expect(result.find((group) => group.id === "Library")).toMatchObject({
