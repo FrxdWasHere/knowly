@@ -4,10 +4,13 @@ import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
 import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
+import { downloadModuleJson, markModuleComplete } from "@/lib/module-actions";
+import type { SharedModuleTool } from "@/lib/shared-view-tools";
 import { AppShell, type SharedDeckTool } from "./app-shell";
+import { toast } from "sonner";
 
 export function AppPage({ children }: { children: ReactNode }) {
-  const { state, hydrated } = useKnowly();
+  const { state, hydrated, updateModuleProgress, recordSession } = useKnowly();
   const { configured, user } = useAuth();
   const { status: cloudStatus } = useCloudSync();
   const navigate = useNavigate();
@@ -19,6 +22,11 @@ export function AppPage({ children }: { children: ReactNode }) {
     const deckId = pathDeckId ?? searchParams.get("deckId") ?? searchParams.get("deck");
     return deckId?.startsWith("shared-") ? deckId : undefined;
   }, [pathname, search]);
+
+  const sharedModuleId = useMemo(() => {
+    const moduleId = pathname.match(/^\/modules\/([^/]+)(?:\/print)?\/?$/)?.[1];
+    return moduleId?.startsWith("shared-") ? moduleId : undefined;
+  }, [pathname]);
 
   useEffect(() => {
     // For a signed-in account, the local flag is the previous account's (or
@@ -36,11 +44,11 @@ export function AppPage({ children }: { children: ReactNode }) {
       }),
       onboardingComplete: state.onboardingComplete,
     });
-    if (destination === "/onboarding" && !sharedDeckId) {
+    if (destination === "/onboarding" && !sharedDeckId && !sharedModuleId) {
       const returnTo = `${window.location.pathname}${window.location.search}`;
       navigate({ to: "/onboarding", search: { returnTo }, replace: true });
     }
-  }, [hydrated, user, configured, cloudStatus, state.onboardingComplete, sharedDeckId, navigate]);
+  }, [hydrated, user, configured, cloudStatus, state.onboardingComplete, sharedDeckId, sharedModuleId, navigate]);
 
   if (!hydrated) {
     return (
@@ -50,6 +58,50 @@ export function AppPage({ children }: { children: ReactNode }) {
     );
   }
 
+  if (!sharedDeckId && !sharedModuleId) return <AppShell>{children}</AppShell>;
+
+  if (sharedModuleId) {
+    const openModuleTool = (tool: SharedModuleTool) => {
+      switch (tool) {
+        case "details":
+          void navigate({ to: "/modules/$moduleId", params: { moduleId: sharedModuleId } });
+          break;
+        case "print":
+          void navigate({
+            to: "/modules/$moduleId/print",
+            params: { moduleId: sharedModuleId },
+          });
+          break;
+        case "export": {
+          const module = state.modules.find((m) => m.id === sharedModuleId);
+          if (!module) {
+            toast.error("This module isn't in your library yet.");
+            return;
+          }
+          downloadModuleJson(module);
+          break;
+        }
+        case "complete": {
+          const module = state.modules.find((m) => m.id === sharedModuleId);
+          if (!module) {
+            toast.error("This module isn't in your library yet.");
+            return;
+          }
+          markModuleComplete(module, { updateModuleProgress, recordSession });
+          break;
+        }
+      }
+    };
+
+    return (
+      <AppShell sharedView={{ kind: "module", moduleId: sharedModuleId, onNavigate: openModuleTool }}>
+        {children}
+      </AppShell>
+    );
+  }
+
+  // Reached only when sharedModuleId is unset, so the combined guard above
+  // means sharedDeckId is set here; the explicit check narrows it for TS.
   if (!sharedDeckId) return <AppShell>{children}</AppShell>;
 
   const openTool = (tool: SharedDeckTool) => {
