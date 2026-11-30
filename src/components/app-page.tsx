@@ -1,10 +1,15 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, type ReactNode } from "react";
+import { useAuth } from "@/store/auth-context";
+import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
+import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
 import { AppShell, type SharedDeckTool } from "./app-shell";
 
 export function AppPage({ children }: { children: ReactNode }) {
   const { state, hydrated } = useKnowly();
+  const { configured, user } = useAuth();
+  const { status: cloudStatus } = useCloudSync();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (router) => router.location.pathname });
   const search = useRouterState({ select: (router) => router.location.searchStr });
@@ -16,11 +21,26 @@ export function AppPage({ children }: { children: ReactNode }) {
   }, [pathname, search]);
 
   useEffect(() => {
-    if (hydrated && !state.onboardingComplete && !sharedDeckId) {
+    // For a signed-in account, the local flag is the previous account's (or
+    // the default) until that account's cloud state has loaded. Wait for it
+    // instead of pushing a returning account into onboarding — or a new
+    // account past it. Local-only users have no cloud copy to wait for.
+    const destination = resolveOnboardingRoute({
+      hydrated,
+      authenticated: Boolean(user),
+      cloudConfigured: configured,
+      cloudSettled: isCloudOnboardingStateSettled({
+        configured,
+        userId: user?.id,
+        status: cloudStatus,
+      }),
+      onboardingComplete: state.onboardingComplete,
+    });
+    if (destination === "/onboarding" && !sharedDeckId) {
       const returnTo = `${window.location.pathname}${window.location.search}`;
       navigate({ to: "/onboarding", search: { returnTo }, replace: true });
     }
-  }, [hydrated, state.onboardingComplete, sharedDeckId, navigate]);
+  }, [hydrated, user, configured, cloudStatus, state.onboardingComplete, sharedDeckId, navigate]);
 
   if (!hydrated) {
     return (

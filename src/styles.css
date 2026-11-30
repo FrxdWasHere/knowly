@@ -89,6 +89,7 @@
 /* Knowly design system — Daylight (light) and Midnight (dark), authored
  * together and shared across every screen. */
 :root {
+  color-scheme: light;
   --radius: 0.75rem;
   --font-display-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-sans-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
@@ -184,6 +185,7 @@
 /* Night paper: the same language after dark. Warm, relaxed charcoal with
  * soft cream text. Reduced contrast and saturation for comfort. */
 .dark {
+  color-scheme: dark;
   --background: oklch(0.188 0.007 75); /* softer, warmer midnight */
   --foreground: oklch(0.92 0.009 85); /* softer cream, less bright */
   /* Ink stays black because it is the text colour for the bright brand

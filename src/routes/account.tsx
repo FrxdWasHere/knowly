@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -25,6 +25,7 @@ import {
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
+import { resolveBackNavigation } from "@/lib/back-navigation";
 
 export const Route = createFileRoute("/account")({
   ssr: false,
@@ -51,6 +52,23 @@ function AccountPage() {
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
+  const router = useRouter();
+  const navigate = useNavigate();
+
+  // Bug-bash-1 bug 7: return to the last page in router history instead of
+  // a fixed location. canGoBack() is false when the user landed directly
+  // on this page (no previous in-app entry), in which case /dashboard is
+  // the fallback. This uses the router's own history index rather than
+  // window.history.length, so "back" never ejects the user from the app
+  // to whatever site they came from before Knowly.
+  const goBackToKnowly = () => {
+    const target = resolveBackNavigation(router.history.canGoBack());
+    if (target.kind === "back") {
+      router.history.back();
+    } else {
+      void navigate({ to: target.to });
+    }
+  };
 
   const run = async (action: () => Promise<void>) => {
     setActionError("");
@@ -77,12 +95,13 @@ function AccountPage() {
 
   return (
     <main className="mx-auto grid min-h-screen w-full max-w-3xl content-start gap-5 px-4 py-8">
-      <Link
-        to="/dashboard"
+      <button
+        type="button"
+        onClick={goBackToKnowly}
         className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-4" /> Back to Knowly
-      </Link>
+      </button>
 
       <section className="panel space-y-5 p-6 sm:p-8">
         <div className="flex items-start gap-3">

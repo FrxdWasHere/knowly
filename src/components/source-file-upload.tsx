@@ -33,6 +33,41 @@ export function SourceFileUpload({
   const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Process uploaded files (defined first: handleFileSelect/handleDrop
+  // depend on it, and the dep array is evaluated during render)
+  const processFiles = useCallback(
+    (newFiles: File[]) => {
+      // Filter out unsupported files
+      const supportedFiles = newFiles.filter((file) =>
+        isSupportedFileType(file.type, file.name)
+      );
+
+      if (supportedFiles.length === 0) {
+        alert(
+          "No supported files found. Please upload TXT, MD, PDF, DOCX, PPTX, RTF, or HTML files."
+        );
+        return;
+      }
+
+      // Limit to max files in TOTAL, not just per batch: with sequential
+      // uploads the old per-batch cap let the list grow past maxFiles.
+      const allowedFiles = supportedFiles.slice(0, Math.max(0, maxFiles - files.length));
+      const remaining = supportedFiles.length - allowedFiles.length;
+
+      if (remaining > 0) {
+        alert(`Too many files. Only ${maxFiles} files are allowed. ${remaining} files were skipped.`);
+      }
+
+      if (allowedFiles.length === 0) return;
+
+      // Add to files list
+      const newFileEntries: SmartModeSourceFile[] = allowedFiles.map(createSourceFileEntry);
+
+      onFilesChange([...files, ...newFileEntries]);
+    },
+    [files, onFilesChange, maxFiles]
+  );
+
   // Handle file selection
   const handleFileSelect = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -40,8 +75,11 @@ export function SourceFileUpload({
       if (!selectedFiles) return;
 
       processFiles(Array.from(selectedFiles));
+      // Clear the input so the same file can be chosen again afterwards:
+      // otherwise the browser fires no change event for a repeat selection.
+      event.target.value = "";
     },
-    []
+    [processFiles],
   );
 
   // Handle drag and drop
@@ -65,38 +103,7 @@ export function SourceFileUpload({
         processFiles(Array.from(droppedFiles));
       }
     },
-    []
-  );
-
-  // Process uploaded files
-  const processFiles = useCallback(
-    (newFiles: File[]) => {
-      // Filter out unsupported files
-      const supportedFiles = newFiles.filter((file) =>
-        isSupportedFileType(file.type, file.name)
-      );
-
-      if (supportedFiles.length === 0) {
-        alert(
-          "No supported files found. Please upload TXT, MD, PDF, DOCX, PPTX, RTF, or HTML files."
-        );
-        return;
-      }
-
-      // Limit to max files
-      const allowedFiles = supportedFiles.slice(0, maxFiles);
-      const remaining = supportedFiles.length - allowedFiles.length;
-
-      if (remaining > 0) {
-        alert(`Too many files. Only ${maxFiles} files are allowed. ${remaining} files were skipped.`);
-      }
-
-      // Add to files list
-      const newFileEntries: SmartModeSourceFile[] = allowedFiles.map(createSourceFileEntry);
-
-      onFilesChange([...files, ...newFileEntries]);
-    },
-    [files, onFilesChange, maxFiles]
+    [processFiles],
   );
 
   // Remove a file

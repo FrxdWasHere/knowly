@@ -1459,7 +1459,7 @@ function RecapList({ answers, questions }: { answers: AnswerRecord[]; questions:
             >
               <span
                 className={cn(
-                  "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full text-[9px] text-white",
+                  "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full text-[9px] text-white dark:text-black",
                   a.skipped ? "bg-muted-foreground" : a.correct ? "bg-success" : "bg-destructive",
                 )}
               >

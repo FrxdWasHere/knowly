@@ -1,7 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useAuth } from "@/store/auth-context";
+import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
+import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
 
 export const Route = createFileRoute("/auth/callback")({
   ssr: false,
@@ -11,21 +13,34 @@ export const Route = createFileRoute("/auth/callback")({
 function AuthCallbackPage() {
   const { configured, loading, user } = useAuth();
   const { state, hydrated } = useKnowly();
+  const { status: cloudStatus } = useCloudSync();
   const navigate = useNavigate();
   const isAuthenticated = Boolean(user);
+  const cloudSettled = isCloudOnboardingStateSettled({
+    configured,
+    userId: user?.id,
+    status: cloudStatus,
+  });
+  // Where this account goes after sign-in. Null while the account's own
+  // cloud state is still loading — routing on the local flag before then
+  // would send a returning account to onboarding (or a new one past it).
+  const postSignInDestination = resolveOnboardingRoute({
+    hydrated,
+    authenticated: isAuthenticated,
+    cloudConfigured: configured,
+    cloudSettled,
+    onboardingComplete: state.onboardingComplete,
+  });
   const callbackError =
     typeof window !== "undefined"
       ? new URLSearchParams(window.location.search).get("error_description")
       : null;
 
   useEffect(() => {
-    if (!loading && hydrated && isAuthenticated) {
-      void navigate({
-        to: state.onboardingComplete ? "/dashboard" : "/onboarding",
-        replace: true,
-      });
+    if (!loading && isAuthenticated && postSignInDestination) {
+      void navigate({ to: postSignInDestination, replace: true });
     }
-  }, [loading, hydrated, isAuthenticated, state.onboardingComplete, navigate]);
+  }, [loading, isAuthenticated, postSignInDestination, navigate]);
 
   return (
     <main className="grid min-h-screen place-items-center px-4">
