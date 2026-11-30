@@ -35,6 +35,7 @@ import { QuestionTutorPanel } from "@/components/questions/question-tutor-panel"
 import { MathKeypad, MathText } from "@/components/math/math-text";
 import { checkAnswer, formatDuration, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
+import { shuffleQuestionChoices } from "@/lib/question-display";
 import { xpForAnswer } from "@/lib/gamification";
 import { gradeFromOutcome, capRetryGrade } from "@/lib/srs";
 import { isStageUnlocked, purposeLabel } from "@/lib/learning-paths";
@@ -190,6 +191,18 @@ function RoundsSession() {
   const saved = useRef(false);
 
   const question = queue[qi];
+  // One shuffled display copy per question: multiple-choice options render
+  // from this, and multiple-select gets the same order via
+  // InteractiveQuestion. Keyed on the question id and queue position — the
+  // speed-round timer re-renders every 200ms without reshuffling, while
+  // advancing (or a missed card coming back at a new position) reshuffles.
+  // Grading stays by option text (checkAnswer in commit), so the display
+  // copy grades identically.
+  const displayQuestion = useMemo(
+    () => (question ? shuffleQuestionChoices(question) : question),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [question?.id, qi],
+  );
   const modeMeta = ROUND_MODE_META[mode];
   const isBoss = mode === "boss";
 
@@ -441,12 +454,16 @@ function RoundsSession() {
   };
 
   const hint = () => {
-    if (!question?.options?.length) {
+    if (!displayQuestion?.options?.length) {
       setShowHintText(true);
       return;
     }
     setOptionsShown(true);
-    const wrong = question.options.filter((o) => o !== question.answer && !eliminated.includes(o));
+    // Hint eliminates by option TEXT against the display copy, so the
+    // struck-through option is the one on screen.
+    const wrong = displayQuestion.options.filter(
+      (o) => o !== displayQuestion.answer && !eliminated.includes(o),
+    );
     if (wrong.length <= 1) return;
     const cut = wrong[Math.floor(Math.random() * wrong.length)];
     setEliminated((e) => [...e, cut]);
@@ -1128,11 +1145,11 @@ function RoundsSession() {
           </div>
         )}
 
-        {isChoice && question.options && showOptions && (
+        {isChoice && displayQuestion?.options && showOptions && (
           <ul className="mt-6 grid gap-2">
-            {question.options.map((option) => {
+            {displayQuestion.options.map((option) => {
               const gone = eliminated.includes(option);
-              const isAnswer = option === question.answer;
+              const isAnswer = option === displayQuestion.answer;
               return (
                 <li key={option}>
                   <button
@@ -1241,7 +1258,7 @@ function RoundsSession() {
         {isInteractive(question.type) && !feedback && (
           <div className="mt-6 space-y-3">
             <InteractiveQuestion
-              question={question}
+              question={displayQuestion ?? question}
               value={input}
               onChange={setInput}
               disabled={revealed}
@@ -1317,7 +1334,7 @@ function RoundsSession() {
             )}
             {(explainOpen || (feedback && !feedback.correct)) && (
               <div className="mt-3 space-y-2 border-t border-border/60 pt-3">
-                <QuestionRationales question={question} />
+                <QuestionRationales question={displayQuestion ?? question} />
                 {!question.explanation &&
                   !question.incorrectExplanation &&
                   !question.tutor?.whyCorrect &&
@@ -1377,7 +1394,10 @@ function RoundsSession() {
         </div>
 
         {tutorOpen && (
-          <QuestionTutorPanel question={question} onClose={() => setTutorOpen(false)} />
+          <QuestionTutorPanel
+            question={displayQuestion ?? question}
+            onClose={() => setTutorOpen(false)}
+          />
         )}
 
         {hintsUsed > 0 && !feedback && (

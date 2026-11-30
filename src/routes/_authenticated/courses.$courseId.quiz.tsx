@@ -13,6 +13,7 @@ import {
 import { MathText } from "@/components/math/math-text";
 import { checkAnswer, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer } from "@/lib/interactive";
+import { shuffleQuestionChoices } from "@/lib/question-display";
 import { allCourseQuestions, allLessons } from "@/lib/courses";
 import { createId } from "@/lib/id";
 import { useKnowly } from "@/store/knowly";
@@ -57,6 +58,9 @@ function CourseQuizPage() {
     [],
   );
   const [result, setResult] = useState<CourseAssessmentResult | null>(null);
+  // Bumped on "Try again" so a retaken assessment reshuffles even though
+  // the first question is the same.
+  const [attempt, setAttempt] = useState(0);
   const [startedAt, setStartedAt] = useState(() => Date.now());
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const autoFinishRef = useRef<() => void>(() => {});
@@ -129,6 +133,15 @@ function CourseQuizPage() {
 
   const total = questions.length;
   const current = questions[index];
+  // One shuffled display copy per question per attempt: multiple-choice
+  // options render from this, and multiple-select gets the same order via
+  // InteractiveQuestion. Grading is by option text (checkAnswer in
+  // submit), so the display copy grades identically.
+  const displayQuestion = useMemo(
+    () => shuffleQuestionChoices(current),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [current.id, index, attempt],
+  );
   const interactive = ["ordering", "matching", "word-bank"].includes(current.type);
   const canSubmit = interactive
     ? isInteractiveComplete(current, value)
@@ -263,6 +276,7 @@ function CourseQuizPage() {
                 setAnswers([]);
                 setIndex(0);
                 setValue("");
+                setAttempt((a) => a + 1);
                 setStartedAt(Date.now());
               }}
             >
@@ -318,7 +332,7 @@ function CourseQuizPage() {
 
           {current.type === "multiple-choice" && (
             <div className="mt-5 grid gap-2 sm:grid-cols-2">
-              {current.options?.map((option) => (
+              {displayQuestion.options?.map((option) => (
                 <button
                   key={option}
                   type="button"
@@ -372,7 +386,7 @@ function CourseQuizPage() {
           {interactive && (
             <div className="mt-5">
               <InteractiveQuestion
-                question={current}
+                question={displayQuestion}
                 value={value}
                 onChange={setValue}
                 revealed={false}

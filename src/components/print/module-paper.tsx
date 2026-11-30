@@ -18,6 +18,7 @@ import {
   type ExamTheme,
 } from "@/lib/exam-print";
 import { TYPE_LABELS } from "@/lib/answers";
+import { shuffleQuestionChoices } from "@/lib/question-display";
 import { documentThemeStyle } from "@/lib/document-themes";
 import {
   MODULE_PRINT_PAGES_PREFIX,
@@ -1529,14 +1530,19 @@ function UnitView({
  * --------------------------------------------------------------------- */
 
 function QuestionBody({ question }: { question: Question }) {
-  switch (question.type) {
+  // MC/MS options print in a seeded shuffle (seed = question id) so a
+  // re-print shows the same order. The answer key shows answer text
+  // (printableAnswer), so it needs no change. Other types are returned
+  // unchanged by the helper.
+  const display = shuffleQuestionChoices(question, question.id);
+  switch (display.type) {
     case "multiple-choice":
     case "multiple-select":
       return (
         <ol className="mt-2 space-y-1 pl-[1.1em]">
-          {(question.options ?? []).map((option, index) => (
+          {(display.options ?? []).map((option, index) => (
             <li key={`${option}-${index}`} className="flex gap-2">
-              {question.type === "multiple-select" ? (
+              {display.type === "multiple-select" ? (
                 <span
                   aria-hidden
                   className="mt-0.5 inline-block size-3 shrink-0 border border-foreground/60"

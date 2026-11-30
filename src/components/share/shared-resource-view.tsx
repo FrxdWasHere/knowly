@@ -33,6 +33,7 @@ import { toast } from "sonner";
 import { useRef, useState } from "react";
 import { useKnowly } from "@/store/knowly";
 import { questionTypes } from "@/lib/schema";
+import { seededShuffle } from "@/lib/question-display";
 import type { Difficulty, Question } from "@/lib/types";
 
 function documentTheme(value?: string): ExamTheme {
@@ -105,6 +106,16 @@ function QuestionList({
         >
           {(() => {
             const practiceQuestion = interactive ? practiceQuestionFromShare(question) : null;
+            // Static preview: MC/MS options show in a seeded shuffle
+            // (seed = question id) so a re-open shows the same order.
+            // The answer reveal below shows answer text, so it needs
+            // no change.
+            const displayOptions =
+              (question.type === "multiple-choice" ||
+                question.type === "multiple-select") &&
+              question.options
+                ? seededShuffle(question.options, question.id)
+                : question.options;
             return (
               <div className="flex items-start gap-3">
                 <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
@@ -139,9 +150,9 @@ function QuestionList({
                       <p className="text-sm font-medium leading-6">
                         <MathText text={question.question} />
                       </p>
-                      {question.options && (
+                      {displayOptions && (
                         <ul className="space-y-1.5 pl-1 text-sm text-muted-foreground">
-                          {question.options.map((option, optionIndex) => (
+                          {displayOptions.map((option, optionIndex) => (
                             <li key={`${optionIndex}-${option}`} className="flex gap-2">
                               <span className="shrink-0">
                                 {question.type === "multiple-select"

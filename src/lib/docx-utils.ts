@@ -145,33 +145,7 @@ export function styledRun(
  * DOCX export helpers (bug bash 3)
  * ================================================================== */
 
-/**
- * Deterministic shuffle: the same seed always yields the same order, so a
- * re-exported worksheet shuffles its ordering/matching/word-bank items the
- * same way instead of leaking the stored (correct) order or changing on
- * every export. FNV-1a hash of the seed feeds a mulberry32 PRNG.
- */
-export function seededShuffle<T>(items: readonly T[], seed: string): T[] {
-  const copy = [...items];
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < seed.length; i++) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  let state = hash >>> 0;
-  const random = () => {
-    state |= 0;
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
+export { seededShuffle } from "./question-display";
 
 /**
  * The one filename sanitizer for every DOCX download (exam, course and

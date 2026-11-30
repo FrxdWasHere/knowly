@@ -10,6 +10,7 @@ import { InteractiveQuestion } from "@/components/questions/interactive-question
 import { QuestionRationales } from "@/components/questions/question-rationales";
 import { MathKeypad, MathText } from "@/components/math/math-text";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
+import { shuffleQuestionChoices } from "@/lib/question-display";
 import {
   isUnknownReviewDeck,
   reviewReturnDestination,
@@ -79,6 +80,9 @@ function ReviewSession() {
     easy: 0,
   });
   const [done, setDone] = useState(false);
+  // Bumped on "Review again" so a restarted run reshuffles even if the
+  // first due card is the same question.
+  const [round, setRound] = useState(0);
   const started = useRef(Date.now());
   const questionStart = useRef(Date.now());
   const stateRef = useRef(state);
@@ -97,6 +101,16 @@ function ReviewSession() {
 
   const item = queue[index];
   const total = queue.length;
+  // One shuffled display copy per card: multiple-choice options render
+  // from this, and multiple-select gets the same order via
+  // InteractiveQuestion. Keyed on the card id, position and run — grading
+  // here is self-graded (Again/Hard/Good/Easy), so nothing grades off the
+  // option order; the reveal highlight compares option text.
+  const displayQuestion = useMemo(
+    () => (item?.question ? shuffleQuestionChoices(item.question) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [item?.question?.id, index, round],
+  );
 
   // symbol keypad for typed answers on math/science decks
   const mathInputMode = useMemo(() => {
@@ -164,6 +178,7 @@ function ReviewSession() {
     setRevealed(false);
     setInput("");
     setDone(false);
+    setRound((r) => r + 1);
     started.current = Date.now();
     questionStart.current = Date.now();
   }, [deckFilter, weakMode]);
@@ -399,14 +414,16 @@ function ReviewSession() {
           </p>
         )}
 
-        {question.type === "multiple-choice" && question.options && (
+        {question.type === "multiple-choice" && displayQuestion?.options && (
           <ul className="mt-6 grid gap-2">
-            {question.options.map((o) => (
+            {displayQuestion.options.map((o) => (
               <li
                 key={o}
                 className={cn(
                   "rounded-lg border border-border break-words px-4 py-3 text-sm",
-                  revealed && o === question.answer && "border-success bg-success/10 text-success",
+                  revealed &&
+                    o === displayQuestion.answer &&
+                    "border-success bg-success/10 text-success",
                 )}
               >
                 <MathText text={o} />
@@ -435,7 +452,7 @@ function ReviewSession() {
 
         {isInteractive(question.type) && (
           <InteractiveQuestion
-            question={question}
+            question={displayQuestion ?? question}
             value={input}
             onChange={setInput}
             disabled={revealed}
@@ -450,7 +467,9 @@ function ReviewSession() {
               <p className="mt-2 text-lg font-medium">
                 <MathText text={displayAnswer(question)} />
               </p>
-              {settings.showExplanations && <QuestionRationales question={question} />}
+              {settings.showExplanations && (
+                <QuestionRationales question={displayQuestion ?? question} />
+              )}
             </div>
             <p className="mt-6 text-xs text-muted-foreground">
               How well did you recall it? Your answer sets the next review date.

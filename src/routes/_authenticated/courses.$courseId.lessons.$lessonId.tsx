@@ -29,6 +29,7 @@ import {
 } from "@/components/questions/interactive-question";
 import { checkAnswer, questionFeedbackExplanation, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer } from "@/lib/interactive";
+import { shuffleQuestionChoices } from "@/lib/question-display";
 import { findLesson, allLessons, lessonProgress } from "@/lib/courses";
 import { createId } from "@/lib/id";
 import { emptyPage, NOTE_COLORS } from "@/lib/notes/types";
@@ -674,7 +675,17 @@ function Checkpoint({
   const [value, setValue] = useState("");
   const [result, setResult] = useState<boolean | null>(null);
   const [revealed, setRevealed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  // One shuffled display copy per checkpoint per attempt: multiple-choice
+  // options render from this, and multiple-select gets the same order via
+  // InteractiveQuestion. Grading is by option text (checkAnswer in
+  // submit), so the display copy grades identically.
+  const displayQuestion = useMemo(
+    () => shuffleQuestionChoices(question),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [question.id, attempt],
+  );
   const interactive = ["ordering", "matching", "word-bank"].includes(question.type);
   const feedbackExplanation =
     result === null ? undefined : questionFeedbackExplanation(question, value, result);
@@ -702,7 +713,7 @@ function Checkpoint({
 
       {question.type === "multiple-choice" && (
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {question.options?.map((option) => (
+          {displayQuestion.options?.map((option) => (
             <button
               key={option}
               type="button"
@@ -713,7 +724,7 @@ function Checkpoint({
               }}
               className={cn(
                 "min-h-11 rounded-xl border px-3 py-2 text-left text-sm transition-colors",
-                result !== null && option === question.answer
+                result !== null && option === displayQuestion.answer
                   ? "border-success/50 bg-success/15 text-success"
                   : result !== null
                     ? "border-border opacity-60"
@@ -799,7 +810,7 @@ function Checkpoint({
       {interactive && (
         <div className="mt-3">
           <InteractiveQuestion
-            question={question}
+            question={displayQuestion}
             value={value}
             onChange={setValue}
             disabled={result !== null}
@@ -808,7 +819,7 @@ function Checkpoint({
           <Button
             className="mt-3"
             onClick={() => submit(value)}
-            disabled={!isInteractiveComplete(question, value) || result !== null}
+            disabled={!isInteractiveComplete(displayQuestion, value) || result !== null}
           >
             Check
           </Button>
@@ -842,6 +853,7 @@ function Checkpoint({
               setResult(null);
               setValue("");
               setRevealed(false);
+              setAttempt((a) => a + 1);
             }}
           >
             <RotateCcw className="size-3.5" /> Try again
