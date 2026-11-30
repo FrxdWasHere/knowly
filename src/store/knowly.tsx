@@ -20,7 +20,6 @@ import {
   oceanDeckColor,
 } from "@/lib/defaults";
 import { evaluateAchievements, ACHIEVEMENTS } from "@/lib/gamification";
-import { getColorTheme } from "@/lib/themes";
 import { dayKey } from "@/lib/answers";
 import { applyThemeToRoot } from "@/lib/theme-dom";
 import { loadWallpaper, saveWallpaper } from "@/lib/wallpaper-store";
@@ -282,23 +281,19 @@ export function normalizeState(parsed: Partial<AppState>): AppState {
   const avatarEmoji = AVATAR_EMOJIS.includes(settings.avatarEmoji)
     ? settings.avatarEmoji
     : DEFAULT_SETTINGS.avatarEmoji;
-  // Preset palettes are gone. If this save was last using one, keep the mode
-  // the user was looking at and retire the palette id; the new hand-built
-  // theme takes over from here.
-  const legacyTheme =
-    settings.colorTheme && settings.colorTheme !== "default"
-      ? (getColorTheme(settings.colorTheme) ??
-        (Array.isArray(settings.customThemes)
-          ? settings.customThemes.find((theme) => theme.id === settings.colorTheme)
-          : undefined))
-      : undefined;
-  const theme = legacyTheme?.mode ?? settings.theme;
+  // The old theme setting is gone: drop any `theme` key an older save
+  // still carries, so it can never be persisted back.
+  const { theme: _droppedTheme, ...savedSettings } = settings as Settings & {
+    theme?: unknown;
+  };
+  // Preset palettes are gone, and so is dark mode: whatever this save was
+  // last using — a dark preset, a dark custom palette, or the old theme
+  // setting — it comes up light now. The palette id is retired below.
   return {
     ...state,
     settings: {
       ...DEFAULT_SETTINGS,
-      ...settings,
-      theme: theme === "dark" ? "dark" : "light",
+      ...savedSettings,
       documentTheme: isDocumentTheme(settings.documentTheme) ? settings.documentTheme : undefined,
       colorTheme: "default",
       sidebarGroups: normalizeSidebarGroups(settings.sidebarGroups),

@@ -140,3 +140,234 @@ export function styledRun(
     ...options,
   });
 }
+
+/* ================================================================== *
+ * DOCX export helpers (bug bash 3)
+ * ================================================================== */
+
+/**
+ * Deterministic shuffle: the same seed always yields the same order, so a
+ * re-exported worksheet shuffles its ordering/matching/word-bank items the
+ * same way instead of leaking the stored (correct) order or changing on
+ * every export. FNV-1a hash of the seed feeds a mulberry32 PRNG.
+ */
+export function seededShuffle<T>(items: readonly T[], seed: string): T[] {
+  const copy = [...items];
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  let state = hash >>> 0;
+  const random = () => {
+    state |= 0;
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/**
+ * The one filename sanitizer for every DOCX download (exam, course and
+ * module routes all use this — previously the course/module routes each
+ * inlined the same regex and the exam route sanitized nothing). Replaces
+ * characters Windows/macOS reject in filenames with "-", strips control
+ * characters, and caps the title part at `maxLength` characters so long
+ * titles cannot exceed filesystem limits. Returns `fallback` when nothing
+ * usable remains.
+ */
+export function sanitizeDocxFilename(title: string, fallback = "document", maxLength = 100): string {
+  const cleaned = title
+    .replace(/[\\/:*?"<>|]+/g, "-")
+    .replace(/[\x00-\x1f\x7f]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[.-]+|[.-]+$/g, "");
+  const capped = cleaned.length > maxLength ? cleaned.slice(0, maxLength).trim().replace(/[.-]+$/g, "") : cleaned;
+  return capped || fallback;
+}
+
+/** Truncate `text` to `maxChars` characters, ending with an ellipsis. */
+export function truncateWithEllipsis(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= 1) return "…".slice(0, Math.max(0, maxChars));
+  return `${text.slice(0, maxChars - 1).trimEnd()}…`;
+}
+
+/**
+ * How many footer characters fit on one line: the footer font is
+ * `fontSizeHalfPoints` half-points, an average glyph is ~0.5em wide, and
+ * room is reserved for the page number at the right tab stop.
+ */
+export function footerTextBudget(contentWidthTwips: number, fontSizeHalfPoints: number): number {
+  return Math.max(20, Math.floor(contentWidthTwips / (fontSizeHalfPoints * 5)) - 12);
+}
+
+/** True when `text` contains Hebrew/Arabic-script characters (RTL content). */
+export function containsRtl(text: string): boolean {
+  return /[\u0591-\u07FF\uFB1D-\uFDFD\uFE70-\uFEFC]/.test(text);
+}
+
+/**
+ * Scale dimensions down so neither side exceeds `maxDimension` (default
+ * 1200 px) while preserving aspect ratio; images already within the budget
+ * are returned unchanged.
+ */
+export function fitImageDimensions(
+  width: number,
+  height: number,
+  maxDimension = 1200,
+): { width: number; height: number } {
+  if (!(width > 0) || !(height > 0)) return { width: 0, height: 0 };
+  const scale = Math.min(1, maxDimension / Math.max(width, height));
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
+/**
+ * Rough pre-build size estimate for a DOCX export, so the export can warn
+ * about a very large file before the whole document graph is built in
+ * memory. The `docx` library has no streaming path, so this is an estimate,
+ * not a cap: ~60 KB of package/styles/art overhead, ~2 KB per question,
+ * ~2 bytes per character of lesson text, plus the raw image bytes (which
+ * M1 downscaling shrinks before embedding).
+ */
+export function estimateDocxBytes(args: {
+  questionCount: number;
+  imageBytes?: number;
+  textChars?: number;
+}): number {
+  return 60_000 + args.questionCount * 2_000 + (args.imageBytes ?? 0) + Math.round((args.textChars ?? 0) * 2);
+}
+
+/** Warn (via `onStatus`) when an export is estimated to be very large. */
+export const DOCX_SIZE_WARNING_BYTES = 10_000_000;
+
+/* ================================================================== *
+ * Heavy-document robustness (bug bash 3, follow-up)
+ * ================================================================== */
+
+/**
+ * Yield back to the event loop with a real macrotask (`setTimeout(0)`), so
+ * a long export lets the tab paint, lets status text update, and lets a
+ * cancel click land. `requestAnimationFrame` is deliberately NOT used: it
+ * does not exist in workers and it costs a frame (~16 ms) per yield.
+ * Awaiting this only ever yields to microtasks would not unblock the tab,
+ * which is exactly what killed 500-page exports before.
+ */
+export function yieldToEventLoop(): Promise<void> {
+  return new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+/** Thrown when the user cancels an in-flight export via an AbortSignal. */
+export class DocxExportAbortedError extends Error {
+  constructor() {
+    super("Word export cancelled");
+    this.name = "DocxExportAbortedError";
+  }
+}
+
+/** Throw `DocxExportAbortedError` when `signal` has been aborted. */
+export function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new DocxExportAbortedError();
+}
+
+/**
+ * Per-image byte budget, enforced AFTER downscale/re-encode: an image that
+ * is still bigger than this becomes a placeholder + warning, never a failed
+ * export. 2 MB is generous for a 1200 px image at print resolution.
+ */
+export const DOCX_MAX_IMAGE_BYTES = 2_000_000;
+
+/** Total embedded-image budget for one export (default 20 MB). */
+export const DOCX_TOTAL_IMAGE_BYTES = 20_000_000;
+
+/**
+ * Raw image bytes above this are never even decoded: decoding a monster
+ * photo into a bitmap (`width × height × 4` bytes) is the fastest way to
+ * blow the tab's memory, and no image that big survives the 1200 px
+ * downscale intact anyway. Such images become placeholders + warnings.
+ */
+export const DOCX_IMAGE_DECODE_LIMIT_BYTES = 32_000_000;
+
+/** Above this estimate the exporter suggests the per-module split export. */
+export const DOCX_SPLIT_RECOMMENDED_BYTES = 25_000_000;
+
+/**
+ * Running total of embedded image bytes for one export. `tryReserve`
+ * returns false (without recording anything) once the budget is spent, so
+ * the caller can downgrade that image to a placeholder instead.
+ */
+export class DocxImageBudget {
+  private usedBytes = 0;
+  constructor(readonly totalBytes: number = DOCX_TOTAL_IMAGE_BYTES) {}
+  get used(): number {
+    return this.usedBytes;
+  }
+  get remaining(): number {
+    return Math.max(0, this.totalBytes - this.usedBytes);
+  }
+  tryReserve(bytes: number): boolean {
+    if (!(bytes >= 0) || this.usedBytes + bytes > this.totalBytes) return false;
+    this.usedBytes += bytes;
+    return true;
+  }
+}
+
+export interface DocxExportEstimate {
+  /** Rough total package size in bytes (see `estimateDocxBytes`). */
+  bytes: number;
+  questionCount: number;
+  blockCount: number;
+  textChars: number;
+  imageBytes: number;
+  /** True when the export is big enough that the per-module split is worth offering. */
+  splitRecommended: boolean;
+}
+
+/**
+ * Full preflight estimate for an export: the byte estimate plus the counts
+ * behind it, so the UI can warn ("~34 MB · 1,240 questions") and offer the
+ * split export before any work starts.
+ */
+export function estimateDocxExport(args: {
+  questionCount: number;
+  blockCount?: number;
+  imageBytes?: number;
+  textChars?: number;
+}): DocxExportEstimate {
+  const bytes =
+    estimateDocxBytes(args) + (args.blockCount ?? 0) * 500;
+  return {
+    bytes,
+    questionCount: args.questionCount,
+    blockCount: args.blockCount ?? 0,
+    textChars: args.textChars ?? 0,
+    imageBytes: args.imageBytes ?? 0,
+    splitRecommended: bytes > DOCX_SPLIT_RECOMMENDED_BYTES,
+  };
+}
+
+/**
+ * Trigger a browser download of a blob: the anchor must be in the DOM for
+ * older Safari, and the object URL is revoked only after a short delay so
+ * the download is not aborted in browsers that revoke eagerly.
+ */
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

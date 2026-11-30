@@ -5,21 +5,6 @@ export function renderErrorPage(): string {
     <meta charset="utf-8" />
     <title>This page didn't load</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <script>
-      (() => {
-        try {
-          const cached =
-            localStorage.getItem("knowly.theme.v2") ||
-            localStorage.getItem("knowly.theme.v1");
-          if (!cached) return;
-          const theme = JSON.parse(cached);
-          if (!theme || typeof theme !== "object") return;
-          const root = document.documentElement;
-          root.classList.toggle("light", theme.mode === "light");
-          root.classList.toggle("dark", theme.mode === "dark");
-        } catch {}
-      })();
-    </script>
     <style>
       :root {
         color-scheme: light;
@@ -32,18 +17,6 @@ export function renderErrorPage(): string {
         --muted-foreground: oklch(0.445 0.018 72);
         --border: oklch(0.205 0.014 70);
         --shadow: oklch(0.205 0.014 70);
-      }
-      :root.dark {
-        color-scheme: dark;
-        --background: oklch(0.168 0.008 75);
-        --foreground: oklch(0.955 0.014 85);
-        --surface: oklch(0.212 0.009 75);
-        --surface-2: oklch(0.26 0.01 75);
-        --primary: oklch(0.725 0.16 27);
-        --primary-foreground: oklch(0.14 0.01 75);
-        --muted-foreground: oklch(0.755 0.016 82);
-        --border: oklch(0.925 0.012 85);
-        --shadow: oklch(0.12 0.005 75);
       }
       * { box-sizing: border-box; }
       body {

@@ -3,6 +3,11 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* NOTE: the dark variant stays declared even though dark mode is gone.
+ * `dark:` utilities still appear in the codebase; removing the variant
+ * would fail the build, and the utilities can never trigger because the
+ * `.dark` class is never applied anywhere (and its token block was
+ * removed, so they would resolve to light values even if it were). */
 
 /*
  * Design system definition.
@@ -10,11 +15,11 @@
  * The @theme inline block maps CSS custom properties to Tailwind utility
  * classes (e.g. --color-primary -> bg-primary, text-primary).
  *
- * The :root and .dark blocks define the actual color values using oklch.
+ * The :root block defines the actual color values using oklch.
  * All colors MUST use oklch format.
  *
  * To add a new semantic color:
- * 1. Add the variable to :root (light value) and .dark (dark value)
+ * 1. Add the variable to :root (light value)
  * 2. Register it in @theme inline as --color-<name>: var(--<name>)
  */
 
@@ -86,8 +91,8 @@
   --color-block-ink: var(--block-ink);
 }
 
-/* Knowly design system — Daylight (light) and Midnight (dark), authored
- * together and shared across every screen. */
+/* Knowly design system — Daylight (light) only. Dark mode was removed:
+ * there is one theme, and it is the light one. */
 :root {
   color-scheme: light;
   --radius: 0.75rem;
@@ -182,66 +187,6 @@
   --control-fs-lg: 0.9375rem;
 }
 
-/* Night paper: the same language after dark. Warm, relaxed charcoal with
- * soft cream text. Reduced contrast and saturation for comfort. */
-.dark {
-  color-scheme: dark;
-  --background: oklch(0.188 0.007 75); /* softer, warmer midnight */
-  --foreground: oklch(0.92 0.009 85); /* softer cream, less bright */
-  /* Ink stays black because it is the text colour for the bright brand
-     blocks; page text uses --foreground. */
-  --ink: oklch(0 0 0);
-  --surface: oklch(0.235 0.008 75);
-  --surface-2: oklch(0.285 0.009 75);
-  --surface-hover: oklch(0.345 0.01 75); /* subtle lift off surface */
-  --card: oklch(0.235 0.008 75);
-  --card-foreground: var(--foreground);
-  --popover: oklch(0.235 0.008 75);
-  --popover-foreground: var(--foreground);
-  --primary: oklch(0.68 0.12 27); /* softer coral, less saturated */
-  --primary-foreground: oklch(0.19 0.008 75);
-  --primary-hover: oklch(0.74 0.11 28); /* gentle lift */
-  --primary-glow: oklch(0.72 0.1 32);
-  --secondary: oklch(0.285 0.009 75);
-  --secondary-foreground: var(--foreground);
-  --muted: oklch(0.285 0.009 75);
-  --muted-foreground: oklch(0.72 0.01 82); /* more readable muted text */
-  --accent: oklch(0.66 0.12 300); /* softer grape */
-  --accent-foreground: oklch(0.19 0.008 75);
-  --destructive: oklch(0.62 0.15 24.9); /* desaturated red */
-  --destructive-foreground: oklch(0.08 0.005 75);
-  --destructive-hover: oklch(0.68 0.13 26);
-  --success: oklch(0.7 0.12 163.2); /* softer mint */
-  --success-foreground: oklch(0.08 0.005 75);
-  --warning: oklch(0.8 0.1 75); /* softer lemon */
-  --warning-foreground: oklch(0.08 0.005 75);
-  --border: oklch(0.88 0.008 85); /* subtle borders */
-  --input: oklch(0.88 0.008 85);
-  --chart-1: oklch(0.68 0.12 27);
-  --chart-2: oklch(0.66 0.12 300);
-  --chart-3: oklch(0.66 0.1 254.6);
-  --chart-4: oklch(0.7 0.12 163.2);
-  --chart-5: oklch(0.6 0.15 354.3);
-  --deck-1: oklch(0.68 0.12 27);
-  --deck-2: oklch(0.66 0.12 300);
-  --deck-3: oklch(0.66 0.1 254.6);
-  --deck-4: oklch(0.7 0.12 163.2);
-  --deck-5: oklch(0.6 0.15 354.3);
-  --deck-6: oklch(0.8 0.1 75);
-  --sidebar: oklch(0.21 0.008 75);
-  --sidebar-foreground: var(--foreground);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.285 0.009 75);
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: oklch(0.88 0.008 85);
-  /* Softer shadows for dark mode: deeper but not harsh, maintains depth
-     without creating jarring contrast. Desaturated to feel organic. */
-  --shadow-ink: oklch(0.12 0.005 75);
-  --shadow-panel: 4px 4px 0 0 var(--shadow-ink);
-  --shadow-forge: 5px 5px 0 0 var(--shadow-ink);
-}
-
 .contrast-high {
   --border: var(--foreground);
   --input: var(--foreground);
@@ -294,6 +239,47 @@ body {
   .reduce-motion *::after {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
+  }
+
+  /* Potato Mode (Settings > Appearance): barebones. One central override —
+     no motion and no decoration. The focus halo is exempt so keyboard
+     navigation stays visible, and the user's own radius/density choices
+     and the content itself are untouched. Print cover designs keep their
+     backgrounds: they are document design, not app chrome. */
+  .potato-mode *,
+  .potato-mode *::before,
+  .potato-mode *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .potato-mode body,
+  .potato-mode .dot-grid,
+  .potato-mode .dot-grid-soft,
+  .potato-mode .grid-forge,
+  .potato-mode .landing-aurora {
+    background-image: none !important;
+  }
+
+  /* Decorative floating orbs, aurora washes and drifting grids on the
+     landing and onboarding screens are pure decoration — hide them. These
+     selectors only match elements whose motion-safe animation classes mark
+     them as decorative; functional controls never carry those classes. */
+  .potato-mode [class*="motion-safe:anim-float"],
+  .potato-mode [class*="motion-safe:anim-aurora"],
+  .potato-mode [class*="motion-safe:anim-grid-drift"] {
+    display: none !important;
+  }
+
+  /* Flatten the hard offset shadows to a plain border. Focus-visible is
+     exempt: the strong-focus halo is a box-shadow and must survive. */
+  .potato-mode *:not(:focus-visible) {
+    box-shadow: none !important;
+  }
+
+  .potato-mode .block-hover:hover {
+    transform: none !important;
   }
 
   ::selection {

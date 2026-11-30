@@ -50,7 +50,8 @@ import { useKnowly } from "@/store/knowly";
 import { useAuth } from "@/store/auth-context";
 import { getAuthProfilePrefill } from "@/lib/auth-profile";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
-import { ThemePicker } from "@/components/theme-picker";
+import { PromptForgeDemo } from "@/components/onboarding/prompt-forge-demo";
+import { SuperappTable } from "@/components/onboarding/superapp-table";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
   validateSearch: (search: Record<string, unknown>) =>
@@ -165,14 +166,14 @@ const STEP_META = [
 ] as const;
 
 const STEP_TIPS = [
-  "Knowly keeps your library on this device. Save a backup file whenever you want a copy you can move.",
-  "Use whichever AI you already trust — Knowly only writes the instructions and checks what comes back.",
-  "Start with one deck, then let the analytics point you to the concepts that need another pass.",
+  "One workspace for your decks, courses, notebooks, quizzes and progress — offline, on your device, with your data.",
+  "You bring the AI, Knowly does the rest — Prompt Forge writes the prompt, your favourite AI writes the JSON, and Knowly checks what comes back.",
+  "Most study apps do one thing. Knowly does the whole loop — memorise, understand, write, remember, focus, plan and print.",
   "A name and avatar make your dashboard, reports and arena results feel like yours.",
   "These choices tune your daily goal, subject hints and weak-topic suggestions. Nothing is locked in.",
-  "The light and dark themes and comfort settings can all be changed later from Settings.",
+  "The comfort settings can all be changed later from Settings.",
   "Bring a deck, restore a full backup, or skip this step and start with a clean library.",
-  "You're ready. The Prompt Forge is the fastest way to turn your notes into a first deck.",
+  "Your data is yours — local-first, offline by default, portable JSON export. Sign in for free sync, or never sign in at all.",
 ];
 
 function Chip({
@@ -688,23 +689,29 @@ function Onboarding() {
                   {step === 0 && (
                     <div>
                       <span className="anim-pop inline-flex items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary">
-                        <HardDrive className="size-3.5" /> Local workspace
+                        <HardDrive className="size-3.5" /> The study superapp
                       </span>
                       <h1 className="mt-4 font-display text-3xl leading-tight tracking-tight sm:text-4xl">
                         {settings.displayName
                           ? `Welcome back, ${settings.displayName}.`
-                          : "Welcome to your study forge."}
+                          : "Welcome to the study superapp."}
                       </h1>
                       <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
-                        Knowly keeps everything — decks, questions, XP, streaks, notes and quiz
-                        history — in one workspace that saves as you go. Save a backup file whenever
-                        you want a copy you can move.
+                        You&apos;ve got a lecture PDF. You&apos;ve got a Google Doc of notes.
+                        You&apos;ve got a Quizlet deck someone shared. You&apos;ve got a Notion page
+                        that&apos;s half-finished. And somehow, none of it talks to each other. Then
+                        exam week hits, and you&apos;re not studying — you&apos;re organising.
+                      </p>
+                      <p className="mt-3 max-w-2xl text-sm leading-6 text-foreground sm:text-base">
+                        Knowly exists to kill that chaos. It&apos;s one workspace where your decks,
+                        courses, notebooks, quizzes, and progress all live together — and it works
+                        offline, on your device, with your data.
                       </p>
                       <ul className="stagger mt-8 grid gap-3 text-sm sm:grid-cols-3">
                         {[
-                          "One workspace — decks, notes and progress together",
-                          "Backups, deck files and restore points",
-                          "Built to feel like a desktop app",
+                          "One workspace — decks, courses, notebooks, quizzes and progress together",
+                          "Offline by default — on your device, with your data",
+                          "No subscriptions. No lock-in. No “your free trial has ended.”",
                         ].map((p) => (
                           <li
                             key={p}
@@ -721,19 +728,34 @@ function Onboarding() {
                   {step === 1 && (
                     <div>
                       <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
-                        There's no AI inside Knowly
+                        The magic trick: you bring the AI, Knowly does the rest
                       </h1>
                       <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
-                        Knowly never talks to an AI itself. It writes the instructions for you — you
-                        paste them into the AI you already use. You stay in control of cost, privacy
-                        and quality.
+                        Most AI study tools lock you into their model, their subscription, their
+                        servers. Knowly flips that.
                       </p>
                       <div className="stagger mt-8 grid gap-3 sm:grid-cols-4">
                         {[
-                          { icon: Wand2, label: "Get instructions" },
-                          { icon: ClipboardCopy, label: "Paste into your AI" },
-                          { icon: FileJson, label: "Bring the deck back" },
-                          { icon: GraduationCap, label: "Study & quiz" },
+                          {
+                            icon: Wand2,
+                            label: "Open Prompt Forge",
+                            line: "Pick what you're building — a deck, a course, a module, an expanded deck.",
+                          },
+                          {
+                            icon: ClipboardCopy,
+                            label: "Copy the prompt",
+                            line: "A strict, well-engineered prompt that tells your AI exactly what JSON to return.",
+                          },
+                          {
+                            icon: Bot,
+                            label: "Paste it into your favorite AI",
+                            line: "ChatGPT, Gemini, Claude — whatever you already pay for, or Ollama on your own machine.",
+                          },
+                          {
+                            icon: FileJson,
+                            label: "Bring the JSON back",
+                            line: "Knowly validates it, catches mistakes, and imports it cleanly.",
+                          },
                         ].map((s, i) => (
                           <div
                             key={s.label}
@@ -744,21 +766,20 @@ function Onboarding() {
                             </span>
                             <s.icon className="mx-auto size-5 text-primary" />
                             <p className="mt-2 text-xs font-medium">{s.label}</p>
+                            <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">
+                              {s.line}
+                            </p>
                           </div>
                         ))}
                       </div>
-                      <ul className="mt-6 space-y-2.5 text-sm text-muted-foreground">
-                        {[
-                          "ChatGPT, Claude, Gemini and more — your choice",
-                          "No sign-ins or keys are stored here",
-                          "Bringing a deck in checks every question and flags anything wrong",
-                        ].map((p) => (
-                          <li key={p} className="flex items-start gap-3">
-                            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-                            <span>{p}</span>
-                          </li>
-                        ))}
-                      </ul>
+                      <p className="mt-6 max-w-2xl text-sm leading-6 text-muted-foreground">
+                        Your prompts even ask the AI to include tutor notes — plain-words
+                        explanations, mnemonics, examples, and &ldquo;why this option is
+                        wrong&rdquo; for every distractor — so your decks arrive already explained.
+                      </p>
+                      <div className="mt-6">
+                        <PromptForgeDemo />
+                      </div>
                     </div>
                   )}
 
@@ -768,42 +789,14 @@ function Onboarding() {
                         What you get once a deck lands
                       </h1>
                       <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
-                        Every deck instantly becomes four different ways to practise — plus the
-                        numbers to prove it's working.
+                        Most study apps do one thing. Knowly does the whole loop.
                       </p>
-                      <div className="stagger mt-8 grid gap-3 sm:grid-cols-2">
-                        {[
-                          {
-                            icon: GraduationCap,
-                            t: "Study Mode",
-                            d: "Keyboard-driven reveal, notes, bookmarks and mastery.",
-                          },
-                          {
-                            icon: FileJson,
-                            t: "Quiz Mode",
-                            d: "Timed, filtered quizzes with a rich visual report.",
-                          },
-                          {
-                            icon: Swords,
-                            t: "Deck Arena",
-                            d: "Lives, combos and XP you keep when the round ends.",
-                          },
-                          {
-                            icon: BarChart3,
-                            t: "Analytics",
-                            d: "Concept heatmaps, weak topics, streaks and levels.",
-                          },
-                        ].map((f) => (
-                          <div
-                            key={f.t}
-                            className="hover-lift group rounded-xl border border-border bg-surface/60 p-5"
-                          >
-                            <f.icon className="size-5 text-primary transition-transform duration-300 group-hover:scale-110" />
-                            <p className="mt-3 text-sm font-semibold">{f.t}</p>
-                            <p className="mt-1 text-xs leading-5 text-muted-foreground">{f.d}</p>
-                          </div>
-                        ))}
+                      <div className="mt-8">
+                        <SuperappTable />
                       </div>
+                      <p className="mt-6 text-sm font-semibold leading-6 text-foreground sm:text-base">
+                        That&apos;s not a flashcard app. That&apos;s a study superapp.
+                      </p>
                     </div>
                   )}
 
@@ -1088,19 +1081,7 @@ function Onboarding() {
                           Make it look right
                         </h1>
                         <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
-                          Pick the Knowly theme that suits your desk, then tune comfort settings to
-                          taste. Everything here can be changed later.
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-border bg-surface/60 p-4 sm:p-5">
-                        <Label className="text-xs">Theme</Label>
-                        <div className="mt-3">
-                          <ThemePicker compact />
-                        </div>
-                        <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
-                          Both themes are built into Knowly — no presets to scroll past, and the
-                          palette carries across every screen.
+                          Tune the comfort settings to taste. Everything here can be changed later.
                         </p>
                       </div>
 
@@ -1123,6 +1104,12 @@ function Onboarding() {
                           <Label className="text-xs">Comfort toggles</Label>
                           <div className="mt-3 grid gap-3 sm:grid-cols-2">
                             {[
+                              {
+                                label: "Potato Mode",
+                                desc: "Barebones — no fancy graphics",
+                                on: settings.potatoMode,
+                                set: () => updateSettings({ potatoMode: !settings.potatoMode }),
+                              },
                               {
                                 label: "Reduced motion",
                                 desc: "Calmer transitions",
@@ -1409,6 +1396,24 @@ function Onboarding() {
                           {librarySummary}
                         </span>
                       </div>
+                      <div className="anim-fade-up mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface/60 p-4 text-left [animation-delay:60ms]">
+                        <p className="flex items-center gap-2 text-sm font-semibold">
+                          <ShieldCheck className="size-4 text-primary" /> Your data is yours
+                        </p>
+                        <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                          Local-first. Offline by default. Portable — export everything as JSON
+                          whenever you want a backup. Optional cloud — sign in for free account sync
+                          across devices, or never sign in at all. Your call. No AI calls, no
+                          tracking, no nonsense.
+                        </p>
+                      </div>
+                      <p className="anim-fade-up mx-auto mt-6 max-w-md text-sm leading-6 text-muted-foreground [animation-delay:90ms]">
+                        Made with love by Frederic Liam De Guzman, for the kind students of the
+                        School of Our Lady of La Salette — and for anyone who studies anything.
+                      </p>
+                      <p className="anim-fade-up mt-2 text-sm font-semibold text-foreground [animation-delay:110ms]">
+                        To God be all the glory. 🙏
+                      </p>
                       <div className="anim-fade-up mt-8 flex flex-wrap justify-center gap-3 [animation-delay:120ms]">
                         <Button
                           className="press"

@@ -39,7 +39,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
-import { ThemePicker } from "@/components/theme-picker";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,7 +80,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
       {
         name: "description",
         content:
-          "Tune the Knowly light or dark theme, density, accessibility, study behaviour and gamification, then export, import or wipe all locally stored Knowly data.",
+          "Tune the Knowly appearance, density, accessibility, study behaviour and gamification, then export, import or wipe all locally stored Knowly data.",
       },
       { property: "og:title", content: "Settings — Knowly" },
       {
@@ -839,13 +838,15 @@ function SettingsPage() {
           </div>
         </Group>
 
-        <Group
-          title="Appearance"
-          footer="Knowly has two hand-built themes, designed together so switching modes keeps the same character. Density, type size and control size are yours to tune."
-        >
-          <div className="px-4 py-4">
-            <ThemePicker />
-          </div>
+        <Group title="Appearance" footer="Density, type size and control size are yours to tune.">
+          <ToggleRow
+            icon={Zap}
+            tint="--chart-4"
+            label="Potato Mode"
+            hint="Barebones — no fancy graphics or animations"
+            checked={s.potatoMode}
+            onChange={(v) => set("potatoMode", v)}
+          />
           <SliderBlock
             icon={Gauge}
             tint="--chart-4"
