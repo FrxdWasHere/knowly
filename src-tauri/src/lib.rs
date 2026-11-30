@@ -7,6 +7,13 @@ use std::time::Duration;
 use tauri::Manager;
 use tauri_plugin_shell::ShellExt;
 
+/// Handle to the Node sidecar, kept so it can be killed when the app exits.
+/// Dropping a `CommandChild` does *not* kill the process (tauri-plugin-shell
+/// 2.3.6 has no `Drop` impl for it), so without this the server is orphaned
+/// on port 3000 and breaks the next launch. (Rebased onto bug-bash-2 lib.rs:
+/// the deep-link rewrite kept the old `let (_, _child)` discard.)
+struct ServerChild(std::sync::Mutex<Option<tauri_plugin_shell::process::CommandChild>>);
+
 /// Local address the bundled Node server listens on. Auth deep links are
 /// translated back to this origin so the app's own webview — and Supabase's
 /// `detectSessionInUrl` — sees a normal `/auth/*` navigation.
@@ -169,6 +176,8 @@ pub fn run() {
                 )?;
             }
 
+            app.manage(ServerChild(std::sync::Mutex::new(None)));
+
             let app_handle = app.handle().clone();
 
             tauri::async_runtime::spawn(async move {
@@ -193,6 +202,16 @@ let server_path = server_path
                 println!("Starting Knowly server:");
                 println!("{}", server_path);
 
+                // If something already answers on port 3000, our server can
+                // never bind it: it exits silently with code 0 while the
+                // readiness poll below gets a 200 from the squatter, so the
+                // window navigates to a server that isn't ours and stays
+                // blank. Fail loudly instead of launching a doomed sidecar.
+                if std::net::TcpStream::connect("127.0.0.1:3000").is_ok() {
+                    eprintln!("Port 3000 is already in use — most likely a Knowly server orphaned by an earlier launch (the app never killed its server on exit). Kill it with `fuser -k 3000/tcp` (or stop your own dev server on 3000) and launch the AppImage again.");
+                    return;
+                }
+
                 let sidecar = match app_handle.shell().sidecar("knowly-node") {
                     Ok(command) => command,
                     Err(err) => {
@@ -201,7 +220,7 @@ let server_path = server_path
                     }
                 };
 
-let (mut rx, _child) = match sidecar
+let (mut rx, child) = match sidecar
     .args([server_path.as_str()])
     .env("HOST", "127.0.0.1")
     .env("PORT", "3000")
@@ -213,6 +232,12 @@ let (mut rx, _child) = match sidecar
         return;
     }
 };
+
+                if let Some(state) = app_handle.try_state::<ServerChild>() {
+                    if let Ok(mut slot) = state.inner().0.lock() {
+                        *slot = Some(child);
+                    }
+                }
 
 tauri::async_runtime::spawn(async move {
     use tauri_plugin_shell::process::CommandEvent;
@@ -302,8 +327,19 @@ tauri::async_runtime::spawn(async move {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::ExitRequested { .. } = event {
+                if let Some(state) = app_handle.try_state::<ServerChild>() {
+                    if let Ok(mut slot) = state.inner().0.lock() {
+                        if let Some(child) = slot.take() {
+                            let _ = child.kill();
+                        }
+                    }
+                }
+            }
+        });
 }
 #[cfg(test)]
 mod tests {
