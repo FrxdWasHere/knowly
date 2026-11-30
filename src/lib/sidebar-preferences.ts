@@ -5,7 +5,7 @@ export interface SidebarGroupPreference {
 }
 
 /**
- * Default order: home, create, library, learning, study, progress, settings.
+ * Default order: home, create, library, learning, study, progress, social, settings.
  * The `id` is the key used by the shell; `label` is only the user-facing name.
  */
 export const DEFAULT_SIDEBAR_GROUPS: SidebarGroupPreference[] = [
@@ -15,6 +15,7 @@ export const DEFAULT_SIDEBAR_GROUPS: SidebarGroupPreference[] = [
   { id: "Learning", label: "Learning", visible: true },
   { id: "Study", label: "Study", visible: true },
   { id: "Progress", label: "Progress", visible: true },
+  { id: "Social", label: "Social", visible: true },
   { id: "Settings", label: "Settings", visible: true },
 ];
 

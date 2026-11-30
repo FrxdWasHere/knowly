@@ -1,0 +1,252 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Plus, Swords } from "lucide-react";
+import { AppPage } from "@/components/app-page";
+import { PageHeader } from "@/components/app-shell";
+import { Button } from "@/components/ui/button";
+import { useKnowly } from "@/store/knowly";
+import { isSocialConfigured } from "@/lib/social/social-client";
+import { listMyDuels, markDuelExpired } from "@/lib/social/duels";
+import { isDuelExpired } from "@/lib/social/duel-scoring";
+import type { Duel } from "@/lib/social/types";
+import { isMyTurnToPlay } from "@/lib/social-helpers";
+import { CreateDuelForm, DuelCard, RivalryList } from "@/components/social/duel-views";
+import { useProfiles } from "@/components/social/profile-chip";
+import { duelUserIds, loadFriendOptions, type FriendOption } from "@/components/social/social-data";
+
+export const Route = createFileRoute("/_authenticated/duels")({
+  validateSearch: (search: Record<string, unknown>) =>
+    typeof search.rival === "string" ? { rival: search.rival } : {},
+  head: () => ({
+    meta: [
+      { title: "Duels — Challenge Friends | Knowly" },
+      {
+        name: "description",
+        content:
+          "Challenge a friend to a deck, play the same questions, and see who wins. Head-to-head records and rivalries included.",
+      },
+      { property: "og:title", content: "Duels — Knowly" },
+      {
+        property: "og:description",
+        content: "Async 1v1 deck duels between friends.",
+      },
+    ],
+  }),
+  component: () => (
+    <AppPage>
+      <DuelsPage />
+    </AppPage>
+  ),
+});
+
+type LoadState =
+  | { status: "loading" }
+  | { status: "unavailable" }
+  | { status: "signed-out" }
+  | { status: "error"; message: string }
+  | { status: "ready"; myId: string; duels: Duel[]; friends: FriendOption[] };
+
+function DuelsPage() {
+  const { rival } = Route.useSearch();
+  const navigate = useNavigate();
+  const { state } = useKnowly();
+  const [load, setLoad] = useState<LoadState>({ status: "loading" });
+  const [showForm, setShowForm] = useState(false);
+
+  const loadDuels = async () => {
+    if (!isSocialConfigured()) {
+      setLoad({ status: "unavailable" });
+      return;
+    }
+    const friends = await loadFriendOptions();
+    if (!friends.ok) {
+      setLoad(
+        friends.code === "signed-out"
+          ? { status: "signed-out" }
+          : { status: "error", message: friends.error },
+      );
+      return;
+    }
+    const listed = await listMyDuels();
+    if (!listed.ok) {
+      setLoad({ status: "error", message: listed.message });
+      return;
+    }
+    // Expire stale open duels (fire-and-forget), then show the fresh list.
+    const stale = listed.data.filter(
+      (d) =>
+        (d.status === "pending" || d.status === "active") && isDuelExpired(d.expires_at),
+    );
+    if (stale.length) {
+      await Promise.all(stale.map((d) => markDuelExpired(d.id).catch(() => null)));
+      const refreshed = await listMyDuels();
+      if (refreshed.ok) {
+        setLoad({ status: "ready", myId: friends.myId, duels: refreshed.data, friends: friends.friends });
+        return;
+      }
+    }
+    setLoad({ status: "ready", myId: friends.myId, duels: listed.data, friends: friends.friends });
+  };
+
+  useEffect(() => {
+    void loadDuels();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const duels = load.status === "ready" ? load.duels : [];
+  const { profiles } = useProfiles(duelUserIds(duels));
+
+  if (load.status === "loading") {
+    return (
+      <div>
+        <PageHeader title="Duels" description="Loading your duels…" />
+        <p className="text-sm text-muted-foreground">Checking for challenges…</p>
+      </div>
+    );
+  }
+  if (load.status === "unavailable") {
+    return (
+      <div>
+        <PageHeader
+          title="Duels"
+          description="Challenge a friend to a deck — same questions, same seed, winner takes the glory (and 25 bonus XP)."
+        />
+        <p className="text-sm text-muted-foreground">
+          Duels need Knowly's online features, which aren't configured in this install yet.
+        </p>
+      </div>
+    );
+  }
+  if (load.status === "signed-out") {
+    return (
+      <div>
+        <PageHeader
+          title="Duels"
+          description="Challenge a friend to a deck — same questions, same seed, winner takes the glory (and 25 bonus XP)."
+        />
+        <p className="text-sm text-muted-foreground">
+          <Link to="/login" className="text-primary hover:underline">
+            Sign in
+          </Link>{" "}
+          to send and play duels.
+        </p>
+      </div>
+    );
+  }
+  if (load.status === "error") {
+    return (
+      <div>
+        <PageHeader title="Duels" description="Something went wrong loading your duels." />
+        <p className="text-sm text-muted-foreground">{load.message}</p>
+        <Button className="mt-4" variant="outline" onClick={() => void loadDuels()}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  const myId = load.myId;
+  const inbox = duels.filter((d) => d.status === "pending" && d.challenged_id === myId);
+  const myTurn = duels.filter(
+    (d) => (d.status === "pending" || d.status === "active") && isMyTurnToPlay(d, myId),
+  );
+  const open = duels.filter((d) => d.status === "pending" || d.status === "active");
+  const finished = duels.filter(
+    (d) => d.status === "completed" || d.status === "declined" || d.status === "expired",
+  );
+  const shown = rival ? duels.filter((d) => d.challenger_id === rival || d.challenged_id === rival) : duels;
+
+  return (
+    <div>
+      <PageHeader
+        title="Duels"
+        description="Challenge a friend to a deck. Both of you play the same questions — higher score wins, then faster time, then fewer hints."
+        action={
+          <Button onClick={() => setShowForm((v) => !v)}>
+            <Plus /> {showForm ? "Hide form" : "New challenge"}
+          </Button>
+        }
+      />
+
+      {rival && (
+        <p className="mb-4 text-sm text-muted-foreground">
+          Showing duels against this friend ·{" "}
+          <button className="text-primary hover:underline" onClick={() => void navigate({ to: "/duels" })}>
+            Show all
+          </button>
+        </p>
+      )}
+
+      {showForm && (
+        <section className="panel mb-6 space-y-4 p-5">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <Swords className="size-4 text-primary" /> Challenge a friend
+          </h2>
+          <CreateDuelForm
+            friends={load.friends}
+            decks={state.decks}
+            onCreated={(duelId) => {
+              setShowForm(false);
+              void navigate({ to: "/duels/$duelId", params: { duelId } });
+            }}
+          />
+        </section>
+      )}
+
+      {inbox.length > 0 && (
+        <section className="mb-6">
+          <h2 className="mb-3 text-sm font-semibold">
+            Inbox — {inbox.length} challenge{inbox.length === 1 ? "" : "s"} waiting for you
+          </h2>
+          <div className="grid gap-3 lg:grid-cols-2">
+            {inbox.map((d) => (
+              <DuelCard key={d.id} duel={d} myId={myId} profiles={profiles} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {myTurn.length > 0 && (
+        <section className="mb-6">
+          <h2 className="mb-3 text-sm font-semibold">Your turn</h2>
+          <div className="grid gap-3 lg:grid-cols-2">
+            {myTurn
+              .filter((d) => !inbox.some((i) => i.id === d.id))
+              .map((d) => (
+                <DuelCard key={d.id} duel={d} myId={myId} profiles={profiles} />
+              ))}
+          </div>
+        </section>
+      )}
+
+      <section className="mb-6">
+        <h2 className="mb-3 text-sm font-semibold">
+          {rival ? "Duels against this friend" : "All duels"}
+        </h2>
+        {shown.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No duels yet. Send your first challenge above — pick a friend, pick a deck, and may
+            the faster brain win.
+          </p>
+        ) : (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {shown.map((d) => (
+              <DuelCard key={d.id} duel={d} myId={myId} profiles={profiles} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="mb-6">
+        <h2 className="mb-3 text-sm font-semibold">Rivalries</h2>
+        <RivalryList duels={duels} myId={myId} profiles={profiles} />
+      </section>
+
+      {open.length > 0 && finished.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {open.length} open · {finished.length} finished
+        </p>
+      )}
+    </div>
+  );
+}

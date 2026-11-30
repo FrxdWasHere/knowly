@@ -27,6 +27,7 @@ import { loadAvatar, saveAvatar } from "@/lib/avatar-store";
 import { normalizeSidebarGroups } from "@/lib/sidebar-preferences";
 import { createId } from "@/lib/id";
 import { isDocumentTheme } from "@/lib/document-themes";
+import { syncSocialAfterSession } from "@/lib/social-sync";
 import { schedule, DAY_MS, type SrsGrade } from "@/lib/srs";
 import {
   applyLearningPathAnswer,
@@ -1209,6 +1210,26 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
 
   const recordSession = useCallback(
     (input: RecordSessionInput) => {
+      // The summary is built here (not inside the updater) so the same
+      // object is both stored and handed to the social sync below — one
+      // hook for every session the app records (quiz, study, review,
+      // Arena, lessons, course/module quizzes). The sync is fire-and-
+      // forget and no-ops entirely when social is unconfigured, so
+      // offline solo study is unaffected. See src/lib/social-sync.ts.
+      const now = Date.now();
+      const accuracy = input.answered ? (input.correct / input.answered) * 100 : 0;
+      const summary: SessionSummary = {
+        id: createId(),
+        date: now,
+        mode: input.mode,
+        deckTitles: input.deckTitles,
+        answered: input.answered,
+        correct: input.correct,
+        skipped: input.skipped,
+        durationMs: input.durationMs,
+        xpEarned: input.xpEarned,
+        percentage: Math.round(accuracy),
+      };
       setState((s) => {
         const today = dayKey();
         const p = s.progress;
@@ -1221,7 +1242,6 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           const prev = conceptStats[k] ?? { correct: 0, total: 0 };
           conceptStats[k] = { correct: prev.correct + v.correct, total: prev.total + v.total };
         }
-        const accuracy = input.answered ? (input.correct / input.answered) * 100 : 0;
 
         let progress: Progress = {
           ...p,
@@ -1253,7 +1273,6 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           conceptStats,
         };
 
-        const now = Date.now();
         const decks = s.decks.map((d) => {
           const mastered = input.masteredIds[d.id];
           if (!mastered && !input.deckIds.includes(d.id)) return d;
@@ -1266,19 +1285,6 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
 
         progress = flushAchievements(progress, decks);
 
-        const summary: SessionSummary = {
-          id: createId(),
-          date: now,
-          mode: input.mode,
-          deckTitles: input.deckTitles,
-          answered: input.answered,
-          correct: input.correct,
-          skipped: input.skipped,
-          durationMs: input.durationMs,
-          xpEarned: input.xpEarned,
-          percentage: Math.round(accuracy),
-        };
-
         return {
           ...s,
           decks,
@@ -1286,6 +1292,11 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           history: [summary, ...s.history].slice(0, HISTORY_LIMIT),
           results: input.result ? [input.result, ...s.results].slice(0, RESULTS_LIMIT) : s.results,
         };
+      });
+      void syncSocialAfterSession({
+        summary,
+        history: [summary, ...stateRef.current.history],
+        resultId: input.result?.id ?? null,
       });
     },
     [flushAchievements, setState],

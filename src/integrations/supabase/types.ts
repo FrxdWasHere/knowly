@@ -14,6 +14,59 @@ export type Database = {
   }
   public: {
     Tables: {
+      // 5.1 — hand-added: activity_events (migration knowly-5.1-migration.sql).
+      // Regenerating types with `supabase gen types` will reproduce this;
+      // until then keep it in sync with the migration by hand.
+      activity_events: {
+        Row: {
+          action_type: string
+          created_at: string
+          deck_snapshot_id: string | null
+          deck_title: string | null
+          duel_id: string | null
+          id: string
+          percentage: number | null
+          result_ref: string | null
+          score: number | null
+          user_id: string
+          xp_earned: number | null
+        }
+        Insert: {
+          action_type: string
+          created_at?: string
+          deck_snapshot_id?: string | null
+          deck_title?: string | null
+          duel_id?: string | null
+          id?: string
+          percentage?: number | null
+          result_ref?: string | null
+          score?: number | null
+          user_id: string
+          xp_earned?: number | null
+        }
+        Update: {
+          action_type?: string
+          created_at?: string
+          deck_snapshot_id?: string | null
+          deck_title?: string | null
+          duel_id?: string | null
+          id?: string
+          percentage?: number | null
+          result_ref?: string | null
+          score?: number | null
+          user_id?: string
+          xp_earned?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activity_events_duel_id_fkey"
+            columns: ["duel_id"]
+            isOneToOne: false
+            referencedRelation: "duels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       decks: {
         Row: {
           color: string
@@ -56,45 +109,284 @@ export type Database = {
         }
         Relationships: []
       }
+      // 5.1 — hand-added: duels (migration knowly-5.1-migration.sql).
+      duels: {
+        Row: {
+          challenged_completed_at: string | null
+          challenged_hints_used: number
+          challenged_id: string
+          challenged_score: number | null
+          challenged_time_ms: number | null
+          challenger_completed_at: string | null
+          challenger_hints_used: number
+          challenger_id: string
+          challenger_score: number | null
+          challenger_time_ms: number | null
+          created_at: string
+          deck_snapshot_id: string
+          deck_title: string
+          expires_at: string
+          id: string
+          question_count: number
+          seed: string
+          status: string
+          updated_at: string
+          winner_id: string | null
+        }
+        Insert: {
+          challenged_completed_at?: string | null
+          challenged_hints_used?: number
+          challenged_id: string
+          challenged_score?: number | null
+          challenged_time_ms?: number | null
+          challenger_completed_at?: string | null
+          challenger_hints_used?: number
+          challenger_id: string
+          challenger_score?: number | null
+          challenger_time_ms?: number | null
+          created_at?: string
+          deck_snapshot_id: string
+          deck_title: string
+          expires_at?: string
+          id?: string
+          question_count: number
+          seed: string
+          status?: string
+          updated_at?: string
+          winner_id?: string | null
+        }
+        Update: {
+          challenged_completed_at?: string | null
+          challenged_hints_used?: number
+          challenged_id?: string
+          challenged_score?: number | null
+          challenged_time_ms?: number | null
+          challenger_completed_at?: string | null
+          challenger_hints_used?: number
+          challenger_id?: string
+          challenger_score?: number | null
+          challenger_time_ms?: number | null
+          created_at?: string
+          deck_snapshot_id?: string
+          deck_title?: string
+          expires_at?: string
+          id?: string
+          question_count?: number
+          seed?: string
+          status?: string
+          updated_at?: string
+          winner_id?: string | null
+        }
+        Relationships: []
+      }
+      // 5.1 — hand-added: friendships (migration knowly-5.1-migration.sql).
+      friendships: {
+        Row: {
+          addressee_id: string
+          created_at: string
+          id: string
+          requester_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          addressee_id: string
+          created_at?: string
+          id?: string
+          requester_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          addressee_id?: string
+          created_at?: string
+          id?: string
+          requester_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      // 5.1 — hand-added: league_entries (migration knowly-5.1-migration.sql).
+      league_entries: {
+        Row: {
+          created_at: string
+          id: string
+          updated_at: string
+          user_id: string
+          week_start: string
+          xp: number
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          updated_at?: string
+          user_id: string
+          week_start: string
+          xp?: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          updated_at?: string
+          user_id?: string
+          week_start?: string
+          xp?: number
+        }
+        Relationships: []
+      }
+      // 5.1 — hand-added: live_room_players (migration knowly-5.1-migration.sql).
+      live_room_players: {
+        Row: {
+          answers: Json
+          correct_count: number
+          display_name: string
+          id: string
+          joined_at: string
+          last_seen_at: string
+          left_at: string | null
+          room_id: string
+          score: number
+          user_id: string
+        }
+        Insert: {
+          answers?: Json
+          correct_count?: number
+          display_name: string
+          id?: string
+          joined_at?: string
+          last_seen_at?: string
+          left_at?: string | null
+          room_id: string
+          score?: number
+          user_id: string
+        }
+        Update: {
+          answers?: Json
+          correct_count?: number
+          display_name?: string
+          id?: string
+          joined_at?: string
+          last_seen_at?: string
+          left_at?: string | null
+          room_id?: string
+          score?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_room_players_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "live_rooms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      // 5.1 — hand-added: live_rooms (migration knowly-5.1-migration.sql).
+      live_rooms: {
+        Row: {
+          code: string
+          created_at: string
+          current_question_index: number
+          deck_snapshot_id: string
+          deck_title: string
+          finished_at: string | null
+          host_id: string
+          id: string
+          question_count: number
+          seed: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          current_question_index?: number
+          deck_snapshot_id: string
+          deck_title: string
+          finished_at?: string | null
+          host_id: string
+          id?: string
+          question_count: number
+          seed: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          current_question_index?: number
+          deck_snapshot_id?: string
+          deck_title?: string
+          finished_at?: string | null
+          host_id?: string
+          id?: string
+          question_count?: number
+          seed?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_emoji: string
+          // 5.1 — hand-added columns (migration knowly-5.1-migration.sql).
+          avatar_image: string | null
           created_at: string
+          current_streak: number
           daily_goal: number
           display_name: string
           focus_subjects: string[]
           grade_level: string
           id: string
+          invite_code: string | null
+          longest_streak: number
           onboarding_complete: boolean
           school: string
           study_reason: string
+          total_xp: number
           updated_at: string
+          username: string | null
         }
         Insert: {
           avatar_emoji?: string
+          avatar_image?: string | null
           created_at?: string
+          current_streak?: number
           daily_goal?: number
           display_name?: string
           focus_subjects?: string[]
           grade_level?: string
           id: string
+          invite_code?: string | null
+          longest_streak?: number
           onboarding_complete?: boolean
           school?: string
           study_reason?: string
+          total_xp?: number
           updated_at?: string
+          username?: string | null
         }
         Update: {
           avatar_emoji?: string
+          avatar_image?: string | null
           created_at?: string
+          current_streak?: number
           daily_goal?: number
           display_name?: string
           focus_subjects?: string[]
           grade_level?: string
           id?: string
+          invite_code?: string | null
+          longest_streak?: number
           onboarding_complete?: boolean
           school?: string
           study_reason?: string
+          total_xp?: number
           updated_at?: string
+          username?: string | null
         }
         Relationships: []
       }
@@ -294,6 +586,82 @@ export type Database = {
         }
         Relationships: []
       }
+      // 5.1 — hand-added: streak_race_days (migration knowly-5.1-migration.sql).
+      streak_race_days: {
+        Row: {
+          completed: boolean
+          completed_at: string | null
+          day: string
+          id: string
+          race_id: string
+          user_id: string
+        }
+        Insert: {
+          completed?: boolean
+          completed_at?: string | null
+          day: string
+          id?: string
+          race_id: string
+          user_id: string
+        }
+        Update: {
+          completed?: boolean
+          completed_at?: string | null
+          day?: string
+          id?: string
+          race_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "streak_race_days_race_id_fkey"
+            columns: ["race_id"]
+            isOneToOne: false
+            referencedRelation: "streak_races"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      // 5.1 — hand-added: streak_races (migration knowly-5.1-migration.sql).
+      streak_races: {
+        Row: {
+          created_at: string
+          duration_days: number
+          ends_at: string | null
+          id: string
+          player_a_id: string
+          player_b_id: string
+          started_at: string | null
+          status: string
+          updated_at: string
+          winner_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          duration_days: number
+          ends_at?: string | null
+          id?: string
+          player_a_id: string
+          player_b_id: string
+          started_at?: string | null
+          status?: string
+          updated_at?: string
+          winner_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          duration_days?: number
+          ends_at?: string | null
+          id?: string
+          player_a_id?: string
+          player_b_id?: string
+          started_at?: string | null
+          status?: string
+          updated_at?: string
+          winner_id?: string | null
+        }
+        Relationships: []
+      }
       user_progress: {
         Row: {
           payload: Json
@@ -350,6 +718,60 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      // 5.1 — hand-added RPCs (migration knowly-5.1-migration.sql).
+      join_live_room_by_code: {
+        Args: {
+          p_code: string
+          p_user_id: string
+          p_display_name: string
+        }
+        Returns: {
+          id: string
+          code: string
+          host_id: string
+          deck_snapshot_id: string
+          deck_title: string
+          question_count: number
+          seed: string
+          status: string
+          current_question_index: number
+          created_at: string
+        }[]
+      }
+      lookup_profile_by_invite_code: {
+        Args: {
+          p_code: string
+        }
+        Returns: {
+          id: string
+          username: string | null
+          display_name: string
+          avatar_emoji: string
+          avatar_image: string | null
+          total_xp: number
+          current_streak: number
+          longest_streak: number
+          grade_level: string
+          school: string
+        }[]
+      }
+      lookup_profile_by_username: {
+        Args: {
+          p_username: string
+        }
+        Returns: {
+          id: string
+          username: string | null
+          display_name: string
+          avatar_emoji: string
+          avatar_image: string | null
+          total_xp: number
+          current_streak: number
+          longest_streak: number
+          grade_level: string
+          school: string
+        }[]
+      }
       read_shared_resource: {
         Args: {
           p_token: string
