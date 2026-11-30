@@ -319,7 +319,7 @@ function CourseLessonPage() {
           </div>
         </header>
 
-        <div className="mb-6 flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-sm">
+        <div className="mb-6 flex items-center gap-3 border-b border-border/70 pb-4">
           <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             Course progress
           </span>
@@ -339,12 +339,13 @@ function CourseLessonPage() {
 
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
           <article
-            className="document-reading min-w-0 overflow-hidden rounded-3xl border border-border bg-card shadow-sm"
+            className="document-reading min-w-0"
             data-document-theme={documentTheme}
             data-document-table-style={getDocumentThemeDesign(documentTheme).tableStyle}
             style={documentThemeStyle(documentTheme, "screen", course.color)}
           >
-            <div className="document-reading-header border-b-[3px] border-border bg-surface px-5 py-5 sm:px-8">
+            <div className="mx-auto w-full max-w-[74ch] px-5 py-6 sm:px-8 sm:py-8">
+            <div className="border-b border-border/70 pb-6">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline">Module {course.modules.indexOf(module) + 1}</Badge>
                 {lesson.objectives.length > 0 && (
@@ -364,9 +365,9 @@ function CourseLessonPage() {
               )}
             </div>
 
-            <div className="document-reading-panel p-5 sm:p-8">
+            <div className="pt-6">
               {lesson.blocks.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-border p-10 text-center">
+                <div className="py-10 text-center">
                   <Sparkles className="mx-auto size-7 text-primary" />
                   <h2 className="mt-3 font-display text-lg font-semibold">
                     This lesson is a shell
@@ -412,10 +413,11 @@ function CourseLessonPage() {
                       </p>
                     </div>
                   </div>
-                  <div className="space-y-4">
-                    {checkpointQuestions.map((question) => (
+                  <div className="space-y-8">
+                    {checkpointQuestions.map((question, index) => (
                       <Checkpoint
                         key={question.id}
+                        index={index}
                         question={question}
                         mathMode={Boolean(course.isSTEM || course.needsEquations)}
                         onAnswered={(correct, grade) =>
@@ -449,11 +451,12 @@ function CourseLessonPage() {
                 </Button>
               </div>
             </div>
+            </div>
           </article>
 
-          <aside className="space-y-4 xl:sticky xl:top-24 xl:self-start">
+          <aside className="space-y-8 xl:sticky xl:top-24 xl:self-start">
             {lesson.objectives.length > 0 && (
-              <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+              <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="size-4 text-primary" />
                   <h2 className="font-display text-base font-semibold">In this lesson</h2>
@@ -468,10 +471,10 @@ function CourseLessonPage() {
                     </li>
                   ))}
                 </ul>
-              </div>
+              </section>
             )}
 
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+            <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
               <div className="flex items-center gap-2">
                 <NotebookPen className="size-4 text-primary" />
                 <h2 className="font-display text-base font-semibold">Lesson notebook</h2>
@@ -504,9 +507,9 @@ function CourseLessonPage() {
                   </Button>
                 </>
               )}
-            </div>
+            </section>
 
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+            <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
               <h2 className="font-display text-base font-semibold">Quick notes</h2>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
                 Saved with this lesson. Use the notebook for handwriting and pages.
@@ -517,9 +520,9 @@ function CourseLessonPage() {
                 placeholder="Write a summary, questions to ask, or what to review…"
                 className="mt-3 min-h-48 bg-surface/40"
               />
-            </div>
+            </section>
 
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+            <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
               <h2 className="font-display text-base font-semibold">Lesson progress</h2>
               <div className="mt-3 space-y-2.5 text-sm">
                 <div className="flex items-center justify-between gap-3">
@@ -545,7 +548,7 @@ function CourseLessonPage() {
                   </span>
                 </div>
               </div>
-            </div>
+            </section>
           </aside>
         </div>
       </div>
@@ -592,14 +595,14 @@ function LessonBlock({
     return (
       <div
         className={cn(
-          "document-reading-callout rounded-2xl border p-4 sm:p-5",
+          "border-l-4 py-1 pl-4 sm:pl-5",
           block.type === "example"
-            ? "border-success/25 bg-success/8"
+            ? "border-success/60 bg-success/[0.06]"
             : block.tone === "warning"
-              ? "border-warning/30 bg-warning/10"
+              ? "border-warning/60 bg-warning/[0.08]"
               : block.tone === "definition"
-                ? "border-primary/25 bg-primary/8"
-                : "border-border bg-surface-2/60",
+                ? "border-primary/50 bg-primary/[0.05]"
+                : "border-border bg-surface-2/50",
         )}
       >
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
@@ -664,10 +667,12 @@ function Markdown({
 }
 
 function Checkpoint({
+  index,
   question,
   mathMode = false,
   onAnswered,
 }: {
+  index: number;
   question: Question;
   mathMode?: boolean;
   onAnswered: (correct: boolean, grade: "again" | "hard" | "good" | "easy") => void;
@@ -697,8 +702,11 @@ function Checkpoint({
   };
 
   return (
-    <div className="rounded-2xl border border-border bg-surface-2/40 p-4 sm:p-5">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="border-t border-border/70 pt-6 first:border-t-0 first:pt-0">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        Checkpoint {index + 1}
+      </p>
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
         <Badge variant="outline">{TYPE_LABELS[question.type]}</Badge>
         {question.concept && (
           <Badge variant="outline">
@@ -767,7 +775,7 @@ function Checkpoint({
               Reveal answer
             </Button>
           ) : (
-            <div className="rounded-xl border border-primary/25 bg-primary/8 p-3 text-sm leading-6">
+            <div className="border-l-4 border-primary/40 bg-primary/[0.05] p-3 pl-4 text-sm leading-6">
               <p>
                 <MathText text={displayAnswer(question)} />
               </p>

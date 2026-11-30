@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock3,
+  Download,
   FileQuestion,
   GraduationCap,
   Layers,
@@ -20,21 +21,25 @@ import { MathText } from "@/components/math/math-text";
 import { QuestionPractice } from "@/components/questions/question-practice";
 import { ModuleMarkdownText } from "@/components/module-markdown";
 import { AppShell, PageHeader, type SharedDeckTool } from "@/components/app-shell";
+import type { SharedModuleTool } from "@/lib/shared-view-tools";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EXAM_THEMES, type ExamTheme } from "@/lib/exam-print";
 import {
   createViewerDeckCopy,
+  createViewerModuleCopy,
   type SharedBlock,
   type SharedQuestion,
   type SharedResource,
 } from "@/lib/share-content";
+import { downloadModuleJson, markModuleComplete } from "@/lib/module-actions";
+import { extractModuleHeadings } from "@/lib/module-headings";
 import { toast } from "sonner";
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useKnowly } from "@/store/knowly";
 import { questionTypes } from "@/lib/schema";
 import { seededShuffle } from "@/lib/question-display";
-import type { Difficulty, Question } from "@/lib/types";
+import type { Difficulty, Module, Question } from "@/lib/types";
 
 function documentTheme(value?: string): ExamTheme {
   return EXAM_THEMES.find((theme) => theme.id === value)?.id ?? "classic";
@@ -284,7 +289,15 @@ function QuestionList({
   );
 }
 
-function ContentBlocks({ blocks, theme }: { blocks: SharedBlock[]; theme: ExamTheme }) {
+function ContentBlocks({
+  blocks,
+  theme,
+  headingPrefixBase,
+}: {
+  blocks: SharedBlock[];
+  theme: ExamTheme;
+  headingPrefixBase?: string;
+}) {
   return (
     <div className="space-y-4">
       {blocks.map((block) => {
@@ -313,16 +326,18 @@ function ContentBlocks({ blocks, theme }: { blocks: SharedBlock[]; theme: ExamTh
             <ModuleMarkdownText
               markdown={block.markdown}
               theme={theme}
+              headingPrefix={
+                block.type === "markdown" && headingPrefixBase
+                  ? `${headingPrefixBase}-block-${block.id}`
+                  : undefined
+              }
               suggestedHighlights={block.highlightedText}
               className="text-sm sm:text-base"
             />
           );
           if (block.type === "callout" || block.type === "example") {
             return (
-              <aside
-                key={block.id}
-                className="rounded-xl border border-border bg-card/70 p-4 sm:p-5"
-              >
+              <aside key={block.id} className="border-l-4 border-primary/60 bg-primary/5 px-4 py-3 sm:px-5">
                 {block.title && <h3 className="mb-2 font-semibold">{block.title}</h3>}
                 {content}
               </aside>
@@ -343,6 +358,144 @@ function ContentBlocks({ blocks, theme }: { blocks: SharedBlock[]; theme: ExamTh
   );
 }
 
+function useActiveSection(ids: string[]) {
+  const [activeId, setActiveId] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (ids.length === 0) return;
+    const visible = new Set<string>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) visible.add(entry.target.id);
+          else visible.delete(entry.target.id);
+        }
+        const next = ids.find((id) => visible.has(id));
+        if (next) setActiveId(next);
+      },
+      { rootMargin: "-15% 0px -70% 0px" },
+    );
+    for (const id of ids) {
+      const element = document.getElementById(id);
+      if (element) observer.observe(element);
+    }
+    return () => observer.disconnect();
+  }, [ids]);
+  return activeId;
+}
+
+function ModuleOutline({
+  headings,
+  activeId,
+}: {
+  headings: { id: string; level: number; text: string }[];
+  activeId?: string;
+}) {
+  return (
+    <nav aria-label="Module contents">
+      <h2 className="font-display text-sm font-semibold">In this module</h2>
+      <ol className="mt-2 space-y-1">
+        {headings.map((heading) => (
+          <li key={heading.id} className={heading.level === 3 ? "pl-4" : undefined}>
+            <a
+              href={`#${heading.id}`}
+              className={
+                activeId === heading.id
+                  ? "text-sm font-semibold text-foreground"
+                  : "text-sm text-muted-foreground hover:text-foreground"
+              }
+            >
+              {heading.text}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+function CourseOutline({
+  objectives,
+  modules,
+  courseAccent,
+  finalExamTitle,
+  activeId,
+}: {
+  objectives: string[];
+  modules: NonNullable<SharedResource["payload"]["modules"]>;
+  courseAccent: string;
+  finalExamTitle?: string;
+  activeId?: string;
+}) {
+  return (
+    <div className="space-y-6">
+      {objectives.length > 0 && (
+        <section>
+          <div className="flex items-center gap-2">
+            <Target className="size-4 text-primary" />
+            <h2 className="font-display text-base font-semibold">What you'll learn</h2>
+          </div>
+          <ul className="mt-4 space-y-2.5 text-sm leading-6 text-muted-foreground">
+            {objectives.map((objective, objectiveIndex) => (
+              <li key={`${objectiveIndex}-${objective}`} className="flex gap-2.5">
+                <CheckCircle2 className="mt-1.5 size-3.5 shrink-0 text-success" />
+                <MathText text={objective} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <nav aria-label="Course outline">
+        <h2 className="font-display text-base font-semibold">Course outline</h2>
+        <div className="mt-3 space-y-1">
+          {modules.map((courseModule, moduleIndex) => {
+            const id = `course-module-${moduleIndex}`;
+            return (
+              <a
+                key={`${courseModule.title}-${moduleIndex}`}
+                href={`#${id}`}
+                className={`press flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm transition-colors hover:bg-surface-hover ${
+                  activeId === id
+                    ? "font-semibold text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <span
+                  className="grid size-6 shrink-0 place-items-center rounded-lg text-[10px] font-semibold"
+                  style={{
+                    background: `color-mix(in oklab, ${courseAccent} 12%, transparent)`,
+                    color: courseAccent,
+                  }}
+                >
+                  {moduleIndex + 1}
+                </span>
+                <span className="min-w-0 flex-1 truncate">
+                  <MathText text={courseModule.title} />
+                </span>
+                <span className="shrink-0 text-[10px]">{courseModule.lessons.length}</span>
+              </a>
+            );
+          })}
+          {finalExamTitle && (
+            <a
+              href="#course-final-exam"
+              className={`press mt-2 flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm transition-colors hover:bg-surface-hover ${
+                activeId === "course-final-exam"
+                  ? "font-semibold text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <GraduationCap className="size-4 shrink-0 text-primary" />
+              <span className="min-w-0 flex-1 truncate">
+                <MathText text={finalExamTitle} />
+              </span>
+            </a>
+          )}
+        </div>
+      </nav>
+    </div>
+  );
+}
+
 export function SharedResourceView({
   resource,
   shareId,
@@ -354,9 +507,10 @@ export function SharedResourceView({
   previewMode?: boolean;
   onExitPreview?: () => void;
 }) {
-  const { state, hydrated, addDeck } = useKnowly();
+  const { state, hydrated, addDeck, addModule, updateModuleProgress, recordSession } = useKnowly();
   const isDeck = resource.resourceType === "deck";
   const isCourse = resource.resourceType === "course";
+  const isModule = resource.resourceType === "module";
   const navigate = useNavigate();
   const [openModules, setOpenModules] = useState<Record<number, boolean>>({});
   const hasQuestions = Boolean(resource.payload.questions?.length);
@@ -440,6 +594,69 @@ export function SharedResourceView({
     }
   };
 
+  const viewerModuleId = `shared-${shareId}`;
+  const hasViewerModuleCopy = state.modules.some((m) => m.id === viewerModuleId);
+  const moduleCopyStarted = useRef(false);
+  const ensureModuleCopy = (forTool = false): Module | null => {
+    const existing = state.modules.find((m) => m.id === viewerModuleId);
+    if (existing) return existing;
+    if (moduleCopyStarted.current) {
+      return state.modules.find((m) => m.id === viewerModuleId) ?? null;
+    }
+    if (!hydrated) {
+      toast.info("The local library is still loading. Try again in a moment.");
+      return null;
+    }
+    const copy = createViewerModuleCopy(resource, viewerModuleId);
+    if (!copy.ok) {
+      toast.error("This shared module couldn't be added to your library.", {
+        description: copy.error,
+      });
+      return null;
+    }
+
+    moduleCopyStarted.current = true;
+    addModule(copy.module);
+    if (copy.skippedQuestionCount > 0) {
+      const count = copy.skippedQuestionCount;
+      toast.info(`${count} malformed question${count === 1 ? " was" : "s were"} skipped.`, {
+        description: "A copy with the remaining questions was added to your library.",
+      });
+    } else {
+      toast.success(
+        forTool
+          ? "A copy was added to your library to open this study tool."
+          : "A copy was added to your library.",
+      );
+    }
+    return copy.module;
+  };
+  const saveModule = () => {
+    if (hasViewerModuleCopy) {
+      toast.info("This shared module is already in your library.");
+      return;
+    }
+    ensureModuleCopy();
+  };
+  const openModuleTool = (tool: SharedModuleTool) => {
+    const module = ensureModuleCopy(true);
+    if (!module) return;
+    switch (tool) {
+      case "details":
+        void navigate({ to: "/modules/$moduleId", params: { moduleId: viewerModuleId } });
+        break;
+      case "print":
+        void navigate({ to: "/modules/$moduleId/print", params: { moduleId: viewerModuleId } });
+        break;
+      case "export":
+        downloadModuleJson(module);
+        break;
+      case "complete":
+        markModuleComplete(module, { updateModuleProgress, recordSession });
+        break;
+    }
+  };
+
   const { payload } = resource;
   const theme = documentTheme(payload.theme);
   const isPrintExam = payload.resourceType === "print_exam";
@@ -452,8 +669,10 @@ export function SharedResourceView({
   }[payload.resourceType];
   const description = isDeck
     ? [payload.subject, `${payload.questions?.length ?? 0} questions`].filter(Boolean).join(" · ")
-    : (payload.description ??
-      [payload.subject, "Shared learning resource"].filter(Boolean).join(" · "));
+    : isModule
+      ? (payload.subject ?? "Shared learning resource")
+      : (payload.description ??
+        [payload.subject, "Shared learning resource"].filter(Boolean).join(" · "));
   const showExamAnswers = payload.examDetails?.includeAnswerKey ?? true;
   const courseModules = payload.modules ?? [];
   const courseLessonCount = courseModules.reduce(
@@ -472,6 +691,42 @@ export function SharedResourceView({
       0,
     ) + (payload.finalExam?.questions.length ?? 0);
   const courseAccent = payload.color ?? "var(--primary)";
+  const moduleHeadings = useMemo(
+    () =>
+      isModule
+        ? (payload.blocks ?? []).flatMap((block) =>
+            block.type === "markdown"
+              ? extractModuleHeadings(block.markdown ?? "", `shared-module-block-${block.id}`)
+              : [],
+          )
+        : [],
+    [isModule, payload.blocks],
+  );
+  const moduleObjectives = useMemo(
+    () =>
+      payload.objectives ??
+      (payload.description
+        ? payload.description.split("\n").map((s) => s.trim()).filter(Boolean)
+        : []),
+    [payload.objectives, payload.description],
+  );
+  const moduleHeadingIds = useMemo(
+    () => moduleHeadings.map((heading) => heading.id),
+    [moduleHeadings],
+  );
+  const activeModuleHeadingId = useActiveSection(moduleHeadingIds);
+  const courseSectionIds = useMemo(
+    () => [
+      ...courseModules.map((_, index) => `course-module-${index}`),
+      ...(payload.finalExam ? ["course-final-exam"] : []),
+    ],
+    [courseModules, payload.finalExam],
+  );
+  const activeCourseSectionId = useActiveSection(courseSectionIds);
+  const hasCourseOutline =
+    courseModules.length > 0 ||
+    Boolean(payload.finalExam) ||
+    (payload.objectives?.length ?? 0) > 0;
   const printCourse = () => {
     const previousOpenModules = openModules;
     setOpenModules(Object.fromEntries(courseModules.map((_, index) => [index, true])));
@@ -492,7 +747,13 @@ export function SharedResourceView({
 
   return (
     <AppShell
-      sharedView={isDeck ? { kind: "deck", deckId: viewerDeckId, onNavigate: openDeckTool } : true}
+      sharedView={
+        isDeck
+          ? { kind: "deck", deckId: viewerDeckId, onNavigate: openDeckTool }
+          : isModule
+            ? { kind: "module", moduleId: viewerModuleId, onNavigate: openModuleTool }
+            : true
+      }
     >
       <div className="mx-auto w-full max-w-[1500px]">
         {!isCourse && (
@@ -562,7 +823,41 @@ export function SharedResourceView({
                     </Button>
                   </>
                 )}
-                {!isDeck && (
+                {isModule && (
+                  <>
+                    <Button type="button" variant="outline" onClick={() => openModuleTool("print")}>
+                      <Printer className="size-4" />
+                      Print
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => openModuleTool("export")}
+                    >
+                      <Download className="size-4" />
+                      Export JSON
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={saveModule}
+                      disabled={!hydrated || hasViewerModuleCopy}
+                    >
+                      <Library className="size-4" />
+                      {hasViewerModuleCopy ? "In my library" : "Add to my library"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => openModuleTool("complete")}
+                      disabled={!hydrated}
+                    >
+                      <CheckCircle2 className="size-4" />
+                      Mark complete
+                    </Button>
+                  </>
+                )}
+                {!isDeck && !isModule && (
                   <Button type="button" variant="outline" onClick={() => window.print()}>
                     <Printer className="size-4" />
                     Print resource
@@ -578,28 +873,14 @@ export function SharedResourceView({
               ? "shared-resource-article mx-auto max-w-5xl space-y-6"
               : isCourse
                 ? "shared-resource-article w-full space-y-6"
-                : "shared-resource-article mx-auto max-w-5xl overflow-hidden rounded-[28px] border-2 border-border bg-card shadow-[5px_5px_0_var(--border)]"
+                : isModule
+                  ? "shared-resource-article mx-auto w-full max-w-6xl space-y-8"
+                  : "shared-resource-article mx-auto max-w-5xl overflow-hidden rounded-[28px] border-2 border-border bg-card shadow-[5px_5px_0_var(--border)]"
           }
         >
           {isCourse ? (
-            <section className="relative overflow-hidden rounded-[30px] border border-border bg-surface p-5 shadow-[0_28px_80px_-36px_color-mix(in_oklab,var(--foreground)_40%,transparent)] sm:p-8 lg:p-10">
-              <div
-                aria-hidden
-                className="pointer-events-none absolute -right-24 -top-36 size-[32rem] rounded-full opacity-50 blur-3xl"
-                style={{
-                  background: courseAccent,
-                }}
-              />
-              <div
-                aria-hidden
-                className="pointer-events-none absolute -bottom-56 left-1/4 size-[26rem] rounded-full bg-primary/20 blur-3xl"
-              />
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-0 bg-[linear-gradient(120deg,color-mix(in_oklab,var(--surface)_92%,transparent),transparent_52%,color-mix(in_oklab,var(--background)_85%,transparent))]"
-              />
-              <div className="relative grid gap-7 lg:grid-cols-[minmax(0,1fr)_310px] lg:items-end">
-                <div className="min-w-0">
+            <section className="space-y-6">
+              <div className="min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <BookOpen className="size-4 text-primary" />
@@ -622,13 +903,8 @@ export function SharedResourceView({
                     </div>
                   </div>
 
-                  <div className="mt-8 flex items-start gap-4">
-                    <span
-                      className="grid size-16 shrink-0 place-items-center rounded-3xl border border-border bg-foreground/10 text-4xl shadow-sm"
-                      style={{
-                        boxShadow: `0 18px 45px -22px color-mix(in oklab, ${courseAccent} 75%, transparent)`,
-                      }}
-                    >
+                  <div className="flex items-start gap-4">
+                    <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-foreground/10 text-4xl">
                       {payload.emoji || "📘"}
                     </span>
                     <div className="min-w-0">
@@ -650,7 +926,7 @@ export function SharedResourceView({
                     </div>
                   </div>
 
-                  <div className="mt-7 flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {courseModules.length > 0 && (
                       <Button asChild size="lg" className="rounded-xl">
                         <a href="#course-module-0">
@@ -666,7 +942,7 @@ export function SharedResourceView({
                     ))}
                   </div>
 
-                  <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1.5">
                       <Layers className="size-3.5" /> {courseModules.length} modules
                     </span>
@@ -684,53 +960,25 @@ export function SharedResourceView({
                   </div>
                 </div>
 
-                <div className="rounded-3xl border border-border bg-card/85 p-5 shadow-sm">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="grid size-12 shrink-0 place-items-center rounded-2xl"
-                      style={{
-                        background: `color-mix(in oklab, ${courseAccent} 12%, transparent)`,
-                        color: courseAccent,
-                      }}
-                    >
-                      <Target className="size-5" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-semibold text-foreground">Course overview</p>
-                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                        {courseModules.length} modules · {courseLessonCount} lessons to explore
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-4 grid grid-cols-2 gap-2">
-                    <div className="rounded-xl bg-surface p-3">
-                      <p className="font-display text-xl font-semibold">{courseModules.length}</p>
-                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                        Modules
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-surface p-3">
-                      <p className="font-display text-xl font-semibold">{courseQuestionCount}</p>
-                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                        Questions
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
             </section>
           ) : (
             <header
               className={
                 isDeck
                   ? "shared-resource-header panel p-5 sm:p-7"
-                  : "shared-resource-header border-b-2 border-border bg-muted/20 p-5 sm:p-9"
+                  : isModule
+                    ? "shared-resource-header"
+                    : "shared-resource-header border-b-2 border-border bg-muted/20 p-5 sm:p-9"
               }
             >
               <div className="flex flex-wrap items-center gap-2">
                 <BookOpen className="size-4 text-primary" />
                 <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  {isDeck ? "Knowly · Deck preview" : "Knowly · Shared resource"}
+                  {isDeck
+                    ? "Knowly · Deck preview"
+                    : isModule
+                      ? "Knowly · Module preview"
+                      : "Knowly · Shared resource"}
                 </span>
                 {!isDeck && <Badge variant="outline">{resourceLabel}</Badge>}
               </div>
@@ -756,7 +1004,11 @@ export function SharedResourceView({
             </header>
           )}
 
-          <div className={isDeck ? "space-y-6" : isCourse ? "space-y-8" : "space-y-8 p-5 sm:p-9"}>
+          <div
+            className={
+              isDeck ? "space-y-6" : isCourse ? "space-y-8" : isModule ? "space-y-8" : "space-y-8 p-5 sm:p-9"
+            }
+          >
             {payload.stages?.map((stage, index) => {
               const stageQuestionIds = new Set(
                 stage.activities.flatMap((activity) => activity.questionIds),
@@ -830,19 +1082,123 @@ export function SharedResourceView({
             )}
 
             {payload.resourceType === "module" && (
-              <>
-                {payload.blocks && <ContentBlocks blocks={payload.blocks} theme={theme} />}
-                {payload.questions && (
-                  <section className="space-y-4">
-                    <h2 className="font-display text-xl font-semibold">Practice</h2>
-                    <QuestionList questions={payload.questions} interactive />
-                  </section>
+              <div
+                className={
+                  moduleHeadings.length > 0
+                    ? "lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10"
+                    : undefined
+                }
+              >
+                {moduleHeadings.length > 0 && (
+                  <>
+                    <aside className="hidden lg:block">
+                      <div className="sticky top-24">
+                        <ModuleOutline
+                          headings={moduleHeadings}
+                          activeId={activeModuleHeadingId}
+                        />
+                      </div>
+                    </aside>
+                    <details className="mb-6 lg:hidden">
+                      <summary className="cursor-pointer text-sm font-semibold text-primary">
+                        Contents
+                      </summary>
+                      <div className="mt-3">
+                        <ModuleOutline
+                          headings={moduleHeadings}
+                          activeId={activeModuleHeadingId}
+                        />
+                      </div>
+                    </details>
+                  </>
                 )}
-              </>
+                <div className="min-w-0 space-y-8">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    {payload.estimatedMinutes ? (
+                      <span className="inline-flex items-center gap-1">
+                        <Clock3 className="size-3.5" /> {payload.estimatedMinutes} min
+                      </span>
+                    ) : null}
+                    <span className="inline-flex items-center gap-1">
+                      <FileQuestion className="size-3.5" /> {payload.questions?.length ?? 0}{" "}
+                      questions
+                    </span>
+                    <Badge variant="outline">
+                      {state.moduleProgress[viewerModuleId]?.status ?? "not-started"}
+                    </Badge>
+                  </div>
+                  {moduleObjectives.length > 0 && (
+                    <section>
+                      <h3 className="font-display text-sm font-semibold">Objectives</h3>
+                      <ul className="mt-2 space-y-1 pl-1.5 text-sm">
+                        {moduleObjectives.map((objective, objectiveIndex) => (
+                          <li
+                            key={`${objectiveIndex}-${objective}`}
+                            className="flex items-start gap-2"
+                          >
+                            <CheckCircle2 className="mt-0.5 size-4 text-success" />
+                            <span className="min-w-0">
+                              <MathText text={objective} />
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {payload.blocks && (
+                    <ContentBlocks
+                      blocks={payload.blocks}
+                      theme={theme}
+                      headingPrefixBase="shared-module"
+                    />
+                  )}
+                  {payload.questions && (
+                    <section className="space-y-4">
+                      <h2 className="font-display text-xl font-semibold">Practice</h2>
+                      <QuestionList questions={payload.questions} interactive />
+                    </section>
+                  )}
+                </div>
+              </div>
             )}
 
             {payload.resourceType === "course" && (
-              <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_310px]">
+              <div
+                className={
+                  hasCourseOutline
+                    ? "lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10"
+                    : undefined
+                }
+              >
+                {hasCourseOutline && (
+                  <>
+                    <aside className="hidden lg:block">
+                      <div className="sticky top-24">
+                        <CourseOutline
+                          objectives={payload.objectives ?? []}
+                          modules={courseModules}
+                          courseAccent={courseAccent}
+                          finalExamTitle={payload.finalExam?.title}
+                          activeId={activeCourseSectionId}
+                        />
+                      </div>
+                    </aside>
+                    <details className="mb-6 lg:hidden">
+                      <summary className="cursor-pointer text-sm font-semibold text-primary">
+                        Contents
+                      </summary>
+                      <div className="mt-3">
+                        <CourseOutline
+                          objectives={payload.objectives ?? []}
+                          modules={courseModules}
+                          courseAccent={courseAccent}
+                          finalExamTitle={payload.finalExam?.title}
+                          activeId={activeCourseSectionId}
+                        />
+                      </div>
+                    </details>
+                  </>
+                )}
                 <section className="min-w-0">
                   <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
                     <div>
@@ -856,14 +1212,14 @@ export function SharedResourceView({
                     <Badge variant="outline">{courseModules.length} modules</Badge>
                   </div>
 
-                  <div className="space-y-3">
+                  <div className="space-y-10">
                     {courseModules.map((courseModule, moduleIndex) => {
                       const open = openModules[moduleIndex] ?? moduleIndex === 0;
                       return (
                         <section
                           id={`course-module-${moduleIndex}`}
                           key={`${courseModule.title}-${moduleIndex}`}
-                          className="scroll-mt-24 overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+                          className="scroll-mt-24"
                         >
                           <button
                             type="button"
@@ -874,7 +1230,7 @@ export function SharedResourceView({
                               }))
                             }
                             aria-expanded={open}
-                            className="press flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-surface/60 sm:p-5"
+                            className="press flex w-full items-center gap-3 border-b border-border pb-3 text-left"
                           >
                             <span
                               className="grid size-11 shrink-0 place-items-center rounded-2xl text-sm font-semibold"
@@ -903,9 +1259,9 @@ export function SharedResourceView({
                           </button>
 
                           {open && (
-                            <div className="space-y-4 border-t border-border p-3 sm:p-4">
+                            <div className="mt-6 space-y-8">
                               {(courseModule.summary || courseModule.objectives.length > 0) && (
-                                <div className="rounded-xl bg-surface/60 p-4">
+                                <div>
                                   {courseModule.summary && (
                                     <p className="text-sm leading-6 text-muted-foreground">
                                       <MathText text={courseModule.summary} />
@@ -930,10 +1286,10 @@ export function SharedResourceView({
                                 <article
                                   id={`course-lesson-${moduleIndex}-${lessonIndex}`}
                                   key={`${lesson.title}-${lessonIndex}`}
-                                  className="document-reading scroll-mt-24 overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+                                  className="document-reading scroll-mt-24"
                                   data-document-theme={theme}
                                 >
-                                  <header className="document-reading-header border-b-[3px] border-border bg-surface px-4 py-4 sm:px-6">
+                                  <header className="document-reading-header">
                                     <div className="flex flex-wrap items-center gap-2">
                                       <Badge variant="outline">Lesson {lessonIndex + 1}</Badge>
                                       {lesson.estimatedMinutes ? (
@@ -957,7 +1313,7 @@ export function SharedResourceView({
                                       </p>
                                     )}
                                   </header>
-                                  <div className="document-reading-panel space-y-5 p-4 sm:p-6">
+                                  <div className="document-reading-panel mt-4 space-y-5">
                                     {lesson.objectives.length > 0 && (
                                       <ul className="space-y-1.5 text-sm text-muted-foreground">
                                         {lesson.objectives.map((objective, objectiveIndex) => (
@@ -996,7 +1352,7 @@ export function SharedResourceView({
                               {courseModule.quiz && (
                                 <section
                                   id={`course-module-quiz-${moduleIndex}`}
-                                  className="scroll-mt-24 rounded-2xl border border-border bg-surface/50 p-4 sm:p-5"
+                                  className="scroll-mt-24"
                                 >
                                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                                     <div className="flex items-center gap-3">
@@ -1030,15 +1386,8 @@ export function SharedResourceView({
                   </div>
 
                   {payload.finalExam && (
-                    <section
-                      id="course-final-exam"
-                      className="relative mt-4 scroll-mt-24 overflow-hidden rounded-2xl border-[3px] border-border bg-surface p-5 shadow-[4px_4px_0_0_var(--shadow-ink)]"
-                    >
-                      <div
-                        aria-hidden
-                        className="absolute -right-10 -top-16 size-40 rounded-full bg-primary/10 blur-2xl"
-                      />
-                      <div className="relative">
+                    <section id="course-final-exam" className="mt-8 scroll-mt-24">
+                      <div>
                         <div className="mb-4 flex items-center gap-3">
                           <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary/12 text-primary">
                             <GraduationCap className="size-5" />
@@ -1064,64 +1413,6 @@ export function SharedResourceView({
                   )}
                 </section>
 
-                <aside className="space-y-4 xl:sticky xl:top-24 xl:self-start">
-                  {payload.objectives && payload.objectives.length > 0 && (
-                    <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-                      <div className="flex items-center gap-2">
-                        <Target className="size-4 text-primary" />
-                        <h2 className="font-display text-base font-semibold">What you'll learn</h2>
-                      </div>
-                      <ul className="mt-4 space-y-2.5 text-sm leading-6 text-muted-foreground">
-                        {payload.objectives.map((objective, objectiveIndex) => (
-                          <li key={`${objectiveIndex}-${objective}`} className="flex gap-2.5">
-                            <CheckCircle2 className="mt-1.5 size-3.5 shrink-0 text-success" />
-                            <MathText text={objective} />
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  )}
-
-                  <nav className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-                    <h2 className="px-2 font-display text-base font-semibold">Course outline</h2>
-                    <div className="mt-3 space-y-1">
-                      {courseModules.map((courseModule, moduleIndex) => (
-                        <a
-                          key={`${courseModule.title}-${moduleIndex}`}
-                          href={`#course-module-${moduleIndex}`}
-                          className="press flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
-                        >
-                          <span
-                            className="grid size-6 shrink-0 place-items-center rounded-lg text-[10px] font-semibold"
-                            style={{
-                              background: `color-mix(in oklab, ${courseAccent} 12%, transparent)`,
-                              color: courseAccent,
-                            }}
-                          >
-                            {moduleIndex + 1}
-                          </span>
-                          <span className="min-w-0 flex-1 truncate">
-                            <MathText text={courseModule.title} />
-                          </span>
-                          <span className="shrink-0 text-[10px]">
-                            {courseModule.lessons.length}
-                          </span>
-                        </a>
-                      ))}
-                      {payload.finalExam && (
-                        <a
-                          href="#course-final-exam"
-                          className="press mt-2 flex items-center gap-2 rounded-xl border border-border px-2.5 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
-                        >
-                          <GraduationCap className="size-4 shrink-0 text-primary" />
-                          <span className="min-w-0 flex-1 truncate">
-                            <MathText text={payload.finalExam.title} />
-                          </span>
-                        </a>
-                      )}
-                    </div>
-                  </nav>
-                </aside>
               </div>
             )}
 
