@@ -129,12 +129,27 @@ export async function processSourceFile(entry: SmartModeSourceFile): Promise<Sma
   }
 }
 
+/** At most this many files are extracted in parallel (finding 21). */
+export const SMART_MODE_CONCURRENCY = 3;
+
 export async function processSourceFiles(files: File[]): Promise<SmartModeSourceFile[]> {
   const entries = files.map(createSourceFileEntry);
-  const processed: SmartModeSourceFile[] = [];
-  for (const entry of entries) {
-    processed.push(await processSourceFile({ ...entry, processingStatus: "processing" }));
-  }
+  const processed: SmartModeSourceFile[] = new Array(entries.length);
+  let next = 0;
+  const workers = Array.from(
+    { length: Math.min(SMART_MODE_CONCURRENCY, entries.length) },
+    async () => {
+      while (next < entries.length) {
+        const index = next;
+        next += 1;
+        processed[index] = await processSourceFile({
+          ...entries[index],
+          processingStatus: "processing",
+        });
+      }
+    },
+  );
+  await Promise.all(workers);
   return processed;
 }
 

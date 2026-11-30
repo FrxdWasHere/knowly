@@ -18,6 +18,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
         },
       }}
       {...props}
+      // Knowly is light-only: Sonner defaults to the system theme, which
+      // would turn toasts dark on a dark OS. Force light, after the spread
+      // so no caller can override it.
+      theme="light"
     />
   );
 };

@@ -36,7 +36,7 @@ import { MathKeypad, MathText } from "@/components/math/math-text";
 import { checkAnswer, formatDuration, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { xpForAnswer } from "@/lib/gamification";
-import { gradeFromOutcome } from "@/lib/srs";
+import { gradeFromOutcome, capRetryGrade } from "@/lib/srs";
 import { isStageUnlocked, purposeLabel } from "@/lib/learning-paths";
 import {
   bossHealth,
@@ -185,6 +185,7 @@ function RoundsSession() {
   const answering = useRef(false);
   const answerInput = useRef<HTMLInputElement>(null);
   const retried = useRef(new Set<string>());
+  const againGraded = useRef(new Set<string>());
   const bossHits = useRef(new Set<string>());
   const saved = useRef(false);
 
@@ -252,6 +253,7 @@ function RoundsSession() {
       setQi(0);
       setRoundAnswers([]);
       setRoundStartXp(xp);
+      againGraded.current.clear();
       if (nextMode === "boss") {
         const hp = bossHealth(planned[0].length);
         setBossHp(hp);
@@ -284,7 +286,14 @@ function RoundsSession() {
         given,
       };
       const grade = gradeFromOutcome(outcome, record.timeMs);
-      if (grade) reviewQuestion(deck.id, question.id, grade);
+      // Bug bash 2 #6: a card already graded "again" in this round must not
+      // be re-graded on its retry — a correct retry seconds later would
+      // otherwise promote it to a multi-day interval and erase the
+      // 10-minute relearning step. The retry still counts for the session
+      // (answers/XP/stage progress below) but keeps interval 0.
+      const cappedGrade = grade ? capRetryGrade(grade, againGraded.current.has(question.id)) : null;
+      if (grade === "again") againGraded.current.add(question.id);
+      if (cappedGrade) reviewQuestion(deck.id, question.id, cappedGrade);
       if (selectedStage && selectedActivity) {
         updateStageProgress(
           deck.id,
@@ -354,6 +363,7 @@ function RoundsSession() {
     setQi(0);
     setRoundAnswers([]);
     setRoundStartXp(xp);
+    againGraded.current.clear();
     resetQuestionUi();
     setPhase("run");
   }, [resetQuestionUi, roundIndex, rounds, xp]);
@@ -377,9 +387,14 @@ function RoundsSession() {
     setBossHp(0);
     setBossMax(0);
     retried.current.clear();
+    againGraded.current.clear();
     bossHits.current.clear();
     saved.current = false;
     startedAt.current = Date.now();
+    // Bug bash 2 #8: resetting must also leave the "done" screen behind —
+    // the done-screen "Back to activities" button calls resetSession and
+    // then navigates, and without this the phase stays "done".
+    setPhase("plan");
   }, []);
 
   /** Saves the current session, then lands on the part picker. */
@@ -392,6 +407,15 @@ function RoundsSession() {
     },
     [answers, finishSession, resetSession, xp],
   );
+
+  // Bug bash 2 #8: recap buttons call endSession() (phase "done") and then
+  // navigate to the next activity/stage, and the done-screen button calls
+  // resetSession() and navigates. Landing on a different stage/activity must
+  // return to the plan phase for that target instead of staying stuck on
+  // "Session complete". (resetSession itself also sets phase "plan".)
+  useEffect(() => {
+    resetSession();
+  }, [requestedStageId, requestedActivityId, resetSession]);
 
   // Speed runs: one clock per card.
   useEffect(() => {

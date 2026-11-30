@@ -15,7 +15,7 @@ import {
   Sparkles,
   Type,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
@@ -164,6 +164,10 @@ function ModulePrintPage() {
   const [options, setOptions] = useState<ModulePrintOptions>(loadOptions);
   const [docxWorking, setDocxWorking] = useState(false);
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
+  // The in-flight export's AbortController: the Cancel button aborts it,
+  // and the exporter stops at the next chunk boundary.
+  const exportAbortRef = useRef<AbortController | null>(null);
+  const cancelExport = () => exportAbortRef.current?.abort();
   const dims = getPaperDims(options.paper, options.orientation);
 
   useEffect(() => {
@@ -204,11 +208,19 @@ function ModulePrintPage() {
     setOptions((current) => ({ ...current, ...changes }));
   const handleExportDocx = async () => {
     if (!module) return;
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setDocxWorking(true);
     try {
       // docx is a ~1 MB library — keep it out of the route chunk and load it
       // only when a Word export is actually requested.
-      const { moduleDocxBlob } = await import("@/lib/docx-export");
+      const {
+        moduleDocxBlob,
+        DocxExportWarnings,
+        warningsToastDescription,
+      } = await import("@/lib/docx-export");
+      const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
+      const warnings = new DocxExportWarnings();
       const blob = await moduleDocxBlob(
         module,
         state.decks,
@@ -228,19 +240,24 @@ function ModulePrintPage() {
           palette: options.palette,
           printStyle: options.printStyle,
         },
+        undefined,
+        warnings,
+        { signal: controller.signal },
       );
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `${module.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || "module"} — study sheet.docx`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      toast.success("Word document downloaded");
+      downloadBlob(blob, `${sanitizeDocxFilename(module.title, "module")} — study sheet.docx`);
+      toast.success("Word document downloaded", {
+        description: warningsToastDescription(warnings),
+      });
     } catch (error) {
+      if (error instanceof Error && error.name === "DocxExportAbortedError") {
+        toast.info("Word export cancelled");
+        return;
+      }
       console.error("DOCX export failed:", error);
       const message = error instanceof Error ? error.message : String(error);
       toast.error("The Word file didn't download", { description: message.slice(0, 200) });
     } finally {
+      if (exportAbortRef.current === controller) exportAbortRef.current = null;
       setDocxWorking(false);
     }
   };
@@ -268,6 +285,11 @@ function ModulePrintPage() {
                 <Button variant="outline" onClick={handleExportDocx} disabled={docxWorking}>
                   <FileText /> {docxWorking ? "Preparing…" : "Save as Word file"}
                 </Button>
+                {docxWorking && (
+                  <Button variant="outline" onClick={cancelExport}>
+                    Cancel export
+                  </Button>
+                )}
                 <Button variant="outline" onClick={handleSavePdf}>
                   <ArrowDownToLine /> Save as PDF
                 </Button>

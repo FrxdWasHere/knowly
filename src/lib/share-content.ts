@@ -10,6 +10,7 @@ import type {
 } from "@/lib/types";
 import type { ExamOptions, ExamTheme } from "@/lib/exam-print";
 import { shuffleArray } from "@/lib/answers";
+import { createId } from "@/lib/id";
 import { validateQuestionsJson } from "@/lib/schema";
 
 export const SHARE_RESOURCE_TYPES = [
@@ -235,17 +236,21 @@ export function createViewerDeckCopy(
     });
   }
 
-  const validQuestions = validEntries.map(({ copy }) => copy);
+  // A shared copy must be isolated from the original deck: mint fresh
+  // question ids here. validateQuestionsJson preserves supplied ids (so a
+  // re-import can dedup), so without this the copy would share ids with the
+  // original and its learning-path references would point at the originals.
+  const questionIdMap = new Map(validEntries.map(({ source }) => [source.id, createId()] as const));
+  const validQuestions = validEntries.map(({ source, copy }) => ({
+    ...copy,
+    id: questionIdMap.get(source.id) ?? copy.id,
+  }));
   if (!validQuestions.length) {
     return {
       ok: false,
       error: firstValidationError ?? "The deck does not contain valid practice questions.",
     };
   }
-
-  const questionIdMap = new Map(
-    validEntries.map(({ source, copy }) => [source.id, copy.id] as const),
-  );
   const learningPath: LearningPath | undefined =
     resource.payload.learningPath && resource.payload.stages?.length
       ? {

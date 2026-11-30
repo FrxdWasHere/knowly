@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarPlus, CalendarX2, Clock3, GraduationCap, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
@@ -26,6 +26,8 @@ import {
 import {
   DAY_NAMES,
   currentSlot,
+  findOverlappingSlot,
+  isValidTime,
   mondayIndex,
   prettyTime,
   slotMinutes,
@@ -68,15 +70,21 @@ function TimetablePage() {
 
   const slots = useMemo(() => sortSlots(state.timetable), [state.timetable]);
   const weekDay = mondayIndex(new Date());
+  // Recompute the banner every minute so "Happening now / Next up" tracks the
+  // clock while the page stays open.
+  const [nowTick, setNowTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowTick((tick) => tick + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const now = new Date();
-  const comingUp = useMemo(
-    () =>
-      currentSlot(state.timetable, {
-        day: weekDay,
-        minutes: now.getHours() * 60 + now.getMinutes(),
-      }),
-    [state.timetable, weekDay],
-  );
+  const comingUp = useMemo(() => {
+    const current = new Date();
+    return currentSlot(state.timetable, {
+      day: mondayIndex(current),
+      minutes: current.getHours() * 60 + current.getMinutes(),
+    });
+  }, [state.timetable, nowTick]);
 
   const openNew = () => setDraft(emptyDraft());
   const openEdit = (slot: TimetableSlot) =>
@@ -99,8 +107,19 @@ function TimetablePage() {
       toast.error("Give your class a name");
       return;
     }
+    if (!isValidTime(draft.start) || !isValidTime(draft.end)) {
+      toast.error("Pick a start and finish time");
+      return;
+    }
     if (draft.start === draft.end || toMinutes(draft.end) <= toMinutes(draft.start)) {
       toast.error("The finish time must be after the start time");
+      return;
+    }
+    const clash = findOverlappingSlot(state.timetable, draft, draft.id || undefined);
+    if (clash) {
+      toast.error(`That overlaps with “${clash.title}”`, {
+        description: `${DAY_NAMES[clash.day]} ${prettyTime(clash.start)} – ${prettyTime(clash.end)} — pick a time that doesn't clash.`,
+      });
       return;
     }
     upsertSlot({
@@ -116,6 +135,7 @@ function TimetablePage() {
       courseId: draft.courseId || undefined,
       color: state.decks.find((d) => d.id === draft.deckId)?.color,
     });
+    toast.success(draft.id ? `Saved “${draft.title.trim()}”` : `Added “${draft.title.trim()}”`);
     setDraft(null);
   };
 
@@ -417,7 +437,9 @@ function DayColumn({
       </div>
       <div className="flex flex-1 flex-col gap-2 p-2">
         {slots.length === 0 ? (
-          <p className="px-1.5 py-3 text-center text-[11px] text-muted-foreground">—</p>
+          <p className="px-1.5 py-3 text-center text-[11px] text-muted-foreground">
+            No classes — tap + to add one
+          </p>
         ) : (
           slots.map((slot) => (
             <SlotCard
@@ -465,7 +487,7 @@ function SlotCard({
             {prettyTime(slot.start)} – {prettyTime(slot.end)} · {slotMinutes(slot)}m
           </p>
         </div>
-        <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+        <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
           <button
             type="button"
             aria-label={`Edit ${slot.title}`}

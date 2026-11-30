@@ -965,7 +965,9 @@ function recomputeActivity(activity: LearningActivity): LearningActivity {
   const total = activity.questions.length;
   const mastered = activity.questions.filter((ref) => ref.mastered).length;
   const masteryPct = total ? Math.round((mastered / total) * 100) : 0;
-  const completed = activity.completed || (total > 0 && masteryPct >= 70);
+  // Completed is derived from current mastery, not sticky: an activity whose
+  // mastery drops back below the bar un-completes (bug bash 2 #18).
+  const completed = total > 0 && masteryPct >= 70;
   return {
     ...activity,
     masteryPct,
@@ -982,8 +984,10 @@ function recomputeStage(stage: LearningStage, now: number): LearningStage {
   const masteryPct = uniqueIds.length
     ? Math.round((masteredIds.length / uniqueIds.length) * 100)
     : 0;
+  // Completed is derived from current mastery, not sticky: a stage whose
+  // mastery drops back below the bar un-completes (bug bash 2 #18).
   const status =
-    stage.progress.status === "completed" || (uniqueIds.length > 0 && masteryPct >= 80)
+    uniqueIds.length > 0 && masteryPct >= 80
       ? "completed"
       : stage.progress.status === "in-progress" || refs.some((ref) => ref.attempts > 0)
         ? "in-progress"
@@ -996,8 +1000,7 @@ function recomputeStage(stage: LearningStage, now: number): LearningStage {
     progress: {
       ...stage.progress,
       status,
-      completedAt:
-        status === "completed" ? (stage.progress.completedAt ?? now) : stage.progress.completedAt,
+      completedAt: status === "completed" ? (stage.progress.completedAt ?? now) : undefined,
       startedAt:
         stage.progress.startedAt ?? (refs.some((ref) => ref.attempts > 0) ? now : undefined),
     },
@@ -1055,8 +1058,12 @@ export function markStageCompleted(path: LearningPath, stageId: string): Learnin
         stage.id === stageId
           ? {
               ...stage,
+              // Completion is derived from mastery by recomputeStage, so
+              // explicitly completing a stage counts its cards as mastered;
+              // otherwise the completion would be undone immediately.
               activities: stage.activities.map((activity) => ({
                 ...activity,
+                questions: activity.questions.map((ref) => ({ ...ref, mastered: true })),
                 completed: true,
                 completedAt: activity.completedAt ?? now,
               })),
@@ -1121,7 +1128,8 @@ export function applyLearningPathAnswer(
           ...ref,
           attempts: ref.attempts + 1,
           correctAttempts: ref.correctAttempts + (correct ? 1 : 0),
-          mastered: ref.mastered || correct,
+          // A miss clears mastery: mastered is the latest answer, not sticky.
+          mastered: correct,
           lastAnsweredAt: now,
         };
       });
@@ -1522,7 +1530,17 @@ export function parseLearningPath(
     const activity = last.activities[last.activities.length - 1];
     if (activity) {
       activity.questions.push(...refsFromQuestions(uncovered, existingRefs));
-      activity.estimatedMinutes = Math.max(activity.estimatedMinutes, questionMinutes(uncovered));
+      // Recompute from every question now in the activity: appending more
+      // questions must grow the estimate, not just race the old one.
+      activity.estimatedMinutes = questionMinutes(
+        activity.questions
+          .map((ref) => deck.questions.find((q) => q.id === ref.questionId))
+          .filter((q): q is Question => Boolean(q)),
+      );
+      last.estimatedMinutes = last.activities.reduce(
+        (total, candidate) => total + candidate.estimatedMinutes,
+        0,
+      );
     } else {
       last.activities.push({
         id: uid("act"),
@@ -1615,7 +1633,22 @@ export function mergeQuestionsIntoPath(
     if (!activity.questions.some((ref) => ref.questionId === question.id)) {
       activity.questions.push(refFor(question));
     }
-    activity.estimatedMinutes = Math.max(activity.estimatedMinutes, questionMinutes([question]));
+    // Recompute from every question now in the activity: appending more
+    // questions must grow the estimate, not just race the old one.
+    activity.estimatedMinutes = questionMinutes(
+      activity.questions
+        .map((ref) => deck.questions.find((q) => q.id === ref.questionId))
+        .filter((q): q is Question => Boolean(q)),
+    );
+  });
+
+  // Stage totals follow their activities: recomputeStage keeps a truthy
+  // stage estimate, so refresh it here after the activities grew.
+  stages.forEach((stage) => {
+    stage.estimatedMinutes = stage.activities.reduce(
+      (total, activity) => total + activity.estimatedMinutes,
+      0,
+    );
   });
 
   if (leftovers.length) {

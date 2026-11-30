@@ -186,6 +186,14 @@ function buildQuestion(
       }
       break;
     }
+    case "fill-blank": {
+      if (countBlanks(q.question) === 0) {
+        errors.push(
+          `questions[${i}]: fill-blank questions must include at least one ${BLANK_TOKEN} placeholder in the question text.`,
+        );
+      }
+      break;
+    }
     case "word-bank": {
       const slots = countBlanks(q.question);
       if (!q.blanks || !q.blanks.length) {
@@ -764,7 +772,7 @@ export function validateQuestionsJson(
     }
     if (!q.explanation)
       warnings.push(`questions[${i}]: no explanation given — adding one makes review stronger.`);
-    return buildQuestion(q, i, errors, warnings, uid());
+    return buildQuestion(q, i, errors, warnings, q.id || uid());
   });
 
   if (errors.length) return { ok: false, errors, warnings };

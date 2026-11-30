@@ -44,18 +44,23 @@ interface LearningPathDisplayProps {
 export function LearningPathDisplay({ deckId, className }: LearningPathDisplayProps) {
   const { state } = useKnowly();
   const deck = state.decks.find((d) => d.id === deckId);
-  
-  if (!deck || !deck.learningPath) {
+
+  if (!deck || !deck.learningPath || typeof deck.learningPath !== "object") {
     return null;
   }
 
+  // Defensive reads throughout: this component must not throw on a loose or
+  // un-normalized path (bug bash 2 #40). It is still not wired into any page;
+  // these guards only make it safe to mount.
   const learningPath = deck.learningPath;
-  
+  const stages = Array.isArray(learningPath.stages) ? learningPath.stages : [];
+
   // Calculate overall progress
-  const totalStages = learningPath.stages.length;
-  const completedStages = learningPath.stages.filter(s => s.progress.status === "completed").length;
-  const totalMasteryPct = learningPath.totalMasteryPct;
-  
+  const totalStages = stages.length;
+  const completedStages = stages.filter((s) => s?.progress?.status === "completed").length;
+  const totalMasteryPct =
+    typeof learningPath.totalMasteryPct === "number" ? learningPath.totalMasteryPct : 0;
+
   return (
     <div className={cn("space-y-6", className)}>
       {/* Learning Path Header */}
@@ -65,10 +70,13 @@ export function LearningPathDisplay({ deckId, className }: LearningPathDisplayPr
             <div className="flex items-center gap-2 mb-2">
               <Sparkles className="size-5 text-primary" />
               <h2 className="font-display text-xl font-semibold">Learning Path</h2>
-              <Badge variant="outline" className="text-xs">Deck: {deck.title}</Badge>
+              <Badge variant="outline" className="text-xs">
+                Deck: {deck.title}
+              </Badge>
             </div>
             <p className="text-sm text-muted-foreground">
-              {learningPath.description || `Your personalized learning journey through ${deck.subject}`}
+              {learningPath.description ||
+                `Your personalized learning journey through ${deck.subject}`}
             </p>
           </div>
           <div className="text-right">
@@ -76,41 +84,49 @@ export function LearningPathDisplay({ deckId, className }: LearningPathDisplayPr
             <div className="text-xs text-muted-foreground">Overall mastery</div>
           </div>
         </div>
-        
+
         {/* Progress bar */}
         <div className="mt-6">
           <div className="flex justify-between text-xs mb-2">
             <span className="text-muted-foreground">Completed</span>
-            <span className="font-medium">{completedStages} of {totalStages} stages</span>
+            <span className="font-medium">
+              {completedStages} of {totalStages} stages
+            </span>
           </div>
-          <Progress value={(completedStages / totalStages) * 100} className="h-2" />
+          <Progress
+            value={totalStages ? (completedStages / totalStages) * 100 : 0}
+            className="h-2"
+          />
         </div>
       </Card>
-      
+
       {/* Learning Path Timeline */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">Learning Stages</h3>
           <Badge variant="outline">{totalStages} stages</Badge>
         </div>
-        
-        {learningPath.stages.map((stage, index) => (
-          <StageCard key={stage.id} stage={stage} index={index} total={totalStages} />
+
+        {stages.map((stage, index) => (
+          <StageCard key={stage?.id ?? index} stage={stage} index={index} total={totalStages} />
         ))}
       </div>
-      
+
       {/* Quick Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <StatCard
           icon={Clock}
           label="Estimated time"
-          value={`${learningPath.estimatedMinutes} min`}
-          subValue={`${learningPath.stages.length} stages`}
+          value={`${typeof learningPath.estimatedMinutes === "number" ? learningPath.estimatedMinutes : 0} min`}
+          subValue={`${stages.length} stages`}
         />
         <StatCard
           icon={ListCheck}
           label="Concepts covered"
-          value={learningPath.conceptsCovered.length.toString()}
+          value={(Array.isArray(learningPath.conceptsCovered)
+            ? learningPath.conceptsCovered.length
+            : 0
+          ).toString()}
           subValue="Key topics"
         />
         <StatCard
@@ -133,14 +149,30 @@ export function LearningPathDisplay({ deckId, className }: LearningPathDisplayPr
 /**
  * StageCard - Displays a single stage in the learning path
  */
-function StageCard({ stage, index, total }: { stage: LearningStage; index: number; total: number }) {
+function StageCard({
+  stage,
+  index,
+  total,
+}: {
+  stage: LearningStage;
+  index: number;
+  total: number;
+}) {
   const [expanded, setExpanded] = useState(false);
-  
+
+  // Defensive reads: a loose stage may lack progress, concepts or activities.
+  const progress: Partial<LearningStage["progress"]> = stage?.progress ?? {};
+  const activities = Array.isArray(stage?.activities) ? stage.activities : [];
+  const concepts = Array.isArray(stage?.concepts) ? stage.concepts : [];
+  const masteryPct = typeof stage?.masteryPct === "number" ? stage.masteryPct : 0;
+  const estimatedMinutes = typeof stage?.estimatedMinutes === "number" ? stage.estimatedMinutes : 0;
+  const title = stage?.title ?? "Untitled stage";
+
   const isLast = index === total - 1;
-  const isActive = stage.progress.status === "in-progress";
-  const isCompleted = stage.progress.status === "completed";
-  const isNotStarted = stage.progress.status === "not-started";
-  
+  const isActive = progress.status === "in-progress";
+  const isCompleted = progress.status === "completed";
+  const isNotStarted = progress.status === "not-started";
+
   const statusIcon = isCompleted ? (
     <CheckCircle2 className="size-5 text-success" />
   ) : isActive ? (
@@ -154,34 +186,35 @@ function StageCard({ stage, index, total }: { stage: LearningStage; index: numbe
   ) : (
     <Circle className="size-5" />
   );
-  
+
   return (
     <Card className={cn("overflow-hidden transition-all", isActive && "ring-2 ring-primary")}>
       {/* Stage header */}
-      <div 
+      <div
         className="flex items-center gap-4 p-4 cursor-pointer hover:bg-surface-2/50"
         onClick={() => setExpanded(!expanded)}
       >
         <div className="flex-shrink-0">
           <div className="flex flex-col items-center gap-1">
-            <div className={cn(
-              "flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold",
-              isCompleted ? "bg-success text-success-foreground" : "bg-primary text-primary-foreground"
-            )}>
+            <div
+              className={cn(
+                "flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold",
+                isCompleted
+                  ? "bg-success text-success-foreground"
+                  : "bg-primary text-primary-foreground",
+              )}
+            >
               {index + 1}
             </div>
             {!isLast && (
-              <div className={cn(
-                "w-0.5 h-6",
-                isCompleted ? "bg-success" : "bg-secondary"
-              )} />
+              <div className={cn("w-0.5 h-6", isCompleted ? "bg-success" : "bg-secondary")} />
             )}
           </div>
         </div>
-        
+
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <h4 className="font-medium truncate">{stage.title}</h4>
+            <h4 className="font-medium truncate">{title}</h4>
             {isCompleted && (
               <Badge className="bg-success text-success-foreground text-[10px]">Completed</Badge>
             )}
@@ -189,15 +222,15 @@ function StageCard({ stage, index, total }: { stage: LearningStage; index: numbe
               <Badge className="bg-primary text-primary-foreground text-[10px]">In Progress</Badge>
             )}
           </div>
-          <p className="text-xs text-muted-foreground truncate">{stage.purpose}</p>
+          <p className="text-xs text-muted-foreground truncate">{stage?.purpose ?? ""}</p>
         </div>
-        
+
         <div className="flex items-center gap-2">
-          <span className="text-sm font-medium">{stage.masteryPct}%</span>
+          <span className="text-sm font-medium">{masteryPct}%</span>
           {statusIcon}
         </div>
       </div>
-      
+
       {/* Expanded content */}
       {expanded && (
         <div className="border-t border-border p-4 bg-surface-2/30">
@@ -207,48 +240,58 @@ function StageCard({ stage, index, total }: { stage: LearningStage; index: numbe
                 Concepts
               </h5>
               <div className="flex flex-wrap gap-1">
-                {stage.concepts.map(concept => (
+                {concepts.map((concept) => (
                   <Badge key={concept} variant="secondary" className="text-xs">
                     {concept}
                   </Badge>
                 ))}
               </div>
             </div>
-            
+
             <div>
               <h5 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
-                Activities ({stage.activities.length})
+                Activities ({activities.length})
               </h5>
               <div className="space-y-1">
-                {stage.activities.map(activity => (
-                  <div key={activity.id} className="flex items-center gap-2 text-xs">
-                    <ActivityTypeIcon type={activity.type} />
-                    <span className="truncate">{activity.title}</span>
+                {activities.map((activity) => (
+                  <div
+                    key={activity?.id ?? activity?.title}
+                    className="flex items-center gap-2 text-xs"
+                  >
+                    <ActivityTypeIcon type={activity?.type} />
+                    <span className="truncate">{activity?.title ?? "Untitled activity"}</span>
                     <span className="text-muted-foreground ml-auto">
-                      {activity.masteryPct}% mastered
+                      {typeof activity?.masteryPct === "number" ? activity.masteryPct : 0}% mastered
                     </span>
                   </div>
                 ))}
               </div>
             </div>
           </div>
-          
+
           {/* Progress */}
           <div className="mt-4">
             <div className="flex justify-between text-xs mb-1">
               <span className="text-muted-foreground">Stage progress</span>
-              <span className="font-medium">{stage.masteryPct}%</span>
+              <span className="font-medium">{masteryPct}%</span>
             </div>
-            <Progress value={stage.masteryPct} className="h-1.5" />
+            <Progress value={masteryPct} className="h-1.5" />
           </div>
-          
+
           {/* Stats */}
           <div className="mt-4 flex items-center gap-4 text-xs text-muted-foreground">
-            <span>{stage.estimatedMinutes} min estimated</span>
+            <span>{estimatedMinutes} min estimated</span>
             <span>•</span>
-            <span>{stage.progress.totalQuestionsAnswered} questions answered</span>
+            <span>
+              {typeof progress.totalQuestionsAnswered === "number"
+                ? progress.totalQuestionsAnswered
+                : 0}{" "}
+              questions answered
+            </span>
             <span>•</span>
-            <span>{stage.progress.correctAnswers} correct</span>
+            <span>
+              {typeof progress.correctAnswers === "number" ? progress.correctAnswers : 0} correct
+            </span>
           </div>
         </div>
       )}
@@ -259,7 +302,7 @@ function StageCard({ stage, index, total }: { stage: LearningStage; index: numbe
 /**
  * ActivityTypeIcon - Returns an icon based on activity type
  */
-function ActivityTypeIcon({ type }: { type: ActivityType }) {
+function ActivityTypeIcon({ type }: { type?: ActivityType }) {
   const iconMap: Record<ActivityType, React.ReactNode> = {
     "concept-introduction": <BookOpen className="size-3.5" />,
     "understanding-check": <CheckCircle2 className="size-3.5" />,
@@ -278,8 +321,8 @@ function ActivityTypeIcon({ type }: { type: ActivityType }) {
     "bonus-challenge": <Flame className="size-3.5" />,
     "error-analysis": <ListCheck className="size-3.5" />,
   };
-  
-  return iconMap[type] || <Layers className="size-3.5" />;
+
+  return (type ? iconMap[type] : undefined) || <Layers className="size-3.5" />;
 }
 
 /**

@@ -240,7 +240,7 @@ export function deckSrs(deck: Deck, now = Date.now()): DeckSrs {
     learning,
     young,
     mature,
-    health: total ? Math.round(((scheduled + mature) / (total * 2)) * 100) : 0,
+    health: total ? Math.round((scheduled / total) * 100) : 0,
     nextDue,
     ease: seen ? Number((easeSum / seen).toFixed(2)) : 2.5,
     retention: seen ? Math.round(((seen - lapsed) / seen) * 100) : 0,
@@ -322,7 +322,8 @@ export interface LeechItem extends DueItem {
 
 /**
  * Every card that keeps lapsing, worst first. Suspended cards are included
- * so they can be un-paused from the same screen.
+ * only when they also meet the lapse threshold, so they can be un-paused
+ * from the same screen — a paused card with no lapses is not a leech.
  */
 export function collectLeeches(decks: Deck[], threshold = LEECH_THRESHOLD): LeechItem[] {
   const items: LeechItem[] = [];
@@ -333,7 +334,7 @@ export function collectLeeches(decks: Deck[], threshold = LEECH_THRESHOLD): Leec
       const card = map[q.id];
       if (!card || card.reps === 0) continue;
       const isPaused = paused.has(q.id);
-      if (card.lapses < threshold && !isPaused) continue;
+      if (card.lapses < threshold) continue;
       items.push({
         deckId: deck.id,
         deckTitle: deck.title,
@@ -364,7 +365,9 @@ export function forecast(decks: Deck[], days = 7, now = Date.now()): ForecastDay
 
   for (const deck of decks) {
     const map = deck.srs ?? {};
+    const paused = suspendedSet(deck);
     for (const q of deck.questions) {
+      if (paused.has(q.id)) continue;
       const card = map[q.id];
       const key = isDue(card, now) ? todayKey : dayKey(card!.due);
       if (key > lastKey) continue;
@@ -420,4 +423,15 @@ export function gradeFromOutcome(
   if (outcome === "incorrect") return "again";
   // fast, confident recall counts as easy
   return timeMs != null && timeMs < 6000 ? "easy" : "good";
+}
+
+/**
+ * In-round retry cap (bug bash 2 #6): a card already graded "again" in this
+ * round must not be re-graded when it comes back seconds later — a correct
+ * retry would otherwise promote it to a multi-day interval and erase the
+ * 10-minute relearning step. Returns null when the retry must not be
+ * graded at all, so the card keeps interval 0 until the next session.
+ */
+export function capRetryGrade(grade: SrsGrade, gradedAgainThisRound: boolean): SrsGrade | null {
+  return gradedAgainThisRound ? null : grade;
 }

@@ -8,6 +8,39 @@ const configured = Boolean(
   import.meta.env["VITE_SUPABASE_URL"] && import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"],
 );
 
+/**
+ * Custom URL scheme the desktop app handles for email auth links
+ * (bug-bash-2 #2). The Tauri side registers it (`tauri.conf.json >
+ * plugins > deep-link > desktop.schemes`) and routes `knowly://auth/*`
+ * into the app window, so a confirmation / reset link re-opens the app
+ * instead of signing in a throwaway system-browser copy.
+ */
+export const DESKTOP_AUTH_SCHEME = "knowly";
+
+/**
+ * Whether this is the Tauri desktop webview. Deliberately stricter than
+ * `isDesktopEnvironment` in `src/lib/share-url.ts`: that one also treats
+ * plain localhost as desktop, which is right for share links but wrong
+ * here — a regular browser on localhost must keep an http(s) redirect,
+ * or the emailed link would be a dead `knowly://` URL.
+ */
+export function isDesktopApp(): boolean {
+  if (typeof window === "undefined") return false;
+  return Boolean((window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
+}
+
+/**
+ * Email redirect target for sign-up confirmation and password reset.
+ * Desktop uses `knowly://auth/callback` / `knowly://auth/reset-password`;
+ * the web keeps the current origin. With no window (SSR) the bare path
+ * is returned so callers can still build a URL.
+ */
+export function getEmailAuthRedirectUrl(path: "/auth/callback" | "/auth/reset-password"): string {
+  if (isDesktopApp()) return `${DESKTOP_AUTH_SCHEME}://${path.slice(1)}`;
+  if (typeof window === "undefined") return path;
+  return `${window.location.origin}${path}`;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   // AuthProvider is rendered by the root route (src/routes/__root.tsx),
   // inside the RouterProvider, so useNavigate is available here. Wiring
@@ -68,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data, error: authError } = await supabase.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+      options: { emailRedirectTo: getEmailAuthRedirectUrl("/auth/callback") },
     });
     if (authError) throw authError;
     return Boolean(data.session);
@@ -76,7 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const sendPasswordReset = useCallback(async (email: string) => {
     const { error: authError } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/auth/reset-password`,
+      redirectTo: getEmailAuthRedirectUrl("/auth/reset-password"),
     });
     if (authError) throw authError;
   }, []);

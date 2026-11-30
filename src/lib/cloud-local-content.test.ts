@@ -57,6 +57,7 @@ describe("cloud local content", () => {
     await expect(exportCloudLocalContent()).resolves.toEqual({
       restorePoints: [restorePoint],
       modulePrintPages: { "module-1": ["Extra page"] },
+      skippedEntries: 0,
     });
   });
 
@@ -87,5 +88,46 @@ describe("cloud local content", () => {
     );
     expect(listener).toHaveBeenCalledOnce();
     unsubscribe();
+  });
+
+  // Bug-bash-2 #16: export used to throw on any invalid restore point or
+  // print-pages entry, and captureSnapshot runs on every sync operation,
+  // so one bad entry bricked sync permanently. Invalid entries are now
+  // skipped (and counted) instead of throwing.
+  it("skips an invalid restore point instead of throwing", async () => {
+    const malformed = { id: "bad", label: "no data field" };
+    localValues.set("studyforge.snapshots.v1", JSON.stringify([restorePoint, malformed]));
+
+    const content = await exportCloudLocalContent();
+
+    expect(content.restorePoints).toEqual([restorePoint]);
+    expect(content.skippedEntries).toBe(1);
+  });
+
+  it("skips malformed module print pages instead of throwing", async () => {
+    vi.mocked(storage.keys).mockResolvedValue([
+      `${MODULE_PRINT_PAGES_PREFIX}module-1`,
+      `${MODULE_PRINT_PAGES_PREFIX}module-2`,
+      `${MODULE_PRINT_PAGES_PREFIX}module-3`,
+    ]);
+    vi.mocked(storage.getItem).mockImplementation(async (key: string) => {
+      if (key.endsWith("module-1")) return JSON.stringify(["Good page"]);
+      if (key.endsWith("module-2")) return "{not json";
+      return JSON.stringify([1, 2]);
+    });
+
+    const content = await exportCloudLocalContent();
+
+    expect(content.modulePrintPages).toEqual({ "module-1": ["Good page"] });
+    expect(content.skippedEntries).toBe(2);
+  });
+
+  it("returns an empty restore-point list when the stored blob is not JSON", async () => {
+    localValues.set("studyforge.snapshots.v1", "{not json");
+
+    const content = await exportCloudLocalContent();
+
+    expect(content.restorePoints).toEqual([]);
+    expect(content.skippedEntries).toBe(1);
   });
 });

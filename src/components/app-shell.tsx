@@ -2,46 +2,20 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
   Library,
-  Wand2,
-  Download,
   BrainCircuit,
   Brain,
-  BarChart3,
-  Trophy,
-  Settings as SettingsIcon,
   Flame,
   Zap,
   PanelLeftClose,
   PanelLeft,
   Printer,
-  FileText,
   Rocket,
   GraduationCap,
-  CalendarCheck,
   ChevronDown,
-  ChevronRight,
-  LibraryBig,
   BookOpen,
-  Compass,
-  Activity,
-  SlidersHorizontal,
   Table2,
-  Timer,
-  Star,
-  Hammer,
   Target,
-  Bug,
-  Hash,
-  NotebookPen,
-  NotebookText,
-  BookMarked,
-  CalendarClock,
-  Tags,
   Search,
-  Camera,
-  FileBarChart,
-  Shuffle,
-  Keyboard,
   HardDrive,
   ArrowLeft,
   BookOpenCheck,
@@ -64,6 +38,7 @@ import { collectDue } from "@/lib/srs";
 import { courseStats, lessonProgress, nextLesson } from "@/lib/courses";
 import type { Course } from "@/lib/types";
 import { normalizeSidebarGroups } from "@/lib/sidebar-preferences";
+import { NAV_GROUPS, type NavGroup, type NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useWallpaperUrl } from "@/hooks/use-wallpaper-url";
@@ -74,310 +49,8 @@ import { CopyrightNotice } from "@/components/copyright-notice";
 import { BugReportForm } from "@/components/bug-report-form";
 import { CommandPalette, useCommandPalette } from "@/components/command-palette";
 import { ImportPanel } from "@/components/import-panel";
-import { openImportPanel } from "@/lib/import-panel";
 import { DeveloperDashboard } from "@/components/developer-dashboard";
 import { toast } from "sonner";
-
-interface NavItem {
-  to: string;
-  label: string;
-  icon: typeof LayoutDashboard;
-  exact: boolean;
-  active?: boolean;
-  /** Short line explaining what the feature does — shown under the label. */
-  hint?: string;
-  /** When set the row runs an action instead of navigating (e.g. open the import panel). */
-  onClick?: () => void;
-}
-
-interface NavGroup {
-  label: string;
-  icon: typeof LayoutDashboard;
-  /** One-liner shown next to the section heading. */
-  hint?: string;
-  items: NavItem[];
-}
-
-/**
- * Every sidebar section and its items. The order they appear in is controlled by
- * `DEFAULT_SIDEBAR_GROUPS` (and each user's saved `settings.sidebarGroups`), so this
- * array only declares what lives inside each section.
- */
-const NAV_GROUPS: NavGroup[] = [
-  {
-    label: "Home",
-    icon: LayoutDashboard,
-    items: [
-      {
-        to: "/dashboard",
-        label: "Dashboard",
-        icon: LayoutDashboard,
-        exact: true,
-        hint: "Daily snapshot — due cards, streak, weak topics",
-      },
-    ],
-  },
-  {
-    label: "Study",
-    icon: Brain,
-    hint: "Every way to practice",
-    items: [
-      {
-        to: "/review",
-        label: "Daily Review",
-        icon: Brain,
-        exact: false,
-        hint: "Cards due today, on a smart schedule",
-      },
-      {
-        to: "/cram",
-        label: "Cram Mode",
-        icon: Rocket,
-        exact: false,
-        hint: "Last-minute blitz — ignores the schedule",
-      },
-      {
-        to: "/quiz",
-        label: "Practice Quiz",
-        icon: BrainCircuit,
-        exact: false,
-        hint: "Build a custom quiz from any decks",
-      },
-      {
-        to: "/exam",
-        label: "Exam Simulator",
-        icon: GraduationCap,
-        exact: false,
-        hint: "Timed mock exam, graded after submit",
-      },
-      {
-        to: "/print",
-        label: "Print Exam",
-        icon: Printer,
-        exact: false,
-        hint: "Paper exam + answer key, ready to print",
-      },
-      {
-        to: "/papers",
-        label: "Paper Shelf",
-        icon: FileText,
-        exact: true,
-        hint: "Saved papers with every sitting's score",
-      },
-      {
-        to: "/focus",
-        label: "Focus Timer",
-        icon: Timer,
-        exact: false,
-        hint: "Pomodoro rounds with session tracking",
-      },
-    ],
-  },
-  {
-    label: "Learning",
-    icon: BookMarked,
-    hint: "Courses, modules, and your class schedule",
-    items: [
-      {
-        to: "/courses",
-        label: "Courses",
-        icon: BookMarked,
-        exact: false,
-        hint: "Structured lessons, checkpoints, and exams",
-      },
-      {
-        to: "/modules",
-        label: "Modules",
-        icon: BookOpen,
-        exact: true,
-        hint: "Standalone lessons",
-      },
-      {
-        to: "/timetable",
-        label: "Timetable",
-        icon: CalendarClock,
-        exact: true,
-        hint: "Your weekly classes and revision plan",
-      },
-    ],
-  },
-  {
-    label: "Library",
-    icon: Library,
-    hint: "Browse and organize your study materials",
-    items: [
-      {
-        to: "/decks",
-        label: "Deck Library",
-        icon: Library,
-        exact: false,
-        hint: "All decks with due-count and mastery",
-      },
-      {
-        to: "/cards",
-        label: "Card Browser",
-        icon: Table2,
-        exact: false,
-        hint: "One searchable table of every question",
-      },
-      {
-        to: "/tags",
-        label: "Tag Explorer",
-        icon: Hash,
-        exact: false,
-        hint: "Browse by tag and concept",
-      },
-      {
-        to: "/bookmarks",
-        label: "Bookmarks & Notes",
-        icon: Star,
-        exact: false,
-        hint: "Starred cards with your personal notes",
-      },
-      {
-        to: "/labels",
-        label: "Binder Labels",
-        icon: Tags,
-        exact: true,
-        hint: "Colour-code decks, courses and papers",
-      },
-      {
-        to: "/deck-tools",
-        label: "Merge & Split",
-        icon: Shuffle,
-        exact: false,
-        hint: "Combine decks or split one by tag",
-      },
-      {
-        to: "/notes",
-        label: "Notebooks",
-        icon: NotebookText,
-        exact: false,
-        hint: "Handwriting, drawing, PDF pages and audio",
-      },
-      {
-        to: "/journal",
-        label: "Study Journal",
-        icon: NotebookPen,
-        exact: false,
-        hint: "Daily reflections with mood and tags",
-      },
-    ],
-  },
-  {
-    label: "Create",
-    icon: Wand2,
-    hint: "Build, generate, or import study materials",
-    items: [
-      {
-        to: "/generate",
-        label: "Prompt Studio",
-        icon: Wand2,
-        exact: false,
-        hint: "Create deck, course, or module prompts in one studio",
-      },
-      {
-        to: "/import",
-        label: "Import",
-        icon: Download,
-        exact: false,
-        hint: "Any Knowly file: deck, questions, course, module, notebook, backup",
-        onClick: () => openImportPanel(),
-      },
-      {
-        to: "/forge",
-        label: "Deck Forge",
-        icon: Hammer,
-        exact: false,
-        hint: "Build cards by hand",
-      },
-      {
-        to: "/modules/forge",
-        label: "Module Forge",
-        icon: Hammer,
-        exact: false,
-        hint: "Build a module block by block",
-      },
-    ],
-  },
-  {
-    label: "Progress",
-    icon: Activity,
-    hint: "See how you're doing",
-    items: [
-      {
-        to: "/stats",
-        label: "Statistics",
-        icon: BarChart3,
-        exact: false,
-        hint: "Heatmap, study time, accuracy trends",
-      },
-      {
-        to: "/goals",
-        label: "Goals & Streaks",
-        icon: CalendarCheck,
-        exact: false,
-        hint: "Daily question goals and streak milestones",
-      },
-      {
-        to: "/achievements",
-        label: "Achievements",
-        icon: Trophy,
-        exact: false,
-        hint: "Badges unlocked as you study",
-      },
-      {
-        to: "/weak-spots",
-        label: "Weak Spots",
-        icon: Target,
-        exact: false,
-        hint: "Find your shakiest cards and concepts",
-      },
-      {
-        to: "/leeches",
-        label: "Trouble Cards",
-        icon: Bug,
-        exact: false,
-        hint: "Fix the cards you keep forgetting",
-      },
-      {
-        to: "/report",
-        label: "Progress Report",
-        icon: FileBarChart,
-        exact: false,
-        hint: "Printable summary for any date range",
-      },
-    ],
-  },
-  {
-    label: "Settings",
-    icon: SlidersHorizontal,
-    hint: "Backups and preferences",
-    items: [
-      {
-        to: "/settings",
-        label: "Settings",
-        icon: SettingsIcon,
-        exact: false,
-        hint: "Appearance, study behavior, and sidebar preferences",
-      },
-      {
-        to: "/snapshots",
-        label: "Snapshots",
-        icon: Camera,
-        exact: false,
-        hint: "Back up or restore your entire library",
-      },
-      {
-        to: "/shortcuts",
-        label: "Shortcuts & Help",
-        icon: Keyboard,
-        exact: false,
-        hint: "Every keyboard shortcut and FAQ",
-      },
-    ],
-  },
-];
 
 function resolveNavGroups(
   settings: { id: string; label: string; visible: boolean }[] | undefined,
@@ -390,7 +63,12 @@ function resolveNavGroups(
     if (!group) return [];
     const custom = byId.get(id);
     return [
-      { ...group, label: custom?.label.trim() || group.label, visible: custom?.visible ?? true },
+      {
+        ...group,
+        id,
+        label: custom?.label.trim() || group.label,
+        visible: custom?.visible ?? true,
+      },
     ];
   });
 }
@@ -529,6 +207,7 @@ export function AppShell({
     typeof sharedView === "object"
       ? [
           {
+            id: "this-deck",
             label: "This deck",
             icon: BookOpen,
             visible: true,
@@ -545,6 +224,7 @@ export function AppShell({
             ],
           },
           {
+            id: "study-this-deck",
             label: "Study this deck",
             icon: Brain,
             hint: "Try Knowly's study tools with this deck",
@@ -617,6 +297,7 @@ export function AppShell({
             ],
           },
           {
+            id: "deck-tools",
             label: "Deck tools",
             icon: Library,
             visible: true,
@@ -635,6 +316,7 @@ export function AppShell({
       : sharedView === true
         ? [
             {
+              id: "shared-resource",
               label: "Shared resource",
               icon: BookOpen,
               visible: true,
@@ -651,7 +333,8 @@ export function AppShell({
           ]
         : resolveNavGroups(state.settings.sidebarGroups);
   const visibleNavGroups = navGroups.filter((group) => group.visible);
-  const navItems = visibleNavGroups.flatMap((group) => group.items);
+  // The palette lists every page even when its sidebar section is hidden.
+  const paletteTargets = navGroups.flatMap((group) => group.items);
   const courseMatch = pathname.match(/^\/courses\/([^/]+)/);
   const activeCourse = courseMatch
     ? state.courses.find((course) => course.id === courseMatch[1])
@@ -659,22 +342,20 @@ export function AppShell({
   const courseMode = Boolean(activeCourse);
   /** Sections stay open by default; a click on the heading tucks it away. */
   const [closedGroups, setClosedGroups] = useState<string[]>(() =>
-    navGroups.slice(2).map((group) => group.label),
+    navGroups.slice(2).map((group) => group.id),
   );
-  const activeGroupLabel = visibleNavGroups.find((group) =>
+  const activeGroupId = navGroups.find((group) =>
     group.items.some((item) => isNavItemActive(item, pathname)),
-  )?.label;
+  )?.id;
   useEffect(() => {
-    if (!activeGroupLabel) return;
+    if (!activeGroupId) return;
     setClosedGroups((current) =>
-      current.includes(activeGroupLabel)
-        ? current.filter((label) => label !== activeGroupLabel)
-        : current,
+      current.includes(activeGroupId) ? current.filter((id) => id !== activeGroupId) : current,
     );
-  }, [activeGroupLabel, pathname]);
-  const toggleGroup = (label: string) =>
+  }, [activeGroupId, pathname]);
+  const toggleGroup = (id: string) =>
     setClosedGroups((current) =>
-      current.includes(label) ? current.filter((name) => name !== label) : [...current, label],
+      current.includes(id) ? current.filter((name) => name !== id) : [...current, id],
     );
   const { level, pct, intoLevel, needed } = levelFromXp(state.progress.lifetimeXp);
   const dueCount = useMemo(() => {
@@ -728,7 +409,7 @@ export function AppShell({
 
   return (
     <div className="workspace relative flex min-h-screen w-full">
-      {!sharedView && wallpaper && (
+      {!sharedView && wallpaper && !state.settings.potatoMode && (
         <>
           <div
             aria-hidden
@@ -795,7 +476,7 @@ export function AppShell({
             <nav className="relative flex-1 overflow-y-auto px-3 pb-2">
               {collapsed ? (
                 visibleNavGroups.map((group) => (
-                  <div key={group.label} className="mt-4 space-y-0.5 first:mt-1">
+                  <div key={group.id} className="mt-4 space-y-0.5 first:mt-1">
                     <div aria-hidden className="mx-3 mb-2 border-t border-sidebar-border" />
                     {group.items.map((item, index) => {
                       const active = isNavItemActive(item, pathname);
@@ -807,7 +488,7 @@ export function AppShell({
                       const title = item.hint ? `${item.label} — ${item.hint}` : item.label;
                       const button = item.onClick ? (
                         <button
-                          key={`${group.label}-${item.to}-${item.label}-${index}`}
+                          key={`${group.id}-${item.to}-${item.label}-${index}`}
                           type="button"
                           onClick={item.onClick}
                           title={title}
@@ -817,7 +498,7 @@ export function AppShell({
                         </button>
                       ) : (
                         <Link
-                          key={`${group.label}-${item.to}-${item.label}-${index}`}
+                          key={`${group.id}-${item.to}-${item.label}-${index}`}
                           to={item.to}
                           title={title}
                           className={cn(navLinkClass(active), "justify-center px-2")}
@@ -826,7 +507,7 @@ export function AppShell({
                         </Link>
                       );
                       return (
-                        <div key={`${group.label}-${item.to}-${item.label}-${index}`}>
+                        <div key={`${group.id}-${item.to}-${item.label}-${index}`}>
                           {button}
                           {index < group.items.length - 1 && (
                             <div
@@ -842,16 +523,12 @@ export function AppShell({
               ) : (
                 <>
                   {visibleNavGroups.map((group) => {
-                    const closed = closedGroups.includes(group.label);
+                    const closed = closedGroups.includes(group.id);
                     const hasActive = group.items.some((item) => isNavItemActive(item, pathname));
-                    const panelId = `sidebar-section-${group.label.replace(/[^a-z]/gi, "-").toLowerCase()}`;
+                    const panelId = `sidebar-section-${group.id.replace(/[^a-z0-9]/gi, "-").toLowerCase()}`;
                     return (
-                      <section
-                        key={group.label}
-                        className="mt-4 first:mt-1"
-                        aria-label={group.label}
-                      >
-                        {group.label !== "Home" && (
+                      <section key={group.id} className="mt-4 first:mt-1" aria-label={group.label}>
+                        {group.id !== "Home" && (
                           <div aria-hidden className="mx-3 mb-2 border-t border-sidebar-border" />
                         )}
                         <button
@@ -859,7 +536,7 @@ export function AppShell({
                           aria-expanded={!closed}
                           aria-controls={panelId}
                           title={group.hint ? `${group.label} — ${group.hint}` : group.label}
-                          onClick={() => toggleGroup(group.label)}
+                          onClick={() => toggleGroup(group.id)}
                           className="press group/head mb-1 flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-left"
                         >
                           <span
@@ -886,7 +563,7 @@ export function AppShell({
                         {!closed && (
                           <ul id={panelId} className="space-y-0.5">
                             {group.items.map((item, index) => (
-                              <li key={`${group.label}-${item.to}-${item.label}-${index}`}>
+                              <li key={`${group.id}-${item.to}-${item.label}-${index}`}>
                                 <NavRow
                                   item={item}
                                   active={isNavItemActive(item, pathname)}
@@ -1080,14 +757,14 @@ export function AppShell({
             className="print-hide relative flex gap-1 overflow-x-auto border-b-[3px] border-border bg-surface px-2.5 py-2 md:hidden"
           >
             {visibleNavGroups.slice(0, 2).map((group, groupIndex) => (
-              <div key={group.label} className="flex items-center gap-1.5">
+              <div key={group.id} className="flex items-center gap-1.5">
                 {groupIndex > 0 && (
                   <span aria-hidden className="h-5 w-px shrink-0 bg-sidebar-border" />
                 )}
                 {group.items[0] &&
                   renderMobileItem(
                     group.items[0],
-                    `${group.label}-${group.items[0].to}-${group.items[0].label}`,
+                    `${group.id}-${group.items[0].to}-${group.items[0].label}`,
                     mobilePillClass,
                   )}
               </div>
@@ -1115,7 +792,7 @@ export function AppShell({
                     const menuItems = groupIndex < 2 ? group.items.slice(1) : group.items;
                     if (!menuItems.length) return null;
                     return (
-                      <section key={group.label} className="py-1">
+                      <section key={group.id} className="py-1">
                         <h2 className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                           {group.label}
                         </h2>
@@ -1123,7 +800,7 @@ export function AppShell({
                           {menuItems.map((item) =>
                             renderMobileItem(
                               item,
-                              `${group.label}-${item.to}-${item.label}`,
+                              `${group.id}-${item.to}-${item.label}`,
                               mobileMoreItemClass,
                             ),
                           )}
@@ -1154,7 +831,7 @@ export function AppShell({
           <CommandPalette
             open={palette.open}
             onOpenChange={palette.setOpen}
-            targets={navItems.map((item) => ({ to: item.to, label: item.label }))}
+            targets={paletteTargets.map((item) => ({ to: item.to, label: item.label }))}
           />
           {isDeveloperModeUnlocked() && state.settings.developerMode && <DeveloperDashboard />}
         </>

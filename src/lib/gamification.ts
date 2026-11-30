@@ -1,4 +1,4 @@
-import type { AnswerRecord, Deck, Progress } from "./types";
+import type { AnswerRecord, Deck, Progress, QuizResult } from "./types";
 
 export const XP_PER_ANSWER = 2;
 export const XP_PER_CORRECT = 8;
@@ -26,9 +26,63 @@ export function comboMultiplier(combo: number) {
 
 export function xpForAnswer(record: AnswerRecord, combo: number) {
   if (record.skipped) return 0;
+  // A wrong answer earns nothing — in particular it must not be paid at the
+  // pre-answer combo multiplier for the miss.
+  if (!record.correct) return 0;
   const base = XP_PER_ANSWER + (record.correct ? XP_PER_CORRECT : 0);
   const diffBonus = record.difficulty === "hard" ? 4 : record.difficulty === "medium" ? 2 : 0;
   return Math.round((base + (record.correct ? diffBonus : 0)) * comboMultiplier(combo));
+}
+
+/** Longest run of consecutive correct, non-skipped answers. */
+export function bestComboOfAnswers(answers: AnswerRecord[]): number {
+  let best = 0;
+  let combo = 0;
+  for (const a of answers) {
+    combo = a.correct && !a.skipped ? combo + 1 : 0;
+    best = Math.max(best, combo);
+  }
+  return best;
+}
+
+/**
+ * Flip one wrong, non-skipped answer in a finished quiz result to correct
+ * and recompute score / percentage / passed / XP from the corrected
+ * answers. XP is replayed answer-by-answer so the corrected answer also
+ * repairs the combo (and every later answer's multiplier). Returns null
+ * when the answer is already correct, was skipped, or the index is out
+ * of range. The caller is responsible for amending the stored session
+ * (history, saved result, progress totals) to match.
+ */
+export function overrideQuizAnswer(
+  result: QuizResult,
+  index: number,
+  xpEnabled: boolean,
+): QuizResult | null {
+  const target = result.answers[index];
+  if (!target || target.correct || target.skipped) return null;
+  const answers = result.answers.map((a, i) =>
+    i === index ? { ...a, correct: true, overridden: true } : a,
+  );
+  const answered = answers.filter((a) => !a.skipped).length;
+  const score = answers.filter((a) => a.correct).length;
+  const percentage = answered ? Math.round((score / answered) * 100) : 0;
+  let xpEarned = 0;
+  if (xpEnabled) {
+    let combo = 0;
+    for (const a of answers) {
+      xpEarned += xpForAnswer(a, combo);
+      combo = a.correct && !a.skipped ? combo + 1 : 0;
+    }
+  }
+  return {
+    ...result,
+    answers,
+    score,
+    percentage,
+    passed: percentage >= result.config.passingScore,
+    xpEarned,
+  };
 }
 
 export interface Achievement {

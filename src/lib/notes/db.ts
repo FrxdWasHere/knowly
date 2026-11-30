@@ -79,10 +79,10 @@ export async function getNotebook(id: string): Promise<NotebookMeta | undefined>
 
 export async function putNotebook(notebook: NotebookMeta, retries = 3): Promise<void> {
   if (!available()) return;
-  notifyNotesChanged();
   for (let attempt = 0; attempt < retries; attempt++) {
     try {
       await (await getDb()).put("notebooks", notebook);
+      notifyNotesChanged();
       return;
     } catch (error) {
       if (attempt === retries - 1) throw error;
@@ -94,7 +94,6 @@ export async function putNotebook(notebook: NotebookMeta, retries = 3): Promise<
 
 export async function deleteNotebook(id: string): Promise<void> {
   if (!available()) return;
-  notifyNotesChanged();
   const db = await getDb();
   const pages = await db.getAllFromIndex("pages", "by-notebook", id);
   const tx = db.transaction(["notebooks", "pages"], "readwrite");
@@ -103,6 +102,7 @@ export async function deleteNotebook(id: string): Promise<void> {
     ...pages.map((page) => tx.objectStore("pages").delete(page.id)),
     tx.done,
   ]);
+  notifyNotesChanged();
 }
 
 export async function listPages(notebookId: string): Promise<NotePage[]> {
@@ -119,10 +119,10 @@ export async function getPage(id: string): Promise<NotePage | undefined> {
 
 export async function putPage(page: NotePage, retries = 3): Promise<void> {
   if (!available()) return;
-  notifyNotesChanged();
   for (let attempt = 0; attempt < retries; attempt++) {
     try {
       await (await getDb()).put("pages", page);
+      notifyNotesChanged();
       return;
     } catch (error) {
       if (attempt === retries - 1) throw error;
@@ -134,8 +134,8 @@ export async function putPage(page: NotePage, retries = 3): Promise<void> {
 
 export async function deletePage(id: string): Promise<void> {
   if (!available()) return;
-  notifyNotesChanged();
   await (await getDb()).delete("pages", id);
+  notifyNotesChanged();
 }
 
 /** Reads every notebook and page, for the account snapshot. */
@@ -234,6 +234,162 @@ function newId(prefix: string) {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
 }
 
+const ELEMENT_TYPES = new Set<NoteElement["type"]>([
+  "stroke",
+  "text",
+  "sticky",
+  "tape",
+  "shape",
+  "image",
+  "audio",
+]);
+
+/**
+ * Validates one imported page element against the shape the editor itself
+ * constructs, repairing missing styling with editor defaults and dropping
+ * anything whose payload is missing — a bare `{"type":"stroke"}` or a text
+ * element without `text` used to crash the editor's draw/hit-test code.
+ * Returns the repaired element, or `null` when it cannot be saved.
+ */
+export function sanitizeNoteElement(raw: unknown): NoteElement | null {
+  if (!raw || typeof raw !== "object") return null;
+  const element = raw as Partial<NoteElement> & Record<string, unknown>;
+  if (!ELEMENT_TYPES.has(element.type as NoteElement["type"])) return null;
+  const id = typeof element.id === "string" && element.id ? element.id : newId("el");
+  const finite = (value: unknown): number | undefined =>
+    typeof value === "number" && Number.isFinite(value) ? value : undefined;
+  const stringOr = (value: unknown, fallback: string): string =>
+    typeof value === "string" ? value : fallback;
+  // Boxed elements all need a finite x/y/width/height; without one the
+  // editor cannot place, select or resize them, so they are dropped.
+  const box =
+    element.type === "stroke"
+      ? null
+      : {
+          x: finite(element.x),
+          y: finite(element.y),
+          width: finite(element.width),
+          height: finite(element.height),
+        };
+  if (
+    box &&
+    (box.x === undefined ||
+      box.y === undefined ||
+      box.width === undefined ||
+      box.height === undefined)
+  ) {
+    return null;
+  }
+
+  switch (element.type) {
+    case "stroke": {
+      const points = element.points;
+      if (
+        !Array.isArray(points) ||
+        points.length < 3 ||
+        points.length % 3 !== 0 ||
+        points.some((point) => typeof point !== "number" || !Number.isFinite(point))
+      ) {
+        return null;
+      }
+      const tool =
+        element.tool === "pencil" || element.tool === "highlighter" ? element.tool : "pen";
+      return {
+        id,
+        type: "stroke",
+        tool,
+        points: [...points],
+        color: stringOr(element.color, "#1f2937"),
+        width: finite(element.width) ?? 4,
+        opacity: finite(element.opacity) ?? 1,
+      };
+    }
+    case "text":
+      return {
+        id,
+        type: "text",
+        x: box!.x!,
+        y: box!.y!,
+        width: box!.width!,
+        height: box!.height!,
+        text: typeof element.text === "string" ? element.text : "",
+        fontSize: finite(element.fontSize) ?? 18,
+        color: stringOr(element.color, "#1f2937"),
+      };
+    case "sticky":
+      return {
+        id,
+        type: "sticky",
+        x: box!.x!,
+        y: box!.y!,
+        width: box!.width!,
+        height: box!.height!,
+        text: typeof element.text === "string" ? element.text : "",
+        color: stringOr(element.color, "#fef3a5"),
+      };
+    case "tape":
+      return {
+        id,
+        type: "tape",
+        x: box!.x!,
+        y: box!.y!,
+        width: box!.width!,
+        height: box!.height!,
+        color: stringOr(element.color, "#f8d477"),
+        revealed: typeof element.revealed === "boolean" ? element.revealed : false,
+        label: typeof element.label === "string" ? element.label : undefined,
+      };
+    case "shape": {
+      const shape = element.shape;
+      if (shape !== "rect" && shape !== "ellipse" && shape !== "line" && shape !== "arrow") {
+        return null;
+      }
+      return {
+        id,
+        type: "shape",
+        shape,
+        x: box!.x!,
+        y: box!.y!,
+        width: box!.width!,
+        height: box!.height!,
+        stroke: stringOr(element.stroke, "#1f2937"),
+        fill: typeof element.fill === "string" ? element.fill : undefined,
+        strokeWidth: finite(element.strokeWidth) ?? 2,
+      };
+    }
+    case "image": {
+      const src = typeof element.src === "string" && element.src ? element.src : undefined;
+      if (!src) return null;
+      return {
+        id,
+        type: "image",
+        x: box!.x!,
+        y: box!.y!,
+        width: box!.width!,
+        height: box!.height!,
+        src,
+        alt: typeof element.alt === "string" ? element.alt : undefined,
+      };
+    }
+    case "audio": {
+      const src = typeof element.src === "string" && element.src ? element.src : undefined;
+      if (!src) return null;
+      return {
+        id,
+        type: "audio",
+        x: box!.x!,
+        y: box!.y!,
+        width: box!.width!,
+        height: box!.height!,
+        src,
+        label: stringOr(element.label, "Recording"),
+      };
+    }
+    default:
+      return null;
+  }
+}
+
 export async function importNotebookBundle(raw: string): Promise<NotebookMeta | null> {
   let parsed: unknown;
   try {
@@ -274,15 +430,6 @@ export async function importNotebookBundle(raw: string): Promise<NotebookMeta | 
 
   const notebookId = newId("nb");
   const pageIdMap = new Map<string, string>();
-  const elementTypes = new Set<NoteElement["type"]>([
-    "stroke",
-    "text",
-    "sticky",
-    "tape",
-    "shape",
-    "image",
-    "audio",
-  ]);
   const templateIds = new Set<PageTemplate>(PAGE_TEMPLATES.map((template) => template.id));
   const numberOr = (value: unknown, fallback: number) =>
     typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
@@ -301,10 +448,9 @@ export async function importNotebookBundle(raw: string): Promise<NotebookMeta | 
         width,
         height,
         elements: Array.isArray(page.elements)
-          ? page.elements.filter(
-              (element): element is NoteElement =>
-                Boolean(element) && typeof element === "object" && elementTypes.has(element.type),
-            )
+          ? page.elements
+              .map((element) => sanitizeNoteElement(element))
+              .filter((element): element is NoteElement => element !== null)
           : [],
         sectionId:
           sections?.some((s) => s.id === page.sectionId) && typeof page.sectionId === "string"

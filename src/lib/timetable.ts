@@ -80,6 +80,30 @@ export function sortSlots(slots: TimetableSlot[]): TimetableSlot[] {
   return [...slots].sort((a, b) => a.day - b.day || toMinutes(a.start) - toMinutes(b.start));
 }
 
+/**
+ * The first existing slot on the same day that overlaps `candidate`
+ * (start < other.end and other.start < end, so back-to-back classes are
+ * fine). Pass the slot being edited as `excludeId` so saving it unchanged
+ * never flags itself. Returns undefined when there is no clash, or when
+ * either time is invalid — invalid times are the save guard's job.
+ */
+export function findOverlappingSlot(
+  slots: TimetableSlot[],
+  candidate: { day: number; start: string; end: string },
+  excludeId?: string,
+): TimetableSlot | undefined {
+  if (!isValidTime(candidate.start) || !isValidTime(candidate.end)) return undefined;
+  const start = toMinutes(candidate.start);
+  const end = toMinutes(candidate.end);
+  return slots.find(
+    (slot) =>
+      slot.id !== excludeId &&
+      slot.day === candidate.day &&
+      start < toMinutes(slot.end) &&
+      toMinutes(slot.start) < end,
+  );
+}
+
 export function slotsForDay(slots: TimetableSlot[], day: number): TimetableSlot[] {
   return sortSlots(slots.filter((s) => s.day === day));
 }

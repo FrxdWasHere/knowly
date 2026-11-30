@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import {
+  ArrowLeft,
   Star,
   Trash2,
   Download,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +33,7 @@ import { cardStage, deckSrs, formatDue, formatInterval, STAGE_META } from "@/lib
 import { fragmentDeck, partCleared } from "@/lib/rounds";
 import { activityLabel, isStageUnlocked, pathStats, purposeLabel } from "@/lib/learning-paths";
 import { openImportPanel } from "@/lib/import-panel";
+import { deckExportFilename } from "@/lib/deck-export";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +66,7 @@ function DeckDetail() {
   const navigate = useNavigate();
   const deck = state.decks.find((d) => d.id === deckId);
   const [labelPickerOpen, setLabelPickerOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   if (!deck) {
     return (
@@ -98,13 +102,22 @@ function DeckDetail() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${deck.title.replace(/\s+/g, "-").toLowerCase()}.json`;
+    a.download = deckExportFilename(deck.title);
     a.click();
     URL.revokeObjectURL(url);
+    toast.success(`Exported “${deck.title}”`, {
+      description: `${deck.questions.length} questions saved as JSON.`,
+    });
   };
 
   return (
     <div className="max-w-5xl">
+      <Link
+        to="/decks"
+        className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <ArrowLeft className="size-3.5" /> Deck library
+      </Link>
       <PageHeader
         title={deck.title}
         description={`${deck.subject} · ${deck.questions.length} questions · ${pct}% mastered`}
@@ -126,14 +139,7 @@ function DeckDetail() {
             <Button variant="outline" onClick={exportDeck}>
               <Download /> Export
             </Button>
-            <Button
-              variant="outline"
-              onClick={() => {
-                deleteDeck(deck.id);
-                toast.success("Deck deleted");
-                navigate({ to: "/decks" });
-              }}
-            >
+            <Button variant="outline" onClick={() => setDeleteOpen(true)}>
               <Trash2 /> Delete
             </Button>
             {srs.due > 0 && (
@@ -171,6 +177,20 @@ function DeckDetail() {
             </Button>
           </div>
         }
+      />
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={`Delete “${deck.title}”?`}
+        description={`This permanently deletes the deck and its ${deck.questions.length} question${deck.questions.length === 1 ? "" : "s"}, along with its review progress and notes. This can't be undone — export it first if you want a copy.`}
+        confirmLabel="Delete deck"
+        destructive
+        onConfirm={() => {
+          deleteDeck(deck.id);
+          toast.success("Deck deleted");
+          navigate({ to: "/decks" });
+        }}
       />
 
       {deck.description && <p className="mb-6 text-sm text-muted-foreground">{deck.description}</p>}
