@@ -29,6 +29,7 @@ const profile = (overrides: Partial<PublicProfileSummary> = {}): PublicProfileSu
   display_name: "Jade",
   avatar_emoji: "🌊",
   avatar_image: null,
+  is_verified: false,
   total_xp: 120,
   current_streak: 5,
   longest_streak: 9,

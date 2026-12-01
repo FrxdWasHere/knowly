@@ -45,6 +45,7 @@ import {
 import type { Question } from "@/lib/types";
 import { LiveLeaderboard } from "./live-leaderboard";
 import { LiveLobby } from "./live-lobby";
+import { useProfiles, VerifiedBadge } from "@/components/social/profile-chip";
 import { LiveQuestion, type LiveQuestionAnswer } from "./live-question";
 import { loadRoomQuestions } from "./live-snapshot";
 import {
@@ -75,6 +76,17 @@ export function LiveRoom({
   const [room, setRoom] = useState<LiveRoom>(initialRoom);
   const [players, setPlayers] = useState<LiveRoomPlayer[]>([]);
   const [presentUserIds, setPresentUserIds] = useState<ReadonlySet<string>>(new Set());
+
+  // Verified badges for the roster. Profiles are visible for self + friends
+  // only (RLS), so a stranger in the room simply shows no badge.
+  const { profiles } = useProfiles(players.map((p) => p.user_id));
+  const verifiedUserIds = useMemo(
+    () =>
+      new Set(
+        [...profiles.values()].filter((p) => p.is_verified).map((p) => p.id),
+      ),
+    [profiles],
+  );
   const [questions, setQuestions] = useState<Question[] | null>(null);
   const [questionsError, setQuestionsError] = useState<string | null>(null);
   const [mySubmitted, setMySubmitted] = useState<Record<number, LiveQuestionAnswer>>({});
@@ -297,6 +309,7 @@ export function LiveRoom({
           room={room}
           players={players}
           presentUserIds={presentUserIds}
+          verifiedUserIds={verifiedUserIds}
           currentUserId={userId}
           isHost={isHost}
           starting={starting}
@@ -358,6 +371,7 @@ export function LiveRoom({
                     rows={leaderboardRows}
                     currentUserId={userId}
                     hostId={room.host_id}
+                    verifiedUserIds={verifiedUserIds}
                   />
                 </div>
               </div>
@@ -394,13 +408,14 @@ export function LiveRoom({
                     {row.rank}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold">
-                      {row.displayName}
+                    <span className="flex items-center gap-1.5 text-sm font-semibold">
+                      <span className="truncate">{row.displayName}</span>
+                      {verifiedUserIds.has(row.userId) ? <VerifiedBadge /> : null}
                       {row.userId === userId && (
-                        <span className="ml-1 text-xs text-muted-foreground">(you)</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">(you)</span>
                       )}
                       {row.left && (
-                        <span className="ml-1 text-xs text-muted-foreground">· left early</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">· left early</span>
                       )}
                     </span>
                     <span className="text-xs text-muted-foreground">

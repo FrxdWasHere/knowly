@@ -9,9 +9,26 @@
  * instead of throwing — social is optional on top of the offline app.
  */
 import { useEffect, useState } from "react";
+import { BadgeCheck } from "lucide-react";
 import { getProfilesByIds } from "@/lib/social/profiles";
 import type { SocialProfile } from "@/lib/social/types";
 import { cn } from "@/lib/utils";
+
+/**
+ * Verified-account check mark. Render next to a display name whenever
+ * the profile's `is_verified` flag is true — the flag is set only by
+ * Fred in the Supabase dashboard, never by the account holder.
+ */
+export function VerifiedBadge({ className }: { className?: string }) {
+  return (
+    <span title="Verified account" className="inline-flex shrink-0">
+      <BadgeCheck
+        className={cn("size-4 shrink-0 text-blue-500", className)}
+        aria-label="Verified account"
+      />
+    </span>
+  );
+}
 
 export function useProfiles(userIds: string[]): {
   profiles: Map<string, SocialProfile>;
@@ -84,6 +101,7 @@ export function ProfileChip({
         {profile?.avatar_emoji ?? "🙂"}
       </span>
       <span className="truncate font-medium">{name}</span>
+      {profile?.is_verified ? <VerifiedBadge /> : null}
     </span>
   );
 }

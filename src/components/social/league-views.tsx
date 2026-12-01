@@ -8,6 +8,7 @@
  */
 import { Link } from "@tanstack/react-router";
 import { Crown, Medal } from "lucide-react";
+import { VerifiedBadge } from "@/components/social/profile-chip";
 import type { LeagueStandingWithProfile } from "@/lib/social/leagues";
 import { weekLabel } from "@/lib/social-helpers";
 import { cn } from "@/lib/utils";
@@ -64,9 +65,12 @@ export function LeagueTable({
               <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-sm">
                 {row.avatar_emoji}
               </span>
-              <span className="truncate font-medium">
-                {row.display_name}
-                {row.is_me ? " (you)" : ""}
+              <span className="flex min-w-0 items-center gap-1 font-medium">
+                <span className="truncate">
+                  {row.display_name}
+                  {row.is_me ? " (you)" : ""}
+                </span>
+                {row.is_verified ? <VerifiedBadge /> : null}
               </span>
             </span>
             <span className="shrink-0 font-bold tabular-nums">{row.xp.toLocaleString()} XP</span>

@@ -8,6 +8,7 @@
 import { Link } from "@tanstack/react-router";
 import { Activity, Swords, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { VerifiedBadge } from "@/components/social/profile-chip";
 import type { FeedItem } from "@/lib/social/activity";
 import { feedText, relativeTime } from "@/lib/social-helpers";
 
@@ -45,7 +46,7 @@ export function FeedList({
   return (
     <div>
       <ul className="space-y-2">
-        {items.map(({ event, display_name, avatar_emoji, is_me }) => {
+        {items.map(({ event, display_name, avatar_emoji, is_verified, is_me }) => {
           const Icon = ACTION_ICON[event.action_type] ?? Activity;
           return (
             <li
@@ -56,7 +57,8 @@ export function FeedList({
                 {avatar_emoji}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="font-semibold">{is_me ? "You" : display_name}</span>{" "}
+                <span className="font-semibold">{is_me ? "You" : display_name}</span>
+                {!is_me && is_verified ? <VerifiedBadge className="ml-1" /> : null}{" "}
                 <span className="text-muted-foreground">{feedText(event)}</span>
                 {event.xp_earned !== null && event.xp_earned !== undefined && event.xp_earned > 0 && (
                   <span className="text-muted-foreground"> · +{event.xp_earned} XP</span>
