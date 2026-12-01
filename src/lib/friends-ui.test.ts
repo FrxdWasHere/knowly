@@ -3,6 +3,7 @@ import {
   addFriendBlockReason,
   describeSocialError,
   displayHandle,
+  fallbackProfileForId,
   otherUserId,
   parseInviteCodeInput,
   parseUsernameInput,
@@ -146,12 +147,12 @@ describe("add-friend guards", () => {
   });
 
   it("explains each existing relationship instead of letting the server fail", () => {
-    expect(
-      addFriendBlockReason(profile(), "user-a", friendship({ status: "accepted" })),
-    ).toBe("You're already friends.");
-    expect(
-      addFriendBlockReason(profile(), "user-a", friendship()),
-    ).toBe("You already sent this person a friend request.");
+    expect(addFriendBlockReason(profile(), "user-a", friendship({ status: "accepted" }))).toBe(
+      "You're already friends.",
+    );
+    expect(addFriendBlockReason(profile(), "user-a", friendship())).toBe(
+      "You already sent this person a friend request.",
+    );
     expect(
       addFriendBlockReason(
         profile(),
@@ -159,18 +160,16 @@ describe("add-friend guards", () => {
         friendship({ requester_id: "user-b", addressee_id: "user-a" }),
       ),
     ).toBe("They already sent you a friend request — accept it from your requests below.");
-    expect(
-      addFriendBlockReason(profile(), "user-a", friendship({ status: "blocked" })),
-    ).toBe("You can't send a friend request to this person.");
-    expect(
-      addFriendBlockReason(profile(), "user-a", friendship({ status: "declined" })),
-    ).toBe("A previous request was declined. Ask them to send you a new request.");
+    expect(addFriendBlockReason(profile(), "user-a", friendship({ status: "blocked" }))).toBe(
+      "You can't send a friend request to this person.",
+    );
+    expect(addFriendBlockReason(profile(), "user-a", friendship({ status: "declined" }))).toBe(
+      "A previous request was declined. Ask them to send you a new request.",
+    );
   });
 
   it("requires sign-in", () => {
-    expect(addFriendBlockReason(profile(), null, null)).toBe(
-      "Sign in to send friend requests.",
-    );
+    expect(addFriendBlockReason(profile(), null, null)).toBe("Sign in to send friend requests.");
   });
 });
 
@@ -192,8 +191,22 @@ describe("social error messages", () => {
 describe("displayHandle", () => {
   it("prefixes the username with @, and falls back to a short id", () => {
     expect(displayHandle(profile())).toBe("@jade");
-    expect(displayHandle(profile({ username: null, id: "user-abcdef1234" }))).toBe(
-      "user-user-abc",
-    );
+    expect(displayHandle(profile({ username: null, id: "user-abcdef1234" }))).toBe("user-user-abc");
+  });
+});
+
+describe("fallbackProfileForId", () => {
+  it("renders a request row even when the counterpart's profile never loads", () => {
+    // Regression (Knowly 5.2.1): the Friends page dropped incoming rows
+    // whose profile lookup came back empty, so no Accept button rendered.
+    // The fallback keeps the row — and its actions — on screen.
+    const fallback = fallbackProfileForId("22222222-2222-2222-2222-222222222222");
+    expect(fallback.id).toBe("22222222-2222-2222-2222-222222222222");
+    expect(fallback.display_name).toBe("Someone");
+    expect(fallback.username).toBeNull();
+    expect(fallback.is_verified).toBe(false);
+    expect(fallback.total_xp).toBe(0);
+    expect(fallback.current_streak).toBe(0);
+    expect(displayHandle(fallback)).toBe("user-22222222");
   });
 });

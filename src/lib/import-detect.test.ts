@@ -31,6 +31,23 @@ describe("detectImportKind", () => {
     expect(detectImportKind(questions)).toBe("questions");
   });
 
+  it("recognises cheat sheets, including the wrapped form", () => {
+    const sheet = {
+      title: "Membranes",
+      sections: [{ title: "Fluid mosaic", points: ["The membrane is a bilayer."] }],
+    };
+    expect(detectImportKind(sheet)).toBe("cheat-sheet");
+    expect(detectImportKind({ cheatSheet: sheet })).toBe("cheat-sheet");
+  });
+
+  it("does not mistake a sheet for a module or deck", () => {
+    // No blocks, no questions — only sections with points.
+    expect(
+      detectImportKind({ title: "X", sections: [{ title: "A", points: [] }] }),
+    ).toBe("cheat-sheet");
+    expect(detectImportKind({ title: "X", sections: "nope" })).toBeNull();
+  });
+
   it("ignores anything it can't place", () => {
     expect(detectImportKind("hello")).toBeNull();
     expect(detectImportKind({ hello: "world" })).toBeNull();

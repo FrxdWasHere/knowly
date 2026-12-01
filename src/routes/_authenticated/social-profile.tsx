@@ -1,30 +1,52 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Flame, Trophy, Upload, Users, X, Zap } from "lucide-react";
+import { Check, Flame, Palette, Trophy, Upload, Users, X, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { AvatarCropDialog } from "@/components/avatar-crop-dialog";
 import { VerifiedBadge } from "@/components/social/profile-chip";
+import { ProfileCard, type ProfileActivity } from "@/components/social/profile-card";
 import { SocialAvatar } from "@/components/social/social-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { AVATAR_EMOJIS, GRADE_LEVELS, STUDY_REASONS, SUBJECT_SUGGESTIONS } from "@/lib/defaults";
 import { fileToAvatarDataUrl } from "@/lib/avatar-store";
 import { describeSocialError, suggestUsername } from "@/lib/friends-ui";
 import { validateUsername } from "@/lib/social/usernames";
 import {
+  ACCENT_PRESETS,
+  AVATAR_FRAMES,
+  BANNER_PRESETS,
+  BIO_MAX_LENGTH,
+  DEFAULT_CUSTOMIZATION,
+  NAMEPLATES,
+  PROFILE_EFFECTS,
+  isValidBannerValue,
+  normalizeBio,
+  normalizeProfileCustomization,
+  type AvatarFrameId,
+  type NameplateId,
+  type ProfileEffectId,
+} from "@/lib/social/profile-customization";
+import {
   claimUsername,
   ensureInviteCode,
+  getFriendIds,
+  getFriendsFeed,
   getMyProfile,
   isSocialConfigured,
+  listMyStudyRooms,
   lookupByUsername,
   syncShowcaseStats,
+  updateMyProfileCustomization,
   upsertMyProfile,
 } from "@/lib/social";
+import { isMemberAway, studyingLabel } from "@/lib/social/study-room-logic";
 import { generateInviteCode } from "@/lib/social/invite-codes";
-import type { SocialProfile } from "@/lib/social/types";
+import type { ActivityEvent, SocialProfile } from "@/lib/social/types";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
@@ -77,6 +99,53 @@ function Chip({
   );
 }
 
+/** Turn my latest feed event into the card's "Recent Activity" line. */
+function recentActivityFromEvent(event: ActivityEvent): ProfileActivity {
+  switch (event.action_type) {
+    case "quiz_completed":
+      return {
+        kind: "recent",
+        title: event.deck_title ? `Finished a quiz on ${event.deck_title}` : "Finished a quiz",
+        detail: event.percentage !== null ? `Scored ${event.percentage}%` : null,
+        startedAt: event.created_at,
+      };
+    case "deck_finished":
+      return {
+        kind: "recent",
+        title: event.deck_title ? `Finished ${event.deck_title}` : "Finished a deck",
+        detail: event.percentage !== null ? `Scored ${event.percentage}%` : null,
+        startedAt: event.created_at,
+      };
+    case "streak_milestone":
+      return {
+        kind: "recent",
+        title:
+          event.score !== null ? `Reached a ${event.score}-day streak` : "Hit a streak milestone",
+        startedAt: event.created_at,
+      };
+    case "duel_won":
+      return {
+        kind: "recent",
+        title: event.deck_title ? `Won a duel on ${event.deck_title}` : "Won a duel",
+        startedAt: event.created_at,
+      };
+    case "duel_completed":
+      return {
+        kind: "recent",
+        title: event.deck_title ? `Finished a duel on ${event.deck_title}` : "Finished a duel",
+        startedAt: event.created_at,
+      };
+    case "level_up":
+      return { kind: "recent", title: "Levelled up", startedAt: event.created_at };
+    case "deck_published":
+      return {
+        kind: "recent",
+        title: event.deck_title ? `Published ${event.deck_title}` : "Published a deck",
+        startedAt: event.created_at,
+      };
+  }
+}
+
 function SocialProfilePage() {
   const { state, updateSettings, setAvatar } = useKnowly();
   const { user } = useAuth();
@@ -104,6 +173,25 @@ function SocialProfilePage() {
   const [saving, setSaving] = useState(false);
   const [loadedProfile, setLoadedProfile] = useState(false);
 
+  // 5.2.1 Discord-style customization — free for everyone. Draft state
+  // starts at the defaults and hydrates from the server row when it loads.
+  const [bio, setBio] = useState("");
+  const [banner, setBanner] = useState(DEFAULT_CUSTOMIZATION.banner);
+  const [bannerUrl, setBannerUrl] = useState("");
+  const [themeColor, setThemeColor] = useState(DEFAULT_CUSTOMIZATION.themeColor);
+  const [avatarFrame, setAvatarFrame] = useState<AvatarFrameId>(DEFAULT_CUSTOMIZATION.avatarFrame);
+  const [nameplate, setNameplate] = useState<NameplateId>(DEFAULT_CUSTOMIZATION.nameplate);
+  const [profileEffect, setProfileEffect] = useState<ProfileEffectId>(
+    DEFAULT_CUSTOMIZATION.profileEffect,
+  );
+
+  // Live activity + friends count for the card. Activity is only ever
+  // what the app genuinely knows: a study room I am in right now (fresh
+  // heartbeat), else my latest feed event. No presence is ever faked.
+  const [activity, setActivity] = useState<ProfileActivity | null>(null);
+  const [friendsCount, setFriendsCount] = useState<number | null>(null);
+  const [loadedActivity, setLoadedActivity] = useState(false);
+
   const avatarUrl = useAvatarUrl(avatarImage);
   const avatarRef = useRef<HTMLInputElement>(null);
   const [cropDialogOpen, setCropDialogOpen] = useState(false);
@@ -118,12 +206,54 @@ function SocialProfilePage() {
       if (result.ok && result.data) {
         setMyProfile(result.data);
         setUsername(result.data.username ?? "");
+        const custom = normalizeProfileCustomization(result.data);
+        setBio(custom.bio);
+        setBanner(custom.banner);
+        setBannerUrl(custom.banner.startsWith("http") ? custom.banner : "");
+        setThemeColor(custom.themeColor);
+        setAvatarFrame(custom.avatarFrame);
+        setNameplate(custom.nameplate);
+        setProfileEffect(custom.profileEffect);
       }
     });
     return () => {
       cancelled = true;
     };
   }, [configured, user, loadedProfile]);
+
+  // Live activity + friends count, loaded once the profile is in. A study
+  // room I am sitting in (heartbeat fresher than 3 minutes) wins; otherwise
+  // the latest of my own feed events is the recent activity. Either can
+  // fail quietly — the card simply shows no activity section.
+  useEffect(() => {
+    if (!configured || !user || !loadedProfile || loadedActivity) return;
+    let cancelled = false;
+    setLoadedActivity(true);
+    void (async () => {
+      const [rooms, friends] = await Promise.all([listMyStudyRooms(), getFriendIds()]);
+      if (cancelled) return;
+      if (friends.ok) setFriendsCount(friends.data.length);
+      if (rooms.ok) {
+        const hereNow = rooms.data.find((j) => !isMemberAway(j.member.last_seen));
+        if (hereNow) {
+          setActivity({
+            kind: "study-room",
+            title: `Studying in ${hereNow.room.title}`,
+            detail: studyingLabel(hereNow.member),
+            startedAt: hereNow.room.focus_started_at ?? hereNow.member.joined_at,
+          });
+          return;
+        }
+      }
+      const feed = await getFriendsFeed(20);
+      if (cancelled || !feed.ok) return;
+      const mine = feed.data.find((item) => item.is_me);
+      if (mine) setActivity(recentActivityFromEvent(mine.event));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [configured, user, loadedProfile, loadedActivity]);
 
   const usernameValidation = validateUsername(username);
 
@@ -231,15 +361,39 @@ function SocialProfilePage() {
       current_streak: progress.streak,
       longest_streak: progress.longestStreak,
     });
-    setSaving(false);
     if (!synced.ok) {
+      setSaving(false);
       toast.success("Profile saved", {
-        description: "Your XP and streak showcase didn't sync this time — it will on the next save.",
+        description:
+          "Your XP and streak showcase didn't sync this time — it will on the next save.",
       });
       return;
     }
+
+    // Customization saves separately (see updateMyProfileCustomization):
+    // the six columns only exist after the 5.2.1 migration, and a failed
+    // customization save must never undo the profile save above.
+    const customized = await updateMyProfileCustomization({
+      bio: normalizeBio(bio),
+      banner,
+      theme_color: themeColor,
+      avatar_frame: avatarFrame,
+      nameplate,
+      profile_effect: profileEffect,
+    });
+    setSaving(false);
+    if (!customized.ok) {
+      toast.success("Profile saved", {
+        description:
+          customized.error === "unavailable"
+            ? "Your new look is saved on this device — it'll sync to your friends once the 5.2.1 update lands."
+            : `Your new look didn't sync online this time: ${describeSocialError(customized.error, customized.message)}`,
+      });
+      return;
+    }
+    setMyProfile(customized.data);
     toast.success("Social profile saved", {
-      description: "Your friends will see your new name, avatar and showcase.",
+      description: "Your friends will see your new name, avatar, look and showcase.",
     });
   };
 
@@ -249,11 +403,35 @@ function SocialProfilePage() {
     { icon: Trophy, label: "Longest streak", value: progress.longestStreak, suffix: " days" },
   ];
 
+  // Live preview for the card above the editor: the server row merged
+  // with the local drafts, so every picker updates the card instantly.
+  const previewProfile: SocialProfile = {
+    id: myProfile?.id ?? user?.id ?? "local",
+    username: myProfile?.username ?? (username.trim() ? suggestUsername(username) : null),
+    display_name: displayName.trim() || "Student",
+    avatar_emoji: avatarEmoji,
+    avatar_image: avatarImage,
+    is_verified: myProfile?.is_verified ?? false,
+    total_xp: progress.xp,
+    current_streak: progress.streak,
+    longest_streak: progress.longestStreak,
+    grade_level: gradeLevel,
+    school: school.trim(),
+    created_at: myProfile?.created_at ?? new Date().toISOString(),
+    updated_at: myProfile?.updated_at ?? new Date().toISOString(),
+    bio: normalizeBio(bio),
+    banner,
+    theme_color: themeColor,
+    avatar_frame: avatarFrame,
+    nameplate,
+    profile_effect: profileEffect,
+  };
+
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader
         title="My social profile"
-        description="This is what your friends see: your display name, username, avatar, and your XP and streak showcase. It starts from your local profile and syncs online when you're signed in."
+        description="Your Discord-style profile card — banner, avatar, About Me and live activity — with free customization for everyone. It starts from your local profile and syncs online when you're signed in."
         action={
           <Link to="/friends">
             <Button variant="outline" size="sm">
@@ -267,8 +445,8 @@ function SocialProfilePage() {
         {!configured && (
           <div className="rounded-2xl border border-border bg-card/80 p-4">
             <p className="text-sm leading-6 text-muted-foreground">
-              Supabase isn&apos;t configured on this device, so this profile is saved locally
-              only. It will sync to your friends once social is set up and you&apos;re signed in.
+              Supabase isn&apos;t configured on this device, so this profile is saved locally only.
+              It will sync to your friends once social is set up and you&apos;re signed in.
             </p>
           </div>
         )}
@@ -283,6 +461,20 @@ function SocialProfilePage() {
             </p>
           </div>
         )}
+
+        {/* Live preview — what your friends see, as you edit it. */}
+        <section aria-label="Profile card preview">
+          <ProfileCard
+            profile={previewProfile}
+            avatarUrl={avatarUrl}
+            status={user ? "online" : "offline"}
+            activity={activity}
+            friendsCount={friendsCount}
+          />
+          <p className="mt-2 text-center text-xs leading-5 text-muted-foreground">
+            Live preview — change anything below and the card updates instantly.
+          </p>
+        </section>
 
         {/* Identity */}
         <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
@@ -420,8 +612,8 @@ function SocialProfilePage() {
                 </p>
               ) : (
                 <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-                  3–20 characters, starts with a letter, letters, numbers and underscores only.
-                  Your friends add you with this — pick one people can spell.
+                  3–20 characters, starts with a letter, letters, numbers and underscores only. Your
+                  friends add you with this — pick one people can spell.
                 </p>
               )}
             </div>
@@ -460,9 +652,7 @@ function SocialProfilePage() {
                       active={on}
                       onClick={() =>
                         setFocusSubjects(
-                          on
-                            ? focusSubjects.filter((x) => x !== sub)
-                            : [...focusSubjects, sub],
+                          on ? focusSubjects.filter((x) => x !== sub) : [...focusSubjects, sub],
                         )
                       }
                     >
@@ -506,13 +696,177 @@ function SocialProfilePage() {
           </div>
         </section>
 
+        {/* Customize — Discord-style, free for everyone. No paywall, no tiers. */}
+        <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
+          <div className="border-b border-border px-4 py-3">
+            <h2 className="flex items-center gap-2 font-display text-base font-bold">
+              <Palette className="size-4 text-primary" aria-hidden /> Customize your profile
+            </h2>
+            <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
+              Banners, theme colours, avatar frames, nameplates and effects — all free, for
+              everyone. Your card above previews every choice as you make it.
+            </p>
+          </div>
+          <div className="space-y-6 px-4 py-4">
+            <div>
+              <Label htmlFor="social-bio">About Me</Label>
+              <Textarea
+                id="social-bio"
+                className="mt-1.5"
+                value={bio}
+                maxLength={BIO_MAX_LENGTH}
+                rows={3}
+                placeholder="A little about you — favourite subjects, a quote, what you're studying…"
+                onChange={(e) => setBio(e.target.value)}
+              />
+              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                {bio.length}/{BIO_MAX_LENGTH} characters — shown on your card under “About Me”.
+              </p>
+            </div>
+
+            <div>
+              <Label>Banner</Label>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {BANNER_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setBanner(preset.id)}
+                    aria-pressed={banner === preset.id}
+                    title={preset.label}
+                    className={cn(
+                      "press h-12 w-20 rounded-xl border-2 transition-all hover:scale-105",
+                      banner === preset.id
+                        ? "border-primary ring-2 ring-primary/40"
+                        : "border-border",
+                    )}
+                    style={{ background: preset.background }}
+                  >
+                    <span className="sr-only">{preset.label}</span>
+                  </button>
+                ))}
+              </div>
+              <Label htmlFor="social-banner-url" className="mt-4 block">
+                Or use your own banner image
+              </Label>
+              <Input
+                id="social-banner-url"
+                className="mt-1.5"
+                value={bannerUrl}
+                maxLength={500}
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                placeholder="https://example.com/my-banner.png"
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setBannerUrl(raw);
+                  const v = raw.trim();
+                  if (v === "") {
+                    if (banner.startsWith("http")) setBanner(DEFAULT_CUSTOMIZATION.banner);
+                    return;
+                  }
+                  if (isValidBannerValue(v)) setBanner(v);
+                }}
+              />
+              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                {bannerUrl.trim() !== "" && !isValidBannerValue(bannerUrl.trim())
+                  ? "That doesn't look like an http(s) image link — pick a preset above or paste a full https:// link."
+                  : "Any public https:// image link works. Leave it empty to use a preset above."}
+              </p>
+            </div>
+
+            <div>
+              <Label>Theme colour</Label>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {ACCENT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setThemeColor(preset.value)}
+                    aria-pressed={themeColor.toLowerCase() === preset.value}
+                    title={preset.label}
+                    className={cn(
+                      "press size-10 rounded-full border-2 transition-all hover:scale-110",
+                      themeColor.toLowerCase() === preset.value
+                        ? "border-primary ring-2 ring-primary/40"
+                        : "border-border",
+                    )}
+                    style={{ backgroundColor: preset.value }}
+                  >
+                    <span className="sr-only">{preset.label}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                Colours your nameplate, avatar frame and activity card.
+              </p>
+            </div>
+
+            <div>
+              <Label>Avatar frame</Label>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {AVATAR_FRAMES.map((frame) => (
+                  <Chip
+                    key={frame.id}
+                    active={avatarFrame === frame.id}
+                    onClick={() => setAvatarFrame(frame.id)}
+                  >
+                    {frame.label}
+                  </Chip>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                {AVATAR_FRAMES.find((f) => f.id === avatarFrame)?.description}
+              </p>
+            </div>
+
+            <div>
+              <Label>Nameplate</Label>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {NAMEPLATES.map((plate) => (
+                  <Chip
+                    key={plate.id}
+                    active={nameplate === plate.id}
+                    onClick={() => setNameplate(plate.id)}
+                  >
+                    {plate.label}
+                  </Chip>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                {NAMEPLATES.find((n) => n.id === nameplate)?.description}
+              </p>
+            </div>
+
+            <div>
+              <Label>Profile effect</Label>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {PROFILE_EFFECTS.map((effect) => (
+                  <Chip
+                    key={effect.id}
+                    active={profileEffect === effect.id}
+                    onClick={() => setProfileEffect(effect.id)}
+                  >
+                    {effect.label}
+                  </Chip>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                {PROFILE_EFFECTS.find((e) => e.id === profileEffect)?.description} Effects are
+                subtle by design, and they pause entirely in Potato Mode or with reduced motion on.
+              </p>
+            </div>
+          </div>
+        </section>
+
         {/* Showcase */}
         <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
           <div className="border-b border-border px-4 py-3">
             <h2 className="font-display text-base font-bold">Showcase — what friends see</h2>
             <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-              Your XP and streaks, from your local progress. They sync to your online profile
-              when you save.
+              Your XP and streaks, from your local progress. They sync to your online profile when
+              you save.
             </p>
           </div>
           <div className="grid grid-cols-3 divide-x divide-border">
@@ -539,8 +893,8 @@ function SocialProfilePage() {
           {saving ? "Saving…" : "Save social profile"}
         </Button>
         <p className="text-center text-xs leading-5 text-muted-foreground">
-          Saving also updates your local profile, so your name and avatar stay the same
-          everywhere — online or offline.
+          Saving also updates your local profile, so your name and avatar stay the same everywhere —
+          online or offline.
         </p>
       </div>
 

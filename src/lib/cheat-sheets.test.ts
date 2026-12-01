@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vitest";
+import {
+  blankCheatSheetSection,
+  cheatSheetIsEmpty,
+  cheatSheetStats,
+  createCheatSheet,
+  normalizeCheatSheet,
+  validateCheatSheetJson,
+} from "./cheat-sheets";
+
+describe("createCheatSheet", () => {
+  it("starts with three blank sections and a trimmed title", () => {
+    const sheet = createCheatSheet("  Photosynthesis  ", "Biology", "#5fd38a");
+    expect(sheet.title).toBe("Photosynthesis");
+    expect(sheet.subject).toBe("Biology");
+    expect(sheet.color).toBe("#5fd38a");
+    expect(sheet.sections).toHaveLength(3);
+    expect(sheet.sections.every((s) => s.points.length === 1)).toBe(true);
+    expect(sheet.id).toMatch(/^cs/);
+    expect(sheet.createdAt).toBeGreaterThan(0);
+  });
+
+  it("falls back to an untitled sheet for a blank title", () => {
+    expect(createCheatSheet("   ").title).toBe("Untitled cheat sheet");
+  });
+});
+
+describe("normalizeCheatSheet", () => {
+  it("repairs a malformed sheet instead of throwing", () => {
+    const sheet = normalizeCheatSheet({
+      title: "Cells",
+      sections: [{ points: [{ text: "Mitochondria make ATP" }, null, 42] }],
+    });
+    expect(sheet).not.toBeNull();
+    expect(sheet!.title).toBe("Cells");
+    expect(sheet!.sections).toHaveLength(1);
+    expect(sheet!.sections[0].points).toHaveLength(1);
+    expect(sheet!.sections[0].points[0].text).toBe("Mitochondria make ATP");
+  });
+
+  it("drops entries that are not sheets at all", () => {
+    expect(normalizeCheatSheet(null)).toBeNull();
+    expect(normalizeCheatSheet("hello")).toBeNull();
+    expect(normalizeCheatSheet([1, 2])).toBeNull();
+  });
+
+  it("round-trips a full sheet", () => {
+    const sheet = createCheatSheet("Membranes", "Biology");
+    sheet.sections = [
+      { id: "s1", title: "Fluid mosaic", points: [{ id: "p1", text: "**Bilayer** — heads out" }] },
+    ];
+    const restored = normalizeCheatSheet(JSON.parse(JSON.stringify(sheet)));
+    expect(restored).toEqual(sheet);
+  });
+});
+
+describe("cheatSheetStats / cheatSheetIsEmpty", () => {
+  it("counts filled points, not blank structure", () => {
+    const sheet = createCheatSheet("Test");
+    sheet.sections = [
+      {
+        id: "s1",
+        title: "A",
+        points: [
+          { id: "p1", text: "one" },
+          { id: "p2", text: "  " },
+        ],
+      },
+      { id: "s2", title: "B", points: [] },
+    ];
+    expect(cheatSheetStats(sheet)).toEqual({ sections: 2, points: 2, filledPoints: 1 });
+    expect(cheatSheetIsEmpty(sheet)).toBe(false);
+    expect(cheatSheetIsEmpty(createCheatSheet("Blank"))).toBe(true);
+  });
+});
+
+describe("validateCheatSheetJson — the LLM's file coming back", () => {
+  const good = JSON.stringify({
+    title: "Cell membranes",
+    subject: "Biology",
+    color: "#6d8cff",
+    sections: [
+      { title: "Fluid mosaic", points: ["The membrane is a **bilayer**.", "Proteins drift."] },
+      { title: "Transport", points: ["Diffusion needs no energy."] },
+    ],
+  });
+
+  it("accepts a well-formed sheet", () => {
+    const result = validateCheatSheetJson(good);
+    expect(result.ok).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(result.sheet?.title).toBe("Cell membranes");
+    expect(cheatSheetStats(result.sheet!)).toEqual({ sections: 2, points: 3, filledPoints: 3 });
+  });
+
+  it("rejects text that is not JSON, and JSON that is not a sheet", () => {
+    expect(validateCheatSheetJson("not json").ok).toBe(false);
+    expect(validateCheatSheetJson(JSON.stringify({ hello: "world" })).ok).toBe(false);
+    expect(validateCheatSheetJson(JSON.stringify({ title: "Empty", sections: [] })).ok).toBe(false);
+  });
+
+  it("unwraps a { cheatSheet } layer with a warning", () => {
+    const result = validateCheatSheetJson(JSON.stringify({ cheatSheet: JSON.parse(good) }));
+    expect(result.ok).toBe(true);
+    expect(result.warnings.length).toBeGreaterThan(0);
+    expect(result.sheet?.title).toBe("Cell membranes");
+  });
+
+  it("drops empty points and empty sections with warnings, keeps the rest", () => {
+    const result = validateCheatSheetJson(
+      JSON.stringify({
+        title: "Messy",
+        sections: [
+          { title: "Good", points: ["real point", "   "] },
+          { title: "Empty", points: ["  "] },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(true);
+    expect(result.sheet?.sections).toHaveLength(1);
+    expect(result.sheet?.sections[0].points).toHaveLength(1);
+    // One warning for the empty point in "Good", two for "Empty" (its empty
+    // point, then the section itself having nothing left).
+    expect(result.warnings.length).toBe(3);
+    expect(result.warnings.join(" ")).toContain("Good");
+    expect(result.warnings.join(" ")).toContain("Empty");
+  });
+
+  it("accepts the sample the prompt itself prints", async () => {
+    const { SAMPLE_CHEAT_SHEET_JSON } = await import("./cheat-sheet-prompt");
+    const result = validateCheatSheetJson(SAMPLE_CHEAT_SHEET_JSON);
+    expect(result.ok).toBe(true);
+    expect(result.sheet?.sections).toHaveLength(2);
+  });
+});
+
+describe("blankCheatSheetSection", () => {
+  it("starts with one empty point", () => {
+    const section = blankCheatSheetSection("Topic");
+    expect(section.title).toBe("Topic");
+    expect(section.points).toHaveLength(1);
+    expect(section.points[0].text).toBe("");
+  });
+});

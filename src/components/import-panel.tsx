@@ -8,6 +8,7 @@ import {
   Download,
   FileJson,
   Layers,
+  LayoutGrid,
   NotebookText,
   Puzzle,
   UploadCloud,
@@ -20,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { TYPE_LABELS } from "@/lib/answers";
+import { cheatSheetStats, validateCheatSheetJson } from "@/lib/cheat-sheets";
 import { validateCourseJson } from "@/lib/course-schema";
 import { detectImportKind, type ImportKind } from "@/lib/import-detect";
 import { closeImportPanel, useImportPanel } from "@/lib/import-panel";
@@ -34,6 +36,7 @@ const KIND_LABELS: Record<ImportKind, string> = {
   questions: "Questions",
   course: "Course",
   module: "Module",
+  "cheat-sheet": "Cheat Sheet",
   notebook: "Notebook",
   backup: "Full backup",
 };
@@ -44,6 +47,7 @@ const KIND_OPTIONS = [
   { id: "questions", label: "Questions" },
   { id: "course", label: "Course" },
   { id: "module", label: "Module" },
+  { id: "cheat-sheet", label: "Cheat Sheet" },
   { id: "notebook", label: "Notebook" },
   { id: "backup", label: "Backup" },
 ] as const;
@@ -106,7 +110,8 @@ function ProblemList({ errors, warnings }: { errors: string[]; warnings: string[
 
 export function ImportPanel() {
   const request = useImportPanel();
-  const { state, addDeck, addQuestions, addCourse, addModule, importState } = useKnowly();
+  const { state, addDeck, addQuestions, addCourse, addModule, addCheatSheet, importState } =
+    useKnowly();
   const navigate = useNavigate();
 
   const [raw, setRaw] = useState("");
@@ -161,6 +166,10 @@ export function ImportPanel() {
   );
   const moduleResult = useMemo(
     () => (kind === "module" && raw.trim() ? validateModuleJson(raw) : null),
+    [kind, raw],
+  );
+  const cheatSheetResult = useMemo(
+    () => (kind === "cheat-sheet" && raw.trim() ? validateCheatSheetJson(raw) : null),
     [kind, raw],
   );
 
@@ -226,6 +235,7 @@ export function ImportPanel() {
         questionsResult?.errors ??
         courseResult?.errors ??
         moduleResult?.errors ??
+        cheatSheetResult?.errors ??
         backupResult?.errors ??
         notebookResult?.errors ??
         EMPTY_ERRORS);
@@ -235,6 +245,7 @@ export function ImportPanel() {
     questionsResult?.warnings ??
     courseResult?.warnings ??
     moduleResult?.warnings ??
+    cheatSheetResult?.warnings ??
     backupResult?.warnings ??
     notebookResult?.warnings ??
     EMPTY_WARNINGS;
@@ -243,6 +254,7 @@ export function ImportPanel() {
   const questions = questionsResult?.questions;
   const course = courseResult?.course;
   const module = moduleResult?.module;
+  const sheet = cheatSheetResult?.sheet;
 
   const previewQuestions = deck?.questions ?? questions ?? [];
   const typeCounts = previewQuestions.reduce<Record<string, number>>((acc, question) => {
@@ -258,6 +270,7 @@ export function ImportPanel() {
       (kind === "questions" && questionsResult?.ok && questions?.length) ||
       (kind === "course" && courseResult?.ok && course) ||
       (kind === "module" && moduleResult?.ok && module) ||
+      (kind === "cheat-sheet" && cheatSheetResult?.ok && sheet) ||
       (kind === "backup" && backupResult?.ok) ||
       (kind === "notebook" && notebookResult?.ok),
     );
@@ -275,9 +288,11 @@ export function ImportPanel() {
             ? "Import course"
             : kind === "module"
               ? "Import module"
-              : kind === "deck"
-                ? "Import deck"
-                : "Import";
+              : kind === "cheat-sheet"
+                ? "Import cheat sheet"
+                : kind === "deck"
+                  ? "Import deck"
+                  : "Import";
 
   const loadFile = async (file: File) => {
     try {
@@ -360,6 +375,17 @@ export function ImportPanel() {
         return;
       }
 
+      if (kind === "cheat-sheet" && sheet) {
+        addCheatSheet(sheet);
+        const stats = cheatSheetStats(sheet);
+        toast.success(`Imported “${sheet.title}”`, {
+          description: `${stats.sections} sections · ${stats.filledPoints} key points — ready to print.`,
+        });
+        closeImportPanel();
+        navigate({ to: "/cheat-sheets/$cheatSheetId", params: { cheatSheetId: sheet.id } });
+        return;
+      }
+
       if (kind === "backup") {
         const ok = importState(raw);
         if (!ok) {
@@ -422,8 +448,8 @@ export function ImportPanel() {
                 Bring it into Knowly
               </DialogPrimitive.Title>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                One panel for every Knowly file — decks, question packs, courses, modules, notebooks
-                and full backups. We work out the format for you.
+                One panel for every Knowly file — decks, question packs, courses, modules, cheat
+                sheets, notebooks and full backups. We work out the format for you.
               </p>
             </div>
             <DialogPrimitive.Close
@@ -455,7 +481,8 @@ export function ImportPanel() {
               <UploadCloud className="size-6 text-primary" />
               <p className="text-sm font-medium">{fileName ?? "Drop a .json file here"}</p>
               <p className="max-w-xs text-[11px] leading-5 text-muted-foreground">
-                Deck, questions, course, module, notebook or full backup — drop any of them.
+                Deck, questions, course, module, cheat sheet, notebook or full backup — drop any
+                of them.
               </p>
               <div className="mt-1 flex gap-2">
                 <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
@@ -520,7 +547,7 @@ export function ImportPanel() {
               <Textarea
                 value={raw}
                 onChange={(event) => setRaw(event.target.value)}
-                placeholder='{ "title": "…", "questions": [ … ] }  ·  { "modules": [ … ] }  ·  { "blocks": [ … ] }'
+                placeholder='{ "title": "…", "questions": [ … ] }  ·  { "modules": [ … ] }  ·  { "blocks": [ … ] }  ·  { "sections": [ … ] }'
                 className="min-h-40 font-mono text-xs leading-6"
                 spellCheck={false}
               />
@@ -555,7 +582,13 @@ export function ImportPanel() {
               </div>
             )}
 
-            {(deck || questions || course || module || backupResult?.ok || notebookResult?.ok) && (
+            {(deck ||
+              questions ||
+              course ||
+              module ||
+              sheet ||
+              backupResult?.ok ||
+              notebookResult?.ok) && (
               <div className="rounded-2xl border border-border bg-background/40 p-4">
                 {deck && (
                   <>
@@ -652,6 +685,25 @@ export function ImportPanel() {
                       {module.objectives.length > 0 && (
                         <Badge variant="secondary">{module.objectives.length} goals</Badge>
                       )}
+                    </div>
+                  </>
+                )}
+
+                {sheet && (
+                  <>
+                    <p className="flex items-center gap-2 font-display text-sm font-semibold">
+                      <LayoutGrid className="size-4 text-primary" /> {sheet.title}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      {sheet.subject || "Cheat sheet"} · one-page revision card
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      <Badge variant="secondary">
+                        {cheatSheetStats(sheet).sections} sections
+                      </Badge>
+                      <Badge variant="secondary">
+                        {cheatSheetStats(sheet).filledPoints} key points
+                      </Badge>
                     </div>
                   </>
                 )}

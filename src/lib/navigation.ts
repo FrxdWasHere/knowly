@@ -19,6 +19,7 @@ import {
   Hammer,
   Hash,
   Keyboard,
+  LayoutGrid,
   Library,
   MessageCircle,
   NotebookPen,
@@ -212,6 +213,13 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: NotebookText,
         exact: false,
         hint: "Handwriting, drawing, PDF pages and audio",
+      },
+      {
+        to: "/cheat-sheets",
+        label: "Cheat Sheets",
+        icon: LayoutGrid,
+        exact: false,
+        hint: "Dense one-page revision cards, ready to print",
       },
       {
         to: "/timetable",

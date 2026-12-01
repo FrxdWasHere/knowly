@@ -1,0 +1,402 @@
+/**
+ * Chat view tests (Knowly 5.2.1, Discord layout).
+ *
+ * No jsdom / Testing Library in this repo (vitest runs in node), so the
+ * components render with react-dom/server's renderToStaticMarkup — they
+ * take all data as props and need no effects to render.
+ */
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { VerifiedBadge } from "./profile-chip";
+import {
+  ChatComposer,
+  ChatHeaderBar,
+  ChatMemberList,
+  ChatMessageList,
+  ChatRail,
+  ChatThreadList,
+  formatDayLabel,
+  formatMessageHeaderTime,
+  type ProfileMap,
+} from "./chat-view";
+import type { ChatMessage, ChatThreadSummary, SocialProfile, StudyRoom } from "@/lib/social/types";
+
+const noop = () => {};
+
+function profile(overrides: Partial<SocialProfile> = {}): SocialProfile {
+  return {
+    id: "user-b",
+    username: "jade",
+    display_name: "Jade",
+    avatar_emoji: "🌊",
+    avatar_image: null,
+    is_verified: false,
+    total_xp: 0,
+    current_streak: 0,
+    longest_streak: 0,
+    grade_level: "",
+    school: "",
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+const profiles: ProfileMap = new Map([
+  ["user-a", profile({ id: "user-a", username: "me", display_name: "Me", avatar_emoji: "🧑" })],
+  ["user-b", profile()],
+  [
+    "user-c",
+    profile({
+      id: "user-c",
+      username: "verified",
+      display_name: "Vera",
+      avatar_emoji: "⭐",
+      is_verified: true,
+    }),
+  ],
+]);
+
+function summary(overrides: Partial<ChatThreadSummary> = {}): ChatThreadSummary {
+  return {
+    thread: {
+      id: "thread-1",
+      kind: "dm",
+      title: null,
+      created_by: "user-a",
+      created_at: "2026-12-01T00:00:00Z",
+      updated_at: "2026-12-01T00:00:00Z",
+    },
+    member_ids: ["user-a", "user-b"],
+    latest_message: null,
+    last_message_at: null,
+    ...overrides,
+  };
+}
+
+function message(overrides: Partial<ChatMessage> = {}): ChatMessage {
+  return {
+    id: "m-1",
+    thread_id: "thread-1",
+    sender_id: "user-b",
+    body: "hello",
+    created_at: "2026-12-01T10:00:00Z",
+    ...overrides,
+  };
+}
+
+/** Local-time ISO for today / yesterday at 10:00, so day labels are stable. */
+function dayIso(offsetDays: number): string {
+  const now = new Date();
+  return new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + offsetDays,
+    10,
+    0,
+    0,
+  ).toISOString();
+}
+
+const dmWithUnread = summary({
+  latest_message: message({ id: "m-9", body: "see you at 8" }),
+  last_message_at: "2026-12-01T10:00:00Z",
+});
+const dmRead = summary({
+  thread: { ...summary().thread, id: "thread-2" },
+  latest_message: message({ id: "m-8", sender_id: "user-a", body: "ok" }),
+  last_message_at: "2026-12-01T09:00:00Z",
+});
+const group = summary({
+  thread: { ...summary().thread, id: "thread-3", kind: "group", title: "Science cram" },
+  member_ids: ["user-a", "user-b", "user-c"],
+  latest_message: message({ id: "m-7", sender_id: "user-c", body: "quiz friday" }),
+  last_message_at: "2026-12-01T08:00:00Z",
+});
+
+const isUnread = (s: ChatThreadSummary) => s.thread.id === "thread-1";
+const neverUnread = () => false;
+
+describe("formatDayLabel", () => {
+  it("says Today / Yesterday relative to now", () => {
+    const now = new Date("2026-12-01T15:00:00Z");
+    expect(formatDayLabel("2026-12-01T10:00:00Z", now)).toBe("Today");
+    expect(formatDayLabel("2026-11-30T10:00:00Z", now)).toBe("Yesterday");
+  });
+  it("shows a dated label otherwise, with the year when it differs", () => {
+    const now = new Date("2026-12-01T15:00:00Z");
+    expect(formatDayLabel("2026-11-15T10:00:00Z", now)).toContain("Nov 15");
+    expect(formatDayLabel("2025-11-15T10:00:00Z", now)).toContain("2025");
+  });
+});
+
+describe("formatMessageHeaderTime", () => {
+  it("says Today / Yesterday at the time", () => {
+    const now = new Date("2026-12-01T15:00:00Z");
+    expect(formatMessageHeaderTime("2026-12-01T10:00:00Z", now)).toMatch(
+      /^Today at \d{1,2}:\d{2} [AP]M$/,
+    );
+    expect(formatMessageHeaderTime("2026-11-30T10:00:00Z", now)).toMatch(
+      /^Yesterday at \d{1,2}:\d{2} [AP]M$/,
+    );
+  });
+  it("shows a dated label otherwise, with the time", () => {
+    const now = new Date("2026-12-01T15:00:00Z");
+    const label = formatMessageHeaderTime("2026-11-15T10:00:00Z", now);
+    expect(label).toContain("Nov 15");
+    expect(label).toMatch(/at \d{1,2}:\d{2} [AP]M$/);
+  });
+});
+
+describe("ChatThreadList", () => {
+  const listProps = {
+    threads: [dmWithUnread, dmRead, group],
+    myId: "user-a",
+    profiles,
+    selectedId: "thread-2",
+    isUnread,
+    onSelect: noop,
+  };
+
+  it("shows the name, preview, time and a New pill for the unread thread", () => {
+    const html = renderToStaticMarkup(<ChatThreadList {...listProps} />);
+    expect(html).toContain("Jade");
+    expect(html).toContain("see you at 8");
+    expect(html).toContain('aria-label="Unread messages"');
+    expect(html).toContain(">New<");
+  });
+
+  it("shows the verified badge next to the DM partner's name when verified", () => {
+    const verifiedDm = summary({
+      thread: { ...summary().thread, id: "thread-v" },
+      member_ids: ["user-a", "user-c"],
+      latest_message: message({ id: "m-v", sender_id: "user-c", body: "hi" }),
+      last_message_at: "2026-12-01T10:00:00Z",
+    });
+    const html = renderToStaticMarkup(
+      <ChatThreadList {...listProps} threads={[verifiedDm]} selectedId={null} />,
+    );
+    expect(html).toContain("Vera");
+    expect(html).toContain('aria-label="Verified account"');
+  });
+
+  it("shows no verified badge for a group title (not a username)", () => {
+    const html = renderToStaticMarkup(
+      <ChatThreadList {...listProps} threads={[group]} selectedId={null} />,
+    );
+    expect(html).toContain("Science cram");
+    expect(html).not.toContain("Verified account");
+  });
+
+  it("marks the selected thread with aria-current", () => {
+    const html = renderToStaticMarkup(<ChatThreadList {...listProps} />);
+    expect(html).toContain('aria-current="true"');
+  });
+});
+
+describe("ChatMessageList", () => {
+  const messages = [
+    message({ id: "m-1", sender_id: "user-b", body: "yesterday one", created_at: dayIso(-1) }),
+    message({ id: "m-2", sender_id: "user-a", body: "my reply", created_at: dayIso(0) }),
+    message({ id: "m-3", sender_id: "user-b", body: "today one", created_at: dayIso(0) }),
+  ];
+  const listProps = {
+    messages,
+    myId: "user-a",
+    profiles,
+    onDeleteMessage: noop,
+    endRef: { current: null },
+  };
+
+  it("groups consecutive messages from the same sender: avatar + name + timestamp once per run", () => {
+    const run = [
+      message({ id: "r-1", sender_id: "user-b", body: "first", created_at: dayIso(0) }),
+      message({ id: "r-2", sender_id: "user-b", body: "second", created_at: dayIso(0) }),
+      message({ id: "r-3", sender_id: "user-b", body: "third", created_at: dayIso(0) }),
+      message({ id: "r-4", sender_id: "user-a", body: "my reply", created_at: dayIso(0) }),
+    ];
+    const html = renderToStaticMarkup(<ChatMessageList {...listProps} messages={run} />);
+    // One run for Jade (3 messages), one run for me: avatar and name once each.
+    expect(html.split("🌊").length - 1).toBe(1);
+    expect(html.split(">Jade<").length - 1).toBe(1);
+    expect(html.split(">Me<").length - 1).toBe(1);
+    // Every message carries exactly one <time>: run-start header or hover gutter time.
+    expect(html.split("<time").length - 1).toBe(4);
+    // No bubbles: no right-aligned primary bubble, no left surface bubble.
+    expect(html).not.toContain("justify-end");
+    expect(html).not.toContain("justify-start");
+    expect(html).not.toContain("rounded-2xl");
+  });
+
+  it("starts a new run when the sender changes or the day changes", () => {
+    const html = renderToStaticMarkup(<ChatMessageList {...listProps} />);
+    // Fixture: Jade yesterday, me today, Jade today — three runs, so Jade's avatar shows twice.
+    expect(html.split("🌊").length - 1).toBe(2);
+    expect(html.split(">Jade<").length - 1).toBe(2);
+  });
+
+  it("shows a per-message time and date separators for each day", () => {
+    const html = renderToStaticMarkup(<ChatMessageList {...listProps} />);
+    expect(html).toContain('role="separator"');
+    expect(html).toContain("Yesterday");
+    expect(html).toContain("Today");
+    expect(html).toContain("<time");
+  });
+
+  it("shows the incoming sender's avatar", () => {
+    const html = renderToStaticMarkup(<ChatMessageList {...listProps} />);
+    expect(html).toContain("🌊");
+  });
+
+  it("shows the sender name + verified badge at a run start", () => {
+    const groupMessages = [
+      message({
+        id: "g-1",
+        sender_id: "user-c",
+        body: "quiz friday",
+        created_at: dayIso(0),
+      }),
+    ];
+    const html = renderToStaticMarkup(
+      <ChatMessageList {...listProps} messages={groupMessages} />,
+    );
+    expect(html).toContain("Vera");
+    expect(html).toContain('aria-label="Verified account"');
+  });
+
+  it("shows the delete control on my own messages", () => {
+    const html = renderToStaticMarkup(<ChatMessageList {...listProps} />);
+    expect(html).toContain('aria-label="Delete message"');
+  });
+});
+
+describe("ChatComposer", () => {
+  it("renders the message input and a labelled send button", () => {
+    const html = renderToStaticMarkup(
+      <ChatComposer value="" onChange={noop} onSend={noop} disabled={false} sending={false} />,
+    );
+    expect(html).toContain('aria-label="Message"');
+    expect(html).toContain('aria-label="Send message"');
+    expect(html).toContain("Write a message");
+  });
+
+  it("disables send while the draft is empty", () => {
+    const html = renderToStaticMarkup(
+      <ChatComposer value="   " onChange={noop} onSend={noop} disabled={false} sending={false} />,
+    );
+    expect(html).toContain("disabled");
+  });
+});
+
+describe("ChatRail", () => {
+  const room: StudyRoom = {
+    id: "room-1",
+    code: "ABC123",
+    host_id: "user-a",
+    title: "Focus room",
+    focus_minutes: 25,
+    focus_started_at: null,
+    status: "open",
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+  };
+  const railProps = {
+    threads: [dmWithUnread, group],
+    myId: "user-a",
+    profiles,
+    selectedId: "thread-1",
+    isUnread,
+    onSelectThread: noop,
+    onHome: noop,
+    onCreateGroup: noop,
+    studyRooms: [room],
+    onOpenStudyRoom: noop,
+  };
+
+  it("renders the DM home icon, a circle per DM, a squircle per group, and the add button", () => {
+    const html = renderToStaticMarkup(<ChatRail {...railProps} />);
+    expect(html).toContain('aria-label="Direct Messages home"');
+    expect(html).toContain("Open chat with Jade");
+    expect(html).toContain("Open chat with Science cram");
+    expect(html).toContain('aria-label="Create a group chat"');
+  });
+
+  it("includes the hosted study room as a rail icon", () => {
+    const html = renderToStaticMarkup(<ChatRail {...railProps} />);
+    expect(html).toContain("Open study room Focus room");
+  });
+
+  it("marks the selected conversation with aria-current", () => {
+    const html = renderToStaticMarkup(<ChatRail {...railProps} />);
+    expect(html).toContain('aria-current="true"');
+  });
+
+  it("shows no badge text in the rail (icons only)", () => {
+    const html = renderToStaticMarkup(<ChatRail {...railProps} isUnread={neverUnread} />);
+    expect(html).not.toContain("Verified account");
+  });
+});
+
+describe("ChatHeaderBar", () => {
+  it("shows the conversation title with the verified badge, search and member toggle", () => {
+    const html = renderToStaticMarkup(
+      <ChatHeaderBar
+        avatar={<span>avatar</span>}
+        title={
+          <>
+            Jade <VerifiedBadge />
+          </>
+        }
+        subtitle="Direct message · text only"
+        onBack={noop}
+        searchQuery=""
+        onSearchQuery={noop}
+        searchResultCount={null}
+        membersOpen
+        onToggleMembers={noop}
+      />,
+    );
+    expect(html).toContain("Jade");
+    expect(html).toContain("Direct message");
+    expect(html).toContain('aria-label="Search messages in this conversation"');
+    expect(html).toContain('aria-label="Hide member list"');
+  });
+
+  it("shows the search result count while filtering", () => {
+    const html = renderToStaticMarkup(
+      <ChatHeaderBar
+        avatar={null}
+        title="Science cram"
+        subtitle="3 members · text only"
+        onBack={noop}
+        searchQuery="quiz"
+        onSearchQuery={noop}
+        searchResultCount="2 of 10"
+        membersOpen={false}
+        onToggleMembers={noop}
+      />,
+    );
+    expect(html).toContain("2 of 10");
+    expect(html).toContain('aria-label="Show member list"');
+  });
+});
+
+describe("ChatMemberList", () => {
+  it("lists members with a count, names and verified badges, and a Message button for others", () => {
+    const html = renderToStaticMarkup(
+      <ChatMemberList
+        memberIds={["user-a", "user-b", "user-c"]}
+        myId="user-a"
+        profiles={profiles}
+        isGroup
+        onMessage={noop}
+      />,
+    );
+    expect(html).toContain("Members — 3");
+    expect(html).toContain("Jade");
+    expect(html).toContain("Vera");
+    expect(html).toContain('aria-label="Verified account"');
+    expect(html).toContain('aria-label="Message Jade"');
+    expect(html).toContain("(you)");
+  });
+});

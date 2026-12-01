@@ -61,6 +61,9 @@ import { Route as AuthResetPasswordRouteImport } from './routes/auth.reset-passw
 import { Route as SharePreviewPreviewIdRouteImport } from './routes/share-preview.$previewId'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as AuthenticatedArenaDeckIdRouteImport } from './routes/_authenticated/arena.$deckId'
+import { Route as AuthenticatedCheatSheetsIndexRouteImport } from './routes/_authenticated/cheat-sheets.index'
+import { Route as AuthenticatedCheatSheetsCheatSheetIdRouteImport } from './routes/_authenticated/cheat-sheets.$cheatSheetId'
+import { Route as AuthenticatedCheatSheetsForgeRouteImport } from './routes/_authenticated/cheat-sheets.forge'
 import { Route as AuthenticatedCoursesIndexRouteImport } from './routes/_authenticated/courses.index'
 import { Route as AuthenticatedCoursesCourseIdRouteImport } from './routes/_authenticated/courses.$courseId'
 import { Route as AuthenticatedCoursesForgeRouteImport } from './routes/_authenticated/courses.forge'
@@ -353,6 +356,24 @@ const AuthenticatedArenaDeckIdRoute =
     path: '/arena/$deckId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedCheatSheetsIndexRoute =
+  AuthenticatedCheatSheetsIndexRouteImport.update({
+    id: '/cheat-sheets/',
+    path: '/cheat-sheets/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCheatSheetsCheatSheetIdRoute =
+  AuthenticatedCheatSheetsCheatSheetIdRouteImport.update({
+    id: '/cheat-sheets/$cheatSheetId',
+    path: '/cheat-sheets/$cheatSheetId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCheatSheetsForgeRoute =
+  AuthenticatedCheatSheetsForgeRouteImport.update({
+    id: '/cheat-sheets/forge',
+    path: '/cheat-sheets/forge',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedCoursesIndexRoute =
   AuthenticatedCoursesIndexRouteImport.update({
     id: '/courses/',
@@ -565,6 +586,8 @@ export interface FileRoutesByFullPath {
   '/share-preview/$previewId': typeof SharePreviewPreviewIdRoute
   '/share/$token': typeof ShareTokenRoute
   '/arena/$deckId': typeof AuthenticatedArenaDeckIdRoute
+  '/cheat-sheets/$cheatSheetId': typeof AuthenticatedCheatSheetsCheatSheetIdRoute
+  '/cheat-sheets/forge': typeof AuthenticatedCheatSheetsForgeRoute
   '/courses/$courseId': typeof AuthenticatedCoursesCourseIdRouteWithChildren
   '/courses/forge': typeof AuthenticatedCoursesForgeRoute
   '/courses/import': typeof AuthenticatedCoursesImportRoute
@@ -579,6 +602,7 @@ export interface FileRoutesByFullPath {
   '/question-bank/mock': typeof AuthenticatedQuestionBankMockRoute
   '/study-rooms/$code': typeof AuthenticatedStudyRoomsCodeRoute
   '/study/$deckId': typeof AuthenticatedStudyDeckIdRoute
+  '/cheat-sheets/': typeof AuthenticatedCheatSheetsIndexRoute
   '/courses/': typeof AuthenticatedCoursesIndexRoute
   '/decks/': typeof AuthenticatedDecksIndexRoute
   '/modules/': typeof AuthenticatedModulesIndexRoute
@@ -644,6 +668,8 @@ export interface FileRoutesByTo {
   '/share-preview/$previewId': typeof SharePreviewPreviewIdRoute
   '/share/$token': typeof ShareTokenRoute
   '/arena/$deckId': typeof AuthenticatedArenaDeckIdRoute
+  '/cheat-sheets/$cheatSheetId': typeof AuthenticatedCheatSheetsCheatSheetIdRoute
+  '/cheat-sheets/forge': typeof AuthenticatedCheatSheetsForgeRoute
   '/courses/forge': typeof AuthenticatedCoursesForgeRoute
   '/courses/import': typeof AuthenticatedCoursesImportRoute
   '/decks/$deckId': typeof AuthenticatedDecksDeckIdRoute
@@ -656,6 +682,7 @@ export interface FileRoutesByTo {
   '/question-bank/mock': typeof AuthenticatedQuestionBankMockRoute
   '/study-rooms/$code': typeof AuthenticatedStudyRoomsCodeRoute
   '/study/$deckId': typeof AuthenticatedStudyDeckIdRoute
+  '/cheat-sheets': typeof AuthenticatedCheatSheetsIndexRoute
   '/courses': typeof AuthenticatedCoursesIndexRoute
   '/decks': typeof AuthenticatedDecksIndexRoute
   '/modules': typeof AuthenticatedModulesIndexRoute
@@ -724,6 +751,8 @@ export interface FileRoutesById {
   '/share-preview/$previewId': typeof SharePreviewPreviewIdRoute
   '/share/$token': typeof ShareTokenRoute
   '/_authenticated/arena/$deckId': typeof AuthenticatedArenaDeckIdRoute
+  '/_authenticated/cheat-sheets/$cheatSheetId': typeof AuthenticatedCheatSheetsCheatSheetIdRoute
+  '/_authenticated/cheat-sheets/forge': typeof AuthenticatedCheatSheetsForgeRoute
   '/_authenticated/courses/$courseId': typeof AuthenticatedCoursesCourseIdRouteWithChildren
   '/_authenticated/courses/forge': typeof AuthenticatedCoursesForgeRoute
   '/_authenticated/courses/import': typeof AuthenticatedCoursesImportRoute
@@ -738,6 +767,7 @@ export interface FileRoutesById {
   '/_authenticated/question-bank/mock': typeof AuthenticatedQuestionBankMockRoute
   '/_authenticated/study-rooms/$code': typeof AuthenticatedStudyRoomsCodeRoute
   '/_authenticated/study/$deckId': typeof AuthenticatedStudyDeckIdRoute
+  '/_authenticated/cheat-sheets/': typeof AuthenticatedCheatSheetsIndexRoute
   '/_authenticated/courses/': typeof AuthenticatedCoursesIndexRoute
   '/_authenticated/decks/': typeof AuthenticatedDecksIndexRoute
   '/_authenticated/modules/': typeof AuthenticatedModulesIndexRoute
@@ -806,6 +836,8 @@ export interface FileRouteTypes {
     | '/share-preview/$previewId'
     | '/share/$token'
     | '/arena/$deckId'
+    | '/cheat-sheets/$cheatSheetId'
+    | '/cheat-sheets/forge'
     | '/courses/$courseId'
     | '/courses/forge'
     | '/courses/import'
@@ -820,6 +852,7 @@ export interface FileRouteTypes {
     | '/question-bank/mock'
     | '/study-rooms/$code'
     | '/study/$deckId'
+    | '/cheat-sheets/'
     | '/courses/'
     | '/decks/'
     | '/modules/'
@@ -885,6 +918,8 @@ export interface FileRouteTypes {
     | '/share-preview/$previewId'
     | '/share/$token'
     | '/arena/$deckId'
+    | '/cheat-sheets/$cheatSheetId'
+    | '/cheat-sheets/forge'
     | '/courses/forge'
     | '/courses/import'
     | '/decks/$deckId'
@@ -897,6 +932,7 @@ export interface FileRouteTypes {
     | '/question-bank/mock'
     | '/study-rooms/$code'
     | '/study/$deckId'
+    | '/cheat-sheets'
     | '/courses'
     | '/decks'
     | '/modules'
@@ -964,6 +1000,8 @@ export interface FileRouteTypes {
     | '/share-preview/$previewId'
     | '/share/$token'
     | '/_authenticated/arena/$deckId'
+    | '/_authenticated/cheat-sheets/$cheatSheetId'
+    | '/_authenticated/cheat-sheets/forge'
     | '/_authenticated/courses/$courseId'
     | '/_authenticated/courses/forge'
     | '/_authenticated/courses/import'
@@ -978,6 +1016,7 @@ export interface FileRouteTypes {
     | '/_authenticated/question-bank/mock'
     | '/_authenticated/study-rooms/$code'
     | '/_authenticated/study/$deckId'
+    | '/_authenticated/cheat-sheets/'
     | '/_authenticated/courses/'
     | '/_authenticated/decks/'
     | '/_authenticated/modules/'
@@ -1372,6 +1411,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedArenaDeckIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/cheat-sheets/': {
+      id: '/_authenticated/cheat-sheets/'
+      path: '/cheat-sheets'
+      fullPath: '/cheat-sheets/'
+      preLoaderRoute: typeof AuthenticatedCheatSheetsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/cheat-sheets/$cheatSheetId': {
+      id: '/_authenticated/cheat-sheets/$cheatSheetId'
+      path: '/cheat-sheets/$cheatSheetId'
+      fullPath: '/cheat-sheets/$cheatSheetId'
+      preLoaderRoute: typeof AuthenticatedCheatSheetsCheatSheetIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/cheat-sheets/forge': {
+      id: '/_authenticated/cheat-sheets/forge'
+      path: '/cheat-sheets/forge'
+      fullPath: '/cheat-sheets/forge'
+      preLoaderRoute: typeof AuthenticatedCheatSheetsForgeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/courses/': {
       id: '/_authenticated/courses/'
       path: '/courses'
@@ -1718,6 +1778,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedTimetableRoute: typeof AuthenticatedTimetableRoute
   AuthenticatedWeakSpotsRoute: typeof AuthenticatedWeakSpotsRoute
   AuthenticatedArenaDeckIdRoute: typeof AuthenticatedArenaDeckIdRoute
+  AuthenticatedCheatSheetsCheatSheetIdRoute: typeof AuthenticatedCheatSheetsCheatSheetIdRoute
+  AuthenticatedCheatSheetsForgeRoute: typeof AuthenticatedCheatSheetsForgeRoute
   AuthenticatedCoursesCourseIdRoute: typeof AuthenticatedCoursesCourseIdRouteWithChildren
   AuthenticatedCoursesForgeRoute: typeof AuthenticatedCoursesForgeRoute
   AuthenticatedCoursesImportRoute: typeof AuthenticatedCoursesImportRoute
@@ -1728,6 +1790,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedModulesPrompterRoute: typeof AuthenticatedModulesPrompterRoute
   AuthenticatedNotesNotebookIdRoute: typeof AuthenticatedNotesNotebookIdRoute
   AuthenticatedStudyDeckIdRoute: typeof AuthenticatedStudyDeckIdRoute
+  AuthenticatedCheatSheetsIndexRoute: typeof AuthenticatedCheatSheetsIndexRoute
   AuthenticatedCoursesIndexRoute: typeof AuthenticatedCoursesIndexRoute
   AuthenticatedDecksIndexRoute: typeof AuthenticatedDecksIndexRoute
   AuthenticatedModulesIndexRoute: typeof AuthenticatedModulesIndexRoute
@@ -1777,6 +1840,9 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedTimetableRoute: AuthenticatedTimetableRoute,
   AuthenticatedWeakSpotsRoute: AuthenticatedWeakSpotsRoute,
   AuthenticatedArenaDeckIdRoute: AuthenticatedArenaDeckIdRoute,
+  AuthenticatedCheatSheetsCheatSheetIdRoute:
+    AuthenticatedCheatSheetsCheatSheetIdRoute,
+  AuthenticatedCheatSheetsForgeRoute: AuthenticatedCheatSheetsForgeRoute,
   AuthenticatedCoursesCourseIdRoute:
     AuthenticatedCoursesCourseIdRouteWithChildren,
   AuthenticatedCoursesForgeRoute: AuthenticatedCoursesForgeRoute,
@@ -1789,6 +1855,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedModulesPrompterRoute: AuthenticatedModulesPrompterRoute,
   AuthenticatedNotesNotebookIdRoute: AuthenticatedNotesNotebookIdRoute,
   AuthenticatedStudyDeckIdRoute: AuthenticatedStudyDeckIdRoute,
+  AuthenticatedCheatSheetsIndexRoute: AuthenticatedCheatSheetsIndexRoute,
   AuthenticatedCoursesIndexRoute: AuthenticatedCoursesIndexRoute,
   AuthenticatedDecksIndexRoute: AuthenticatedDecksIndexRoute,
   AuthenticatedModulesIndexRoute: AuthenticatedModulesIndexRoute,

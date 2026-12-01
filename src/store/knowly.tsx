@@ -60,6 +60,8 @@ import type {
 } from "@/lib/types";
 import type { BinderLabel } from "@/lib/labels";
 import type { PaperRecord } from "@/lib/papers";
+import type { CheatSheet } from "@/lib/cheat-sheets";
+import { normalizeCheatSheet } from "@/lib/cheat-sheets";
 
 const STORAGE_KEY = "studyforge.state.v1";
 /**
@@ -238,6 +240,7 @@ function migrate(parsed: Partial<AppState>): AppState {
     decks: asArray(state.decks),
     courses: asArray(state.courses),
     modules: asArray(state.modules),
+    cheatSheets: asArray(state.cheatSheets),
     timetable: asArray(state.timetable),
     labels: asArray(state.labels),
     papers: asArray(state.papers),
@@ -311,6 +314,9 @@ export function normalizeState(parsed: Partial<AppState>): AppState {
     courseProgress: asRecord(state.courseProgress),
     modules: asArray(state.modules),
     moduleProgress: asRecord(state.moduleProgress),
+    cheatSheets: asArray(state.cheatSheets)
+      .map((raw) => normalizeCheatSheet(raw))
+      .filter((sheet): sheet is CheatSheet => sheet !== null),
     timetable: asArray(state.timetable),
     labels: asArray(state.labels),
     papers: asArray(state.papers),
@@ -459,6 +465,10 @@ interface Ctx {
   updatePaper: (id: string, patch: Partial<PaperRecord>) => void;
   deletePaper: (id: string) => void;
   addPaperSitting: (paperId: string, sitting: PaperRecord["sittings"][number]) => void;
+  /** cheat sheets — dense one-page revision cards */
+  addCheatSheet: (sheet: CheatSheet) => void;
+  updateCheatSheet: (id: string, patch: Partial<CheatSheet>) => void;
+  deleteCheatSheet: (id: string) => void;
   resetAll: () => void;
   exportState: () => string;
   importState: (json: string) => boolean;
@@ -1084,6 +1094,35 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     [setState],
   );
 
+  const addCheatSheet = useCallback(
+    (sheet: CheatSheet) => {
+      setState((s) => ({
+        ...s,
+        cheatSheets: [sheet, ...s.cheatSheets.filter((c) => c.id !== sheet.id)],
+      }));
+    },
+    [setState],
+  );
+
+  const updateCheatSheet = useCallback(
+    (id: string, patch: Partial<CheatSheet>) => {
+      setState((s) => ({
+        ...s,
+        cheatSheets: s.cheatSheets.map((c) =>
+          c.id === id ? { ...c, ...patch, updatedAt: Date.now() } : c,
+        ),
+      }));
+    },
+    [setState],
+  );
+
+  const deleteCheatSheet = useCallback(
+    (id: string) => {
+      setState((s) => ({ ...s, cheatSheets: s.cheatSheets.filter((c) => c.id !== id) }));
+    },
+    [setState],
+  );
+
   const deleteCourse = useCallback(
     (id: string) => {
       setState((s) => {
@@ -1403,6 +1442,9 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       updatePaper,
       deletePaper,
       addPaperSitting,
+      addCheatSheet,
+      updateCheatSheet,
+      deleteCheatSheet,
       resetAll: () => {
         setState((s) => ({
           ...DEFAULT_STATE,
@@ -1485,6 +1527,9 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       updatePaper,
       deletePaper,
       addPaperSitting,
+      addCheatSheet,
+      updateCheatSheet,
+      deleteCheatSheet,
     ],
   );
 

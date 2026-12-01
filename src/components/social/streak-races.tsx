@@ -23,7 +23,7 @@ import {
 } from "@/lib/social/streak-races";
 import { summarizeRaceDays } from "@/lib/social-helpers";
 import type { SocialProfile, StreakRace, StreakRaceDay } from "@/lib/social/types";
-import { ProfileChip, profileName } from "./profile-chip";
+import { ProfileChip, VerifiedBadge, profileName } from "./profile-chip";
 import { cn } from "@/lib/utils";
 
 export function CreateRaceForm({
@@ -209,11 +209,19 @@ export function RaceCard({
 
       {race.status === "completed" && (
         <p className="text-sm font-medium">
-          {race.winner_id === null
-            ? "Draw — you both missed the same day, or finished side by side."
-            : race.winner_id === myId
-              ? "You won the race."
-              : `${profileName(profiles, race.winner_id, myId)} won the race.`}
+          {race.winner_id === null ? (
+            "Draw — you both missed the same day, or finished side by side."
+          ) : race.winner_id === myId ? (
+            "You won the race."
+          ) : (
+            <span className="inline-flex items-center gap-1">
+              {profileName(profiles, race.winner_id, myId)}
+              {profiles.get(race.winner_id)?.is_verified ? (
+                <VerifiedBadge className="size-3.5" />
+              ) : null}
+              {" won the race."}
+            </span>
+          )}
         </p>
       )}
 
@@ -239,19 +247,37 @@ export function RaceCard({
           </div>
           {race.status === "active" && (
             <p className="text-xs text-muted-foreground">
-              {summary.outcome.status === "ongoing"
-                ? iAmA
-                  ? summary.studiedTodayA
-                    ? "You studied today — keep it going."
-                    : "You haven't studied today yet. Study something to stay in the race."
-                  : summary.studiedTodayB
-                    ? "Your opponent studied today."
-                    : "Your opponent hasn't studied today yet."
-                : summary.outcome.status === "draw"
-                  ? "Both missed the same day — this race is a draw."
-                  : summary.outcome.status === "a-won"
-                    ? `${profileName(profiles, race.player_a_id, myId)} is ahead — the other side missed a day.`
-                    : `${profileName(profiles, race.player_b_id, myId)} is ahead — the other side missed a day.`}
+              {summary.outcome.status === "ongoing" ? (
+                iAmA ? (
+                  summary.studiedTodayA ? (
+                    "You studied today — keep it going."
+                  ) : (
+                    "You haven't studied today yet. Study something to stay in the race."
+                  )
+                ) : summary.studiedTodayB ? (
+                  "Your opponent studied today."
+                ) : (
+                  "Your opponent hasn't studied today yet."
+                )
+              ) : summary.outcome.status === "draw" ? (
+                "Both missed the same day — this race is a draw."
+              ) : summary.outcome.status === "a-won" ? (
+                <span className="inline-flex items-center gap-1">
+                  {profileName(profiles, race.player_a_id, myId)}
+                  {profiles.get(race.player_a_id)?.is_verified ? (
+                    <VerifiedBadge className="size-3.5" />
+                  ) : null}
+                  {" is ahead — the other side missed a day."}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1">
+                  {profileName(profiles, race.player_b_id, myId)}
+                  {profiles.get(race.player_b_id)?.is_verified ? (
+                    <VerifiedBadge className="size-3.5" />
+                  ) : null}
+                  {" is ahead — the other side missed a day."}
+                </span>
+              )}
             </p>
           )}
         </div>

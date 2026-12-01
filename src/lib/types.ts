@@ -630,6 +630,8 @@ export interface AppState {
   courseProgress: Record<string, CourseProgress>;
   modules: Module[];
   moduleProgress: Record<string, ModuleProgress>;
+  /** dense one-page revision cards (see lib/cheat-sheets.ts) */
+  cheatSheets: import("./cheat-sheets").CheatSheet[];
   settings: Settings;
   progress: Progress;
   history: SessionSummary[];
