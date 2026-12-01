@@ -4120,11 +4120,12 @@ export function buildSampleProfile(now = Date.now()): AppState {
     favorite: false,
         masteredIds: ["q-hist-01", "q-hist-09", "q-hist-14", "q-hist-19", "q-hist-24", "q-hist-29", "q-hist-34", "q-hist-39", "q-hist-44", "q-hist-49", "q-hist-54", "q-hist-59", "q-hist-64", "q-hist-69", "q-hist-74", "q-hist-79", "q-hist-84", "q-hist-89", "q-hist-94", "q-hist-99"],
         bookmarks: ["q-hist-05", "q-hist-10", "q-hist-38", "q-hist-69"],
+    notes: {
   "q-hist-09": "Mr. Brandt says Article 231 is the key to the whole treaty — war guilt justified everything else.",
   "q-hist-23": "Munich is the classic appeasement case: know the date, the place and who was not invited.",
   "q-hist-45": "The chain is Versailles → reparations → Ruhr → hyperinflation → Dawes. Learn it as one story.",
   "q-hist-79": "Four anchor dates: 1919, 1929, 1933, 1938. Everything else hangs off them.",
-    notes: {},
+    },
     suspended: ["q-hist-64"],
     srs: {
       "q-hist-01": weekOut,
@@ -6170,11 +6171,13 @@ export function buildSampleProfile(now = Date.now()): AppState {
     favorite: true,
         masteredIds: ["q-span-01", "q-span-02", "q-span-03", "q-span-07", "q-span-11", "q-span-16", "q-span-21", "q-span-26", "q-span-31", "q-span-36", "q-span-41", "q-span-46", "q-span-51", "q-span-56", "q-span-61", "q-span-66", "q-span-71", "q-span-76", "q-span-81", "q-span-86", "q-span-91", "q-span-96"],
         bookmarks: ["q-span-11", "q-span-36", "q-span-66"],
+    notes: {
+      "q-span-05": "One of the two 'leeches' — write it on a sticky note on my desk.",
   "q-span-18": "Sra. Vidal says ser and estar is the big one — learn the rule, not just the examples.",
   "q-span-24": "Gustar works backwards: me gusta la playa means the beach is pleasing to me.",
   "q-span-55": "A + el always contracts to al. I keep writing a el and it is always wrong.",
   "q-span-76": "The two leeches from the old deck: facturar and el andén. Write them on a sticky note.",
-    notes: { "q-span-05": "One of the two 'leeches' — write it on a sticky note on my desk." },
+    },
     suspended: ["q-span-81"],
     srs: {
       "q-span-01": monthOut,
@@ -8202,11 +8205,12 @@ export function buildSampleProfile(now = Date.now()): AppState {
     favorite: false,
         masteredIds: ["q-stat-08", "q-stat-13", "q-stat-18", "q-stat-23", "q-stat-28", "q-stat-33", "q-stat-38", "q-stat-43", "q-stat-48", "q-stat-53", "q-stat-58", "q-stat-63", "q-stat-68", "q-stat-73", "q-stat-78", "q-stat-83", "q-stat-88", "q-stat-93", "q-stat-98"],
         bookmarks: ["q-stat-10", "q-stat-38", "q-stat-66"],
+    notes: {
   "q-stat-09": "Mrs. Adeyemi's rule: list the sample space first, or the denominator will be wrong.",
   "q-stat-15": "The 68-95-99.7 rule is the fastest way to estimate normal probabilities without a table.",
   "q-stat-48": "Mutually exclusive is not the same as independent — they are almost opposites.",
   "q-stat-83": "Expected value is a long-run average, not a promise about the next play.",
-    notes: {},
+    },
     suspended: ["q-stat-74"],
     srs: {
       "q-stat-01": { ...tomorrow, lastReviewed: now - 3 * DAY },
