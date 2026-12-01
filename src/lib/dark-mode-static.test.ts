@@ -1,19 +1,19 @@
 /**
- * Dark mode was removed: Knowly is light-only. These are static guards so
- * a future edit that reintroduces a way to turn dark on fails here:
+ * Dark mode is back. These are static guards so a future edit that
+ * re-removes it fails here:
  *
- * - styles.css must not contain a `.dark` token block or a dark
- *   color-scheme (the `dark:` Tailwind variant stays declared because
- *   `dark:` utilities still appear in the codebase — removing it would
- *   fail the build — but the utilities can never trigger: the `.dark`
- *   class is never applied, and the tokens they would read are gone).
- * - theme-dom.ts must never toggle the dark class on, and must never
- *   consult the system preference.
- * - error-page.ts (the standalone error page) must not contain a dark
- *   variant or read a cached theme mode.
- * - The theme setting UI is gone: no ThemePicker import in Settings or
- *   onboarding, no theme toggle in the command palette.
- * - No non-test source file may read a settings theme.
+ * - styles.css must contain a `.dark` token block with a dark
+ *   color-scheme (the `dark:` Tailwind variant stays declared).
+ * - theme-dom.ts must toggle the dark class from the resolved mode, and
+ *   must consult the system preference for "system" — but shared views
+ *   resolve from the recipient's explicit toggle, never the OS.
+ * - error-page.ts (the standalone error page) stays always-light by
+ *   design: it renders when theming itself may be broken.
+ * - The theme setting UI exists: a theme picker in Settings and
+ *   onboarding, and a theme toggle in the command palette.
+ * - Sonner toasts follow the resolved theme (no forced theme="light").
+ * - The Settings type carries a real theme field, the default is light,
+ *   and normalizeState preserves a valid saved theme.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -23,50 +23,85 @@ function read(rel: string): string {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 }
 
-describe("dark mode removed: no dark tokens in the stylesheet", () => {
-  it("styles.css has no .dark block and no dark color-scheme", () => {
+describe("dark mode present: the stylesheet carries a .dark token block", () => {
+  it("styles.css has a .dark block with a dark color-scheme", () => {
     const css = read("../styles.css");
-    expect(css).not.toMatch(/^\.dark\s*\{/m);
-    expect(css).not.toContain("color-scheme: dark");
-    expect(css).toContain("color-scheme: light");
+    const block = css.match(/^\.dark\s*\{[^}]*\}/m);
+    expect(block).not.toBeNull();
+    expect(block![0]).toContain("color-scheme: dark");
+    expect(css).toContain("color-scheme: dark");
   });
 
-  it("the dark Tailwind variant stays declared so dark: utilities still compile", () => {
+  it("the dark Tailwind variant stays declared so dark: utilities compile", () => {
     const css = read("../styles.css");
     expect(css).toContain("@custom-variant dark (&:is(.dark *));");
   });
+
+  it("the .dark block overrides the load-bearing tokens", () => {
+    const css = read("../styles.css");
+    const block = css.match(/^\.dark\s*\{[^}]*\}/m)![0];
+    for (const token of [
+      "--background",
+      "--foreground",
+      "--surface",
+      "--card",
+      "--popover",
+      "--primary",
+      "--accent",
+      "--destructive",
+      "--success",
+      "--warning",
+      "--border",
+      "--input",
+      "--ring",
+      "--sidebar",
+      "--shadow-ink",
+    ]) {
+      expect(block).toContain(token);
+    }
+  });
 });
 
-describe("dark mode removed: the theme plumbing can never apply dark", () => {
-  it("theme-dom.ts never toggles the dark class on", () => {
+describe("dark mode present: the theme plumbing can apply dark", () => {
+  it("theme-dom.ts toggles the dark class from the resolved mode", () => {
     const source = read("./theme-dom.ts");
-    expect(source).toContain('classList.toggle("dark", false)');
-    expect(source).toContain("classList.toggle('dark',false)");
-    expect(source).not.toContain('classList.toggle("dark", true)');
-    expect(source).not.toContain("classList.toggle('dark',true)");
+    expect(source).toContain('classList.toggle("dark", mode === "dark")');
+    expect(source).toContain('classList.toggle("light", mode === "light")');
   });
 
-  it("theme-dom.ts never consults the system preference", () => {
+  it("theme-dom.ts consults the system preference for system mode", () => {
     const source = read("./theme-dom.ts");
-    expect(source).not.toContain("prefers-color-scheme");
-    expect(source).not.toContain("matchMedia");
+    expect(source).toContain("prefers-color-scheme");
+    expect(source).toContain("matchMedia");
+    expect(source).toContain("resolveTheme");
   });
 
-  it("the bootstrap script never consults the system preference", () => {
+  it("the bootstrap script resolves a cached system theme via matchMedia", () => {
     const source = read("./theme-dom.ts");
     const script = source.slice(source.indexOf("THEME_BOOTSTRAP_SCRIPT"));
-    expect(script).not.toContain("prefers-color-scheme");
-    expect(script).not.toContain("matchMedia");
+    expect(script).toContain("prefers-color-scheme");
+    expect(script).toContain("matchMedia");
   });
 
-  it("resolveTheme always returns light", () => {
+  it("shared views resolve from the recipient toggle, never the OS", () => {
     const source = read("./theme-dom.ts");
-    expect(source).toMatch(/mode:\s*"light"/);
-    expect(source).not.toMatch(/settings\.theme/);
+    expect(source).toContain("knowly.share-theme.v1");
+    expect(source).toContain("isSharedPath");
+    expect(source).toContain("resolveSharedTheme");
+    const script = source.slice(source.indexOf("THEME_BOOTSTRAP_SCRIPT"));
+    // The script interpolates SHARED_THEME_CACHE_KEY ("knowly.share-theme.v1");
+    // the runtime value is covered by theme-dom.test.ts bootstrap tests.
+    expect(script).toContain("SHARED_THEME_CACHE_KEY");
+  });
+
+  it("resolveTheme reads the settings theme and falls back on garbage", () => {
+    const source = read("./theme-dom.ts");
+    expect(source).toMatch(/settings\.theme/);
+    expect(source).toContain("isThemeMode");
   });
 });
 
-describe("dark mode removed: the standalone error page is light-only", () => {
+describe("dark mode present: the standalone error page stays light-only", () => {
   it("error-page.ts has no dark variant and reads no cached theme", () => {
     const source = read("./error-page.ts");
     expect(source).not.toContain(":root.dark");
@@ -75,32 +110,56 @@ describe("dark mode removed: the standalone error page is light-only", () => {
   });
 });
 
-describe("dark mode removed: no setting UI can turn it on", () => {
-  it("Settings and onboarding do not import the theme picker", () => {
-    expect(read("../routes/_authenticated/settings.tsx")).not.toContain("components/theme-picker");
-    expect(read("../routes/_authenticated/onboarding.tsx")).not.toContain(
-      "components/theme-picker",
-    );
+describe("dark mode present: the setting UI exists", () => {
+  it("Settings and onboarding import the theme picker", () => {
+    expect(read("../routes/_authenticated/settings.tsx")).toContain("components/theme-picker");
+    expect(read("../routes/_authenticated/onboarding.tsx")).toContain("components/theme-picker");
   });
 
-  it("the command palette has no theme toggle", () => {
+  it("the command palette has a theme toggle", () => {
     const source = read("../components/command-palette.tsx");
-    expect(source).not.toContain("switch theme");
-    expect(source).not.toContain("settings.theme");
+    expect(source).toContain("switch theme");
+    expect(source).toContain("nextThemeMode");
   });
 
-  it("no non-test source reads a settings theme", () => {
-    // The Settings type has no theme field; the only legitimate "theme"
-    // words left are document/print themes and the removed-mode comments.
-    expect(read("./types.ts")).not.toMatch(/^\s*theme:\s*"dark"/m);
-    expect(read("./defaults.ts")).not.toContain('theme: "light"');
-    expect(read("../store/knowly.tsx")).not.toContain("settings.theme");
+  it("the Settings type carries a real theme field with a light default", () => {
+    expect(read("./types.ts")).toMatch(/theme:\s*ThemeMode/);
+    expect(read("./defaults.ts")).toContain('theme: "light"');
+    expect(read("../store/knowly.tsx")).toContain("settings.theme");
+    expect(read("../store/knowly.tsx")).toContain("isThemeMode");
   });
 });
 
-describe("dark mode removed: third-party toasts are light-only", () => {
-  it("the Sonner wrapper forces theme=light (Sonner defaults to system)", () => {
+describe("dark mode present: third-party toasts follow the theme", () => {
+  it("the Sonner wrapper does not force theme=light", () => {
     const source = read("../components/ui/sonner.tsx");
-    expect(source).toContain('theme="light"');
+    expect(source).not.toContain('theme="light"');
+  });
+});
+
+describe("dark mode present: system follows the OS live", () => {
+  it("the store re-applies when the OS preference flips under 'system'", () => {
+    const store = read("../store/knowly.tsx");
+    expect(store).toContain('state.settings.theme !== "system"');
+    expect(store).toContain('window.matchMedia("(prefers-color-scheme: dark)")');
+    expect(store).toContain('query.addEventListener("change", onChange)');
+    expect(store).toContain("applyThemeToRoot(state.settings)");
+  });
+});
+
+describe("dark mode present: Potato Mode stays theme-neutral", () => {
+  it("potato rules carry no fixed colours and keep the focus halo", () => {
+    const css = read("../styles.css");
+    const start = css.indexOf(".potato-mode *,");
+    expect(start).toBeGreaterThan(-1);
+    const block = css.slice(start, css.indexOf("::selection", start));
+    // No colour literals at all: separation comes from the theme's
+    // borders, rings and heatmap fills, not from potato's own palette.
+    expect(block).not.toContain("oklch(");
+    expect(block).not.toContain("#");
+    expect(block).not.toContain("rgb(");
+    // The focus halo is a box-shadow and must survive the flattening.
+    expect(block).toContain(".potato-mode *:not(:focus-visible)");
+    expect(block).toContain("box-shadow: none !important;");
   });
 });

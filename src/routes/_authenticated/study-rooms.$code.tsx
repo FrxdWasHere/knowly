@@ -1,0 +1,492 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Clock, LogOut, Play, Timer, UsersRound } from "lucide-react";
+import { AppPage } from "@/components/app-page";
+import { PageHeader } from "@/components/app-shell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { describeSocialError } from "@/lib/friends-ui";
+import {
+  closeStudyRoom,
+  focusPhase,
+  focusRemainingMs,
+  formatFocusRemaining,
+  formatInviteCode,
+  getCurrentUserId,
+  getStudyRoom,
+  heartbeatStudyRoom,
+  isMemberAway,
+  joinStudyRoomByCode,
+  leaveStudyRoom,
+  listStudyRoomMembers,
+  sortRoomMembers,
+  startFocus,
+  studyingLabel,
+  subscribeToStudyRoom,
+  updateMyStudying,
+  validateInviteCode,
+  STUDY_HEARTBEAT_INTERVAL_MS,
+  type StudyRoom,
+  type StudyRoomMember,
+} from "@/lib/social";
+import { useKnowly } from "@/store/knowly";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authenticated/study-rooms/$code")({
+  head: () => ({
+    meta: [
+      { title: "Study Room — Knowly" },
+      {
+        name: "description",
+        content:
+          "Study together in real time: see what your friends are working on and run a shared focus timer.",
+      },
+    ],
+  }),
+  component: RouteComponent,
+});
+
+function RouteComponent() {
+  const { code } = Route.useParams();
+  return (
+    <AppPage>
+      <StudyRoomPage code={code} />
+    </AppPage>
+  );
+}
+
+function studyRoomSessionKey(code: string): string {
+  return `knowly:study-room:${code}`;
+}
+
+function StudyRoomPage({ code }: { code: string }) {
+  const { state } = useKnowly();
+  const navigate = useNavigate();
+  const [room, setRoom] = useState<StudyRoom | null>(null);
+  const [members, setMembers] = useState<StudyRoomMember[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [presenceIds, setPresenceIds] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [studyingDraft, setStudyingDraft] = useState("");
+  const [savingStudying, setSavingStudying] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const joinedRef = useRef(false);
+
+  const displayName = state.settings.displayName?.trim() || "Player";
+
+  // Resolve + join the room (idempotent re-join when the tab refreshes).
+  useEffect(() => {
+    if (joinedRef.current) return;
+    joinedRef.current = true;
+    let cancelled = false;
+    const resolve = async () => {
+      const validated = validateInviteCode(code);
+      if (!validated.ok) {
+        setError("That doesn't look like a room code — codes are 6 characters.");
+        return;
+      }
+      const id = await getCurrentUserId();
+      if (cancelled) return;
+      if (!id) {
+        setError("Sign in to join a study room — rooms need an online account.");
+        return;
+      }
+      setUserId(id);
+      let storedId: string | null = null;
+      try {
+        storedId = sessionStorage.getItem(studyRoomSessionKey(validated.normalized));
+      } catch {
+        storedId = null;
+      }
+      if (storedId) {
+        const existing = await getStudyRoom(storedId);
+        if (cancelled) return;
+        if (existing.ok && existing.data.status === "open") {
+          setRoom(existing.data);
+          return;
+        }
+        // Stored room is gone or closed: fall through to joining by code.
+      }
+      const joined = await joinStudyRoomByCode(validated.normalized, displayName);
+      if (cancelled) return;
+      if (joined.ok) {
+        try {
+          sessionStorage.setItem(studyRoomSessionKey(joined.data.code), joined.data.id);
+        } catch {
+          // Best-effort only; see above.
+        }
+        setRoom(joined.data);
+      } else {
+        setError(describeSocialError(joined.error, joined.message));
+      }
+    };
+    void resolve();
+    return () => {
+      cancelled = true;
+    };
+    // Resolve once per code; displayName is read at join time only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code]);
+
+  // Load members once the room is known, and keep my "studying" draft in
+  // sync with my own row.
+  useEffect(() => {
+    if (!room) return;
+    let cancelled = false;
+    void listStudyRoomMembers(room.id).then((result) => {
+      if (cancelled || !result.ok) return;
+      setMembers(result.data);
+      const mine = result.data.find((m) => m.user_id === userId);
+      if (mine) setStudyingDraft(mine.studying);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [room, userId]);
+
+  // Realtime: room row + member rows, plus presence for the room page.
+  useEffect(() => {
+    if (!room || !userId) return;
+    const unsubscribe = subscribeToStudyRoom(room.id, userId, displayName, {
+      onRoomChange: (next) => setRoom(next),
+      onMembersChange: (next) => setMembers(next),
+      onPresenceSync: (ids) => setPresenceIds(new Set(ids)),
+    });
+    return unsubscribe;
+    // displayName is captured at subscribe time, like the live rooms.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.id, userId]);
+
+  // Heartbeat every 60s while the room page is open (plus one immediately).
+  useEffect(() => {
+    if (!room) return;
+    void heartbeatStudyRoom(room.id);
+    const timer = window.setInterval(() => {
+      void heartbeatStudyRoom(room.id);
+    }, STUDY_HEARTBEAT_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [room]);
+
+  // 1s tick for the shared countdown and away states.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const sortedMembers = useMemo(() => sortRoomMembers(members, nowMs), [members, nowMs]);
+  const isHost = room?.host_id === userId;
+  const phase = room ? focusPhase(room, nowMs) : "idle";
+  const remaining = room ? focusRemainingMs(room, nowMs) : null;
+  const myRow = members.find((m) => m.user_id === userId);
+
+  const handleSaveStudying = async () => {
+    if (!room) return;
+    setSavingStudying(true);
+    setActionError(null);
+    const result = await updateMyStudying(room.id, studyingDraft);
+    setSavingStudying(false);
+    if (!result.ok) {
+      setActionError(describeSocialError(result.error, result.message));
+      return;
+    }
+    setMembers((prev) => prev.map((m) => (m.user_id === userId ? result.data : m)));
+  };
+
+  const handleStartFocus = async () => {
+    if (!room) return;
+    setActionBusy(true);
+    setActionError(null);
+    const result = await startFocus(room.id);
+    setActionBusy(false);
+    if (!result.ok) {
+      setActionError(describeSocialError(result.error, result.message));
+      return;
+    }
+    setRoom(result.data);
+  };
+
+  const handleLeave = async () => {
+    if (!room) return;
+    setActionBusy(true);
+    const result = await leaveStudyRoom(room.id);
+    setActionBusy(false);
+    if (!result.ok) {
+      setActionError(describeSocialError(result.error, result.message));
+      return;
+    }
+    void navigate({ to: "/study-rooms" });
+  };
+
+  const handleClose = async () => {
+    if (!room) return;
+    setActionBusy(true);
+    const result = await closeStudyRoom(room.id);
+    setActionBusy(false);
+    if (!result.ok) {
+      setActionError(describeSocialError(result.error, result.message));
+      return;
+    }
+    void navigate({ to: "/study-rooms" });
+  };
+
+  const exit = () => {
+    void navigate({ to: "/study-rooms" });
+  };
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-lg space-y-4 py-10 text-center">
+        <h1 className="text-2xl font-bold">Couldn&apos;t open this room</h1>
+        <p className="text-sm text-muted-foreground">{error}</p>
+        <Button onClick={exit}>Back to Study rooms</Button>
+      </div>
+    );
+  }
+
+  if (!room || !userId) {
+    return (
+      <div className="py-10 text-center">
+        <p className="text-sm text-muted-foreground">Joining room {code}…</p>
+      </div>
+    );
+  }
+
+  if (room.status === "closed") {
+    return (
+      <div className="mx-auto max-w-lg space-y-4 py-10 text-center">
+        <h1 className="text-2xl font-bold">This room is closed</h1>
+        <p className="text-sm text-muted-foreground">
+          {isHost
+            ? "You closed this room (or left as host, which closes it)."
+            : "The host left or closed the room."}{" "}
+          Create a new one to keep studying together.
+        </p>
+        <Button onClick={exit}>Back to Study rooms</Button>
+      </div>
+    );
+  }
+
+  const focusTotalMs = room.focus_minutes * 60_000;
+  const focusProgress = remaining === null ? 0 : 1 - remaining / Math.max(1, focusTotalMs);
+
+  return (
+    <div>
+      <PageHeader
+        title={room.title}
+        description={`Room code ${formatInviteCode(room.code)} · ${room.focus_minutes}-minute focus blocks · up to 30 people · ${
+          isHost
+            ? "you're the host — leaving closes the room for everyone"
+            : "the room closes if the host leaves"
+        }`}
+        action={
+          <>
+            {isHost && (
+              <Button variant="secondary" onClick={() => void handleClose()} disabled={actionBusy}>
+                Close room
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => void handleLeave()} disabled={actionBusy}>
+              <LogOut className="size-4" aria-hidden />
+              Leave room
+            </Button>
+          </>
+        }
+      />
+
+      {actionError && (
+        <p className="mb-6 rounded-xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {actionError}
+        </p>
+      )}
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        {/* Shared focus timer. */}
+        <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <Timer className="size-5" aria-hidden />
+            Shared focus timer
+          </h2>
+          {phase === "idle" && (
+            <>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                No focus block running yet. The host starts one and everyone sees the same
+                countdown.
+              </p>
+              <p className="mt-4 font-display text-5xl font-bold tabular-nums">
+                {room.focus_minutes}:00
+              </p>
+              {isHost && (
+                <Button
+                  className="mt-5 w-full"
+                  size="lg"
+                  onClick={() => void handleStartFocus()}
+                  disabled={actionBusy}
+                >
+                  <Play className="size-4" aria-hidden />
+                  Start {room.focus_minutes}-minute focus
+                </Button>
+              )}
+              {!isHost && (
+                <p className="mt-4 text-sm text-muted-foreground">
+                  Waiting for the host to start the timer.
+                </p>
+              )}
+            </>
+          )}
+          {phase === "focusing" && remaining !== null && (
+            <>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                Focus block running — everyone finishes together.
+              </p>
+              <p className="mt-4 font-display text-5xl font-bold tabular-nums">
+                {formatFocusRemaining(remaining)}
+              </p>
+              <div
+                className="mt-4 h-3 overflow-hidden rounded-full border border-border bg-surface-2"
+                role="progressbar"
+                aria-valuenow={Math.round(focusProgress * 100)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div
+                  className="h-full bg-primary transition-[width] duration-1000"
+                  style={{ width: `${Math.min(100, Math.max(0, focusProgress * 100))}%` }}
+                />
+              </div>
+              <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
+                <Clock className="size-3" aria-hidden />
+                {room.focus_minutes}-minute block · ends together
+              </p>
+              {isHost && (
+                <Button
+                  className="mt-5 w-full"
+                  size="lg"
+                  variant="secondary"
+                  onClick={() => void handleStartFocus()}
+                  disabled={actionBusy}
+                >
+                  Restart the focus block
+                </Button>
+              )}
+            </>
+          )}
+          {phase === "done" && (
+            <>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                Focus block done — take a break, stretch, then start another one.
+              </p>
+              <p className="mt-4 font-display text-5xl font-bold tabular-nums">0:00</p>
+              {isHost && (
+                <Button
+                  className="mt-5 w-full"
+                  size="lg"
+                  onClick={() => void handleStartFocus()}
+                  disabled={actionBusy}
+                >
+                  <Play className="size-4" aria-hidden />
+                  Start another {room.focus_minutes}-minute focus
+                </Button>
+              )}
+              {!isHost && (
+                <p className="mt-4 text-sm text-muted-foreground">
+                  Waiting for the host to start the next block.
+                </p>
+              )}
+            </>
+          )}
+        </section>
+
+        {/* What I'm studying. */}
+        <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+          <h2 className="text-lg font-semibold">What are you studying?</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Everyone in the room sees this — share a deck or topic name, not your answers.
+          </p>
+          <Label className="mt-4 block text-sm font-medium" htmlFor="studying-text">
+            I&apos;m studying
+          </Label>
+          <div className="mt-1 flex gap-2">
+            <Input
+              id="studying-text"
+              value={studyingDraft}
+              onChange={(event) => setStudyingDraft(event.target.value)}
+              placeholder="e.g. Science mock, Chapter 4"
+              maxLength={200}
+              disabled={savingStudying}
+            />
+            <Button
+              onClick={() => void handleSaveStudying()}
+              disabled={savingStudying || studyingDraft === (myRow?.studying ?? "")}
+            >
+              {savingStudying ? "Saving…" : "Save"}
+            </Button>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {studyingDraft.length}/200 · updates live for everyone in the room.
+          </p>
+        </section>
+      </div>
+
+      {/* Members + presence. */}
+      <section className="mt-6 overflow-hidden rounded-2xl border border-border bg-card/80">
+        <div className="border-b border-border px-4 py-3">
+          <h2 className="flex items-center gap-2 font-display text-base font-bold">
+            <UsersRound className="size-5" aria-hidden />
+            In this room ({members.length}/30)
+          </h2>
+        </div>
+        {sortedMembers.length === 0 ? (
+          <p className="px-4 py-4 text-sm text-muted-foreground">
+            No one here yet — share the code{" "}
+            <span className="font-mono font-semibold text-foreground">
+              {formatInviteCode(room.code)}
+            </span>{" "}
+            with your friends.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {sortedMembers.map((member) => {
+              const away = isMemberAway(member.last_seen, nowMs);
+              const onlineNow = presenceIds.has(member.user_id);
+              const mine = member.user_id === userId;
+              return (
+                <li key={member.user_id} className="flex items-center gap-3 px-4 py-3">
+                  <span
+                    className={cn(
+                      "size-2.5 shrink-0 rounded-full",
+                      away ? "bg-muted-foreground/50" : "bg-primary",
+                    )}
+                    aria-label={away ? "Away" : "Here"}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">
+                      {member.display_name}
+                      {mine ? " (you)" : ""}
+                      {member.user_id === room.host_id ? " · host" : ""}
+                    </p>
+                    <p className="truncate text-[13px] text-muted-foreground">
+                      {studyingLabel(member)}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                      away
+                        ? "border-border text-muted-foreground"
+                        : "border-primary/30 bg-primary/10 text-primary",
+                    )}
+                  >
+                    {away ? "Away" : onlineNow ? "Online now" : "Here"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

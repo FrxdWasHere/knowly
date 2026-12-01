@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Star,
@@ -14,6 +14,7 @@ import {
   Sigma,
   Tag,
   Check,
+  Globe,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
@@ -35,6 +36,14 @@ import { activityLabel, isStageUnlocked, pathStats, purposeLabel } from "@/lib/l
 import { openImportPanel } from "@/lib/import-panel";
 import { deckExportFilename } from "@/lib/deck-export";
 import { useKnowly } from "@/store/knowly";
+import { useAuth } from "@/store/auth-context";
+import {
+  getPublishedBySourceDeck,
+  isSocialConfigured,
+  publishDeck,
+  unpublishDeck,
+  type PublishedDeck,
+} from "@/lib/social";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/decks/$deckId")({
@@ -64,9 +73,28 @@ function DeckDetail() {
   const { deckId } = Route.useParams();
   const { state, updateDeck, deleteDeck } = useKnowly();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const deck = state.decks.find((d) => d.id === deckId);
   const [labelPickerOpen, setLabelPickerOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // Public library (5.2): null = not published, undefined = not checked yet.
+  const [published, setPublished] = useState<PublishedDeck | null | undefined>(undefined);
+  const [publishBusy, setPublishBusy] = useState(false);
+  const [unpublishOpen, setUnpublishOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isSocialConfigured() || !user) {
+      setPublished(null);
+      return;
+    }
+    let cancelled = false;
+    void getPublishedBySourceDeck(deckId).then((result) => {
+      if (!cancelled) setPublished(result.ok ? result.data : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [deckId, user]);
 
   if (!deck) {
     return (
@@ -110,6 +138,35 @@ function DeckDetail() {
     });
   };
 
+  const handlePublish = async () => {
+    setPublishBusy(true);
+    const result = await publishDeck(deck);
+    setPublishBusy(false);
+    if (!result.ok) {
+      toast.error(result.message);
+      return;
+    }
+    setPublished(result.data);
+    toast.success(`Published “${deck.title}” to the Public Library`, {
+      description: "Every signed-in Knowly student can browse it and remix a copy.",
+    });
+  };
+
+  const handleUnpublish = async () => {
+    if (!published) return;
+    setPublishBusy(true);
+    const result = await unpublishDeck(published.id);
+    setPublishBusy(false);
+    if (!result.ok) {
+      toast.error(result.message);
+      return;
+    }
+    setPublished(null);
+    toast.success(`Unpublished “${deck.title}”`, {
+      description: "It's out of the public library. Copies others remixed are theirs to keep.",
+    });
+  };
+
   return (
     <div className="max-w-5xl">
       <Link
@@ -129,6 +186,25 @@ function DeckDetail() {
               title={deck.title}
               payload={buildDeckShareSnapshot(deck, state.settings.documentTheme)}
             />
+            {isSocialConfigured() && user ? (
+              published ? (
+                <Button
+                  variant="outline"
+                  onClick={() => setUnpublishOpen(true)}
+                  disabled={publishBusy}
+                >
+                  <Globe /> Published — unpublish
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  onClick={() => void handlePublish()}
+                  disabled={publishBusy}
+                >
+                  <Globe /> {publishBusy ? "Publishing…" : "Publish to library"}
+                </Button>
+              )
+            ) : null}
             <Button
               variant="outline"
               onClick={() => updateDeck(deck.id, { favorite: !deck.favorite })}
@@ -190,6 +266,18 @@ function DeckDetail() {
           deleteDeck(deck.id);
           toast.success("Deck deleted");
           navigate({ to: "/decks" });
+        }}
+      />
+
+      <ConfirmDialog
+        open={unpublishOpen}
+        onOpenChange={setUnpublishOpen}
+        title={`Unpublish “${deck.title}”?`}
+        description="It leaves the public library, so nobody new can find or remix it. Copies other students already remixed stay in their libraries."
+        confirmLabel="Unpublish"
+        onConfirm={() => {
+          setUnpublishOpen(false);
+          void handleUnpublish();
         }}
       />
 

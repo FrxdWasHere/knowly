@@ -9,14 +9,18 @@ import {
   CalendarCheck,
   CalendarClock,
   Camera,
+  ClipboardList,
+  Database,
   Download,
   FileBarChart,
   FileText,
   GraduationCap,
+  Globe,
   Hammer,
   Hash,
   Keyboard,
   Library,
+  MessageCircle,
   NotebookPen,
   NotebookText,
   Printer,
@@ -32,6 +36,7 @@ import {
   Trophy,
   User,
   Users,
+  UsersRound,
   Wand2,
   LayoutDashboard,
   type LucideIcon,
@@ -65,10 +70,12 @@ export interface NavGroup {
  * `DEFAULT_SIDEBAR_GROUPS` (and each user's saved `settings.sidebarGroups`), so this
  * array only declares what lives inside each section.
  *
- * Library holds exactly three things — decks, modules, and courses. Everything else
- * that used to live there has a home elsewhere: card-browsing tools under Study,
- * deck manipulation under Create, notebooks and the timetable under Learning,
- * the study journal under Progress, and binder labels under Settings.
+ * Library holds four things — your decks, modules, and courses, plus the
+ * Public Library: decks other students published, which you can remix into
+ * your own library. Everything else that used to live there has a home
+ * elsewhere: card-browsing tools under Study, deck manipulation under
+ * Create, notebooks and the timetable under Learning, the study journal
+ * under Progress, and binder labels under Settings.
  */
 export const NAV_GROUPS: NavGroup[] = [
   {
@@ -96,6 +103,20 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: User,
         exact: false,
         hint: "Your username, avatar and showcase",
+      },
+      {
+        to: "/chat",
+        label: "Chat",
+        icon: MessageCircle,
+        exact: false,
+        hint: "Messages, groups and the bulletin board",
+      },
+      {
+        to: "/study-rooms",
+        label: "Study Rooms",
+        icon: UsersRound,
+        exact: false,
+        hint: "Study together with a shared focus timer",
       },
     ],
   },
@@ -169,6 +190,13 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: BookMarked,
         exact: false,
         hint: "Structured lessons, checkpoints, and exams",
+      },
+      {
+        to: "/library",
+        label: "Public Library",
+        icon: Globe,
+        exact: false,
+        hint: "Decks other students published — remix one into your library",
       },
     ],
   },
@@ -257,6 +285,13 @@ export const NAV_GROUPS: NavGroup[] = [
         hint: "One searchable table of every question",
       },
       {
+        to: "/question-bank",
+        label: "Question Bank",
+        icon: Database,
+        exact: false,
+        hint: "One pool of every question, with seeded mixed mocks",
+      },
+      {
         to: "/tags",
         label: "Tag Explorer",
         icon: Hash,
@@ -284,6 +319,13 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: BarChart3,
         exact: false,
         hint: "Heatmap, study time, accuracy trends",
+      },
+      {
+        to: "/gradebook",
+        label: "Gradebook",
+        icon: ClipboardList,
+        exact: false,
+        hint: "Every grade in one place — what's dragging you down",
       },
       {
         to: "/goals",

@@ -1,3 +1,8 @@
+/**
+ * Standalone error page. Always light, by design: it renders when theming
+ * itself may be broken, so it pins its own light tokens and never reads
+ * the app theme, the .dark class, or localStorage.
+ */
 export function renderErrorPage(): string {
   return `<!doctype html>
 <html lang="en">

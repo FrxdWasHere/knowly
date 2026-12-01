@@ -115,7 +115,7 @@ function Widget({
         "group relative min-w-0 rounded-2xl p-4 transition-shadow",
         tone
           ? cn(
-              "border-2 border-border text-ink shadow-[3px_3px_0_0_var(--shadow-ink)] dark:text-foreground",
+              "border-2 border-border text-ink shadow-[3px_3px_0_0_var(--shadow-ink)]",
               BLOCK_TONES[tone],
             )
           : "panel border border-border/70 shadow-sm hover:shadow-md",
@@ -126,10 +126,10 @@ function Widget({
         <h2
           className={cn(
             "flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em]",
-            tone ? "text-ink/75 dark:text-foreground/75" : "text-muted-foreground",
+            tone ? "text-ink/75" : "text-muted-foreground",
           )}
         >
-          <Icon className={cn("size-4", tone ? "text-ink dark:text-foreground" : "text-primary")} />
+          <Icon className={cn("size-4", tone ? "text-ink" : "text-primary")} />
           {title}
         </h2>
         <button
@@ -138,7 +138,7 @@ function Widget({
           className={cn(
             "grid size-9 shrink-0 place-items-center rounded-lg opacity-100 transition-colors hover:bg-black/5 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10",
             tone
-              ? "text-ink/80 hover:text-ink dark:text-foreground/80 dark:hover:text-foreground"
+              ? "text-ink/80 hover:text-ink"
               : "text-muted-foreground hover:text-foreground",
           )}
         >
@@ -517,23 +517,23 @@ function Dashboard() {
           >
             <p className="font-display text-3xl font-bold tabular-nums anim-pop">
               {todayCount}
-              <span className="text-base text-ink/60 dark:text-foreground/70">
+              <span className="text-base text-ink/60">
                 {" "}
                 / {settings.dailyGoal}
               </span>
             </p>
             {settings.showProgressBars && (
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/15 dark:bg-black/15">
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/15">
                 <div
-                  className="h-full rounded-full bg-ink anim-fade-up dark:bg-foreground"
+                  className="h-full rounded-full bg-ink anim-fade-up"
                   style={{ width: `${goalPct}%` }}
                 />
               </div>
             )}
             <p
               className={cn(
-                "mt-2 text-xs font-bold dark:text-foreground/80",
-                goalMet ? "text-ink dark:text-foreground" : "text-ink/70",
+                "mt-2 text-xs font-bold",
+                goalMet ? "text-ink" : "text-ink/70",
               )}
             >
               {goalMet
@@ -593,19 +593,19 @@ function Dashboard() {
               <span className="font-display text-3xl font-bold tabular-nums anim-pop">
                 Lv {level}
               </span>
-              <span className="text-xs font-bold text-ink/70 dark:text-foreground/80">
+              <span className="text-xs font-bold text-ink/70">
                 {intoLevel}/{needed} XP
               </span>
             </div>
             {settings.showProgressBars && (
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/15 dark:bg-black/15">
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/15">
                 <div
-                  className="h-full rounded-full bg-ink dark:bg-foreground"
+                  className="h-full rounded-full bg-ink"
                   style={{ width: `${pct}%` }}
                 />
               </div>
             )}
-            <p className="mt-2 text-xs font-bold text-ink/70 dark:text-foreground/80">
+            <p className="mt-2 text-xs font-bold text-ink/70">
               {progress.lifetimeXp.toLocaleString()} lifetime XP
             </p>
           </Widget>
@@ -623,7 +623,7 @@ function Dashboard() {
             <p className="font-display text-3xl font-bold tabular-nums anim-pop">
               {progress.streak} days
             </p>
-            <p className="mt-2 text-xs font-bold text-ink/70 dark:text-foreground/80">
+            <p className="mt-2 text-xs font-bold text-ink/70">
               Longest {progress.longestStreak} · {formatDuration(progress.studyTimeMs)} studied
             </p>
           </Widget>
@@ -639,13 +639,13 @@ function Dashboard() {
             tone="lemon"
           >
             <p className="font-display text-3xl font-bold tabular-nums anim-pop">{dueNow}</p>
-            <p className="mt-2 text-xs font-bold text-ink/70 dark:text-foreground/80">
+            <p className="mt-2 text-xs font-bold text-ink/70">
               due now · {unmastered} still unmastered · {accuracy}% lifetime accuracy
             </p>
             {dueNow > 0 && (
               <Link
                 to="/review"
-                className="mt-2 inline-block text-xs font-bold text-ink underline underline-offset-4 anim-fade-up hover:anim-float dark:text-foreground"
+                className="mt-2 inline-block text-xs font-bold text-ink underline underline-offset-4 anim-fade-up hover:anim-float"
               >
                 Start review →
               </Link>

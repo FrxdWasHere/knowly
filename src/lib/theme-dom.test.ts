@@ -1,25 +1,23 @@
 /**
- * Dark mode was removed: Knowly is light-only, there is no setting to turn
- * dark on, and no saved value, legacy palette, or system preference can
- * turn it on either.
- *
- * These tests assert light is the only possible outcome at the plumbing
- * level: resolveTheme always returns light (even for a settings object
- * that still carries a legacy `theme: "dark"`), applyThemeToRoot always
- * applies the light class and never the dark class (including on shared
- * /share/ views, which used to follow the system preference), and the
- * pre-hydration bootstrap script paints light from a cached theme —
- * including a cached dark theme — and never consults the system
- * preference.
+ * Dark mode is back: the app offers light / dark / system, resolved in
+ * theme-dom.ts. These tests assert the plumbing at that level:
+ * resolveTheme resolves each setting (system via matchMedia, garbage and
+ * missing values fall back to light), applyThemeToRoot applies the right
+ * class, shared (/share/, /share-preview/) views follow the shared-view
+ * rule (explicit toggle, else light — never the viewer's setting or OS),
+ * and the pre-hydration bootstrap script paints the resolved theme from
+ * the cache with no flash of the wrong theme.
  *
  * The vitest environment is node (no jsdom), so the DOM is faked with a
  * minimal document/window/localStorage stand-in.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "./defaults";
 import {
+  SHARED_THEME_CACHE_KEY,
   THEME_BOOTSTRAP_SCRIPT,
   THEME_CACHE_KEY,
+  THEME_CHANGE_EVENT,
   applyThemeToRoot,
   resolveTheme,
 } from "./theme-dom";
@@ -29,10 +27,23 @@ function lightSettings(): Settings {
   return { ...DEFAULT_SETTINGS };
 }
 
-/** A settings object as an older save would carry it: theme still present. */
-function legacyDarkSettings(): Settings {
-  // Deliberately an invalid Settings: "dark" is no longer representable.
-  return { ...DEFAULT_SETTINGS, theme: "dark" } as unknown as Settings;
+function darkSettings(): Settings {
+  return { ...DEFAULT_SETTINGS, theme: "dark" };
+}
+
+function systemSettings(): Settings {
+  return { ...DEFAULT_SETTINGS, theme: "system" };
+}
+
+/** A settings object carrying a value no known mode names. */
+function garbageSettings(): Settings {
+  return { ...DEFAULT_SETTINGS, theme: "midnight" } as unknown as Settings;
+}
+
+/** A settings object from before the theme setting existed. */
+function missingThemeSettings(): Settings {
+  const { theme: _dropped, ...rest } = DEFAULT_SETTINGS;
+  return rest as Settings;
 }
 
 interface FakeStyle {
@@ -105,19 +116,33 @@ let savedLocalStorage: unknown;
 function installFakeDom(pathname: string, prefersDark: boolean, withMatchMedia = true) {
   const root = makeFakeRoot();
   const storage = makeFakeStorage();
+  const listeners = new Map<string, Set<(event: unknown) => void>>();
+  const fakeWindow = {
+    location: { pathname },
+    ...(withMatchMedia ? { matchMedia: () => ({ matches: prefersDark }) } : {}),
+    localStorage: storage,
+    addEventListener: (type: string, fn: (event: unknown) => void) => {
+      const set = listeners.get(type) ?? new Set<(event: unknown) => void>();
+      set.add(fn);
+      listeners.set(type, set);
+    },
+    removeEventListener: (type: string, fn: (event: unknown) => void) => {
+      listeners.get(type)?.delete(fn);
+    },
+    dispatchEvent: (event: { type: string }) => {
+      listeners.get(event.type)?.forEach((fn) => fn(event));
+      return true;
+    },
+  };
   savedDocument = g.document;
   savedWindow = g.window;
   savedLocation = g.location;
   savedLocalStorage = g.localStorage;
   g.document = { documentElement: root };
-  g.window = {
-    location: { pathname },
-    ...(withMatchMedia ? { matchMedia: () => ({ matches: prefersDark }) } : {}),
-    localStorage: storage,
-  };
+  g.window = fakeWindow;
   g.location = { pathname };
   g.localStorage = storage;
-  return { root, storage };
+  return { root, storage, window: fakeWindow };
 }
 
 function restoreDom() {
@@ -127,28 +152,60 @@ function restoreDom() {
   g.localStorage = savedLocalStorage;
 }
 
-describe("dark mode removed: theme resolution is always light", () => {
+describe("theme resolution", () => {
   afterEach(() => {
     restoreDom();
   });
 
-  it("resolveTheme returns light for current settings", () => {
-    expect(resolveTheme(lightSettings()).mode).toBe("light");
+  it("resolveTheme returns light for light settings", () => {
+    const resolved = resolveTheme(lightSettings());
+    expect(resolved.mode).toBe("light");
+    expect(resolved.theme).toBe("light");
   });
 
-  it("resolveTheme returns light even for a legacy dark setting", () => {
-    expect(resolveTheme(legacyDarkSettings()).mode).toBe("light");
+  it("resolveTheme returns dark for dark settings", () => {
+    const resolved = resolveTheme(darkSettings());
+    expect(resolved.mode).toBe("dark");
+    expect(resolved.theme).toBe("dark");
+  });
+
+  it("resolveTheme resolves system to dark when the OS prefers dark", () => {
+    installFakeDom("/", true);
+    const resolved = resolveTheme(systemSettings());
+    expect(resolved.mode).toBe("dark");
+    expect(resolved.theme).toBe("system");
+  });
+
+  it("resolveTheme resolves system to light when the OS prefers light", () => {
+    installFakeDom("/", false);
+    const resolved = resolveTheme(systemSettings());
+    expect(resolved.mode).toBe("light");
+    expect(resolved.theme).toBe("system");
+  });
+
+  it("resolveTheme resolves system to light without matchMedia", () => {
+    installFakeDom("/", true, false);
+    expect(resolveTheme(systemSettings()).mode).toBe("light");
+  });
+
+  it("resolveTheme falls back to light for a garbage setting", () => {
+    expect(resolveTheme(garbageSettings()).mode).toBe("light");
+    expect(resolveTheme(garbageSettings()).theme).toBe("light");
+  });
+
+  it("resolveTheme falls back to light when the setting is missing", () => {
+    expect(resolveTheme(missingThemeSettings()).mode).toBe("light");
   });
 
   it("resolveTheme does not mutate the stored settings", () => {
-    const settings = legacyDarkSettings();
+    const settings = darkSettings();
     resolveTheme(settings);
-    expect((settings as unknown as Record<string, unknown>).theme).toBe("dark");
+    expect(settings.theme).toBe("dark");
   });
 
   it("resolveTheme preserves every non-mode field", () => {
     const settings = {
-      ...lightSettings(),
+      ...darkSettings(),
       highContrast: true,
       fontScale: 1.5,
       radius: 2,
@@ -156,7 +213,8 @@ describe("dark mode removed: theme resolution is always light", () => {
     };
     const resolved = resolveTheme(settings);
     expect(resolved).toMatchObject({
-      mode: "light",
+      mode: "dark",
+      theme: "dark",
       highContrast: true,
       fontScale: 1.5,
       radius: 2,
@@ -164,24 +222,41 @@ describe("dark mode removed: theme resolution is always light", () => {
     });
   });
 
-  it("applyThemeToRoot applies the light class (never dark)", () => {
+  it("applyThemeToRoot applies the dark class for dark settings", () => {
+    const { root } = installFakeDom("/", false);
+    applyThemeToRoot(darkSettings());
+    expect(root.classList.contains("dark")).toBe(true);
+    expect(root.classList.contains("light")).toBe(false);
+  });
+
+  it("applyThemeToRoot applies the light class for light settings", () => {
     const { root } = installFakeDom("/", false);
     applyThemeToRoot(lightSettings());
     expect(root.classList.contains("light")).toBe(true);
     expect(root.classList.contains("dark")).toBe(false);
   });
 
-  it("applyThemeToRoot applies light even for a legacy dark setting", () => {
-    const { root } = installFakeDom("/", false);
-    applyThemeToRoot(legacyDarkSettings());
-    expect(root.classList.contains("light")).toBe(true);
-    expect(root.classList.contains("dark")).toBe(false);
+  it("applyThemeToRoot resolves system from the OS preference", () => {
+    const { root } = installFakeDom("/", true);
+    applyThemeToRoot(systemSettings());
+    expect(root.classList.contains("dark")).toBe(true);
   });
 
-  it("applyThemeToRoot still applies comfort flags and size settings", () => {
+  it("applyThemeToRoot dispatches the applied mode for subscribers (e.g. toasts)", () => {
+    const { window: fakeWindow } = installFakeDom("/", false);
+    const seen: unknown[] = [];
+    fakeWindow.addEventListener(THEME_CHANGE_EVENT, (event) => {
+      seen.push((event as CustomEvent<{ mode?: unknown }>).detail?.mode);
+    });
+    applyThemeToRoot(darkSettings());
+    applyThemeToRoot(lightSettings());
+    expect(seen).toEqual(["dark", "light"]);
+  });
+
+  it("applyThemeToRoot still applies comfort flags and size settings in dark", () => {
     const { root } = installFakeDom("/", false);
     applyThemeToRoot({
-      ...lightSettings(),
+      ...darkSettings(),
       highContrast: true,
       colorblindPalette: true,
       reducedMotion: true,
@@ -191,8 +266,7 @@ describe("dark mode removed: theme resolution is always light", () => {
       radius: 1.5,
       animationSpeed: 0.5,
     });
-    expect(root.classList.contains("light")).toBe(true);
-    expect(root.classList.contains("dark")).toBe(false);
+    expect(root.classList.contains("dark")).toBe(true);
     expect(root.classList.contains("contrast-high")).toBe(true);
     expect(root.classList.contains("colorblind")).toBe(true);
     expect(root.classList.contains("reduce-motion")).toBe(true);
@@ -204,63 +278,116 @@ describe("dark mode removed: theme resolution is always light", () => {
   });
 });
 
-describe("dark mode removed: shared (/share/) views are light too", () => {
+describe("shared views follow the shared-view rule, not the app setting", () => {
   afterEach(() => {
     restoreDom();
   });
 
-  it("applies light on a shared view even when the system prefers dark", () => {
+  it("applies light on a shared view for dark settings, even on a dark OS", () => {
     const { root } = installFakeDom("/share/abc123", true);
+    applyThemeToRoot(darkSettings());
+    expect(root.classList.contains("light")).toBe(true);
+    expect(root.classList.contains("dark")).toBe(false);
+  });
+
+  it("applies light on a shared view for system settings on a dark OS", () => {
+    const { root } = installFakeDom("/share/abc123", true);
+    applyThemeToRoot(systemSettings());
+    expect(root.classList.contains("light")).toBe(true);
+    expect(root.classList.contains("dark")).toBe(false);
+  });
+
+  it("applies light on the share preview for dark settings", () => {
+    const { root } = installFakeDom("/share-preview/xyz", true);
+    applyThemeToRoot(darkSettings());
+    expect(root.classList.contains("light")).toBe(true);
+    expect(root.classList.contains("dark")).toBe(false);
+  });
+
+  it("honours an explicit dark toggle on a shared view", () => {
+    const { root, storage } = installFakeDom("/share/abc123", true);
+    storage.setItem(SHARED_THEME_CACHE_KEY, "dark");
     applyThemeToRoot(lightSettings());
-    expect(root.classList.contains("light")).toBe(true);
-    expect(root.classList.contains("dark")).toBe(false);
+    expect(root.classList.contains("dark")).toBe(true);
+    expect(root.classList.contains("light")).toBe(false);
   });
 
-  it("applies light on a shared view for a legacy dark setting", () => {
-    const { root } = installFakeDom("/share/abc123", true);
-    applyThemeToRoot(legacyDarkSettings());
-    expect(root.classList.contains("light")).toBe(true);
-    expect(root.classList.contains("dark")).toBe(false);
-  });
-
-  it("applies light on a shared view without matchMedia", () => {
-    const { root } = installFakeDom("/share/abc123", true, false);
-    applyThemeToRoot(legacyDarkSettings());
+  it("honours an explicit light toggle on a shared view", () => {
+    const { root, storage } = installFakeDom("/share/abc123", true);
+    storage.setItem(SHARED_THEME_CACHE_KEY, "light");
+    applyThemeToRoot(darkSettings());
     expect(root.classList.contains("light")).toBe(true);
     expect(root.classList.contains("dark")).toBe(false);
   });
 });
 
-describe("dark mode removed: bootstrap script paints light before hydration", () => {
+describe("bootstrap script paints the resolved theme before hydration", () => {
   afterEach(() => {
     restoreDom();
   });
 
-  it("never consults the system preference", () => {
-    expect(THEME_BOOTSTRAP_SCRIPT).not.toContain("prefers-color-scheme");
-    expect(THEME_BOOTSTRAP_SCRIPT).not.toContain("matchMedia");
+  it("consults the system preference for a cached system theme", () => {
+    expect(THEME_BOOTSTRAP_SCRIPT).toContain("prefers-color-scheme");
+    expect(THEME_BOOTSTRAP_SCRIPT).toContain("matchMedia");
   });
 
-  it("ignores a cached dark theme (no flash of dark first frame)", () => {
+  it("honours a cached dark theme", () => {
     const { root, storage } = installFakeDom("/", false);
     storage.setItem(
       THEME_CACHE_KEY,
-      JSON.stringify({ ...resolveTheme(lightSettings()), mode: "dark" }),
+      JSON.stringify({ ...resolveTheme(darkSettings()), mode: "dark", theme: "dark" }),
     );
     (0, eval)(THEME_BOOTSTRAP_SCRIPT);
-    expect(root.classList.contains("light")).toBe(true);
-    expect(root.classList.contains("dark")).toBe(false);
+    expect(root.classList.contains("dark")).toBe(true);
+    expect(root.classList.contains("light")).toBe(false);
   });
 
   it("honours a cached light theme", () => {
     const { root, storage } = installFakeDom("/", false);
     storage.setItem(
       THEME_CACHE_KEY,
-      JSON.stringify({ ...resolveTheme(lightSettings()), mode: "light" }),
+      JSON.stringify({ ...resolveTheme(lightSettings()), mode: "light", theme: "light" }),
     );
     (0, eval)(THEME_BOOTSTRAP_SCRIPT);
     expect(root.classList.contains("light")).toBe(true);
     expect(root.classList.contains("dark")).toBe(false);
+  });
+
+  it("resolves a cached system theme against the OS (dark)", () => {
+    const { root, storage } = installFakeDom("/", true);
+    storage.setItem(
+      THEME_CACHE_KEY,
+      JSON.stringify({ ...resolveTheme(lightSettings()), mode: "light", theme: "system" }),
+    );
+    (0, eval)(THEME_BOOTSTRAP_SCRIPT);
+    expect(root.classList.contains("dark")).toBe(true);
+  });
+
+  it("resolves a cached system theme against the OS (light)", () => {
+    const { root, storage } = installFakeDom("/", false);
+    storage.setItem(
+      THEME_CACHE_KEY,
+      JSON.stringify({ ...resolveTheme(lightSettings()), mode: "light", theme: "system" }),
+    );
+    (0, eval)(THEME_BOOTSTRAP_SCRIPT);
+    expect(root.classList.contains("light")).toBe(true);
+    expect(root.classList.contains("dark")).toBe(false);
+  });
+
+  it("ignores a v1 cached dark theme (only its comfort flags survive)", () => {
+    const { root, storage } = installFakeDom("/", false);
+    storage.setItem(
+      "knowly.theme.v1",
+      JSON.stringify({
+        ...resolveTheme(lightSettings()),
+        mode: "dark",
+        highContrast: true,
+      }),
+    );
+    (0, eval)(THEME_BOOTSTRAP_SCRIPT);
+    expect(root.classList.contains("light")).toBe(true);
+    expect(root.classList.contains("dark")).toBe(false);
+    expect(root.classList.contains("contrast-high")).toBe(true);
   });
 
   it("still applies cached comfort flags with a cached dark theme", () => {
@@ -268,8 +395,9 @@ describe("dark mode removed: bootstrap script paints light before hydration", ()
     storage.setItem(
       THEME_CACHE_KEY,
       JSON.stringify({
-        ...resolveTheme(lightSettings()),
+        ...resolveTheme(darkSettings()),
         mode: "dark",
+        theme: "dark",
         highContrast: true,
         reducedMotion: true,
         buttonSize: "lg",
@@ -279,8 +407,7 @@ describe("dark mode removed: bootstrap script paints light before hydration", ()
       }),
     );
     (0, eval)(THEME_BOOTSTRAP_SCRIPT);
-    expect(root.classList.contains("light")).toBe(true);
-    expect(root.classList.contains("dark")).toBe(false);
+    expect(root.classList.contains("dark")).toBe(true);
     expect(root.classList.contains("contrast-high")).toBe(true);
     expect(root.classList.contains("reduce-motion")).toBe(true);
     expect(root.dataset.btn).toBe("lg");
@@ -289,17 +416,28 @@ describe("dark mode removed: bootstrap script paints light before hydration", ()
     expect(root.style.values.get("--speed")).toBe("0.5");
   });
 
-  it("paints light on shared views even when the system prefers dark", () => {
-    const { root } = installFakeDom("/share/abc123", true);
+  it("paints light on shared views even with a cached dark theme and a dark OS", () => {
+    const { root, storage } = installFakeDom("/share/abc123", true);
+    storage.setItem(
+      THEME_CACHE_KEY,
+      JSON.stringify({ ...resolveTheme(darkSettings()), mode: "dark", theme: "dark" }),
+    );
     (0, eval)(THEME_BOOTSTRAP_SCRIPT);
     expect(root.classList.contains("light")).toBe(true);
     expect(root.classList.contains("dark")).toBe(false);
   });
 
+  it("paints dark on a shared view with an explicit dark toggle", () => {
+    const { root, storage } = installFakeDom("/share/abc123", false);
+    storage.setItem(SHARED_THEME_CACHE_KEY, "dark");
+    (0, eval)(THEME_BOOTSTRAP_SCRIPT);
+    expect(root.classList.contains("dark")).toBe(true);
+  });
+
   it("does nothing (and does not throw) with no cached theme", () => {
     const { root } = installFakeDom("/", false);
     expect(() => (0, eval)(THEME_BOOTSTRAP_SCRIPT)).not.toThrow();
-    // The bootstrap now always applies light, even with no cache.
+    // With no cache the default is light.
     expect(root.classList.contains("light")).toBe(true);
     expect(root.classList.contains("dark")).toBe(false);
   });
@@ -365,10 +503,17 @@ describe("Potato Mode: barebones setting", () => {
 
   it("composes with light mode: light and potato-mode at once", () => {
     const { root } = installFakeDom("/", false);
-    // Even a legacy dark setting plus Potato Mode resolves to light.
-    applyThemeToRoot({ ...legacyDarkSettings(), potatoMode: true });
+    applyThemeToRoot({ ...lightSettings(), potatoMode: true });
     expect(root.classList.contains("light")).toBe(true);
     expect(root.classList.contains("dark")).toBe(false);
+    expect(root.classList.contains("potato-mode")).toBe(true);
+  });
+
+  it("composes with dark mode: dark and potato-mode at once", () => {
+    const { root } = installFakeDom("/", false);
+    applyThemeToRoot({ ...darkSettings(), potatoMode: true });
+    expect(root.classList.contains("dark")).toBe(true);
+    expect(root.classList.contains("light")).toBe(false);
     expect(root.classList.contains("potato-mode")).toBe(true);
   });
 
@@ -376,7 +521,7 @@ describe("Potato Mode: barebones setting", () => {
     const { root, storage } = installFakeDom("/", false);
     storage.setItem(
       THEME_CACHE_KEY,
-      JSON.stringify({ ...resolveTheme(potatoSettings()), mode: "light" }),
+      JSON.stringify({ ...resolveTheme(potatoSettings()), mode: "light", theme: "light" }),
     );
     (0, eval)(THEME_BOOTSTRAP_SCRIPT);
     expect(root.classList.contains("potato-mode")).toBe(true);
@@ -388,7 +533,7 @@ describe("Potato Mode: barebones setting", () => {
     const { root, storage } = installFakeDom("/", false);
     storage.setItem(
       THEME_CACHE_KEY,
-      JSON.stringify({ ...resolveTheme(lightSettings()), mode: "light" }),
+      JSON.stringify({ ...resolveTheme(lightSettings()), mode: "light", theme: "light" }),
     );
     (0, eval)(THEME_BOOTSTRAP_SCRIPT);
     expect(root.classList.contains("potato-mode")).toBe(false);

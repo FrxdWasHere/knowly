@@ -1,6 +1,6 @@
 [package]
 name = "Knowly"
-version = "5.1.0"
+version = "5.2.0"
 description = "AI-powered flashcards that work for you."
 authors = ["you"]
 license = ""
@@ -24,15 +24,18 @@ log = "0.4"
 tauri = { version = "2.11.3", features = [] }
 tauri-plugin-log = "2"
 tauri-plugin-shell = "2"
+# 5.2 static-SPA: the deep-link plugin is needed on mobile too
+# (knowly:// auth links must reach the app), so it is an unconditional
+# dependency now. single-instance stays desktop-only below.
+tauri-plugin-deep-link = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 tokio = { version = "1", features = ["time"] }
 url = "2"
 
 # Bug-bash-2 #2: desktop email auth links use the knowly:// scheme. The
-# deep-link plugin registers the scheme and delivers clicked links; the
 # single-instance plugin (with its deep-link feature) makes sure a link
 # clicked while the app runs reaches the running instance instead of
-# spawning a second one. Desktop-only: mobile builds never see these.
+# spawning a second one. Desktop-only: mobile builds never see it.
+# (tauri-plugin-deep-link itself is unconditional now — see above.)
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
-tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }

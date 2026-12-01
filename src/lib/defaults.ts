@@ -102,6 +102,9 @@ export const DEFAULT_SETTINGS: Settings = {
   buttonSize: "default",
   animationSpeed: 1,
   potatoMode: false,
+  // Dark mode is setting-gated: new installs start light until the sweep
+  // passes, and the user picks light / dark / system explicitly.
+  theme: "light",
   showProgressBars: true,
   sidebarCollapsed: false,
   sidebarGroups: DEFAULT_SIDEBAR_GROUPS.map((group) => ({ ...group })),

@@ -19,6 +19,7 @@ const ALL_DESTINATIONS = [
   "/decks",
   "/modules",
   "/courses",
+  "/library",
   "/notes",
   "/timetable",
   "/review",
@@ -29,9 +30,11 @@ const ALL_DESTINATIONS = [
   "/papers",
   "/focus",
   "/cards",
+  "/question-bank",
   "/tags",
   "/bookmarks",
   "/stats",
+  "/gradebook",
   "/goals",
   "/achievements",
   "/weak-spots",
@@ -40,6 +43,8 @@ const ALL_DESTINATIONS = [
   "/journal",
   "/friends",
   "/social-profile",
+  "/chat",
+  "/study-rooms",
   "/settings",
   "/snapshots",
   "/shortcuts",
@@ -47,8 +52,8 @@ const ALL_DESTINATIONS = [
 ];
 
 describe("sidebar navigation structure", () => {
-  it("Library holds exactly decks, modules, and courses", () => {
-    expect(tos("Library")).toEqual(["/decks", "/modules", "/courses"]);
+  it("Library holds decks, modules, courses, and the public library", () => {
+    expect(tos("Library")).toEqual(["/decks", "/modules", "/courses", "/library"]);
   });
 
   it("every destination appears in exactly one section, none lost or orphaned", () => {
@@ -59,17 +64,28 @@ describe("sidebar navigation structure", () => {
 
   it("moved items live in their new homes", () => {
     // Card-browsing tools are study tools.
-    expect(tos("Study")).toEqual(expect.arrayContaining(["/cards", "/tags", "/bookmarks"]));
+    expect(tos("Study")).toEqual(
+      expect.arrayContaining(["/cards", "/question-bank", "/tags", "/bookmarks"]),
+    );
     // Deck manipulation is building study material.
     expect(tos("Create")).toContain("/deck-tools");
     // Notebooks sit with the class schedule.
     expect(tos("Learning")).toEqual(["/notes", "/timetable"]);
     // The journal reflects on how studying went.
     expect(tos("Progress")).toContain("/journal");
+    // The gradebook is a progress view, not a study tool.
+    expect(tos("Progress")).toContain("/gradebook");
     // Binder labels are a global organisation preference.
     expect(tos("Settings")).toContain("/labels");
     // Friends and the social profile live under Home, not their own section.
-    expect(tos("Home")).toEqual(["/dashboard", "/friends", "/social-profile"]);
+    // Chat and Study Rooms are social too, so they live under Home as well.
+    expect(tos("Home")).toEqual([
+      "/dashboard",
+      "/friends",
+      "/social-profile",
+      "/chat",
+      "/study-rooms",
+    ]);
   });
 
   it("sidebar sections cover exactly the default-order sections", () => {

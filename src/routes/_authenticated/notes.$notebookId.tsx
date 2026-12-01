@@ -78,6 +78,7 @@ import {
   loadImage,
   moveElement,
   pointInPolygon,
+  renderPageForExport,
   renderPageToCanvas,
   renderPageToDataUrl,
   resizeElementToBounds,
@@ -102,10 +103,13 @@ import {
   NOTE_COLORS,
   PAGE_TEMPLATES,
   PEN_COLORS,
+  isDarkHex,
+  pagePaperMode,
   withDefaultSection,
   type AudioElement,
   type NoteElement,
   type NotePage,
+  type NotePaperMode,
   type NoteTool,
   type NotebookMeta,
   type NotebookSection,
@@ -113,6 +117,7 @@ import {
   type ShapeElement,
   type StrokeElement,
 } from "@/lib/notes/types";
+import { resolveTheme } from "@/lib/theme-dom";
 import { cn } from "@/lib/utils";
 import { openImportPanel } from "@/lib/import-panel";
 import { readableOn } from "@/lib/themes";
@@ -246,12 +251,18 @@ function NotebookEditorPage() {
   const { state, addModule } = useKnowly();
   const navigate = useNavigate();
 
+  // The paper a new page is written on follows the app theme at creation.
+  const appThemeMode = resolveTheme(state.settings).mode;
+  // Default pen: near-black on light paper, the palette's near-white
+  // (#f8fafc) on dark paper — #1f2937 is 1.1:1 on a dark page.
+  const defaultPenColor = appThemeMode === "dark" ? "#f8fafc" : PEN_COLORS[0];
+
   const [notebook, setNotebook] = useState<NotebookMeta | null>(null);
   const [pages, setPages] = useState<NotePage[]>([]);
   const [currentId, setCurrentId] = useState("");
   const [loading, setLoading] = useState(true);
   const [tool, setTool] = useState<NoteTool>("pen");
-  const [color, setColor] = useState(PEN_COLORS[0]);
+  const [color, setColor] = useState(defaultPenColor);
   const [penWidth, setPenWidth] = useState(3);
   const [shapeKind, setShapeKind] = useState<ShapeElement["shape"]>("rect");
   const [zoom, setZoom] = useState(1);
@@ -311,6 +322,30 @@ function NotebookEditorPage() {
   notebookRef.current = notebook;
   zoomRef.current = zoom;
 
+  // One-time nudge: the near-black default pen is invisible on a dark
+  // page. Offer light ink once; the dismissal is remembered.
+  const [penNudgeDismissed, setPenNudgeDismissed] = useState(() => {
+    try {
+      return localStorage.getItem("knowly.note-pen-nudge-dismissed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const showPenNudge =
+    appThemeMode === "dark" &&
+    currentPage !== null &&
+    pagePaperMode(currentPage) === "dark" &&
+    isDarkHex(color) &&
+    !penNudgeDismissed;
+  const dismissPenNudge = () => {
+    setPenNudgeDismissed(true);
+    try {
+      localStorage.setItem("knowly.note-pen-nudge-dismissed", "1");
+    } catch {
+      // storage unavailable — the nudge just shows again next mount
+    }
+  };
+
   const sections = notebook?.sections ?? [];
   const textbookModules =
     notebook?.type === "textbook" ? state.modules.filter((m) => m.notebookId === notebook.id) : [];
@@ -361,7 +396,7 @@ function NotebookEditorPage() {
       setLoading(false);
 
       if (!ordered.length) {
-        const page = emptyPage(meta.id, meta.defaultTemplate, meta.width, meta.height);
+        const page = emptyPage(meta.id, meta.defaultTemplate, meta.width, meta.height, appThemeMode);
         void putPage(page).then(() => {
           const next = { ...meta, pageIds: [page.id], updatedAt: Date.now() };
           setNotebook(next);
@@ -850,7 +885,7 @@ function NotebookEditorPage() {
   const addPage = () => {
     if (!notebook || !currentPage) return;
     const page = {
-      ...emptyPage(notebook.id, currentPage.template, currentPage.width, currentPage.height),
+      ...emptyPage(notebook.id, currentPage.template, currentPage.width, currentPage.height, appThemeMode),
       sectionId: activeSection?.id,
       templateOpacity: clampTemplateOpacity(currentPage.templateOpacity),
     };
@@ -1054,7 +1089,7 @@ function NotebookEditorPage() {
         next === "move") &&
       HIGHLIGHTER_COLORS.includes(color)
     ) {
-      setColor(PEN_COLORS[0]!);
+      setColor(defaultPenColor);
     }
     if (next !== "move") setSelectedIds([]);
     setEditingId(null);
@@ -1855,7 +1890,7 @@ function NotebookEditorPage() {
     if (!currentPage || !notebook) return;
     setExporting(true);
     try {
-      const dataUrl = await renderPageToDataUrl(currentPage, 2);
+      const dataUrl = await renderPageForExport(currentPage, 2);
       downloadDataUrl(dataUrl, `${notebook.title}-page-${pages.indexOf(currentPage) + 1}.png`);
       toast.success("Page exported as PNG");
     } catch {
@@ -1999,6 +2034,12 @@ function NotebookEditorPage() {
         setTool={changeTool}
         color={color}
         setColor={applyColor}
+        showPenNudge={showPenNudge}
+        onPenNudgeSwitch={() => {
+          setColor("#f8fafc");
+          dismissPenNudge();
+        }}
+        onPenNudgeDismiss={dismissPenNudge}
         penWidth={penWidth}
         shapeKind={shapeKind}
         setShapeKind={setShapeKind}
@@ -2779,6 +2820,7 @@ function NotebookEditorPage() {
         open={pageStyleOpen}
         onOpenChange={setPageStyleOpen}
         template={currentPage.template}
+        paperMode={pagePaperMode(currentPage)}
         opacity={currentPage.templateOpacity}
         onTemplateChange={updatePageTemplate}
         onOpacityChange={updateTemplateOpacity}
@@ -2847,6 +2889,7 @@ function PageStyleDialog({
   open,
   onOpenChange,
   template,
+  paperMode,
   opacity,
   onTemplateChange,
   onOpacityChange,
@@ -2856,6 +2899,7 @@ function PageStyleDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   template: PageTemplate;
+  paperMode: NotePaperMode;
   opacity: number | undefined;
   onTemplateChange: (template: PageTemplate) => void;
   onOpacityChange: (value: number) => void;
@@ -2878,8 +2922,8 @@ function PageStyleDialog({
     canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    drawTemplate(ctx, template, width, height, pattern / 100);
-  }, [template, pattern, width, height]);
+    drawTemplate(ctx, template, width, height, pattern / 100, paperMode);
+  }, [template, pattern, width, height, paperMode]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -3102,6 +3146,9 @@ function ToolRibbon({
   setTool,
   color,
   setColor,
+  showPenNudge,
+  onPenNudgeSwitch,
+  onPenNudgeDismiss,
   penWidth,
   shapeKind,
   setShapeKind,
@@ -3136,6 +3183,9 @@ function ToolRibbon({
   setTool: (tool: NoteTool) => void;
   color: string;
   setColor: (color: string) => void;
+  showPenNudge?: boolean;
+  onPenNudgeSwitch?: () => void;
+  onPenNudgeDismiss?: () => void;
   penWidth: number;
   shapeKind: ShapeElement["shape"];
   setShapeKind: (shape: ShapeElement["shape"]) => void;
@@ -3362,6 +3412,29 @@ function ToolRibbon({
               />
               <span className="shrink-0 tabular-nums">{penWidth}px</span>
             </button>
+            {showPenNudge && (
+              <div className="mt-1 flex w-44 flex-col gap-1 rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-[10px] leading-snug">
+                <p className="font-semibold text-warning-foreground">
+                  This ink is nearly invisible on dark paper.
+                </p>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={onPenNudgeSwitch}
+                    className="rounded border border-warning/50 bg-background px-1.5 py-0.5 font-semibold hover:bg-warning/20"
+                  >
+                    Switch to light ink
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onPenNudgeDismiss}
+                    className="rounded px-1.5 py-0.5 font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </RibbonGroup>
 

@@ -170,7 +170,9 @@ function ReportPage() {
         </div>
       </div>
 
-      <article className="rounded-xl border border-border bg-card/70 p-6 print:border-0 print:bg-white">
+      {/* A sheet of paper: light in both media (see .light-sheet), so the
+          printed report never inherits dark-mode ink on a white page. */}
+      <article className="light-sheet rounded-xl border border-border bg-card/70 p-6 print:border-0 print:bg-white">
         <header className="border-b border-border pb-4 print:border-black">
           <h2 className="font-display text-xl font-bold">Study Report</h2>
           <p className="mt-1 text-xs text-muted-foreground">

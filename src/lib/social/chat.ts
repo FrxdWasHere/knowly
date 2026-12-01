@@ -1,0 +1,392 @@
+/**
+ * Chat data access (Knowly 5.2, text-only DMs + groups + bulletin board).
+ *
+ * Threads and members are written ONLY through the SECURITY DEFINER RPCs
+ * (`create_dm_thread`, `create_group_thread`, `add_group_member`) — there
+ * is no direct INSERT policy on `chat_thread_members`. Messages are
+ * inserted directly (RLS: sender must be a member, sender_id = auth.uid());
+ * there is no update in v1 and only the sender can delete their own.
+ *
+ * Realtime follows the live-room pattern in `rooms.ts`: one channel per
+ * thread (`chat-thread:<id>`) carrying postgres_changes on `chat_messages`
+ * filtered by thread, refetching the full message list on change; the
+ * caller owns subscribe/unsubscribe. No presence or broadcast for chat in
+ * v1 — "who is typing" is not a feature.
+ *
+ * Every function returns `SocialResult<T>` and never throws (see
+ * `social-client.ts`). Pure validation / ordering lives in `chat-logic.ts`.
+ */
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import {
+  getSocialClient,
+  requireSocialUser,
+  socialError,
+  toSocialErrorCode,
+  wrapQuery,
+  type SocialResult,
+} from "./social-client";
+import {
+  BULLETIN_HISTORY_LIMIT,
+  CHAT_HISTORY_LIMIT,
+  sortMessagesForDisplay,
+  sortThreadSummaries,
+  validateBulletinBody,
+  validateGroupMemberIds,
+  validateGroupTitle,
+  validateMessageBody,
+} from "./chat-logic";
+import type {
+  BulletinPost,
+  ChatMessage,
+  ChatThread,
+  ChatThreadMember,
+  ChatThreadSummary,
+} from "./types";
+
+/** My threads, newest message first, with member ids + latest message. */
+export async function listThreads(): Promise<SocialResult<ChatThreadSummary[]>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const memberships = await client
+    .from("chat_thread_members")
+    .select("thread_id")
+    .eq("user_id", auth.userId);
+  if (memberships.error) return wrapQuery(memberships) as SocialResult<ChatThreadSummary[]>;
+  const threadIds = [...new Set((memberships.data ?? []).map((m) => m.thread_id))];
+  if (threadIds.length === 0) return { ok: true, data: [] };
+
+  const [threadsResult, membersResult, messagesResult] = await Promise.all([
+    client.from("chat_threads").select("*").in("id", threadIds),
+    client.from("chat_thread_members").select("*").in("thread_id", threadIds),
+    client
+      .from("chat_messages")
+      .select("*")
+      .in("thread_id", threadIds)
+      .order("created_at", { ascending: false })
+      .limit(CHAT_HISTORY_LIMIT * threadIds.length),
+  ]);
+  if (threadsResult.error) return wrapQuery(threadsResult) as SocialResult<ChatThreadSummary[]>;
+  if (membersResult.error) return wrapQuery(membersResult) as SocialResult<ChatThreadSummary[]>;
+  if (messagesResult.error) return wrapQuery(messagesResult) as SocialResult<ChatThreadSummary[]>;
+
+  const threads = (threadsResult.data ?? []) as ChatThread[];
+  const members = (membersResult.data ?? []) as ChatThreadMember[];
+  const messages = (messagesResult.data ?? []) as ChatMessage[];
+  const memberIdsByThread = new Map<string, string[]>();
+  for (const member of members) {
+    const list = memberIdsByThread.get(member.thread_id) ?? [];
+    list.push(member.user_id);
+    memberIdsByThread.set(member.thread_id, list);
+  }
+  const latestByThread = new Map<string, ChatMessage>();
+  for (const message of messages) {
+    // Messages arrive newest first; the first seen per thread is latest.
+    if (!latestByThread.has(message.thread_id)) latestByThread.set(message.thread_id, message);
+  }
+  const summaries: ChatThreadSummary[] = threads.map((thread) => {
+    const latest = latestByThread.get(thread.id) ?? null;
+    return {
+      thread,
+      member_ids: memberIdsByThread.get(thread.id) ?? [],
+      latest_message: latest,
+      last_message_at: latest?.created_at ?? null,
+    };
+  });
+  return { ok: true, data: sortThreadSummaries(summaries) };
+}
+
+/** One thread by id (RLS: members only). */
+export async function getThread(threadId: string): Promise<SocialResult<ChatThread>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client.from("chat_threads").select("*").eq("id", threadId).single();
+  return wrapQuery(result, "Thread not found.") as SocialResult<ChatThread>;
+}
+
+/** Member rows for a thread (for display names). */
+export async function listThreadMembers(
+  threadId: string,
+): Promise<SocialResult<ChatThreadMember[]>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("chat_thread_members")
+    .select("*")
+    .eq("thread_id", threadId)
+    .order("joined_at", { ascending: true });
+  return wrapQuery(result) as SocialResult<ChatThreadMember[]>;
+}
+
+/** Latest messages in a thread, oldest first for display. */
+export async function getThreadMessages(threadId: string): Promise<SocialResult<ChatMessage[]>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("chat_messages")
+    .select("*")
+    .eq("thread_id", threadId)
+    .order("created_at", { ascending: false })
+    .limit(CHAT_HISTORY_LIMIT);
+  if (result.error) return wrapQuery(result) as SocialResult<ChatMessage[]>;
+  return { ok: true, data: sortMessagesForDisplay((result.data ?? []) as ChatMessage[]) };
+}
+
+/** Send a text message (1–2000 chars). Caller must be a thread member (RLS). */
+export async function sendMessage(
+  threadId: string,
+  rawBody: string,
+): Promise<SocialResult<ChatMessage>> {
+  const validated = validateMessageBody(rawBody);
+  if (!validated.ok) return socialError("unknown", validated.error);
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("chat_messages")
+    .insert({ thread_id: threadId, sender_id: auth.userId, body: validated.body })
+    .select("*")
+    .single();
+  if (result.error) {
+    if (toSocialErrorCode(result.error) === "forbidden") {
+      return socialError("forbidden", "You are not a member of this thread.");
+    }
+    return wrapQuery(result, "Could not send the message.") as SocialResult<ChatMessage>;
+  }
+  return { ok: true, data: result.data as ChatMessage };
+}
+
+/** Delete one of my own messages (RLS: own only). */
+export async function deleteMessage(messageId: string): Promise<SocialResult<null>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("chat_messages")
+    .delete()
+    .eq("id", messageId)
+    .eq("sender_id", auth.userId);
+  if (result.error) return wrapQuery(result);
+  return { ok: true, data: null };
+}
+
+/**
+ * Open (or find the existing) DM with a friend. The RPC requires an
+ * accepted friendship and returns the existing thread id when the pair
+ * already has one — DMs are unique per pair.
+ */
+export async function createDM(friendId: string): Promise<SocialResult<ChatThread>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  if (friendId === auth.userId) {
+    return socialError("unknown", "You cannot message yourself.");
+  }
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client.rpc("create_dm_thread", { p_friend_id: friendId });
+  if (result.error) {
+    const message = result.error.message || "";
+    if (/not friends/i.test(message)) {
+      return socialError(
+        "forbidden",
+        "You can only message friends — send a friend request first.",
+      );
+    }
+    return socialError(
+      toSocialErrorCode(result.error),
+      result.error.message || "Could not open the chat.",
+    );
+  }
+  const threadId = result.data as string | null;
+  if (!threadId) return socialError("unknown", "Could not open the chat.");
+  return getThread(threadId);
+}
+
+/**
+ * Create a group thread. Every pick must be a friend of the caller (the
+ * RPC enforces it); the caller becomes the admin member. Cap: 20 members
+ * total, caller included.
+ */
+export async function createGroup(
+  rawTitle: string,
+  selectedIds: string[],
+): Promise<SocialResult<ChatThread>> {
+  const title = validateGroupTitle(rawTitle);
+  if (!title.ok) return socialError("unknown", title.error);
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const members = validateGroupMemberIds(selectedIds, auth.userId);
+  if (!members.ok) return socialError("unknown", members.error);
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client.rpc("create_group_thread", {
+    p_title: title.body,
+    p_member_ids: members.memberIds,
+  });
+  if (result.error) {
+    const message = result.error.message || "";
+    if (/not friends|not a friend/i.test(message)) {
+      return socialError("forbidden", "Groups can only include your friends.");
+    }
+    if (/too many|cap|20/i.test(message)) {
+      return socialError("conflict", "Groups hold at most 20 people.");
+    }
+    return socialError(
+      toSocialErrorCode(result.error),
+      result.error.message || "Could not create the group.",
+    );
+  }
+  const threadId = result.data as string | null;
+  if (!threadId) return socialError("unknown", "Could not create the group.");
+  return getThread(threadId);
+}
+
+/**
+ * Add a friend to a group. Caller must be a member; the added user must
+ * be a friend of the caller. No-op when they are already a member.
+ * Cap: 20 members, enforced by the RPC.
+ */
+export async function addGroupMember(
+  threadId: string,
+  userId: string,
+): Promise<SocialResult<null>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  if (userId === auth.userId) {
+    return socialError("unknown", "You are already in this group.");
+  }
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client.rpc("add_group_member", {
+    p_thread_id: threadId,
+    p_user_id: userId,
+  });
+  if (result.error) {
+    const message = result.error.message || "";
+    if (/not friends|not a friend/i.test(message)) {
+      return socialError("forbidden", "You can only add your friends to a group.");
+    }
+    if (/too many|cap|full|20/i.test(message)) {
+      return socialError("conflict", "This group is full (20 people).");
+    }
+    return socialError(
+      toSocialErrorCode(result.error),
+      result.error.message || "Could not add them to the group.",
+    );
+  }
+  return { ok: true, data: null };
+}
+
+/* ------------------------------------------------------------------ */
+/* Bulletin board (friends-only posts, latest 50, no replies in v1).   */
+/* ------------------------------------------------------------------ */
+
+/** Latest bulletin posts from me and my friends, newest first. */
+export async function listBulletin(): Promise<SocialResult<BulletinPost[]>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("bulletin_posts")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(BULLETIN_HISTORY_LIMIT);
+  return wrapQuery(result) as SocialResult<BulletinPost[]>;
+}
+
+/** Post to the bulletin board (1–1000 chars). Visible to friends only. */
+export async function postBulletin(rawBody: string): Promise<SocialResult<BulletinPost>> {
+  const validated = validateBulletinBody(rawBody);
+  if (!validated.ok) return socialError("unknown", validated.error);
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("bulletin_posts")
+    .insert({ author_id: auth.userId, body: validated.body })
+    .select("*")
+    .single();
+  return wrapQuery(result, "Could not post that.") as SocialResult<BulletinPost>;
+}
+
+/** Delete one of my own bulletin posts. */
+export async function deleteBulletinPost(postId: string): Promise<SocialResult<null>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("bulletin_posts")
+    .delete()
+    .eq("id", postId)
+    .eq("author_id", auth.userId);
+  if (result.error) return wrapQuery(result);
+  return { ok: true, data: null };
+}
+
+/* ------------------------------------------------------------------ */
+/* Realtime (same channel pattern as rooms.ts `subscribeToRoom`).       */
+/* ------------------------------------------------------------------ */
+
+export interface ThreadSubscriptionCallbacks {
+  /** Messages changed (new / deleted) — refetch inside the callback. */
+  onMessagesChange?: (messages: ChatMessage[]) => void;
+  /** Thread row changed (e.g. group renamed — not writable in v1). */
+  onThreadChange?: (thread: ChatThread) => void;
+}
+
+/**
+ * Subscribe to one thread's Realtime channel. Returns an unsubscribe
+ * function. The caller must fetch the fresh messages inside the
+ * callbacks (postgres_changes payloads carry the changed row; this helper
+ * refetches the full list so the UI never works from a partial row).
+ */
+export function subscribeToThread(
+  threadId: string,
+  callbacks: ThreadSubscriptionCallbacks,
+): () => void {
+  const client = getSocialClient();
+  if (!client) return () => {};
+  const channel: RealtimeChannel = client.channel(`chat-thread:${threadId}`);
+
+  const refetchMessages = async () => {
+    const messages = await getThreadMessages(threadId);
+    if (messages.ok) callbacks.onMessagesChange?.(messages.data);
+  };
+  const refetchThread = async () => {
+    const thread = await getThread(threadId);
+    if (thread.ok) callbacks.onThreadChange?.(thread.data);
+  };
+
+  channel
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "chat_messages", filter: `thread_id=eq.${threadId}` },
+      () => {
+        void refetchMessages();
+      },
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "chat_threads", filter: `id=eq.${threadId}` },
+      () => {
+        void refetchThread();
+      },
+    )
+    .subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}

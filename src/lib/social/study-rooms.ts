@@ -1,0 +1,362 @@
+/**
+ * Live study-room data access (Knowly 5.2, co-study presence + shared
+ * focus timer).
+ *
+ * A room is a place to sit and study together — not a quiz, a *room*.
+ * Anyone signed in can browse open rooms and join by code or from the
+ * list; the RPC `join_study_room_by_code` is the join path (idempotent
+ * re-join) and carries the null guard the 5.1 live-room RPC lacks
+ * (`auth.uid() IS NULL OR p_user_id <> auth.uid()` raises).
+ *
+ * No host migration in v1 (schema contract): when the host leaves, the
+ * room closes. The shared focus timer is a single `focus_started_at`
+ * timestamp the host sets; every member computes the same remaining time
+ * from it, so no broadcast is needed.
+ *
+ * Realtime follows the live-room pattern in `rooms.ts`: one channel per
+ * room (`study-room:<id>`) carrying postgres_changes for the room +
+ * members rows, plus presence for who has the room page open; the caller
+ * owns subscribe/unsubscribe. Heartbeat: `last_seen` every 60s while the
+ * room page is open; members older than 3 minutes render as away.
+ *
+ * Every function returns `SocialResult<T>` and never throws (see
+ * `social-client.ts`). Pure validation / timer math lives in
+ * `study-room-logic.ts`.
+ *
+ * NOTE: function names are prefixed `Study` because `rooms.ts` already
+ * exports `createRoom` / `joinRoomByCode` / `leaveRoom` for live quiz
+ * rooms and the barrel `index.ts` re-exports both modules.
+ */
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import {
+  getSocialClient,
+  requireSocialUser,
+  socialError,
+  toSocialErrorCode,
+  wrapQuery,
+  type SocialResult,
+} from "./social-client";
+import { generateInviteCode } from "./invite-codes";
+import {
+  sortOpenRooms,
+  validateFocusMinutes,
+  validateStudyRoomTitle,
+  validateStudyingText,
+} from "./study-room-logic";
+import type { StudyRoom, StudyRoomMember } from "./types";
+
+/** Open rooms, newest first (RLS: any signed-in user can browse). */
+export async function listOpenRooms(): Promise<SocialResult<StudyRoom[]>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("study_rooms")
+    .select("*")
+    .eq("status", "open")
+    .order("created_at", { ascending: false });
+  if (result.error) return wrapQuery(result) as SocialResult<StudyRoom[]>;
+  return { ok: true, data: sortOpenRooms((result.data ?? []) as StudyRoom[]) };
+}
+
+/** One room by id (RLS: any signed-in user can read an open room). */
+export async function getStudyRoom(roomId: string): Promise<SocialResult<StudyRoom>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client.from("study_rooms").select("*").eq("id", roomId).single();
+  return wrapQuery(result, "Room not found.") as SocialResult<StudyRoom>;
+}
+
+/** Members of a room, in join order (RLS: members + host). */
+export async function listStudyRoomMembers(
+  roomId: string,
+): Promise<SocialResult<StudyRoomMember[]>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("study_room_members")
+    .select("*")
+    .eq("room_id", roomId)
+    .order("joined_at", { ascending: true });
+  return wrapQuery(result) as SocialResult<StudyRoomMember[]>;
+}
+
+/**
+ * Create a room as host. Retries the 6-char code on collision (unique
+ * index). The host is inserted as the first member row. The room has no
+ * focus block running until the host starts one.
+ */
+export async function createStudyRoom(input: {
+  title: string;
+  focusMinutes: number;
+  displayName: string;
+}): Promise<SocialResult<StudyRoom>> {
+  const title = validateStudyRoomTitle(input.title);
+  if (!title.ok) return socialError("unknown", title.error);
+  const focus = validateFocusMinutes(String(input.focusMinutes));
+  if (!focus.ok) return socialError("unknown", focus.error);
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = generateInviteCode();
+    const created = await client
+      .from("study_rooms")
+      .insert({
+        code,
+        host_id: auth.userId,
+        title: title.value,
+        focus_minutes: focus.value,
+      })
+      .select("*")
+      .single();
+    if (created.error) {
+      if (created.error.code === "23505") continue; // code collision — retry
+      return wrapQuery(created, "Could not create the room.") as SocialResult<StudyRoom>;
+    }
+    const room = created.data as StudyRoom;
+    const member = await client.from("study_room_members").insert({
+      room_id: room.id,
+      user_id: auth.userId,
+      display_name: input.displayName,
+    });
+    if (member.error) {
+      return socialError("unknown", "Room created but the host could not join it.");
+    }
+    return { ok: true, data: room };
+  }
+  return socialError("unknown", "Could not find a free room code — try again.");
+}
+
+/** Join a room by its 6-char code (RPC; safe to call repeatedly). */
+export async function joinStudyRoomByCode(
+  code: string,
+  displayName: string,
+): Promise<SocialResult<StudyRoom>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client.rpc("join_study_room_by_code", {
+    p_code: code,
+    p_user_id: auth.userId,
+    p_display_name: displayName,
+  });
+  if (result.error) {
+    const message = result.error.message || "";
+    if (/room not found/i.test(message)) {
+      return socialError("not-found", "No study room uses that code.");
+    }
+    if (/full|30/i.test(message)) {
+      return socialError("conflict", "That room is full (30 people).");
+    }
+    return socialError(
+      toSocialErrorCode(result.error),
+      result.error.message || "Could not join the room.",
+    );
+  }
+  const row = (result.data as StudyRoom[] | null)?.[0];
+  if (!row) return socialError("not-found", "No study room uses that code.");
+  return { ok: true, data: row };
+}
+
+/**
+ * Leave a room. Deletes my member row. If I am the host the room closes
+ * (no host migration in v1 — the room is over when the host leaves).
+ * Returns the updated room (or the room as it was when I was not host).
+ */
+export async function leaveStudyRoom(roomId: string): Promise<SocialResult<StudyRoom>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const room = await getStudyRoom(roomId);
+  if (!room.ok) return room;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const removed = await client
+    .from("study_room_members")
+    .delete()
+    .eq("room_id", roomId)
+    .eq("user_id", auth.userId);
+  if (removed.error) {
+    return socialError(
+      toSocialErrorCode(removed.error),
+      removed.error.message || "Could not leave the room.",
+    );
+  }
+  if (room.data.host_id === auth.userId && room.data.status === "open") {
+    const closed = await client
+      .from("study_rooms")
+      .update({ status: "closed" })
+      .eq("id", roomId)
+      .select("*")
+      .single();
+    return wrapQuery(closed, "Could not close the room.") as SocialResult<StudyRoom>;
+  }
+  return { ok: true, data: room.data };
+}
+
+/**
+ * Set what I am studying (presence text, ≤ 200 chars). Also refreshes
+ * my heartbeat so the update does not leave me looking away.
+ */
+export async function updateMyStudying(
+  roomId: string,
+  rawStudying: string,
+): Promise<SocialResult<StudyRoomMember>> {
+  const studying = validateStudyingText(rawStudying);
+  if (!studying.ok) return socialError("unknown", studying.error);
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("study_room_members")
+    .update({ studying: studying.value, last_seen: new Date().toISOString() })
+    .eq("room_id", roomId)
+    .eq("user_id", auth.userId)
+    .select("*")
+    .single();
+  return wrapQuery(
+    result,
+    "Could not update what you're studying.",
+  ) as SocialResult<StudyRoomMember>;
+}
+
+/** Heartbeat so presence / last_seen stays fresh while I am in the room. */
+export async function heartbeatStudyRoom(roomId: string): Promise<SocialResult<null>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("study_room_members")
+    .update({ last_seen: new Date().toISOString() })
+    .eq("room_id", roomId)
+    .eq("user_id", auth.userId);
+  if (result.error) return wrapQuery(result);
+  return { ok: true, data: null };
+}
+
+/**
+ * Host starts (or restarts) the shared focus block. Sets
+ * `focus_started_at` to now; every member's countdown runs from it.
+ * Only the host, only while the room is open.
+ */
+export async function startFocus(roomId: string): Promise<SocialResult<StudyRoom>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const room = await getStudyRoom(roomId);
+  if (!room.ok) return room;
+  if (room.data.host_id !== auth.userId) {
+    return socialError("forbidden", "Only the host can start the focus timer.");
+  }
+  if (room.data.status !== "open") {
+    return socialError("conflict", "That room is closed.");
+  }
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("study_rooms")
+    .update({ focus_started_at: new Date().toISOString() })
+    .eq("id", roomId)
+    .select("*")
+    .single();
+  return wrapQuery(result, "Could not start the focus timer.") as SocialResult<StudyRoom>;
+}
+
+/** Host closes the room (members see it as closed on next refetch). */
+export async function closeStudyRoom(roomId: string): Promise<SocialResult<StudyRoom>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const room = await getStudyRoom(roomId);
+  if (!room.ok) return room;
+  if (room.data.host_id !== auth.userId) {
+    return socialError("forbidden", "Only the host can close the room.");
+  }
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("study_rooms")
+    .update({ status: "closed" })
+    .eq("id", roomId)
+    .select("*")
+    .single();
+  return wrapQuery(result, "Could not close the room.") as SocialResult<StudyRoom>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Realtime (same channel pattern as rooms.ts `subscribeToRoom`).       */
+/* ------------------------------------------------------------------ */
+
+export interface StudyRoomSubscriptionCallbacks {
+  /** Room row changed (focus started / room closed). */
+  onRoomChange?: (room: StudyRoom) => void;
+  /** Any member row changed (join / leave / studying text / heartbeat). */
+  onMembersChange?: (members: StudyRoomMember[]) => void;
+  /** Presence sync: user ids currently tracked in the channel. */
+  onPresenceSync?: (userIds: string[]) => void;
+}
+
+/**
+ * Subscribe to a study room's Realtime channel. Returns an unsubscribe
+ * function. The caller must fetch the fresh room/members rows inside the
+ * callbacks (postgres_changes payloads carry the changed row; this helper
+ * refetches the full lists so the UI never works from a partial row).
+ */
+export function subscribeToStudyRoom(
+  roomId: string,
+  userId: string,
+  displayName: string,
+  callbacks: StudyRoomSubscriptionCallbacks,
+): () => void {
+  const client = getSocialClient();
+  if (!client) return () => {};
+  const channel: RealtimeChannel = client.channel(`study-room:${roomId}`);
+
+  const refetchRoom = async () => {
+    const room = await getStudyRoom(roomId);
+    if (room.ok) callbacks.onRoomChange?.(room.data);
+  };
+  const refetchMembers = async () => {
+    const members = await listStudyRoomMembers(roomId);
+    if (members.ok) callbacks.onMembersChange?.(members.data);
+  };
+
+  channel
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "study_rooms", filter: `id=eq.${roomId}` },
+      () => {
+        void refetchRoom();
+      },
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "study_room_members", filter: `room_id=eq.${roomId}` },
+      () => {
+        void refetchMembers();
+      },
+    )
+    .on("presence", { event: "sync" }, () => {
+      const state = channel.presenceState() as Record<string, { user_id?: string }[]>;
+      const userIds = Object.values(state).flatMap((entries) =>
+        entries.map((e) => e.user_id).filter((id): id is string => typeof id === "string"),
+      );
+      callbacks.onPresenceSync?.(userIds);
+    })
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        void channel.track({ user_id: userId, display_name: displayName });
+      }
+    });
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}

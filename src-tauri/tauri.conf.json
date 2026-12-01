@@ -1,10 +1,10 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Knowly",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "identifier": "com.FrxdWasHere.knowly",
   "build": {
-    "frontendDist": "frontend",
+    "frontendDist": "../dist/client",
     "devUrl": "http://localhost:8080",
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build"
@@ -17,8 +17,7 @@
         "height": 800,
         "resizable": true,
         "fullscreen": false,
-        "dragDropEnabled": false,
-        "url": "about:blank"
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -35,11 +34,6 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "externalBin": ["binaries/knowly-node"],
-    "resources": {
-      "../.output/server": ".output/server",
-      "../.output/public": ".output/public"
-    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -357,7 +357,7 @@ function CoursePrintPage() {
           <div
             role="status"
             aria-live="polite"
-            className="print-hide fixed inset-0 z-[80] grid place-items-center bg-foreground/55 p-6"
+            className="print-hide fixed inset-0 z-[80] grid place-items-center bg-black/55 p-6"
           >
             <div className="panel w-full max-w-sm p-7 text-center">
               <BookOpenCheck className="mx-auto size-8 animate-pulse text-primary" />

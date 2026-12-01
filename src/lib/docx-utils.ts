@@ -40,6 +40,35 @@ export function computedColorToHex(value: string): string | null {
 }
 
 /**
+ * Light-theme hex for the app tokens a DOCX export can meet. resolveHex
+ * probes a <span> on document.body, so a var(--deck-*) colour would
+ * otherwise resolve to whatever the app theme is right now — the same
+ * content exported in dark mode would come out with dark-theme colours.
+ * A DOCX is a printed document: it always uses the light pair, whatever
+ * the app theme is. (Values are the :root oklch tokens converted to
+ * sRGB; recompute them if the light tokens change.)
+ */
+const LIGHT_TOKEN_HEX: Record<string, string> = {
+  "--deck-1": "C1282E",
+  "--deck-2": "8A4ADA",
+  "--deck-3": "60A5FA",
+  "--deck-4": "007750",
+  "--deck-5": "EC4899",
+  "--deck-6": "9A6500",
+  "--primary": "C1282E",
+  "--accent": "8A4ADA",
+  "--success": "007750",
+  "--warning": "9A6500",
+  "--destructive": "C0272D",
+  "--foreground": "1B1610",
+  "--muted-foreground": "5A5249",
+  "--card": "FFFFFF",
+  "--background": "FCF9F3",
+  "--surface": "FFFFFF",
+  "--secondary": "F2EDE2",
+};
+
+/**
  * docx rejects anything but a six-digit hex colour, and every identity colour in
  * this app is a CSS token (`var(--deck-3)`) or a `color-mix()`. Resolve those to
  * real channels through the browser before they reach a shading or a text run.
@@ -60,6 +89,17 @@ export function resolveHex(color: string | undefined, fallback = "3B5BDB"): stri
   // Handle bare hex (no #)
   const bare = /^([0-9a-f]{6})$/i.exec(raw);
   if (bare) return bare[1]!.toUpperCase();
+
+  // A var(--token) colour resolves to its LIGHT value from the map, never
+  // the DOM probe below — the probe would return the current app theme's
+  // value, so the same content exported in dark mode would come out with
+  // dark colours. An unknown token (or a var() with a complex fallback)
+  // falls through to the probe.
+  const token = /^var\(\s*(--[a-z0-9-]+)\s*(?:,[^)]*)?\)$/i.exec(raw);
+  if (token) {
+    const light = LIGHT_TOKEN_HEX[token[1]!];
+    if (light) return light;
+  }
 
   // Try to resolve via DOM if available
   if (typeof document === "undefined") return fallback;

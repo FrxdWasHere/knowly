@@ -1,0 +1,56 @@
+/**
+ * Shared-course lessons must render in the author's document theme, like
+ * the authenticated lesson view does. This was a live bug: the lesson
+ * <article> carried data-document-theme but no documentThemeStyle, so the
+ * .document-reading chrome (header, panel, callouts) silently fell back
+ * to app colours — masked only because the default "classic" theme looks
+ * like the app. A terminal/neon course proved it.
+ */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+function read(): string {
+  return readFileSync(
+    fileURLToPath(new URL("./shared-resource-view.tsx", import.meta.url)),
+    "utf8",
+  );
+}
+
+describe("shared resource view: document-reading articles are themed", () => {
+  it("every document-reading article sets documentThemeStyle", () => {
+    const source = read();
+    expect(source).toContain("documentThemeStyle");
+    const articles = source.split("<article").slice(1);
+    expect(articles.length).toBeGreaterThan(0);
+    for (const chunk of articles) {
+      const openTag = chunk.slice(0, chunk.indexOf(">"));
+      if (!openTag.includes("document-reading")) continue;
+      expect(openTag).toContain("documentThemeStyle(");
+    }
+  });
+
+  it("the lesson article passes the course accent, like the auth lesson view", () => {
+    const source = read();
+    expect(source).toContain('documentThemeStyle(theme, "screen", courseAccent)');
+  });
+});
+
+describe("shared resource view: the recipient picks light/dark explicitly", () => {
+  it("both headers render the shared theme toggle", () => {
+    const source = read();
+    // Deck/module header (PageHeader action) and course header.
+    expect(source.match(/<SharedThemeToggle/g)?.length).toBe(2);
+  });
+
+  it("the toggle reads the applied theme and writes the shared override", () => {
+    const toggle = readFileSync(
+      fileURLToPath(new URL("./shared-theme-toggle.tsx", import.meta.url)),
+      "utf8",
+    );
+    expect(toggle).toContain('document.documentElement.classList.contains("dark")');
+    expect(toggle).toContain("setSharedThemeOverride");
+    expect(toggle).toContain("applyThemeToRoot(state.settings)");
+    expect(toggle).toContain("THEME_CHANGE_EVENT");
+  });
+});

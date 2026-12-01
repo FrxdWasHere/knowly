@@ -19,6 +19,7 @@ import { Route as AuthenticatedAchievementsRouteImport } from './routes/_authent
 import { Route as AuthenticatedActivityRouteImport } from './routes/_authenticated/activity'
 import { Route as AuthenticatedBookmarksRouteImport } from './routes/_authenticated/bookmarks'
 import { Route as AuthenticatedCardsRouteImport } from './routes/_authenticated/cards'
+import { Route as AuthenticatedChatRouteImport } from './routes/_authenticated/chat'
 import { Route as AuthenticatedCramRouteImport } from './routes/_authenticated/cram'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedDeckToolsRouteImport } from './routes/_authenticated/deck-tools'
@@ -30,15 +31,18 @@ import { Route as AuthenticatedFormatRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedFriendsRouteImport } from './routes/_authenticated/friends'
 import { Route as AuthenticatedGenerateRouteImport } from './routes/_authenticated/generate'
 import { Route as AuthenticatedGoalsRouteImport } from './routes/_authenticated/goals'
+import { Route as AuthenticatedGradebookRouteImport } from './routes/_authenticated/gradebook'
 import { Route as AuthenticatedImportRouteImport } from './routes/_authenticated/import'
 import { Route as AuthenticatedJournalRouteImport } from './routes/_authenticated/journal'
 import { Route as AuthenticatedLabelsRouteImport } from './routes/_authenticated/labels'
 import { Route as AuthenticatedLeaguesRouteImport } from './routes/_authenticated/leagues'
 import { Route as AuthenticatedLeechesRouteImport } from './routes/_authenticated/leeches'
+import { Route as AuthenticatedLibraryRouteImport } from './routes/_authenticated/library'
 import { Route as AuthenticatedLiveRouteImport } from './routes/_authenticated/live'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedPapersRouteImport } from './routes/_authenticated/papers'
 import { Route as AuthenticatedPrintRouteImport } from './routes/_authenticated/print'
+import { Route as AuthenticatedQuestionBankRouteImport } from './routes/_authenticated/question-bank'
 import { Route as AuthenticatedQuizRouteImport } from './routes/_authenticated/quiz'
 import { Route as AuthenticatedReportRouteImport } from './routes/_authenticated/report'
 import { Route as AuthenticatedReviewRouteImport } from './routes/_authenticated/review'
@@ -48,6 +52,7 @@ import { Route as AuthenticatedSnapshotsRouteImport } from './routes/_authentica
 import { Route as AuthenticatedSocialProfileRouteImport } from './routes/_authenticated/social-profile'
 import { Route as AuthenticatedStatsRouteImport } from './routes/_authenticated/stats'
 import { Route as AuthenticatedStreakRacesRouteImport } from './routes/_authenticated/streak-races'
+import { Route as AuthenticatedStudyRoomsRouteImport } from './routes/_authenticated/study-rooms'
 import { Route as AuthenticatedTagsRouteImport } from './routes/_authenticated/tags'
 import { Route as AuthenticatedTimetableRouteImport } from './routes/_authenticated/timetable'
 import { Route as AuthenticatedWeakSpotsRouteImport } from './routes/_authenticated/weak-spots'
@@ -71,6 +76,9 @@ import { Route as AuthenticatedModulesImportRouteImport } from './routes/_authen
 import { Route as AuthenticatedModulesPrompterRouteImport } from './routes/_authenticated/modules.prompter'
 import { Route as AuthenticatedNotesIndexRouteImport } from './routes/_authenticated/notes.index'
 import { Route as AuthenticatedNotesNotebookIdRouteImport } from './routes/_authenticated/notes.$notebookId'
+import { Route as AuthenticatedQuestionBankIndexRouteImport } from './routes/_authenticated/question-bank.index'
+import { Route as AuthenticatedQuestionBankMockRouteImport } from './routes/_authenticated/question-bank.mock'
+import { Route as AuthenticatedStudyRoomsCodeRouteImport } from './routes/_authenticated/study-rooms.$code'
 import { Route as AuthenticatedStudyDeckIdRouteImport } from './routes/_authenticated/study.$deckId'
 import { Route as AuthenticatedCoursesCourseIdIndexRouteImport } from './routes/_authenticated/courses.$courseId.index'
 import { Route as AuthenticatedCoursesCourseIdEditRouteImport } from './routes/_authenticated/courses.$courseId.edit'
@@ -131,6 +139,11 @@ const AuthenticatedCardsRoute = AuthenticatedCardsRouteImport.update({
   path: '/cards',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedChatRoute = AuthenticatedChatRouteImport.update({
+  id: '/chat',
+  path: '/chat',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedCramRoute = AuthenticatedCramRouteImport.update({
   id: '/cram',
   path: '/cram',
@@ -186,6 +199,11 @@ const AuthenticatedGoalsRoute = AuthenticatedGoalsRouteImport.update({
   path: '/goals',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedGradebookRoute = AuthenticatedGradebookRouteImport.update({
+  id: '/gradebook',
+  path: '/gradebook',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedImportRoute = AuthenticatedImportRouteImport.update({
   id: '/import',
   path: '/import',
@@ -211,6 +229,11 @@ const AuthenticatedLeechesRoute = AuthenticatedLeechesRouteImport.update({
   path: '/leeches',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedLibraryRoute = AuthenticatedLibraryRouteImport.update({
+  id: '/library',
+  path: '/library',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedLiveRoute = AuthenticatedLiveRouteImport.update({
   id: '/live',
   path: '/live',
@@ -231,6 +254,12 @@ const AuthenticatedPrintRoute = AuthenticatedPrintRouteImport.update({
   path: '/print',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedQuestionBankRoute =
+  AuthenticatedQuestionBankRouteImport.update({
+    id: '/question-bank',
+    path: '/question-bank',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedQuizRoute = AuthenticatedQuizRouteImport.update({
   id: '/quiz',
   path: '/quiz',
@@ -278,6 +307,11 @@ const AuthenticatedStreakRacesRoute =
     path: '/streak-races',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedStudyRoomsRoute = AuthenticatedStudyRoomsRouteImport.update({
+  id: '/study-rooms',
+  path: '/study-rooms',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedTagsRoute = AuthenticatedTagsRouteImport.update({
   id: '/tags',
   path: '/tags',
@@ -406,6 +440,24 @@ const AuthenticatedNotesNotebookIdRoute =
     path: '/notes/$notebookId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedQuestionBankIndexRoute =
+  AuthenticatedQuestionBankIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedQuestionBankRoute,
+  } as any)
+const AuthenticatedQuestionBankMockRoute =
+  AuthenticatedQuestionBankMockRouteImport.update({
+    id: '/mock',
+    path: '/mock',
+    getParentRoute: () => AuthenticatedQuestionBankRoute,
+  } as any)
+const AuthenticatedStudyRoomsCodeRoute =
+  AuthenticatedStudyRoomsCodeRouteImport.update({
+    id: '/$code',
+    path: '/$code',
+    getParentRoute: () => AuthenticatedStudyRoomsRoute,
+  } as any)
 const AuthenticatedStudyDeckIdRoute =
   AuthenticatedStudyDeckIdRouteImport.update({
     id: '/study/$deckId',
@@ -471,6 +523,7 @@ export interface FileRoutesByFullPath {
   '/activity': typeof AuthenticatedActivityRoute
   '/bookmarks': typeof AuthenticatedBookmarksRoute
   '/cards': typeof AuthenticatedCardsRoute
+  '/chat': typeof AuthenticatedChatRoute
   '/cram': typeof AuthenticatedCramRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/deck-tools': typeof AuthenticatedDeckToolsRoute
@@ -482,15 +535,18 @@ export interface FileRoutesByFullPath {
   '/friends': typeof AuthenticatedFriendsRoute
   '/generate': typeof AuthenticatedGenerateRoute
   '/goals': typeof AuthenticatedGoalsRoute
+  '/gradebook': typeof AuthenticatedGradebookRoute
   '/import': typeof AuthenticatedImportRoute
   '/journal': typeof AuthenticatedJournalRoute
   '/labels': typeof AuthenticatedLabelsRoute
   '/leagues': typeof AuthenticatedLeaguesRoute
   '/leeches': typeof AuthenticatedLeechesRoute
+  '/library': typeof AuthenticatedLibraryRoute
   '/live': typeof AuthenticatedLiveRouteWithChildren
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/papers': typeof AuthenticatedPapersRoute
   '/print': typeof AuthenticatedPrintRoute
+  '/question-bank': typeof AuthenticatedQuestionBankRouteWithChildren
   '/quiz': typeof AuthenticatedQuizRoute
   '/report': typeof AuthenticatedReportRoute
   '/review': typeof AuthenticatedReviewRoute
@@ -500,6 +556,7 @@ export interface FileRoutesByFullPath {
   '/social-profile': typeof AuthenticatedSocialProfileRoute
   '/stats': typeof AuthenticatedStatsRoute
   '/streak-races': typeof AuthenticatedStreakRacesRoute
+  '/study-rooms': typeof AuthenticatedStudyRoomsRouteWithChildren
   '/tags': typeof AuthenticatedTagsRoute
   '/timetable': typeof AuthenticatedTimetableRoute
   '/weak-spots': typeof AuthenticatedWeakSpotsRoute
@@ -519,11 +576,14 @@ export interface FileRoutesByFullPath {
   '/modules/import': typeof AuthenticatedModulesImportRoute
   '/modules/prompter': typeof AuthenticatedModulesPrompterRoute
   '/notes/$notebookId': typeof AuthenticatedNotesNotebookIdRoute
+  '/question-bank/mock': typeof AuthenticatedQuestionBankMockRoute
+  '/study-rooms/$code': typeof AuthenticatedStudyRoomsCodeRoute
   '/study/$deckId': typeof AuthenticatedStudyDeckIdRoute
   '/courses/': typeof AuthenticatedCoursesIndexRoute
   '/decks/': typeof AuthenticatedDecksIndexRoute
   '/modules/': typeof AuthenticatedModulesIndexRoute
   '/notes/': typeof AuthenticatedNotesIndexRoute
+  '/question-bank/': typeof AuthenticatedQuestionBankIndexRoute
   '/courses/$courseId/edit': typeof AuthenticatedCoursesCourseIdEditRoute
   '/courses/$courseId/print': typeof AuthenticatedCoursesCourseIdPrintRoute
   '/courses/$courseId/quiz': typeof AuthenticatedCoursesCourseIdQuizRoute
@@ -543,6 +603,7 @@ export interface FileRoutesByTo {
   '/activity': typeof AuthenticatedActivityRoute
   '/bookmarks': typeof AuthenticatedBookmarksRoute
   '/cards': typeof AuthenticatedCardsRoute
+  '/chat': typeof AuthenticatedChatRoute
   '/cram': typeof AuthenticatedCramRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/deck-tools': typeof AuthenticatedDeckToolsRoute
@@ -554,11 +615,13 @@ export interface FileRoutesByTo {
   '/friends': typeof AuthenticatedFriendsRoute
   '/generate': typeof AuthenticatedGenerateRoute
   '/goals': typeof AuthenticatedGoalsRoute
+  '/gradebook': typeof AuthenticatedGradebookRoute
   '/import': typeof AuthenticatedImportRoute
   '/journal': typeof AuthenticatedJournalRoute
   '/labels': typeof AuthenticatedLabelsRoute
   '/leagues': typeof AuthenticatedLeaguesRoute
   '/leeches': typeof AuthenticatedLeechesRoute
+  '/library': typeof AuthenticatedLibraryRoute
   '/live': typeof AuthenticatedLiveRouteWithChildren
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/papers': typeof AuthenticatedPapersRoute
@@ -572,6 +635,7 @@ export interface FileRoutesByTo {
   '/social-profile': typeof AuthenticatedSocialProfileRoute
   '/stats': typeof AuthenticatedStatsRoute
   '/streak-races': typeof AuthenticatedStreakRacesRoute
+  '/study-rooms': typeof AuthenticatedStudyRoomsRouteWithChildren
   '/tags': typeof AuthenticatedTagsRoute
   '/timetable': typeof AuthenticatedTimetableRoute
   '/weak-spots': typeof AuthenticatedWeakSpotsRoute
@@ -589,11 +653,14 @@ export interface FileRoutesByTo {
   '/modules/import': typeof AuthenticatedModulesImportRoute
   '/modules/prompter': typeof AuthenticatedModulesPrompterRoute
   '/notes/$notebookId': typeof AuthenticatedNotesNotebookIdRoute
+  '/question-bank/mock': typeof AuthenticatedQuestionBankMockRoute
+  '/study-rooms/$code': typeof AuthenticatedStudyRoomsCodeRoute
   '/study/$deckId': typeof AuthenticatedStudyDeckIdRoute
   '/courses': typeof AuthenticatedCoursesIndexRoute
   '/decks': typeof AuthenticatedDecksIndexRoute
   '/modules': typeof AuthenticatedModulesIndexRoute
   '/notes': typeof AuthenticatedNotesIndexRoute
+  '/question-bank': typeof AuthenticatedQuestionBankIndexRoute
   '/courses/$courseId/edit': typeof AuthenticatedCoursesCourseIdEditRoute
   '/courses/$courseId/print': typeof AuthenticatedCoursesCourseIdPrintRoute
   '/courses/$courseId/quiz': typeof AuthenticatedCoursesCourseIdQuizRoute
@@ -615,6 +682,7 @@ export interface FileRoutesById {
   '/_authenticated/activity': typeof AuthenticatedActivityRoute
   '/_authenticated/bookmarks': typeof AuthenticatedBookmarksRoute
   '/_authenticated/cards': typeof AuthenticatedCardsRoute
+  '/_authenticated/chat': typeof AuthenticatedChatRoute
   '/_authenticated/cram': typeof AuthenticatedCramRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/deck-tools': typeof AuthenticatedDeckToolsRoute
@@ -626,15 +694,18 @@ export interface FileRoutesById {
   '/_authenticated/friends': typeof AuthenticatedFriendsRoute
   '/_authenticated/generate': typeof AuthenticatedGenerateRoute
   '/_authenticated/goals': typeof AuthenticatedGoalsRoute
+  '/_authenticated/gradebook': typeof AuthenticatedGradebookRoute
   '/_authenticated/import': typeof AuthenticatedImportRoute
   '/_authenticated/journal': typeof AuthenticatedJournalRoute
   '/_authenticated/labels': typeof AuthenticatedLabelsRoute
   '/_authenticated/leagues': typeof AuthenticatedLeaguesRoute
   '/_authenticated/leeches': typeof AuthenticatedLeechesRoute
+  '/_authenticated/library': typeof AuthenticatedLibraryRoute
   '/_authenticated/live': typeof AuthenticatedLiveRouteWithChildren
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/_authenticated/papers': typeof AuthenticatedPapersRoute
   '/_authenticated/print': typeof AuthenticatedPrintRoute
+  '/_authenticated/question-bank': typeof AuthenticatedQuestionBankRouteWithChildren
   '/_authenticated/quiz': typeof AuthenticatedQuizRoute
   '/_authenticated/report': typeof AuthenticatedReportRoute
   '/_authenticated/review': typeof AuthenticatedReviewRoute
@@ -644,6 +715,7 @@ export interface FileRoutesById {
   '/_authenticated/social-profile': typeof AuthenticatedSocialProfileRoute
   '/_authenticated/stats': typeof AuthenticatedStatsRoute
   '/_authenticated/streak-races': typeof AuthenticatedStreakRacesRoute
+  '/_authenticated/study-rooms': typeof AuthenticatedStudyRoomsRouteWithChildren
   '/_authenticated/tags': typeof AuthenticatedTagsRoute
   '/_authenticated/timetable': typeof AuthenticatedTimetableRoute
   '/_authenticated/weak-spots': typeof AuthenticatedWeakSpotsRoute
@@ -663,11 +735,14 @@ export interface FileRoutesById {
   '/_authenticated/modules/import': typeof AuthenticatedModulesImportRoute
   '/_authenticated/modules/prompter': typeof AuthenticatedModulesPrompterRoute
   '/_authenticated/notes/$notebookId': typeof AuthenticatedNotesNotebookIdRoute
+  '/_authenticated/question-bank/mock': typeof AuthenticatedQuestionBankMockRoute
+  '/_authenticated/study-rooms/$code': typeof AuthenticatedStudyRoomsCodeRoute
   '/_authenticated/study/$deckId': typeof AuthenticatedStudyDeckIdRoute
   '/_authenticated/courses/': typeof AuthenticatedCoursesIndexRoute
   '/_authenticated/decks/': typeof AuthenticatedDecksIndexRoute
   '/_authenticated/modules/': typeof AuthenticatedModulesIndexRoute
   '/_authenticated/notes/': typeof AuthenticatedNotesIndexRoute
+  '/_authenticated/question-bank/': typeof AuthenticatedQuestionBankIndexRoute
   '/_authenticated/courses/$courseId/edit': typeof AuthenticatedCoursesCourseIdEditRoute
   '/_authenticated/courses/$courseId/print': typeof AuthenticatedCoursesCourseIdPrintRoute
   '/_authenticated/courses/$courseId/quiz': typeof AuthenticatedCoursesCourseIdQuizRoute
@@ -689,6 +764,7 @@ export interface FileRouteTypes {
     | '/activity'
     | '/bookmarks'
     | '/cards'
+    | '/chat'
     | '/cram'
     | '/dashboard'
     | '/deck-tools'
@@ -700,15 +776,18 @@ export interface FileRouteTypes {
     | '/friends'
     | '/generate'
     | '/goals'
+    | '/gradebook'
     | '/import'
     | '/journal'
     | '/labels'
     | '/leagues'
     | '/leeches'
+    | '/library'
     | '/live'
     | '/onboarding'
     | '/papers'
     | '/print'
+    | '/question-bank'
     | '/quiz'
     | '/report'
     | '/review'
@@ -718,6 +797,7 @@ export interface FileRouteTypes {
     | '/social-profile'
     | '/stats'
     | '/streak-races'
+    | '/study-rooms'
     | '/tags'
     | '/timetable'
     | '/weak-spots'
@@ -737,11 +817,14 @@ export interface FileRouteTypes {
     | '/modules/import'
     | '/modules/prompter'
     | '/notes/$notebookId'
+    | '/question-bank/mock'
+    | '/study-rooms/$code'
     | '/study/$deckId'
     | '/courses/'
     | '/decks/'
     | '/modules/'
     | '/notes/'
+    | '/question-bank/'
     | '/courses/$courseId/edit'
     | '/courses/$courseId/print'
     | '/courses/$courseId/quiz'
@@ -761,6 +844,7 @@ export interface FileRouteTypes {
     | '/activity'
     | '/bookmarks'
     | '/cards'
+    | '/chat'
     | '/cram'
     | '/dashboard'
     | '/deck-tools'
@@ -772,11 +856,13 @@ export interface FileRouteTypes {
     | '/friends'
     | '/generate'
     | '/goals'
+    | '/gradebook'
     | '/import'
     | '/journal'
     | '/labels'
     | '/leagues'
     | '/leeches'
+    | '/library'
     | '/live'
     | '/onboarding'
     | '/papers'
@@ -790,6 +876,7 @@ export interface FileRouteTypes {
     | '/social-profile'
     | '/stats'
     | '/streak-races'
+    | '/study-rooms'
     | '/tags'
     | '/timetable'
     | '/weak-spots'
@@ -807,11 +894,14 @@ export interface FileRouteTypes {
     | '/modules/import'
     | '/modules/prompter'
     | '/notes/$notebookId'
+    | '/question-bank/mock'
+    | '/study-rooms/$code'
     | '/study/$deckId'
     | '/courses'
     | '/decks'
     | '/modules'
     | '/notes'
+    | '/question-bank'
     | '/courses/$courseId/edit'
     | '/courses/$courseId/print'
     | '/courses/$courseId/quiz'
@@ -832,6 +922,7 @@ export interface FileRouteTypes {
     | '/_authenticated/activity'
     | '/_authenticated/bookmarks'
     | '/_authenticated/cards'
+    | '/_authenticated/chat'
     | '/_authenticated/cram'
     | '/_authenticated/dashboard'
     | '/_authenticated/deck-tools'
@@ -843,15 +934,18 @@ export interface FileRouteTypes {
     | '/_authenticated/friends'
     | '/_authenticated/generate'
     | '/_authenticated/goals'
+    | '/_authenticated/gradebook'
     | '/_authenticated/import'
     | '/_authenticated/journal'
     | '/_authenticated/labels'
     | '/_authenticated/leagues'
     | '/_authenticated/leeches'
+    | '/_authenticated/library'
     | '/_authenticated/live'
     | '/_authenticated/onboarding'
     | '/_authenticated/papers'
     | '/_authenticated/print'
+    | '/_authenticated/question-bank'
     | '/_authenticated/quiz'
     | '/_authenticated/report'
     | '/_authenticated/review'
@@ -861,6 +955,7 @@ export interface FileRouteTypes {
     | '/_authenticated/social-profile'
     | '/_authenticated/stats'
     | '/_authenticated/streak-races'
+    | '/_authenticated/study-rooms'
     | '/_authenticated/tags'
     | '/_authenticated/timetable'
     | '/_authenticated/weak-spots'
@@ -880,11 +975,14 @@ export interface FileRouteTypes {
     | '/_authenticated/modules/import'
     | '/_authenticated/modules/prompter'
     | '/_authenticated/notes/$notebookId'
+    | '/_authenticated/question-bank/mock'
+    | '/_authenticated/study-rooms/$code'
     | '/_authenticated/study/$deckId'
     | '/_authenticated/courses/'
     | '/_authenticated/decks/'
     | '/_authenticated/modules/'
     | '/_authenticated/notes/'
+    | '/_authenticated/question-bank/'
     | '/_authenticated/courses/$courseId/edit'
     | '/_authenticated/courses/$courseId/print'
     | '/_authenticated/courses/$courseId/quiz'
@@ -980,6 +1078,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCardsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/chat': {
+      id: '/_authenticated/chat'
+      path: '/chat'
+      fullPath: '/chat'
+      preLoaderRoute: typeof AuthenticatedChatRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/cram': {
       id: '/_authenticated/cram'
       path: '/cram'
@@ -1057,6 +1162,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedGoalsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/gradebook': {
+      id: '/_authenticated/gradebook'
+      path: '/gradebook'
+      fullPath: '/gradebook'
+      preLoaderRoute: typeof AuthenticatedGradebookRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/import': {
       id: '/_authenticated/import'
       path: '/import'
@@ -1092,6 +1204,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedLeechesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/library': {
+      id: '/_authenticated/library'
+      path: '/library'
+      fullPath: '/library'
+      preLoaderRoute: typeof AuthenticatedLibraryRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/live': {
       id: '/_authenticated/live'
       path: '/live'
@@ -1118,6 +1237,13 @@ declare module '@tanstack/react-router' {
       path: '/print'
       fullPath: '/print'
       preLoaderRoute: typeof AuthenticatedPrintRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/question-bank': {
+      id: '/_authenticated/question-bank'
+      path: '/question-bank'
+      fullPath: '/question-bank'
+      preLoaderRoute: typeof AuthenticatedQuestionBankRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/quiz': {
@@ -1181,6 +1307,13 @@ declare module '@tanstack/react-router' {
       path: '/streak-races'
       fullPath: '/streak-races'
       preLoaderRoute: typeof AuthenticatedStreakRacesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/study-rooms': {
+      id: '/_authenticated/study-rooms'
+      path: '/study-rooms'
+      fullPath: '/study-rooms'
+      preLoaderRoute: typeof AuthenticatedStudyRoomsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/tags': {
@@ -1344,6 +1477,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedNotesNotebookIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/question-bank/': {
+      id: '/_authenticated/question-bank/'
+      path: '/'
+      fullPath: '/question-bank/'
+      preLoaderRoute: typeof AuthenticatedQuestionBankIndexRouteImport
+      parentRoute: typeof AuthenticatedQuestionBankRoute
+    }
+    '/_authenticated/question-bank/mock': {
+      id: '/_authenticated/question-bank/mock'
+      path: '/mock'
+      fullPath: '/question-bank/mock'
+      preLoaderRoute: typeof AuthenticatedQuestionBankMockRouteImport
+      parentRoute: typeof AuthenticatedQuestionBankRoute
+    }
+    '/_authenticated/study-rooms/$code': {
+      id: '/_authenticated/study-rooms/$code'
+      path: '/$code'
+      fullPath: '/study-rooms/$code'
+      preLoaderRoute: typeof AuthenticatedStudyRoomsCodeRouteImport
+      parentRoute: typeof AuthenticatedStudyRoomsRoute
+    }
     '/_authenticated/study/$deckId': {
       id: '/_authenticated/study/$deckId'
       path: '/study/$deckId'
@@ -1446,6 +1600,36 @@ const AuthenticatedLiveRouteChildren: AuthenticatedLiveRouteChildren = {
 const AuthenticatedLiveRouteWithChildren =
   AuthenticatedLiveRoute._addFileChildren(AuthenticatedLiveRouteChildren)
 
+interface AuthenticatedQuestionBankRouteChildren {
+  AuthenticatedQuestionBankMockRoute: typeof AuthenticatedQuestionBankMockRoute
+  AuthenticatedQuestionBankIndexRoute: typeof AuthenticatedQuestionBankIndexRoute
+}
+
+const AuthenticatedQuestionBankRouteChildren: AuthenticatedQuestionBankRouteChildren =
+  {
+    AuthenticatedQuestionBankMockRoute: AuthenticatedQuestionBankMockRoute,
+    AuthenticatedQuestionBankIndexRoute: AuthenticatedQuestionBankIndexRoute,
+  }
+
+const AuthenticatedQuestionBankRouteWithChildren =
+  AuthenticatedQuestionBankRoute._addFileChildren(
+    AuthenticatedQuestionBankRouteChildren,
+  )
+
+interface AuthenticatedStudyRoomsRouteChildren {
+  AuthenticatedStudyRoomsCodeRoute: typeof AuthenticatedStudyRoomsCodeRoute
+}
+
+const AuthenticatedStudyRoomsRouteChildren: AuthenticatedStudyRoomsRouteChildren =
+  {
+    AuthenticatedStudyRoomsCodeRoute: AuthenticatedStudyRoomsCodeRoute,
+  }
+
+const AuthenticatedStudyRoomsRouteWithChildren =
+  AuthenticatedStudyRoomsRoute._addFileChildren(
+    AuthenticatedStudyRoomsRouteChildren,
+  )
+
 interface AuthenticatedCoursesCourseIdRouteChildren {
   AuthenticatedCoursesCourseIdEditRoute: typeof AuthenticatedCoursesCourseIdEditRoute
   AuthenticatedCoursesCourseIdPrintRoute: typeof AuthenticatedCoursesCourseIdPrintRoute
@@ -1496,6 +1680,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedActivityRoute: typeof AuthenticatedActivityRoute
   AuthenticatedBookmarksRoute: typeof AuthenticatedBookmarksRoute
   AuthenticatedCardsRoute: typeof AuthenticatedCardsRoute
+  AuthenticatedChatRoute: typeof AuthenticatedChatRoute
   AuthenticatedCramRoute: typeof AuthenticatedCramRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDeckToolsRoute: typeof AuthenticatedDeckToolsRoute
@@ -1507,15 +1692,18 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFriendsRoute: typeof AuthenticatedFriendsRoute
   AuthenticatedGenerateRoute: typeof AuthenticatedGenerateRoute
   AuthenticatedGoalsRoute: typeof AuthenticatedGoalsRoute
+  AuthenticatedGradebookRoute: typeof AuthenticatedGradebookRoute
   AuthenticatedImportRoute: typeof AuthenticatedImportRoute
   AuthenticatedJournalRoute: typeof AuthenticatedJournalRoute
   AuthenticatedLabelsRoute: typeof AuthenticatedLabelsRoute
   AuthenticatedLeaguesRoute: typeof AuthenticatedLeaguesRoute
   AuthenticatedLeechesRoute: typeof AuthenticatedLeechesRoute
+  AuthenticatedLibraryRoute: typeof AuthenticatedLibraryRoute
   AuthenticatedLiveRoute: typeof AuthenticatedLiveRouteWithChildren
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
   AuthenticatedPapersRoute: typeof AuthenticatedPapersRoute
   AuthenticatedPrintRoute: typeof AuthenticatedPrintRoute
+  AuthenticatedQuestionBankRoute: typeof AuthenticatedQuestionBankRouteWithChildren
   AuthenticatedQuizRoute: typeof AuthenticatedQuizRoute
   AuthenticatedReportRoute: typeof AuthenticatedReportRoute
   AuthenticatedReviewRoute: typeof AuthenticatedReviewRoute
@@ -1525,6 +1713,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSocialProfileRoute: typeof AuthenticatedSocialProfileRoute
   AuthenticatedStatsRoute: typeof AuthenticatedStatsRoute
   AuthenticatedStreakRacesRoute: typeof AuthenticatedStreakRacesRoute
+  AuthenticatedStudyRoomsRoute: typeof AuthenticatedStudyRoomsRouteWithChildren
   AuthenticatedTagsRoute: typeof AuthenticatedTagsRoute
   AuthenticatedTimetableRoute: typeof AuthenticatedTimetableRoute
   AuthenticatedWeakSpotsRoute: typeof AuthenticatedWeakSpotsRoute
@@ -1550,6 +1739,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedActivityRoute: AuthenticatedActivityRoute,
   AuthenticatedBookmarksRoute: AuthenticatedBookmarksRoute,
   AuthenticatedCardsRoute: AuthenticatedCardsRoute,
+  AuthenticatedChatRoute: AuthenticatedChatRoute,
   AuthenticatedCramRoute: AuthenticatedCramRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDeckToolsRoute: AuthenticatedDeckToolsRoute,
@@ -1561,15 +1751,18 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFriendsRoute: AuthenticatedFriendsRoute,
   AuthenticatedGenerateRoute: AuthenticatedGenerateRoute,
   AuthenticatedGoalsRoute: AuthenticatedGoalsRoute,
+  AuthenticatedGradebookRoute: AuthenticatedGradebookRoute,
   AuthenticatedImportRoute: AuthenticatedImportRoute,
   AuthenticatedJournalRoute: AuthenticatedJournalRoute,
   AuthenticatedLabelsRoute: AuthenticatedLabelsRoute,
   AuthenticatedLeaguesRoute: AuthenticatedLeaguesRoute,
   AuthenticatedLeechesRoute: AuthenticatedLeechesRoute,
+  AuthenticatedLibraryRoute: AuthenticatedLibraryRoute,
   AuthenticatedLiveRoute: AuthenticatedLiveRouteWithChildren,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
   AuthenticatedPapersRoute: AuthenticatedPapersRoute,
   AuthenticatedPrintRoute: AuthenticatedPrintRoute,
+  AuthenticatedQuestionBankRoute: AuthenticatedQuestionBankRouteWithChildren,
   AuthenticatedQuizRoute: AuthenticatedQuizRoute,
   AuthenticatedReportRoute: AuthenticatedReportRoute,
   AuthenticatedReviewRoute: AuthenticatedReviewRoute,
@@ -1579,6 +1772,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSocialProfileRoute: AuthenticatedSocialProfileRoute,
   AuthenticatedStatsRoute: AuthenticatedStatsRoute,
   AuthenticatedStreakRacesRoute: AuthenticatedStreakRacesRoute,
+  AuthenticatedStudyRoomsRoute: AuthenticatedStudyRoomsRouteWithChildren,
   AuthenticatedTagsRoute: AuthenticatedTagsRoute,
   AuthenticatedTimetableRoute: AuthenticatedTimetableRoute,
   AuthenticatedWeakSpotsRoute: AuthenticatedWeakSpotsRoute,

@@ -202,3 +202,132 @@ export interface StreakRaceDay {
   completed: boolean;
   completed_at: string | null;
 }
+
+/** One row of `published_decks` (Knowly 5.2 public library). */
+export interface PublishedDeck {
+  id: string;
+  owner_id: string;
+  title: string;
+  subject: string;
+  description: string;
+  tags: string[];
+  question_count: number;
+  /**
+   * Full deck snapshot, same shape as `share_links.payload` (a
+   * `ShareSnapshot` once parsed — see `parsePublishedDeckPayload` in
+   * library-logic.ts). Typed as Json here because rows arrive unvalidated
+   * from Supabase; never trust it without parsing.
+   */
+  payload: import("@/integrations/supabase/types").Json;
+  /** Local deck id it was published from, or null. */
+  source_deck_id: string | null;
+  /** Published deck this one was remixed from, or null (attribution chain). */
+  remixed_from: string | null;
+  remix_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Knowly 5.2 — chat + study rooms (migration: knowly-5.2-migration.sql, */
+/* shapes per ~/workspace/knowly-5.2-schema-contract.md).               */
+/* ------------------------------------------------------------------ */
+
+export type ChatThreadKind = "dm" | "group";
+
+export interface ChatThread {
+  id: string;
+  kind: ChatThreadKind;
+  /** Group name; null for DMs. */
+  title: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type LibrarySort = "recent" | "most-remixed";
+
+export interface ListPublishedDecksOptions {
+  sort?: LibrarySort;
+  /** Exact subject match; omit for all subjects. */
+  subject?: string;
+  /** 0-based page. Defaults to 0. */
+  page?: number;
+  /** Defaults to LIBRARY_PAGE_SIZE (20). */
+  pageSize?: number;
+}
+
+/** One page of the public library, with totals for pagination. */
+export interface PublishedDeckPage {
+  decks: PublishedDeck[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface ChatThreadMember {
+  thread_id: string;
+  user_id: string;
+  role: "member" | "admin";
+  joined_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  thread_id: string;
+  sender_id: string;
+  /** Text only in v1, 1–2000 chars. */
+  body: string;
+  created_at: string;
+}
+
+/**
+ * A thread as the chat list shows it: the thread row, the ids of its
+ * members (for display names), and its latest message, if any.
+ * `last_message_at` drives ordering (newest first; threads with no
+ * messages sort last).
+ */
+export interface ChatThreadSummary {
+  thread: ChatThread;
+  member_ids: string[];
+  latest_message: ChatMessage | null;
+  last_message_at: string | null;
+}
+
+export interface BulletinPost {
+  id: string;
+  author_id: string;
+  /** Text only in v1, 1–1000 chars. */
+  body: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type StudyRoomStatus = "open" | "closed";
+
+export interface StudyRoom {
+  id: string;
+  /** 6-char join code, same unambiguous alphabet as invite codes. */
+  code: string;
+  host_id: string;
+  title: string;
+  /** Shared focus block length, 5–120 minutes. */
+  focus_minutes: number;
+  /** Set when the host starts a focus block; null until then. */
+  focus_started_at: string | null;
+  status: StudyRoomStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudyRoomMember {
+  room_id: string;
+  user_id: string;
+  display_name: string;
+  /** What the person is studying (presence text), ≤ 200 chars. */
+  studying: string;
+  joined_at: string;
+  /** Heartbeat while the room page is open; older than 3 min = away. */
+  last_seen: string;
+}

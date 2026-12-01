@@ -247,13 +247,15 @@ function LabelsPage() {
 }
 
 function labelChipBg(color: string): string {
+  // Same 10% tint as the label chips in labels.ts, so the emoji tile and
+  // the chip read as one colour in both themes.
   const map: Record<string, string> = {
-    blue: "color-mix(in srgb, #3b82f6 16%, transparent)",
-    green: "color-mix(in srgb, #10b981 16%, transparent)",
-    amber: "color-mix(in srgb, #f59e0b 16%, transparent)",
-    rose: "color-mix(in srgb, #f43f5e 16%, transparent)",
-    violet: "color-mix(in srgb, #8b5cf6 16%, transparent)",
-    cyan: "color-mix(in srgb, #06b6d4 16%, transparent)",
+    blue: "color-mix(in srgb, #3b82f6 10%, transparent)",
+    green: "color-mix(in srgb, #10b981 10%, transparent)",
+    amber: "color-mix(in srgb, #f59e0b 10%, transparent)",
+    rose: "color-mix(in srgb, #f43f5e 10%, transparent)",
+    violet: "color-mix(in srgb, #8b5cf6 10%, transparent)",
+    cyan: "color-mix(in srgb, #06b6d4 10%, transparent)",
   };
   return map[color] ?? "transparent";
 }

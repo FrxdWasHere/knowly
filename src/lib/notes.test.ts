@@ -11,6 +11,10 @@ import { collectNotebookText } from "./notes/study";
 import {
   clampTemplateOpacity,
   emptyPage,
+  hexLuminance,
+  isDarkHex,
+  NOTE_PAPER_PAIR,
+  pagePaperMode,
   textFromPage,
   type NoteElement,
   type NotePage,
@@ -226,5 +230,45 @@ describe("page pattern", () => {
     expect(clampTemplateOpacity(180)).toBe(100);
     expect(clampTemplateOpacity(Number.NaN)).toBe(100);
     expect(emptyPage("nb-1", "grid", 794, 1123).templateOpacity).toBe(100);
+  });
+});
+
+describe("notebook paper mode", () => {
+  it("emptyPage defaults to light paper and records a requested dark mode", () => {
+    expect(emptyPage("nb-1", "grid", 816, 1056).paperMode).toBe("light");
+    expect(emptyPage("nb-1", "grid", 816, 1056, "dark").paperMode).toBe("dark");
+  });
+
+  it("legacy pages (no paperMode) render light; dark stays dark", () => {
+    const legacy = emptyPage("nb-1", "grid", 816, 1056);
+    delete (legacy as { paperMode?: string }).paperMode;
+    expect(pagePaperMode(legacy)).toBe("light");
+    expect(pagePaperMode({ ...legacy, paperMode: "dark" })).toBe("dark");
+    expect(pagePaperMode({ ...legacy, paperMode: "light" })).toBe("light");
+    expect(
+      pagePaperMode({ ...legacy, paperMode: "sepia" as never }),
+    ).toBe("light");
+  });
+
+  it("each paper pair reads at AA for text (ink on paper >= 4.5:1)", () => {
+    for (const mode of ["light", "dark"] as const) {
+      const { paper, ink } = NOTE_PAPER_PAIR[mode];
+      const paperLum = hexLuminance(paper)!;
+      const inkLum = hexLuminance(ink)!;
+      const contrast =
+        (Math.max(paperLum, inkLum) + 0.05) / (Math.min(paperLum, inkLum) + 0.05);
+      expect(contrast).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("isDarkHex flags only the near-black default pen", () => {
+    // #1f2937 is 1.1:1 on dark paper — invisible there. Every other pen
+    // colour reads 2.9:1 or better on a dark page.
+    expect(isDarkHex("#1f2937")).toBe(true);
+    expect(isDarkHex("#f8fafc")).toBe(false);
+    expect(isDarkHex("#2563eb")).toBe(false);
+    expect(isDarkHex("#dc2626")).toBe(false);
+    expect(isDarkHex("#059669")).toBe(false);
+    expect(isDarkHex("transparent")).toBe(false);
   });
 });

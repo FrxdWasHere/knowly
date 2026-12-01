@@ -246,7 +246,9 @@ export function QuizReport({
                     ? "bg-muted-foreground/40"
                     : a.correct
                       ? a.overridden
-                        ? "bg-success/50"
+                        ? // /40 separates from solid success better than
+                          // /50 in both themes (3.08:1 vs 2.50:1 dark).
+                          "bg-success/40"
                         : "bg-success"
                       : "bg-destructive",
                 )}
@@ -258,7 +260,7 @@ export function QuizReport({
               <span className="size-2 rounded-sm bg-success" /> Correct
             </span>
             <span className="flex items-center gap-1">
-              <span className="size-2 rounded-sm bg-success/50" /> Marked right
+              <span className="size-2 rounded-sm bg-success/40" /> Marked right
             </span>
             <span className="flex items-center gap-1">
               <span className="size-2 rounded-sm bg-destructive" /> Wrong

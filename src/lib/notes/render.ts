@@ -4,12 +4,13 @@ import type {
   ImageElement,
   NoteElement,
   NotePage,
+  NotePaperMode,
   PageTemplate,
   ShapeElement,
   StrokeElement,
   TextElement,
 } from "./types";
-import { clampTemplateOpacity } from "./types";
+import { NOTE_PAPER_PAIR, clampTemplateOpacity, hexLuminance, pagePaperMode } from "./types";
 import { readableOn } from "@/lib/themes";
 
 const imageCache = new Map<string, HTMLImageElement>();
@@ -31,6 +32,11 @@ function canvasColor(ctx: CanvasRenderingContext2D, raw: string, fallback: strin
   return String(ctx.fillStyle);
 }
 
+function hexToRgba(hex: string, alpha: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
 export function loadImage(src: string): Promise<HTMLImageElement> {
   const cached = imageCache.get(src);
   if (cached?.complete) return Promise.resolve(cached);
@@ -45,32 +51,40 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/**
+ * Draw the ruled/grid template. The paper and ruled-line ink come from the
+ * page's recorded paper mode — never from the live app theme — so a dark
+ * page stays dark when the app is light (and vice versa), and a thumbnail
+ * or export taken in either theme shows the same sheet.
+ */
 export function drawTemplate(
   ctx: CanvasRenderingContext2D,
   template: PageTemplate,
   width: number,
   height: number,
   opacity = 1,
+  paperMode: NotePaperMode = "light",
 ) {
-  const paper = canvasColor(ctx, themeVar("--card"), "#fffefa");
+  const { paper: paperHex, ink } = NOTE_PAPER_PAIR[paperMode];
+  const paper = canvasColor(ctx, paperHex, "#fffefa");
   ctx.fillStyle = paper;
   ctx.fillRect(0, 0, width, height);
   ctx.save();
   ctx.globalAlpha = Math.min(1, Math.max(0, opacity));
   const inkFaint = canvasColor(
     ctx,
-    "color-mix(in oklab, var(--foreground) 62%, transparent)",
-    "rgba(0, 0, 0, 0.75)",
+    `color-mix(in oklab, ${ink} 62%, transparent)`,
+    hexToRgba(ink, 0.62),
   );
   const inkStrong = canvasColor(
     ctx,
-    "color-mix(in oklab, var(--foreground) 88%, transparent)",
-    "rgba(0, 0, 0, 1)",
+    `color-mix(in oklab, ${ink} 88%, transparent)`,
+    hexToRgba(ink, 0.88),
   );
   const inkLabel = canvasColor(
     ctx,
-    "color-mix(in oklab, var(--foreground) 55%, var(--card))",
-    "#6b7280",
+    `color-mix(in oklab, ${ink} 55%, ${paperHex})`,
+    hexToRgba(ink, 0.55),
   );
   ctx.strokeStyle = inkFaint;
   ctx.fillStyle = inkFaint;
@@ -159,7 +173,11 @@ export function drawTemplate(
   ctx.restore();
 }
 
-function drawStroke(ctx: CanvasRenderingContext2D, stroke: StrokeElement) {
+function drawStroke(
+  ctx: CanvasRenderingContext2D,
+  stroke: StrokeElement,
+  paperMode: NotePaperMode = "light",
+) {
   if (stroke.points.length < 6) return;
   const points: [number, number, number][] = [];
   for (let i = 0; i < stroke.points.length; i += 3) {
@@ -177,7 +195,11 @@ function drawStroke(ctx: CanvasRenderingContext2D, stroke: StrokeElement) {
   ctx.save();
   ctx.globalAlpha = stroke.opacity;
   ctx.fillStyle = stroke.color;
-  if (stroke.tool === "highlighter") ctx.globalCompositeOperation = "multiply";
+  // Highlighter "multiply" darkens ink — right on light paper, invisible
+  // on dark paper. On dark paper the highlight lightens instead ("screen").
+  if (stroke.tool === "highlighter") {
+    ctx.globalCompositeOperation = paperMode === "dark" ? "screen" : "multiply";
+  }
   ctx.beginPath();
   ctx.moveTo(outline[0][0], outline[0][1]);
   for (let i = 1; i < outline.length; i += 1) {
@@ -238,18 +260,23 @@ function drawText(ctx: CanvasRenderingContext2D, element: TextElement) {
   ctx.restore();
 }
 
-function drawElement(ctx: CanvasRenderingContext2D, element: NoteElement) {
+function drawElement(
+  ctx: CanvasRenderingContext2D,
+  element: NoteElement,
+  paperMode: NotePaperMode = "light",
+) {
   if (element.type === "stroke") {
-    drawStroke(ctx, element);
+    drawStroke(ctx, element, paperMode);
   } else if (element.type === "text") {
     drawText(ctx, element);
   } else if (element.type === "sticky") {
+    const { ink } = NOTE_PAPER_PAIR[paperMode];
     ctx.save();
     ctx.fillStyle = element.color;
     ctx.shadowColor = canvasColor(
       ctx,
-      "color-mix(in oklab, var(--foreground) 18%, transparent)",
-      "rgba(30, 40, 60, 0.18)",
+      `color-mix(in oklab, ${ink} 18%, transparent)`,
+      hexToRgba(ink, 0.18),
     );
     ctx.shadowBlur = 10;
     ctx.shadowOffsetY = 4;
@@ -294,21 +321,26 @@ function drawElement(ctx: CanvasRenderingContext2D, element: NoteElement) {
       ctx.drawImage(image, element.x, element.y, element.width, element.height);
     }
   } else if (element.type === "audio") {
+    // The chip tint follows the live app primary (a decorative UI tint),
+    // but it is mixed over the page's own paper and its label is the
+    // page's ink, so the chip reads on either paper.
+    const { paper: paperHex, ink } = NOTE_PAPER_PAIR[paperMode];
+    const primary = canvasColor(ctx, themeVar("--primary"), "#c1282e");
     ctx.save();
     ctx.fillStyle = canvasColor(
       ctx,
-      "color-mix(in oklab, var(--primary) 14%, var(--card))",
-      "#eef2ff",
+      `color-mix(in oklab, ${primary} 14%, ${paperHex})`,
+      paperHex,
     );
     ctx.strokeStyle = canvasColor(
       ctx,
-      "color-mix(in oklab, var(--primary) 45%, var(--card))",
-      "#c7d2fe",
+      `color-mix(in oklab, ${primary} 45%, ${paperHex})`,
+      hexToRgba(ink, 0.45),
     );
     roundRect(ctx, element.x, element.y, element.width, element.height, 10);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = canvasColor(ctx, themeVar("--foreground"), "#1f2937");
+    ctx.fillStyle = ink;
     ctx.font = "600 13px system-ui, sans-serif";
     ctx.fillText(`♪ ${element.label}`, element.x + 12, element.y + 26);
     ctx.restore();
@@ -368,7 +400,16 @@ function drawShape(ctx: CanvasRenderingContext2D, element: ShapeElement) {
   ctx.restore();
 }
 
-export async function renderPageToCanvas(page: NotePage, scale = 2): Promise<HTMLCanvasElement> {
+/**
+ * Render a page to a canvas. Renders in the page's recorded paper mode
+ * unless an explicit mode is passed (export uses the light pair).
+ */
+export async function renderPageToCanvas(
+  page: NotePage,
+  scale = 2,
+  paperMode?: NotePaperMode,
+): Promise<HTMLCanvasElement> {
+  const mode = paperMode ?? pagePaperMode(page);
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(page.width * scale);
   canvas.height = Math.round(page.height * scale);
@@ -381,6 +422,7 @@ export async function renderPageToCanvas(page: NotePage, scale = 2): Promise<HTM
     page.width,
     page.height,
     clampTemplateOpacity(page.templateOpacity) / 100,
+    mode,
   );
 
   if (page.background) {
@@ -408,8 +450,8 @@ export async function renderPageToCanvas(page: NotePage, scale = 2): Promise<HTM
   const rest = page.elements.filter(
     (element) => !(element.type === "stroke" && element.tool === "highlighter"),
   );
-  for (const element of highlighter) drawElement(ctx, element);
-  for (const element of rest) drawElement(ctx, element);
+  for (const element of highlighter) drawElement(ctx, element, mode);
+  for (const element of rest) drawElement(ctx, element, mode);
   return canvas;
 }
 
@@ -417,9 +459,121 @@ export async function renderPageToDataUrl(
   page: NotePage,
   scale = 2,
   type: "image/png" | "image/jpeg" = "image/png",
+  paperMode?: NotePaperMode,
 ): Promise<string> {
-  const canvas = await renderPageToCanvas(page, scale);
+  const canvas = await renderPageToCanvas(page, scale, paperMode);
   return canvas.toDataURL(type, 0.9);
+}
+
+function hexToHsl(hex: string): { h: number; s: number; l: number } | null {
+  const short = /^#([0-9a-f]{3})$/i.exec(hex.trim());
+  const long = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  let r: number;
+  let g: number;
+  let b: number;
+  if (short) {
+    [r, g, b] = short[1]!.split("").map((c) => parseInt(c + c, 16) / 255);
+  } else if (long) {
+    const n = parseInt(long[1]!, 16);
+    r = ((n >> 16) & 255) / 255;
+    g = ((n >> 8) & 255) / 255;
+    b = (n & 255) / 255;
+  } else {
+    return null;
+  }
+  const max = Math.max(r!, g!, b!);
+  const min = Math.min(r!, g!, b!);
+  const l = (max + min) / 2;
+  if (max === min) return { h: 0, s: 0, l };
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h: number;
+  if (max === r) h = (g! - b!) / d + (g! < b! ? 6 : 0);
+  else if (max === g) h = (b! - r!) / d + 2;
+  else h = (r! - g!) / d + 4;
+  return { h: h * 60, s, l };
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  const toHex = (v: number) =>
+    Math.round((v + m) * 255)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/**
+ * Remap one stored ink colour for a light-paper export. Ink written on a
+ * dark page is light by necessity; printed on light paper it would be
+ * invisible. Only ink that reads below 3:1 on light paper (near-white,
+ * light grey) is darkened — to L 0.18, keeping its hue. Mid-tone pens
+ * (blue, red, purple, green, amber) already read 3:1 or better there and
+ * keep their exact colour. Dark ink and non-hex colours pass through.
+ */
+export function remapInkForLightExport(color: string): string {
+  const luminance = hexLuminance(color);
+  if (luminance === null) return color;
+  const paperLuminance = hexLuminance(NOTE_PAPER_PAIR.light.paper) ?? 1;
+  const contrast =
+    (Math.max(luminance, paperLuminance) + 0.05) /
+    (Math.min(luminance, paperLuminance) + 0.05);
+  if (contrast >= 3) return color;
+  const hsl = hexToHsl(color);
+  if (!hsl) return color;
+  return hslToHex(hsl.h, hsl.s, 0.18);
+}
+
+function remapElementForLightExport(element: NoteElement): NoteElement {
+  if (element.type === "stroke") {
+    return { ...element, color: remapInkForLightExport(element.color) };
+  }
+  if (element.type === "text") {
+    return { ...element, color: remapInkForLightExport(element.color) };
+  }
+  if (element.type === "shape") {
+    return {
+      ...element,
+      stroke: remapInkForLightExport(element.stroke),
+      fill: element.fill ? remapInkForLightExport(element.fill) : element.fill,
+    };
+  }
+  // Sticky/tape/audio colours are fixed light-safe fills; images are
+  // unchanged. A page background image (imported PDF) already is light.
+  return element;
+}
+
+/**
+ * Render a page for PNG/PDF export: always on the light pair, so an
+ * exported file is a white sheet whatever the app theme is. A dark page's
+ * light ink is remapped dark first, so every stroke stays visible on the
+ * light sheet.
+ */
+export async function renderPageForExport(
+  page: NotePage,
+  scale = 2,
+  type: "image/png" | "image/jpeg" = "image/png",
+): Promise<string> {
+  if (pagePaperMode(page) === "light") {
+    return renderPageToDataUrl(page, scale, type, "light");
+  }
+  const lightPage: NotePage = {
+    ...page,
+    paperMode: "light",
+    elements: page.elements.map(remapElementForLightExport),
+  };
+  return renderPageToDataUrl(lightPage, scale, type, "light");
 }
 
 export async function exportNotebookPdf(notebookTitle: string, pages: NotePage[]): Promise<void> {
@@ -442,7 +596,7 @@ export async function exportNotebookPdf(notebookTitle: string, pages: NotePage[]
         page.width > page.height ? "landscape" : "portrait",
       );
     }
-    const image = await renderPageToDataUrl(page, 2, "image/jpeg");
+    const image = await renderPageForExport(page, 2, "image/jpeg");
     doc.addImage(image, "JPEG", 0, 0, page.width * 0.75, page.height * 0.75);
   }
   doc.save(`${notebookTitle.replace(/[^a-z0-9-_ ]/gi, "").trim() || "notebook"}.pdf`);

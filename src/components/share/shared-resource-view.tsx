@@ -20,11 +20,13 @@ import {
 import { MathText } from "@/components/math/math-text";
 import { QuestionPractice } from "@/components/questions/question-practice";
 import { ModuleMarkdownText } from "@/components/module-markdown";
+import { SharedThemeToggle } from "@/components/share/shared-theme-toggle";
 import { AppShell, PageHeader, type SharedDeckTool } from "@/components/app-shell";
 import type { SharedModuleTool } from "@/lib/shared-view-tools";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EXAM_THEMES, type ExamTheme } from "@/lib/exam-print";
+import { documentThemeStyle } from "@/lib/document-themes";
 import {
   createViewerDeckCopy,
   createViewerModuleCopy,
@@ -293,10 +295,13 @@ function ContentBlocks({
   blocks,
   theme,
   headingPrefixBase,
+  accent,
 }: {
   blocks: SharedBlock[];
   theme: ExamTheme;
   headingPrefixBase?: string;
+  /** Resource colour, so the markdown accent matches the article chrome. */
+  accent?: string;
 }) {
   return (
     <div className="space-y-4">
@@ -325,6 +330,7 @@ function ContentBlocks({
           const content = (
             <ModuleMarkdownText
               markdown={block.markdown}
+              accent={accent}
               theme={theme}
               headingPrefix={
                 block.type === "markdown" && headingPrefixBase
@@ -413,6 +419,16 @@ function ModuleOutline({
   );
 }
 
+/**
+ * Accent as readable text: mix the course colour 65% toward the page
+ * foreground, so a dark accent lightens on a dark surface (and a light
+ * accent deepens on a light one). Pure CSS — it follows the shared
+ * light/dark toggle with no JS, since --foreground flips with the theme.
+ */
+function accentText(accent: string): string {
+  return `color-mix(in srgb, ${accent} 65%, var(--foreground))`;
+}
+
 function CourseOutline({
   objectives,
   modules,
@@ -463,7 +479,7 @@ function CourseOutline({
                   className="grid size-6 shrink-0 place-items-center rounded-lg text-[10px] font-semibold"
                   style={{
                     background: `color-mix(in oklab, ${courseAccent} 12%, transparent)`,
-                    color: courseAccent,
+                    color: accentText(courseAccent),
                   }}
                 >
                   {moduleIndex + 1}
@@ -762,6 +778,8 @@ export function SharedResourceView({
             description={description}
             action={
               <div className="print-hide flex flex-wrap items-center gap-2">
+                {/* Shared views default light; the recipient picks explicitly. */}
+                <SharedThemeToggle />
                 {previewMode && (
                   <>
                     <Badge variant="secondary">DEV preview · link not published</Badge>
@@ -890,6 +908,8 @@ export function SharedResourceView({
                       {previewMode && <Badge variant="secondary">DEV preview</Badge>}
                     </div>
                     <div className="print-hide flex flex-wrap items-center gap-2">
+                      {/* Shared views default light; the recipient picks explicitly. */}
+                      <SharedThemeToggle size="sm" />
                       {previewMode && (
                         <Button type="button" variant="outline" size="sm" onClick={onExitPreview}>
                           <ArrowLeft className="size-4" />
@@ -1149,6 +1169,7 @@ export function SharedResourceView({
                     <ContentBlocks
                       blocks={payload.blocks}
                       theme={theme}
+                      accent={payload.color}
                       headingPrefixBase="shared-module"
                     />
                   )}
@@ -1236,7 +1257,7 @@ export function SharedResourceView({
                               className="grid size-11 shrink-0 place-items-center rounded-2xl text-sm font-semibold"
                               style={{
                                 background: `color-mix(in oklab, ${courseAccent} 12%, transparent)`,
-                                color: courseAccent,
+                                color: accentText(courseAccent),
                               }}
                             >
                               {String(moduleIndex + 1).padStart(2, "0")}
@@ -1288,6 +1309,7 @@ export function SharedResourceView({
                                   key={`${lesson.title}-${lessonIndex}`}
                                   className="document-reading scroll-mt-24"
                                   data-document-theme={theme}
+                                  style={documentThemeStyle(theme, "screen", courseAccent)}
                                 >
                                   <header className="document-reading-header">
                                     <div className="flex flex-wrap items-center gap-2">
@@ -1327,7 +1349,11 @@ export function SharedResourceView({
                                         ))}
                                       </ul>
                                     )}
-                                    <ContentBlocks blocks={lesson.blocks} theme={theme} />
+                                    <ContentBlocks
+                                      blocks={lesson.blocks}
+                                      theme={theme}
+                                      accent={courseAccent}
+                                    />
                                     {lesson.questions.length > 0 && (
                                       <section className="border-t border-border pt-5">
                                         <div className="mb-4 flex items-center gap-2">
