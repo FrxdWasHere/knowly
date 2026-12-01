@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "./post-signin-redirect";
+import {
+  isCloudOnboardingStateSettled,
+  resolveLandingRedirect,
+  resolveOnboardingRoute,
+} from "./post-signin-redirect";
 
 describe("post-sign-in routing (bug 2: completed account sent to onboarding)", () => {
   it("waits instead of sending a returning account to onboarding while its cloud state is still loading", () => {
@@ -126,5 +130,65 @@ describe("isCloudOnboardingStateSettled", () => {
         true,
       );
     }
+  });
+});
+
+describe("resolveLandingRedirect (signed-in visitor skips the landing page)", () => {
+  const settledSignedIn = {
+    authLoading: false,
+    hydrated: true,
+    authenticated: true,
+    cloudConfigured: true,
+    cloudSettled: true,
+  };
+
+  it("sends a signed-in account that completed onboarding straight to the dashboard", () => {
+    expect(resolveLandingRedirect({ ...settledSignedIn, onboardingComplete: true })).toBe(
+      "/dashboard",
+    );
+  });
+
+  it("sends a signed-in account that has not onboarded to onboarding", () => {
+    expect(resolveLandingRedirect({ ...settledSignedIn, onboardingComplete: false })).toBe(
+      "/onboarding",
+    );
+  });
+
+  it("waits while auth is still loading — we do not know yet if anyone is signed in", () => {
+    expect(
+      resolveLandingRedirect({ ...settledSignedIn, authLoading: true, onboardingComplete: true }),
+    ).toBeNull();
+  });
+
+  it("waits while local state is hydrating or the cloud state is unsettled", () => {
+    expect(
+      resolveLandingRedirect({ ...settledSignedIn, hydrated: false, onboardingComplete: true }),
+    ).toBeNull();
+    expect(
+      resolveLandingRedirect({ ...settledSignedIn, cloudSettled: false, onboardingComplete: true }),
+    ).toBeNull();
+  });
+
+  it("keeps a logged-out visitor on the landing page", () => {
+    expect(
+      resolveLandingRedirect({
+        ...settledSignedIn,
+        authenticated: false,
+        onboardingComplete: false,
+      }),
+    ).toBeNull();
+  });
+
+  it("keeps a just-signed-out user on the landing page even though the local workspace is complete", () => {
+    // Sign-out clears the session but not the local workspace, so the local
+    // flag stays true. Bouncing on it would send the user straight back
+    // into the dashboard and make sign-out look broken.
+    expect(
+      resolveLandingRedirect({
+        ...settledSignedIn,
+        authenticated: false,
+        onboardingComplete: true,
+      }),
+    ).toBeNull();
   });
 });

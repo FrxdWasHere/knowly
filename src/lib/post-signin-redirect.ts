@@ -29,6 +29,39 @@ export function resolveOnboardingRoute(input: {
 }
 
 /**
+ * Whether the landing page (/) should bounce an already-signed-in visitor
+ * straight into the app, and where. Logged-out visitors stay on the landing
+ * page — including a signed-out user whose local workspace is still
+ * complete, so signing out never bounces straight back into the dashboard.
+ * Returns null while the decision cannot be made yet (auth still loading,
+ * local state hydrating, or the signed-in account's cloud state unsettled);
+ * the caller waits instead of guessing.
+ */
+export function resolveLandingRedirect(input: {
+  /** The auth session is still loading — we do not know yet if anyone is signed in. */
+  authLoading: boolean;
+  /** Local state has hydrated from this device's storage. */
+  hydrated: boolean;
+  /** A Supabase session exists for the account. */
+  authenticated: boolean;
+  /** Supabase is configured, so a cloud copy may exist for this account. */
+  cloudConfigured: boolean;
+  /** The initial cloud load for this account has finished (synced or failed). */
+  cloudSettled: boolean;
+  /** The local onboarding flag — only trustworthy once the cloud load settled. */
+  onboardingComplete: boolean;
+}): OnboardingRoute | null {
+  if (input.authLoading || !input.authenticated) return null;
+  return resolveOnboardingRoute({
+    hydrated: input.hydrated,
+    authenticated: input.authenticated,
+    cloudConfigured: input.cloudConfigured,
+    cloudSettled: input.cloudSettled,
+    onboardingComplete: input.onboardingComplete,
+  });
+}
+
+/**
  * Whether the signing-in account's onboarding state may be read from local
  * state yet. While Supabase is configured and a user is signed in, local
  * state is only trustworthy after the initial cloud load for that user has

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -19,7 +19,11 @@ import { LandingDeveloperHatch } from "@/components/landing-developer-hatch";
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
-import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
+import {
+  isCloudOnboardingStateSettled,
+  resolveLandingRedirect,
+  resolveOnboardingRoute,
+} from "@/lib/post-signin-redirect";
 import { isDevHatchEnabled } from "@/lib/developer-mode";
 
 export const Route = createFileRoute("/")({
@@ -120,6 +124,28 @@ function Landing() {
     // routing on the previous account's (or the default) local flag.
     void navigate({ to: destination ?? "/login" });
   };
+
+  // Already signed in? Skip the landing page and go straight to the app —
+  // no click needed. Logged-out visitors stay here, including a user who
+  // just signed out (their local workspace is still complete, and bouncing
+  // them back into the dashboard would make sign-out look broken).
+  const landingRedirect = resolveLandingRedirect({
+    authLoading,
+    hydrated,
+    authenticated: Boolean(user),
+    cloudConfigured: configured,
+    cloudSettled: isCloudOnboardingStateSettled({
+      configured,
+      userId: user?.id,
+      status: cloudStatus,
+    }),
+    onboardingComplete: state.onboardingComplete,
+  });
+  useEffect(() => {
+    if (landingRedirect) {
+      void navigate({ to: landingRedirect, replace: true });
+    }
+  }, [landingRedirect, navigate]);
 
   return (
     <div className="min-h-screen overflow-hidden bg-[#FFFBF5] text-black dark:bg-background dark:text-foreground">
