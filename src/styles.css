@@ -596,6 +596,82 @@ body {
   }
 }
 
+/* Profile effects (Knowly 5.2.1, Discord-style card) — subtle overlays
+   on the profile banner only. Pure decoration: Potato Mode and
+   prefers-reduced-motion hide them entirely (see below), so the card is
+   always calm and still when the user asked for no motion. */
+.profile-effect {
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.profile-effect-sparkles {
+  background-image:
+    radial-gradient(2px 2px at 20% 30%, rgba(255, 255, 255, 0.9) 50%, transparent 51%),
+    radial-gradient(2px 2px at 70% 60%, rgba(255, 255, 255, 0.8) 50%, transparent 51%),
+    radial-gradient(3px 3px at 45% 75%, rgba(255, 255, 255, 0.7) 50%, transparent 51%),
+    radial-gradient(2px 2px at 85% 25%, rgba(255, 255, 255, 0.85) 50%, transparent 51%);
+  animation: profile-effect-sparkles 6s ease-in-out infinite alternate;
+}
+
+@keyframes profile-effect-sparkles {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.profile-effect-shimmer {
+  background: linear-gradient(
+    110deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 70%
+  );
+  background-size: 250% 100%;
+  animation: profile-effect-shimmer 5s linear infinite;
+}
+
+@keyframes profile-effect-shimmer {
+  from {
+    background-position: 180% 0;
+  }
+  to {
+    background-position: -80% 0;
+  }
+}
+
+.profile-effect-aurora {
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 40%, rgba(255, 255, 255, 0.2) 70%, rgba(255, 255, 255, 0));
+  background-size: 200% 200%;
+  animation: profile-effect-aurora 9s ease-in-out infinite alternate;
+}
+
+@keyframes profile-effect-aurora {
+  from {
+    background-position: 0% 40%;
+  }
+  to {
+    background-position: 100% 60%;
+  }
+}
+
+/* Potato Mode already sets `animation: none` globally; hide the effect
+   overlays outright so no static wash is left behind. Same for the
+   OS-level reduced-motion preference. */
+.potato-mode .profile-effect,
+.reduce-motion .profile-effect {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-effect {
+    display: none !important;
+  }
+}
+
 /* Marketplace specific animations */
 @keyframes theme-card-scale {
   from {

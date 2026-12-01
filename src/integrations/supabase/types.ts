@@ -451,6 +451,11 @@ export type Database = {
           // 5.1 — hand-added columns (migration knowly-5.1-migration.sql).
           // is_verified — verified badges, hand-added.
           avatar_image: string | null
+          // 5.2.1 — hand-added columns (migration knowly-5.2.1-migration.sql):
+          // Discord-style profile customization, free for everyone.
+          avatar_frame: string | null
+          banner: string | null
+          bio: string | null
           created_at: string
           current_streak: number
           daily_goal: number
@@ -461,16 +466,22 @@ export type Database = {
           invite_code: string | null
           is_verified: boolean
           longest_streak: number
+          nameplate: string | null
           onboarding_complete: boolean
+          profile_effect: string | null
           school: string
           study_reason: string
+          theme_color: string | null
           total_xp: number
           updated_at: string
           username: string | null
         }
         Insert: {
           avatar_emoji?: string
+          avatar_frame?: string | null
           avatar_image?: string | null
+          banner?: string | null
+          bio?: string | null
           created_at?: string
           current_streak?: number
           daily_goal?: number
@@ -481,16 +492,22 @@ export type Database = {
           invite_code?: string | null
           is_verified?: boolean
           longest_streak?: number
+          nameplate?: string | null
           onboarding_complete?: boolean
+          profile_effect?: string | null
           school?: string
           study_reason?: string
+          theme_color?: string | null
           total_xp?: number
           updated_at?: string
           username?: string | null
         }
         Update: {
           avatar_emoji?: string
+          avatar_frame?: string | null
           avatar_image?: string | null
+          banner?: string | null
+          bio?: string | null
           created_at?: string
           current_streak?: number
           daily_goal?: number
@@ -501,9 +518,12 @@ export type Database = {
           invite_code?: string | null
           is_verified?: boolean
           longest_streak?: number
+          nameplate?: string | null
           onboarding_complete?: boolean
+          profile_effect?: string | null
           school?: string
           study_reason?: string
+          theme_color?: string | null
           total_xp?: number
           updated_at?: string
           username?: string | null

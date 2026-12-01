@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Clock, LogOut, Play, Timer, UsersRound } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
+import { useProfiles, VerifiedBadge } from "@/components/social/profile-chip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -177,6 +178,9 @@ function StudyRoomPage({ code }: { code: string }) {
   }, []);
 
   const sortedMembers = useMemo(() => sortRoomMembers(members, nowMs), [members, nowMs]);
+  // Verified check marks for members, same pattern as the live rooms:
+  // profiles load RLS-gated (self + friends), so a stranger shows no badge.
+  const { profiles } = useProfiles(members.map((m) => m.user_id));
   const isHost = room?.host_id === userId;
   const phase = room ? focusPhase(room, nowMs) : "idle";
   const remaining = room ? focusRemainingMs(room, nowMs) : null;
@@ -464,6 +468,9 @@ function StudyRoomPage({ code }: { code: string }) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">
                       {member.display_name}
+                      {profiles.get(member.user_id)?.is_verified ? (
+                        <VerifiedBadge className="ml-1 size-3.5" />
+                      ) : null}
                       {mine ? " (you)" : ""}
                       {member.user_id === room.host_id ? " · host" : ""}
                     </p>

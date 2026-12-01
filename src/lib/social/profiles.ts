@@ -6,10 +6,12 @@
  * source of truth; the UI worker syncs them here with `upsertMyProfile` /
  * `syncShowcaseStats` when the user signs in or edits their profile.
  *
- * Privacy: profiles are readable by self + accepted friends only (RLS).
- * Finding a stranger goes ONLY through the exact-match RPCs
- * (`lookupByUsername` / `lookupByInviteCode`) — there is no list or
- * substring search, by design. Every function returns a SocialResult and
+ * Privacy: profiles are readable by self + accepted friends + pending
+ * request counterparts (either side of a pending request — see the 5.2.1
+ * migration, which widened the SELECT policy so the Friends panel can
+ * render incoming requests). Finding a stranger goes ONLY through the
+ * exact-match RPCs (`lookupByUsername` / `lookupByInviteCode`) — there is
+ * no list or substring search, by design. Every function returns a SocialResult and
  * never throws for an expected failure (see social-client.ts).
  */
 import {
@@ -22,6 +24,7 @@ import {
 } from "./social-client";
 import { normalizeUsername, validateUsername } from "./usernames";
 import { normalizeInviteCode, validateInviteCode } from "./invite-codes";
+import { normalizeProfileCustomization } from "./profile-customization";
 import type { PublicProfileSummary, SocialProfile } from "./types";
 
 /** Own full profile row, or null when the user has no row yet. */
@@ -30,11 +33,7 @@ export async function getMyProfile(): Promise<SocialResult<SocialProfile | null>
   if (!auth.ok) return auth;
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
-  const result = await client
-    .from("profiles")
-    .select("*")
-    .eq("id", auth.userId)
-    .maybeSingle();
+  const result = await client.from("profiles").select("*").eq("id", auth.userId).maybeSingle();
   if (result.error) return wrapQuery(result);
   return { ok: true, data: (result.data ?? null) as SocialProfile | null };
 }
@@ -91,6 +90,71 @@ export async function syncShowcaseStats(stats: {
 }
 
 /**
+ * Save my Discord-style customization (5.2.1): bio, banner, theme colour,
+ * avatar frame, nameplate and profile effect. Kept separate from
+ * `upsertMyProfile` on purpose — these six columns only exist after the
+ * 5.2.1 migration runs, and an unknown column in the main upsert would
+ * fail the whole profile save. This call is non-fatal: when PostgREST
+ * reports the columns as missing (PGRST204 / "column … does not exist"),
+ * the caller keeps the local save and tells the user the online
+ * customization will sync once the columns exist. Values are normalized
+ * first, so only valid presets / hex colours / short bios are ever sent.
+ */
+export async function updateMyProfileCustomization(fields: {
+  bio?: string;
+  banner?: string;
+  theme_color?: string;
+  avatar_frame?: string;
+  nameplate?: string;
+  profile_effect?: string;
+}): Promise<SocialResult<SocialProfile>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const normalized = normalizeProfileCustomization({
+    bio: fields.bio,
+    banner: fields.banner,
+    theme_color: fields.theme_color,
+    avatar_frame: fields.avatar_frame,
+    nameplate: fields.nameplate,
+    profile_effect: fields.profile_effect,
+  });
+  const result = await client
+    .from("profiles")
+    .update({
+      bio: normalized.bio,
+      banner: normalized.banner,
+      theme_color: normalized.themeColor,
+      avatar_frame: normalized.avatarFrame,
+      nameplate: normalized.nameplate,
+      profile_effect: normalized.profileEffect,
+    })
+    .eq("id", auth.userId)
+    .select("*")
+    .single();
+  if (result.error) {
+    const message = result.error.message ?? "";
+    const missingColumn =
+      result.error.code === "PGRST204" ||
+      result.error.code === "42703" ||
+      /column .* does not exist/i.test(message) ||
+      /Could not find the .* column/i.test(message);
+    if (missingColumn) {
+      return socialError(
+        "unavailable",
+        "Profile customization columns are not on the server yet — your look is saved on this device and will sync once the 5.2.1 update lands.",
+      );
+    }
+    return wrapQuery(
+      result,
+      "Could not save profile customization.",
+    ) as SocialResult<SocialProfile>;
+  }
+  return { ok: true, data: result.data as SocialProfile };
+}
+
+/**
  * Claim a username for my profile. Validates locally first; a taken name
  * comes back as `{ ok: false, error: "conflict" }` (unique index).
  */
@@ -119,9 +183,7 @@ export async function claimUsername(raw: string): Promise<SocialResult<SocialPro
  * Returns the code. Pass a pre-generated code to reuse one (e.g. after a
  * failed first attempt); otherwise a fresh code is generated.
  */
-export async function ensureInviteCode(
-  generate: () => string,
-): Promise<SocialResult<string>> {
+export async function ensureInviteCode(generate: () => string): Promise<SocialResult<string>> {
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -185,10 +247,8 @@ export async function lookupByInviteCode(
   return { ok: true, data: row };
 }
 
-/** Fetch showcase rows for a list of user ids (friends, league, feed). RLS: self + friends only. */
-export async function getProfilesByIds(
-  userIds: string[],
-): Promise<SocialResult<SocialProfile[]>> {
+/** Fetch showcase rows for a list of user ids (friends, league, feed). RLS: self + friends + pending-request counterparts only. */
+export async function getProfilesByIds(userIds: string[]): Promise<SocialResult<SocialProfile[]>> {
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   if (userIds.length === 0) return { ok: true, data: [] };

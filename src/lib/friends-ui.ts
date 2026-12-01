@@ -39,9 +39,7 @@ export function requestDirection(friendship: Friendship | null, myId: string): R
   return friendship.addressee_id === myId ? "incoming" : "outgoing";
 }
 
-export type UsernameInput =
-  | { ok: true; normalized: string }
-  | { ok: false; error: string };
+export type UsernameInput = { ok: true; normalized: string } | { ok: false; error: string };
 
 /** Validate what the user typed into the "add by username" box. */
 export function parseUsernameInput(raw: string): UsernameInput {
@@ -53,9 +51,7 @@ export function suggestUsername(raw: string): string {
   return normalizeUsername(raw);
 }
 
-export type InviteCodeInput =
-  | { ok: true; normalized: string }
-  | { ok: false; error: string };
+export type InviteCodeInput = { ok: true; normalized: string } | { ok: false; error: string };
 
 /** Validate what the user typed into the "add by invite code" box. */
 export function parseInviteCodeInput(raw: string): InviteCodeInput {
@@ -100,10 +96,7 @@ export function addFriendBlockReason(
 }
 
 /** Plain-language message for a failed social call, for inline UI errors. */
-export function describeSocialError(
-  error: SocialErrorCode,
-  fallback: string,
-): string {
+export function describeSocialError(error: SocialErrorCode, fallback: string): string {
   switch (error) {
     case "unavailable":
       return "Social features aren't set up here yet — Supabase isn't configured on this device.";
@@ -126,6 +119,31 @@ export function describeSocialError(
 /** "@username" for display, falling back to a short id when none is claimed. */
 export function displayHandle(profile: Pick<PublicProfileSummary, "username" | "id">): string {
   return profile.username ? `@${profile.username}` : `user-${profile.id.slice(0, 8)}`;
+}
+
+/**
+ * Stand-in profile for a friendship counterpart whose profile row did not
+ * load — they have no profile row yet, or RLS hides it (a pending
+ * requester is not an accepted friend yet, so the profiles SELECT policy
+ * did not return them before the 5.2.1 migration). The Friends page
+ * renders request rows from this instead of dropping them: without a
+ * fallback, an incoming pending request rendered nothing at all — no row,
+ * no Accept button — even though the request itself had loaded fine.
+ */
+export function fallbackProfileForId(userId: string): PublicProfileSummary {
+  return {
+    id: userId,
+    username: null,
+    display_name: "Someone",
+    avatar_emoji: "👤",
+    avatar_image: null,
+    is_verified: false,
+    total_xp: 0,
+    current_streak: 0,
+    longest_streak: 0,
+    grade_level: "",
+    school: "",
+  };
 }
 
 /**

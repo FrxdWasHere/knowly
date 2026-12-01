@@ -14,6 +14,7 @@ import {
   ChevronUp,
   Clock3,
   Download,
+  LayoutGrid,
   Lightbulb,
   List,
   Pencil,
@@ -30,6 +31,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  requestCheatSheetPrompt,
+} from "@/lib/cheat-sheet-prefill";
 import {
   Select,
   SelectContent,
@@ -303,6 +307,17 @@ function ModuleEditor() {
             <Link to="/modules/$moduleId/print" params={{ moduleId: module.id }}>
               <Printer className="size-4" /> <span className="hidden sm:inline">Print</span>
             </Link>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              requestCheatSheetPrompt({ sourceType: "module", sourceId: module.id });
+              navigate({ to: "/cheat-sheets/forge" });
+            }}
+          >
+            <LayoutGrid className="size-4" />{" "}
+            <span className="hidden sm:inline">Cheat sheet</span>
           </Button>
           <DocumentThemePicker
             value={documentTheme}

@@ -31,7 +31,12 @@ import {
   PRINT_MARGIN_PX,
   SPACING_OPTIONS,
   TYPEFACE_OPTIONS,
+  PAPER_COLUMN_GAP_PX,
+  columnFlowHeight,
+  columnWidth,
   getPaperDims,
+  normalizePrintColumns,
+  type PaperColumns,
   type PaperFontScale,
   type PaperHeroLayout,
   type PaperFooterStyle,
@@ -83,6 +88,8 @@ export interface ModulePrintOptions {
   palette?: ExamPaletteId | "theme";
   /** "design" keeps the full covers and washes; "friendly" saves ink. */
   printStyle?: "design" | "friendly";
+  /** Lesson-flow columns; the title page stays single-column either way. */
+  columns?: PaperColumns;
   /** preview-only: shows the editor for extra pages. The pages themselves are
    *  always part of the printed flow once they contain text. */
   editMode?: boolean;
@@ -106,6 +113,7 @@ export const defaultModulePrintOptions: ModulePrintOptions = {
   theme: "classic",
   palette: "theme",
   printStyle: "design",
+  columns: 1,
 };
 
 export const STORAGE_KEY_MODULE_PRINT = "knowly.module-print.v1";
@@ -706,6 +714,11 @@ export function ModulePaper({
       footerInset -
       CONTENT_BOTTOM_CLEAR,
   );
+  // Two columns: measure each unit at one column's width, and a sheet holds
+  // two columns' worth of flow. The title page is unaffected.
+  const columns = normalizePrintColumns(options.columns);
+  const measureWidth = columnWidth(contentWidth, columns);
+  const flowHeight = columnFlowHeight(contentHeight, columns);
   const fontPx = options.fontScale === "small" ? 11.5 : options.fontScale === "large" ? 13.5 : 12.5;
   const lineHeight = 1.55 * SPACING_FACTORS[options.spacing];
   const fontFamily = TYPEFACE_OPTIONS.find((t) => t.id === options.typeface)?.stack;
@@ -818,8 +831,8 @@ export function ModulePaper({
           isHeading(unit) &&
           next !== undefined &&
           cursor + take + (heights[index + 1] ?? 0) + (blurbish(next) ? clearance : 0) >
-            contentHeight;
-        if (current.length > 0 && (forced || orphan || cursor + take + reserve > contentHeight)) {
+            flowHeight;
+        if (current.length > 0 && (forced || orphan || cursor + take + reserve > flowHeight)) {
           built.push(current);
           current = [];
           cursor = 0;
@@ -864,7 +877,7 @@ export function ModulePaper({
       cancelled = true;
       observer?.disconnect();
     };
-  }, [units, contentWidth, contentHeight, fontPx, lineHeight, fontFamily]);
+  }, [units, contentWidth, contentHeight, measureWidth, flowHeight, fontPx, lineHeight, fontFamily]);
 
   /* responsive preview scale */
   useEffect(() => {
@@ -917,13 +930,14 @@ export function ModulePaper({
       }
     >
       <style>{modulePrintStylesheet(dims, contentHeight)}</style>
-      {/* hidden measuring flow */}{" "}
+      {/* hidden measuring flow. In two-column mode it is one column wide,
+          so measured heights match the columns. */}{" "}
       <div
         ref={measureRef}
         aria-hidden
         className="pointer-events-none absolute -left-[9999px] top-0"
         style={{
-          width: contentWidth,
+          width: measureWidth,
           fontSize: fontPx,
           fontFamily,
           lineHeight,
@@ -974,40 +988,52 @@ export function ModulePaper({
           </ModuleSheet>
         )}
 
-        {pages?.map((pageUnits, pageIndex) => (
-          <ModuleSheet
-            key={`page-${pageIndex}`}
-            dims={dims}
-            scale={scale}
-            padding={padding}
-            fontSize={fontPx}
-            fontFamily={fontFamily}
-            lineHeight={lineHeight}
-            headerInset={headerInset}
-            footerInset={footerInset}
-            // no running header over the in-flow hero when there is no title page
-            headerText={options.runningHeader && (titlePage || pageIndex > 0) ? module.title : null}
-            footer={{
-              left: module.title,
-              text:
-                options.footerStyle === "none"
-                  ? null
-                  : footerPageText(pageIndex + (titlePage ? 2 : 1)),
-            }}
-          >
-            {pageUnits.map((unit, unitIndex) => (
-              <UnitSpace
-                key={unit.id}
-                unit={unit}
-                module={module}
-                decks={decks}
-                coverTheme={options.coverTheme}
-                theme={options.theme}
-                flush={unitIndex === 0}
-              />
-            ))}
-          </ModuleSheet>
-        ))}
+        {pages?.map((pageUnits, pageIndex) => {
+          const body = pageUnits.map((unit, unitIndex) => (
+            <UnitSpace
+              key={unit.id}
+              unit={unit}
+              module={module}
+              decks={decks}
+              coverTheme={options.coverTheme}
+              theme={options.theme}
+              flush={unitIndex === 0}
+            />
+          ));
+          return (
+            <ModuleSheet
+              key={`page-${pageIndex}`}
+              dims={dims}
+              scale={scale}
+              padding={padding}
+              fontSize={fontPx}
+              fontFamily={fontFamily}
+              lineHeight={lineHeight}
+              headerInset={headerInset}
+              footerInset={footerInset}
+              // no running header over the in-flow hero when there is no title page
+              headerText={options.runningHeader && (titlePage || pageIndex > 0) ? module.title : null}
+              footer={{
+                left: module.title,
+                text:
+                  options.footerStyle === "none"
+                    ? null
+                    : footerPageText(pageIndex + (titlePage ? 2 : 1)),
+              }}
+            >
+              {columns === 2 ? (
+                <div
+                  className="paper-columns"
+                  style={{ columnCount: 2, columnGap: PAPER_COLUMN_GAP_PX }}
+                >
+                  {body}
+                </div>
+              ) : (
+                body
+              )}
+            </ModuleSheet>
+          );
+        })}
 
         {options.editMode && (
           <div className="edit-panel w-full space-y-3">
@@ -1868,6 +1894,8 @@ function modulePrintStylesheet(dims: { width: number; height: number }, contentH
   }
   .print-page:last-of-type { break-after: auto; page-break-after: auto; }
   .module-paper { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  /* Two-column flow: never strand a heading at the bottom of a column. */
+  .paper-columns h1, .paper-columns h2, .paper-columns h3, .paper-columns h4 { break-after: avoid; }
   /* hard ceiling: content can never spill into the footer band, even if a
      single unit is taller than a page (it is clipped, never overprinted) */
   .print-page .paper-content {

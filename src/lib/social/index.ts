@@ -15,6 +15,7 @@ export * from "./types";
 export * from "./social-client";
 export * from "./usernames";
 export * from "./invite-codes";
+export * from "./profile-customization";
 export * from "./duel-scoring";
 export * from "./league-logic";
 export * from "./room-logic";

@@ -25,6 +25,7 @@ import {
   FONT_SCALE_OPTIONS,
   FOOTER_OPTIONS,
   HERO_LAYOUT_OPTIONS,
+  PAPER_COLUMN_OPTIONS,
   PAPER_SIZE_OPTIONS,
   SPACING_OPTIONS,
   STORAGE_KEY_COURSE_PRINT,
@@ -427,9 +428,21 @@ function CoursePrintPage() {
                   label="Landscape"
                 />
               </div>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {PAPER_COLUMN_OPTIONS.map((column) => (
+                  <Chip
+                    key={column.id}
+                    active={(options.columns ?? 1) === column.id}
+                    onClick={() => patch({ columns: column.id })}
+                    label={column.label}
+                    sub={column.sub}
+                  />
+                ))}
+              </div>
               <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                 Every sheet keeps a 0.5in margin around the words — pick “Margins: None” when
-                printing and the paper art still runs edge to edge.
+                printing and the paper art still runs edge to edge. Two columns flows the
+                lessons into a dense newspaper-style layout; Word export stays single-column.
               </p>
             </OptionGroup>
 

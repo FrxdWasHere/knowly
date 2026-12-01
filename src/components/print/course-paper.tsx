@@ -59,6 +59,40 @@ export type PaperCoverStyle = "book" | "classic";
  */
 export type PaperHeroLayout = "page" | "compact";
 
+/**
+ * Column layout of the lesson flow. `1` is the classic single column; `2`
+ * flows the same content into two balanced columns per sheet, newspaper-style.
+ * The cover / title page always stays single-column, and the Word export
+ * ignores this — it stays single-column (a two-column DOCX section would
+ * squeeze its cover and wide tables into one column).
+ */
+export type PaperColumns = 1 | 2;
+
+export const PAPER_COLUMN_OPTIONS: { id: PaperColumns; label: string; sub: string }[] = [
+  { id: 1, label: "Single column", sub: "Classic flow" },
+  { id: 2, label: "Two columns", sub: "Dense, newspaper-style" },
+];
+
+/** Gap between the two columns, in px at 96dpi. */
+export const PAPER_COLUMN_GAP_PX = 24;
+
+/** Width of one column inside a sheet whose content area is `contentWidth`. */
+export function columnWidth(contentWidth: number, columns: PaperColumns): number {
+  return columns === 2
+    ? Math.max(100, (contentWidth - PAPER_COLUMN_GAP_PX) / 2)
+    : contentWidth;
+}
+
+/** How much flow height one sheet holds: two columns hold twice the flow. */
+export function columnFlowHeight(contentHeight: number, columns: PaperColumns): number {
+  return columns === 2 ? contentHeight * 2 : contentHeight;
+}
+
+/** Anything that isn't an explicit `2` prints single-column (old saves, bad values). */
+export function normalizePrintColumns(value: unknown): PaperColumns {
+  return value === 2 ? 2 : 1;
+}
+
 export interface CoursePrintOptions {
   paper: PaperSizeId;
   orientation: PaperOrientation;
@@ -80,6 +114,8 @@ export interface CoursePrintOptions {
   palette?: ExamPaletteId | "theme";
   /** "design" keeps the full covers and washes; "friendly" saves ink. */
   printStyle?: "design" | "friendly";
+  /** Lesson-flow columns; the cover stays single-column either way. */
+  columns?: PaperColumns;
 }
 
 export const defaultCoursePrintOptions: CoursePrintOptions = {
@@ -100,6 +136,7 @@ export const defaultCoursePrintOptions: CoursePrintOptions = {
   theme: "classic",
   palette: "theme",
   printStyle: "design",
+  columns: 1,
 };
 
 export const STORAGE_KEY_COURSE_PRINT = "knowly.course-print.v1";
@@ -598,6 +635,11 @@ export function CoursePaper({
     200,
     dims.height - padTop - Math.max(padBottom, footerFloor(padBottom)),
   );
+  // Two columns: measure each unit at one column's width, and a sheet holds
+  // two columns' worth of flow. The cover / title page is unaffected.
+  const columns = normalizePrintColumns(options.columns);
+  const measureWidth = columnWidth(contentWidth, columns);
+  const flowHeight = columnFlowHeight(contentHeight, columns);
   const fontPx = options.fontScale === "small" ? 11.5 : options.fontScale === "large" ? 13.5 : 12.5;
   const lineHeight = 1.55 * SPACING_FACTORS[options.spacing];
   const fontFamily = TYPEFACE_OPTIONS.find((t) => t.id === options.typeface)?.stack;
@@ -668,7 +710,7 @@ export function CoursePaper({
             : options.breaks === "modules"
               ? unit.data.kind === "module-header"
               : false;
-        if (current.length > 0 && (forced || soft || cursor + height > contentHeight)) {
+        if (current.length > 0 && (forced || soft || cursor + height > flowHeight)) {
           pages.push(current);
           current = [];
           cursor = 0;
@@ -689,6 +731,8 @@ export function CoursePaper({
     units,
     contentWidth,
     contentHeight,
+    measureWidth,
+    flowHeight,
     fontPx,
     lineHeight,
     fontFamily,
@@ -743,13 +787,14 @@ export function CoursePaper({
     >
       <style>{printStylesheet(dims)}</style>
 
-      {/* hidden measuring flow; hidden from screen + print */}
+      {/* hidden measuring flow; hidden from screen + print. In two-column
+          mode it is one column wide, so measured heights match the columns. */}
       <div
         ref={measureRef}
         aria-hidden
         className="measure-pane pointer-events-none absolute -left-[9999px] top-0"
         style={{
-          width: contentWidth,
+          width: measureWidth,
           fontSize: fontPx,
           fontFamily,
           lineHeight,
@@ -825,37 +870,49 @@ export function CoursePaper({
           </SheetShell>
         )}
 
-        {flowPages.map((pageUnits, pageIndex) => (
-          <SheetShell
-            key={`page-${pageIndex}`}
-            dims={coverDims}
-            scale={scale}
-            padding={{ padX, padTop, padBottom }}
-            fontSize={fontPx}
-            fontFamily={fontFamily}
-            lineHeight={lineHeight}
-            headerText={options.runningHeader ? course.title : null}
-            footer={{
-              left: course.title,
-              text:
-                options.footerStyle === "none"
-                  ? null
-                  : footerPageText(pageIndex + (coverOnOwnSheet ? 2 : 1)),
-            }}
-          >
-            {pageUnits.map((unit) => (
-              <UnitSlot
-                key={unit.id}
-                unit={unit}
-                course={course}
-                courseColor="var(--exam-accent)"
-                toc={layout?.toc ?? {}}
-                theme={options.theme}
-                coverStyle={coverStyle}
-              />
-            ))}
-          </SheetShell>
-        ))}
+        {flowPages.map((pageUnits, pageIndex) => {
+          const body = pageUnits.map((unit) => (
+            <UnitSlot
+              key={unit.id}
+              unit={unit}
+              course={course}
+              courseColor="var(--exam-accent)"
+              toc={layout?.toc ?? {}}
+              theme={options.theme}
+              coverStyle={coverStyle}
+            />
+          ));
+          return (
+            <SheetShell
+              key={`page-${pageIndex}`}
+              dims={coverDims}
+              scale={scale}
+              padding={{ padX, padTop, padBottom }}
+              fontSize={fontPx}
+              fontFamily={fontFamily}
+              lineHeight={lineHeight}
+              headerText={options.runningHeader ? course.title : null}
+              footer={{
+                left: course.title,
+                text:
+                  options.footerStyle === "none"
+                    ? null
+                    : footerPageText(pageIndex + (coverOnOwnSheet ? 2 : 1)),
+              }}
+            >
+              {columns === 2 ? (
+                <div
+                  className="paper-columns"
+                  style={{ columnCount: 2, columnGap: PAPER_COLUMN_GAP_PX }}
+                >
+                  {body}
+                </div>
+              ) : (
+                body
+              )}
+            </SheetShell>
+          );
+        })}
       </div>
     </div>
   );
@@ -1820,6 +1877,8 @@ function printStylesheet(dims: { width: number; height: number }) {
   }
   .print-page:last-of-type { break-after: auto; page-break-after: auto; }
   .measure-pane { display: none !important; }
+  /* Two-column flow: never strand a heading at the bottom of a column. */
+  .paper-columns h1, .paper-columns h2, .paper-columns h3, .paper-columns h4 { break-after: avoid; }
   .course-paper { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   /* The sheet itself is white under the theme's paper wash, so the art reaches
      the sheet edge while the words keep their 0.5in margin. */

@@ -27,6 +27,21 @@ export interface SocialProfile {
   school: string;
   created_at: string;
   updated_at: string;
+  /**
+   * 5.2.1 — Discord-style customization, free for everyone. Nullable text
+   * columns on `profiles` (bio, banner, theme_color, avatar_frame,
+   * nameplate, profile_effect). Optional here so rows read before the
+   * 5.2.1 migration still typecheck — `normalizeProfileCustomization`
+   * supplies defaults for anything absent. See profile-customization.ts.
+   */
+  bio?: string | null;
+  /** Banner preset id (see BANNER_PRESETS) or an http(s) image URL. */
+  banner?: string | null;
+  /** Accent / theme colour, a #rrggbb hex string. */
+  theme_color?: string | null;
+  avatar_frame?: string | null;
+  nameplate?: string | null;
+  profile_effect?: string | null;
 }
 
 /** What the exact-match lookup RPCs return (subset of SocialProfile). */
@@ -43,6 +58,13 @@ export interface PublicProfileSummary {
   longest_streak: number;
   grade_level: string;
   school: string;
+  /** 5.2.1 customization — same columns as SocialProfile; the lookup RPCs only return these once the 5.2.1 migration updates them. */
+  bio?: string | null;
+  banner?: string | null;
+  theme_color?: string | null;
+  avatar_frame?: string | null;
+  nameplate?: string | null;
+  profile_effect?: string | null;
 }
 
 export type FriendshipStatus = "pending" | "accepted" | "declined" | "blocked";
