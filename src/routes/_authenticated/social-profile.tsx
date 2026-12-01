@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { AvatarCropDialog } from "@/components/avatar-crop-dialog";
+import { VerifiedBadge } from "@/components/social/profile-chip";
 import { SocialAvatar } from "@/components/social/social-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -297,8 +298,9 @@ function SocialProfilePage() {
                 size="lg"
               />
               <div>
-                <p className="font-display text-xl font-bold">
-                  {displayName.trim() || "Student"}
+                <p className="flex items-center gap-1.5 font-display text-xl font-bold">
+                  <span>{displayName.trim() || "Student"}</span>
+                  {myProfile?.is_verified ? <VerifiedBadge /> : null}
                 </p>
                 <p className="mt-0.5 text-[13px] text-muted-foreground">
                   {myProfile?.username ? `@${myProfile.username}` : "No username claimed yet"}

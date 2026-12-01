@@ -38,7 +38,7 @@ import {
 import { DUEL_WIN_BONUS_XP } from "@/lib/social/duel-scoring";
 import type { Deck } from "@/lib/types";
 import type { DuelResult, SocialProfile } from "@/lib/social/types";
-import { ProfileChip, profileName } from "./profile-chip";
+import { ProfileChip, VerifiedBadge, profileName } from "./profile-chip";
 import { cn } from "@/lib/utils";
 
 const STATUS_LABEL: Record<AnyDuel["status"], string> = {
@@ -234,15 +234,21 @@ export function HeadToHeadCard({
   stats,
   friendName,
   friendId,
+  isVerified = false,
 }: {
   stats: HeadToHeadStats;
   friendName: string;
   friendId: string;
+  /** True when Fred has verified this friend in the Supabase dashboard. */
+  isVerified?: boolean;
 }) {
   return (
     <article className="panel space-y-2 p-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="truncate font-display font-bold">{friendName}</p>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate font-display font-bold">{friendName}</span>
+          {isVerified ? <VerifiedBadge /> : null}
+        </span>
         {stats.isRivalry && (
           <Badge variant="default" className="gap-1">
             <Trophy className="size-3" /> Rivalry
@@ -298,6 +304,7 @@ export function RivalryList({
           stats={stats}
           friendId={friendId}
           friendName={profileName(profiles, friendId, myId)}
+          isVerified={profiles.get(friendId)?.is_verified ?? false}
         />
       ))}
     </div>

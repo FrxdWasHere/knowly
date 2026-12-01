@@ -23,6 +23,7 @@ export function LiveLobby({
   room,
   players,
   presentUserIds,
+  verifiedUserIds,
   currentUserId,
   isHost,
   starting,
@@ -33,6 +34,8 @@ export function LiveLobby({
   room: LiveRoom;
   players: LiveRoomPlayer[];
   presentUserIds: ReadonlySet<string>;
+  /** User ids with a verified badge (from the room's profile rows). */
+  verifiedUserIds?: ReadonlySet<string>;
   currentUserId: string;
   isHost: boolean;
   starting: boolean;
@@ -94,6 +97,7 @@ export function LiveLobby({
             rows={rows}
             currentUserId={currentUserId}
             hostId={room.host_id}
+            verifiedUserIds={verifiedUserIds}
             compact
           />
         </div>

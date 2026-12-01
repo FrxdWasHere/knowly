@@ -49,6 +49,8 @@ export interface FeedItem {
   display_name: string;
   avatar_emoji: string;
   avatar_image: string | null;
+  /** True when Fred has verified this account in the Supabase dashboard. */
+  is_verified: boolean;
   /** True for my own events. */
   is_me: boolean;
 }
@@ -89,6 +91,7 @@ export async function getFriendsFeed(
       display_name: byId.get(event.user_id)?.display_name ?? "Unknown",
       avatar_emoji: byId.get(event.user_id)?.avatar_emoji ?? "🙂",
       avatar_image: byId.get(event.user_id)?.avatar_image ?? null,
+      is_verified: byId.get(event.user_id)?.is_verified ?? false,
       is_me: event.user_id === auth.userId,
     })),
   };

@@ -18,6 +18,8 @@ export interface SocialProfile {
   avatar_emoji: string;
   /** data URL of a user-uploaded avatar image, or null. Same shape as local Settings.avatarImage. */
   avatar_image: string | null;
+  /** Set only by Fred in the Supabase dashboard; shown as a check mark. */
+  is_verified: boolean;
   total_xp: number;
   current_streak: number;
   longest_streak: number;
@@ -34,6 +36,8 @@ export interface PublicProfileSummary {
   display_name: string;
   avatar_emoji: string;
   avatar_image: string | null;
+  /** Set only by Fred in the Supabase dashboard; shown as a check mark. */
+  is_verified: boolean;
   total_xp: number;
   current_streak: number;
   longest_streak: number;

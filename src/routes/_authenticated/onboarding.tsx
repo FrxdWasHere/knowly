@@ -61,6 +61,7 @@ import {
   suggestUsername,
 } from "@/lib/social-onboarding";
 import { Logo } from "@/components/brand/logo";
+import { VerifiedBadge } from "@/components/social/profile-chip";
 import { Button } from "@/components/ui/button";
 import { CopyrightNotice } from "@/components/copyright-notice";
 import { Input } from "@/components/ui/input";
@@ -1630,8 +1631,9 @@ function Onboarding() {
                                   </div>
                                 )}
                                 <div className="min-w-0 flex-1">
-                                  <p className="truncate text-sm font-semibold">
-                                    {foundPerson.display_name}
+                                  <p className="flex min-w-0 items-center gap-1 truncate text-sm font-semibold">
+                                    <span className="truncate">{foundPerson.display_name}</span>
+                                    {foundPerson.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
                                   </p>
                                   <p className="truncate text-xs text-muted-foreground">
                                     {foundPerson.username ? `@${foundPerson.username}` : "No handle yet"}
@@ -1671,8 +1673,11 @@ function Onboarding() {
                                       {person?.avatar_emoji || "🌊"}
                                     </div>
                                     <div className="min-w-0 flex-1">
-                                      <p className="truncate text-sm font-semibold">
-                                        {person?.display_name ?? "A Knowly user"}
+                                      <p className="flex min-w-0 items-center gap-1 truncate text-sm font-semibold">
+                                        <span className="truncate">
+                                          {person?.display_name ?? "A Knowly user"}
+                                        </span>
+                                        {person?.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
                                       </p>
                                       <p className="truncate text-xs text-muted-foreground">
                                         {person?.username
@@ -1704,6 +1709,7 @@ function Onboarding() {
                                   >
                                     <span>{f.avatar_emoji || "🌊"}</span>
                                     {f.display_name}
+                                    {f.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
                                     {f.username ? ` (@${f.username})` : ""}
                                   </span>
                                 ))}

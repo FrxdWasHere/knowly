@@ -8,6 +8,7 @@
  * did not answer, and the list says so instead of silently dropping them.
  */
 import { Crown } from "lucide-react";
+import { VerifiedBadge } from "@/components/social/profile-chip";
 import type { LeaderboardRow } from "./live-room-logic";
 import { cn } from "@/lib/utils";
 
@@ -21,11 +22,14 @@ export function LiveLeaderboard({
   rows,
   currentUserId,
   hostId,
+  verifiedUserIds,
   compact = false,
 }: {
   rows: LeaderboardRow[];
   currentUserId: string;
   hostId: string;
+  /** User ids with a verified badge (from the room's profile rows). */
+  verifiedUserIds?: ReadonlySet<string>;
   /** Between-question view hides the rank medals; results use the full view. */
   compact?: boolean;
 }) {
@@ -56,6 +60,7 @@ export function LiveLeaderboard({
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5 text-sm font-semibold">
                 <span className="truncate">{row.displayName}</span>
+                {verifiedUserIds?.has(row.userId) ? <VerifiedBadge /> : null}
                 {isMe && <span className="shrink-0 text-xs text-muted-foreground">(you)</span>}
                 {isHost && <Crown className="size-3.5 shrink-0 text-amber-500" aria-label="Host" />}
               </span>

@@ -18,6 +18,7 @@ import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { InviteCodeQr } from "@/components/social/invite-code-qr";
+import { VerifiedBadge } from "@/components/social/profile-chip";
 import { SocialAvatar } from "@/components/social/social-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -112,7 +113,10 @@ function PersonRow({
         displayName={profile.display_name}
       />
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{profile.display_name}</p>
+        <p className="flex min-w-0 items-center gap-1 font-medium">
+          <span className="truncate">{profile.display_name}</span>
+          {profile.is_verified ? <VerifiedBadge /> : null}
+        </p>
         <p className="truncate text-[13px] text-muted-foreground">
           {displayHandle(profile)}
           {subtitle ? ` · ${subtitle}` : ""}

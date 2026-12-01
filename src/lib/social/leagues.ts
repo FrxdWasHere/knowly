@@ -67,6 +67,8 @@ export interface LeagueStandingWithProfile extends LeagueStanding {
   display_name: string;
   avatar_emoji: string;
   avatar_image: string | null;
+  /** True when Fred has verified this account in the Supabase dashboard. */
+  is_verified: boolean;
   /** True for the signed-in user's own row. */
   is_me: boolean;
 }
@@ -110,6 +112,7 @@ export async function getLeagueStandings(
       display_name: byId.get(s.user_id)?.display_name ?? "Unknown",
       avatar_emoji: byId.get(s.user_id)?.avatar_emoji ?? "🙂",
       avatar_image: byId.get(s.user_id)?.avatar_image ?? null,
+      is_verified: byId.get(s.user_id)?.is_verified ?? false,
       is_me: s.user_id === auth.userId,
     })),
   };

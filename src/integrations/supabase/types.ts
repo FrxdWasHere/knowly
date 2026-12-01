@@ -333,6 +333,7 @@ export type Database = {
         Row: {
           avatar_emoji: string
           // 5.1 — hand-added columns (migration knowly-5.1-migration.sql).
+          // is_verified — verified badges, hand-added.
           avatar_image: string | null
           created_at: string
           current_streak: number
@@ -342,6 +343,7 @@ export type Database = {
           grade_level: string
           id: string
           invite_code: string | null
+          is_verified: boolean
           longest_streak: number
           onboarding_complete: boolean
           school: string
@@ -361,6 +363,7 @@ export type Database = {
           grade_level?: string
           id: string
           invite_code?: string | null
+          is_verified?: boolean
           longest_streak?: number
           onboarding_complete?: boolean
           school?: string
@@ -380,6 +383,7 @@ export type Database = {
           grade_level?: string
           id?: string
           invite_code?: string | null
+          is_verified?: boolean
           longest_streak?: number
           onboarding_complete?: boolean
           school?: string
