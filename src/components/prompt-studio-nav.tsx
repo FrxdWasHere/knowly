@@ -5,13 +5,19 @@ const MODES = [
   { id: "deck", label: "Deck", description: "Question bank", to: "/generate" },
   { id: "course", label: "Course", description: "Modules and lessons", to: "/courses/forge" },
   { id: "module", label: "Module", description: "One focused lesson", to: "/modules/prompter" },
+  {
+    id: "cheat-sheet",
+    label: "Cheat Sheet",
+    description: "Dense one-page revision card",
+    to: "/cheat-sheets/forge",
+  },
 ] as const;
 
 export function PromptStudioNav({ active }: { active: (typeof MODES)[number]["id"] }) {
   return (
     <section className="panel p-3" aria-label="Prompt Studio output type">
       <p className="px-1 text-xs font-semibold text-muted-foreground">What are you making?</p>
-      <div className="mt-2 grid grid-cols-3 gap-2">
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {MODES.map((mode) => (
           <Link
             key={mode.id}

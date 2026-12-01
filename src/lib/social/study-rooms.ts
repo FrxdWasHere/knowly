@@ -87,6 +87,54 @@ export async function listStudyRoomMembers(
 }
 
 /**
+ * Open study rooms I am currently a member of, with my member row
+ * attached — the profile card's live-activity source (5.2.1). RLS lets a
+ * user SELECT their own member rows (`user_id = auth.uid()`), so this
+ * needs no new policy. Only rooms still open are returned, newest first;
+ * the caller decides "here now" from `last_seen` (older than
+ * STUDY_AWAY_AFTER_MS = 3 min renders as away — see study-room-logic).
+ * Returns [] when I am in no open room. Never fakes presence: no row,
+ * no activity.
+ */
+export async function listMyStudyRooms(): Promise<
+  SocialResult<{ room: StudyRoom; member: StudyRoomMember }[]>
+> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const mine = await client
+    .from("study_room_members")
+    .select("*")
+    .eq("user_id", auth.userId)
+    .order("joined_at", { ascending: false });
+  if (mine.error)
+    return wrapQuery(mine) as SocialResult<{ room: StudyRoom; member: StudyRoomMember }[]>;
+  const members = (mine.data ?? []) as StudyRoomMember[];
+  if (members.length === 0) return { ok: true, data: [] };
+  const rooms = await client
+    .from("study_rooms")
+    .select("*")
+    .in(
+      "id",
+      members.map((m) => m.room_id),
+    )
+    .eq("status", "open");
+  if (rooms.error)
+    return wrapQuery(rooms) as SocialResult<{ room: StudyRoom; member: StudyRoomMember }[]>;
+  const byId = new Map(((rooms.data ?? []) as StudyRoom[]).map((r) => [r.id, r]));
+  const joined = members
+    .map((member) => {
+      const room = byId.get(member.room_id);
+      return room ? { room, member } : null;
+    })
+    .filter((x): x is { room: StudyRoom; member: StudyRoomMember } => x !== null);
+  // Newest room first (same ordering as listOpenRooms).
+  joined.sort((a, b) => b.room.created_at.localeCompare(a.room.created_at));
+  return { ok: true, data: joined };
+}
+
+/**
  * Create a room as host. Retries the 6-char code on collision (unique
  * index). The host is inserted as the first member row. The room has no
  * focus block running until the host starts one.

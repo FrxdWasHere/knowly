@@ -119,6 +119,51 @@ describe("PublishedDeckCard", () => {
     );
     expect(stranger).toContain("A Knowly student");
   });
+  it("shows the verified check next to a verified owner's name, and none when unverified", () => {
+    const verified = renderToStaticMarkup(
+      <PublishedDeckCard
+        deck={makePublishedDeck()}
+        ownerProfile={{ ...ownerProfile, is_verified: true }}
+        isMine={false}
+        selected={false}
+        onSelect={noop}
+        onRemix={noop}
+        remixBusy={false}
+      />,
+    );
+    expect(verified).toContain("@jade_10");
+    expect(verified).toContain('aria-label="Verified account"');
+
+    const unverified = renderToStaticMarkup(
+      <PublishedDeckCard
+        deck={makePublishedDeck()}
+        ownerProfile={{ ...ownerProfile, is_verified: false }}
+        isMine={false}
+        selected={false}
+        onSelect={noop}
+        onRemix={noop}
+        remixBusy={false}
+      />,
+    );
+    expect(unverified).toContain("@jade_10");
+    expect(unverified).not.toContain("Verified account");
+  });
+
+  it("shows no verified check on my own deck", () => {
+    const html = renderToStaticMarkup(
+      <PublishedDeckCard
+        deck={makePublishedDeck()}
+        ownerProfile={{ ...ownerProfile, is_verified: true }}
+        isMine
+        selected={false}
+        onSelect={noop}
+        onRemix={noop}
+        remixBusy={false}
+      />,
+    );
+    expect(html).toContain("You");
+    expect(html).not.toContain("Verified account");
+  });
 });
 
 describe("PublishedDeckPreview", () => {
@@ -157,5 +202,37 @@ describe("PublishedDeckPreview", () => {
     );
     expect(html).toContain("Unpublish");
     expect(html).toContain("Published by you");
+  });
+
+  it("shows the verified check after a verified publisher's name, and none when unverified", () => {
+    const verified = renderToStaticMarkup(
+      <PublishedDeckPreview
+        deck={makePublishedDeck()}
+        ownerProfile={{ ...ownerProfile, is_verified: true }}
+        isMine={false}
+        onRemix={noop}
+        remixBusy={false}
+        onUnpublish={noop}
+        unpublishBusy={false}
+        onClose={noop}
+      />,
+    );
+    expect(verified).toContain("Published by @jade_10");
+    expect(verified).toContain('aria-label="Verified account"');
+
+    const unverified = renderToStaticMarkup(
+      <PublishedDeckPreview
+        deck={makePublishedDeck()}
+        ownerProfile={{ ...ownerProfile, is_verified: false }}
+        isMine={false}
+        onRemix={noop}
+        remixBusy={false}
+        onUnpublish={noop}
+        unpublishBusy={false}
+        onClose={noop}
+      />,
+    );
+    expect(unverified).toContain("Published by @jade_10");
+    expect(unverified).not.toContain("Verified account");
   });
 });

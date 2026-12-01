@@ -1273,7 +1273,8 @@ export function PageHeader({
   action,
 }: {
   title: string;
-  description?: string;
+  /** Plain string for most pages; a node when the line carries inline bits (e.g. a verified badge). */
+  description?: ReactNode;
   action?: ReactNode;
 }) {
   return (

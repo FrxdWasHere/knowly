@@ -10,6 +10,7 @@ import {
   FileQuestion,
   GraduationCap,
   Layers,
+  LayoutGrid,
   Library,
   NotebookPen,
   Pencil,
@@ -43,6 +44,7 @@ import {
   nextLesson,
 } from "@/lib/courses";
 import { createId } from "@/lib/id";
+import { requestCheatSheetPrompt } from "@/lib/cheat-sheet-prefill";
 import { buildCourseShareSnapshot } from "@/lib/share-content";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
@@ -146,6 +148,16 @@ function CourseOverviewPage() {
                     <Link to="/courses/$courseId/print" params={{ courseId: course.id }}>
                       <Printer className="size-3.5" /> Print course
                     </Link>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      requestCheatSheetPrompt({ sourceType: "course", sourceId: course.id });
+                      navigate({ to: "/cheat-sheets/forge" });
+                    }}
+                  >
+                    <LayoutGrid className="size-3.5" /> Cheat sheet
                   </Button>
                   <Button asChild variant="ghost" size="sm">
                     <Link to="/courses/$courseId/edit" params={{ courseId: course.id }}>

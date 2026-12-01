@@ -12,6 +12,7 @@
  */
 import { BookOpen, Globe, Repeat, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { VerifiedBadge } from "@/components/social/profile-chip";
 import { ownerDisplayLabel, samplePublishedQuestions } from "@/lib/social/library-logic";
 import type { PublishedDeck, PublicProfileSummary } from "@/lib/social/types";
 
@@ -57,6 +58,7 @@ export function PublishedDeckCard({
           <span className="inline-flex items-center gap-1">
             <User className="size-3.5" aria-hidden />
             {isMine ? "You" : ownerDisplayLabel(ownerProfile)}
+            {!isMine && ownerProfile?.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
           </span>
         </p>
         {deck.description ? (
@@ -122,6 +124,9 @@ export function PublishedDeckPreview({
           {deck.subject || "General"} · {deck.question_count} questions · {deck.remix_count}{" "}
           {deck.remix_count === 1 ? "remix" : "remixes"} · Published by{" "}
           {isMine ? "you" : ownerDisplayLabel(ownerProfile)}
+          {!isMine && ownerProfile?.is_verified ? (
+            <VerifiedBadge className="ml-1 size-3.5" />
+          ) : null}
         </p>
       </div>
       <div className="space-y-4 px-4 py-4">

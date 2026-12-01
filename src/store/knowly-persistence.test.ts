@@ -270,3 +270,44 @@ describe("canAutosave (#1)", () => {
     expect(canAutosave(false, true)).toBe(false);
   });
 });
+
+describe("normalizeState — cheat sheets", () => {
+  const goodSheet = {
+    id: "cs-1",
+    title: "Membranes",
+    subject: "Biology",
+    color: "#6d8cff",
+    sections: [
+      {
+        id: "s1",
+        title: "Fluid mosaic",
+        points: [{ id: "p1", text: "The membrane is a **bilayer**." }],
+      },
+    ],
+    createdAt: 1,
+    updatedAt: 1,
+  };
+
+  it("keeps a valid cheat sheet through normalization", () => {
+    const next = normalizeState({ cheatSheets: [goodSheet] } as never);
+    expect(next.cheatSheets).toHaveLength(1);
+    expect(next.cheatSheets[0].title).toBe("Membranes");
+    expect(next.cheatSheets[0].sections[0].points).toHaveLength(1);
+  });
+
+  it("defaults old saves (no cheatSheets field) to an empty list", () => {
+    const next = normalizeState({ version: 9 } as never);
+    expect(next.cheatSheets).toEqual([]);
+  });
+
+  it("repairs a null cheatSheets collection to []", () => {
+    const next = normalizeState({ cheatSheets: null } as never);
+    expect(next.cheatSheets).toEqual([]);
+  });
+
+  it("drops entries that are not sheets instead of wiping the rest", () => {
+    const next = normalizeState({ cheatSheets: [goodSheet, null, "junk"] } as never);
+    expect(next.cheatSheets).toHaveLength(1);
+    expect(next.cheatSheets[0].id).toBe("cs-1");
+  });
+});

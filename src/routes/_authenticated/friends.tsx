@@ -27,6 +27,7 @@ import {
   addFriendBlockReason,
   describeSocialError,
   displayHandle,
+  fallbackProfileForId,
   otherUserId,
   parseInviteCodeInput,
   parseUsernameInput,
@@ -606,8 +607,11 @@ function FriendsPage() {
             empty="No pending requests. When someone adds you, their request shows up here — accept it to become friends."
           >
             {incoming.map((row) => {
-              const p = profileById(profiles, otherUserId(row, myId ?? "") ?? "");
-              if (!p) return null;
+              const otherId = otherUserId(row, myId ?? "") ?? "";
+              // Fall back to a stand-in profile when the requester's row
+              // did not load: the request must still render with its
+              // Accept button even if their profile is hidden or missing.
+              const p = profileById(profiles, otherId) ?? fallbackProfileForId(otherId);
               return (
                 <div key={row.id} className="border-t border-border first:border-t-0">
                   <PersonRow profile={p} subtitle="wants to be friends">
@@ -633,8 +637,8 @@ function FriendsPage() {
               );
             })}
             {outgoing.map((row) => {
-              const p = profileById(profiles, otherUserId(row, myId ?? "") ?? "");
-              if (!p) return null;
+              const otherId = otherUserId(row, myId ?? "") ?? "";
+              const p = profileById(profiles, otherId) ?? fallbackProfileForId(otherId);
               return (
                 <div key={row.id} className="border-t border-border first:border-t-0">
                   <PersonRow profile={p} subtitle="request sent — waiting for them">
@@ -660,7 +664,9 @@ function FriendsPage() {
           >
             {friends.map((row) => {
               const otherId = otherUserId(row, myId ?? "");
-              const p = otherId ? profileById(profiles, otherId) : null;
+              const p = otherId
+                ? (profileById(profiles, otherId) ?? fallbackProfileForId(otherId))
+                : null;
               if (!p) return null;
               return (
                 <div key={row.id} className="border-t border-border first:border-t-0">

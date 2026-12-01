@@ -1,0 +1,222 @@
+import { createId } from "./id";
+import { NOTE_COLORS } from "./notes/types";
+
+/**
+ * Cheat sheets: dense one-page revision cards. Deliberately small — a sheet
+ * is a title plus short titled sections, each a tight list of key points.
+ * It is a reference card, not a second notebook editor: points are plain
+ * text (with `**bold**` inline), there is no freeform canvas, no
+ * handwriting, and no deck/course linking.
+ *
+ * Storage: `AppState.cheatSheets` — the same local-first blob as decks,
+ * modules and papers, so no new backend table and no migration. Old saves
+ * simply get `[]` from DEFAULT_STATE.
+ */
+
+export interface CheatSheetPoint {
+  id: string;
+  text: string;
+}
+
+export interface CheatSheetSection {
+  id: string;
+  title: string;
+  points: CheatSheetPoint[];
+}
+
+export interface CheatSheet {
+  id: string;
+  title: string;
+  subject: string;
+  color: string;
+  sections: CheatSheetSection[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** The palette cheat sheets share with notebooks. */
+export const CHEAT_SHEET_COLORS = NOTE_COLORS;
+
+/** How many sections a fresh sheet starts with. */
+export const CHEAT_SHEET_STARTER_SECTIONS = 3;
+
+export function blankCheatSheetPoint(text = ""): CheatSheetPoint {
+  return { id: createId("csp"), text };
+}
+
+export function blankCheatSheetSection(title = ""): CheatSheetSection {
+  return { id: createId("css"), title, points: [blankCheatSheetPoint()] };
+}
+
+export function createCheatSheet(
+  title: string,
+  subject = "",
+  color = CHEAT_SHEET_COLORS[0] ?? "#6d8cff",
+): CheatSheet {
+  const now = Date.now();
+  return {
+    id: createId("cs"),
+    title: title.trim() || "Untitled cheat sheet",
+    subject: subject.trim(),
+    color,
+    sections: Array.from({ length: CHEAT_SHEET_STARTER_SECTIONS }, () => blankCheatSheetSection()),
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function asText(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function normalizePoint(raw: unknown): CheatSheetPoint | null {
+  // The LLM returns points as plain strings; the stored shape wraps them.
+  if (typeof raw === "string") return { id: createId("csp"), text: raw };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const point = raw as Partial<CheatSheetPoint>;
+  return {
+    id: typeof point.id === "string" && point.id ? point.id : createId("csp"),
+    text: asText(point.text),
+  };
+}
+
+function normalizeSection(raw: unknown): CheatSheetSection | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const section = raw as Partial<CheatSheetSection>;
+  return {
+    id: typeof section.id === "string" && section.id ? section.id : createId("css"),
+    title: asText(section.title),
+    points: Array.isArray(section.points)
+      ? section.points.map(normalizePoint).filter((p): p is CheatSheetPoint => p !== null)
+      : [],
+  };
+}
+
+/**
+ * Repairs one cheat sheet from a persisted/imported blob. A sheet with no
+ * usable id or title is repaired in place; an entry that isn't a usable
+ * sheet at all (null, a string, …) returns `null` so the caller drops it.
+ * Never throws — one bad sheet must never wipe the whole library.
+ */
+export function normalizeCheatSheet(raw: unknown): CheatSheet | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  try {
+    const sheet = raw as Partial<CheatSheet>;
+    const now = Date.now();
+    return {
+      id: typeof sheet.id === "string" && sheet.id ? sheet.id : createId("cs"),
+      title: asText(sheet.title).trim() || "Untitled cheat sheet",
+      subject: asText(sheet.subject),
+      color:
+        typeof sheet.color === "string" && sheet.color
+          ? sheet.color
+          : (CHEAT_SHEET_COLORS[0] ?? "#6d8cff"),
+      sections: Array.isArray(sheet.sections)
+        ? sheet.sections.map(normalizeSection).filter((s): s is CheatSheetSection => s !== null)
+        : [],
+      createdAt: typeof sheet.createdAt === "number" ? sheet.createdAt : now,
+      updatedAt: typeof sheet.updatedAt === "number" ? sheet.updatedAt : now,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export interface CheatSheetStats {
+  sections: number;
+  points: number;
+  /** points with any text in them */
+  filledPoints: number;
+}
+
+/** Counts sections and points; empty points still count as structure. */
+export function cheatSheetStats(sheet: CheatSheet): CheatSheetStats {
+  const points = sheet.sections.flatMap((section) => section.points);
+  return {
+    sections: sheet.sections.length,
+    points: points.length,
+    filledPoints: points.filter((point) => point.text.trim().length > 0).length,
+  };
+}
+
+/** True when the sheet has no filled point at all — a blank card. */
+export function cheatSheetIsEmpty(sheet: CheatSheet): boolean {
+  return cheatSheetStats(sheet).filledPoints === 0;
+}
+
+/* ------------------------------------------------------------------ *
+ * Validating a cheat-sheet JSON file — the LLM's output coming back
+ * through the import panel. Mirrors validateModuleJson / validateCourseJson:
+ * parse, repair what can be repaired, report the rest.
+ * ------------------------------------------------------------------ */
+
+export interface CheatSheetValidationResult {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  sheet?: CheatSheet;
+}
+
+/**
+ * Validates pasted/dropped cheat-sheet JSON. Empty sections and empty
+ * points are dropped with a warning; a sheet with no usable content at
+ * all is rejected. Never throws.
+ */
+export function validateCheatSheetJson(raw: string): CheatSheetValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch (e) {
+    return {
+      ok: false,
+      errors: [`That text isn't valid JSON — ${(e as Error).message}`],
+      warnings,
+    };
+  }
+
+  if (data && typeof data === "object" && "cheatSheet" in data) {
+    data = (data as { cheatSheet: unknown }).cheatSheet;
+    warnings.push(
+      "Your file had the cheat sheet wrapped in an extra layer — we fixed it automatically.",
+    );
+  }
+
+  const sheet = normalizeCheatSheet(data);
+  if (!sheet) {
+    return {
+      ok: false,
+      errors: ["That doesn't look like a cheat sheet — no usable sheet found."],
+      warnings,
+    };
+  }
+  if (sheet.title === "Untitled cheat sheet") {
+    warnings.push("No title given — saved as “Untitled cheat sheet”.");
+  }
+
+  const keptSections: CheatSheetSection[] = [];
+  for (const section of sheet.sections) {
+    const keptPoints = section.points.filter((point) => point.text.trim().length > 0);
+    if (keptPoints.length !== section.points.length) {
+      warnings.push(
+        `Section “${section.title || "Untitled section"}” had ${section.points.length - keptPoints.length} empty point${section.points.length - keptPoints.length === 1 ? "" : "s"} — dropped.`,
+      );
+    }
+    if (!keptPoints.length) {
+      warnings.push(`Section “${section.title || "Untitled section"}” had no points — dropped.`);
+      continue;
+    }
+    keptSections.push({ ...section, points: keptPoints });
+  }
+  if (!keptSections.length) {
+    return {
+      ok: false,
+      errors: ["That cheat sheet has no sections with points — nothing to import."],
+      warnings,
+    };
+  }
+
+  return { ok: true, errors, warnings, sheet: { ...sheet, sections: keptSections } };
+}

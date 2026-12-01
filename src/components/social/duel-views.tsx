@@ -200,11 +200,19 @@ export function DuelCard({
       </div>
       {duel.status === "completed" && (
         <p className="text-sm text-muted-foreground">
-          {duelOutcome(duel) === "draw"
-            ? "Draw."
-            : duel.winner_id === myId
-              ? "You won."
-              : `${profileName(profiles, duel.winner_id ?? "", myId)} won.`}
+          {duelOutcome(duel) === "draw" ? (
+            "Draw."
+          ) : duel.winner_id === myId ? (
+            "You won."
+          ) : (
+            <span className="inline-flex items-center gap-1">
+              {profileName(profiles, duel.winner_id ?? "", myId)}
+              {profiles.get(duel.winner_id ?? "")?.is_verified ? (
+                <VerifiedBadge className="size-3.5" />
+              ) : null}
+              {" won."}
+            </span>
+          )}
         </p>
       )}
       <div className="flex flex-wrap gap-2">

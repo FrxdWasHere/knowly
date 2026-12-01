@@ -25,7 +25,7 @@ import {
 } from "@/lib/social-helpers";
 import { maybeAwardDuelWinBonus } from "@/lib/social-sync";
 import { DuelResultTable, DuelStatusBadge, HeadToHeadCard } from "@/components/social/duel-views";
-import { useProfiles, profileName } from "@/components/social/profile-chip";
+import { useProfiles, VerifiedBadge, profileName } from "@/components/social/profile-chip";
 
 export const Route = createFileRoute("/_authenticated/duels/$duelId")({
   head: () => ({
@@ -178,7 +178,19 @@ function DuelDetailPage() {
     <div>
       <PageHeader
         title={duel.deck_title}
-        description={`Duel vs ${opponentId ? profileName(profiles, opponentId, myId) : "unknown"} · ${duel.question_count} questions · expires ${new Date(duel.expires_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
+        description={
+          <>
+            Duel vs {opponentId ? profileName(profiles, opponentId, myId) : "unknown"}
+            {opponentId && profiles.get(opponentId)?.is_verified ? (
+              <VerifiedBadge className="ml-1 size-3.5" />
+            ) : null}{" "}
+            · {duel.question_count} questions · expires{" "}
+            {new Date(duel.expires_at).toLocaleDateString(undefined, {
+              month: "short",
+              day: "numeric",
+            })}
+          </>
+        }
         action={
           <div className="flex flex-wrap items-center gap-2">
             <DuelStatusBadge status={duel.status} />

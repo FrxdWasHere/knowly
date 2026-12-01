@@ -4,7 +4,14 @@
  * Every Knowly JSON format is recognised here so the import panel can hand the
  * payload to the right validator without the user picking a page first.
  */
-export type ImportKind = "deck" | "questions" | "course" | "module" | "notebook" | "backup";
+export type ImportKind =
+  | "deck"
+  | "questions"
+  | "course"
+  | "module"
+  | "cheat-sheet"
+  | "notebook"
+  | "backup";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -39,6 +46,20 @@ export function detectImportKind(data: unknown): ImportKind | null {
 
   const mod = isRecord(data.module) ? data.module : data;
   if (isRecord(mod) && Array.isArray(mod.blocks) && "title" in mod) return "module";
+
+  // Cheat sheets (Prompt Forge output): titled sections, each with points.
+  // Checked before decks — a sheet has no `questions` list to confuse it with.
+  const sheet = isRecord(data.cheatSheet) ? data.cheatSheet : data;
+  if (
+    isRecord(sheet) &&
+    "title" in sheet &&
+    Array.isArray(sheet.sections) &&
+    sheet.sections.every(
+      (section) => isRecord(section) && Array.isArray(section.points),
+    )
+  ) {
+    return "cheat-sheet";
+  }
 
   const deck = isRecord(data.deck) ? data.deck : data;
   if (isRecord(deck) && Array.isArray(deck.questions)) {

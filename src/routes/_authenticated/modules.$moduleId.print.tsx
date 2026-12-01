@@ -30,7 +30,7 @@ import {
   FONT_SCALE_OPTIONS,
   type ModulePrintOptions,
 } from "@/components/print/module-paper";
-import { HERO_LAYOUT_OPTIONS, getPaperDims } from "@/components/print/course-paper";
+import { HERO_LAYOUT_OPTIONS, PAPER_COLUMN_OPTIONS, getPaperDims } from "@/components/print/course-paper";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
@@ -327,6 +327,21 @@ function ModulePrintPage() {
                   label="Landscape"
                 />
               </div>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {PAPER_COLUMN_OPTIONS.map((column) => (
+                  <Chip
+                    key={column.id}
+                    active={(options.columns ?? 1) === column.id}
+                    onClick={() => patch({ columns: column.id })}
+                    label={column.label}
+                    sub={column.sub}
+                  />
+                ))}
+              </div>
+              <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                Two columns flows the lesson into a dense newspaper-style layout — same
+                content, about half the pages. Word export stays single-column.
+              </p>
               <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                 Every sheet keeps a 0.5in margin around the words — pick “Margins: None” when
                 printing and the paper art still runs edge to edge.

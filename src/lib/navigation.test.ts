@@ -21,6 +21,7 @@ const ALL_DESTINATIONS = [
   "/courses",
   "/library",
   "/notes",
+  "/cheat-sheets",
   "/timetable",
   "/review",
   "/cram",
@@ -69,8 +70,8 @@ describe("sidebar navigation structure", () => {
     );
     // Deck manipulation is building study material.
     expect(tos("Create")).toContain("/deck-tools");
-    // Notebooks sit with the class schedule.
-    expect(tos("Learning")).toEqual(["/notes", "/timetable"]);
+    // Notebooks sit with the class schedule — and so do cheat sheets.
+    expect(tos("Learning")).toEqual(["/notes", "/cheat-sheets", "/timetable"]);
     // The journal reflects on how studying went.
     expect(tos("Progress")).toContain("/journal");
     // The gradebook is a progress view, not a study tool.

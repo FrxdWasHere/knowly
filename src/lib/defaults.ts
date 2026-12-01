@@ -174,6 +174,7 @@ export const DEFAULT_STATE: AppState = {
   courseProgress: {},
   modules: [],
   moduleProgress: {},
+  cheatSheets: [],
   settings: DEFAULT_SETTINGS,
   progress: DEFAULT_PROGRESS,
   history: [],

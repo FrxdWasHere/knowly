@@ -1,0 +1,384 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Copy, Download, ExternalLink, LayoutGrid, Wand2 } from "lucide-react";
+import { toast } from "sonner";
+import { AppPage } from "@/components/app-page";
+import { PromptStudioNav } from "@/components/prompt-studio-nav";
+import { PageHeader } from "@/components/app-shell";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  buildCheatSheetPrompt,
+  cheatSheetSourceFromCourse,
+  cheatSheetSourceFromModule,
+  CHEAT_SHEET_DEFAULT_POINTS_PER_SECTION,
+  CHEAT_SHEET_DEFAULT_SECTIONS,
+  CHEAT_SHEET_POINTS_MAX,
+  CHEAT_SHEET_POINTS_MIN,
+  CHEAT_SHEET_SECTIONS_MAX,
+  CHEAT_SHEET_SECTIONS_MIN,
+} from "@/lib/cheat-sheet-prompt";
+import { clearCheatSheetPrefill, useCheatSheetPrefill } from "@/lib/cheat-sheet-prefill";
+import { openImportPanel } from "@/lib/import-panel";
+import { useKnowly } from "@/store/knowly";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authenticated/cheat-sheets/forge")({
+  head: () => ({
+    meta: [
+      { title: "Prompt Forge — Cheat Sheet | Knowly" },
+      {
+        name: "description",
+        content:
+          "Turn a module or course into a strict cheat-sheet prompt for any LLM — copy it, run it, and bring the JSON back to print as a one-page revision card.",
+      },
+    ],
+  }),
+  component: CheatSheetForge,
+});
+
+function CheatSheetForge() {
+  const { state } = useKnowly();
+  const prefill = useCheatSheetPrefill();
+  const [sourceType, setSourceType] = useState<"module" | "course">("module");
+  const [sourceId, setSourceId] = useState(state.modules[0]?.id ?? "");
+  const [sections, setSections] = useState(CHEAT_SHEET_DEFAULT_SECTIONS);
+  const [pointsPerSection, setPointsPerSection] = useState(CHEAT_SHEET_DEFAULT_POINTS_PER_SECTION);
+  const [selectedModuleIds, setSelectedModuleIds] = useState<string[] | null>(null);
+  const [extra, setExtra] = useState("");
+
+  // A module/course page asked for a cheat sheet from one specific item:
+  // pre-select it once, then clear the request so later visits start clean.
+  const prefillApplied = useRef(false);
+  useEffect(() => {
+    if (!prefill || prefillApplied.current) return;
+    prefillApplied.current = true;
+    const exists =
+      prefill.sourceType === "module"
+        ? state.modules.some((item) => item.id === prefill.sourceId)
+        : state.courses.some((item) => item.id === prefill.sourceId);
+    if (exists) {
+      setSourceType(prefill.sourceType);
+      setSourceId(prefill.sourceId);
+      // A null scope means "every module" — no explicit pick needed.
+      setSelectedModuleIds(null);
+    }
+    clearCheatSheetPrefill();
+    // The store is read once; the lists below are only for the existence check.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill]);
+
+  const sourceModule =
+    sourceType === "module" ? state.modules.find((m) => m.id === sourceId) : undefined;
+  const sourceCourse =
+    sourceType === "course" ? state.courses.find((c) => c.id === sourceId) : undefined;
+
+  // Course scope: null means "every module" (the default); an explicit
+  // empty list is a warning, not a silent "all".
+  const courseModuleIds = sourceCourse?.modules.map((item) => item.id) ?? [];
+  const effectiveModuleIds = selectedModuleIds ?? courseModuleIds;
+  const scopeEmpty =
+    sourceType === "course" &&
+    selectedModuleIds !== null &&
+    selectedModuleIds.length === 0 &&
+    courseModuleIds.length > 0;
+
+  const { source, scopeNote } = useMemo(() => {
+    if (sourceModule)
+      return { source: cheatSheetSourceFromModule(sourceModule), scopeNote: undefined };
+    if (sourceCourse) {
+      const built = cheatSheetSourceFromCourse(sourceCourse, effectiveModuleIds);
+      return { source: built.source, scopeNote: built.scopeNote };
+    }
+    return { source: undefined, scopeNote: undefined };
+    // effectiveModuleIds is derived from the selection above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceModule, sourceCourse, selectedModuleIds]);
+
+  const prompt = useMemo(
+    () =>
+      source
+        ? buildCheatSheetPrompt({
+            source,
+            sections,
+            pointsPerSection,
+            scopeNote,
+            extra,
+            audience: state.settings.gradeLevel,
+            purpose: state.settings.studyReason,
+          })
+        : "",
+    [
+      source,
+      sections,
+      pointsPerSection,
+      scopeNote,
+      extra,
+      state.settings.gradeLevel,
+      state.settings.studyReason,
+    ],
+  );
+
+  const pickSourceType = (next: "module" | "course") => {
+    setSourceType(next);
+    setSelectedModuleIds(null);
+    if (next === "module") {
+      setSourceId(state.modules[0]?.id ?? "");
+    } else {
+      setSourceId(state.courses[0]?.id ?? "");
+    }
+  };
+
+  const copy = async () => {
+    if (!prompt || scopeEmpty) return;
+    await navigator.clipboard.writeText(prompt);
+    toast.success("Cheat-sheet instructions copied", {
+      description: "Paste them into the AI you already use, then bring the JSON back here.",
+    });
+  };
+
+  const hasAnySource = state.modules.length > 0 || state.courses.length > 0;
+
+  return (
+    <AppPage>
+      <PageHeader
+        title="Prompt Studio · Cheat Sheet"
+        description="Pick a module or course — the prompt is composed from its own topics, level and writing. Copy it into your AI, then bring the JSON file back through Import."
+        action={
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => openImportPanel({ kind: "cheat-sheet" })}>
+              <Download /> Import a cheat sheet
+            </Button>
+            <Button onClick={copy} disabled={!prompt || scopeEmpty}>
+              <Copy /> Copy instructions
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="mb-6">
+        <PromptStudioNav active="cheat-sheet" />
+      </div>
+
+      {!hasAnySource ? (
+        <div className="panel p-8 text-center">
+          <LayoutGrid className="mx-auto size-8 text-muted-foreground" />
+          <h2 className="mt-4 font-display text-lg font-semibold">Nothing to distil yet</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+            A cheat sheet is distilled from a module or course you already have. Make one first — or
+            hand-write a sheet on the Cheat Sheets page.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <Button asChild>
+              <Link to="/modules/prompter">Make a module</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/cheat-sheets">Cheat Sheets</Link>
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="space-y-6">
+            <section className="panel space-y-4 p-6">
+              <div className="space-y-2">
+                <Label>Source</Label>
+                <div className="flex gap-2">
+                  {(
+                    [
+                      ["module", "Module"],
+                      ["course", "Course"],
+                    ] as const
+                  ).map(([type, label]) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => pickSourceType(type)}
+                      className={cn(
+                        "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+                        sourceType === type
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <select
+                  value={sourceId}
+                  onChange={(e) => {
+                    setSourceId(e.target.value);
+                    // A new course starts scoped to every module.
+                    setSelectedModuleIds(null);
+                  }}
+                  className="h-10 w-full rounded-md border border-border bg-surface-2/60 px-3 text-sm"
+                  aria-label={sourceType === "module" ? "Module" : "Course"}
+                >
+                  {(sourceType === "module" ? state.modules : state.courses).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title}
+                    </option>
+                  ))}
+                </select>
+                {source && (
+                  <p className="text-xs text-muted-foreground">
+                    Level: <span className="font-medium text-foreground">{source.level}</span>
+                    {" · "}
+                    {source.topics.length} topic{source.topics.length === 1 ? "" : "s"} in the
+                    outline
+                    {" · "}
+                    {(source.material.length / 1000).toFixed(1)}k characters of source writing
+                  </p>
+                )}
+              </div>
+
+              {sourceCourse && (
+                <div className="space-y-2">
+                  <Label>Modules in scope</Label>
+                  <div className="space-y-1.5">
+                    {sourceCourse.modules.map((item) => (
+                      <label
+                        key={item.id}
+                        className="flex items-center gap-2.5 rounded-lg border border-border bg-surface-2/50 px-3 py-2 text-sm"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={effectiveModuleIds.includes(item.id)}
+                          onChange={(event) =>
+                            setSelectedModuleIds((current) => {
+                              const base = current ?? courseModuleIds;
+                              return event.target.checked
+                                ? [...base, item.id]
+                                : base.filter((id) => id !== item.id);
+                            })
+                          }
+                          className="size-4 accent-[var(--primary)]"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">{item.title}</span>
+                          <span className="block text-[11px] text-muted-foreground">
+                            {item.lessons.length} lesson{item.lessons.length === 1 ? "" : "s"}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  {scopeEmpty && (
+                    <p className="text-xs text-warning">
+                      Pick at least one module — an empty scope has nothing to distil.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {source && source.topics.length > 0 && (
+                <details className="rounded-xl border border-border bg-surface-2/50 px-3 py-2">
+                  <summary className="cursor-pointer text-xs font-medium">
+                    Outline — {source.topics.length} topics
+                  </summary>
+                  <ul className="mt-2 max-h-48 space-y-1 overflow-auto text-xs leading-5 text-muted-foreground">
+                    {source.topics.map((topic, index) => (
+                      <li key={index} className="truncate">
+                        {topic}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <Label>Sections</Label>
+                    <span className="font-medium tabular-nums">{sections}</span>
+                  </div>
+                  <Slider
+                    value={[sections]}
+                    min={CHEAT_SHEET_SECTIONS_MIN}
+                    max={CHEAT_SHEET_SECTIONS_MAX}
+                    step={1}
+                    onValueChange={([value]) => setSections(value ?? sections)}
+                    aria-label="Sections"
+                  />
+                  <p className="text-[11px] leading-4 text-muted-foreground">
+                    One section per topic — the model merges or splits topics to hit this count.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <Label>Key points per section</Label>
+                    <span className="font-medium tabular-nums">{pointsPerSection}</span>
+                  </div>
+                  <Slider
+                    value={[pointsPerSection]}
+                    min={CHEAT_SHEET_POINTS_MIN}
+                    max={CHEAT_SHEET_POINTS_MAX}
+                    step={1}
+                    onValueChange={([value]) => setPointsPerSection(value ?? pointsPerSection)}
+                    aria-label="Key points per section"
+                  />
+                  <p className="text-[11px] leading-4 text-muted-foreground">
+                    One tight line per point — a fact, definition, step or formula, never a
+                    paragraph.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="cheat-extra">Extra instructions</Label>
+                <Textarea
+                  id="cheat-extra"
+                  value={extra}
+                  onChange={(e) => setExtra(e.target.value)}
+                  placeholder="Emphasise the exam traps. Skip the history section."
+                  className="min-h-20"
+                />
+              </div>
+            </section>
+          </div>
+
+          <section className="panel flex h-fit flex-col p-6 xl:sticky xl:top-24">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-sm font-semibold">
+                <Wand2 className="size-4 text-primary" /> Your instructions, ready to copy
+              </h2>
+              <span className="text-xs text-muted-foreground">
+                {prompt.length.toLocaleString()} characters
+              </span>
+            </div>
+            <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-xl bg-surface-2/70 p-4 font-mono text-[11px] leading-relaxed text-muted-foreground">
+              {prompt || "Pick a module or course to compose the prompt."}
+            </pre>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button onClick={copy} disabled={!prompt || scopeEmpty}>
+                <Copy /> Copy instructions
+              </Button>
+              {[
+                { label: "ChatGPT", url: "https://chat.openai.com" },
+                { label: "Claude", url: "https://claude.ai" },
+                { label: "Gemini", url: "https://gemini.google.com" },
+              ].map((p) => (
+                <Button key={p.label} variant="outline" size="sm" asChild>
+                  <a href={p.url} target="_blank" rel="noreferrer noopener">
+                    {p.label} <ExternalLink />
+                  </a>
+                </Button>
+              ))}
+            </div>
+            <p className="mt-4 text-[11px] leading-5 text-muted-foreground">
+              How it comes back: save the AI&apos;s answer as{" "}
+              <code className="rounded bg-surface-2/70 px-1 py-0.5 font-mono">
+                knowly-cheat-sheet.json
+              </code>{" "}
+              and bring it in with “Import a cheat sheet” above — it lands on the Cheat Sheets page,
+              ready to print.
+            </p>
+          </section>
+        </div>
+      )}
+    </AppPage>
+  );
+}
