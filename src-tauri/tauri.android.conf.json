@@ -1,0 +1,1 @@
+{"$schema":"../node_modules/@tauri-apps/cli/config.schema.json","plugins":{"deep-link":{"mobile":[{"appLink":false,"scheme":["knowly"]}]}}}

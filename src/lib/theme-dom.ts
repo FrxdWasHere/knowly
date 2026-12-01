@@ -1,13 +1,91 @@
 import { THEME_VAR_NAMES } from "@/lib/themes";
 import * as storage from "@/lib/storage";
-import type { Settings } from "@/lib/types";
+import type { Settings, ThemeMode } from "@/lib/types";
 
 export const THEME_CACHE_KEY = "knowly.theme.v2";
 const LEGACY_THEME_CACHE_KEY = "knowly.theme.v1";
+/**
+ * Anonymous shared-view theme choice. Written only by the in-page
+ * light/dark toggle on shared views — never by the app theme setting.
+ */
+export const SHARED_THEME_CACHE_KEY = "knowly.share-theme.v1";
+
+/** Dispatched on window by applyThemeToRoot after every theme change. */
+export const THEME_CHANGE_EVENT = "knowly:themechange";
+
+export const THEME_MODES: ThemeMode[] = ["light", "dark", "system"];
+
+export function isThemeMode(value: unknown): value is ThemeMode {
+  return value === "light" || value === "dark" || value === "system";
+}
+
+/** Next mode in the Light → Dark → System cycle (command palette). */
+export function nextThemeMode(mode: ThemeMode): ThemeMode {
+  if (mode === "light") return "dark";
+  if (mode === "dark") return "system";
+  return "light";
+}
+
+export function themeModeLabel(mode: ThemeMode): string {
+  return mode === "light" ? "Light" : mode === "dark" ? "Dark" : "System";
+}
+
+/**
+ * Shared-view paths follow the shared-view theme rule, never the viewer's
+ * app setting or OS preference: default light, with an explicit in-page
+ * toggle (see resolveSharedTheme). The share preview renders as a
+ * recipient would see it, so it follows the same rule.
+ */
+export function isSharedPath(pathname: string): boolean {
+  return pathname.startsWith("/share/") || pathname.startsWith("/share-preview/");
+}
+
+function prefersDark(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  try {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  } catch {
+    return false;
+  }
+}
+
+/** The recipient's explicit shared-view choice, if they ever toggled it. */
+export function getSharedThemeOverride(): "light" | "dark" | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const value = localStorage.getItem(SHARED_THEME_CACHE_KEY);
+    return value === "dark" || value === "light" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setSharedThemeOverride(mode: "light" | "dark"): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(SHARED_THEME_CACHE_KEY, mode);
+  } catch {
+    // The toggle still works for this page load; the choice just won't persist.
+  }
+}
+
+/** The theme a shared view renders in: the recipient's toggle, else light. */
+export function resolveSharedTheme(): "light" | "dark" {
+  return getSharedThemeOverride() ?? "light";
+}
 
 interface ResolvedTheme {
-  /** Knowly is light-only: dark mode was removed, so this is always "light". */
-  mode: "light";
+  /**
+   * The mode actually applied to the page. "system" is resolved here via
+   * matchMedia, so this is always "light" or "dark".
+   */
+  mode: "light" | "dark";
+  /**
+   * The setting the user chose. Persisted alongside the resolved mode so a
+   * "system" choice survives reloads (the bootstrap re-resolves it against
+   * the OS preference instead of freezing the last resolved value).
+   */
+  theme: ThemeMode;
   highContrast: boolean;
   colorblindPalette: boolean;
   reducedMotion: boolean;
@@ -20,11 +98,10 @@ interface ResolvedTheme {
 }
 
 /**
- * Knowly ships one theme: light. Dark mode was removed (there is no setting
- * to turn it on, and no saved value, legacy palette, or system preference
- * can turn it on either). The mode field stays on the resolved theme so the
- * cache shape and the comfort/size plumbing keep working unchanged; the
- * palette, surfaces, rules and shadows are authored in styles.css.
+ * Resolve the app theme from settings. "system" follows the OS preference
+ * at resolve time; a missing or garbage setting falls back to light (the
+ * default for new installs). Shared views never use this — see
+ * resolveSharedTheme.
  *
  * Potato Mode is a barebones display mode: it implies reduced motion (motion
  * is decoration it switches off), so the resolved reducedMotion is forced on
@@ -32,8 +109,12 @@ interface ResolvedTheme {
  */
 export function resolveTheme(settings: Settings): ResolvedTheme {
   const potatoMode = settings.potatoMode === true;
+  const theme: ThemeMode = isThemeMode(settings.theme) ? settings.theme : "light";
+  const mode: "light" | "dark" =
+    theme === "dark" ? "dark" : theme === "system" ? (prefersDark() ? "dark" : "light") : "light";
   return {
-    mode: "light",
+    mode,
+    theme,
     highContrast: settings.highContrast,
     colorblindPalette: settings.colorblindPalette,
     reducedMotion: settings.reducedMotion || potatoMode,
@@ -51,12 +132,22 @@ export function applyThemeToRoot(settings: Settings) {
   const theme = resolveTheme(settings);
   const root = document.documentElement;
 
-  // Light-only, on every route including shared (/share/) views: a shared
-  // link used to follow the recipient's system preference, which could turn
-  // the page dark. That branch is gone — the light class is always on and
-  // the dark class is always off.
-  root.classList.toggle("light", true);
-  root.classList.toggle("dark", false);
+  // Shared views follow the shared-view rule (toggle, else light) — never
+  // the viewer's app setting or OS preference, which is how the old
+  // OS-driven leak turned shared chrome dark around fixed-light paper.
+  const shared =
+    typeof window !== "undefined" && isSharedPath(window.location.pathname);
+  const mode = shared ? resolveSharedTheme() : theme.mode;
+  root.classList.toggle("light", mode === "light");
+  root.classList.toggle("dark", mode === "dark");
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    // Toasts (and anything else that reads the applied theme without a
+    // store subscription) follow the actually-applied mode — including
+    // the shared-view toggle, which changes no setting.
+    window.dispatchEvent(
+      new CustomEvent(THEME_CHANGE_EVENT, { detail: { mode } }),
+    );
+  }
   root.classList.toggle("contrast-high", theme.highContrast);
   root.classList.toggle("colorblind", theme.colorblindPalette);
   root.classList.toggle("reduce-motion", theme.reducedMotion);
@@ -72,6 +163,10 @@ export function applyThemeToRoot(settings: Settings) {
   // built-in theme instead of carrying stale colours.
   for (const name of THEME_VAR_NAMES) root.style.removeProperty(name);
 
+  // A shared view must never overwrite the owner's cached theme with the
+  // shared default — the next app load would flash the wrong theme.
+  if (shared) return;
+
   void (async () => {
     try {
       await storage.setItem(THEME_CACHE_KEY, JSON.stringify(theme));
@@ -84,13 +179,18 @@ export function applyThemeToRoot(settings: Settings) {
 
 /**
  * Runs before React paints, using the last safely resolved theme cache.
- * The v1 cache is read only for its comfort flags; its palette variables
- * and its mode are deliberately ignored — a cached dark theme must never
- * paint dark, and shared views no longer follow the system preference.
+ * The v1 cache is read only for its comfort flags; its mode is deliberately
+ * ignored. The v2 cache carries both the resolved `mode` and the chosen
+ * `theme` setting, so a "system" choice is re-resolved against the OS
+ * preference on every load instead of freezing the last resolved value.
+ *
+ * Shared paths (/share/, /share-preview/) resolve the mode from the
+ * recipient's explicit toggle (knowly.share-theme.v1), defaulting to light
+ * — never from the app cache or the OS preference.
  *
  * NOTE: This script runs synchronously before React loads, so it checks
  * localStorage only. The async IndexedDB storage is populated after React
  * hydrates, so the bootstrap doesn't wait for IndexedDB. Fallback to localStorage
  * (which contains the last cached theme) is acceptable for the initial paint.
  */
-export const THEME_BOOTSTRAP_SCRIPT = `(()=>{try{const r=document.documentElement;r.classList.toggle('light',true);r.classList.toggle('dark',false);const s=localStorage.getItem('${THEME_CACHE_KEY}')||localStorage.getItem('${LEGACY_THEME_CACHE_KEY}')||'null';const t=JSON.parse(s);if(!t)return;r.classList.toggle('contrast-high',!!t.highContrast);r.classList.toggle('colorblind',!!t.colorblindPalette);r.classList.toggle('reduce-motion',!!t.reducedMotion||!!t.potatoMode);r.classList.toggle('potato-mode',!!t.potatoMode);r.classList.toggle('focus-strong',!!t.focusIndicators);if(t.buttonSize)r.dataset.btn=t.buttonSize;if(Number.isFinite(t.fontScale))r.style.setProperty('--font-scale',String(t.fontScale));if(Number.isFinite(t.radius))r.style.setProperty('--radius',t.radius+'rem');if(Number.isFinite(t.animationSpeed))r.style.setProperty('--speed',String(t.animationSpeed));}catch{}})();`;
+export const THEME_BOOTSTRAP_SCRIPT = `(()=>{try{var r=document.documentElement;var shared=location.pathname.indexOf('/share/')===0||location.pathname.indexOf('/share-preview/')===0;var s='null';try{s=localStorage.getItem('${THEME_CACHE_KEY}')||localStorage.getItem('${LEGACY_THEME_CACHE_KEY}')||'null';}catch(e){}var t=null;try{t=JSON.parse(s);}catch(e){}var dark=false;if(shared){try{dark=localStorage.getItem('${SHARED_THEME_CACHE_KEY}')==='dark';}catch(e){}}else if(t){var v2raw=null;try{v2raw=localStorage.getItem('${THEME_CACHE_KEY}');}catch(e){}var setting=v2raw?(t.theme||t.mode||'light'):'light';if(setting==='dark'){dark=true;}else if(setting==='system'&&window.matchMedia){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){}}}r.classList.toggle('light',!dark);r.classList.toggle('dark',dark);if(!t)return;r.classList.toggle('contrast-high',!!t.highContrast);r.classList.toggle('colorblind',!!t.colorblindPalette);r.classList.toggle('reduce-motion',!!t.reducedMotion||!!t.potatoMode);r.classList.toggle('potato-mode',!!t.potatoMode);r.classList.toggle('focus-strong',!!t.focusIndicators);if(t.buttonSize)r.dataset.btn=t.buttonSize;if(Number.isFinite(t.fontScale))r.style.setProperty('--font-scale',String(t.fontScale));if(Number.isFinite(t.radius))r.style.setProperty('--radius',t.radius+'rem');if(Number.isFinite(t.animationSpeed))r.style.setProperty('--speed',String(t.animationSpeed));}catch{}})();`;

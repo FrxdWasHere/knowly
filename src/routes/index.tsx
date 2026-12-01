@@ -86,6 +86,11 @@ const STUDY_TOOLS = [
 ] as const;
 
 function Landing() {
+  // Dark-mode note: the privacy band, CTA band and DashboardPreview are
+  // intentional brand bands / a keep-light product mock — they stay bright
+  // in dark mode, like the --block-* fills. Only the chrome around them
+  // adapts: section dividers use dark:border-border and the hard offset
+  // shadows read var(--shadow-ink), so they stay visible on a dark page.
   const navigate = useNavigate();
   const { state, hydrated } = useKnowly();
   const { configured, loading: authLoading, user } = useAuth();
@@ -156,7 +161,7 @@ function Landing() {
             className="flex min-w-0 shrink-0 items-center gap-2"
             aria-label="Knowly home"
           >
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl border-2 border-black bg-gradient-to-br from-[#FF6B6B] to-[#A855F7] shadow-[3px_3px_0_0_#000] sm:size-10">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl border-2 border-black bg-gradient-to-br from-[#FF6B6B] to-[#A855F7] shadow-[3px_3px_0_0_var(--shadow-ink)] sm:size-10">
               <Logo className="size-6" />
             </span>
             <span className="font-display text-lg font-bold tracking-tight sm:text-xl">Knowly</span>
@@ -189,7 +194,7 @@ function Landing() {
               type="button"
               onClick={openApp}
               disabled={authLoading}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border-2 border-black bg-[#B4232D] px-3 py-2 text-sm font-bold text-white shadow-[3px_3px_0_0_#000] transition-all hover:-translate-y-0.5 hover:bg-[#941C25] hover:shadow-[4px_4px_0_0_#000] disabled:cursor-wait disabled:opacity-60 sm:gap-2 sm:px-4"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border-2 border-black bg-[#B4232D] px-3 py-2 text-sm font-bold text-white shadow-[3px_3px_0_0_var(--shadow-ink)] transition-all hover:-translate-y-0.5 hover:bg-[#941C25] hover:shadow-[4px_4px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60 sm:gap-2 sm:px-4"
             >
               {authLoading ? "Loading…" : "Try Knowly"}
               <ArrowUpRight className="size-4" />
@@ -204,13 +209,13 @@ function Landing() {
             >
               <summary
                 aria-label="Open site navigation"
-                className="grid size-9 cursor-pointer list-none place-items-center rounded-lg border-2 border-black bg-white shadow-[2px_2px_0_0_#000] [&::-webkit-details-marker]:hidden dark:border-border dark:bg-surface"
+                className="grid size-9 cursor-pointer list-none place-items-center rounded-lg border-2 border-black bg-white shadow-[2px_2px_0_0_var(--shadow-ink)] [&::-webkit-details-marker]:hidden dark:border-border dark:bg-surface"
               >
                 <Menu className="size-4" />
               </summary>
               <nav
                 aria-label="Mobile sections"
-                className="absolute right-0 top-full z-50 mt-2 w-52 rounded-xl border-2 border-black bg-[#FFFBF5] p-2 text-black shadow-[4px_4px_0_0_#000] dark:border-border dark:bg-surface dark:text-foreground"
+                className="absolute right-0 top-full z-50 mt-2 w-52 rounded-xl border-2 border-black bg-[#FFFBF5] p-2 text-black shadow-[4px_4px_0_0_var(--shadow-ink)] dark:border-border dark:bg-surface dark:text-foreground"
               >
                 {NAV_LINKS.map(([href, label]) => (
                   <a
@@ -273,7 +278,7 @@ function Landing() {
                   type="button"
                   onClick={openApp}
                   disabled={authLoading}
-                  className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#B4232D] px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_#000] transition-all hover:-translate-y-0.5 hover:bg-[#941C25] hover:shadow-[5px_5px_0_0_#000] disabled:cursor-wait disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#B4232D] px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_var(--shadow-ink)] transition-all hover:-translate-y-0.5 hover:bg-[#941C25] hover:shadow-[5px_5px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60"
                 >
                   {authLoading ? "Loading…" : "Start studying"}
                   <ArrowRight className="size-4" />
@@ -484,7 +489,7 @@ function Landing() {
               type="button"
               onClick={openApp}
               disabled={authLoading}
-              className="inline-flex w-fit shrink-0 items-center gap-2 rounded-lg border-2 border-black bg-[#B4232D] px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_#000] transition-all hover:-translate-y-0.5 hover:bg-[#941C25] hover:shadow-[5px_5px_0_0_#000] disabled:cursor-wait disabled:opacity-60"
+              className="inline-flex w-fit shrink-0 items-center gap-2 rounded-lg border-2 border-black bg-[#B4232D] px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_var(--shadow-ink)] transition-all hover:-translate-y-0.5 hover:bg-[#941C25] hover:shadow-[5px_5px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60"
             >
               {authLoading ? "Loading…" : "Try Knowly"}
               <ArrowUpRight className="size-4" />
@@ -539,7 +544,7 @@ function DashboardPreview({ onSecretTap }: { onSecretTap: () => void }) {
     <div
       role="img"
       aria-label="Preview of the Knowly home screen, showing a study dashboard, review progress, and recent decks."
-      className="min-w-0 overflow-hidden rounded-xl border-2 border-black bg-white text-black shadow-[8px_8px_0_0_#000] sm:rounded-2xl"
+      className="min-w-0 overflow-hidden rounded-xl border-2 border-black bg-white text-black shadow-[8px_8px_0_0_var(--shadow-ink)] sm:rounded-2xl"
     >
       <div className="flex h-10 items-center gap-2 border-b-2 border-black px-4">
         {isDevHatchEnabled() ? (

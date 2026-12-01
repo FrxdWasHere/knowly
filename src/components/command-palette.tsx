@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/command";
 import { DialogTitle } from "@/components/ui/dialog";
 import { openImportPanel } from "@/lib/import-panel";
+import { isThemeMode, nextThemeMode, themeModeLabel } from "@/lib/theme-dom";
 import { useKnowly } from "@/store/knowly";
 
 export interface PaletteTarget {
@@ -103,6 +104,22 @@ export function CommandPalette({
             }}
           >
             {state.settings.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          </CommandItem>
+          <CommandItem
+            value="action switch theme"
+            onSelect={() => {
+              const current = isThemeMode(state.settings.theme)
+                ? state.settings.theme
+                : "light";
+              updateSettings({ theme: nextThemeMode(current) });
+              onOpenChange(false);
+            }}
+          >
+            Switch theme (currently{" "}
+            {themeModeLabel(
+              isThemeMode(state.settings.theme) ? state.settings.theme : "light",
+            )}
+            )
           </CommandItem>
           <CommandItem value="action keyboard shortcuts help" onSelect={() => go("/shortcuts")}>
             Keyboard shortcuts

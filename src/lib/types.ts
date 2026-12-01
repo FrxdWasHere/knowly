@@ -214,6 +214,12 @@ export interface Deck {
   learningPath?: LearningPath;
   /** Auto-generated Learning Path configuration */
   autoGenerateLearningPath?: boolean;
+  /**
+   * Public-library id this deck was remixed from (5.2). Set by remixDeck;
+   * publishDeck records it as `remixed_from` so a re-publish carries the
+   * attribution chain. Local-only until published.
+   */
+  remixedFromPublishedId?: string;
 }
 
 /* ------------------------------------------------------------------ *
@@ -489,6 +495,9 @@ export interface QuizWidgets {
   concept: boolean;
 }
 
+/** App colour theme: light, dark, or follow the OS preference ("system"). */
+export type ThemeMode = "light" | "dark" | "system";
+
 export interface Settings {
   // general
   displayName: string;
@@ -501,7 +510,7 @@ export interface Settings {
   studyReason: string;
   dailyGoal: number;
   confirmBeforeExit: boolean;
-  // appearance — Knowly is light-only; there is no theme setting.
+  // appearance — app theme (light/dark/system); reading themes are separate.
   /** Shared interior theme for Module and Course reading and print views. */
   documentTheme?: ExamTheme;
   /** legacy palette id; app theming now comes from the built-in light theme */
@@ -542,15 +551,11 @@ export interface Settings {
   /** Barebones mode: no animations, gradients, shadows or wallpaper. */
   potatoMode: boolean;
   /**
-   * Legacy theme key, kept only so the generated sample profile (whose
-   * `theme: "light"` line cannot be removed remotely — the 9 MB file exceeds
-   * the GitHub connector's upload limit) still typechecks. Nothing reads it:
-   * theme resolution is always light, there is no theme setting UI, and
-   * normalizeState strips the key from saved settings. Only "light" is
-   * representable, so dark mode stays impossible. Remove this together with
-   * the sample-profile line once that file can be updated.
+   * App colour theme. "system" follows the OS preference (light/dark) via
+   * matchMedia; shared (/share/) views never follow it — they default to
+   * light with their own in-page toggle (see theme-dom.ts).
    */
-  theme?: "light";
+  theme: ThemeMode;
   showProgressBars: boolean;
   sidebarCollapsed: boolean;
   /** User-managed navigation section order, labels, and visibility. */

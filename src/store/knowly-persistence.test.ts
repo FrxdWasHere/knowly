@@ -82,8 +82,36 @@ describe("normalizeState — defensive per-field repair (#1)", () => {
   it("repairs an old backup with settings: null", () => {
     const next = normalizeState({ settings: null } as never);
     expect(next.settings.accent).toBe(DEFAULT_STATE.settings.accent);
-    // The theme setting is gone: a repaired backup carries no theme key.
-    expect("theme" in next.settings).toBe(false);
+    // The theme setting falls back to the light default.
+    expect(next.settings.theme).toBe("light");
+  });
+
+  it("honours a saved dark theme from before dark mode was removed", () => {
+    const next = normalizeState({
+      settings: { ...DEFAULT_STATE.settings, theme: "dark" },
+    } as never);
+    expect(next.settings.theme).toBe("dark");
+  });
+
+  it("keeps a saved system theme", () => {
+    const next = normalizeState({
+      settings: { ...DEFAULT_STATE.settings, theme: "system" },
+    } as never);
+    expect(next.settings.theme).toBe("system");
+  });
+
+  it("falls back to light for a garbage saved theme", () => {
+    const next = normalizeState({
+      settings: { ...DEFAULT_STATE.settings, theme: "midnight" },
+    } as never);
+    expect(next.settings.theme).toBe("light");
+  });
+
+  it("fills in theme: light for saves made before the theme setting existed", () => {
+    const { theme: _dropped, ...oldSettings } = DEFAULT_STATE.settings;
+    void _dropped;
+    const next = normalizeState({ settings: oldSettings } as never);
+    expect(next.settings.theme).toBe("light");
   });
 
   it("fills in potatoMode: false for saves made before Potato Mode existed", () => {

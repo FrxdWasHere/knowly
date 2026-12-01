@@ -72,7 +72,9 @@ function heatLevel(count: number, goal: number): number {
 
 const HEAT_STYLE: Record<number, string> = {
   0: "bg-secondary",
-  1: "bg-primary/25",
+  // L1 at /25 is 1.48:1 against the dark surface — barely above the empty
+  // cell (1.16:1). /40 (1.96:1) restores a visible first step in dark mode.
+  1: "bg-primary/25 dark:bg-primary/40",
   2: "bg-primary/50",
   3: "bg-primary/75",
   4: "bg-primary",
@@ -351,7 +353,8 @@ function GoalsPage() {
           </div>
         </div>
         <p className="mt-3 text-[11px] text-muted-foreground">
-          Shades scale with your daily goal — a dark square means at least one full target met.
+          Shades scale with your daily goal — the strongest square means at least one full target
+          met.
         </p>
       </section>
 

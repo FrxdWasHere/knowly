@@ -21,7 +21,7 @@ import {
 } from "@/lib/defaults";
 import { evaluateAchievements, ACHIEVEMENTS } from "@/lib/gamification";
 import { dayKey } from "@/lib/answers";
-import { applyThemeToRoot } from "@/lib/theme-dom";
+import { applyThemeToRoot, isThemeMode } from "@/lib/theme-dom";
 import { loadWallpaper, saveWallpaper } from "@/lib/wallpaper-store";
 import { loadAvatar, saveAvatar } from "@/lib/avatar-store";
 import { normalizeSidebarGroups } from "@/lib/sidebar-preferences";
@@ -280,19 +280,19 @@ export function normalizeState(parsed: Partial<AppState>): AppState {
   const avatarEmoji = AVATAR_EMOJIS.includes(settings.avatarEmoji)
     ? settings.avatarEmoji
     : DEFAULT_SETTINGS.avatarEmoji;
-  // The old theme setting is gone: drop any `theme` key an older save
-  // still carries, so it can never be persisted back.
-  const { theme: _droppedTheme, ...savedSettings } = settings as Settings & {
-    theme?: unknown;
-  };
-  // Preset palettes are gone, and so is dark mode: whatever this save was
-  // last using — a dark preset, a dark custom palette, or the old theme
-  // setting — it comes up light now. The palette id is retired below.
+  // The theme setting is valid if it names a known mode; a save from
+  // before dark mode existed (or with a garbage value) falls back to the
+  // light default. A pre-BB3 save carrying theme: "dark" is honoured.
+  const theme = isThemeMode(settings.theme) ? settings.theme : DEFAULT_SETTINGS.theme;
+  // Preset palettes are gone: whatever this save was last using — a dark
+  // preset or a dark custom palette — it comes up on the built-in theme
+  // now. The palette id is retired below.
   return {
     ...state,
     settings: {
       ...DEFAULT_SETTINGS,
-      ...savedSettings,
+      ...settings,
+      theme,
       documentTheme: isDocumentTheme(settings.documentTheme) ? settings.documentTheme : undefined,
       colorTheme: "default",
       sidebarGroups: normalizeSidebarGroups(settings.sidebarGroups),
@@ -586,6 +586,18 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     applyThemeToRoot(state.settings);
+  }, [state.settings, hydrated]);
+
+  // "system" follows the OS live: if the OS flips dark/light while the
+  // setting is "system", re-apply without waiting for a reload or a
+  // settings change. Only subscribed while the setting is "system".
+  useEffect(() => {
+    if (!hydrated || state.settings.theme !== "system") return;
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const query = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyThemeToRoot(state.settings);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
   }, [state.settings, hydrated]);
 
   /** Pure: returns progress with any newly-earned achievements unlocked. */

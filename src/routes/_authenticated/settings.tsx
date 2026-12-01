@@ -72,6 +72,7 @@ import { buildSampleProfile } from "@/lib/sample-profile";
 import { loadSampleNotebook } from "@/lib/sample-notes";
 import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { InstallAppButton } from "@/components/app-install";
+import { ThemePicker } from "@/components/theme-picker";
 import { useAppInstall } from "@/lib/app-install-context";
 
 export const Route = createFileRoute("/_authenticated/settings")({
@@ -861,6 +862,7 @@ function SettingsPage() {
         </Group>
 
         <Group title="Appearance" footer="Density, type size and control size are yours to tune.">
+          <ThemePicker />
           <ToggleRow
             icon={Zap}
             tint="--chart-4"

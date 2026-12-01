@@ -122,7 +122,7 @@ function StatsPage() {
                   className={cn(
                     "size-3.5 rounded-[3px]",
                     intensity === 0 && "bg-secondary",
-                    intensity === 1 && "bg-primary/25",
+                    intensity === 1 && "bg-primary/25 dark:bg-primary/40",
                     intensity === 2 && "bg-primary/50",
                     intensity === 3 && "bg-primary/75",
                     intensity >= 4 && "bg-primary",

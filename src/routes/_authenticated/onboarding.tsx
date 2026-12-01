@@ -61,6 +61,7 @@ import {
   suggestUsername,
 } from "@/lib/social-onboarding";
 import { Logo } from "@/components/brand/logo";
+import { ThemePicker } from "@/components/theme-picker";
 import { VerifiedBadge } from "@/components/social/profile-chip";
 import { Button } from "@/components/ui/button";
 import { CopyrightNotice } from "@/components/copyright-notice";
@@ -1867,6 +1868,15 @@ function Onboarding() {
                         <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
                           Tune the comfort settings to taste. Everything here can be changed later.
                         </p>
+                      </div>
+
+                      <div className="rounded-xl border border-border bg-surface/60 p-5">
+                        <Label className="text-xs">Theme</Label>
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          Light, dark, or follow your device. You can change this later in
+                          Settings.
+                        </p>
+                        <ThemePicker className="px-0 pb-0 pt-3" />
                       </div>
 
                       <div className="grid gap-4 lg:grid-cols-2">

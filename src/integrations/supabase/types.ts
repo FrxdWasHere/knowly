@@ -67,6 +67,122 @@ export type Database = {
           },
         ]
       }
+      // 5.2 — hand-added: bulletin_posts (migration knowly-5.2-migration.sql).
+      bulletin_posts: {
+        Row: {
+          author_id: string
+          body: string
+          created_at: string
+          id: string
+          updated_at: string
+        }
+        Insert: {
+          author_id: string
+          body: string
+          created_at?: string
+          id?: string
+          updated_at?: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          created_at?: string
+          id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      // 5.2 — hand-added: chat_messages (migration knowly-5.2-migration.sql).
+      chat_messages: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          sender_id: string
+          thread_id: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          sender_id: string
+          thread_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          sender_id?: string
+          thread_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_messages_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "chat_threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      // 5.2 — hand-added: chat_thread_members (migration knowly-5.2-migration.sql).
+      chat_thread_members: {
+        Row: {
+          joined_at: string
+          role: string
+          thread_id: string
+          user_id: string
+        }
+        Insert: {
+          joined_at?: string
+          role?: string
+          thread_id: string
+          user_id: string
+        }
+        Update: {
+          joined_at?: string
+          role?: string
+          thread_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_thread_members_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "chat_threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      // 5.2 — hand-added: chat_threads (migration knowly-5.2-migration.sql).
+      chat_threads: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          kind: string
+          title: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          kind: string
+          title?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          kind?: string
+          title?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       decks: {
         Row: {
           color: string
@@ -394,6 +510,55 @@ export type Database = {
         }
         Relationships: []
       }
+      // 5.2 — hand-added: published_decks (migration knowly-5.2-migration.sql).
+      published_decks: {
+        Row: {
+          created_at: string
+          description: string
+          id: string
+          owner_id: string
+          payload: Json
+          question_count: number
+          remixed_from: string | null
+          remix_count: number
+          source_deck_id: string | null
+          subject: string
+          tags: string[]
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string
+          id?: string
+          owner_id: string
+          payload: Json
+          question_count?: number
+          remixed_from?: string | null
+          remix_count?: number
+          source_deck_id?: string | null
+          subject?: string
+          tags?: string[]
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: string
+          owner_id?: string
+          payload?: Json
+          question_count?: number
+          remixed_from?: string | null
+          remix_count?: number
+          source_deck_id?: string | null
+          subject?: string
+          tags?: string[]
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       question_state: {
         Row: {
           bookmarked: boolean
@@ -666,6 +831,79 @@ export type Database = {
         }
         Relationships: []
       }
+      // 5.2 — hand-added: study_room_members (migration knowly-5.2-migration.sql).
+      study_room_members: {
+        Row: {
+          display_name: string
+          joined_at: string
+          last_seen: string
+          room_id: string
+          studying: string
+          user_id: string
+        }
+        Insert: {
+          display_name?: string
+          joined_at?: string
+          last_seen?: string
+          room_id: string
+          studying?: string
+          user_id: string
+        }
+        Update: {
+          display_name?: string
+          joined_at?: string
+          last_seen?: string
+          room_id?: string
+          studying?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "study_room_members_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "study_rooms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      // 5.2 — hand-added: study_rooms (migration knowly-5.2-migration.sql).
+      study_rooms: {
+        Row: {
+          code: string
+          created_at: string
+          focus_minutes: number
+          focus_started_at: string | null
+          host_id: string
+          id: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          focus_minutes?: number
+          focus_started_at?: string | null
+          host_id: string
+          id?: string
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          focus_minutes?: number
+          focus_started_at?: string | null
+          host_id?: string
+          id?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       user_progress: {
         Row: {
           payload: Json
@@ -722,6 +960,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      // 5.2 — hand-added RPC (migration knowly-5.2-migration.sql).
+      // Returns the deck's new remix_count.
+      increment_remix_count: {
+        Args: {
+          p_published_id: string
+        }
+        Returns: number
+      }
       // 5.1 — hand-added RPCs (migration knowly-5.1-migration.sql).
       join_live_room_by_code: {
         Args: {
@@ -774,6 +1020,45 @@ export type Database = {
           longest_streak: number
           grade_level: string
           school: string
+        }[]
+      }
+      // 5.2 — hand-added RPCs (migration knowly-5.2-migration.sql).
+      add_group_member: {
+        Args: {
+          p_thread_id: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      create_dm_thread: {
+        Args: {
+          p_friend_id: string
+        }
+        Returns: string
+      }
+      create_group_thread: {
+        Args: {
+          p_title: string
+          p_member_ids: string[]
+        }
+        Returns: string
+      }
+      join_study_room_by_code: {
+        Args: {
+          p_code: string
+          p_user_id: string
+          p_display_name: string
+        }
+        Returns: {
+          id: string
+          code: string
+          host_id: string
+          title: string
+          focus_minutes: number
+          focus_started_at: string | null
+          status: string
+          created_at: string
+          updated_at: string
         }[]
       }
       read_shared_resource: {

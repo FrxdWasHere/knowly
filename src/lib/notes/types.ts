@@ -115,6 +115,14 @@ export interface NotePage {
   width: number;
   height: number;
   elements: NoteElement[];
+  /**
+   * Paper the page was written on. Recorded at creation; legacy pages
+   * carry no field and render light — every note written before dark
+   * mode existed was written on light paper, and no bulk rewrite of
+   * stored ink is safe (a #1f2937 stroke could be intentional black on
+   * light paper or invisible ink on a dark page).
+   */
+  paperMode?: NotePaperMode;
   /** section this page lives in (OneNote-style tabs); falls back to the default section */
   sectionId?: string;
   /** optional PDF/image page background as a data URL */
@@ -226,6 +234,48 @@ export const PEN_COLORS = [
 ];
 export const HIGHLIGHTER_COLORS = ["#fde68a", "#bbf7d0", "#bfdbfe", "#fecdd3", "#e9d5ff"];
 
+/** Paper a note page was written on. */
+export type NotePaperMode = "light" | "dark";
+
+/**
+ * Explicit paper/ink pair per mode. Dark paper matches the app's dark
+ * --card and dark ink matches dark --foreground, so a dark page blends
+ * with the dark canvas around it; light is the long-standing paper.
+ * Measured: ink-on-paper 14.6:1 light, 13.1:1 dark.
+ */
+export const NOTE_PAPER_PAIR: Record<NotePaperMode, { paper: string; ink: string }> = {
+  light: { paper: "#fffefa", ink: "#1f2937" },
+  dark: { paper: "#201e1a", ink: "#e7e4de" },
+};
+
+/** The mode a page renders in. Legacy pages (no field) render light. */
+export function pagePaperMode(page: Pick<NotePage, "paperMode">): NotePaperMode {
+  return page.paperMode === "dark" ? "dark" : "light";
+}
+
+/** Relative luminance of a #rgb / #rrggbb hex colour (0–1), or null. */
+export function hexLuminance(hex: string): number | null {
+  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (!match) return null;
+  const raw = match[1]!;
+  const full = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
+  const channels = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255);
+  const linear = channels.map((c) =>
+    c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
+}
+
+/**
+ * True for near-black ink: the default pen (#1f2937, 1.1:1 on dark
+ * paper) is invisible on a dark page. Every other pen colour reads
+ * 2.9:1 or better there, so only this one earns the dark-mode nudge.
+ */
+export function isDarkHex(hex: string): boolean {
+  const luminance = hexLuminance(hex);
+  return luminance !== null && luminance < 0.05;
+}
+
 export function clampTemplateOpacity(value: number | undefined): number {
   const numeric = value ?? 100;
   if (!Number.isFinite(numeric)) return 100;
@@ -237,6 +287,7 @@ export function emptyPage(
   template: PageTemplate,
   width: number,
   height: number,
+  paperMode: NotePaperMode = "light",
 ): NotePage {
   const now = Date.now();
   return {
@@ -245,6 +296,7 @@ export function emptyPage(
     template,
     width,
     height,
+    paperMode,
     templateOpacity: 100,
     elements: [],
     createdAt: now,

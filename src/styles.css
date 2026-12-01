@@ -3,11 +3,8 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
-/* NOTE: the dark variant stays declared even though dark mode is gone.
- * `dark:` utilities still appear in the codebase; removing the variant
- * would fail the build, and the utilities can never trigger because the
- * `.dark` class is never applied anywhere (and its token block was
- * removed, so they would resolve to light values even if it were). */
+/* The dark variant is live: `.dark` on <html> switches the token block
+ * below on. Every `dark:` utility in the codebase resolves against it. */
 
 /*
  * Design system definition.
@@ -91,8 +88,9 @@
   --color-block-ink: var(--block-ink);
 }
 
-/* Knowly design system — Daylight (light) only. Dark mode was removed:
- * there is one theme, and it is the light one. */
+/* Knowly design system — Daylight (light) is the default; Night (dark)
+ * lives in the .dark block below. Both are hand-picked oklch values
+ * anchored to the same warm hues — never a mechanical inversion. */
 :root {
   color-scheme: light;
   --radius: 0.75rem;
@@ -187,6 +185,82 @@
   --control-fs-lg: 0.9375rem;
 }
 
+/* Night paper: the same language after dark. Warm, relaxed charcoal with
+ * soft cream text. Reduced contrast and saturation for comfort.
+ *
+ * Values are hand-picked, not inverted: --border/--input are a soft light
+ * rule (0.75 — the old 0.88 screamed on every 3px border), --shadow-ink is
+ * a *lighter* offset (0.52 — a black offset is invisible on a dark page),
+ * status colours are lightened enough to read as text on dark surfaces
+ * (destructive lifted 0.62 → 0.66 to clear 4.5:1 on --surface), and every
+ * *-foreground companion is near-black for text on those lightened fills
+ * (light text on a lightened solid fill fails AA — measured 2.0:1 on
+ * success, 3.1:1 on destructive — so the recap dots keep dark glyphs via
+ * the *-foreground tokens, while chips use light text on tinted fills).
+ * Every text pair below was measured against WCAG AA (4.5:1 text, 3:1 UI)
+ * before landing; see the contrast notes in the dark-mode plan §6.1.
+ * Brand blocks (--block-*, --ink) deliberately have no dark values. */
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.188 0.007 75); /* softer, warmer midnight */
+  --foreground: oklch(0.92 0.009 85); /* softer cream, less bright */
+  /* Ink stays black because it is the text colour for the bright brand
+     blocks; page text uses --foreground. */
+  --ink: oklch(0 0 0);
+  --surface: oklch(0.235 0.008 75);
+  --surface-2: oklch(0.285 0.009 75);
+  --surface-hover: oklch(0.345 0.01 75); /* subtle lift off surface */
+  --card: oklch(0.235 0.008 75);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.235 0.008 75);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.68 0.12 27); /* softer coral, less saturated */
+  --primary-foreground: oklch(0.19 0.008 75);
+  --primary-hover: oklch(0.74 0.11 28); /* gentle lift */
+  --primary-glow: oklch(0.72 0.1 32);
+  --secondary: oklch(0.285 0.009 75);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.285 0.009 75);
+  --muted-foreground: oklch(0.72 0.01 82); /* more readable muted text */
+  --accent: oklch(0.66 0.12 300); /* softer grape */
+  --accent-foreground: oklch(0.19 0.008 75);
+  --destructive: oklch(0.66 0.15 24.9); /* lifted for AA text on dark */
+  --destructive-foreground: oklch(0.08 0.005 75);
+  --destructive-hover: oklch(0.72 0.13 26);
+  --success: oklch(0.7 0.12 163.2); /* softer mint */
+  --success-foreground: oklch(0.08 0.005 75);
+  --warning: oklch(0.8 0.1 75); /* softer lemon */
+  --warning-foreground: oklch(0.08 0.005 75);
+  --border: oklch(0.75 0.008 85); /* soft light rule, not near-white */
+  --input: oklch(0.75 0.008 85);
+  --ring: var(--primary);
+  --chart-1: oklch(0.68 0.12 27);
+  --chart-2: oklch(0.66 0.12 300);
+  --chart-3: oklch(0.66 0.1 254.6);
+  --chart-4: oklch(0.7 0.12 163.2);
+  --chart-5: oklch(0.6 0.15 354.3);
+  --deck-1: oklch(0.68 0.12 27);
+  --deck-2: oklch(0.66 0.12 300);
+  --deck-3: oklch(0.66 0.1 254.6);
+  --deck-4: oklch(0.7 0.12 163.2);
+  --deck-5: oklch(0.6 0.15 354.3);
+  --deck-6: oklch(0.8 0.1 75);
+  --sidebar: oklch(0.21 0.008 75);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: oklch(0.285 0.009 75);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: oklch(0.75 0.008 85);
+  --sidebar-ring: var(--ring);
+  /* Lighter offset shadows for dark mode: the hard offset is the depth
+     language, and a black offset vanishes on a dark page. Potato Mode
+     flattens shadows entirely, so --border carries separation there. */
+  --shadow-ink: oklch(0.52 0.008 75);
+  --shadow-panel: 4px 4px 0 0 var(--shadow-ink);
+  --shadow-forge: 5px 5px 0 0 var(--shadow-ink);
+}
+
 .contrast-high {
   --border: var(--foreground);
   --input: var(--foreground);
@@ -196,6 +270,23 @@
 .colorblind {
   --success: oklch(0.76 0.1 210);
   --destructive: oklch(0.5 0.19 270);
+}
+
+/* Colourblind + dark: the light-mode purple destructive (0.5) reads 2.9:1
+ * as text on a dark page, so it gets its own dark value. Success already
+ * clears AA in dark and stays put. */
+.dark.colorblind {
+  --success: oklch(0.76 0.1 210);
+  --destructive: oklch(0.72 0.19 270);
+}
+
+/* KaTeX renders a bad formula in its own red (#cc0000, ~3:1 on a dark
+ * page) as an inline style, so only !important can move it. #ff8080 is
+ * 6.9:1 on the dark surface. latexHtml caches by source, so a JS-side
+ * theme read would go stale — this stays CSS. No \color in content was
+ * found (audited 1 Dec 2026), so error red is the only fixed KaTeX colour. */
+.dark .katex-error {
+  color: #ff8080 !important;
 }
 
 @layer base {
@@ -1796,6 +1887,32 @@ body {
   --color-success: #127a4a;
   --color-warning: #a05e0a;
   --color-destructive: #b3261e;
+  color: #1f2937;
+  color-scheme: light;
+}
+/* Belt and braces: a .print-page is a sheet of paper, always light — even
+ * if a future surface renders one outside .paper-skin. Without this, a
+ * dark app session leaks dark tokens (and dark native controls) into the
+ * sheet. Print stays light always, whatever the app theme is. */
+.print-page {
+  color-scheme: light;
+}
+/* A printable sheet that stays light in both media without touching the
+ * accent tokens: pins only the neutrals its subtree uses. (Deliberately
+ * not .paper-skin — that redefines --primary as var(--exam-accent), which
+ * is unset outside exam paper and would blank any primary bars inside.)
+ * Used by the report page; the print studio uses .paper-skin instead. */
+.light-sheet {
+  --background: #ffffff;
+  --foreground: #1f2937;
+  --card: #ffffff;
+  --muted-foreground: #5b6472;
+  --border: #d1d5db;
+  --color-background: #ffffff;
+  --color-foreground: #1f2937;
+  --color-card: #ffffff;
+  --color-muted-foreground: #5b6472;
+  --color-border: #d1d5db;
   color: #1f2937;
   color-scheme: light;
 }

@@ -257,3 +257,22 @@ describe("subjectRows", () => {
     expect(subjectRowProgress(rows[0])).toBeNull();
   });
 });
+
+describe("dashboard toned widgets: brand blocks keep black ink in dark mode", () => {
+  it("has no dark: text/fill overrides on the fixed-bright widgets", async () => {
+    // The toned widgets (Today's goal, Level & XP, Streak, Cards due) are
+    // brand blocks that stay bright in dark mode. A dark:text-foreground
+    // override there is light-on-light (measured 1.0–2.0:1); black ink
+    // reads 5.3–16.8:1 on every block tone. Tracks/fills stay bg-ink for
+    // the same reason (cream fill on sky is 2.0:1; black is 8.3:1).
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const source = readFileSync(
+      fileURLToPath(new URL("../routes/_authenticated/dashboard.tsx", import.meta.url)),
+      "utf8",
+    );
+    expect(source).not.toContain("dark:text-foreground");
+    expect(source).not.toContain("dark:bg-foreground");
+    expect(source).not.toContain("dark:bg-black/15");
+  });
+});

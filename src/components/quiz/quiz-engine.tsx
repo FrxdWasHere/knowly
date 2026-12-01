@@ -108,6 +108,21 @@ export interface DuelPlayConfig {
   onDuelFinish: (result: DuelAttemptResult) => void;
 }
 
+/**
+ * Mixed-mock mode: a seeded draw from the question bank, run through the
+ * quiz engine exactly like a duel's fixed question list — no setup
+ * screen, no shuffling, deferred feedback (exam-style), one minute per
+ * question on the clock. The draw itself lives in `question-bank.ts`;
+ * the engine only runs it, so the mock is reproducible from its seed
+ * and its result lands in history/results like any other quiz.
+ */
+export interface MockPlayConfig {
+  label: string;
+  seed: string;
+  questions: Question[];
+  deckIds: string[];
+}
+
 type QuizFeedback = {
   question: Question;
   correct: boolean;
@@ -120,11 +135,13 @@ export function QuizEngine({
   initialDeckId,
   lockedDeckId,
   duel,
+  mock,
 }: {
   exam?: boolean;
   initialDeckId?: string;
   lockedDeckId?: string;
   duel?: DuelPlayConfig;
+  mock?: MockPlayConfig;
 } = {}) {
   const {
     state,
@@ -143,6 +160,10 @@ export function QuizEngine({
       void navigate({ to: "/duels/$duelId", params: { duelId: duel.duelId } });
       return;
     }
+    if (mock) {
+      void navigate({ to: "/question-bank" });
+      return;
+    }
     if (lockedDeckId?.startsWith("shared-")) {
       void navigate({ to: "/decks/$deckId", params: { deckId: lockedDeckId } });
       return;
@@ -152,7 +173,7 @@ export function QuizEngine({
   const visibleSavedSessions = lockedDeckId
     ? state.savedQuizSessions.filter((session) => session.deckIds.includes(lockedDeckId))
     : state.savedQuizSessions;
-  const [phase, setPhase] = useState<Phase>(duel ? "running" : "setup");
+  const [phase, setPhase] = useState<Phase>(duel || mock ? "running" : "setup");
   const [config, setConfig] = useState<QuizConfig>(() => {
     const base: QuizConfig = exam
       ? {
@@ -181,6 +202,8 @@ export function QuizEngine({
         };
     // Duel mode: fixed deck, fixed seeded question list, no shuffling,
     // timers or pauses — both sides play the same attempt shape.
+    // Mock mode: same idea, but the fixed list is a seeded bank draw and
+    // the clock runs at one minute per question (min 10) for exam feel.
     return duel
       ? {
           ...base,
@@ -195,10 +218,24 @@ export function QuizEngine({
           roundPauses: false,
           pauseAfterSubtopic: false,
         }
-      : base;
+      : mock
+        ? {
+            ...base,
+            deckIds: mock.deckIds,
+            shuffle: false,
+            questionCount: mock.questions.length,
+            unlimited: false,
+            instantFeedback: false,
+            feedbackOnNextQuestion: false,
+            perQuestionSeconds: null,
+            totalMinutes: Math.max(10, mock.questions.length),
+            roundPauses: false,
+            pauseAfterSubtopic: false,
+          }
+        : base;
   });
 
-  const [pool, setPool] = useState<Question[]>(duel?.questions ?? []);
+  const [pool, setPool] = useState<Question[]>(duel?.questions ?? mock?.questions ?? []);
   const [result, setResult] = useState<QuizResult | null>(null);
   const [resumeSession, setResumeSession] = useState<SavedQuizSession | null>(null);
   // What onFinish recorded for the result currently on screen, so an
@@ -360,6 +397,12 @@ export function QuizEngine({
             void navigate({ to: "/duels/$duelId", params: { duelId: duel.duelId } });
             return;
           }
+          // Mock mode: no in-engine retry either — re-run the same seeded
+          // draw from the question bank (same seed = same questions).
+          if (mock) {
+            void navigate({ to: "/question-bank" });
+            return;
+          }
           setResult(null);
           start();
         }}
@@ -382,6 +425,10 @@ export function QuizEngine({
         onBackToSetup={() => {
           if (duel) {
             void navigate({ to: "/duels/$duelId", params: { duelId: duel.duelId } });
+            return;
+          }
+          if (mock) {
+            void navigate({ to: "/question-bank" });
             return;
           }
           setResult(null);
@@ -420,6 +467,11 @@ export function QuizEngine({
             void navigate({ to: "/duels/$duelId", params: { duelId: duel.duelId } });
             return;
           }
+          // Mock mode: quitting abandons the attempt and returns to the bank.
+          if (mock) {
+            void navigate({ to: "/question-bank" });
+            return;
+          }
           setPhase("setup");
         }}
         onSaveAndExit={(session) => {
@@ -444,7 +496,9 @@ export function QuizEngine({
             deckTitles,
           });
           setResumeSession(null);
-          if (lockedDeckId?.startsWith("shared-")) {
+          if (mock) {
+            navigate({ to: "/question-bank" });
+          } else if (lockedDeckId?.startsWith("shared-")) {
             navigate({ to: "/decks/$deckId", params: { deckId: lockedDeckId } });
           } else {
             navigate({ to: "/decks" });

@@ -447,6 +447,12 @@ export async function importNotebookBundle(raw: string): Promise<NotebookMeta | 
         template: templateIds.has(page.template) ? page.template : "lined",
         width,
         height,
+        // Imported pages keep the paper they were written on; a missing
+        // or invalid value renders light (the legacy default).
+        paperMode:
+          page.paperMode === "dark" || page.paperMode === "light"
+            ? page.paperMode
+            : undefined,
         elements: Array.isArray(page.elements)
           ? page.elements
               .map((element) => sanitizeNoteElement(element))

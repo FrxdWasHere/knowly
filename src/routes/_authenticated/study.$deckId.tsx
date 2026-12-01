@@ -1503,8 +1503,18 @@ function RecapList({ answers, questions }: { answers: AnswerRecord[]; questions:
             >
               <span
                 className={cn(
-                  "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full text-[9px] text-white dark:text-black",
-                  a.skipped ? "bg-muted-foreground" : a.correct ? "bg-success" : "bg-destructive",
+                  // Solid lightened fills: light text fails AA there
+                  // (2.0:1 on success), so the glyph uses each fill's own
+                  // *-foreground companion — white on the deep light-mode
+                  // fills, near-black on the lightened dark-mode fills.
+                  // The skipped dot keeps its grey fill with the page
+                  // background as the glyph colour in both themes.
+                  "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full text-[9px]",
+                  a.skipped
+                    ? "bg-muted-foreground text-background"
+                    : a.correct
+                      ? "bg-success text-success-foreground"
+                      : "bg-destructive text-destructive-foreground",
                 )}
               >
                 {a.skipped ? "–" : a.correct ? "✓" : "✗"}
