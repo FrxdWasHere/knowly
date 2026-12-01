@@ -11,10 +11,13 @@ import type { Course, CourseBlock, Module } from "./types";
  *
  * The preset prompt is composed from the source module or course: its
  * topics/lessons, its difficulty/level, its objectives, and its own
- * writing as the source material. The only sheet-specific settings are
- * density (how many sections, how many points per section), scope (which
- * course modules to include — a module is always whole), and extra
- * instructions.
+ * writing as the source material. The full source text goes into the
+ * prompt — no truncation, the learner's token budget is their own
+ * (Fred: "assume i have infinite tokens"). The only sheet-specific
+ * settings are density (how many sections, how many points per section),
+ * scope (which course modules to include — a module is always whole),
+ * and extra instructions. "Whatever you see fit" (`auto`) hands all of
+ * those choices to the model instead.
  * ------------------------------------------------------------------ */
 
 /** A cheat sheet as the LLM must return it. */
@@ -55,16 +58,73 @@ export const SAMPLE_CHEAT_SHEET_JSON = `{
   ]
 }`;
 
-/** Density bounds for the forge sliders. */
+/** Density bounds for the forge sliders. The maxima are generous on
+ * purpose: a long module can need twenty sections, and a dense topic
+ * fifteen points — the prompt clamp, the sliders and the import
+ * validation (which has no count cap) all agree on these numbers. */
 export const CHEAT_SHEET_SECTIONS_MIN = 3;
-export const CHEAT_SHEET_SECTIONS_MAX = 10;
+export const CHEAT_SHEET_SECTIONS_MAX = 20;
 export const CHEAT_SHEET_POINTS_MIN = 2;
-export const CHEAT_SHEET_POINTS_MAX = 8;
+export const CHEAT_SHEET_POINTS_MAX = 15;
 export const CHEAT_SHEET_DEFAULT_SECTIONS = 6;
 export const CHEAT_SHEET_DEFAULT_POINTS_PER_SECTION = 4;
 
-/** Source material is capped so the prompt stays usable on long modules/courses. */
-export const CHEAT_SHEET_MATERIAL_CHAR_BUDGET = 12_000;
+/** Length/detail levels for the forge selector. Detail controls how much
+ * each point carries (and therefore overall length); sections/points
+ * control how many. Default is Standard. */
+export type CheatSheetDetail = "brief" | "standard" | "detailed";
+
+export const CHEAT_SHEET_DETAIL_OPTIONS: {
+  id: CheatSheetDetail;
+  label: string;
+  hint: string;
+}[] = [
+  {
+    id: "brief",
+    label: "Brief",
+    hint: "The tightest preview — one short line per point, examples only where the example is the point.",
+  },
+  {
+    id: "standard",
+    label: "Standard",
+    hint: "One tight line per point at surface level — what it is, what it covers, or its own example.",
+  },
+  {
+    id: "detailed",
+    label: "Detailed",
+    hint: "Fuller points — up to two tight lines each, with the material's own examples inline.",
+  },
+];
+
+export const CHEAT_SHEET_DEFAULT_DETAIL: CheatSheetDetail = "standard";
+
+/**
+ * The per-level depth instructions. Shared by manual and auto mode: the
+ * detail level always applies, even when the model picks the counts.
+ * Exported so tests can assert on the exact wording the prompt carries.
+ */
+export const CHEAT_SHEET_DETAIL_BLOCKS: Record<CheatSheetDetail, string> = {
+  brief: `DETAIL — brief
+- The tightest surface preview: one short line per point — a phrase or a single clause.
+- Include the material's own example only where the example IS the point; otherwise leave examples out.`,
+  standard: `DETAIL — standard
+- One tight line per point at surface level: what the topic is, what it covers, or the material's own example for it.`,
+  detailed: `DETAIL — detailed
+- Fuller points: one or two tight lines each, carrying more of the material's own wording.
+- Put the material's own examples inline where the material gives them.`,
+};
+
+/**
+ * The let-the-model-decide instruction for "Whatever you see fit".
+ * Structure only: the model picks the counts and the layout. Content
+ * follows the same objective rules as the manual prompt — it does not
+ * rank content by importance. Exported so tests can assert on the exact
+ * wording the prompt carries.
+ */
+export const CHEAT_SHEET_AUTO_DENSITY = `DENSITY — your call, not ours
+- You decide how many sections this sheet needs and how many key points go in each section — pick the counts that fit the material's own outline.
+- You decide how the sections lay out as a two-column card.
+- There are no section or point counts to hit in this brief — the shape of the sheet is yours to choose.`;
 
 export interface CheatSheetPromptSource {
   kind: "module" | "course";
@@ -76,7 +136,7 @@ export interface CheatSheetPromptSource {
   objectives: string[];
   /** Outline in reading order: chapter/section headings or module/lesson titles. */
   topics: string[];
-  /** Condensed source writing the model must distil — never its own invention. */
+  /** Condensed source writing the model must preview — never its own invention. */
   material: string;
   isSTEM?: boolean;
   needsEquations?: boolean;
@@ -92,6 +152,15 @@ export interface CheatSheetPromptOptions {
   /** which parts were included, e.g. "Modules 1–2 of 4" — printed in the brief */
   scopeNote?: string;
   extra?: string;
+  /** length/detail level — how much each point carries; default Standard */
+  detail?: CheatSheetDetail;
+  /**
+   * "Whatever you see fit": the model decides the shape only — how many
+   * sections, how many key points per section, and the tile layout. The
+   * content rules are the same as in manual mode; the manual
+   * section/point counts and the scope note are NOT embedded in the prompt.
+   */
+  auto?: boolean;
   /** learner level, from the profile */
   audience?: string;
   /** why the learner is studying, from the profile */
@@ -103,16 +172,35 @@ const clamp = (value: number, min: number, max: number) =>
 
 export function buildCheatSheetPrompt(o: CheatSheetPromptOptions): string {
   const source = o.source;
+  const auto = o.auto === true;
   const sections = clamp(o.sections, CHEAT_SHEET_SECTIONS_MIN, CHEAT_SHEET_SECTIONS_MAX);
   const points = clamp(o.pointsPerSection, CHEAT_SHEET_POINTS_MIN, CHEAT_SHEET_POINTS_MAX);
+  const detail: CheatSheetDetail =
+    o.detail === "brief" || o.detail === "detailed" ? o.detail : "standard";
+  const detailBlock = CHEAT_SHEET_DETAIL_BLOCKS[detail];
   const topicList = source.topics.length
     ? source.topics.map((topic) => `  - ${topic}`).join("\n")
-    : "  - (no outline — distil the material below into sections yourself)";
+    : "  - (no outline — build the sections from the material below, in its own order)";
   const objectiveList = source.objectives.length
     ? source.objectives.map((objective) => `  - ${objective}`).join("\n")
-    : "  - (no objectives listed — cover the material's own key ideas)";
+    : "  - (no objectives listed — cover the material's own topics in its own order)";
 
-  return `You are an expert study coach. Distil the ${source.kind} below into a Knowly cheat sheet: a dense one-page revision card the learner can glance at before an exam.
+  // Manual mode pins the shape with exact counts; auto mode hands the
+  // whole shape to the model and embeds no counts at all. Both share the
+  // same content rules below, and the chosen detail level always applies.
+  const shortRule =
+    detail === "detailed"
+      ? "Keep each point tight: two short lines at most, never a paragraph."
+      : "Short is the point: if a line needs two sentences, it is two points or it is cut.";
+  const densityBlock = auto
+    ? CHEAT_SHEET_AUTO_DENSITY
+    : `DENSITY — the shape of this sheet
+- Write exactly ${sections} sections, one per topic in the outline below (merge or split topics only if the outline has far more or fewer than ${sections}).
+- Each section has exactly ${points} key points.
+- Mark the one key term in each point in **bold** (one bold span per point, at most).
+- ${shortRule}`;
+
+  return `You are an expert study coach. Turn the ${source.kind} below into a Knowly cheat sheet: a one-page surface-level preview of the whole material — an overview someone can skim to see what it covers before reading it in full.
 
 OUTPUT RULES
 ${jsonFileRule("knowly-cheat-sheet.json")}
@@ -127,18 +215,15 @@ ${SAMPLE_CHEAT_SHEET_JSON}
 FORMAT ADHERENCE — CRITICAL
 ${STRICT_FORMAT_RULES}
 
-DENSITY — the shape of this sheet
-- Write exactly ${sections} sections, one per topic in the outline below (merge or split topics only if the outline has far more or fewer than ${sections}).
-- Each section has exactly ${points} key points.
-- Each point is ONE tight line: a single fact, definition, step, distinction or formula — never a paragraph, never a repeated point in different words.
-- Mark the one key term in each point in **bold** (one bold span per point, at most).
-- Short is the point: if a fact needs two sentences, it is two points or it is cut.
+${densityBlock}
+
+${detailBlock}
 
 SOURCE — ${source.kind} "${source.title}"
 - Subject: ${source.subject || "General"}
 - Level: ${source.level}
 ${source.description ? `- About: ${source.description}` : ""}
-${o.scopeNote ? `- Scope: ${o.scopeNote}` : ""}
+${!auto && o.scopeNote ? `- Scope: ${o.scopeNote}` : ""}
 - Learning objectives:
 ${objectiveList}
 - Topics, in order:
@@ -147,13 +232,14 @@ ${o.audience ? `- Learner level: ${o.audience} — pitch wording and depth accor
 ${o.purpose ? `- Study goal: ${o.purpose} — bias the points toward this goal` : ""}
 ${mathPromptSection(source)}
 
-QUALITY BAR
-- Distil, do not summarise: every point must be something the learner would otherwise have to look up. Cut anything obvious.
+CONTENT — preview the material, don't distil it
+- Every point comes from the source material below, in the material's own terms. Where the material gives an example, use that example — an example from the material beats a general restatement. Never invent an example, and never generalise one beyond what the material says.
+- Sections follow the material's own order and structure: the outline above is the material's order, and the sheet reads in that order from first topic to last.
+- Each point previews its topic at surface level: what it is, what it covers, the material's own example for it. The sheet is an overview a reader can skim to preview the whole material, not a crib of hard facts.
 - Keep every claim accurate to the source material below. Do not invent facts, dates, numbers or examples that are not in it; if the source is thin on a topic, write fewer points for it rather than padding.
-- Prefer contrasts and trip-ups the learner confuses ("X, not Y") over plain restatements.
 - Section titles are short noun phrases ("Fluid mosaic model"), never questions and never numbered.
 ${o.extra ? `\nADDITIONAL INSTRUCTIONS\n${o.extra}\n` : ""}
-SOURCE MATERIAL — distil ONLY this; the outline above is the structure
+SOURCE MATERIAL — the sheet previews ONLY this; the outline above is the structure
 """
 ${source.material || "(no source text — build the sheet from the outline and objectives above, using accurate, well-established knowledge)"}
 """`;
@@ -190,11 +276,6 @@ export function materialFromBlocks(blocks: CourseBlock[]): string {
   return parts.join("\n\n");
 }
 
-function capMaterial(material: string): string {
-  if (material.length <= CHEAT_SHEET_MATERIAL_CHAR_BUDGET) return material;
-  return `${material.slice(0, CHEAT_SHEET_MATERIAL_CHAR_BUDGET)}\n\n[…source text truncated — the outline above covers the remaining topics]`;
-}
-
 /** The whole module as a cheat-sheet source: its headings are the outline. */
 export function cheatSheetSourceFromModule(module: Module): CheatSheetPromptSource {
   const topics = headingsFromBlocks(module.blocks);
@@ -218,7 +299,7 @@ export function cheatSheetSourceFromModule(module: Module): CheatSheetPromptSour
     description: module.notes,
     objectives: module.objectives ?? [],
     topics,
-    material: capMaterial(material),
+    material,
     isSTEM: module.isSTEM,
     needsEquations: module.needsEquations,
     needsGraphs: module.needsGraphs,
@@ -264,7 +345,7 @@ export function cheatSheetSourceFromCourse(
       description: course.description,
       objectives: course.objectives ?? [],
       topics,
-      material: capMaterial(materialParts.join("\n\n")),
+      material: materialParts.join("\n\n"),
       isSTEM: course.isSTEM,
       needsEquations: course.needsEquations,
       needsGraphs: course.needsGraphs,

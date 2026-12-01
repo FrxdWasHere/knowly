@@ -15,7 +15,15 @@ import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { CheatSheetSheet } from "@/components/cheat-sheet/cheat-sheet-sheet";
+import {
+  CHEAT_SHEET_MARGINS,
+  CHEAT_SHEET_PRINT_STORAGE_KEY,
+  type CheatSheetMargin,
+  type CheatSheetPrintOptions,
+} from "@/components/cheat-sheet/cheat-sheet-sheet";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PaperThemePicker } from "@/components/print/paper-theme-picker";
+import { PrintStyleMenu, type PrintStyle } from "@/components/print/print-style-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,6 +32,7 @@ import {
   CHEAT_SHEET_COLORS,
   type CheatSheet,
 } from "@/lib/cheat-sheets";
+import { EXAM_PALETTES, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
 import { cn } from "@/lib/utils";
 import { useKnowly } from "@/store/knowly";
 
@@ -31,6 +40,44 @@ export const Route = createFileRoute("/_authenticated/cheat-sheets/$cheatSheetId
   head: () => ({ meta: [{ title: "Cheat Sheet · Edit & Print | Knowly" }] }),
   component: CheatSheetEditorPage,
 });
+
+/**
+ * The per-visit print choices (palette, style, margins), persisted like
+ * the module studio's print options. The theme itself lives in the shared
+ * settings.documentTheme, so picking one here themes the module/course
+ * papers too. Corrupt or unknown values fall back to the defaults.
+ */
+type StoredCheatSheetPrint = Omit<CheatSheetPrintOptions, "theme">;
+
+function loadCheatSheetPrint(): StoredCheatSheetPrint {
+  const fallback: StoredCheatSheetPrint = {
+    palette: "theme",
+    printStyle: "design",
+    margin: "standard",
+  };
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(CHEAT_SHEET_PRINT_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<StoredCheatSheetPrint>;
+    return {
+      palette:
+        parsed.palette === "theme" ||
+        (typeof parsed.palette === "string" &&
+          EXAM_PALETTES.some((item) => item.id === parsed.palette))
+          ? (parsed.palette as ExamPaletteId | "theme")
+          : "theme",
+      printStyle: parsed.printStyle === "friendly" ? "friendly" : "design",
+      margin:
+        typeof parsed.margin === "string" &&
+        CHEAT_SHEET_MARGINS.some((item) => item.id === parsed.margin)
+          ? (parsed.margin as CheatSheetMargin)
+          : "standard",
+    };
+  } catch {
+    return fallback;
+  }
+}
 
 function move<T>(items: T[], index: number, direction: -1 | 1): T[] {
   const target = index + direction;
@@ -45,10 +92,35 @@ function move<T>(items: T[], index: number, direction: -1 | 1): T[] {
 function CheatSheetEditorPage() {
   const { cheatSheetId } = Route.useParams();
   const navigate = useNavigate();
-  const { state, updateCheatSheet, deleteCheatSheet } = useKnowly();
+  const { state, updateCheatSheet, deleteCheatSheet, updateSettings } = useKnowly();
   const stored = state.cheatSheets.find((sheet) => sheet.id === cheatSheetId);
   const [draft, setDraft] = useState<CheatSheet | null>(stored ?? null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // Print options: the theme is the shared settings.documentTheme (the
+  // module/course studios read the same setting); palette, style and
+  // margins are this visit's choices, persisted to localStorage.
+  const [printTheme, setPrintTheme] = useState<ExamTheme>(
+    state.settings.documentTheme ?? "classic",
+  );
+  const [printOptions, setPrintOptions] = useState<StoredCheatSheetPrint>(loadCheatSheetPrint);
+
+  useEffect(() => {
+    window.localStorage.setItem(
+      CHEAT_SHEET_PRINT_STORAGE_KEY,
+      JSON.stringify(printOptions),
+    );
+  }, [printOptions]);
+
+  useEffect(() => {
+    if (state.settings.documentTheme && state.settings.documentTheme !== printTheme) {
+      setPrintTheme(state.settings.documentTheme);
+    }
+  }, [state.settings.documentTheme, printTheme]);
+
+  const pickPrintTheme = (next: ExamTheme) => {
+    setPrintTheme(next);
+    updateSettings({ documentTheme: next });
+  };
 
   // A new sheet id means a new draft; store updates from our own edits must
   // never clobber what is being typed.
@@ -169,6 +241,59 @@ function CheatSheetEditorPage() {
                   />
                 ))}
               </div>
+            </div>
+          </div>
+
+          <div className="space-y-3 border-t border-border pt-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+              Print options
+            </p>
+            <div className="space-y-2">
+              <span className="text-xs font-medium">Paper theme</span>
+              <PaperThemePicker
+                theme={printTheme}
+                palette={printOptions.palette}
+                baseAccent={draft.color}
+                baseLabel="Sheet colour"
+                onTheme={pickPrintTheme}
+                onPalette={(palette) => setPrintOptions((current) => ({ ...current, palette }))}
+              />
+            </div>
+            <div className="space-y-2">
+              <span className="text-xs font-medium">Print style</span>
+              <PrintStyleMenu
+                value={printOptions.printStyle}
+                onChange={(printStyle: PrintStyle) =>
+                  setPrintOptions((current) => ({ ...current, printStyle }))
+                }
+              />
+            </div>
+            <div className="space-y-2">
+              <span className="text-xs font-medium">Print margins</span>
+              <div className="flex gap-2">
+                {CHEAT_SHEET_MARGINS.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() =>
+                      setPrintOptions((current) => ({ ...current, margin: option.id }))
+                    }
+                    aria-pressed={printOptions.margin === option.id}
+                    className={cn(
+                      "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+                      printOptions.margin === option.id
+                        ? "border-primary bg-primary/15 text-primary"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] leading-4 text-muted-foreground">
+                How much white space the printer leaves around the card. The theme applies on
+                screen too — the sheet is paper, not app chrome.
+              </p>
             </div>
           </div>
 
@@ -305,7 +430,13 @@ function CheatSheetEditorPage() {
         </div>
 
         <div className="min-w-0">
-          <CheatSheetSheet sheet={draft} />
+          <CheatSheetSheet
+            sheet={draft}
+            theme={printTheme}
+            palette={printOptions.palette}
+            printStyle={printOptions.printStyle}
+            margin={printOptions.margin}
+          />
         </div>
       </div>
 

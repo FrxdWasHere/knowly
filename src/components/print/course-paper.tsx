@@ -1371,7 +1371,7 @@ function CoverBody({
             <span className="h-px w-4 bg-[color:var(--cover-line)]" />
           </div>
           <h1
-            className="mt-5 font-display text-[3em] font-bold leading-[1.04] tracking-tight"
+            className="mt-5 font-display text-[3em] font-bold leading-[1.04] tracking-tight text-[color:var(--cover-ink)]"
             style={fontFamily ? { fontFamily } : undefined}
           >
             {course.title}
@@ -1835,7 +1835,7 @@ function PaperLines({ count }: { count: number }) {
  * Print stylesheet injected per paper (overrides the app's default @page)
  * --------------------------------------------------------------------- */
 
-function printStylesheet(dims: { width: number; height: number }) {
+export function printStylesheet(dims: { width: number; height: number }) {
   return `@media print {
   @page { size: ${dims.width}px ${dims.height}px; margin: 0; }
   html, body { overflow: visible !important; height: auto !important; }
@@ -1898,5 +1898,11 @@ function printStylesheet(dims: { width: number; height: number }) {
      are already measured against the surface it paints, so nothing is forced
      white here — a light cover prints dark type. */
   .paper-flow .print-page .cover-art { color: var(--cover-ink, #1f2937) !important; }
+  /* Cover titles carry the design's own ink too, not just the wrapper: white
+     on a dark cover, dark on a light one. --cover-ink is the design's ink in
+     design mode and is reset to dark by the print-friendly cover reset, so
+     this one rule stays correct in both modes. Without it the title relies
+     on inheritance and the dark-forcing rules above can reach it. */
+  .paper-flow .print-page .cover-art h1 { color: var(--cover-ink, #ffffff) !important; }
 }`;
 }

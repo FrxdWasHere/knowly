@@ -49,7 +49,9 @@ describe("CheatSheetSheet — the printable card", () => {
   it("pins light paper in the print stylesheet", () => {
     const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
     expect(html).toContain("@media print");
-    expect(html).toContain("background: #ffffff !important");
+    // Classic theme paper: #fff page, dark ink — never a dark screen colour.
+    expect(html).toContain("background: #fff !important");
+    expect(html).toContain("color: #20252b !important");
   });
 
   it("shows an empty state instead of crashing on a blank sheet", () => {
@@ -68,5 +70,107 @@ describe("CheatSheetPointText", () => {
     expect(html).toContain("Plain start, ");
     expect(html).toContain("<strong>key term</strong>");
     expect(html).toContain(", plain end.");
+  });
+});
+
+describe("CheatSheetSheet — LaTeX", () => {
+  function mathSheet() {
+    const sheet = createCheatSheet("Physics", "Science", "#6d8cff");
+    sheet.sections = [
+      {
+        id: "s1",
+        title: "Energy $E = mc^2$",
+        points: [
+          { id: "p1", text: "The famous relation is $E = mc^2$." },
+          { id: "p2", text: "$$\\frac{1}{2}mv^2$$ is kinetic energy." },
+          { id: "p3", text: "The **energy $E$** term is bold and math." },
+        ],
+      },
+    ];
+    return sheet;
+  }
+
+  it("typesets inline $...$ instead of showing raw dollars", () => {
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={mathSheet()} />);
+    expect(html).toContain("katex");
+    expect(html).not.toContain("$E = mc^2$");
+  });
+
+  it("typesets display $$...$$ and math in section titles", () => {
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={mathSheet()} />);
+    expect(html).toContain("katex-display");
+    expect(html).toContain("Energy");
+  });
+
+  it("keeps bold working when a point mixes **bold** and math", () => {
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={mathSheet()} />);
+    expect(html).toContain("<strong>");
+    expect(html).toContain("katex");
+  });
+
+  it("uses the same rendering in print — the print path is this component", () => {
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={mathSheet()} />);
+    expect(html).toContain("@media print");
+    expect(html).toContain("katex");
+    expect(html).toContain("break-inside: avoid");
+  });
+});
+
+describe("CheatSheetSheet — document themes and print options", () => {
+  it("applies the chosen theme's paper colours on screen and in print", () => {
+    const html = renderToStaticMarkup(
+      <CheatSheetSheet sheet={filledSheet()} theme="manuscript" />,
+    );
+    // Manuscript paper: warm page, dark brown ink.
+    expect(html).toContain("#f8f1e2");
+    expect(html).toContain("#392c1b");
+    expect(html).not.toContain("#f7f7f5");
+  });
+
+  it("a dark screen theme still prints light paper with dark ink", () => {
+    const html = renderToStaticMarkup(
+      <CheatSheetSheet sheet={filledSheet()} theme="terminal" />,
+    );
+    // Terminal's paper mode is light; its dark screen page must never appear.
+    expect(html).toContain("#f6fbf7");
+    expect(html).toContain("#172b20");
+    expect(html).not.toContain("#0d1712");
+  });
+
+  it("print-friendly strips the pattern and uses white paper", () => {
+    const design = renderToStaticMarkup(
+      <CheatSheetSheet sheet={filledSheet()} theme="field-notes" printStyle="design" />,
+    );
+    expect(design).toContain("repeating-linear-gradient");
+    const friendly = renderToStaticMarkup(
+      <CheatSheetSheet sheet={filledSheet()} theme="field-notes" printStyle="friendly" />,
+    );
+    expect(friendly).not.toContain("repeating-linear-gradient");
+    expect(friendly).toContain("background: #ffffff !important");
+  });
+
+  it("LaTeX stays visible under a theme — KaTeX inherits the paper ink", () => {
+    const sheet = createCheatSheet("Physics", "Science");
+    sheet.sections = [
+      {
+        id: "s1",
+        title: "Motion",
+        points: [{ id: "p1", text: "Speed is $v = d/t$." }],
+      },
+    ];
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={sheet} theme="manuscript" />);
+    expect(html).toContain("katex");
+    expect(html).toContain("#392c1b");
+  });
+
+  it("margin settings reach the printed sheet via @page", () => {
+    const def = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
+    expect(def).toContain("@page { margin: 0.5in; }");
+    const narrow = renderToStaticMarkup(
+      <CheatSheetSheet sheet={filledSheet()} margin="narrow" />,
+    );
+    expect(narrow).toContain("@page { margin: 0.25in; }");
+    const wide = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} margin="wide" />);
+    expect(wide).toContain("@page { margin: 0.75in; }");
   });
 });
