@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { MathText } from "@/components/math/math-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -13,6 +14,7 @@ import {
   CHEAT_SHEET_COLORS,
   type CheatSheet,
 } from "@/lib/cheat-sheets";
+import { hasLatex } from "@/lib/math";
 import { cn } from "@/lib/utils";
 import { useKnowly } from "@/store/knowly";
 
@@ -112,7 +114,9 @@ function CheatSheetsPage() {
               <article key={sheet.id} className="panel flex flex-col p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 className="truncate font-display text-base font-semibold">{sheet.title}</h2>
+                    <h2 className="truncate font-display text-base font-semibold">
+                      {hasLatex(sheet.title) ? <MathText text={sheet.title} /> : sheet.title}
+                    </h2>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {[
                         sheet.subject,

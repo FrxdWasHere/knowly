@@ -1,43 +1,201 @@
 import type { CSSProperties } from "react";
+import { MathText } from "@/components/math/math-text";
+import { documentThemeStyle, getDocumentThemeDesign } from "@/lib/document-themes";
+import { paperThemeVars, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
 import { cheatSheetStats, type CheatSheet } from "@/lib/cheat-sheets";
+import { hasLatex } from "@/lib/math";
+import type { PrintStyle } from "@/components/print/print-style-menu";
 import { cn } from "@/lib/utils";
 
 /**
  * The cheat sheet as a printable card: short titled sections in a two-column
  * grid of clean tiles — dense but readable, one page where possible.
  *
- * Screen: theme tokens, so dark mode and Potato Mode behave like the rest of
- * the app (no animations here to kill). Print: the injected stylesheet pins
- * light paper and dark ink, like the module/course papers — a dark theme's
- * near-white foreground must never reach paper.
+ * Themes: the sheet is a paper artifact, like the module/course papers — it
+ * always renders on document-theme paper colours (screen and print alike),
+ * never on the app's dark tokens. The chosen theme supplies the paper,
+ * surface, ink, fonts and pattern; the sheet's own colour stays the accent
+ * (a picked palette overrides it — see the precedence in
+ * cheatSheetPaperColors). Print safety comes from the theme's "paper" mode:
+ * every theme's paper colours are a light page with dark ink, so a dark
+ * screen theme (terminal, neon, leather…) still prints readable — the
+ * near-white screen ink never reaches paper.
  */
 
-/** Renders `**bold**` inline; everything else is plain text. */
+/** Print margins: the page margin the printer leaves around the card.
+ * Standard 0.5in matches the module/course papers' fixed content margin. */
+export type CheatSheetMargin = "narrow" | "standard" | "wide";
+
+export const CHEAT_SHEET_MARGINS: {
+  id: CheatSheetMargin;
+  label: string;
+  /** @page margin, and the label's plain-English meaning */
+  pageMargin: string;
+}[] = [
+  { id: "narrow", label: "Narrow", pageMargin: "0.25in" },
+  { id: "standard", label: "Standard", pageMargin: "0.5in" },
+  { id: "wide", label: "Wide", pageMargin: "0.75in" },
+];
+
+/** localStorage key for the per-visit print choices (palette, style, margin). */
+export const CHEAT_SHEET_PRINT_STORAGE_KEY = "knowly.cheat-sheet-print.v1";
+
+export interface CheatSheetPrintOptions {
+  theme?: ExamTheme;
+  palette?: ExamPaletteId | "theme";
+  printStyle?: PrintStyle;
+  margin?: CheatSheetMargin;
+}
+
+export const DEFAULT_CHEAT_SHEET_PRINT_OPTIONS: Required<CheatSheetPrintOptions> = {
+  theme: "classic",
+  palette: "theme",
+  printStyle: "design",
+  margin: "standard",
+};
+
+export interface CheatSheetPaperColors {
+  page: string;
+  surface: string;
+  ink: string;
+  muted: string;
+  border: string;
+  /** the accent actually used: a picked palette wins, then the sheet's own
+   * colour, then the theme's default accent (paperThemeVars' order). */
+  accent: string;
+  /** page pattern, or "none" for print-friendly */
+  pattern: string;
+}
+
+/**
+ * The theme's paper colours for this sheet. "friendly" strips the
+ * ink-heavy layers: white paper, no pattern, accent rules only.
+ */
+export function cheatSheetPaperColors(
+  theme: ExamTheme,
+  palette: ExamPaletteId | "theme",
+  sheetColor: string,
+  printStyle: PrintStyle,
+): CheatSheetPaperColors {
+  const design = getDocumentThemeDesign(theme);
+  const { accent } = paperThemeVars(theme, palette, sheetColor);
+  const friendly = printStyle === "friendly";
+  return {
+    page: friendly ? "#ffffff" : design.paperPage,
+    surface: friendly ? "#ffffff" : design.paperSurface,
+    ink: design.paperInk,
+    muted: friendly ? "#5b6472" : design.paperMuted,
+    border: friendly
+      ? "#d1d5db"
+      : `color-mix(in srgb, ${design.paperInk} 20%, ${design.paperPage})`,
+    accent,
+    pattern: friendly ? "none" : design.pagePattern,
+  };
+}
+
+/**
+ * Root style for the sheet: the document theme in "paper" mode, plus the
+ * app tokens pinned to the theme's paper colours — the same trick as the
+ * module/course papers' `.paper-skin`, so the existing bg-card /
+ * text-foreground / border-border classes resolve to paper instead of the
+ * app theme. KaTeX inherits the pinned ink, so math stays visible.
+ */
+export function cheatSheetRootStyle(colors: CheatSheetPaperColors, theme: ExamTheme): CSSProperties {
+  const base = documentThemeStyle(theme, "paper", colors.accent);
+  return {
+    ...base,
+    backgroundImage: colors.pattern,
+    backgroundColor: colors.page,
+    color: colors.ink,
+    "--document-page": colors.page,
+    "--document-surface": colors.surface,
+    "--document-ink": colors.ink,
+    "--document-muted": colors.muted,
+    "--background": colors.page,
+    "--foreground": colors.ink,
+    "--card": colors.surface,
+    "--card-foreground": colors.ink,
+    "--muted": colors.surface,
+    "--muted-foreground": colors.muted,
+    "--border": colors.border,
+    "--surface": colors.surface,
+    "--surface-2": colors.page,
+    "--primary": colors.accent,
+    "--primary-foreground": "#ffffff",
+    "--color-background": colors.page,
+    "--color-foreground": colors.ink,
+    "--color-card": colors.surface,
+    "--color-card-foreground": colors.ink,
+    "--color-muted": colors.surface,
+    "--color-muted-foreground": colors.muted,
+    "--color-border": colors.border,
+    "--color-surface": colors.surface,
+    "--color-surface-2": colors.page,
+    "--color-primary": colors.accent,
+    "--color-primary-foreground": "#ffffff",
+    "--cheat-accent": colors.accent,
+    colorScheme: "light",
+  } as CSSProperties;
+}
+
+/**
+ * A user string with its LaTeX typeset when it has any — plain text
+ * otherwise, so non-math strings render byte-identically to before.
+ * MathText imports the KaTeX stylesheet, so the same rendering (and the
+ * same CSS) reaches the printed page: print is this component's live DOM
+ * via window.print(), not a separate render.
+ */
+function SheetText({ text }: { text: string }) {
+  return hasLatex(text) ? <MathText text={text} /> : <>{text}</>;
+}
+
+/** Renders `**bold**` inline; everything else is plain text. Math inside a
+ * bold span (or a plain part) is typeset by KaTeX via MathText. */
 export function CheatSheetPointText({ text }: { text: string }) {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return (
     <>
       {parts.map((part, index) => {
         if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-          return <strong key={index}>{part.slice(2, -2)}</strong>;
+          const inner = part.slice(2, -2);
+          return (
+            <strong key={index}>
+              {hasLatex(inner) ? <MathText text={inner} /> : inner}
+            </strong>
+          );
         }
-        return <span key={index}>{part}</span>;
+        return hasLatex(part) ? (
+          <MathText key={index} text={part} />
+        ) : (
+          <span key={index}>{part}</span>
+        );
       })}
     </>
   );
 }
 
-function cheatSheetPrintStylesheet(): string {
-  return `@media print {
+/**
+ * The print stylesheet, in the theme's paper colours. The @page margin is
+ * the chosen print margin; the colours are the theme's paper mode, so a
+ * dark screen theme still prints light paper with dark ink.
+ */
+export function cheatSheetPrintStylesheet(
+  colors: CheatSheetPaperColors,
+  margin: CheatSheetMargin,
+): string {
+  const pageMargin =
+    CHEAT_SHEET_MARGINS.find((m) => m.id === margin)?.pageMargin ?? "0.5in";
+  return `@page { margin: ${pageMargin}; }
+@media print {
   .cheat-sheet {
-    background: #ffffff !important;
-    color: #111827 !important;
+    background: ${colors.page} !important;
+    color: ${colors.ink} !important;
     box-shadow: none !important;
-    border-color: #d1d5db !important;
+    border-color: ${colors.border} !important;
   }
   .cheat-sheet * {
-    color: #111827 !important;
-    border-color: #d1d5db !important;
+    color: ${colors.ink} !important;
+    border-color: ${colors.border} !important;
     background-color: transparent !important;
     box-shadow: none !important;
   }
@@ -53,33 +211,53 @@ function cheatSheetPrintStylesheet(): string {
   .cheat-sheet .cheat-sheet-section {
     break-inside: avoid;
     page-break-inside: avoid;
-    background: #ffffff !important;
-    border-color: #d1d5db !important;
+    background: ${colors.surface} !important;
+    border-color: ${colors.border} !important;
   }
   .cheat-sheet .cheat-sheet-section-title {
-    background: #f3f4f6 !important;
+    background: ${colors.page} !important;
   }
 }`;
 }
 
-export function CheatSheetSheet({ sheet }: { sheet: CheatSheet }) {
+export function CheatSheetSheet({
+  sheet,
+  theme = "classic",
+  palette = "theme",
+  printStyle = "design",
+  margin = "standard",
+}: {
+  sheet: CheatSheet;
+  theme?: ExamTheme;
+  palette?: ExamPaletteId | "theme";
+  printStyle?: PrintStyle;
+  margin?: CheatSheetMargin;
+}) {
   const stats = cheatSheetStats(sheet);
+  const colors = cheatSheetPaperColors(theme, palette, sheet.color, printStyle);
   return (
     <div
       className="cheat-sheet rounded-2xl border border-border bg-card text-card-foreground"
-      style={{ "--cheat-accent": sheet.color } as CSSProperties}
+      style={cheatSheetRootStyle(colors, theme)}
     >
-      <style>{cheatSheetPrintStylesheet()}</style>
+      <style>{cheatSheetPrintStylesheet(colors, margin)}</style>
       <div className="border-b border-border px-5 pb-4 pt-5">
         <div
           className="cheat-sheet-accent h-1.5 w-16 rounded-full"
           style={{ background: sheet.color }}
         />
-        <h2 className="mt-3 font-display text-xl font-semibold leading-tight">{sheet.title}</h2>
+        <h2 className="mt-3 font-display text-xl font-semibold leading-tight">
+          <SheetText text={sheet.title} />
+        </h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          {[sheet.subject, `${stats.sections} sections`, `${stats.filledPoints} key points`]
-            .filter(Boolean)
-            .join(" · ")}
+          {sheet.subject ? (
+            <>
+              <SheetText text={sheet.subject} />
+              {" · "}
+            </>
+          ) : null}
+          {stats.sections} sections{" · "}
+          {stats.filledPoints} key points
         </p>
       </div>
       <div className="cheat-sheet-grid grid gap-3 p-4 sm:grid-cols-2">
@@ -89,7 +267,11 @@ export function CheatSheetSheet({ sheet }: { sheet: CheatSheet }) {
             className="cheat-sheet-section overflow-hidden rounded-xl border border-border bg-surface/50"
           >
             <h3 className="cheat-sheet-section-title border-b border-border bg-surface-2/60 px-3 py-2 text-[13px] font-semibold leading-snug">
-              {section.title.trim() || "Untitled section"}
+              {section.title.trim() ? (
+                <SheetText text={section.title.trim()} />
+              ) : (
+                "Untitled section"
+              )}
             </h3>
             <ul className="space-y-1.5 px-3 py-2.5">
               {section.points.map((point) => (
