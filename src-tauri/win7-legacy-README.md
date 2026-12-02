@@ -31,6 +31,12 @@ Chrome 109 (see `KNOWLY_LEGACY_WIN7` in `vite.config.ts`).
   `src-tauri/` before building, as described below.
 - `.github/workflows/win7-legacy.yml` — CI build on a Windows runner.
   It fails loudly if the fixed runtime is absent; see its notes.
+  **Not in the repo yet:** the workflow file was written but could not
+  be pushed with this PR — the GitHub connector token used for the push
+  lacks the `workflow` scope, and GitHub rejects workflow-file writes
+  from it. Add the file by hand from the local worktree copy
+  (`~/workspace/knowly-repo-win7/.github/workflows/win7-legacy.yml`)
+  once the connection is re-authorized with workflow scope.
 
 ## Getting the WebView2 109 fixed runtime (manual step)
 
@@ -91,11 +97,12 @@ npm run desktop:build -- --bundles nsis
 
 ## Building in CI
 
-`.github/workflows/win7-legacy.yml` runs on a Windows runner with
-Rust 1.77.2 and Node 22. It is manual-dispatch only. Because the fixed
-runtime cannot be downloaded reliably in CI, the workflow **fails loudly
-with instructions if the runtime folder is absent** — the local build
-above is the primary path until a stable runtime source exists.
+`.github/workflows/win7-legacy.yml` (not in the repo yet — see the note
+above) runs on a Windows runner with Rust 1.77.2 and Node 22. It is
+manual-dispatch only. Because the fixed runtime cannot be downloaded
+reliably in CI, the workflow **fails loudly with instructions if the
+runtime folder is absent** — the local build above is the primary path
+until a stable runtime source exists.
 
 ## What is still NOT verified
 
