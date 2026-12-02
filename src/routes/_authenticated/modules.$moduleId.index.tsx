@@ -46,6 +46,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 import { extractModuleHeadings } from "@/lib/module-headings";
+import { READ_COMPLETE_THRESHOLD, bucketReadFraction, readFractionForScroll } from "@/lib/courses";
 import type { ExamTheme } from "@/lib/exam-print";
 import { serializeModuleJson } from "@/lib/module-schema";
 import { buildModuleShareSnapshot } from "@/lib/share-content";
@@ -98,6 +99,16 @@ function ModuleEditor() {
 
   const readingRef = useRef<HTMLDivElement>(null);
   const [contentsOpen, setContentsOpen] = useState(false);
+  // Latest module status / read fraction, for the completion guard — the
+  // scroll handler's closure is stale, so it reads these refs instead.
+  const moduleStatusRef = useRef(progress?.status);
+  moduleStatusRef.current = progress?.status;
+  const moduleReadFractionRef = useRef(progress?.readFraction ?? 0);
+  moduleReadFractionRef.current = progress?.readFraction ?? 0;
+  const moduleXpAwardedRef = useRef<string | null>(null);
+  const moduleAutoCompletedRef = useRef<string | null>(null);
+  const moduleScrolledRef = useRef(false);
+  const moduleLastWrittenFractionRef = useRef(0);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   const showOutline =
     !editing && ((module?.objectives.length ?? 0) > 0 || moduleHeadings.length > 0);
@@ -126,6 +137,104 @@ function ModuleEditor() {
     targets.forEach((target) => observer.observe(target));
     return () => observer.disconnect();
   }, [editing, module, moduleHeadings]);
+
+  /**
+   * Complete this module. The +25 XP is awarded ONCE per module, ever:
+   * the persisted status blocks a second award after a reload, and
+   * moduleXpAwardedRef blocks one inside this mount. Auto-complete stays
+   * on the page — it never navigates away from the reader.
+   */
+  const completeModule = () => {
+    // Lives before the early return (hooks cannot sit after it), so guard
+    // here: it is only ever called when the module exists.
+    if (!module) return;
+    const alreadyComplete = moduleStatusRef.current === "completed";
+    const alreadyAwarded = moduleXpAwardedRef.current === module.id;
+    if (!alreadyComplete) {
+      updateModuleProgress(module.id, (p) => ({
+        ...p,
+        status: "completed",
+        completedAt: Date.now(),
+      }));
+    }
+    if (!alreadyComplete && !alreadyAwarded && state.settings.xpEnabled) {
+      moduleXpAwardedRef.current = module.id;
+      recordSession({
+        mode: "study",
+        deckIds: module.linkedDeckIds,
+        deckTitles: [module.title],
+        answered: module.questions.length,
+        correct: module.questions.length,
+        skipped: 0,
+        durationMs: (module.estimatedMinutes ?? 15) * 60_000,
+        xpEarned: 25,
+        bestCombo: 0,
+        masteredIds: {},
+        conceptStats: {},
+      });
+    }
+    if (!alreadyComplete) {
+      toast.success("Module complete — +25 XP");
+    }
+  };
+
+  const markComplete = () => completeModule();
+
+  // Reading progress: track scroll depth through the module, store the max
+  // fraction reached (bucketed), mark in-progress on first read, and
+  // auto-complete once the reader reaches the end. A real scroll is
+  // required first — merely opening a short module must never award XP.
+  useEffect(() => {
+    if (editing || !module) return;
+    moduleAutoCompletedRef.current = null;
+    moduleScrolledRef.current = false;
+    moduleLastWrittenFractionRef.current = moduleReadFractionRef.current;
+    const root = readingRef.current;
+    if (!root) return;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const rect = root.getBoundingClientRect();
+      const top = rect.top + window.scrollY;
+      const fraction = readFractionForScroll(window.scrollY + window.innerHeight, top, rect.height);
+      const bucketed = bucketReadFraction(fraction);
+      const prev = Math.max(moduleReadFractionRef.current, moduleLastWrittenFractionRef.current);
+      if (bucketed > prev && moduleStatusRef.current !== "completed") {
+        moduleLastWrittenFractionRef.current = bucketed;
+        updateModuleProgress(module.id, (p) => ({
+          ...p,
+          status: p.status === "completed" ? "completed" : "in-progress",
+          readFraction: Math.max(p.readFraction ?? 0, bucketed),
+        }));
+      }
+      if (
+        fraction >= READ_COMPLETE_THRESHOLD &&
+        moduleScrolledRef.current &&
+        moduleAutoCompletedRef.current !== moduleId
+      ) {
+        moduleAutoCompletedRef.current = moduleId;
+        completeModule();
+      }
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+    const onScroll = () => {
+      moduleScrolledRef.current = true;
+      schedule();
+    };
+    measure();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", schedule);
+      if (raf) cancelAnimationFrame(raf);
+    };
+    // Only re-run per module / edit mode; completeModule reads the latest
+    // status and settings via refs, so the stale closure is safe here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moduleId, editing]);
 
   if (!module) {
     return (
@@ -189,28 +298,6 @@ function ModuleEditor() {
 
   const removeBlock = (id: string) => {
     patch({ blocks: module.blocks.filter((b) => b.id !== id) });
-  };
-
-  const markComplete = () => {
-    updateModuleProgress(module.id, (p) => ({
-      ...p,
-      status: "completed",
-      completedAt: Date.now(),
-    }));
-    recordSession({
-      mode: "study",
-      deckIds: module.linkedDeckIds,
-      deckTitles: [module.title],
-      answered: module.questions.length,
-      correct: module.questions.length,
-      skipped: 0,
-      durationMs: (module.estimatedMinutes ?? 15) * 60_000,
-      xpEarned: 25,
-      bestCombo: 0,
-      masteredIds: {},
-      conceptStats: {},
-    });
-    toast.success("Module complete — +25 XP");
   };
 
   const importActivity = () => {
@@ -344,6 +431,9 @@ function ModuleEditor() {
           <Clock3 className="size-3.5" /> {module.estimatedMinutes} min
         </span>
         <Badge variant="outline">{progress?.status ?? "not-started"}</Badge>
+        {progress?.status === "in-progress" && (progress?.readFraction ?? 0) > 0 && (
+          <Badge variant="outline">Read {Math.round((progress?.readFraction ?? 0) * 100)}%</Badge>
+        )}
         {module.linkedDeckIds.length > 0 && (
           <Badge variant="outline">{module.linkedDeckIds.length} activities</Badge>
         )}

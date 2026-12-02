@@ -1000,7 +1000,7 @@ function CourseSidebar({
   );
 }
 
-function CourseOutline({
+export function CourseOutline({
   course,
   pathname,
   search,
@@ -1116,8 +1116,17 @@ function CourseOutline({
                   className="relative ml-4 border-l border-sidebar-border/80 pb-2 pl-2.5 pr-1"
                 >
                   {module.lessons.map((lesson) => {
-                    const complete = lessonProgress(progress, lesson.id).status === "completed";
+                    const lessonState = lessonProgress(progress, lesson.id);
+                    const complete = lessonState.status === "completed";
                     const active = lesson.id === activeLessonId;
+                    // In-progress lessons show how far the reader got, so
+                    // the outline visibly moves while reading — a lesson
+                    // that was opened but never finished no longer looks
+                    // identical to one never started.
+                    const readPercent =
+                      lessonState.status === "in-progress"
+                        ? Math.round((lessonState.readFraction ?? 0) * 100)
+                        : 0;
                     return (
                       <Link
                         key={lesson.id}
@@ -1142,6 +1151,11 @@ function CourseOutline({
                           />
                         )}
                         <span className="min-w-0 flex-1 truncate">{lesson.title}</span>
+                        {readPercent > 0 && (
+                          <span className="shrink-0 text-[9px] tabular-nums text-primary">
+                            {readPercent}%
+                          </span>
+                        )}
                         {lesson.estimatedMinutes ? (
                           <span className="shrink-0 text-[9px] tabular-nums text-muted-foreground/60">
                             {lesson.estimatedMinutes}m

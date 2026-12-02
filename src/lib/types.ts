@@ -315,6 +315,13 @@ export interface CourseLessonProgress {
   status: "not-started" | "in-progress" | "completed";
   openedAt?: number;
   completedAt?: number;
+  /**
+   * How far into the lesson the reader has got, 0–1 (max scroll depth
+   * reached). In-progress lessons count this as partial credit in
+   * courseStats percent, so the progress bar moves while reading instead of
+   * only jumping when the Complete button is pressed.
+   */
+  readFraction?: number;
   /** spaced-repetition schedule for this lesson's checkpoints */
   srs: Record<string, import("./srs").SrsCard>;
   notes?: string;
@@ -350,6 +357,8 @@ export interface ModuleProgress {
   status: "not-started" | "in-progress" | "completed";
   openedAt: number;
   completedAt?: number;
+  /** How far into the module the reader has got, 0–1 (max scroll depth). */
+  readFraction?: number;
   questionStats: Record<string, { attempts: number; correct: number; lastAnsweredAt: number }>;
   notes?: string;
   bookmarks?: string[];
