@@ -411,6 +411,12 @@ interface Ctx {
     courseId: string,
     updater: (progress: CourseProgress) => CourseProgress,
   ) => void;
+  /**
+   * Record how far the reader has got through a lesson (0–1). Only ever
+   * grows, and only writes when the 5% bucket increases, so a scroll
+   * listener can call it freely without spamming autosave.
+   */
+  updateLessonReadFraction: (courseId: string, lessonId: string, fraction: number) => void;
   addModule: (module: Module) => void;
   updateModule: (id: string, patch: Partial<Module>) => void;
   deleteModule: (id: string) => void;
@@ -1164,6 +1170,10 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         const existing = progress.lessons[lessonId];
         const now = Date.now();
         const lessonProgress = {
+          // Spread first: readFraction (and any future per-lesson field)
+          // must survive a status change — a rebuild that drops it would
+          // silently erase the reader's progress.
+          ...existing,
           status,
           openedAt: existing?.openedAt ?? now,
           completedAt: status === "completed" ? (existing?.completedAt ?? now) : undefined,
@@ -1179,6 +1189,45 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
               ...progress,
               lastStudiedAt: now,
               lessons: { ...progress.lessons, [lessonId]: lessonProgress },
+            },
+          },
+        };
+      });
+    },
+    [setState],
+  );
+
+  const updateLessonReadFraction = useCallback(
+    (courseId: string, lessonId: string, fraction: number) => {
+      const bucketed = Math.min(1, Math.max(0, Math.floor(fraction * 20) / 20));
+      setState((s) => {
+        const progress = ensureProgress(s, courseId);
+        const existing = progress.lessons[lessonId];
+        // Completed lessons already count as 1 — nothing to record.
+        if (existing?.status === "completed") return s;
+        const prev = existing?.readFraction ?? 0;
+        // Only ever grows, and only on a bucket step: returning the same
+        // state reference keeps React (and the autosave) quiet.
+        if (bucketed <= prev) return s;
+        const now = Date.now();
+        return {
+          ...s,
+          courseProgress: {
+            ...s.courseProgress,
+            [courseId]: {
+              ...progress,
+              lastStudiedAt: now,
+              lessons: {
+                ...progress.lessons,
+                [lessonId]: {
+                  ...existing,
+                  status: existing?.status ?? "in-progress",
+                  openedAt: existing?.openedAt ?? now,
+                  readFraction: bucketed,
+                  srs: existing?.srs ?? {},
+                  bookmarks: existing?.bookmarks ?? [],
+                },
+              },
             },
           },
         };
@@ -1208,6 +1257,10 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
               lessons: {
                 ...progress.lessons,
                 [lessonId]: {
+                  // Spread first so readFraction survives answering a
+                  // checkpoint — otherwise a checkpoint answer would wipe
+                  // the reader's scroll progress for the lesson.
+                  ...existing,
                   status: existing?.status === "completed" ? "completed" : "in-progress",
                   openedAt: existing?.openedAt ?? now,
                   completedAt: existing?.completedAt,
@@ -1419,6 +1472,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       updateStageProgress,
       regenerateLearningPath,
       markCourseLesson,
+      updateLessonReadFraction,
       recordCourseQuestion,
       recordCourseAssessment,
       reviewQuestion,
@@ -1512,6 +1566,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       updateStageProgress,
       regenerateLearningPath,
       markCourseLesson,
+      updateLessonReadFraction,
       recordCourseQuestion,
       recordCourseAssessment,
       reviewQuestion,

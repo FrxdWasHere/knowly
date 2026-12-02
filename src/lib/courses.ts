@@ -59,10 +59,41 @@ export function lessonProgress(
   return (
     progress?.lessons[lessonId] ?? {
       status: "not-started",
+      readFraction: 0,
       srs: {},
       bookmarks: [],
     }
   );
+}
+
+/**
+ * Reading progress: reaching this fraction of a lesson/module counts as
+ * having read it. 0.9 — not 1.0 — because the last stretch of a lesson is
+ * usually the checkpoint/footer area, and a reader who got 90% of the way
+ * down has read the lesson. A flick-scroll does not count: the fraction is
+ * only stored when it actually grows, and auto-complete fires once.
+ */
+export const READ_COMPLETE_THRESHOLD = 0.9;
+
+/** Bucket a raw 0–1 scroll fraction to 5% steps so the store is not written on every pixel. */
+export function bucketReadFraction(fraction: number): number {
+  const clamped = Math.min(1, Math.max(0, fraction));
+  return Math.floor(clamped * 20) / 20;
+}
+
+/**
+ * How far the reader has got through an element, from the viewport's bottom
+ * edge: 0 when the element's top is just below the viewport, 1 when the
+ * bottom has passed it. Pure geometry — the pages feed it
+ * window.scrollY + innerHeight, the element's document offsetTop and its height.
+ */
+export function readFractionForScroll(
+  viewportBottom: number,
+  elementTop: number,
+  elementHeight: number,
+): number {
+  if (elementHeight <= 0) return 0;
+  return Math.min(1, Math.max(0, (viewportBottom - elementTop) / elementHeight));
 }
 
 export function lessonStats(
@@ -101,10 +132,19 @@ export function courseStats(course: Course, progress: CourseProgress | undefined
   let assessments = 0;
   let passedAssessments = 0;
   let lastStudiedAt = progress?.lastStudiedAt ?? null;
+  // Reading credit: a completed lesson counts 1, an in-progress lesson
+  // counts its read fraction — so the percent bar moves while the reader
+  // is still reading, instead of only jumping on the Complete button.
+  let readingCredit = 0;
 
   for (const { lesson } of entries) {
     const state = lessonProgress(progress, lesson.id);
-    if (state.status === "completed") completedLessons += 1;
+    if (state.status === "completed") {
+      completedLessons += 1;
+      readingCredit += 1;
+    } else if (state.status === "in-progress") {
+      readingCredit += Math.min(1, Math.max(0, state.readFraction ?? 0));
+    }
     if (state.openedAt) lastStudiedAt = Math.max(lastStudiedAt ?? 0, state.openedAt);
     const stats = lessonStats(progress, lesson);
     questions += stats.total;
@@ -128,9 +168,9 @@ export function courseStats(course: Course, progress: CourseProgress | undefined
     completedLessons,
     questions: totalQuestions,
     answered,
-    percent: totalQuestions
-      ? Math.round((completedLessons / Math.max(entries.length, 1)) * 100)
-      : 0,
+    // Lesson progress, not question progress: a course with lessons but no
+    // questions still shows its reading percent (it used to report 0).
+    percent: Math.round((readingCredit / Math.max(entries.length, 1)) * 100),
     due,
     assessments,
     passedAssessments,

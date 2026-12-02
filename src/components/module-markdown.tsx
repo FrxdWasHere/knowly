@@ -430,7 +430,11 @@ export function ModuleMarkdownText({
       onKeyUp={handleSelection}
       onClick={handleClick}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={rehypePlugins}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={rehypePlugins}
+        components={components}
+      >
         {markdown}
       </ReactMarkdown>
       {selectionAction && onAddHighlight && (

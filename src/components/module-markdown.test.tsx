@@ -92,3 +92,62 @@ describe("Module Markdown highlights", () => {
     expect(serialized).not.toContain("dataReadingHighlightId");
   });
 });
+
+/**
+ * Outline anchor contract: the module page's "In this module" outline links
+ * to `#${heading.id}` where the ids come from extractModuleHeadings, and the
+ * document renders headings through ModuleMarkdownText, which assigns ids
+ * via nextHeadingId. The two sequences must agree exactly — a heading the
+ * renderer emits but the extractor misses (or vice versa) makes an outline
+ * link point at an id that is not in the DOM, so the click does nothing.
+ * Regression: the renderer used to drop its `components` overrides, so no
+ * heading ever got an id and every outline link was dead.
+ */
+import { renderToStaticMarkup } from "react-dom/server";
+import { ModuleMarkdownText } from "@/components/module-markdown";
+import { extractModuleHeadings } from "@/lib/module-headings";
+
+const OUTLINE_PREFIX = "module-m1-block-b1";
+
+function renderedHeadingIds(markdown: string): string[] {
+  const html = renderToStaticMarkup(
+    <ModuleMarkdownText markdown={markdown} headingPrefix={OUTLINE_PREFIX} />,
+  );
+  return [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+}
+
+describe("Module Markdown: outline ids match rendered heading ids", () => {
+  const cases: Array<[string, string]> = [
+    ["ATX headings", "# Title\n\nSome text.\n\n## Section one\n\nMore text.\n\n### Detail\n\nEnd."],
+    ["setext headings", "Title\n=====\n\nSome text.\n\nSection one\n------------\n\nEnd."],
+    [
+      "headings inside blockquotes",
+      "# Title\n\n> ## Quoted heading\n\n> Some quote.\n\n## After\n\nEnd.",
+    ],
+    [
+      "headings inside list items",
+      "# Title\n\n- # Listed heading\n\n1. ## Numbered heading\n\n## After",
+    ],
+    [
+      "headings after a fenced code block",
+      "# Title\n\n```\n# Not a heading\n```\n\n## After code\n\nEnd.",
+    ],
+    ["duplicate headings", "# Intro\n\nText.\n\n## Intro\n\nText.\n\n## Intro\n\nEnd."],
+    [
+      "headings with inline formatting",
+      "# The **cell** and its `parts`\n\nText.\n\n## A [link](https://example.com) heading\n\nEnd.",
+    ],
+    [
+      "mixed document",
+      "Title\n=====\n\nIntro.\n\n## First section\n\n> ## A quoted aside\n\nText.\n\n---\n\n## Second section\n\nEnd.",
+    ],
+    ["bare hash lines", "# Title\n\n#\n\n## After"],
+  ];
+  for (const [name, markdown] of cases) {
+    it(name, () => {
+      const outline = extractModuleHeadings(markdown, OUTLINE_PREFIX).map((h) => h.id);
+      expect(outline.length).toBeGreaterThan(0);
+      expect(renderedHeadingIds(markdown)).toEqual(outline);
+    });
+  }
+});

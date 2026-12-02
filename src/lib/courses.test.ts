@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { SAMPLE_COURSE_JSON, validateCourseJson } from "./course-schema";
 import {
+  READ_COMPLETE_THRESHOLD,
   allCourseQuestions,
   allLessons,
+  bucketReadFraction,
   courseStats,
   findLesson,
   lessonProgress,
   linkedDeckIdsForCourse,
   nextLesson,
+  readFractionForScroll,
 } from "./courses";
 import type { Course, CourseLesson, Deck, Question } from "./types";
 
@@ -175,6 +178,85 @@ describe("course progress helpers", () => {
 
   it("treats missing lesson progress as not started", () => {
     expect(lessonProgress(undefined, "lesson-1").status).toBe("not-started");
+  });
+
+  it("counts in-progress reading as partial credit in percent, not in the completed count", () => {
+    const course = baseCourse();
+    const stats = courseStats(course, {
+      courseId: course.id,
+      startedAt: 1,
+      lessons: {
+        "lesson-1": { status: "completed", srs: {}, bookmarks: [] },
+        // Half-read: worth half a lesson in the bar, still not completed.
+        "lesson-2": { status: "in-progress", readFraction: 0.5, srs: {}, bookmarks: [] },
+      },
+      questionStats: {},
+      assessments: {},
+    });
+    expect(stats.completedLessons).toBe(1);
+    expect(stats.percent).toBe(75);
+  });
+
+  it("a fully-read but uncompleted lesson counts fully in percent, never as completed", () => {
+    const course = baseCourse();
+    const stats = courseStats(course, {
+      courseId: course.id,
+      startedAt: 1,
+      lessons: {
+        "lesson-1": { status: "in-progress", readFraction: 1, srs: {}, bookmarks: [] },
+        "lesson-2": { status: "not-started", srs: {}, bookmarks: [] },
+      },
+      questionStats: {},
+      assessments: {},
+    });
+    expect(stats.completedLessons).toBe(0);
+    expect(stats.percent).toBe(50);
+  });
+
+  it("reports lesson percent for a course with no questions at all", () => {
+    const course = baseCourse();
+    course.modules[0].lessons = [lesson("lesson-1"), lesson("lesson-2")];
+    const stats = courseStats(course, {
+      courseId: course.id,
+      startedAt: 1,
+      lessons: {
+        "lesson-1": { status: "completed", srs: {}, bookmarks: [] },
+      },
+      questionStats: {},
+      assessments: {},
+    });
+    expect(stats.questions).toBe(0);
+    expect(stats.percent).toBe(50);
+  });
+
+  it("defaults a missing lesson's read fraction to 0", () => {
+    expect(lessonProgress(undefined, "lesson-1").readFraction).toBe(0);
+  });
+
+  describe("reading progress geometry", () => {
+    it("buckets fractions to 5% steps and clamps to 0–1", () => {
+      expect(bucketReadFraction(0)).toBe(0);
+      expect(bucketReadFraction(0.24)).toBe(0.2);
+      expect(bucketReadFraction(0.25)).toBe(0.25);
+      expect(bucketReadFraction(0.99)).toBe(0.95);
+      expect(bucketReadFraction(1)).toBe(1);
+      expect(bucketReadFraction(1.4)).toBe(1);
+      expect(bucketReadFraction(-0.2)).toBe(0);
+    });
+
+    it("measures how far the viewport bottom has travelled through an element", () => {
+      // Element spans document y 1000–3000 (height 2000).
+      expect(readFractionForScroll(1000, 1000, 2000)).toBe(0);
+      expect(readFractionForScroll(2000, 1000, 2000)).toBe(0.5);
+      expect(readFractionForScroll(3000, 1000, 2000)).toBe(1);
+      expect(readFractionForScroll(5000, 1000, 2000)).toBe(1);
+      expect(readFractionForScroll(500, 1000, 2000)).toBe(0);
+      expect(readFractionForScroll(2000, 1000, 0)).toBe(0);
+    });
+
+    it("auto-completes at 90%, not 100%", () => {
+      expect(READ_COMPLETE_THRESHOLD).toBe(0.9);
+    });
   });
 
   it("collects unique linked deck ids across the course tree", () => {

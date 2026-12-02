@@ -30,7 +30,15 @@ import {
 import { checkAnswer, questionFeedbackExplanation, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
-import { findLesson, allLessons, lessonProgress } from "@/lib/courses";
+import {
+  READ_COMPLETE_THRESHOLD,
+  allLessons,
+  bucketReadFraction,
+  courseStats,
+  findLesson,
+  lessonProgress,
+  readFractionForScroll,
+} from "@/lib/courses";
 import { createId } from "@/lib/id";
 import { emptyPage, NOTE_COLORS } from "@/lib/notes/types";
 import { listNotebooks, putNotebook, putPage } from "@/lib/notes/db";
@@ -54,6 +62,7 @@ function CourseLessonPage() {
   const {
     state,
     markCourseLesson,
+    updateLessonReadFraction,
     updateCourseProgress,
     recordCourseQuestion,
     recordSession,
@@ -65,6 +74,22 @@ function CourseLessonPage() {
   const found = course ? findLesson(course, lessonId) : null;
   const progress = course ? state.courseProgress[course.id] : undefined;
   const lessonState = found ? lessonProgress(progress, found.lesson.id) : undefined;
+  const articleRef = useRef<HTMLElement | null>(null);
+  // Latest lesson status, for the completion guard — refs update every
+  // render, so the scroll handler and the button always see the truth even
+  // when their closures are stale.
+  const lessonStatusRef = useRef(lessonState?.status);
+  lessonStatusRef.current = lessonState?.status;
+  const xpEnabledRef = useRef(state.settings.xpEnabled);
+  xpEnabledRef.current = state.settings.xpEnabled;
+  // Lessons XP was already awarded for in this mount. Set synchronously
+  // when awarding, so a button click landing in the same commit cycle as an
+  // auto-complete cannot double-award.
+  const xpAwardedLessonRef = useRef<string | null>(null);
+  // Auto-complete fires at most once per lesson, and only after a real
+  // scroll — merely opening a short lesson must never award XP.
+  const autoCompletedRef = useRef<string | null>(null);
+  const scrolledRef = useRef(false);
   const [notes, setNotes] = useState(lessonState?.notes ?? "");
   const [notebook, setNotebook] = useState<NotebookMeta | null>(null);
   const [creatingNotebook, setCreatingNotebook] = useState(false);
@@ -102,9 +127,110 @@ function CourseLessonPage() {
   const completedLessons = flatLessons.filter(
     (entry) => lessonProgress(progress, entry.lesson.id).status === "completed",
   ).length;
-  const coursePercent = flatLessons.length
-    ? Math.round((completedLessons / flatLessons.length) * 100)
-    : 0;
+  // courseStats percent counts in-progress reading as partial credit, so
+  // this bar moves while the reader is still reading.
+  const coursePercent = course ? courseStats(course, progress).percent : 0;
+
+  /**
+   * Complete this lesson. The +20 XP is awarded ONCE per lesson, ever:
+   * - the persisted status blocks a second award after a reload or remount,
+   * - xpAwardedLessonRef blocks a second award inside this mount (a button
+   *   click landing in the same commit cycle as an auto-complete),
+   * - auto-complete fires at most once per lesson (autoCompletedRef).
+   * The button moves on to the next lesson; auto-complete stays put —
+   * yanking the reader away the moment they reach the end would be worse
+   * than the button.
+   */
+  const completeLesson = (source: "button" | "auto") => {
+    // Lives before the early return (hooks cannot sit after it), so guard
+    // here: it is only ever called when the lesson exists.
+    if (!found || !course) return;
+    const { lesson } = found;
+    const alreadyComplete = lessonStatusRef.current === "completed";
+    const alreadyAwarded = xpAwardedLessonRef.current === lesson.id;
+    if (!alreadyComplete) {
+      markCourseLesson(course.id, lesson.id, "completed");
+    }
+    if (!alreadyComplete && !alreadyAwarded && xpEnabledRef.current) {
+      // Set synchronously, before the (async) state update, so a second
+      // call in the same tick sees it.
+      xpAwardedLessonRef.current = lesson.id;
+      recordSession({
+        mode: "study",
+        deckIds: [],
+        deckTitles: [`${course.title} · ${lesson.title}`],
+        answered: 0,
+        correct: 0,
+        skipped: 0,
+        durationMs: 0,
+        xpEarned: 20,
+        bestCombo: 0,
+        masteredIds: {},
+        conceptStats: {},
+      });
+    }
+    if (!alreadyComplete) {
+      toast.success("Lesson complete", { description: lesson.title });
+    }
+    if (source === "button") {
+      if (next) {
+        navigate({
+          to: "/courses/$courseId/lessons/$lessonId",
+          params: { courseId: course.id, lessonId: next.lesson.id },
+        });
+      } else {
+        navigate({ to: "/courses/$courseId", params: { courseId: course.id } });
+      }
+    }
+  };
+
+  const finishLesson = () => completeLesson("button");
+
+  // Reading progress: track scroll depth through the article, store the max
+  // fraction reached (bucketed, so the store is not written per pixel), and
+  // auto-complete once the reader reaches the end. A real scroll is
+  // required first — merely opening a short lesson must never award XP.
+  useEffect(() => {
+    if (!found || !course) return;
+    autoCompletedRef.current = null;
+    scrolledRef.current = false;
+    const article = articleRef.current;
+    if (!article) return;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const rect = article.getBoundingClientRect();
+      const top = rect.top + window.scrollY;
+      const fraction = readFractionForScroll(window.scrollY + window.innerHeight, top, rect.height);
+      updateLessonReadFraction(course.id, lessonId, bucketReadFraction(fraction));
+      if (
+        fraction >= READ_COMPLETE_THRESHOLD &&
+        scrolledRef.current &&
+        autoCompletedRef.current !== lessonId
+      ) {
+        autoCompletedRef.current = lessonId;
+        completeLesson("auto");
+      }
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+    const onScroll = () => {
+      scrolledRef.current = true;
+      schedule();
+    };
+    measure();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", schedule);
+      if (raf) cancelAnimationFrame(raf);
+    };
+    // Only re-run per lesson; completeLesson reads the latest status and
+    // settings via refs, so the stale closure is safe here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseId, lessonId]);
 
   if (!course || !found || !lessonState) {
     return (
@@ -175,34 +301,6 @@ function CourseLessonPage() {
         },
       },
     }));
-  };
-
-  const finishLesson = () => {
-    markCourseLesson(course.id, lesson.id, "completed");
-    if (state.settings.xpEnabled) {
-      recordSession({
-        mode: "study",
-        deckIds: [],
-        deckTitles: [`${course.title} · ${lesson.title}`],
-        answered: 0,
-        correct: 0,
-        skipped: 0,
-        durationMs: 0,
-        xpEarned: 20,
-        bestCombo: 0,
-        masteredIds: {},
-        conceptStats: {},
-      });
-    }
-    toast.success("Lesson complete", { description: lesson.title });
-    if (next) {
-      navigate({
-        to: "/courses/$courseId/lessons/$lessonId",
-        params: { courseId: course.id, lessonId: next.lesson.id },
-      });
-    } else {
-      navigate({ to: "/courses/$courseId", params: { courseId: course.id } });
-    }
   };
 
   const createNotebook = async () => {
@@ -280,6 +378,11 @@ function CourseLessonPage() {
                     </Badge>
                   ) : null}
                   {complete && <Badge className="bg-success/15 text-success">Completed</Badge>}
+                  {!complete && (lessonState?.readFraction ?? 0) > 0 && (
+                    <Badge variant="outline">
+                      Read {Math.round((lessonState?.readFraction ?? 0) * 100)}%
+                    </Badge>
+                  )}
                 </div>
               </div>
             </div>
@@ -339,6 +442,7 @@ function CourseLessonPage() {
 
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
           <article
+            ref={articleRef}
             className="document-reading min-w-0"
             data-document-theme={documentTheme}
             data-document-table-style={getDocumentThemeDesign(documentTheme).tableStyle}
