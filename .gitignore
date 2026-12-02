@@ -21,6 +21,11 @@ dist-ssr
 src-tauri/target
 src-tauri/gen
 
+# Win7 legacy build: the WebView2 109 fixed runtime (~180 MB) is extracted
+# into src-tauri/ by hand and must never be committed (see
+# src-tauri/win7-legacy-README.md).
+src-tauri/Microsoft.WebView2.FixedVersionRuntime.*
+
 # Wrangler / Cloudflare
 .wrangler/
 .dev.vars
