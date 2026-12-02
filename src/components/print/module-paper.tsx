@@ -1863,7 +1863,7 @@ function ModuleSheet({
  * keep their colors.
  * --------------------------------------------------------------------- */
 
-function modulePrintStylesheet(dims: { width: number; height: number }, contentHeight: number) {
+export function modulePrintStylesheet(dims: { width: number; height: number }, contentHeight: number) {
   return `@media print {
   @page { size: ${dims.width}px ${dims.height}px; margin: 0; }
   html, body { overflow: visible !important; height: auto !important; }
@@ -1906,6 +1906,11 @@ function modulePrintStylesheet(dims: { width: number; height: number }, contentH
   .paper-flow .print-page .text-foreground { color: var(--document-ink, #1f2937) !important; }
   .paper-flow .print-page .text-card-foreground { color: var(--document-ink, #1f2937) !important; }
   .paper-flow .print-page .text-muted-foreground { color: var(--document-muted, #5b6472) !important; }
+  /* Cover/hero titles carry the design's own ink, not the document ink:
+     white on a dark cover, dark on a light one. --cover-ink is the design's
+     ink in design mode and is reset to dark by the print-friendly cover
+     reset, so this one rule stays correct in both modes. */
+  .paper-flow .print-page .module-hero h1 { color: var(--cover-ink, #ffffff) !important; }
   .paper-flow .print-page .border-border { border-color: #9ca3af !important; }
   .paper-flow .print-page .border-foreground { border-color: #1f2937 !important; }
   .paper-flow .print-page img { filter: none !important; }

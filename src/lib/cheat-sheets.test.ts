@@ -132,6 +132,26 @@ describe("validateCheatSheetJson — the LLM's file coming back", () => {
     expect(result.ok).toBe(true);
     expect(result.sheet?.sections).toHaveLength(2);
   });
+
+  it("accepts a sheet at the new Forge maximums — 20 sections, 15 points each", () => {
+    const big = JSON.stringify({
+      title: "Big sheet",
+      subject: "Biology",
+      color: "#6d8cff",
+      sections: Array.from({ length: 20 }, (_, i) => ({
+        title: `Section ${i + 1}`,
+        points: Array.from({ length: 15 }, (_, j) => `Point ${j + 1}.`),
+      })),
+    });
+    const result = validateCheatSheetJson(big);
+    expect(result.ok).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(cheatSheetStats(result.sheet!)).toEqual({
+      sections: 20,
+      points: 300,
+      filledPoints: 300,
+    });
+  });
 });
 
 describe("blankCheatSheetSection", () => {

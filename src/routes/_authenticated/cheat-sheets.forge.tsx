@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, Download, ExternalLink, LayoutGrid, Wand2 } from "lucide-react";
+import { Copy, Download, ExternalLink, LayoutGrid, Sparkles, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PromptStudioNav } from "@/components/prompt-studio-nav";
@@ -13,12 +13,15 @@ import {
   buildCheatSheetPrompt,
   cheatSheetSourceFromCourse,
   cheatSheetSourceFromModule,
+  CHEAT_SHEET_DEFAULT_DETAIL,
   CHEAT_SHEET_DEFAULT_POINTS_PER_SECTION,
   CHEAT_SHEET_DEFAULT_SECTIONS,
+  CHEAT_SHEET_DETAIL_OPTIONS,
   CHEAT_SHEET_POINTS_MAX,
   CHEAT_SHEET_POINTS_MIN,
   CHEAT_SHEET_SECTIONS_MAX,
   CHEAT_SHEET_SECTIONS_MIN,
+  type CheatSheetDetail,
 } from "@/lib/cheat-sheet-prompt";
 import { clearCheatSheetPrefill, useCheatSheetPrefill } from "@/lib/cheat-sheet-prefill";
 import { openImportPanel } from "@/lib/import-panel";
@@ -46,6 +49,15 @@ function CheatSheetForge() {
   const [sourceId, setSourceId] = useState(state.modules[0]?.id ?? "");
   const [sections, setSections] = useState(CHEAT_SHEET_DEFAULT_SECTIONS);
   const [pointsPerSection, setPointsPerSection] = useState(CHEAT_SHEET_DEFAULT_POINTS_PER_SECTION);
+  // Length/detail: how much each point carries. Distinct from the counts,
+  // and it applies in both modes — auto still decides the counts, but the
+  // chosen detail level is always honoured.
+  const [detail, setDetail] = useState<CheatSheetDetail>(CHEAT_SHEET_DEFAULT_DETAIL);
+  // "Whatever you see fit": the model decides the shape — density, scope,
+  // what to include and emphasise, and the layout. The manual controls
+  // below stay in state (toggling back restores them) but are ignored
+  // while this is on.
+  const [auto, setAuto] = useState(false);
   const [selectedModuleIds, setSelectedModuleIds] = useState<string[] | null>(null);
   const [extra, setExtra] = useState("");
 
@@ -76,10 +88,12 @@ function CheatSheetForge() {
     sourceType === "course" ? state.courses.find((c) => c.id === sourceId) : undefined;
 
   // Course scope: null means "every module" (the default); an explicit
-  // empty list is a warning, not a silent "all".
+  // empty list is a warning, not a silent "all". In auto mode the model
+  // picks the scope, so the whole course is the source.
   const courseModuleIds = sourceCourse?.modules.map((item) => item.id) ?? [];
-  const effectiveModuleIds = selectedModuleIds ?? courseModuleIds;
+  const effectiveModuleIds = auto ? courseModuleIds : (selectedModuleIds ?? courseModuleIds);
   const scopeEmpty =
+    !auto &&
     sourceType === "course" &&
     selectedModuleIds !== null &&
     selectedModuleIds.length === 0 &&
@@ -106,6 +120,8 @@ function CheatSheetForge() {
             pointsPerSection,
             scopeNote,
             extra,
+            auto,
+            detail,
             audience: state.settings.gradeLevel,
             purpose: state.settings.studyReason,
           })
@@ -116,6 +132,8 @@ function CheatSheetForge() {
       pointsPerSection,
       scopeNote,
       extra,
+      auto,
+      detail,
       state.settings.gradeLevel,
       state.settings.studyReason,
     ],
@@ -238,15 +256,24 @@ function CheatSheetForge() {
               {sourceCourse && (
                 <div className="space-y-2">
                   <Label>Modules in scope</Label>
+                  {auto && (
+                    <p className="text-[11px] leading-4 text-muted-foreground">
+                      Ignored while “Whatever you see fit” is on — the model picks the scope.
+                    </p>
+                  )}
                   <div className="space-y-1.5">
                     {sourceCourse.modules.map((item) => (
                       <label
                         key={item.id}
-                        className="flex items-center gap-2.5 rounded-lg border border-border bg-surface-2/50 px-3 py-2 text-sm"
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-lg border border-border bg-surface-2/50 px-3 py-2 text-sm",
+                          auto && "opacity-50",
+                        )}
                       >
                         <input
                           type="checkbox"
                           checked={effectiveModuleIds.includes(item.id)}
+                          disabled={auto}
                           onChange={(event) =>
                             setSelectedModuleIds((current) => {
                               const base = current ?? courseModuleIds;
@@ -291,6 +318,47 @@ function CheatSheetForge() {
 
               <div className="space-y-4">
                 <div className="space-y-2">
+                  <Label>Length &amp; detail</Label>
+                  <div className="flex gap-2">
+                    {CHEAT_SHEET_DETAIL_OPTIONS.map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => setDetail(option.id)}
+                        aria-pressed={detail === option.id}
+                        className={cn(
+                          "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+                          detail === option.id
+                            ? "border-primary bg-primary/15 text-primary"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] leading-4 text-muted-foreground">
+                    {CHEAT_SHEET_DETAIL_OPTIONS.find((option) => option.id === detail)?.hint}
+                    {auto && " Applies in “Whatever you see fit” too — the model still picks the counts."}
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    variant={auto ? "default" : "outline"}
+                    onClick={() => setAuto((current) => !current)}
+                    className="w-full justify-start"
+                    aria-pressed={auto}
+                  >
+                    <Sparkles /> Whatever you see fit
+                  </Button>
+                  <p className="text-[11px] leading-4 text-muted-foreground">
+                    {auto
+                      ? "On — the model decides the shape: how many sections and points, and the layout — and the whole course is the source. The content rules are the same as the manual prompt: it still previews the material in its own terms. Your slider and scope picks are ignored for this prompt; toggle off to get them back."
+                      : "Skip the fiddling — let the model decide the shape of the sheet itself."}
+                  </p>
+                </div>
+                <div className={cn("space-y-2", auto && "opacity-50")}>
                   <div className="flex items-center justify-between text-xs">
                     <Label>Sections</Label>
                     <span className="font-medium tabular-nums">{sections}</span>
@@ -300,6 +368,7 @@ function CheatSheetForge() {
                     min={CHEAT_SHEET_SECTIONS_MIN}
                     max={CHEAT_SHEET_SECTIONS_MAX}
                     step={1}
+                    disabled={auto}
                     onValueChange={([value]) => setSections(value ?? sections)}
                     aria-label="Sections"
                   />
@@ -307,7 +376,7 @@ function CheatSheetForge() {
                     One section per topic — the model merges or splits topics to hit this count.
                   </p>
                 </div>
-                <div className="space-y-2">
+                <div className={cn("space-y-2", auto && "opacity-50")}>
                   <div className="flex items-center justify-between text-xs">
                     <Label>Key points per section</Label>
                     <span className="font-medium tabular-nums">{pointsPerSection}</span>
@@ -317,6 +386,7 @@ function CheatSheetForge() {
                     min={CHEAT_SHEET_POINTS_MIN}
                     max={CHEAT_SHEET_POINTS_MAX}
                     step={1}
+                    disabled={auto}
                     onValueChange={([value]) => setPointsPerSection(value ?? pointsPerSection)}
                     aria-label="Key points per section"
                   />
