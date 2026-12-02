@@ -28,6 +28,7 @@ import {
 import {
   BULLETIN_HISTORY_LIMIT,
   CHAT_HISTORY_LIMIT,
+  mergeMessagesById,
   sortMessagesForDisplay,
   sortThreadSummaries,
   validateBulletinBody,
@@ -344,6 +345,12 @@ export interface ThreadSubscriptionCallbacks {
   onMessagesChange?: (messages: ChatMessage[]) => void;
   /** Thread row changed (e.g. group renamed — not writable in v1). */
   onThreadChange?: (thread: ChatThread) => void;
+  /**
+   * Messages currently on screen, read so a refetch MERGES into them
+   * instead of replacing them (5.2.3 first-message race fix: an
+   * optimistic send must survive a fetch that started before it).
+   */
+  getCurrentMessages?: () => ChatMessage[];
 }
 
 /**
@@ -351,6 +358,13 @@ export interface ThreadSubscriptionCallbacks {
  * function. The caller must fetch the fresh messages inside the
  * callbacks (postgres_changes payloads carry the changed row; this helper
  * refetches the full list so the UI never works from a partial row).
+ *
+ * Two race guards (5.2.3, first-message fix): fetched lists MERGE into
+ * the list the UI already holds (see `mergeMessagesById`) instead of
+ * replacing it, so an optimistic send is never wiped by a fetch that
+ * started before the send; and the channel refetches when it reaches
+ * SUBSCRIBED, so a message that landed between the initial fetch and
+ * the subscription is picked up instead of missed.
  */
 export function subscribeToThread(
   threadId: string,
@@ -362,7 +376,11 @@ export function subscribeToThread(
 
   const refetchMessages = async () => {
     const messages = await getThreadMessages(threadId);
-    if (messages.ok) callbacks.onMessagesChange?.(messages.data);
+    if (messages.ok) {
+      callbacks.onMessagesChange?.(
+        mergeMessagesById(callbacks.getCurrentMessages?.() ?? [], messages.data),
+      );
+    }
   };
   const refetchThread = async () => {
     const thread = await getThread(threadId);
@@ -384,9 +402,80 @@ export function subscribeToThread(
         void refetchThread();
       },
     )
+    .subscribe((status) => {
+      // The channel was not listening yet when the thread opened: any
+      // message inserted in that gap produced no event. Refetch once
+      // the subscription is live so the gap is closed for good.
+      if (status === "SUBSCRIBED") void refetchMessages();
+    });
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
+/**
+ * Subscribe to NEW messages across all of my threads, for notifications.
+ * One channel (`chat-notifications`) carrying INSERTs on `chat_messages`
+ * with no thread filter — RLS (`chat_messages_select_member`) only
+ * delivers rows in threads I belong to, so the server never sends a
+ * stranger's message. The payload carries the inserted row, so the
+ * caller gets the message itself (no refetch per event). The caller
+ * filters with `shouldNotifyForMessage` (own sends and the open thread
+ * never notify) and decides what to show.
+ */
+export function subscribeToNewMessages(
+  onMessage: (message: ChatMessage) => void,
+): () => void {
+  const client = getSocialClient();
+  if (!client) return () => {};
+  const channel: RealtimeChannel = client.channel("chat-notifications");
+
+  channel
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "chat_messages" },
+      (payload) => {
+        const row = (payload as { new?: unknown }).new;
+        if (row && typeof row === "object") onMessage(row as ChatMessage);
+      },
+    )
     .subscribe();
 
   return () => {
     void client.removeChannel(channel);
   };
+}
+
+/**
+ * Set (or clear, with null) a group chat's icon. Admin-only, enforced
+ * server-side by the `set_group_icon` RPC (5.2.3 migration) — the
+ * caller must be an admin of the thread. Returns the updated thread.
+ */
+export async function setGroupIcon(
+  threadId: string,
+  iconImage: string | null,
+): Promise<SocialResult<ChatThread>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client.rpc("set_group_icon", {
+    p_thread_id: threadId,
+    p_icon_image: iconImage,
+  });
+  if (result.error) {
+    const message = result.error.message || "";
+    if (/only a group admin/i.test(message)) {
+      return socialError("forbidden", "Only a group admin can change the group icon.");
+    }
+    if (/not a group chat/i.test(message)) {
+      return socialError("unknown", "That is not a group chat.");
+    }
+    return socialError(
+      toSocialErrorCode(result.error),
+      result.error.message || "Could not change the group icon.",
+    );
+  }
+  return getThread(threadId);
 }

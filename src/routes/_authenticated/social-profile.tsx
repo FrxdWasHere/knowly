@@ -42,7 +42,9 @@ import {
   lookupByUsername,
   syncShowcaseStats,
   updateMyProfileCustomization,
+  uploadBannerImage,
   upsertMyProfile,
+  validateImageFile,
 } from "@/lib/social";
 import { isMemberAway, studyingLabel } from "@/lib/social/study-room-logic";
 import { generateInviteCode } from "@/lib/social/invite-codes";
@@ -178,6 +180,9 @@ function SocialProfilePage() {
   const [bio, setBio] = useState("");
   const [banner, setBanner] = useState(DEFAULT_CUSTOMIZATION.banner);
   const [bannerUrl, setBannerUrl] = useState("");
+  const [bannerUploadBusy, setBannerUploadBusy] = useState(false);
+  const [bannerUploadError, setBannerUploadError] = useState<string | null>(null);
+  const bannerUploadRef = useRef<HTMLInputElement>(null);
   const [themeColor, setThemeColor] = useState(DEFAULT_CUSTOMIZATION.themeColor);
   const [avatarFrame, setAvatarFrame] = useState<AvatarFrameId>(DEFAULT_CUSTOMIZATION.avatarFrame);
   const [nameplate, setNameplate] = useState<NameplateId>(DEFAULT_CUSTOMIZATION.nameplate);
@@ -283,6 +288,31 @@ function SocialProfilePage() {
       setUsernameError(null);
       setUsernameCheck(`@${usernameValidation.normalized} is available.`);
     }
+  };
+
+  // Banner file upload (5.2.3): JPEG/PNG/WebP/GIF, 5 MB max, into the
+  // knowly-images bucket (5.2.3 migration §3). The uploaded URL becomes
+  // the draft banner — it only persists when the page is saved, like
+  // the presets and the URL field. If the bucket isn't set up yet the
+  // upload fails honestly and says so instead of faking it.
+  const handleBannerFile = async (file: File | undefined) => {
+    if (!file) return;
+    setBannerUploadError(null);
+    const valid = validateImageFile(file);
+    if (!valid.ok) {
+      setBannerUploadError(valid.error);
+      return;
+    }
+    setBannerUploadBusy(true);
+    const uploaded = await uploadBannerImage(file);
+    setBannerUploadBusy(false);
+    if (!uploaded.ok) {
+      setBannerUploadError(describeSocialError(uploaded.error, uploaded.message));
+      return;
+    }
+    setBanner(uploaded.data);
+    setBannerUrl(uploaded.data);
+    toast.success("Banner uploaded — save below to keep it.");
   };
 
   const save = async () => {
@@ -774,6 +804,38 @@ function SocialProfilePage() {
                   ? "That doesn't look like an http(s) image link — pick a preset above or paste a full https:// link."
                   : "Any public https:// image link works. Leave it empty to use a preset above."}
               </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => bannerUploadRef.current?.click()}
+                  disabled={!configured || bannerUploadBusy}
+                >
+                  <Upload className="size-4" aria-hidden />
+                  {bannerUploadBusy ? "Uploading…" : "Upload an image"}
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  JPEG, PNG, WebP or GIF, up to 5 MB — saved to your profile when you save below.
+                </span>
+              </div>
+              {bannerUploadError && (
+                <p role="alert" className="mt-2 text-sm text-destructive">
+                  {bannerUploadError}
+                </p>
+              )}
+              <input
+                ref={bannerUploadRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                className="hidden"
+                aria-hidden
+                tabIndex={-1}
+                onChange={(event) => {
+                  void handleBannerFile(event.target.files?.[0]);
+                  event.target.value = "";
+                }}
+              />
             </div>
 
             <div>

@@ -190,3 +190,99 @@ export function sortBulletinPosts(posts: BulletinPost[]): BulletinPost[] {
 export function sortMessagesForDisplay(messages: ChatMessage[]): ChatMessage[] {
   return [...messages].sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
+
+/**
+ * Should an incoming message raise a notification? A message only notifies
+ * when it is in one of my threads, from someone else, and in a thread I am
+ * not currently reading — my own sends and the open thread never notify
+ * (I am already looking at those). Pure so the rule is unit-tested; the
+ * subscription in `chat.ts` applies it to live Realtime rows.
+ */
+export function shouldNotifyForMessage(
+  message: ChatMessage,
+  opts: { myId: string; openThreadId: string | null; myThreadIds: ReadonlySet<string> },
+): boolean {
+  if (message.sender_id === opts.myId) return false;
+  if (opts.openThreadId !== null && message.thread_id === opts.openThreadId) return false;
+  return opts.myThreadIds.has(message.thread_id);
+}
+
+/**
+ * Merge a freshly fetched message list into the messages already on
+ * screen, by id (the fetched copy wins on conflict). This is the fix
+ * for the first-message race (5.2.3): opening a thread fires the
+ * initial fetch and the Realtime subscription in parallel, and the
+ * user can send before either lands. The send appends optimistically;
+ * a plain `setMessages(fetched)` from the still-in-flight fetch would
+ * then overwrite the append with the pre-send list and the message
+ * would vanish until a refresh (the channel was not SUBSCRIBED yet,
+ * so no event corrected it). Merging keeps the optimistic message,
+ * and the channel refetches when it reaches SUBSCRIBED, so nothing
+ * sent in the gap is ever lost.
+ */
+export function mergeMessagesById(
+  current: ChatMessage[],
+  fetched: ChatMessage[],
+): ChatMessage[] {
+  const byId = new Map<string, ChatMessage>();
+  for (const message of current) byId.set(message.id, message);
+  for (const message of fetched) byId.set(message.id, message);
+  return [...byId.values()];
+}
+
+/** Where an @mention query starts in the draft, if the caret is inside one. */
+export interface MentionQuery {
+  /** Index of the "@" in the draft. */
+  start: number;
+  /** Caret index (end of the query text). */
+  end: number;
+  /** Text after the "@" (may be empty while the popup is open). */
+  query: string;
+}
+
+/**
+ * Find the @mention query at the caret: an "@" at the start of the draft
+ * or after whitespace, followed by non-space characters up to the caret.
+ * Returns null when the caret is not inside such a query (e.g. an email
+ * address mid-word, or "@" followed by a space).
+ */
+export function parseMentionQuery(draft: string, caret: number): MentionQuery | null {
+  const before = draft.slice(0, Math.max(0, Math.min(caret, draft.length)));
+  const at = before.lastIndexOf("@");
+  if (at === -1) return null;
+  if (at > 0 && !/\s/.test(before[at - 1])) return null;
+  const query = before.slice(at + 1);
+  if (/[\s@]/.test(query)) return null;
+  return { start: at, end: caret, query };
+}
+
+/** Replace the @mention query with "@username " and put the caret after it. */
+export function insertMention(
+  draft: string,
+  mention: MentionQuery,
+  username: string,
+): { text: string; caret: number } {
+  const inserted = `@${username} `;
+  const text = draft.slice(0, mention.start) + inserted + draft.slice(mention.end);
+  return { text, caret: mention.start + inserted.length };
+}
+
+/**
+ * The @usernames mentioned in a message body, in order, deduplicated.
+ * A mention is "@" at the start or after whitespace, followed by a
+ * username (letters, digits, underscore, dot, hyphen). Used to decide
+ * who gets a mention notification — the body is the source of truth,
+ * so a renamed user simply stops matching (never a fake mention).
+ */
+export function extractMentionedUsernames(body: string): string[] {
+  const seen = new Set<string>();
+  const found: string[] = [];
+  for (const match of body.matchAll(/(?:^|[\s])@([A-Za-z0-9_.-]{1,20})/g)) {
+    const username = match[1].toLowerCase();
+    if (!seen.has(username)) {
+      seen.add(username);
+      found.push(username);
+    }
+  }
+  return found;
+}

@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { NotificationBadge } from "./notification-badge";
 import { VerifiedBadge } from "./profile-chip";
 import {
   ChatComposer,
@@ -15,8 +16,11 @@ import {
   ChatMessageList,
   ChatRail,
   ChatThreadList,
+  StudyRoomList,
   formatDayLabel,
   formatMessageHeaderTime,
+  profilesByUsername,
+  renderMessageBody,
   type ProfileMap,
 } from "./chat-view";
 import type { ChatMessage, ChatThreadSummary, SocialProfile, StudyRoom } from "@/lib/social/types";
@@ -398,5 +402,109 @@ describe("ChatMemberList", () => {
     expect(html).toContain('aria-label="Verified account"');
     expect(html).toContain('aria-label="Message Jade"');
     expect(html).toContain("(you)");
+  });
+});
+
+describe("StudyRoomList", () => {
+  const rooms: StudyRoom[] = [
+    {
+      id: "room-1",
+      code: "ABC123",
+      host_id: "user-a",
+      title: "Focus room",
+      focus_minutes: 25,
+      focus_started_at: null,
+      status: "open",
+      created_at: "2026-12-01T00:00:00Z",
+      updated_at: "2026-12-01T00:00:00Z",
+    },
+    {
+      id: "room-2",
+      code: "DEF456",
+      host_id: "user-b",
+      title: "Jade's room",
+      focus_minutes: 50,
+      focus_started_at: null,
+      status: "open",
+      created_at: "2026-12-01T00:00:00Z",
+      updated_at: "2026-12-01T00:00:00Z",
+    },
+  ];
+
+  it("lists hosted and joined rooms with their codes and a browse button", () => {
+    const html = renderToStaticMarkup(
+      <StudyRoomList rooms={rooms} selectedCode={null} onSelect={noop} onBrowse={noop} />,
+    );
+    expect(html).toContain("Study Rooms — 2");
+    expect(html).toContain("Focus room");
+    expect(html).toContain("ABC123");
+    expect(html).toContain("Jade&#x27;s room");
+    expect(html).toContain("Browse &amp; create rooms");
+  });
+
+  it("marks the open room with aria-current", () => {
+    const html = renderToStaticMarkup(
+      <StudyRoomList rooms={rooms} selectedCode="ABC123" onSelect={noop} onBrowse={noop} />,
+    );
+    expect(html).toContain('aria-current="true"');
+  });
+
+  it("shows an empty state when there are no rooms", () => {
+    const html = renderToStaticMarkup(
+      <StudyRoomList rooms={[]} selectedCode={null} onSelect={noop} onBrowse={noop} />,
+    );
+    expect(html).toContain("No rooms yet");
+    expect(html).toContain("Browse &amp; create rooms");
+  });
+});
+
+describe("renderMessageBody", () => {
+  const byUsername = profilesByUsername(profiles.values());
+
+  function render(body: string): string {
+    return renderToStaticMarkup(<p>{renderMessageBody(body, byUsername)}</p>);
+  }
+
+  it("turns a known @username into a highlighted chip", () => {
+    const html = render("hi @jade, ready?");
+    expect(html).toContain("@jade");
+    expect(html).toContain("bg-primary/15");
+    expect(html).toContain("hi ");
+  });
+
+  it("leaves an unknown @name as plain text (never fakes a chip)", () => {
+    const html = render("hi @nobody here");
+    expect(html).toContain("@nobody");
+    expect(html).not.toContain("bg-primary/15");
+  });
+
+  it("matches usernames case-insensitively", () => {
+    expect(render("hey @JADE")).toContain("bg-primary/15");
+  });
+
+  it("leaves plain messages untouched", () => {
+    expect(render("just a message")).toBe("<p>just a message</p>");
+  });
+});
+
+describe("NotificationBadge", () => {
+  it("renders the real count in a red circle", () => {
+    const html = renderToStaticMarkup(
+      <NotificationBadge count={3} label="3 pending friend requests" />,
+    );
+    expect(html).toContain(">3<");
+    expect(html).toContain("bg-destructive");
+    expect(html).toContain('aria-label="3 pending friend requests"');
+  });
+
+  it("renders nothing at zero (no badge means nothing needs you)", () => {
+    expect(renderToStaticMarkup(<NotificationBadge count={0} label="0 pending" />)).toBe("");
+  });
+
+  it("caps at 99+", () => {
+    const html = renderToStaticMarkup(
+      <NotificationBadge count={150} label="150 pending friend requests" />,
+    );
+    expect(html).toContain("99+");
   });
 });

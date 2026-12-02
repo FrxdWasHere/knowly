@@ -247,7 +247,48 @@ export async function lookupByInviteCode(
   return { ok: true, data: row };
 }
 
-/** Fetch showcase rows for a list of user ids (friends, league, feed). RLS: self + friends + pending-request counterparts only. */
+/**
+ * Ensure I have a profile row, creating it from local Settings when I
+ * do not (5.2.3 hardening). Profile rows are created in onboarding and
+ * in the social-profile editor only, so anyone who skipped those has
+ * no row and renders blank everywhere — this is the backfill, run
+ * lazily the first time a social surface loads. It only CREATES a
+ * missing row; an existing row is never overwritten (a settings sync
+ * can never clobber a claimed username or invite code). The attempt is
+ * remembered per user for the session so a social page does not
+ * re-check on every reload. This is hardening only: it is NOT the fix
+ * for blank profiles in group chats — those are fixed by the 5.2.3
+ * migration's group-chat policy exemption.
+ */
+const ensuredProfileUserIds = new Set<string>();
+
+export async function ensureMyProfileRow(fields: {
+  display_name: string;
+  avatar_emoji: string;
+  avatar_image?: string | null;
+  grade_level?: string;
+  school?: string;
+  study_reason?: string;
+  focus_subjects?: string[];
+  daily_goal?: number;
+}): Promise<SocialResult<SocialProfile | null>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  if (ensuredProfileUserIds.has(auth.userId)) {
+    return getMyProfile();
+  }
+  const existing = await getMyProfile();
+  if (!existing.ok) return existing;
+  if (existing.data) {
+    ensuredProfileUserIds.add(auth.userId);
+    return existing;
+  }
+  const created = await upsertMyProfile(fields);
+  if (created.ok) ensuredProfileUserIds.add(auth.userId);
+  return created;
+}
+
+/** Fetch showcase rows for a list of user ids (friends, league, feed). RLS: self + friends + pending-request counterparts + group-chat co-members (5.2.3 migration). */
 export async function getProfilesByIds(userIds: string[]): Promise<SocialResult<SocialProfile[]>> {
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;

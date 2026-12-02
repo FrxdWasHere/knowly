@@ -262,6 +262,8 @@ export interface ChatThread {
   kind: ChatThreadKind;
   /** Group name; null for DMs. */
   title: string | null;
+  /** Group icon image URL (5.2.3 migration column); null = initial tile. */
+  icon_image?: string | null;
   created_by: string;
   created_at: string;
   updated_at: string;

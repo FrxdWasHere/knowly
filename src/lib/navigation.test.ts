@@ -45,7 +45,8 @@ const ALL_DESTINATIONS = [
   "/friends",
   "/social-profile",
   "/chat",
-  "/study-rooms",
+  // No "/study-rooms": 5.2.3 merged rooms into /chat (the route is a
+  // redirect now, not a nav destination).
   "/settings",
   "/snapshots",
   "/shortcuts",
@@ -79,13 +80,13 @@ describe("sidebar navigation structure", () => {
     // Binder labels are a global organisation preference.
     expect(tos("Settings")).toContain("/labels");
     // Friends and the social profile live under Home, not their own section.
-    // Chat and Study Rooms are social too, so they live under Home as well.
+    // Chat is social too, so it lives under Home as well — and since
+    // 5.2.3 it is also where study rooms live (no separate entry).
     expect(tos("Home")).toEqual([
       "/dashboard",
       "/friends",
       "/social-profile",
       "/chat",
-      "/study-rooms",
     ]);
   });
 

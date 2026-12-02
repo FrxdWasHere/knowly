@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Knowly",
-  "version": "5.2.2",
+  "version": "5.2.3",
   "identifier": "com.FrxdWasHere.knowly",
   "build": {
     "frontendDist": "../dist/client",
