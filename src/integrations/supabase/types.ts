@@ -1087,6 +1087,17 @@ export type Database = {
         }
         Returns: Json
       }
+      // 5.2.3 — hand-added RPC (migration knowly-5.2.3-migration.sql §2).
+      // Sets (or clears, with null) a group chat's icon; admin-only,
+      // enforced server-side. Returns nothing — the caller re-reads
+      // the thread.
+      set_group_icon: {
+        Args: {
+          p_thread_id: string
+          p_icon_image: string | null
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

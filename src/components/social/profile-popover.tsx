@@ -1,0 +1,274 @@
+/**
+ * Discord-style mini profile popover (Knowly 5.2.3): clicking any
+ * avatar in chat opens that person's profile card next to the avatar.
+ *
+ * Reuses the 5.2.1 `ProfileCard` (banner, avatar, name + @username +
+ * verified badge, About Me, member since, XP/streak showcase) — no
+ * second profile UI. The card shows the FULL profile whenever a row
+ * is visible to the viewer (self, friends, pending counterparts, and
+ * group-chat co-members via the 5.2.3 migration's policy exemption).
+ * When no row exists yet (the person never opened a social surface),
+ * the popover says so plainly and still offers Add Friend — the
+ * request needs only their user id, never invented profile data.
+ *
+ * Actions depend on the real relationship (`getFriendshipWith`):
+ * self → Edit profile; no row → Add Friend; I requested → "Request
+ * sent"; they requested → Accept / Decline; accepted → Message (opens
+ * or creates the DM). Dismiss on backdrop click, Esc, or the X.
+ */
+import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { UserPlus, X } from "lucide-react";
+import { toast } from "sonner";
+import { ProfileCard } from "@/components/social/profile-card";
+import { SocialAvatar } from "@/components/social/social-avatar";
+import { Button } from "@/components/ui/button";
+import { describeSocialError } from "@/lib/friends-ui";
+import { createDM } from "@/lib/social/chat";
+import {
+  acceptFriendRequest,
+  declineFriendRequest,
+  getFriendshipWith,
+  sendFriendRequest,
+} from "@/lib/social/friendships";
+import { getProfilesByIds } from "@/lib/social/profiles";
+import type { Friendship, SocialProfile } from "@/lib/social/types";
+import { useAvatarUrl } from "@/lib/use-avatar-url";
+import { useAuth } from "@/store/auth-context";
+
+export interface ProfilePopoverAnchor {
+  /** Fixed-position left edge, already clamped to the viewport. */
+  left: number;
+  /** Fixed-position top edge, already clamped to the viewport. */
+  top: number;
+}
+
+/**
+ * Clamp an avatar click point to a popover position (Discord opens the
+ * card next to the avatar; the card is ~21rem wide and scrolls inside
+ * a viewport-tall box, so it always fits).
+ */
+export function anchorProfilePopover(clientX: number, clientY: number): ProfilePopoverAnchor {
+  if (typeof window === "undefined") return { left: 8, top: 8 };
+  const width = 336;
+  const left = Math.min(Math.max(8, clientX - width / 2), Math.max(8, window.innerWidth - width - 8));
+  const top = Math.min(Math.max(8, clientY + 8), Math.max(8, window.innerHeight - 320));
+  return { left, top };
+}
+
+function PopoverCard({
+  profile,
+  fallbackName,
+}: {
+  profile: SocialProfile | null;
+  fallbackName: string;
+}) {
+  const avatarUrl = useAvatarUrl(profile?.avatar_image);
+  if (!profile) {
+    return (
+      <article className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+        <div className="relative h-28 bg-surface-2" />
+        <div className="px-4 pb-4 sm:px-5">
+          <div className="relative -mt-10 mb-3">
+            <SocialAvatar
+              avatarEmoji="👤"
+              avatarImage={null}
+              displayName={fallbackName}
+              size="lg"
+              className="rounded-full"
+            />
+          </div>
+          <p className="font-display text-2xl font-bold leading-tight">{fallbackName}</p>
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">
+            No profile yet — they haven&apos;t set one up. You can still send a friend request.
+          </p>
+        </div>
+      </article>
+    );
+  }
+  return <ProfileCard profile={profile} avatarUrl={avatarUrl} status="offline" />;
+}
+
+export function ProfilePopover({
+  userId,
+  fallbackName,
+  anchor,
+  onClose,
+  onOpenThread,
+}: {
+  userId: string;
+  /** Name the chat already knows (thread title / member row) if no profile loads. */
+  fallbackName: string;
+  anchor: ProfilePopoverAnchor;
+  onClose: () => void;
+  /** Open a DM thread (used by the Message button). */
+  onOpenThread: (threadId: string) => void;
+}) {
+  const { user } = useAuth();
+  const myId = user?.id ?? null;
+  const [profile, setProfile] = useState<SocialProfile | null>(null);
+  const [friendship, setFriendship] = useState<Friendship | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const [profilesResult, friendshipResult] = await Promise.all([
+        getProfilesByIds([userId]),
+        getFriendshipWith(userId),
+      ]);
+      if (cancelled) return;
+      setProfile(profilesResult.ok ? (profilesResult.data[0] ?? null) : null);
+      setFriendship(friendshipResult.ok ? (friendshipResult.data ?? null) : null);
+      setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const isSelf = myId !== null && myId === userId;
+  const status = friendship?.status ?? null;
+  const iRequested = status === "pending" && friendship?.requester_id === myId;
+  const theyRequested = status === "pending" && friendship?.addressee_id === myId;
+
+  const refreshFriendship = async () => {
+    const result = await getFriendshipWith(userId);
+    if (result.ok) setFriendship(result.data ?? null);
+  };
+
+  const handleAddFriend = async () => {
+    setBusy(true);
+    const result = await sendFriendRequest(userId);
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success(`Friend request sent to ${profile?.display_name ?? fallbackName}`);
+    void refreshFriendship();
+  };
+
+  const handleAccept = async () => {
+    if (!friendship) return;
+    setBusy(true);
+    const result = await acceptFriendRequest(friendship.id);
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success("Friend request accepted");
+    void refreshFriendship();
+  };
+
+  const handleDecline = async () => {
+    if (!friendship) return;
+    setBusy(true);
+    const result = await declineFriendRequest(friendship.id);
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success("Friend request declined");
+    void refreshFriendship();
+  };
+
+  const handleMessage = async () => {
+    setBusy(true);
+    const result = await createDM(userId);
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(describeSocialError(result.error, result.message));
+      return;
+    }
+    onClose();
+    onOpenThread(result.data.id);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50" role="dialog" aria-label="Profile">
+      <button
+        type="button"
+        aria-label="Close profile"
+        onClick={onClose}
+        className="absolute inset-0 cursor-default bg-black/20"
+      />
+      <div
+        className="absolute w-[min(21rem,calc(100vw-1rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl shadow-xl"
+        style={{ left: anchor.left, top: anchor.top }}
+      >
+        {loading ? (
+          <div className="rounded-3xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">
+            Loading profile…
+          </div>
+        ) : (
+          <>
+            <PopoverCard profile={profile} fallbackName={fallbackName} />
+            <div className="mt-2 flex gap-2 rounded-2xl border border-border bg-card p-2">
+              {isSelf ? (
+                <Button asChild className="flex-1">
+                  <Link to="/social-profile">Edit profile</Link>
+                </Button>
+              ) : status === "accepted" ? (
+                <Button className="flex-1" onClick={() => void handleMessage()} disabled={busy}>
+                  Message
+                </Button>
+              ) : theyRequested ? (
+                <>
+                  <Button className="flex-1" onClick={() => void handleAccept()} disabled={busy}>
+                    Accept
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => void handleDecline()}
+                    disabled={busy}
+                  >
+                    Decline
+                  </Button>
+                </>
+              ) : iRequested ? (
+                <Button className="flex-1" disabled>
+                  Request sent
+                </Button>
+              ) : status === "declined" || status === "blocked" ? (
+                <Button className="flex-1" disabled>
+                  {status === "blocked" ? "Blocked" : "Request declined"}
+                </Button>
+              ) : (
+                <Button
+                  className="flex-1"
+                  onClick={() => void handleAddFriend()}
+                  disabled={busy}
+                >
+                  <UserPlus className="size-4" aria-hidden />
+                  {busy ? "Sending…" : "Add Friend"}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={onClose}
+                aria-label="Close profile"
+              >
+                <X className="size-4" aria-hidden />
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

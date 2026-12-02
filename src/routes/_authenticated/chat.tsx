@@ -1,7 +1,36 @@
+/**
+ * Chat (Knowly 5.2.3) — ONE unified social space, full-bleed.
+ *
+ * The chat page is home for DMs, groups AND study rooms: the rail lists
+ * all three, selecting a room opens it in the main pane (presence,
+ * member list, focus timer — the whole room, via `StudyRoomPane`),
+ * and the rooms hub (create / join / open rooms) lives in the main
+ * pane too. The old `/study-rooms` routes redirect here, so existing
+ * share/deep links to a room still land in that room.
+ *
+ * Full-bleed: the shell fills the ENTIRE content area edge-to-edge
+ * (negative margins cancel the app shell's padding, viewport height
+ * below the sticky header) — no rounded card, no fixed-height applet
+ * frame, no bg-card box around it. The app's outer chrome (sidebar,
+ * header) stays as is. The bulletin board still renders below the
+ * shell, in normal flow.
+ *
+ * Notifications (5.2.3): a Realtime subscription on `chat_messages`
+ * toasts for real new messages in threads I am not currently reading
+ * (never my own sends, never the open thread), @mentions get their own
+ * "mentioned you" toast, and the thread list's "New" badge refreshes
+ * with the thread list. In-app toasts only — no OS notifications.
+ *
+ * First-message race (5.2.3): opening a thread fires the initial
+ * fetch and the Realtime subscription in parallel. Fetched lists now
+ * MERGE into the messages on screen (`mergeMessagesById`) instead of
+ * replacing them, and the channel refetches when it reaches SUBSCRIBED,
+ * so the first message in a brand-new DM or group never vanishes
+ * until a refresh.
+ */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
-  BookOpen,
   Megaphone,
   MessageCircle,
   Plus,
@@ -12,8 +41,8 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
-import { PageHeader } from "@/components/app-shell";
 import { SocialAvatar } from "@/components/social/social-avatar";
 import { VerifiedBadge } from "@/components/social/profile-chip";
 import {
@@ -23,10 +52,18 @@ import {
   ChatMessageList,
   ChatRail,
   ChatThreadList,
+  StudyRoomList,
   formatMessageTime,
   groupTileColor,
   type ProfileMap,
 } from "@/components/social/chat-view";
+import {
+  ProfilePopover,
+  anchorProfilePopover,
+  type ProfilePopoverAnchor,
+} from "@/components/social/profile-popover";
+import { StudyRoomPane } from "@/components/social/study-room-pane";
+import { StudyRoomsHubPane } from "@/components/social/study-rooms-hub";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,31 +75,41 @@ import {
   createGroup,
   deleteBulletinPost,
   deleteMessage,
+  ensureMyProfileRow,
+  extractMentionedUsernames,
   getFriendIds,
   getProfilesByIds,
   getThreadMessages,
   isSocialConfigured,
   isThreadUnread,
   listBulletin,
-  listOpenRooms,
+  listMyStudyRooms,
   listThreadMembers,
   listThreads,
   markThreadRead,
+  mergeMessagesById,
   postBulletin,
   readLastReadAt,
   sendMessage,
+  setGroupIcon,
+  shouldNotifyForMessage,
+  subscribeToNewMessages,
   subscribeToThread,
   threadDisplayName,
   threadPreview,
+  uploadGroupIcon,
   validateGroupMemberIds,
+  validateImageFile,
   type BulletinPost,
   type ChatMessage,
+  type ChatThreadMember,
   type ChatThreadSummary,
   type PublicProfileSummary,
   type SocialProfile,
   type StudyRoom,
 } from "@/lib/social";
 import { useAuth } from "@/store/auth-context";
+import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/chat")({
@@ -72,15 +119,21 @@ export const Route = createFileRoute("/_authenticated/chat")({
       {
         name: "description",
         content:
-          "Text-only messages with your friends: one-to-one DMs, groups of up to 20, and a friends-only bulletin board.",
+          "Text-only messages with your friends: one-to-one DMs, groups of up to 20, study rooms with a shared focus timer, and a friends-only bulletin board.",
       },
       { property: "og:title", content: "Chat — Knowly" },
       {
         name: "og:description",
         content:
-          "Message your friends, plan a study session in a group, or pin a note to the bulletin board.",
+          "Message your friends, plan a study session in a group, sit in a study room together, or pin a note to the bulletin board.",
       },
     ],
+  }),
+  validateSearch: (search: Record<string, unknown>) => ({
+    /** Open a study room by its 6-char code (from /study-rooms redirects). */
+    room: typeof search.room === "string" ? search.room : undefined,
+    /** Open the rooms hub (from the /study-rooms redirect). */
+    rooms: search.rooms === true ? true : undefined,
   }),
   component: () => (
     <AppPage>
@@ -102,7 +155,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function ChatPage() {
   const { user } = useAuth();
+  const { state } = useKnowly();
   const navigate = useNavigate();
+  const search = Route.useSearch();
   const configured = isSocialConfigured();
   const myId = user?.id ?? null;
 
@@ -112,13 +167,24 @@ function ChatPage() {
   const [profiles, setProfiles] = useState<ProfileMap>(new Map());
   const [friendIds, setFriendIds] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Unified selection: a thread, a study room (by code), or the rooms hub.
+  const [selectedRoomCode, setSelectedRoomCode] = useState<string | null>(
+    () => search.room ?? null,
+  );
+  const [roomHubOpen, setRoomHubOpen] = useState(() => search.rooms === true);
+  const [myRooms, setMyRooms] = useState<{ room: StudyRoom; member: import("@/lib/social").StudyRoomMember }[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [members, setMembers] = useState<string[]>([]);
+  const [memberRows, setMemberRows] = useState<ChatThreadMember[]>([]);
   const [threadBusy, setThreadBusy] = useState(false);
   const [draft, setDraft] = useState("");
   const [sendBusy, setSendBusy] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
-  const [studyRooms, setStudyRooms] = useState<StudyRoom[]>([]);
+  const [profilePopover, setProfilePopover] = useState<{
+    userId: string;
+    fallbackName: string;
+    anchor: ProfilePopoverAnchor;
+  } | null>(null);
 
   // Discord-shell UI state (presentation only, no data-layer effect).
   const [membersOpen, setMembersOpen] = useState(
@@ -145,6 +211,29 @@ function ChatPage() {
   const [bulletinError, setBulletinError] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const groupIconInputRef = useRef<HTMLInputElement>(null);
+  const messagesRef = useRef<ChatMessage[]>([]);
+  const threadsRef = useRef<ChatThreadSummary[]>([]);
+  const profilesRef = useRef<ProfileMap>(new Map());
+  const selectedIdRef = useRef<string | null>(null);
+  const myUsernameRef = useRef<string | null>(null);
+  const ensuredProfileRef = useRef(false);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  });
+  useEffect(() => {
+    threadsRef.current = threads;
+  });
+  useEffect(() => {
+    profilesRef.current = profiles;
+  });
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  });
+  useEffect(() => {
+    myUsernameRef.current = myId ? (profiles.get(myId)?.username ?? null) : null;
+  });
 
   const selected = useMemo(
     () => threads.find((t) => t.thread.id === selectedId) ?? null,
@@ -162,7 +251,7 @@ function ChatPage() {
       listThreads(),
       getFriendIds(),
       listBulletin(),
-      listOpenRooms(),
+      listMyStudyRooms(),
     ]);
     const failed = [threadsResult, idsResult, bulletinResult].find((r) => !r.ok);
     if (failed && !failed.ok) {
@@ -175,11 +264,10 @@ function ChatPage() {
     setThreads(threadList);
     setFriendIds(ids);
     if (bulletinResult.ok) setPosts(bulletinResult.data);
-    // Rail shortcut: study rooms I host. A rooms failure just leaves the
-    // rail without room icons — chat itself never depends on it.
-    if (roomsResult.ok) {
-      setStudyRooms(roomsResult.data.filter((r) => r.host_id === myId).slice(0, 8));
-    }
+    // Rail + second column: study rooms I host OR joined, newest first.
+    // A rooms failure just leaves the rail without room icons — chat
+    // itself never depends on it.
+    if (roomsResult.ok) setMyRooms(roomsResult.data);
     const profileIds = new Set<string>(ids);
     for (const summary of threadList) {
       for (const id of summary.member_ids) profileIds.add(id);
@@ -197,6 +285,31 @@ function ChatPage() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  // Backfill (5.2.3 hardening): a profile row must exist before anyone
+  // can see my name/pfp — rows are created in onboarding and the
+  // social-profile editor only, so anyone who skipped those has none.
+  // This creates the row from local Settings the first time a social
+  // surface loads; it never overwrites an existing row. It is NOT the
+  // fix for blank profiles in group chats (that is the 5.2.3 migration's
+  // group-chat policy exemption).
+  useEffect(() => {
+    if (!configured || !myId || ensuredProfileRef.current) return;
+    ensuredProfileRef.current = true;
+    const settings = state.settings;
+    void ensureMyProfileRow({
+      display_name: settings.displayName?.trim() || "Scholar",
+      avatar_emoji: settings.avatarEmoji,
+      avatar_image: settings.avatarImage,
+      grade_level: settings.gradeLevel,
+      school: settings.school,
+      study_reason: settings.studyReason,
+      focus_subjects: settings.focusSubjects,
+      daily_goal: settings.dailyGoal,
+    });
+    // Runs once per mount; settings are read at that moment only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configured, myId]);
 
   // Refresh just the thread list (latest message / ordering) after a send
   // or a Realtime event, without touching the selected thread's messages.
@@ -219,12 +332,66 @@ function ChatPage() {
     }
   }, []);
 
+  // --- Unified selection (thread / room / hub), kept in sync with the URL
+  // so room deep links and refreshes land in the same place. ---
+
+  const clearSelection = useCallback(() => {
+    setSelectedId(null);
+    setSelectedRoomCode(null);
+    setRoomHubOpen(false);
+  }, []);
+
+  const selectRoom = useCallback(
+    (room: StudyRoom) => {
+      setSelectedId(null);
+      setRoomHubOpen(false);
+      setSelectedRoomCode(room.code);
+      setProfilePopover(null);
+      void navigate({ to: "/chat", search: { room: room.code, rooms: undefined }, replace: true });
+    },
+    [navigate],
+  );
+
+  const openRoomHub = useCallback(() => {
+    setSelectedId(null);
+    setSelectedRoomCode(null);
+    setRoomHubOpen(true);
+    setProfilePopover(null);
+    void navigate({ to: "/chat", search: { room: undefined, rooms: true }, replace: true });
+  }, [navigate]);
+
+  const goHome = useCallback(() => {
+    clearSelection();
+    setProfilePopover(null);
+    void navigate({ to: "/chat", search: { room: undefined, rooms: undefined }, replace: true });
+  }, [clearSelection, navigate]);
+
+  // External navigation into /chat (the /study-rooms redirects, shared
+  // room links): apply the search params when they change under us.
+  useEffect(() => {
+    if (search.room && search.room !== selectedRoomCode) {
+      setSelectedId(null);
+      setRoomHubOpen(false);
+      setSelectedRoomCode(search.room);
+    } else if (search.rooms && !roomHubOpen) {
+      setSelectedId(null);
+      setSelectedRoomCode(null);
+      setRoomHubOpen(true);
+    }
+    // Only reacts to the URL; selection handlers set state directly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.room, search.rooms]);
+
   const openThread = useCallback(async (threadId: string) => {
     setSelectedId(threadId);
+    setSelectedRoomCode(null);
+    setRoomHubOpen(false);
+    setProfilePopover(null);
     setThreadError(null);
     setMessageQuery("");
     setMessages([]);
     setMembers([]);
+    setMemberRows([]);
     setThreadBusy(true);
     markThreadRead(threadId);
     const [messagesResult, membersResult] = await Promise.all([
@@ -236,9 +403,22 @@ function ChatPage() {
       setThreadError(describeSocialError(messagesResult.error, messagesResult.message));
       return;
     }
-    setMessages(messagesResult.data);
+    // MERGE, never replace (5.2.3 first-message race): a send that
+    // landed while this fetch was in flight must survive it.
+    setMessages((prev) => mergeMessagesById(prev, messagesResult.data));
     if (membersResult.ok) {
+      setMemberRows(membersResult.data);
       setMembers(membersResult.data.map((m) => m.user_id));
+      // A member added after the page loaded has no profile in the map
+      // yet — fetch the open thread's members so they render by name.
+      const fetched = await getProfilesByIds(membersResult.data.map((m) => m.user_id));
+      if (fetched.ok) {
+        setProfiles((prev) => {
+          const next = new Map(prev);
+          for (const p of fetched.data) next.set(p.id, p);
+          return next;
+        });
+      }
     }
   }, []);
 
@@ -246,6 +426,7 @@ function ChatPage() {
   useEffect(() => {
     if (!selectedId) return;
     const unsubscribe = subscribeToThread(selectedId, {
+      getCurrentMessages: () => messagesRef.current,
       onMessagesChange: (next) => {
         setMessages(next);
         void refreshThreads();
@@ -253,6 +434,48 @@ function ChatPage() {
     });
     return unsubscribe;
   }, [selectedId, refreshThreads]);
+
+  // Chat notifications (5.2.3): toast for real new messages in threads
+  // I am not currently reading. In-app only — no OS notifications.
+  // Never my own sends, never the open thread, never a stranger's
+  // message (RLS only delivers my threads). @mentions get their own
+  // "mentioned you" toast.
+  useEffect(() => {
+    if (!configured || !myId) return;
+    const unsubscribe = subscribeToNewMessages((message) => {
+      const myThreadIds = new Set(threadsRef.current.map((t) => t.thread.id));
+      if (
+        !shouldNotifyForMessage(message, {
+          myId,
+          openThreadId: selectedIdRef.current,
+          myThreadIds,
+        })
+      ) {
+        return;
+      }
+      const sender = profilesRef.current.get(message.sender_id);
+      const thread = threadsRef.current.find((t) => t.thread.id === message.thread_id);
+      const threadName = thread
+        ? threadDisplayName(thread, myId, profilesRef.current)
+        : "Chat";
+      const senderName = sender?.display_name ?? "Someone";
+      const myUsername = myUsernameRef.current;
+      const mentioned =
+        myUsername !== null &&
+        extractMentionedUsernames(message.body).includes(myUsername.toLowerCase());
+      const preview =
+        message.body.length > 80 ? `${message.body.slice(0, 80)}…` : message.body;
+      toast(mentioned ? `${senderName} mentioned you` : `${senderName} · ${threadName}`, {
+        description: preview,
+        action: {
+          label: "View",
+          onClick: () => void openThread(message.thread_id),
+        },
+      });
+      void refreshThreads();
+    });
+    return unsubscribe;
+  }, [configured, myId, openThread, refreshThreads]);
 
   // Keep the message list pinned to the latest message.
   useEffect(() => {
@@ -332,6 +555,36 @@ function ChatPage() {
     void refreshThreads();
   };
 
+  const handleGroupIconFile = async (file: File | undefined) => {
+    if (!file || !selectedId) return;
+    const valid = validateImageFile(file);
+    if (!valid.ok) {
+      setThreadError(valid.error);
+      return;
+    }
+    const uploaded = await uploadGroupIcon(file, selectedId);
+    if (!uploaded.ok) {
+      setThreadError(describeSocialError(uploaded.error, uploaded.message));
+      return;
+    }
+    const updated = await setGroupIcon(selectedId, uploaded.data);
+    if (!updated.ok) {
+      setThreadError(describeSocialError(updated.error, updated.message));
+      return;
+    }
+    toast.success("Group icon updated");
+    void refreshThreads();
+  };
+
+  const openProfile = useCallback((userId: string, event: React.MouseEvent) => {
+    const known = profilesRef.current.get(userId);
+    setProfilePopover({
+      userId,
+      fallbackName: known?.display_name ?? "Someone",
+      anchor: anchorProfilePopover(event.clientX, event.clientY),
+    });
+  }, []);
+
   const handlePostBulletin = async () => {
     setBulletinError(null);
     setBulletinBusy(true);
@@ -357,6 +610,7 @@ function ChatPage() {
   const friendProfiles = friendIds
     .map((id) => profiles.get(id))
     .filter((p): p is PublicProfileSummary | SocialProfile => Boolean(p));
+  const friendIdSet = useMemo(() => new Set(friendIds), [friendIds]);
   const addableFriends = friendProfiles.filter((p) => !members.includes(p.id));
   const selectedName = selected && myId ? threadDisplayName(selected, myId, profiles) : "";
   const selectedIsGroup = selected?.thread.kind === "group";
@@ -366,6 +620,13 @@ function ChatPage() {
       : undefined;
   const selectedOther = selectedOtherId ? (profiles.get(selectedOtherId) ?? null) : null;
   const myProfile = myId ? profiles.get(myId) : undefined;
+  const myThreadRole = myId
+    ? (memberRows.find((m) => m.user_id === myId)?.role ?? null)
+    : null;
+  const mentionable = members
+    .filter((id) => id !== myId)
+    .map((id) => profiles.get(id))
+    .filter((p): p is SocialProfile => Boolean(p));
 
   const isUnread = useCallback(
     (summary: ChatThreadSummary) =>
@@ -395,12 +656,28 @@ function ChatPage() {
 
   const headerAvatar = selected ? (
     selectedOther ? (
-      <SocialAvatar
-        avatarEmoji={selectedOther.avatar_emoji}
-        avatarImage={selectedOther.avatar_image}
-        displayName={selectedOther.display_name}
-        size="sm"
-        className="rounded-full"
+      <button
+        type="button"
+        onClick={(event) => {
+          if (selectedOtherId) openProfile(selectedOtherId, event);
+        }}
+        aria-label={`View ${selectedOther.display_name}'s profile`}
+        className="shrink-0 rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        <SocialAvatar
+          avatarEmoji={selectedOther.avatar_emoji}
+          avatarImage={selectedOther.avatar_image}
+          displayName={selectedOther.display_name}
+          size="sm"
+          className="rounded-full"
+        />
+      </button>
+    ) : selected.thread.icon_image ? (
+      <img
+        src={selected.thread.icon_image}
+        alt=""
+        aria-hidden
+        className="size-9 shrink-0 rounded-lg object-cover"
       />
     ) : (
       <span
@@ -415,22 +692,37 @@ function ChatPage() {
     )
   ) : null;
 
+  // Full-bleed: cancel the app shell's content padding (density-aware)
+  // so the shell touches the content area's edges. The height is a
+  // viewport calc (header ~4.2rem, + the mobile nav ~3.75rem below
+  // md, + the shell's bottom padding) — close to flush; eyeball after
+  // landing, since the sticky header can wrap on narrow screens.
+  const density = state.settings.density;
+  const bleed =
+    density === "compact"
+      ? "-mx-3 -mt-3 sm:-mx-4 sm:-mt-4"
+      : density === "spacious"
+        ? "-mx-5 -mt-5 sm:-mx-7 sm:-mt-7 lg:-mx-10 lg:-mt-10"
+        : "-mx-4 -mt-4 sm:-mx-5 sm:-mt-5 lg:-mx-8 lg:-mt-8";
+  const bleedHeight =
+    density === "compact"
+      ? "h-[calc(100dvh-8rem)] md:h-[calc(100dvh-5rem)]"
+      : density === "spacious"
+        ? "h-[calc(100dvh-8rem)] md:h-[calc(100dvh-5.5rem)] lg:h-[calc(100dvh-6.75rem)]"
+        : "h-[calc(100dvh-8rem)] md:h-[calc(100dvh-5.25rem)]";
+  const somethingSelected = selectedId !== null || selectedRoomCode !== null || roomHubOpen;
+
   return (
     <div>
-      <PageHeader
-        title="Chat"
-        description="Text-only messages with your friends — one-to-one DMs, groups of up to 20, and a bulletin board only your friends can see."
-      />
-
       {!configured && (
-        <p className="mb-6 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+        <p className="mb-4 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
           Chat is off in this build — Supabase isn&apos;t configured, so there&apos;s no account to
           message from. Solo study still works as normal.
         </p>
       )}
 
       {loadError && (
-        <p className="mb-6 rounded-xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <p className="mb-4 rounded-xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {loadError}
         </p>
       )}
@@ -438,7 +730,13 @@ function ChatPage() {
       {loading ? (
         <p className="py-10 text-center text-sm text-muted-foreground">Loading your chats…</p>
       ) : (
-        <div className="flex h-[36rem] overflow-hidden rounded-2xl border border-border bg-card/80 sm:h-[42rem] lg:h-[calc(100dvh-12rem)] lg:min-h-[34rem]">
+        <div
+          className={cn(
+            "flex min-h-[30rem] overflow-hidden",
+            bleedHeight,
+            bleed,
+          )}
+        >
           {/* Far-left rail: DM home, conversations, study rooms, create. */}
           <ChatRail
             threads={threads}
@@ -447,19 +745,19 @@ function ChatPage() {
             selectedId={selectedId}
             isUnread={isUnread}
             onSelectThread={(threadId) => void openThread(threadId)}
-            onHome={() => setSelectedId(null)}
+            onHome={() => goHome()}
+            homeSelected={selectedId === null && selectedRoomCode === null && !roomHubOpen}
             onCreateGroup={() => setShowGroupForm((v) => !v)}
-            studyRooms={studyRooms}
-            onOpenStudyRoom={(room) =>
-              void navigate({ to: "/study-rooms/$code", params: { code: room.code } })
-            }
+            studyRooms={myRooms.map((entry) => entry.room)}
+            selectedRoomCode={selectedRoomCode}
+            onOpenStudyRoom={(room) => selectRoom(room)}
           />
 
-          {/* Second column: conversation list + friends + new group. */}
+          {/* Second column: conversation list, rooms, friends, new group. */}
           <div
             className={cn(
               "flex w-full min-w-0 flex-col border-r border-border bg-surface-2/60 lg:w-60 lg:shrink-0",
-              selectedId && "hidden lg:flex",
+              somethingSelected && "hidden lg:flex",
             )}
           >
             <div className="shrink-0 px-3 pb-2 pt-3">
@@ -488,13 +786,6 @@ function ChatPage() {
               >
                 <Users className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 Friends
-              </Link>
-              <Link
-                to="/study-rooms"
-                className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-sm font-medium transition-colors hover:bg-surface-2"
-              >
-                <BookOpen className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                Study Rooms
               </Link>
             </div>
 
@@ -526,8 +817,16 @@ function ChatPage() {
                   selectedId={selectedId}
                   isUnread={isUnread}
                   onSelect={(threadId) => void openThread(threadId)}
+                  onAvatarClick={openProfile}
                 />
               )}
+
+              <StudyRoomList
+                rooms={myRooms.map((entry) => entry.room)}
+                selectedCode={selectedRoomCode}
+                onSelect={(room) => selectRoom(room)}
+                onBrowse={() => openRoomHub()}
+              />
 
               <div className="mt-3 px-2">
                 <h3 className="px-2 pb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
@@ -679,22 +978,31 @@ function ChatPage() {
 
             {/* Bottom user panel (Discord's bottom-left user card). */}
             <div className="flex shrink-0 items-center gap-2.5 border-t border-border px-3 py-2.5">
-              {myProfile ? (
-                <SocialAvatar
-                  avatarEmoji={myProfile.avatar_emoji}
-                  avatarImage={myProfile.avatar_image}
-                  displayName={myProfile.display_name}
-                  size="sm"
-                  className="rounded-full"
-                />
-              ) : (
-                <span
-                  className="grid size-9 shrink-0 place-items-center rounded-full border-[3px] border-border bg-block-lemon text-ink"
-                  aria-hidden
-                >
-                  <Users className="size-4" aria-hidden />
-                </span>
-              )}
+              <button
+                type="button"
+                onClick={(event) => {
+                  if (myId) openProfile(myId, event);
+                }}
+                aria-label="View my profile"
+                className="shrink-0 rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                {myProfile ? (
+                  <SocialAvatar
+                    avatarEmoji={myProfile.avatar_emoji}
+                    avatarImage={myProfile.avatar_image}
+                    displayName={myProfile.display_name}
+                    size="sm"
+                    className="rounded-full"
+                  />
+                ) : (
+                  <span
+                    className="grid size-9 shrink-0 place-items-center rounded-full border-[3px] border-border bg-block-lemon text-ink"
+                    aria-hidden
+                  >
+                    <Users className="size-4" aria-hidden />
+                  </span>
+                )}
+              </button>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">
                   {myProfile?.display_name ?? "You"}
@@ -713,9 +1021,19 @@ function ChatPage() {
             </div>
           </div>
 
-          {/* Main center area: header bar, messages, composer. */}
-          <div className={cn("flex min-w-0 flex-1 flex-col", !selectedId && "hidden lg:flex")}>
-            {!selected ? (
+          {/* Main center area: thread, room, or hub. */}
+          <div
+            className={cn("flex min-w-0 flex-1 flex-col", !somethingSelected && "hidden lg:flex")}
+          >
+            {selectedRoomCode ? (
+              <StudyRoomPane
+                key={selectedRoomCode}
+                code={selectedRoomCode}
+                onExit={() => goHome()}
+              />
+            ) : roomHubOpen ? (
+              <StudyRoomsHubPane onOpenRoom={(room) => selectRoom(room)} />
+            ) : !selected ? (
               <div className="flex flex-1 flex-col items-center justify-center px-4 py-10 text-center">
                 <MessageCircle className="size-8 text-muted-foreground" aria-hidden />
                 <p className="mt-3 text-sm font-medium">Pick a chat to read it</p>
@@ -738,12 +1056,14 @@ function ChatPage() {
                       ? `${members.length} member${members.length === 1 ? "" : "s"} · text only`
                       : "Direct message · text only"
                   }
-                  onBack={() => setSelectedId(null)}
+                  onBack={() => clearSelection()}
                   searchQuery={messageQuery}
                   onSearchQuery={setMessageQuery}
                   searchResultCount={searchResultCount}
                   membersOpen={membersOpen}
                   onToggleMembers={() => setMembersOpen((v) => !v)}
+                  canEditGroupIcon={selectedIsGroup === true && myThreadRole === "admin"}
+                  onEditGroupIcon={() => groupIconInputRef.current?.click()}
                 />
 
                 {threadBusy ? (
@@ -757,6 +1077,7 @@ function ChatPage() {
                     profiles={profiles}
                     onDeleteMessage={(messageId) => void handleDeleteMessage(messageId)}
                     endRef={messagesEndRef}
+                    onAvatarClick={openProfile}
                   />
                 )}
 
@@ -772,6 +1093,7 @@ function ChatPage() {
                   onSend={() => void handleSend()}
                   disabled={!configured}
                   sending={sendBusy}
+                  mentionable={mentionable}
                 />
               </>
             )}
@@ -786,6 +1108,8 @@ function ChatPage() {
                 profiles={profiles}
                 isGroup={selectedIsGroup ?? false}
                 onMessage={(userId) => void handleCreateDM(userId)}
+                friendIds={friendIdSet}
+                onAvatarClick={openProfile}
                 addMember={
                   selectedIsGroup && addableFriends.length > 0 ? (
                     <div className="mb-3 space-y-2 border-b border-border pb-3">
@@ -828,6 +1152,20 @@ function ChatPage() {
           )}
         </div>
       )}
+
+      {/* Hidden file picker for the group icon (admins only). */}
+      <input
+        ref={groupIconInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        className="hidden"
+        aria-hidden
+        tabIndex={-1}
+        onChange={(event) => {
+          void handleGroupIconFile(event.target.files?.[0]);
+          event.target.value = "";
+        }}
+      />
 
       {/* Bulletin board. */}
       <div className="mt-6">
@@ -882,7 +1220,7 @@ function ChatPage() {
                       )}
                       <div className="min-w-0 flex-1">
                         <p className="flex items-center gap-1.5 text-sm">
-                          <span className="font-semibold">{author?.display_name ?? "Friend"}</span>
+                          <span className="font-semibold">{author?.display_name ?? "Someone"}</span>
                           {author?.is_verified ? <VerifiedBadge /> : null}
                           <span className="text-xs text-muted-foreground">
                             {formatMessageTime(post.created_at)}
@@ -910,6 +1248,16 @@ function ChatPage() {
           </div>
         </Section>
       </div>
+
+      {profilePopover && (
+        <ProfilePopover
+          userId={profilePopover.userId}
+          fallbackName={profilePopover.fallbackName}
+          anchor={profilePopover.anchor}
+          onClose={() => setProfilePopover(null)}
+          onOpenThread={(threadId) => void openThread(threadId)}
+        />
+      )}
     </div>
   );
 }

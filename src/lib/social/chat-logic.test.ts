@@ -1,9 +1,14 @@
 import { describe, expect, it, afterEach } from "vitest";
 import {
   GROUP_MEMBER_CAP,
+  extractMentionedUsernames,
+  insertMention,
   isThreadUnread,
   markThreadRead,
+  mergeMessagesById,
+  parseMentionQuery,
   readLastReadAt,
+  shouldNotifyForMessage,
   sortBulletinPosts,
   sortMessagesForDisplay,
   sortThreadSummaries,
@@ -14,7 +19,7 @@ import {
   validateGroupTitle,
   validateMessageBody,
 } from "./chat-logic";
-import type { ChatThreadSummary, SocialProfile } from "./types";
+import type { ChatMessage, ChatThreadSummary, SocialProfile } from "./types";
 
 function summary(overrides: Partial<ChatThreadSummary> = {}): ChatThreadSummary {
   return {
@@ -246,5 +251,110 @@ describe("last-read tracking", () => {
     (globalThis as unknown as { window?: unknown }).window = undefined;
     expect(readLastReadAt("thread-1")).toBeNull();
     expect(() => markThreadRead("thread-1")).not.toThrow();
+  });
+});
+
+describe("shouldNotifyForMessage", () => {
+  const base = {
+    id: "m-1",
+    thread_id: "thread-1",
+    sender_id: "user-b",
+    body: "hello",
+    created_at: "2026-12-01T10:00:00Z",
+  } satisfies ChatMessage;
+  const opts = {
+    myId: "user-a",
+    openThreadId: "thread-2",
+    myThreadIds: new Set(["thread-1", "thread-2"]),
+  };
+
+  it("notifies for someone else's message in a thread I am not reading", () => {
+    expect(shouldNotifyForMessage(base, opts)).toBe(true);
+  });
+  it("never notifies for my own sends", () => {
+    expect(shouldNotifyForMessage({ ...base, sender_id: "user-a" }, opts)).toBe(false);
+  });
+  it("never notifies for the thread I am currently reading", () => {
+    expect(shouldNotifyForMessage(base, { ...opts, openThreadId: "thread-1" })).toBe(false);
+  });
+  it("never notifies for a thread I am not in", () => {
+    expect(
+      shouldNotifyForMessage({ ...base, thread_id: "thread-9" }, opts),
+    ).toBe(false);
+  });
+});
+
+describe("mergeMessagesById", () => {
+  const msg = (id: string, body: string): ChatMessage => ({
+    id,
+    thread_id: "thread-1",
+    sender_id: "user-a",
+    body,
+    created_at: "2026-12-01T10:00:00Z",
+  });
+
+  it("keeps an optimistic message the fetch predates (first-message race)", () => {
+    const optimistic = msg("m-new", "first!");
+    const merged = mergeMessagesById([optimistic], []);
+    expect(merged).toEqual([optimistic]);
+  });
+  it("lets the fetched copy win on a conflict and keeps both lists' ids", () => {
+    const merged = mergeMessagesById(
+      [msg("m-1", "draft"), msg("m-2", "old")],
+      [msg("m-2", "server"), msg("m-3", "new")],
+    );
+    expect(merged.map((m) => m.id)).toEqual(["m-1", "m-2", "m-3"]);
+    expect(merged.find((m) => m.id === "m-2")?.body).toBe("server");
+  });
+});
+
+describe("parseMentionQuery", () => {
+  it("finds @ at the start of the draft", () => {
+    expect(parseMentionQuery("@", 1)).toEqual({ start: 0, end: 1, query: "" });
+  });
+  it("finds @ after whitespace with the typed query", () => {
+    expect(parseMentionQuery("hi @ja", 6)).toEqual({ start: 3, end: 6, query: "ja" });
+  });
+  it("returns null for an email-style @ mid-word", () => {
+    expect(parseMentionQuery("mail a@b", 8)).toBeNull();
+  });
+  it("returns null when the @ is followed by a space", () => {
+    expect(parseMentionQuery("@ ", 2)).toBeNull();
+  });
+  it("returns null with no @ at all", () => {
+    expect(parseMentionQuery("hello", 5)).toBeNull();
+  });
+});
+
+describe("insertMention", () => {
+  it("replaces the query with @username plus a trailing space", () => {
+    const query = parseMentionQuery("hi @ja", 6);
+    expect(query).not.toBeNull();
+    expect(insertMention("hi @ja", query!, "jade")).toEqual({
+      text: "hi @jade ",
+      caret: 9,
+    });
+  });
+  it("keeps text after the caret", () => {
+    const query = parseMentionQuery("hi @ja there", 6);
+    expect(insertMention("hi @ja there", query!, "jade")).toEqual({
+      text: "hi @jade  there",
+      caret: 9,
+    });
+  });
+});
+
+describe("extractMentionedUsernames", () => {
+  it("extracts mentions in order, lowercased and deduplicated", () => {
+    expect(extractMentionedUsernames("hi @Jade and @me, @jade again")).toEqual([
+      "jade",
+      "me",
+    ]);
+  });
+  it("ignores email-style @ mid-word", () => {
+    expect(extractMentionedUsernames("mail a@b.com please")).toEqual([]);
+  });
+  it("returns [] when nobody is mentioned", () => {
+    expect(extractMentionedUsernames("just a message")).toEqual([]);
   });
 });

@@ -49,6 +49,12 @@ export type { SharedModuleTool } from "@/lib/shared-view-tools";
 import { NAV_GROUPS, type NavGroup, type NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { NotificationBadge } from "@/components/social/notification-badge";
+import {
+  isSocialConfigured,
+  listIncomingRequests,
+  subscribeToFriendshipChanges,
+} from "@/lib/social";
 import { useWallpaperUrl } from "@/hooks/use-wallpaper-url";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -101,7 +107,18 @@ const navIconClass = (active: boolean) =>
   );
 
 /** Flat, always-labelled nav row: icon · name · one-line hint. */
-function NavRow({ item, active, dueCount }: { item: NavItem; active: boolean; dueCount?: number }) {
+function NavRow({
+  item,
+  active,
+  dueCount,
+  pendingFriendRequests,
+}: {
+  item: NavItem;
+  active: boolean;
+  dueCount?: number;
+  /** Pending INCOMING friend requests — the red badge on Friends. */
+  pendingFriendRequests?: number;
+}) {
   const body = (
     <>
       <span className={navIconClass(active)}>
@@ -124,6 +141,12 @@ function NavRow({ item, active, dueCount }: { item: NavItem; active: boolean; du
         <span className="press inline-grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary/15 px-1.5 text-[10px] font-bold tabular-nums text-primary ring-1 ring-inset ring-primary/30">
           {dueCount > 99 ? "99+" : dueCount}
         </span>
+      )}
+      {item.to === "/friends" && pendingFriendRequests != null && (
+        <NotificationBadge
+          count={pendingFriendRequests}
+          label={`${pendingFriendRequests} pending friend request${pendingFriendRequests === 1 ? "" : "s"}`}
+        />
       )}
       {active && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-primary" />}
     </>
@@ -420,6 +443,27 @@ export function AppShell({
         : state.decks;
     return collectDue(decks).length;
   }, [sharedView, state.decks]);
+  // Pending friend requests for the sidebar badge (5.2.3): the real
+  // incoming-list length, loaded on sign-in and refreshed live when
+  // friendships change. 0 (or unconfigured / signed-out) hides it.
+  const [pendingFriendRequests, setPendingFriendRequests] = useState(0);
+  useEffect(() => {
+    if (!user || !isSocialConfigured()) {
+      setPendingFriendRequests(0);
+      return;
+    }
+    let cancelled = false;
+    const refresh = async () => {
+      const result = await listIncomingRequests();
+      if (!cancelled && result.ok) setPendingFriendRequests(result.data.length);
+    };
+    void refresh();
+    const unsubscribe = subscribeToFriendshipChanges(() => void refresh());
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [user]);
   const density = state.settings.density;
   const pad =
     density === "compact"
@@ -440,6 +484,11 @@ export function AppShell({
         {item.to === "/review" && dueCount > 0 && (
           <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-primary/15 px-1 text-[9px] font-bold tabular-nums text-primary">
             {dueCount > 99 ? "99+" : dueCount}
+          </span>
+        )}
+        {item.to === "/friends" && pendingFriendRequests > 0 && (
+          <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[9px] font-bold tabular-nums text-destructive-foreground">
+            {pendingFriendRequests > 99 ? "99+" : pendingFriendRequests}
           </span>
         )}
       </>
@@ -540,8 +589,14 @@ export function AppShell({
                     {group.items.map((item, index) => {
                       const active = isNavItemActive(item, pathname);
                       const icon = (
-                        <span className={navIconClass(active)}>
+                        <span className={cn(navIconClass(active), "relative")}>
                           <item.icon className="size-4" />
+                          {item.to === "/friends" && pendingFriendRequests > 0 && (
+                            <span
+                              aria-hidden
+                              className="absolute -right-1 -top-1 size-2.5 rounded-full bg-destructive"
+                            />
+                          )}
                         </span>
                       );
                       const title = item.hint ? `${item.label} — ${item.hint}` : item.label;
@@ -627,6 +682,7 @@ export function AppShell({
                                   item={item}
                                   active={isNavItemActive(item, pathname)}
                                   dueCount={dueCount}
+                                  pendingFriendRequests={pendingFriendRequests}
                                 />
                                 {index < group.items.length - 1 && (
                                   <div

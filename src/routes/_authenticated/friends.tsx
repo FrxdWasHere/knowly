@@ -18,6 +18,7 @@ import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { InviteCodeQr } from "@/components/social/invite-code-qr";
+import { NotificationBadge } from "@/components/social/notification-badge";
 import { VerifiedBadge } from "@/components/social/profile-chip";
 import { SocialAvatar } from "@/components/social/social-avatar";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ import {
   blockUser,
   declineFriendRequest,
   ensureInviteCode,
+  ensureMyProfileRow,
   getMyProfile,
   getProfilesByIds,
   listFriends,
@@ -51,9 +53,11 @@ import {
   sendFriendRequest,
   getFriendshipWith,
   isSocialConfigured,
+  subscribeToFriendshipChanges,
 } from "@/lib/social";
 import type { Friendship, PublicProfileSummary, SocialProfile } from "@/lib/social/types";
 import { useAuth } from "@/store/auth-context";
+import { useKnowly } from "@/store/knowly";
 
 export const Route = createFileRoute("/_authenticated/friends")({
   validateSearch: (search: Record<string, unknown>): { invite?: string } => ({
@@ -135,12 +139,15 @@ function PersonRow({
 function Section({
   title,
   count,
+  badge,
   children,
   empty,
   isEmpty,
 }: {
   title: string;
   count?: number;
+  /** Extra element next to the title — the pending-request badge. */
+  badge?: React.ReactNode;
   children?: React.ReactNode;
   empty?: string;
   isEmpty?: boolean;
@@ -148,9 +155,10 @@ function Section({
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
       <div className="border-b border-border px-4 py-3">
-        <h2 className="font-display text-base font-bold">
+        <h2 className="flex flex-wrap items-center gap-x-2 font-display text-base font-bold">
           {title}
           {typeof count === "number" ? ` (${count})` : ""}
+          {badge}
         </h2>
       </div>
       {isEmpty && empty ? (
@@ -164,6 +172,7 @@ function Section({
 
 function FriendsPage() {
   const { user } = useAuth();
+  const { state } = useKnowly();
   const { invite: inviteParam } = Route.useSearch();
   const configured = isSocialConfigured();
   const myId = user?.id ?? null;
@@ -193,13 +202,16 @@ function FriendsPage() {
 
   const [codeCopied, setCodeCopied] = useState(false);
   const invitePrefilled = useRef(false);
+  const ensuredProfileRef = useRef(false);
 
-  const loadAll = useCallback(async () => {
+  // Quiet reloads (live subscription, post-ensure refresh) must not
+  // flash the page's "Loading…" state — only the first load does.
+  const loadAll = useCallback(async (quiet = false) => {
     if (!configured || !myId) {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!quiet) setLoading(true);
     setLoadError(null);
     const me = await getMyProfile();
     if (!me.ok) {
@@ -245,6 +257,41 @@ function FriendsPage() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  // Backfill (5.2.3 hardening, same as chat): rows are created in
+  // onboarding and the social-profile editor only, so anyone who
+  // skipped those has no profile row. Create it from local Settings
+  // the first time a social surface loads; never overwrites an
+  // existing row. Then reload quietly so the new row shows up without
+  // a manual refresh.
+  useEffect(() => {
+    if (!configured || !myId || ensuredProfileRef.current) return;
+    ensuredProfileRef.current = true;
+    const settings = state.settings;
+    void ensureMyProfileRow({
+      display_name: settings.displayName?.trim() || "Scholar",
+      avatar_emoji: settings.avatarEmoji,
+      avatar_image: settings.avatarImage,
+      grade_level: settings.gradeLevel,
+      school: settings.school,
+      study_reason: settings.studyReason,
+      focus_subjects: settings.focusSubjects,
+      daily_goal: settings.dailyGoal,
+    }).then((result) => {
+      if (result.ok && result.data) void loadAll(true);
+    });
+    // Runs once per mount; settings are read at that moment only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configured, myId]);
+
+  // Live friend-request badge (5.2.3): a new incoming request bumps
+  // the red badge without a reload; accept/decline/cancel clears it.
+  // The badge count is always the real incoming-list length, re-read
+  // here — never a guessed increment.
+  useEffect(() => {
+    if (!configured || !myId) return;
+    return subscribeToFriendshipChanges(() => void loadAll(true));
+  }, [configured, myId, loadAll]);
 
   // A shared link can prefill the invite-code box: /friends?invite=ABC123
   useEffect(() => {
@@ -603,6 +650,12 @@ function FriendsPage() {
           <Section
             title="Friend requests"
             count={incoming.length + outgoing.length}
+            badge={
+              <NotificationBadge
+                count={incoming.length}
+                label={`${incoming.length} pending friend request${incoming.length === 1 ? "" : "s"}`}
+              />
+            }
             isEmpty={incoming.length + outgoing.length === 0}
             empty="No pending requests. When someone adds you, their request shows up here — accept it to become friends."
           >

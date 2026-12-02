@@ -1,8 +1,11 @@
 /**
- * Chat views (Knowly 5.2.1) — Discord-style presentation for the chat
+ * Chat views (Knowly 5.2.3) — Discord-style presentation for the chat
  * route: the far-left rail, the conversation list, the message list with
  * Discord grouped rows, the header bar, the member sidebar, and the
- * composer bar.
+ * composer bar. Study rooms live INSIDE this shell now (5.2.3 merge):
+ * the rail lists DMs, groups and study rooms (hosted + joined), and
+ * selecting a room opens it in the main pane instead of navigating
+ * away.
  *
  * Reference: Discord's desktop layout (server rail 72px / channel list
  * 240px / flexible chat / member list 240px, toggleable) — see the
@@ -10,19 +13,25 @@
  * for this pass. Adapted to what Knowly 5.2 actually has:
  *
  * - No servers: the rail maps onto DMs (circular avatars), group chats
- *   (squircles with the group initial) and study rooms I host
- *   (squircles with a book icon, linking out to the room page).
+ *   (squircles with the group icon when set, else the group initial)
+ *   and study rooms (squircles with a book icon, opening in-pane).
  * - Text only: no voice/video channels, calls, screen share, gifts,
  *   emoji picker or attachments — none of those exist in 5.2, so none
- *   are faked here. The composer is a single-row text bar + send.
+ *   are faked here. The composer is a single-row text bar + send, with
+ *   @mention autocomplete for the thread's members (5.2.3).
  * - No chat presence: the member list cannot group by online status
  *   (chat has no presence data), so it is one "MEMBERS — n" group.
  * - The bulletin board is a board, not a chat, and stays out of this
  *   layout (it renders below the shell in the route).
+ * - Clicking an avatar opens that person's profile card as a popover
+ *   (5.2.3); the route owns the popover, these components only report
+ *   the click via `onAvatarClick`.
  *
  * These components take all data as props and run no effects, so they
  * render with react-dom/server's renderToStaticMarkup in tests (see
- * chat-view.test.tsx). All data access, sending and Realtime stay in
+ * chat-view.test.tsx) — except the composer's mention popup, which is
+ * driven by local typing state and is tested through the pure helpers
+ * in `chat-logic.ts`. All data access, sending and Realtime stay in
  * `src/lib/social/chat.ts` / `study-rooms.ts` and the `chat.tsx` route.
  *
  * Colours are theme tokens only (bg-primary / bg-surface-2 / bg-muted /
@@ -35,14 +44,19 @@
  * name whenever the profile data at hand carries `is_verified`. The
  * route's `profiles` map is built from friend ids + thread member ids via
  * `getProfilesByIds`, so a sender's flag is genuinely available for every
- * message author the viewer may see; when a profile is missing (unknown
- * / not visible to the viewer) the name falls back to "Friend" and no
- * badge renders — that safe default is deliberate, never faked.
+ * message author the viewer may see — including group members who are
+ * not friends, via the 5.2.3 migration's group-chat policy exemption.
+ * When a profile is genuinely missing (no row yet — the owner never
+ * opened a social surface) the name falls back to "Someone" and no
+ * badge renders. "Someone" is deliberate: it says the person is
+ * unknown, where "Friend" used to pretend otherwise.
  */
+import { useRef, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
   MessageCircle,
+  Pencil,
   Plus,
   Search,
   Send,
@@ -54,7 +68,14 @@ import { VerifiedBadge } from "@/components/social/profile-chip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { dmOtherMemberId, threadDisplayName, threadPreview } from "@/lib/social/chat-logic";
+import {
+  dmOtherMemberId,
+  insertMention,
+  parseMentionQuery,
+  threadDisplayName,
+  threadPreview,
+  type MentionQuery,
+} from "@/lib/social/chat-logic";
 import type {
   ChatMessage,
   ChatThreadSummary,
@@ -129,6 +150,68 @@ export function groupTileColor(threadId: string): string {
   return GROUP_TILE_COLORS[hash % GROUP_TILE_COLORS.length];
 }
 
+/**
+ * Render a message body with @mention chips: an "@username" that matches
+ * a member's username (case-insensitive) becomes a highlighted chip;
+ * anything else stays plain text. The chip is a button that opens the
+ * mentioned person's profile when `onMentionClick` is provided. A
+ * mention that matches nobody is never faked into a chip.
+ */
+export function renderMessageBody(
+  body: string,
+  profilesByUsername: Map<string, PublicProfileSummary | SocialProfile>,
+  onMentionClick?: (userId: string, event: React.MouseEvent) => void,
+): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  let last = 0;
+  let key = 0;
+  for (const match of body.matchAll(/(?:^|[\s])@([A-Za-z0-9_.-]{1,20})/g)) {
+    const atIndex = (match.index ?? 0) + (match[0].startsWith("@") ? 0 : 1);
+    const username = match[1];
+    if (atIndex > last) parts.push(body.slice(last, atIndex));
+    const profile = profilesByUsername.get(username.toLowerCase());
+    if (profile) {
+      const label = `@${profile.username ?? username}`;
+      parts.push(
+        onMentionClick ? (
+          <button
+            key={`mention-${key++}`}
+            type="button"
+            onClick={(event) => onMentionClick(profile.id, event)}
+            aria-label={`View ${profile.display_name}'s profile`}
+            className="rounded bg-primary/15 px-1 py-px font-medium text-primary hover:bg-primary/25"
+          >
+            {label}
+          </button>
+        ) : (
+          <span
+            key={`mention-${key++}`}
+            className="rounded bg-primary/15 px-1 py-px font-medium text-primary"
+          >
+            {label}
+          </span>
+        ),
+      );
+    } else {
+      parts.push(`@${username}`);
+    }
+    last = atIndex + 1 + username.length;
+  }
+  if (last < body.length) parts.push(body.slice(last));
+  return parts.length > 0 ? parts : [body];
+}
+
+/** Profiles keyed by lowercase username, for mention matching. */
+export function profilesByUsername(
+  profiles: Iterable<PublicProfileSummary | SocialProfile>,
+): Map<string, PublicProfileSummary | SocialProfile> {
+  const map = new Map<string, PublicProfileSummary | SocialProfile>();
+  for (const profile of profiles) {
+    if (profile.username) map.set(profile.username.toLowerCase(), profile);
+  }
+  return map;
+}
+
 /* ------------------------------------------------------------------ */
 /* Far-left rail (72px, Discord server rail)                           */
 /* ------------------------------------------------------------------ */
@@ -149,8 +232,10 @@ export function ChatRail({
   isUnread,
   onSelectThread,
   onHome,
+  homeSelected,
   onCreateGroup,
   studyRooms,
+  selectedRoomCode,
   onOpenStudyRoom,
 }: {
   threads: ChatThreadSummary[];
@@ -160,8 +245,16 @@ export function ChatRail({
   isUnread: (summary: ChatThreadSummary) => boolean;
   onSelectThread: (threadId: string) => void;
   onHome: () => void;
+  /**
+   * Whether the DM-home icon shows selected. Defaults to "no thread
+   * selected" — the route passes false while a study room or the rooms
+   * hub is open, so home and the room never both look selected.
+   */
+  homeSelected?: boolean;
   onCreateGroup: () => void;
   studyRooms: StudyRoom[];
+  /** The open study room's join code, so its rail icon shows selected. */
+  selectedRoomCode?: string | null;
   onOpenStudyRoom: (room: StudyRoom) => void;
 }) {
   return (
@@ -172,7 +265,7 @@ export function ChatRail({
       <RailIcon
         label="Direct Messages home"
         title="Direct Messages"
-        selected={selectedId === null}
+        selected={homeSelected ?? selectedId === null}
         unread={threads.some(isUnread)}
         onClick={onHome}
         shape="circle"
@@ -207,6 +300,13 @@ export function ChatRail({
                 size="md"
                 className="size-12 rounded-full text-2xl"
               />
+            ) : summary.thread.icon_image ? (
+              <img
+                src={summary.thread.icon_image}
+                alt=""
+                aria-hidden
+                className="size-12 rounded-2xl object-cover transition-[border-radius] hover:rounded-full"
+              />
             ) : (
               <span
                 className={cn(
@@ -231,7 +331,7 @@ export function ChatRail({
               key={room.id}
               label={`Open study room ${room.title}`}
               title={`${room.title} (study room)`}
-              selected={false}
+              selected={selectedRoomCode === room.code}
               unread={false}
               onClick={() => onOpenStudyRoom(room)}
               shape="squircle"
@@ -309,12 +409,90 @@ function RailIcon({
 /* ------------------------------------------------------------------ */
 
 /**
+ * My study rooms in the second column (hosted + joined, newest first),
+ * below the conversation list. Selecting one opens the room in the main
+ * pane; "Browse rooms" opens the rooms hub (create / join / open rooms).
+ */
+export function StudyRoomList({
+  rooms,
+  selectedCode,
+  onSelect,
+  onBrowse,
+}: {
+  rooms: StudyRoom[];
+  selectedCode: string | null;
+  onSelect: (room: StudyRoom) => void;
+  onBrowse: () => void;
+}) {
+  return (
+    <div>
+      <h3 className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+        Study Rooms — {rooms.length}
+      </h3>
+      {rooms.length === 0 ? (
+        <p className="px-3 py-1 text-sm leading-6 text-muted-foreground">
+          No rooms yet — browse rooms below to join or start one.
+        </p>
+      ) : (
+        <ul className="space-y-0.5 px-2 py-1">
+          {rooms.map((room) => {
+            const selected = selectedCode === room.code;
+            return (
+              <li key={room.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(room)}
+                  aria-current={selected || undefined}
+                  aria-label={`Open study room ${room.title}`}
+                  className={cn(
+                    "flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-2",
+                    selected && "bg-surface-2",
+                  )}
+                >
+                  <span
+                    className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-foreground"
+                    aria-hidden
+                  >
+                    <BookOpen className="size-4" aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{room.title}</span>
+                    <span className="block truncate font-mono text-xs text-muted-foreground">
+                      {room.code}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="px-2 pb-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onBrowse}
+          className="w-full justify-start"
+        >
+          <BookOpen className="size-4" aria-hidden />
+          Browse &amp; create rooms
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
  * One conversation row: avatar, name (+ verified badge for the DM
  * partner), last-message preview, timestamp, and a "New" pill when
  * unread. The unread flag is a boolean — the data layer
  * (`isThreadUnread`) has no per-thread unread count, so the badge says
  * "New" rather than inventing a number. Group rows show the group title
- * (not a username), so no verified badge there.
+ * (not a username), so no verified badge there. A group's set icon
+ * shows when one exists, else the initial tile. Clicking a DM partner's
+ * avatar opens their profile card (via `onAvatarClick`); group icons
+ * are not people, so they do not open a profile.
  */
 export function ChatThreadListItem({
   summary,
@@ -323,6 +501,7 @@ export function ChatThreadListItem({
   unread,
   selected,
   onSelect,
+  onAvatarClick,
 }: {
   summary: ChatThreadSummary;
   myId: string;
@@ -330,30 +509,44 @@ export function ChatThreadListItem({
   unread: boolean;
   selected: boolean;
   onSelect: (threadId: string) => void;
+  /** Clicking a DM partner's avatar opens their profile card. */
+  onAvatarClick?: (userId: string, event: React.MouseEvent) => void;
 }) {
   const name = threadDisplayName(summary, myId, profiles);
   const otherId = dmOtherMemberId(summary, myId);
   const other = otherId ? profiles.get(otherId) : null;
   return (
     <li>
-      <button
-        type="button"
-        onClick={() => onSelect(summary.thread.id)}
-        aria-current={selected || undefined}
-        aria-label={`Open chat with ${name}${unread ? ", unread messages" : ""}`}
+      <div
         className={cn(
-          "flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-2",
+          "flex w-full items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2",
           selected && "bg-surface-2",
           unread && "bg-primary/5",
         )}
       >
         {other ? (
-          <SocialAvatar
-            avatarEmoji={other.avatar_emoji}
-            avatarImage={other.avatar_image}
-            displayName={other.display_name}
-            size="sm"
-            className="rounded-full"
+          <button
+            type="button"
+            onClick={(event) => {
+              if (otherId) onAvatarClick?.(otherId, event);
+            }}
+            aria-label={`View ${other.display_name}'s profile`}
+            className="shrink-0 rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <SocialAvatar
+              avatarEmoji={other.avatar_emoji}
+              avatarImage={other.avatar_image}
+              displayName={other.display_name}
+              size="sm"
+              className="rounded-full"
+            />
+          </button>
+        ) : summary.thread.icon_image ? (
+          <img
+            src={summary.thread.icon_image}
+            alt=""
+            aria-hidden
+            className="size-9 shrink-0 rounded-lg object-cover"
           />
         ) : (
           <span
@@ -366,6 +559,13 @@ export function ChatThreadListItem({
             {name.charAt(0).toUpperCase()}
           </span>
         )}
+        <button
+          type="button"
+          onClick={() => onSelect(summary.thread.id)}
+          aria-current={selected || undefined}
+          aria-label={`Open chat with ${name}${unread ? ", unread messages" : ""}`}
+          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        >
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
             <span className={cn("truncate text-sm", unread ? "font-bold" : "font-semibold")}>
@@ -403,7 +603,8 @@ export function ChatThreadListItem({
             </span>
           )}
         </span>
-      </button>
+        </button>
+      </div>
     </li>
   );
 }
@@ -415,6 +616,7 @@ export function ChatThreadList({
   selectedId,
   isUnread,
   onSelect,
+  onAvatarClick,
 }: {
   threads: ChatThreadSummary[];
   myId: string;
@@ -422,6 +624,8 @@ export function ChatThreadList({
   selectedId: string | null;
   isUnread: (summary: ChatThreadSummary) => boolean;
   onSelect: (threadId: string) => void;
+  /** Clicking a DM partner's avatar opens their profile card. */
+  onAvatarClick?: (userId: string, event: React.MouseEvent) => void;
 }) {
   if (threads.length === 0) {
     return (
@@ -441,6 +645,7 @@ export function ChatThreadList({
           unread={isUnread(summary)}
           selected={selectedId === summary.thread.id}
           onSelect={onSelect}
+          onAvatarClick={onAvatarClick}
         />
       ))}
     </ul>
@@ -467,6 +672,8 @@ export function ChatHeaderBar({
   searchResultCount,
   membersOpen,
   onToggleMembers,
+  canEditGroupIcon,
+  onEditGroupIcon,
 }: {
   avatar: React.ReactNode;
   title: React.ReactNode;
@@ -478,14 +685,30 @@ export function ChatHeaderBar({
   searchResultCount: string | null;
   membersOpen: boolean;
   onToggleMembers: () => void;
+  /** Group admins only: shows the "change group icon" pencil. */
+  canEditGroupIcon?: boolean;
+  onEditGroupIcon?: () => void;
 }) {
   return (
-    <div className="flex min-h-14 shrink-0 items-center gap-3 border-b border-border px-3 py-2">
+    <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-3 border-b border-border px-3 py-2">
       <Button variant="ghost" size="sm" className="shrink-0 lg:hidden" onClick={onBack}>
         <ArrowLeft className="size-4" aria-hidden />
         Back
       </Button>
       {avatar}
+      {canEditGroupIcon && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onEditGroupIcon}
+          aria-label="Change group icon"
+          title="Change group icon"
+          className="hidden shrink-0 sm:inline-flex"
+        >
+          <Pencil className="size-4" aria-hidden />
+        </Button>
+      )}
       <div className="min-w-0 flex-1">
         <h2 className="flex items-center gap-1.5 truncate font-display text-base font-bold">
           {title}
@@ -553,34 +776,52 @@ function ChatMessageRow({
   sender,
   runStart,
   onDelete,
+  profilesByUsernameMap,
+  onAvatarClick,
+  onMentionClick,
 }: {
   message: ChatMessage;
   mine: boolean;
   sender: PublicProfileSummary | SocialProfile | undefined;
   runStart: boolean;
   onDelete: (messageId: string) => void;
+  profilesByUsernameMap: Map<string, PublicProfileSummary | SocialProfile>;
+  /** Clicking the run-start avatar opens the sender's profile card. */
+  onAvatarClick?: (userId: string, event: React.MouseEvent) => void;
+  onMentionClick?: (userId: string, event: React.MouseEvent) => void;
 }) {
-  const displayName = sender?.display_name ?? (mine ? "You" : "Friend");
+  // "Someone", not "Friend": a missing profile means the person is
+  // unknown to the viewer (no row yet), not a known friend.
+  const displayName = sender?.display_name ?? (mine ? "You" : "Someone");
   return (
     <div className="group relative flex gap-3 px-4 py-0.5 hover:bg-surface-2/50">
       <div className="w-10 shrink-0">
         {runStart ? (
-          sender ? (
-            <SocialAvatar
-              avatarEmoji={sender.avatar_emoji}
-              avatarImage={sender.avatar_image}
-              displayName={sender.display_name}
-              size="sm"
-              className="rounded-full"
-            />
-          ) : (
-            <span
-              className="grid size-9 shrink-0 place-items-center rounded-full border-[3px] border-border bg-block-lemon text-ink"
-              aria-hidden
-            >
-              <Users className="size-4" aria-hidden />
-            </span>
-          )
+          <button
+            type="button"
+            onClick={(event) => onAvatarClick?.(message.sender_id, event)}
+            aria-label={
+              sender ? `View ${sender.display_name}'s profile` : "View this person's profile"
+            }
+            className="rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            {sender ? (
+              <SocialAvatar
+                avatarEmoji={sender.avatar_emoji}
+                avatarImage={sender.avatar_image}
+                displayName={sender.display_name}
+                size="sm"
+                className="rounded-full"
+              />
+            ) : (
+              <span
+                className="grid size-9 shrink-0 place-items-center rounded-full border-[3px] border-border bg-block-lemon text-ink"
+                aria-hidden
+              >
+                <Users className="size-4" aria-hidden />
+              </span>
+            )}
+          </button>
         ) : (
           <time
             dateTime={message.created_at}
@@ -601,7 +842,7 @@ function ChatMessageRow({
           </p>
         )}
         <p className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground">
-          {message.body}
+          {renderMessageBody(message.body, profilesByUsernameMap, onMentionClick)}
         </p>
       </div>
       {mine && (
@@ -632,13 +873,17 @@ export function ChatMessageList({
   profiles,
   onDeleteMessage,
   endRef,
+  onAvatarClick,
 }: {
   messages: ChatMessage[];
   myId: string;
   profiles: ProfileMap;
   onDeleteMessage: (messageId: string) => void;
   endRef: React.RefObject<HTMLDivElement | null>;
+  /** Clicking a sender's avatar (or a mention chip) opens their profile. */
+  onAvatarClick?: (userId: string, event: React.MouseEvent) => void;
 }) {
+  const byUsername = profilesByUsername(profiles.values());
   return (
     <div
       className="min-h-0 flex-1 overflow-y-auto py-4"
@@ -675,6 +920,9 @@ export function ChatMessageList({
                 sender={sender}
                 runStart={runStart}
                 onDelete={onDeleteMessage}
+                profilesByUsernameMap={byUsername}
+                onAvatarClick={onAvatarClick}
+                onMentionClick={onAvatarClick}
               />
             </div>
           );
@@ -693,8 +941,9 @@ export function ChatMessageList({
  * Members of the active conversation. Chat has no presence data, so
  * there is no online/offline split — one "MEMBERS — n" group, names
  * with verified badges where the profile carries `is_verified`, and a
- * Message button on other members (opens a DM; they are friends by
- * construction in groups, or the DM partner in a DM).
+ * Message button on members who are actually friends (group members
+ * need not be friends with each other — a non-friend gets the profile
+ * card with an Add Friend button instead, via the avatar click).
  */
 export function ChatMemberList({
   memberIds,
@@ -703,6 +952,8 @@ export function ChatMemberList({
   isGroup,
   onMessage,
   addMember,
+  friendIds,
+  onAvatarClick,
 }: {
   memberIds: string[];
   myId: string;
@@ -711,6 +962,10 @@ export function ChatMemberList({
   onMessage: (userId: string) => void;
   /** Group add-member controls, rendered at the top when provided. */
   addMember?: React.ReactNode;
+  /** Accepted friend ids — the Message button only shows for these. */
+  friendIds?: ReadonlySet<string>;
+  /** Clicking a member's avatar opens their profile card. */
+  onAvatarClick?: (userId: string, event: React.MouseEvent) => void;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3">
@@ -724,33 +979,40 @@ export function ChatMemberList({
         <ul className="space-y-0.5">
           {memberIds.map((id) => {
             const profile = profiles.get(id);
-            const name = profile?.display_name ?? (id === myId ? "You" : "Friend");
+            const name = profile?.display_name ?? (id === myId ? "You" : "Someone");
             const mine = id === myId;
             return (
               <li key={id}>
                 <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-2">
-                  {profile ? (
-                    <SocialAvatar
-                      avatarEmoji={profile.avatar_emoji}
-                      avatarImage={profile.avatar_image}
-                      displayName={profile.display_name}
-                      size="sm"
-                      className="size-8 rounded-full text-base"
-                    />
-                  ) : (
-                    <span
-                      className="grid size-8 shrink-0 place-items-center rounded-full border-[3px] border-border bg-block-lemon text-ink"
-                      aria-hidden
-                    >
-                      <Users className="size-3.5" aria-hidden />
-                    </span>
-                  )}
+                  <button
+                    type="button"
+                    onClick={(event) => onAvatarClick?.(id, event)}
+                    aria-label={`View ${name}'s profile`}
+                    className="shrink-0 rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    {profile ? (
+                      <SocialAvatar
+                        avatarEmoji={profile.avatar_emoji}
+                        avatarImage={profile.avatar_image}
+                        displayName={profile.display_name}
+                        size="sm"
+                        className="size-8 rounded-full text-base"
+                      />
+                    ) : (
+                      <span
+                        className="grid size-8 shrink-0 place-items-center rounded-full border-[3px] border-border bg-block-lemon text-ink"
+                        aria-hidden
+                      >
+                        <Users className="size-3.5" aria-hidden />
+                      </span>
+                    )}
+                  </button>
                   <span className="flex min-w-0 flex-1 items-center gap-1">
                     <span className="truncate text-sm font-medium">{name}</span>
                     {profile?.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
                     {mine && <span className="shrink-0 text-xs text-muted-foreground">(you)</span>}
                   </span>
-                  {!mine && (
+                  {!mine && (!friendIds || friendIds.has(id)) && (
                     <Button
                       type="button"
                       size="sm"
@@ -785,6 +1047,13 @@ export function ChatMemberList({
  * Single-row message bar at the bottom of the main area (Discord's
  * input row, minus the attach/emoji/gif buttons — 5.2 chat is text-only
  * and has none of those). Enter sends, Shift+Enter adds a line.
+ *
+ * @mentions (5.2.3): typing "@" opens an autocomplete popup over the
+ * thread's members (`mentionable` — the route passes the other members,
+ * never yourself). Arrow keys move, Enter/Tab picks, Esc dismisses,
+ * click picks. Picking inserts "@username " at the caret. The popup is
+ * local typing state; the pure query/insert rules live in chat-logic
+ * and are unit-tested there.
  */
 export function ChatComposer({
   value,
@@ -792,25 +1061,144 @@ export function ChatComposer({
   onSend,
   disabled,
   sending,
+  mentionable = [],
 }: {
   value: string;
   onChange: (value: string) => void;
   onSend: () => void;
   disabled: boolean;
   sending: boolean;
+  /** Members that can be @mentioned (display name + @username + avatar). */
+  mentionable?: SocialProfile[];
 }) {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [mention, setMention] = useState<MentionQuery | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const refreshMention = (text: string, caret: number) => {
+    const next = parseMentionQuery(text, caret);
+    setMention(next);
+    setActiveIndex(0);
+  };
+
+  const query = mention?.query.toLowerCase() ?? "";
+  const matches =
+    mention === null
+      ? []
+      : mentionable
+          .filter(
+            (profile) =>
+              query === "" ||
+              profile.display_name.toLowerCase().includes(query) ||
+              (profile.username ?? "").toLowerCase().includes(query),
+          )
+          .slice(0, 8);
+  const popupOpen = mention !== null && matches.length > 0;
+
+  const pickMention = (profile: SocialProfile) => {
+    if (!mention || !profile.username) return;
+    const { text, caret } = insertMention(value, mention, profile.username);
+    onChange(text);
+    setMention(null);
+    setTimeout(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(caret, caret);
+      }
+    }, 0);
+  };
+
   return (
-    <div className="flex shrink-0 items-end gap-2 border-t border-border bg-card px-3 py-3">
+    <div className="relative flex shrink-0 items-end gap-2 border-t border-border bg-card px-3 py-3">
+      {popupOpen && (
+        <div
+          role="listbox"
+          aria-label="Mention a member"
+          className="absolute bottom-full left-3 right-3 mb-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-lg"
+        >
+          {matches.map((profile, index) => (
+            <button
+              key={profile.id}
+              type="button"
+              role="option"
+              aria-selected={index === activeIndex}
+              onMouseDown={(event) => {
+                // Keep focus in the textarea: a click must not blur it
+                // away before the pick lands.
+                event.preventDefault();
+                pickMention(profile);
+              }}
+              onMouseEnter={() => setActiveIndex(index)}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left",
+                index === activeIndex ? "bg-surface-2" : "hover:bg-surface-2/60",
+              )}
+            >
+              <SocialAvatar
+                avatarEmoji={profile.avatar_emoji}
+                avatarImage={profile.avatar_image}
+                displayName={profile.display_name}
+                size="sm"
+                className="size-8 rounded-full text-base"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5">
+                  <span className="truncate text-sm font-semibold">{profile.display_name}</span>
+                  {profile.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
+                </span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  @{profile.username ?? "no-username"}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       <Textarea
+        ref={textareaRef}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          onChange(event.target.value);
+          refreshMention(event.target.value, event.target.selectionStart ?? 0);
+        }}
         onKeyDown={(event) => {
+          if (popupOpen) {
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setActiveIndex((current) => (current + 1) % matches.length);
+              return;
+            }
+            if (event.key === "ArrowUp") {
+              event.preventDefault();
+              setActiveIndex((current) => (current - 1 + matches.length) % matches.length);
+              return;
+            }
+            if (event.key === "Enter" || event.key === "Tab") {
+              event.preventDefault();
+              pickMention(matches[activeIndex]);
+              return;
+            }
+            if (event.key === "Escape") {
+              event.preventDefault();
+              setMention(null);
+              return;
+            }
+          }
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
             onSend();
           }
         }}
-        placeholder="Write a message… (Enter to send)"
+        onSelect={(event) => {
+          const target = event.target as HTMLTextAreaElement;
+          refreshMention(value, target.selectionStart ?? 0);
+        }}
+        onClick={(event) => {
+          const target = event.target as HTMLTextAreaElement;
+          refreshMention(value, target.selectionStart ?? 0);
+        }}
+        placeholder="Write a message… (Enter to send, @ to mention)"
         rows={1}
         maxLength={2000}
         disabled={disabled || sending}

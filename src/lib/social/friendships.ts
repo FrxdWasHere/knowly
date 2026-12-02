@@ -197,3 +197,30 @@ export async function areFriends(otherUserId: string): Promise<SocialResult<bool
   if (!row.ok) return row;
   return { ok: true, data: row.data?.status === "accepted" };
 }
+
+/**
+ * Subscribe to friendship rows where I am the addressee (incoming
+ * requests + their accept/decline/cancel). Used by the sidebar's
+ * pending-request badge (5.2.3): a new incoming request bumps the badge
+ * without a reload. The callback just signals "refetch" — the caller
+ * re-reads `listIncomingRequests`, so the count is always the real
+ * list length, never a guessed increment. RLS only delivers rows I am
+ * part of.
+ */
+export function subscribeToFriendshipChanges(onChange: () => void): () => void {
+  const client = getSocialClient();
+  if (!client) return () => {};
+  const channel = client.channel("friendships:incoming");
+  channel
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "friendships" },
+      () => {
+        onChange();
+      },
+    )
+    .subscribe();
+  return () => {
+    void client.removeChannel(channel);
+  };
+}

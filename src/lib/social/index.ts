@@ -33,3 +33,4 @@ export * from "./chat-logic";
 export * from "./chat";
 export * from "./study-room-logic";
 export * from "./study-rooms";
+export * from "./image-uploads";
