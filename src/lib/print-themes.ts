@@ -1,8 +1,8 @@
 /**
  * Print theme metadata used by the design marketplace.
  *
- * Every theme prints for every content type — exams, course packs and module
- * study sheets — and at both hero sizes:
+ * Every theme prints for every content type — exams, course packs, module
+ * study sheets and cheat sheets — and at both hero sizes:
  * - page: the hero gets sheet 1 to itself
  * - compact: the hero stays in the flow at the top of page 1
  *
@@ -13,7 +13,7 @@
 import { type ExamTheme } from "@/lib/exam-print";
 
 export type HeroLayout = "page" | "compact";
-export type PrintDocumentType = "course" | "exam" | "module";
+export type PrintDocumentType = "course" | "exam" | "module" | "cheat-sheet";
 
 export interface ThemeConfig {
   id: ExamTheme;
@@ -24,7 +24,7 @@ export interface ThemeConfig {
   heroLayouts: HeroLayout[];
   /** Recommended color schemes for this theme */
   recommendedPalettes: number; // number of palettes this theme pairs well with
-  /** Document types this theme prints for — every theme prints for all three. */
+  /** Document types this theme prints for — every theme prints for all four. */
   suitableFor: PrintDocumentType[];
   /** Visual mood/feel */
   mood: string[];
@@ -38,7 +38,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "academic",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 12,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["formal", "professional", "timeless"],
   },
   module: {
@@ -48,7 +48,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "academic",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 11,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["educational", "structured", "modern"],
   },
   "field-notes": {
@@ -58,7 +58,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "nature",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 10,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["adventurous", "organic", "practical"],
   },
   "lab-report": {
@@ -68,7 +68,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "technical",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 9,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["scientific", "analytical", "precise"],
   },
   workbook: {
@@ -78,7 +78,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "academic",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 10,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["encouraging", "interactive", "warm"],
   },
   blueprint: {
@@ -88,7 +88,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "technical",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["engineering", "methodical", "structured"],
   },
   manuscript: {
@@ -98,7 +98,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "luxury",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 9,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["elegant", "historical", "ornate"],
   },
   newspaper: {
@@ -108,7 +108,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "creative",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["journalistic", "bold", "classic"],
   },
   comic: {
@@ -118,7 +118,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "playful",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 10,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["fun", "energetic", "creative"],
   },
   botanical: {
@@ -128,7 +128,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "nature",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["natural", "delicate", "scientific"],
   },
   terminal: {
@@ -138,7 +138,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "technical",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 10,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["digital", "modern", "technical"],
   },
   minimalist: {
@@ -148,7 +148,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "academic",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 9,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["clean", "modern", "spacious"],
   },
   retro: {
@@ -158,7 +158,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "creative",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["vintage", "warm", "nostalgic"],
   },
   neon: {
@@ -168,7 +168,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "playful",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["bold", "modern", "energetic"],
   },
   watercolor: {
@@ -178,7 +178,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "creative",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["artistic", "soft", "flowing"],
   },
   leather: {
@@ -188,7 +188,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "luxury",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["sophisticated", "substantial", "classic"],
   },
   chalkboard: {
@@ -198,7 +198,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "playful",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["playful", "educational", "engaging"],
   },
   denim: {
@@ -208,7 +208,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "creative",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["casual", "durable", "classic"],
   },
   marble: {
@@ -218,7 +218,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "luxury",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["elegant", "timeless", "refined"],
   },
   "vintage-map": {
@@ -228,7 +228,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "creative",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["adventurous", "historical", "exploratory"],
   },
   "forest-green": {
@@ -238,7 +238,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "nature",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["natural", "calming", "grounded"],
   },
   sunset: {
@@ -248,7 +248,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "nature",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 7,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["warm", "inspiring", "colorful"],
   },
   ocean: {
@@ -258,7 +258,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "nature",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["calm", "refreshing", "deep"],
   },
   desert: {
@@ -268,7 +268,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "nature",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 6,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["warm", "minimal", "vast"],
   },
   arctic: {
@@ -278,7 +278,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "nature",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 7,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["clean", "crisp", "cool"],
   },
   autumn: {
@@ -288,7 +288,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "nature",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 7,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["warm", "seasonal", "rich"],
   },
   "cherry-blossom": {
@@ -298,7 +298,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "nature",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 7,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["delicate", "beautiful", "seasonal"],
   },
   concrete: {
@@ -308,7 +308,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "technical",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 7,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["industrial", "bold", "structured"],
   },
   "gold-leaf": {
@@ -318,7 +318,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "luxury",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 7,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["luxurious", "prestigious", "ornate"],
   },
   indigo: {
@@ -328,7 +328,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "luxury",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 7,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["traditional", "rich", "sophisticated"],
   },
   coral: {
@@ -338,7 +338,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "nature",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 7,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["vibrant", "tropical", "energetic"],
   },
   sage: {
@@ -348,7 +348,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "nature",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 8,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["calming", "natural", "soft"],
   },
   charcoal: {
@@ -358,7 +358,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "technical",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 7,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["modern", "sophisticated", "professional"],
   },
   mint: {
@@ -368,7 +368,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "playful",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 7,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["fresh", "modern", "friendly"],
   },
   "burnt-sienna": {
@@ -378,7 +378,7 @@ export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
     category: "creative",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 7,
-    suitableFor: ["course", "exam", "module"],
+    suitableFor: ["course", "exam", "module", "cheat-sheet"],
     mood: ["warm", "artistic", "earthy"],
   },
 };

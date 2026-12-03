@@ -323,6 +323,7 @@ const DOCUMENT_LABELS: Record<PrintDocumentType, { singular: string; plural: str
   course: { singular: "course pack", plural: "Courses" },
   exam: { singular: "exam paper", plural: "Exams" },
   module: { singular: "study sheet", plural: "Modules" },
+  "cheat-sheet": { singular: "cheat sheet", plural: "Cheat Sheets" },
 };
 
 const LAYOUT_LABELS: Record<HeroLayout, string> = {
@@ -407,7 +408,7 @@ export function PrintMarketplace({
           </DialogTitle>
           <DialogDescription>
             {filteredThemes.length} of {themes.length} themes for your {documentLabel.singular}.
-            Every theme prints for exams, courses and study sheets.
+            Every theme prints for exams, courses, study sheets and cheat sheets.
           </DialogDescription>
         </DialogHeader>
 

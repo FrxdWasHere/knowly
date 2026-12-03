@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createId } from "@/lib/id";
+import { resolveTheme } from "@/lib/theme-dom";
 import { useKnowly } from "@/store/knowly";
 import {
   deleteNotebook,
@@ -130,6 +131,7 @@ function NotesLibraryPage() {
   const [hitTotal, setHitTotal] = useState(0);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<NotebookMeta | null>(null);
   const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null);
@@ -138,9 +140,17 @@ function NotesLibraryPage() {
   const pdfRef = useRef<HTMLInputElement>(null);
 
   const refresh = async () => {
-    setNotebooks(await listNotebooks());
-    setStorage(await storageEstimate());
-    setLoading(false);
+    try {
+      setNotebooks(await listNotebooks());
+      setStorage(await storageEstimate());
+      setLoadError(false);
+    } catch {
+      // IndexedDB can be blocked or unavailable: say so instead of
+      // spinning forever on the loading screen.
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -237,8 +247,10 @@ function NotesLibraryPage() {
         width: pages[0].width,
         height: pages[0].height,
       };
-      await putNotebook(notebook);
+      // Pages first, then the notebook that lists them: if a write fails
+      // halfway, the notebook meta never claims pages that were never saved.
       for (const page of pages) await putPage(page);
+      await putNotebook(notebook);
       toast.success("PDF imported", { description: `${pages.length} pages ready to annotate` });
       navigate({ to: "/notes/$notebookId", params: { notebookId } });
     } catch (error) {
@@ -336,6 +348,8 @@ function NotesLibraryPage() {
                 notebook.defaultTemplate,
                 notebook.width,
                 notebook.height,
+                // Same paper as pages added in the editor.
+                resolveTheme(state.settings).mode,
               );
               await putPage(page);
               await putNotebook({ ...notebook, pageIds: [page.id] });
@@ -354,6 +368,27 @@ function NotesLibraryPage() {
             <div className="size-7 animate-spin rounded-full border-2 border-border border-t-primary" />
             <p className="text-sm text-muted-foreground">Loading notebooks…</p>
           </div>
+        </div>
+      ) : loadError ? (
+        <div className="panel p-8 text-center">
+          <NotebookPen className="mx-auto size-7 text-muted-foreground" />
+          <h2 className="mt-3 font-display text-lg font-semibold">
+            Couldn't load your notebooks
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+            The notes stored on this device couldn't be read — the browser's storage may be
+            blocked or unavailable. Your notebooks are still on the device; try again.
+          </p>
+          <Button
+            className="mt-5"
+            onClick={() => {
+              setLoading(true);
+              setLoadError(false);
+              void refresh();
+            }}
+          >
+            Try again
+          </Button>
         </div>
       ) : notebooks.length === 0 ? (
         <EmptyNotebooks

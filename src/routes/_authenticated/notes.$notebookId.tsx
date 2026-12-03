@@ -40,6 +40,8 @@ import {
   Type,
   Undo2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { Module } from "@/lib/types";
@@ -71,6 +73,7 @@ import {
   cloneElement,
   downloadDataUrl,
   downloadText,
+  downscaleImageDataUrl,
   drawTemplate,
   elementBounds,
   exportNotebookPdf,
@@ -273,6 +276,7 @@ function NotebookEditorPage() {
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [inkOpen, setInkOpen] = useState(false);
   const [pageStyleOpen, setPageStyleOpen] = useState(false);
@@ -372,40 +376,77 @@ function NotebookEditorPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    void Promise.all([getNotebook(notebookId), listPages(notebookId)]).then(([meta, loaded]) => {
-      if (cancelled) return;
-      if (!meta) {
+    setLoadError(false);
+    void Promise.all([getNotebook(notebookId), listPages(notebookId)])
+      .then(([meta, loaded]) => {
+        if (cancelled) return;
+        if (!meta) {
+          setLoading(false);
+          return;
+        }
+        const byId = new Map(loaded.map((page) => [page.id, page]));
+        const ordered = [
+          ...meta.pageIds
+            .map((id) => byId.get(id))
+            .filter((page): page is NotePage => Boolean(page)),
+          ...loaded.filter((page) => !meta.pageIds.includes(page.id)),
+        ];
+        // Repair dangling references once, on open: pageIds pointing at
+        // deleted pages (and bookmarks of them) inflate the library's page
+        // count and never heal on their own. Orphaned pages are adopted
+        // into the order above, so they are kept, not dropped.
+        const repaired = withDefaultSection(meta);
+        const cleanedPageIds = ordered.map((page) => page.id);
+        const cleanedBookmarks = (repaired.meta.bookmarkedPageIds ?? []).filter((id) =>
+          byId.has(id),
+        );
+        const needsRepair =
+          repaired.changed ||
+          cleanedPageIds.length !== (repaired.meta.pageIds ?? []).length ||
+          cleanedPageIds.some((id, index) => id !== repaired.meta.pageIds[index]) ||
+          cleanedBookmarks.length !== (repaired.meta.bookmarkedPageIds ?? []).length;
+        const nextMeta: NotebookMeta = needsRepair
+          ? {
+              ...repaired.meta,
+              pageIds: cleanedPageIds,
+              bookmarkedPageIds: cleanedBookmarks,
+            }
+          : repaired.meta;
+        if (needsRepair) {
+          void putNotebook(nextMeta);
+        }
+        setNotebook(nextMeta);
+        setPages(ordered);
+        setActiveSectionId(nextMeta.sections?.[0]?.id ?? "");
+        const preferred =
+          pageParam && ordered.some((page) => page.id === pageParam) ? pageParam : "";
+        setCurrentId(preferred || ordered[0]?.id || "");
         setLoading(false);
-        return;
-      }
-      setNotebook(meta);
-      const repaired = withDefaultSection(meta);
-      if (repaired.changed) {
-        void putNotebook(repaired.meta);
-      }
-      setNotebook(repaired.meta);
-      const byId = new Map(loaded.map((page) => [page.id, page]));
-      const ordered = [
-        ...meta.pageIds.map((id) => byId.get(id)).filter((page): page is NotePage => Boolean(page)),
-        ...loaded.filter((page) => !meta.pageIds.includes(page.id)),
-      ];
-      setPages(ordered);
-      setActiveSectionId(repaired.meta.sections?.[0]?.id ?? "");
-      const preferred = pageParam && ordered.some((page) => page.id === pageParam) ? pageParam : "";
-      setCurrentId(preferred || ordered[0]?.id || "");
-      setLoading(false);
 
-      if (!ordered.length) {
-        const page = emptyPage(meta.id, meta.defaultTemplate, meta.width, meta.height, appThemeMode);
-        void putPage(page).then(() => {
-          const next = { ...meta, pageIds: [page.id], updatedAt: Date.now() };
-          setNotebook(next);
-          setPages([page]);
-          setCurrentId(page.id);
-          void putNotebook(next);
-        });
-      }
-    });
+        if (!ordered.length) {
+          const page = emptyPage(
+            nextMeta.id,
+            nextMeta.defaultTemplate,
+            nextMeta.width,
+            nextMeta.height,
+            appThemeMode,
+          );
+          void putPage(page).then(() => {
+            const next = { ...nextMeta, pageIds: [page.id], updatedAt: Date.now() };
+            setNotebook(next);
+            setPages([page]);
+            setCurrentId(page.id);
+            void putNotebook(next);
+          });
+        }
+      })
+      .catch(() => {
+        // IndexedDB can be blocked or unavailable: say so instead of
+        // spinning forever on the loading screen.
+        if (cancelled) return;
+        setLoadError(true);
+        setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -663,6 +704,20 @@ function NotebookEditorPage() {
       } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
         event.preventDefault();
         redo();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
+        event.preventDefault();
+        duplicateSelected();
+      } else if ((event.ctrlKey || event.metaKey) && event.key === "0") {
+        event.preventDefault();
+        fitWidth();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        const first = visiblePages[0];
+        if (first) setCurrentId(first.id);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        const last = visiblePages[visiblePages.length - 1];
+        if (last) setCurrentId(last.id);
       } else if (event.key === "Delete" || event.key === "Backspace") {
         if (selectedIds.length) {
           event.preventDefault();
@@ -939,7 +994,12 @@ function NotebookEditorPage() {
       saveTimers.current.delete(id);
     }
     pendingPages.current.delete(id);
-    await deletePage(id);
+    try {
+      await deletePage(id);
+    } catch {
+      toast.error("Couldn't delete that page — try again");
+      return;
+    }
     const nextPages = pages.filter((page) => page.id !== id);
     setPages(nextPages);
     if (currentId === id) setCurrentId(nextPages[0]?.id ?? "");
@@ -1260,6 +1320,10 @@ function NotebookEditorPage() {
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!currentPage) return;
+    // Right-click never draws: only the primary button (and middle-drag
+    // pan) starts a gesture. Without this, a right-click drag with the pen
+    // left a stroke behind the context menu.
+    if (event.button !== 0 && event.button !== 1) return;
     const target = event.target as HTMLElement;
     if (target.closest("[data-note-resize-handle]")) return;
     if (target.closest("[data-note-editable]")) return;
@@ -1790,7 +1854,10 @@ function NotebookEditorPage() {
   const handleImageChosen = async (file: File) => {
     if (!currentPage) return;
     try {
-      const src = await fileToDataUrl(file);
+      const rawSrc = await fileToDataUrl(file);
+      // Downscale before storing: the original phone photo used to go
+      // straight into IndexedDB as base64, ~5–10 MB per image.
+      const src = await downscaleImageDataUrl(rawSrc);
       const image = await loadImage(src);
       const maxWidth = Math.min(460, currentPage.width * 0.65);
       const scale = Math.min(1, maxWidth / image.naturalWidth);
@@ -1939,6 +2006,27 @@ function NotebookEditorPage() {
     );
   }
 
+  if (loadError) {
+    return (
+      <div className="fixed inset-0 z-40 grid place-items-center bg-background p-6">
+        <div className="panel max-w-lg p-8 text-center">
+          <NotebookPen className="mx-auto size-8 text-muted-foreground" />
+          <h1 className="mt-4 font-display text-xl font-semibold">Couldn't open this notebook</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            The notes stored on this device couldn't be read — the browser's storage may be
+            blocked or unavailable. Your notes are still on the device; try again.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <Button onClick={() => window.location.reload()}>Try again</Button>
+            <Button asChild variant="outline">
+              <Link to="/notes">Back to notebooks</Link>
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!notebook || !currentPage) {
     return (
       <div className="fixed inset-0 z-40 grid place-items-center bg-background p-6">
@@ -1997,6 +2085,7 @@ function NotebookEditorPage() {
           />
           <Badge
             variant="outline"
+            aria-live="polite"
             className={cn(
               "hidden shrink-0 sm:inline-flex",
               saveState === "error" && "border-destructive/40 text-destructive",
@@ -2691,7 +2780,21 @@ function NotebookEditorPage() {
         <div className="flex items-center gap-3">
           <span>{Math.round(zoom * 100)}% zoom</span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-1.5 rounded-full bg-success" /> Saved locally
+            <span
+              className={cn(
+                "size-1.5 rounded-full",
+                saveState === "error"
+                  ? "bg-destructive"
+                  : saveState === "saving"
+                    ? "bg-warning"
+                    : "bg-success",
+              )}
+            />
+            {saveState === "saving"
+              ? "Saving…"
+              : saveState === "error"
+                ? "Save failed"
+                : "Saved locally"}
           </span>
         </div>
       </div>
@@ -3481,7 +3584,7 @@ function ToolRibbon({
 
         <RibbonGroup label="View">
           <RibbonButton
-            icon={ChevronLeft}
+            icon={ZoomOut}
             label="Zoom out"
             onClick={() => setZoom(Math.max(0.35, Math.round((zoom - 0.1) * 100) / 100))}
           />
@@ -3492,7 +3595,7 @@ function ToolRibbon({
             <span className="text-[8px] uppercase tracking-wide text-muted-foreground">zoom</span>
           </div>
           <RibbonButton
-            icon={ChevronRight}
+            icon={ZoomIn}
             label="Zoom in"
             onClick={() => setZoom(Math.min(2.2, Math.round((zoom + 0.1) * 100) / 100))}
           />

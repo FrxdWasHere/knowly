@@ -72,6 +72,7 @@ import {
   type Module,
   type Question,
 } from "@/lib/types";
+import type { CheatSheet, CheatSheetSection } from "@/lib/cheat-sheets";
 import {
   computedColorToHex,
   containsRtl,
@@ -2487,6 +2488,224 @@ export async function moduleDocxBlob(
     footerLeft: module.title,
     runningHeader: null,
     coverDark: themedTitle && Boolean(art.cover),
+    onStatus,
+    warnings,
+    signal,
+  });
+}
+
+/* ================================================================== *
+ * CHEAT SHEET EXPORTS
+ *
+ * A cheat sheet is one dense revision card, so its export is a single
+ * flowing document — no cover, no TOC, no answer key, and no page
+ * breaks of its own (audit H4: the Heading 1 style carries no
+ * pageBreakBefore in this tree, and no explicit PageBreak is emitted
+ * here, so the file never opens with a blank page). It reuses the same
+ * hardened machinery as the course/module/exam exporters:
+ *
+ * - `inlineRuns` for every title and point, so `**bold**` survives and
+ *   one bad LaTeX snippet falls back to raw text with a warning (H1)
+ *   instead of killing the whole file;
+ * - one section renders in its own try/catch, so one poisoned section
+ *   becomes a placeholder + warning and the rest of the card carries on;
+ * - the theme/palette/print-style resolution is the same
+ *   `resolveDocxDesign` call the paper preview uses, with the sheet's
+ *   own colour as the fallback accent (palette > sheet colour > theme).
+ *
+ * Cheat sheets have no images, tables, ordering/matching questions or
+ * activity blocks, so the audit's H2/H3/H5/M1/M10 failure modes do not
+ * apply here — but the per-section isolation above is what keeps a
+ * future one from ever taking the file down with it.
+ * ================================================================== */
+
+export interface CheatSheetDocxOptions {
+  paper: PaperSizeId;
+  orientation: PaperOrientation;
+  fontScale: PaperFontScale;
+  typeface: PaperTypeface;
+  spacing: PaperSpacing;
+  footerStyle: PaperFooterStyle;
+  /** paper theme / palette / style, shared with the exam and course studios */
+  theme?: CoursePrintOptions["theme"];
+  palette?: CoursePrintOptions["palette"];
+  printStyle?: CoursePrintOptions["printStyle"];
+}
+
+/** Preflight estimate for a cheat sheet (pure, sync — safe to call before starting). */
+export function estimateCheatSheetDocx(sheet: CheatSheet): DocxExportEstimate {
+  let textChars = (sheet.title?.length ?? 0) + (sheet.subject?.length ?? 0);
+  let filledPoints = 0;
+  for (const section of sheet.sections ?? []) {
+    textChars += section?.title?.length ?? 0;
+    for (const point of section?.points ?? []) {
+      textChars += point.text?.length ?? 0;
+      if (point?.text?.trim()) filledPoints += 1;
+    }
+  }
+  return estimateDocxExport({
+    questionCount: filledPoints,
+    blockCount: sheet.sections?.length ?? 0,
+    textChars,
+  });
+}
+
+/** One cheat-sheet section, isolated: a bad section becomes a placeholder
+ * plus a warning entry, never a dead export. */
+function safeCheatSheetSection(
+  section: CheatSheetSection,
+  index: number,
+  design: DocxPaperDesign,
+  warnings?: DocxExportWarnings,
+): Paragraph[] {
+  try {
+    if (!section || typeof section !== "object") throw new Error("missing section");
+    const field = `Section ${index + 1}`;
+    const points = section.points ?? [];
+    const out: Paragraph[] = [
+      new Paragraph({
+        heading: HeadingLevel.HEADING_3,
+        spacing: { before: 160, after: 40 },
+        keepNext: true,
+        keepLines: true,
+        children: inlineRuns(
+          section.title?.trim() ? section.title.trim() : "Untitled section",
+          {},
+          [],
+          undefined,
+          warnings,
+          field,
+        ),
+        ...rtlProps(section.title ?? ""),
+      }),
+    ];
+    if (points.length === 0) {
+      out.push(
+        new Paragraph({
+          indent: { left: 240 },
+          spacing: { after: 40 },
+          children: [new TextRun({ text: "No points yet", italics: true, color: design.muted })],
+        }),
+      );
+      return out;
+    }
+    // M2 pattern: point lines keep together and stay with the next line,
+    // so a short section moves as a unit instead of splitting across pages.
+    points.forEach((point, pointIndex) => {
+      const last = pointIndex === points.length - 1;
+      const text = point?.text?.trim() ?? "";
+      out.push(
+        new Paragraph({
+          indent: { left: 240, hanging: 240 },
+          spacing: { after: 40 },
+          keepLines: true,
+          keepNext: !last,
+          children: text
+            ? [
+                new TextRun({ text: "•  ", color: design.accent, bold: true }),
+                ...inlineRuns(text, {}, [], undefined, warnings, field),
+              ]
+            : [new TextRun({ text: "Empty point", italics: true, color: design.muted })],
+          ...rtlProps(text),
+        }),
+      );
+    });
+    return out;
+  } catch {
+    warnings?.add(`Section ${index + 1}`, `Section ${index + 1} could not be rendered`);
+    return [placeholderParagraph(`[Section ${index + 1} could not be rendered]`, design)];
+  }
+}
+
+/**
+ * Export a cheat sheet to DOCX format — the same paper design as the
+ * on-screen card and the printed page, in the chosen theme. Yields once
+ * while the sections render and honours `runOpts.signal`.
+ */
+export async function cheatSheetDocxBlob(
+  sheet: CheatSheet,
+  options: CheatSheetDocxOptions,
+  onStatus?: (message: string) => void,
+  warnings?: DocxExportWarnings,
+  runOpts?: DocxExportRunOptions,
+): Promise<Blob> {
+  const signal = runOpts?.signal;
+  throwIfAborted(signal);
+  const design = resolveDocxDesign({
+    theme: options.theme,
+    palette: options.palette,
+    fallbackAccent: resolveHex(sheet.color),
+    style: options.printStyle,
+  });
+  const dims = getPaperDims(options.paper, options.orientation);
+  const sections = sheet.sections ?? [];
+  const filledPoints = sections
+    .flatMap((s) => s?.points ?? [])
+    .filter((p) => p?.text?.trim()).length;
+
+  onStatus?.("Gathering cheat sheet content…");
+  reportPreflight(estimateCheatSheetDocx(sheet), onStatus);
+  const children: (Paragraph | Table)[] = [];
+
+  children.push(
+    new Paragraph({
+      spacing: { after: 60 },
+      border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: design.accent, space: 1 } },
+      children: [],
+    }),
+    new Paragraph({
+      heading: HeadingLevel.HEADING_1,
+      spacing: { before: 120, after: 60 },
+      children: inlineRuns(sheet.title, { bold: true, color: design.ink }, [], undefined, warnings, "Cheat sheet title"),
+      ...rtlProps(sheet.title),
+    }),
+    new Paragraph({
+      spacing: { after: 160 },
+      children: inlineRuns(
+        `${sheet.subject ? `${sheet.subject} · ` : ""}${sections.length} sections · ${filledPoints} key points`,
+        { color: design.muted, size: 16, allCaps: true },
+      ),
+    }),
+  );
+
+  for (const [index, section] of sections.entries()) {
+    if (index > 0 && index % 16 === 0) {
+      throwIfAborted(signal);
+      await yieldToEventLoop();
+    }
+    children.push(...safeCheatSheetSection(section, index, design, warnings));
+  }
+  if (sections.length === 0) {
+    children.push(
+      new Paragraph({
+        spacing: { before: 120 },
+        children: [
+          new TextRun({
+            text: "No sections yet — add one to start your cheat sheet.",
+            italics: true,
+            color: design.muted,
+          }),
+        ],
+      }),
+    );
+  }
+  await yieldToEventLoop();
+  throwIfAborted(signal);
+
+  onStatus?.("Rendering the paper design (60%)…");
+  throwIfAborted(signal);
+  const art = await buildDocxPaperArt(design, dims, { cover: false, wash: true });
+
+  onStatus?.("Assembling the Word document…");
+  return assembleDocx({
+    title: sheet.title,
+    children,
+    options,
+    design,
+    art,
+    footerLeft: sheet.title,
+    runningHeader: null,
+    coverDark: false,
     onStatus,
     warnings,
     signal,

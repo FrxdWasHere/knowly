@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
+  FileDown,
   LayoutGrid,
   Plus,
   Printer,
@@ -10,7 +11,7 @@ import {
   Wand2,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
@@ -23,6 +24,8 @@ import {
 } from "@/components/cheat-sheet/cheat-sheet-sheet";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
+import { PrintMarketplace } from "@/components/print/print-marketplace";
+import { defaultCoursePrintOptions } from "@/components/print/course-paper";
 import { PrintStyleMenu, type PrintStyle } from "@/components/print/print-style-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,7 +35,7 @@ import {
   CHEAT_SHEET_COLORS,
   type CheatSheet,
 } from "@/lib/cheat-sheets";
-import { EXAM_PALETTES, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
+import { EXAM_PALETTES, EXAM_THEMES, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
 import { cn } from "@/lib/utils";
 import { useKnowly } from "@/store/knowly";
 
@@ -42,15 +45,17 @@ export const Route = createFileRoute("/_authenticated/cheat-sheets/$cheatSheetId
 });
 
 /**
- * The per-visit print choices (palette, style, margins), persisted like
- * the module studio's print options. The theme itself lives in the shared
- * settings.documentTheme, so picking one here themes the module/course
- * papers too. Corrupt or unknown values fall back to the defaults.
+ * The per-visit print choices (theme, palette, style, margins), persisted
+ * to localStorage. The theme is this sheet's own choice — picking a
+ * marketplace theme here no longer re-themes the module/course papers,
+ * which share only the settings.documentTheme default. Corrupt or unknown
+ * values fall back to the defaults.
  */
-type StoredCheatSheetPrint = Omit<CheatSheetPrintOptions, "theme">;
+type StoredCheatSheetPrint = Required<CheatSheetPrintOptions>;
 
-function loadCheatSheetPrint(): StoredCheatSheetPrint {
+function loadCheatSheetPrint(fallbackTheme: ExamTheme): StoredCheatSheetPrint {
   const fallback: StoredCheatSheetPrint = {
+    theme: fallbackTheme,
     palette: "theme",
     printStyle: "design",
     margin: "standard",
@@ -61,6 +66,11 @@ function loadCheatSheetPrint(): StoredCheatSheetPrint {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<StoredCheatSheetPrint>;
     return {
+      theme:
+        typeof parsed.theme === "string" &&
+        EXAM_THEMES.some((item) => item.id === parsed.theme)
+          ? (parsed.theme as ExamTheme)
+          : fallbackTheme,
       palette:
         parsed.palette === "theme" ||
         (typeof parsed.palette === "string" &&
@@ -92,17 +102,19 @@ function move<T>(items: T[], index: number, direction: -1 | 1): T[] {
 function CheatSheetEditorPage() {
   const { cheatSheetId } = Route.useParams();
   const navigate = useNavigate();
-  const { state, updateCheatSheet, deleteCheatSheet, updateSettings } = useKnowly();
+  const { state, updateCheatSheet, deleteCheatSheet } = useKnowly();
   const stored = state.cheatSheets.find((sheet) => sheet.id === cheatSheetId);
   const [draft, setDraft] = useState<CheatSheet | null>(stored ?? null);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  // Print options: the theme is the shared settings.documentTheme (the
-  // module/course studios read the same setting); palette, style and
-  // margins are this visit's choices, persisted to localStorage.
-  const [printTheme, setPrintTheme] = useState<ExamTheme>(
-    state.settings.documentTheme ?? "classic",
+  const [marketplaceOpen, setMarketplaceOpen] = useState(false);
+  const [docxWorking, setDocxWorking] = useState(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
+  // Print options: theme, palette, style and margins are this visit's
+  // choices, persisted to localStorage. The stored theme falls back to
+  // the shared settings.documentTheme on a first visit.
+  const [printOptions, setPrintOptions] = useState<StoredCheatSheetPrint>(() =>
+    loadCheatSheetPrint(state.settings.documentTheme ?? "classic"),
   );
-  const [printOptions, setPrintOptions] = useState<StoredCheatSheetPrint>(loadCheatSheetPrint);
 
   useEffect(() => {
     window.localStorage.setItem(
@@ -111,15 +123,8 @@ function CheatSheetEditorPage() {
     );
   }, [printOptions]);
 
-  useEffect(() => {
-    if (state.settings.documentTheme && state.settings.documentTheme !== printTheme) {
-      setPrintTheme(state.settings.documentTheme);
-    }
-  }, [state.settings.documentTheme, printTheme]);
-
   const pickPrintTheme = (next: ExamTheme) => {
-    setPrintTheme(next);
-    updateSettings({ documentTheme: next });
+    setPrintOptions((current) => ({ ...current, theme: next }));
   };
 
   // A new sheet id means a new draft; store updates from our own edits must
@@ -166,6 +171,55 @@ function CheatSheetEditorPage() {
     }, 600);
   };
 
+  const handleExportDocx = async () => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setDocxWorking(true);
+    try {
+      // docx is a ~1 MB library — keep it out of the route chunk and load it
+      // only when a Word export is actually requested.
+      const {
+        cheatSheetDocxBlob,
+        DocxExportWarnings,
+        warningsToastDescription,
+      } = await import("@/lib/docx-export");
+      const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
+      const warnings = new DocxExportWarnings();
+      const blob = await cheatSheetDocxBlob(
+        draft,
+        {
+          paper: defaultCoursePrintOptions.paper,
+          orientation: defaultCoursePrintOptions.orientation,
+          fontScale: defaultCoursePrintOptions.fontScale,
+          typeface: defaultCoursePrintOptions.typeface,
+          spacing: defaultCoursePrintOptions.spacing,
+          footerStyle: defaultCoursePrintOptions.footerStyle,
+          theme: printOptions.theme,
+          palette: printOptions.palette,
+          printStyle: printOptions.printStyle,
+        },
+        undefined,
+        warnings,
+        { signal: controller.signal },
+      );
+      downloadBlob(blob, `${sanitizeDocxFilename(draft.title, "cheat sheet")} — cheat sheet.docx`);
+      toast.success("Word document downloaded", {
+        description: warningsToastDescription(warnings),
+      });
+    } catch (error) {
+      if (error instanceof Error && error.name === "DocxExportAbortedError") {
+        toast.info("Word export cancelled");
+        return;
+      }
+      console.error("DOCX export failed:", error);
+      const message = error instanceof Error ? error.message : String(error);
+      toast.error("The Word file didn't download", { description: message.slice(0, 200) });
+    } finally {
+      if (exportAbortRef.current === controller) exportAbortRef.current = null;
+      setDocxWorking(false);
+    }
+  };
+
   return (
     <AppPage>
       <div className="print-hide">
@@ -181,6 +235,9 @@ function CheatSheetEditorPage() {
               </Button>
               <Button variant="outline" onClick={() => setDeleteOpen(true)}>
                 <Trash2 /> Delete
+              </Button>
+              <Button variant="outline" onClick={handleExportDocx} disabled={docxWorking}>
+                <FileDown /> {docxWorking ? "Exporting…" : "Word (.docx)"}
               </Button>
               <Button onClick={handlePrint}>
                 <Printer /> Print
@@ -251,12 +308,13 @@ function CheatSheetEditorPage() {
             <div className="space-y-2">
               <span className="text-xs font-medium">Paper theme</span>
               <PaperThemePicker
-                theme={printTheme}
+                theme={printOptions.theme}
                 palette={printOptions.palette}
                 baseAccent={draft.color}
                 baseLabel="Sheet colour"
                 onTheme={pickPrintTheme}
                 onPalette={(palette) => setPrintOptions((current) => ({ ...current, palette }))}
+                onBrowseMarketplace={() => setMarketplaceOpen(true)}
               />
             </div>
             <div className="space-y-2">
@@ -432,13 +490,21 @@ function CheatSheetEditorPage() {
         <div className="min-w-0">
           <CheatSheetSheet
             sheet={draft}
-            theme={printTheme}
+            theme={printOptions.theme}
             palette={printOptions.palette}
             printStyle={printOptions.printStyle}
             margin={printOptions.margin}
           />
         </div>
       </div>
+
+      <PrintMarketplace
+        open={marketplaceOpen}
+        onOpenChange={setMarketplaceOpen}
+        onSelectTheme={(themeId) => pickPrintTheme(themeId)}
+        documentType="cheat-sheet"
+        currentTheme={printOptions.theme}
+      />
 
       <ConfirmDialog
         open={deleteOpen}

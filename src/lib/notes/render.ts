@@ -52,6 +52,45 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /**
+ * Longest side an inserted image is stored at. A phone photo is 4000px+
+ * across; storing the original data URL puts ~5–10 MB of base64 into
+ * IndexedDB per photo, and every thumbnail, export and cloud-sync copy
+ * pays for it again. 1600px is plenty for a notebook page.
+ */
+export const MAX_STORED_IMAGE_DIMENSION = 1600;
+
+/** Scale a natural size down to the storage cap, preserving aspect ratio. */
+export function scaledDimensions(
+  width: number,
+  height: number,
+  maxDimension = MAX_STORED_IMAGE_DIMENSION,
+): { width: number; height: number } {
+  const longest = Math.max(width, height);
+  if (!Number.isFinite(longest) || longest <= maxDimension) return { width, height };
+  const scale = maxDimension / longest;
+  return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
+/**
+ * Re-encode an image data URL at the storage cap. Images already within
+ * the cap pass through untouched. PNGs stay PNG (transparency survives);
+ * anything else is re-encoded as JPEG, which is far smaller for photos.
+ */
+export async function downscaleImageDataUrl(src: string): Promise<string> {
+  const image = await loadImage(src);
+  const { width, height } = scaledDimensions(image.naturalWidth, image.naturalHeight);
+  if (width === image.naturalWidth && height === image.naturalHeight) return src;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return src;
+  ctx.drawImage(image, 0, 0, width, height);
+  const isPng = src.startsWith("data:image/png");
+  return canvas.toDataURL(isPng ? "image/png" : "image/jpeg", 0.85);
+}
+
+/**
  * Draw the ruled/grid template. The paper and ruled-line ink come from the
  * page's recorded paper mode — never from the live app theme — so a dark
  * page stays dark when the app is light (and vice versa), and a thumbnail
@@ -230,6 +269,11 @@ function roundRect(
 
 function drawText(ctx: CanvasRenderingContext2D, element: TextElement) {
   ctx.save();
+  // Clip to the box: the editor overlay hides overflow, and an export or
+  // thumbnail must show the same text, not spill it over the notes below.
+  ctx.beginPath();
+  ctx.rect(element.x, element.y, element.width, element.height);
+  ctx.clip();
   ctx.fillStyle = element.color;
   ctx.font = `${element.italic ? "italic " : ""}${element.bold ? "700 " : "400 "}${element.fontSize}px system-ui, sans-serif`;
   ctx.textAlign = element.align ?? "left";
@@ -283,6 +327,10 @@ function drawElement(
     roundRect(ctx, element.x, element.y, element.width, element.height, 8);
     ctx.fill();
     ctx.shadowColor = "transparent";
+    // Clip the text to the note, like the editor overlay does.
+    ctx.beginPath();
+    ctx.rect(element.x + 4, element.y + 4, element.width - 8, element.height - 8);
+    ctx.clip();
     ctx.fillStyle = readableOn(element.color);
     ctx.font = "500 16px system-ui, sans-serif";
     const words = element.text.split(/\s+/);

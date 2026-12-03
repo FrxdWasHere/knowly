@@ -164,16 +164,23 @@ export interface NoteSearchHit {
   snippet: string;
 }
 
-export async function searchNotes(
+/**
+ * Pure page matching for search, kept out of IndexedDB so it can be tested.
+ * Only the page's own text is matched — notebook title/subject/tags are NOT
+ * part of the haystack: including them used to return every page of a
+ * notebook whose title matched, flooding "Inside your notes" with pages
+ * that do not contain the term. Title matches are already shown by the
+ * library's own notebook filter.
+ */
+export function searchNotesInMemory(
+  notebooks: NotebookMeta[],
+  pages: NotePage[],
   query: string,
   limit = 80,
   offset = 0,
-): Promise<{ hits: NoteSearchHit[]; total: number }> {
+): { hits: NoteSearchHit[]; total: number } {
   const term = query.trim().toLowerCase();
-  if (!term || !available()) return { hits: [], total: 0 };
-
-  const db = await getDb();
-  const [notebooks, pages] = await Promise.all([db.getAll("notebooks"), db.getAll("pages")]);
+  if (!term) return { hits: [], total: 0 };
   const notebookById = new Map(notebooks.map((notebook) => [notebook.id, notebook]));
 
   const hits: NoteSearchHit[] = [];
@@ -183,7 +190,7 @@ export async function searchNotes(
     const notebook = notebookById.get(page.notebookId);
     if (!notebook) continue;
 
-    const parts = [notebook.title, notebook.subject, ...notebook.tags];
+    const parts: string[] = [];
     if (page.searchText) parts.push(page.searchText);
 
     // Every text-bearing element is searched: stopping at the first ten used
@@ -208,6 +215,19 @@ export async function searchNotes(
   }
 
   return { hits, total };
+}
+
+export async function searchNotes(
+  query: string,
+  limit = 80,
+  offset = 0,
+): Promise<{ hits: NoteSearchHit[]; total: number }> {
+  const term = query.trim().toLowerCase();
+  if (!term || !available()) return { hits: [], total: 0 };
+
+  const db = await getDb();
+  const [notebooks, pages] = await Promise.all([db.getAll("notebooks"), db.getAll("pages")]);
+  return searchNotesInMemory(notebooks, pages, query, limit, offset);
 }
 
 export async function storageEstimate(): Promise<{ usage: number; quota: number } | null> {
@@ -284,9 +304,12 @@ export function sanitizeNoteElement(raw: unknown): NoteElement | null {
   switch (element.type) {
     case "stroke": {
       const points = element.points;
+      // A stroke needs at least two points (6 numbers): a single-point
+      // stroke renders nothing (drawStroke bails below 6) and can never be
+      // hit-tested, so it would sit in the data invisible and undeletable.
       if (
         !Array.isArray(points) ||
-        points.length < 3 ||
+        points.length < 6 ||
         points.length % 3 !== 0 ||
         points.some((point) => typeof point !== "number" || !Number.isFinite(point))
       ) {
@@ -315,6 +338,12 @@ export function sanitizeNoteElement(raw: unknown): NoteElement | null {
         text: typeof element.text === "string" ? element.text : "",
         fontSize: finite(element.fontSize) ?? 18,
         color: stringOr(element.color, "#1f2937"),
+        // Formatting survives the round-trip: an export carries these and
+        // dropping them here silently un-bolded/un-aligned imported text.
+        bold: element.bold === true ? true : undefined,
+        italic: element.italic === true ? true : undefined,
+        align:
+          element.align === "center" || element.align === "right" ? element.align : undefined,
       };
     case "sticky":
       return {
@@ -397,6 +426,26 @@ export async function importNotebookBundle(raw: string): Promise<NotebookMeta | 
   } catch {
     return null;
   }
+  const built = normalizeImportedBundle(parsed, Date.now());
+  if (!built) return null;
+  const { notebook, pages } = built;
+  // Pages first, then the notebook that lists them: if a write fails
+  // halfway, the notebook meta never claims pages that were never saved.
+  // (Orphaned pages left behind are adopted by the editor on next open.)
+  for (const page of pages) await putPage(page);
+  await putNotebook(notebook);
+  return notebook;
+}
+
+/**
+ * Pure bundle → notebook + pages mapping, kept out of IndexedDB so the
+ * import rules can be tested. Returns null for anything that is not a
+ * Knowly notebook bundle, or a bundle with no usable title.
+ */
+export function normalizeImportedBundle(
+  parsed: unknown,
+  now: number,
+): { notebook: NotebookMeta; pages: NotePage[] } | null {
   if (!parsed || typeof parsed !== "object") return null;
   const bundle = parsed as Partial<NotebookBundle>;
   if (bundle.format !== "knowly-notebook" || !bundle.notebook || !Array.isArray(bundle.pages)) {
@@ -405,9 +454,6 @@ export async function importNotebookBundle(raw: string): Promise<NotebookMeta | 
 
   const rawNotebook = bundle.notebook as Partial<NotebookMeta>;
   if (typeof rawNotebook.title !== "string" || !rawNotebook.title.trim()) return null;
-
-  // Declared before the section mapping below reads it for missing timestamps.
-  const now = Date.now();
 
   // Sections carry over; unknown/garbage entries fall back to one default tab.
   const sections: NotebookSection[] | undefined = Array.isArray(rawNotebook.sections)
@@ -433,6 +479,12 @@ export async function importNotebookBundle(raw: string): Promise<NotebookMeta | 
   const templateIds = new Set<PageTemplate>(PAGE_TEMPLATES.map((template) => template.id));
   const numberOr = (value: unknown, fallback: number) =>
     typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+  // Pattern strength survives the round-trip (the editor's default is 100,
+  // and a 0 — hidden pattern — is a deliberate choice, not a missing value).
+  const opacityOr = (value: unknown): number | undefined => {
+    if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+    return Math.min(100, Math.max(0, Math.round(value)));
+  };
 
   const pages: NotePage[] = bundle.pages
     .filter((page): page is NotePage => Boolean(page) && typeof page === "object")
@@ -453,6 +505,7 @@ export async function importNotebookBundle(raw: string): Promise<NotebookMeta | 
           page.paperMode === "dark" || page.paperMode === "light"
             ? page.paperMode
             : undefined,
+        templateOpacity: opacityOr(page.templateOpacity),
         elements: Array.isArray(page.elements)
           ? page.elements
               .map((element) => sanitizeNoteElement(element))
@@ -509,8 +562,5 @@ export async function importNotebookBundle(raw: string): Promise<NotebookMeta | 
       typeof rawNotebook.linkedDeckId === "string" ? rawNotebook.linkedDeckId : undefined,
   };
 
-  await putNotebook(notebook);
-  for (const page of pages) await putPage(page);
-  notifyNotesChanged();
-  return notebook;
+  return { notebook, pages };
 }
