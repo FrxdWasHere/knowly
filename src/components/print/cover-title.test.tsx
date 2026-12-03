@@ -10,8 +10,11 @@
 import { describe, expect, it } from "vitest";
 
 import { coverDesign, coverVars } from "./cover-designs";
-import { printStylesheet } from "./course-paper";
-import { modulePrintStylesheet } from "./module-paper";
+import {
+  defaultCoursePrintOptions,
+  printStylesheet,
+} from "./course-paper";
+import { defaultModulePrintOptions, modulePrintStylesheet } from "./module-paper";
 
 const A4 = { width: 794, height: 1123 };
 
@@ -34,6 +37,20 @@ describe("coverDesign — the design's own ink decides the title colour", () => 
     expect(manuscript.ink).toBe("#3b2f1c");
   });
 
+  it("friendly mode resets every cover to a white sheet with dark ink", () => {
+    for (const theme of ["classic", "module", "terminal", "newspaper", "lab-report"]) {
+      const design = coverDesign(theme, "#3b5bdb", true);
+      expect(design.dark).toBe(false);
+      expect(design.surface).toBe("#ffffff");
+      expect(design.ink).toBe("#1b2430");
+    }
+  });
+
+  it("friendly mode is opt-in: design mode keeps the dark cover", () => {
+    expect(coverDesign("classic", "#3b5bdb").dark).toBe(true);
+    expect(coverDesign("classic", "#3b5bdb", false).dark).toBe(true);
+  });
+
   it("coverVars paints the title with the design's ink", () => {
     const dark = coverDesign("classic", "#3b5bdb");
     expect(coverVars(dark).color).toBe(dark.ink);
@@ -41,6 +58,25 @@ describe("coverDesign — the design's own ink decides the title colour", () => 
     const light = coverDesign("lab-report", "#3b5bdb");
     expect(coverVars(light).color).toBe(light.ink);
     expect((coverVars(light) as Record<string, unknown>)["--cover-ink"]).toBe("#1b2430");
+  });
+});
+
+describe("default print options — the default cover title is white", () => {
+  it("course defaults use the classic book cover in design mode", () => {
+    expect(defaultCoursePrintOptions.theme).toBe("classic");
+    expect(defaultCoursePrintOptions.coverStyle).toBe("book");
+    expect(defaultCoursePrintOptions.printStyle).toBe("design");
+    // the default cover is the classic dark navy, so its title is white by
+    // design — a dark title on a real print comes from saved options
+    // (coverStyle "classic" is a white title page with a dark title) or a
+    // theme that never reaches the cover, not from the default path.
+    expect(coverDesign(defaultCoursePrintOptions.theme, "#3b5bdb").ink).toBe("#ffffff");
+  });
+
+  it("module defaults use the classic theme in design mode", () => {
+    expect(defaultModulePrintOptions.theme).toBe("classic");
+    expect(defaultModulePrintOptions.printStyle).toBe("design");
+    expect(coverDesign(defaultModulePrintOptions.theme, "#3b5bdb").ink).toBe("#ffffff");
   });
 });
 

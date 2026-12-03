@@ -56,6 +56,7 @@ import {
 import {
   PRINT_MARGIN_PX,
   getPaperDims,
+  normalizeSpacing,
   type CoursePrintOptions,
   type PaperFontScale,
   type PaperFooterStyle,
@@ -3206,11 +3207,12 @@ export async function examDocxBlob(
     title,
     children,
     // M6: the exam's spacing ("compact" | "roomy") maps onto the document's
-    // line spacing; previously the course default ("normal") always won.
+    // line spacing as a percent of the normal rhythm (90 / 114); previously
+    // the course default ("normal") always won.
     options: {
       ...coursePrintOptions,
       fontScale: options.fontSize,
-      spacing: options.spacing === "roomy" ? "relaxed" : "compact",
+      spacing: options.spacing === "roomy" ? 114 : 90,
     },
     design,
     art,
@@ -3390,11 +3392,10 @@ async function assembleDocx({
       : options.typeface === "theme"
         ? design.bodyFont
         : "Calibri");
-  const lineSpacing = {
-    compact: Math.min(280, design.lineSpacing),
-    normal: design.lineSpacing,
-    relaxed: Math.max(360, design.lineSpacing),
-  } as const;
+  // The slider's percent scales the design's line spacing proportionally:
+  // 85% of the rhythm is 85% of the line spacing, so the Word export
+  // matches the density the slider shows on screen.
+  const lineSpacing = Math.round(design.lineSpacing * (normalizeSpacing(options.spacing) / 100));
   const headingSizes = {
     1: Math.round(bodyFontSizeHalfPoints * 1.8),
     2: Math.round(bodyFontSizeHalfPoints * 1.4),
@@ -3504,7 +3505,7 @@ async function assembleDocx({
           run: { font: fontFamily, size: bodyFontSizeHalfPoints, color: design.ink },
           paragraph: {
             spacing: {
-              line: lineSpacing[options.spacing],
+              line: lineSpacing,
               lineRule: "auto",
             },
           },
