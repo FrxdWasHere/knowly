@@ -24,36 +24,36 @@ import { cn } from "@/lib/utils";
  */
 
 const sharedClass = cn(
-  "text-[0.98em] leading-[1.72]",
+  "text-[0.98em] leading-[calc(1.72*var(--paper-gap,1))]",
   // paragraphs — comfortable measure, no orphaned first/last margins
-  "[&_p]:my-[0.55em] [&_p]:text-pretty [&_p:first-child]:mt-0 [&_p:last-child]:mb-0",
+  "[&_p]:my-[calc(0.55em*var(--paper-gap,1))] [&_p]:text-pretty [&_p:first-child]:mt-0 [&_p:last-child]:mb-0",
   // headings — tight leading, restrained tracking, generous air above
-  "[&_h1]:mt-7 [&_h1]:mb-3 [&_h1]:pb-1.5 [&_h1]:text-[1.32em] [&_h1]:font-bold [&_h1]:leading-[1.25] [&_h1]:tracking-tight [&_h1]:border-b-2 [&_h1]:border-[color:var(--md-accent)]",
-  "[&_h2]:relative [&_h2]:mt-6 [&_h2]:mb-2.5 [&_h2]:pl-[1.05em] [&_h2]:text-[1.16em] [&_h2]:font-bold [&_h2]:leading-snug [&_h2]:tracking-tight",
+  "[&_h1]:mt-[calc(1.75rem*var(--paper-gap,1))] [&_h1]:mb-[calc(0.75rem*var(--paper-gap,1))] [&_h1]:pb-1.5 [&_h1]:text-[1.32em] [&_h1]:font-bold [&_h1]:leading-[1.25] [&_h1]:tracking-tight [&_h1]:border-b-2 [&_h1]:border-[color:var(--md-accent)]",
+  "[&_h2]:relative [&_h2]:mt-[calc(1.5rem*var(--paper-gap,1))] [&_h2]:mb-[calc(0.625rem*var(--paper-gap,1))] [&_h2]:pl-[1.05em] [&_h2]:text-[1.16em] [&_h2]:font-bold [&_h2]:leading-snug [&_h2]:tracking-tight",
   "[&_h2]:before:absolute [&_h2]:before:left-0 [&_h2]:before:top-[0.3em] [&_h2]:before:size-[0.4em] [&_h2]:before:rotate-45 [&_h2]:before:rounded-[0.1em] [&_h2]:before:content-[''] [&_h2]:before:bg-[color:var(--md-accent)]",
-  "[&_h3]:mt-4 [&_h3]:mb-2 [&_h3]:text-[1.03em] [&_h3]:font-semibold [&_h3]:tracking-[0.01em]",
-  "[&_h4]:mt-3 [&_h4]:mb-1 [&_h4]:text-[0.95em] [&_h4]:font-semibold [&_h4]:uppercase [&_h4]:tracking-[0.06em] [&_h4]:text-[color:color-mix(in_srgb,var(--document-ink)_85%,transparent)]",
-  "[&_h5]:mt-3 [&_h5]:mb-1 [&_h5]:font-semibold",
+  "[&_h3]:mt-[calc(1rem*var(--paper-gap,1))] [&_h3]:mb-[calc(0.5rem*var(--paper-gap,1))] [&_h3]:text-[1.03em] [&_h3]:font-semibold [&_h3]:tracking-[0.01em]",
+  "[&_h4]:mt-[calc(0.75rem*var(--paper-gap,1))] [&_h4]:mb-[calc(0.25rem*var(--paper-gap,1))] [&_h4]:text-[0.95em] [&_h4]:font-semibold [&_h4]:uppercase [&_h4]:tracking-[0.06em] [&_h4]:text-[color:color-mix(in_srgb,var(--document-ink)_85%,transparent)]",
+  "[&_h5]:mt-[calc(0.75rem*var(--paper-gap,1))] [&_h5]:mb-[calc(0.25rem*var(--paper-gap,1))] [&_h5]:font-semibold",
   // links & emphasis
   "[&_a]:font-medium [&_a]:underline [&_a]:underline-offset-[0.2em] [&_a]:decoration-dotted [&_a]:decoration-[color:var(--md-accent)]",
   "[&_strong]:font-semibold [&_em]:italic",
   // lists — real indent (lists only), spaced items, accent markers
-  "[&_ul]:my-[0.55em] [&_ol]:my-[0.55em] [&_ul]:pl-[1.9em] [&_ol]:pl-[1.9em]",
+  "[&_ul]:my-[calc(0.55em*var(--paper-gap,1))] [&_ol]:my-[calc(0.55em*var(--paper-gap,1))] [&_ul]:pl-[1.9em] [&_ol]:pl-[1.9em]",
   "[&_ul>li]:list-disc [&_ul>li]:marker:text-[color:var(--md-accent)] [&_ul>li]:marker:text-[0.75em]",
   "[&_ol>li]:list-decimal [&_ol>li]:marker:font-semibold [&_ol>li]:marker:text-[color:var(--md-accent)]",
-  "[&_li]:my-[0.3em] [&_li]:text-pretty [&_li>p]:my-[0.2em]",
+  "[&_li]:my-[calc(0.3em*var(--paper-gap,1))] [&_li]:text-pretty [&_li>p]:my-[calc(0.2em*var(--paper-gap,1))]",
   // nested lists double the indent via the root padding + their own hanging markers
-  "[&_li>ul]:mt-[0.25em] [&_li>ol]:mt-[0.25em]",
+  "[&_li>ul]:mt-[calc(0.25em*var(--paper-gap,1))] [&_li>ol]:mt-[calc(0.25em*var(--paper-gap,1))]",
   // task lists (GFM)
   "[&_li.task-list-item]:list-none [&_li.task-list-item]:pl-0 [&_input[type=checkbox]]:mr-1.5 [&_input[type=checkbox]]:translate-y-[0.15em]",
   // blockquote — accent bar, slightly smaller, calm color
-  "[&_blockquote]:my-[0.7em] [&_blockquote]:border-l-[3px] [&_blockquote]:border-[color:var(--md-accent)] [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-[0.95em]",
+  "[&_blockquote]:my-[calc(0.7em*var(--paper-gap,1))] [&_blockquote]:border-l-[3px] [&_blockquote]:border-[color:var(--md-accent)] [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-[0.95em]",
   "[&_blockquote>*:first-child]:mt-0 [&_blockquote>*:last-child]:mb-0",
   // inline code — tinted from the document ink, never the app --muted:
   // on a dark document page (terminal, neon) the app muted token would
   // paint a near-white chip behind dark-page text.
   "[&_code:not(pre code)]:rounded-[0.3em] [&_code:not(pre code)]:bg-[color:color-mix(in_srgb,var(--document-ink)_8%,transparent)] [&_code:not(pre code)]:px-[0.35em] [&_code:not(pre code)]:py-[0.12em] [&_code:not(pre code)]:text-[0.87em] [&_code:not(pre code)]:font-mono",
-  "[&_pre]:my-[0.8em] [&_pre]:overflow-auto [&_pre]:whitespace-pre-wrap [&_pre]:break-words",
+  "[&_pre]:my-[calc(0.8em*var(--paper-gap,1))] [&_pre]:overflow-auto [&_pre]:whitespace-pre-wrap [&_pre]:break-words",
   "[&_img]:mx-auto [&_img]:block [&_img]:max-w-full [&_hr]:my-0 [&_hr]:border-0",
   // tables — measured cells, generous padding
   "[&_th]:px-[0.65em] [&_th]:py-[0.45em] [&_th]:text-left [&_th]:text-[0.72em] [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-[0.09em]",
@@ -64,11 +64,11 @@ const sharedClass = cn(
 // --muted, --foreground) belong to the app chrome around the page, and
 // would paint light-app colours onto dark document pages.
 const screenClass = cn(
-  "[&_td]:border-[color:color-mix(in_srgb,var(--document-ink)_16%,transparent)] [&_pre]:my-[0.8em] [&_pre]:rounded-2xl [&_pre]:border [&_pre]:border-[color:color-mix(in_srgb,var(--document-ink)_16%,transparent)] [&_pre]:bg-[color:color-mix(in_srgb,var(--document-ink)_6%,transparent)] [&_pre]:p-3.5 [&_pre]:text-[0.86em] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-[1em] [&_pre_code]:text-[color:var(--document-ink)] [&_img]:my-3 [&_img]:rounded-2xl [&_img]:border [&_img]:border-[color:color-mix(in_srgb,var(--document-ink)_16%,transparent)] [&_img]:shadow-sm",
+  "[&_td]:border-[color:color-mix(in_srgb,var(--document-ink)_16%,transparent)] [&_pre]:my-[calc(0.8em*var(--paper-gap,1))] [&_pre]:rounded-2xl [&_pre]:border [&_pre]:border-[color:color-mix(in_srgb,var(--document-ink)_16%,transparent)] [&_pre]:bg-[color:color-mix(in_srgb,var(--document-ink)_6%,transparent)] [&_pre]:p-3.5 [&_pre]:text-[0.86em] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-[1em] [&_pre_code]:text-[color:var(--document-ink)] [&_img]:my-3 [&_img]:rounded-2xl [&_img]:border [&_img]:border-[color:color-mix(in_srgb,var(--document-ink)_16%,transparent)] [&_img]:shadow-sm",
 );
 
 const paperClass = cn(
-  "[&_td]:border-[color:color-mix(in_srgb,var(--document-ink)_16%,transparent)] [&_pre]:my-[0.8em] [&_pre]:rounded-[0.5em] [&_pre]:bg-[color:color-mix(in_srgb,var(--document-ink)_6%,transparent)] [&_pre]:p-3 [&_pre]:text-[0.88em] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_img]:my-2 [&_img]:rounded-[0.5em]",
+  "[&_td]:border-[color:color-mix(in_srgb,var(--document-ink)_16%,transparent)] [&_pre]:my-[calc(0.8em*var(--paper-gap,1))] [&_pre]:rounded-[0.5em] [&_pre]:bg-[color:color-mix(in_srgb,var(--document-ink)_6%,transparent)] [&_pre]:p-3 [&_pre]:text-[0.88em] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_img]:my-[calc(0.5rem*var(--paper-gap,1))] [&_img]:rounded-[0.5em]",
 );
 
 interface MarkdownNode {

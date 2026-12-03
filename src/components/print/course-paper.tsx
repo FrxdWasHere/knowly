@@ -48,7 +48,17 @@ export type PaperFontScale = "small" | "normal" | "large";
  *  runs to the sheet edge, so a no-margin PDF export comes out finished. */
 export const PRINT_MARGIN_PX = 48;
 export type PaperTypeface = "theme" | "sans" | "serif";
-export type PaperSpacing = "compact" | "normal" | "relaxed";
+/**
+ * Print density, as a percent of the normal rhythm: 100 is the old "normal",
+ * lower is denser. The slider runs 60–150 (step 5); 85 is the new default,
+ * tighter than the old normal because dense print is the point.
+ */
+export type PaperSpacing = number;
+
+export const SPACING_MIN = 60;
+export const SPACING_MAX = 150;
+export const SPACING_STEP = 5;
+export const SPACING_DEFAULT = 85;
 export type PaperBreaks = "flow" | "modules" | "lessons";
 export type PaperFooterStyle = "count" | "of" | "plain" | "none";
 export type PaperCoverStyle = "book" | "classic";
@@ -123,7 +133,7 @@ export const defaultCoursePrintOptions: CoursePrintOptions = {
   orientation: "portrait",
   fontScale: "normal",
   typeface: "theme",
-  spacing: "normal",
+  spacing: SPACING_DEFAULT,
   breaks: "modules",
   footerStyle: "count",
   includeCover: true,
@@ -178,17 +188,22 @@ export function footerFloor(padBottom: number): number {
   return footerBottomOffset(padBottom) + FOOTER_HEIGHT + FOOTER_KEEPCLEAR;
 }
 
-export const SPACING_OPTIONS: { id: PaperSpacing; label: string }[] = [
-  { id: "compact", label: "Compact" },
-  { id: "normal", label: "Normal" },
-  { id: "relaxed", label: "Relaxed" },
-];
-
-const SPACING_FACTORS: Record<PaperSpacing, number> = {
-  compact: 0.9,
-  normal: 1,
-  relaxed: 1.14,
-};
+/**
+ * Map a saved spacing value onto the numeric slider scale. Old string saves
+ * keep their exact behaviour (compact 90 / normal 100 / relaxed 114);
+ * numbers pass through clamped to the slider range; anything else (old or
+ * corrupt saves) falls back to the default. Apply at USE, like
+ * normalizePrintColumns, so old saves keep working.
+ */
+export function normalizeSpacing(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.min(SPACING_MAX, Math.max(SPACING_MIN, Math.round(value)));
+  }
+  if (value === "compact") return 90;
+  if (value === "relaxed") return 114;
+  if (value === "normal") return 100;
+  return SPACING_DEFAULT;
+}
 
 export const FONT_SCALE_OPTIONS: { id: PaperFontScale; label: string }[] = [
   { id: "small", label: "Small" },
@@ -641,7 +656,9 @@ export function CoursePaper({
   const measureWidth = columnWidth(contentWidth, columns);
   const flowHeight = columnFlowHeight(contentHeight, columns);
   const fontPx = options.fontScale === "small" ? 11.5 : options.fontScale === "large" ? 13.5 : 12.5;
-  const lineHeight = 1.55 * SPACING_FACTORS[options.spacing];
+  const spacing = normalizeSpacing(options.spacing);
+  const spacingFactor = spacing / 100;
+  const lineHeight = 1.55 * spacingFactor;
   const fontFamily = TYPEFACE_OPTIONS.find((t) => t.id === options.typeface)?.stack;
   const skin = paperThemeVars(options.theme, options.palette, course.color || "#3b5bdb");
 
@@ -782,6 +799,9 @@ export function CoursePaper({
           "--exam-accent-print": paperAccent ?? skin.accent,
           "--exam-soft": skin.soft,
           "--exam-border": skin.border,
+          /* Density slider: line and paragraph gaps below scale off this
+             var, so the measure pane and the visible flow always agree. */
+          "--paper-gap": spacingFactor,
         } as CSSProperties
       }
     >
@@ -810,6 +830,8 @@ export function CoursePaper({
             toc={{}}
             theme={options.theme}
             coverStyle={coverStyle}
+            spacingFactor={spacingFactor}
+            friendly={options.printStyle === "friendly"}
           />
         ))}
       </div>
@@ -842,10 +864,13 @@ export function CoursePaper({
               left: course.title,
               text: options.footerStyle === "none" ? null : footerPageText(1),
               // the footer overlays the cover, so its ink follows the cover: a
-              // newspaper cover gets dark meta type, a navy one gets light
+              // newspaper cover gets dark meta type, a navy one gets light.
+              // Friendly mode resets the cover to white, so the footer is
+              // dark there too.
               light:
+                options.printStyle !== "friendly" &&
                 options.coverStyle !== "classic" &&
-                coverDesign(options.theme, "var(--exam-accent)").dark,
+                coverDesign(options.theme ?? "classic", "var(--exam-accent)").dark,
             }}
             fullBleed
           >
@@ -865,6 +890,7 @@ export function CoursePaper({
                 padTop={padTop}
                 fontFamily={fontFamily}
                 theme={options.theme}
+                friendly={options.printStyle === "friendly"}
               />
             )}
           </SheetShell>
@@ -880,6 +906,8 @@ export function CoursePaper({
               toc={layout?.toc ?? {}}
               theme={options.theme}
               coverStyle={coverStyle}
+              spacingFactor={spacingFactor}
+              friendly={options.printStyle === "friendly"}
             />
           ));
           return (
@@ -1028,6 +1056,8 @@ function UnitSlot({
   toc,
   theme,
   coverStyle,
+  spacingFactor,
+  friendly,
 }: {
   unit: PaperUnit;
   course: Course;
@@ -1037,9 +1067,13 @@ function UnitSlot({
   theme?: ExamTheme;
   /** cover style, so a plain cover also gets a plain compact hero */
   coverStyle?: PaperCoverStyle;
+  /** density factor (0.6–1.5) the inter-unit gaps scale by */
+  spacingFactor?: number;
+  /** friendly (ink-saving) mode: the compact hero resets like the cover */
+  friendly?: boolean;
 }) {
   return (
-    <div style={{ paddingTop: UNIT_SPACE[unit.data.kind] ?? 8 }}>
+    <div style={{ paddingTop: (UNIT_SPACE[unit.data.kind] ?? 8) * (spacingFactor ?? 1) }}>
       <UnitView
         data={unit.data}
         course={course}
@@ -1047,6 +1081,7 @@ function UnitSlot({
         toc={toc}
         theme={theme}
         coverStyle={coverStyle}
+        friendly={friendly}
       />
     </div>
   );
@@ -1059,6 +1094,7 @@ function UnitView({
   toc,
   theme,
   coverStyle,
+  friendly,
 }: {
   data: UnitData;
   course: Course;
@@ -1066,6 +1102,7 @@ function UnitView({
   toc: Record<string, number>;
   theme?: ExamTheme;
   coverStyle?: PaperCoverStyle;
+  friendly?: boolean;
 }) {
   switch (data.kind) {
     case "hero":
@@ -1076,6 +1113,7 @@ function UnitView({
           height={data.height}
           theme={theme}
           coverStyle={coverStyle}
+          friendly={friendly}
         />
       );
     case "toc-header":
@@ -1148,9 +1186,9 @@ function UnitView({
             {data.lesson.estimatedMinutes ? ` · ${data.lesson.estimatedMinutes} min` : ""}
           </p>
           <h3 className="mt-1 text-[1.25em] font-semibold leading-snug">{data.lesson.title}</h3>
-          {state && <p className="mt-2 text-foreground">{state}</p>}
+          {state && <p className="mt-[calc(0.5rem*var(--paper-gap,1))] text-foreground">{state}</p>}
           {data.lesson.objectives.length > 0 && (
-            <ul className="mt-2 space-y-1 text-[0.92em] text-foreground">
+            <ul className="mt-[calc(0.5rem*var(--paper-gap,1))] space-y-[calc(0.25rem*var(--paper-gap,1))] text-[0.92em] text-foreground">
               {data.lesson.objectives.map((objective) => (
                 <li key={objective} className="flex gap-2">
                   <span
@@ -1289,9 +1327,15 @@ function UnitView({
         <p className="flex gap-2 text-[0.95em]">
           <span className="font-semibold">{data.label}</span>
           <span className="min-w-0">
-            {data.value}
+            {/* Answers and explanations go through MathText like the
+                question does, so LaTeX in an answer ($x^2$) typesets
+                instead of printing raw. */}
+            <MathText text={data.value} />
             {data.explanation && (
-              <span className="italic text-muted-foreground"> — {data.explanation}</span>
+              <span className="italic text-muted-foreground">
+                {" "}
+                — <MathText text={data.explanation} />
+              </span>
             )}
           </span>
         </p>
@@ -1312,6 +1356,7 @@ function CoverBody({
   padTop,
   fontFamily,
   theme,
+  friendly,
 }: {
   course: Course;
   stats: CourseStats;
@@ -1320,6 +1365,8 @@ function CoverBody({
   fontFamily?: string;
   /** paper theme: it owns the cover's design, surface and ink */
   theme?: string;
+  /** friendly (ink-saving) mode: the cover resets to a white sheet */
+  friendly?: boolean;
 }) {
   const statPairs: [string, string | number][] = [
     ["Modules", course.modules.length],
@@ -1329,7 +1376,7 @@ function CoverBody({
     ["Minutes", course.estimatedMinutes ?? "—"],
     ["Progress", `${stats.percent}%`],
   ];
-  const design = coverDesign(theme, "var(--exam-accent)");
+  const design = coverDesign(theme ?? "classic", "var(--exam-accent)", friendly);
   return (
     <div
       className="cover-art relative flex size-full flex-col overflow-hidden"
@@ -1515,6 +1562,7 @@ function CompactHero({
   height,
   theme,
   coverStyle,
+  friendly,
 }: {
   course: Course;
   stats: CourseStats;
@@ -1524,9 +1572,11 @@ function CompactHero({
   theme?: string;
   /** "classic" is the white, text-first cover: the hero follows it too */
   coverStyle?: PaperCoverStyle;
+  /** friendly (ink-saving) mode: the hero resets to a white sheet */
+  friendly?: boolean;
 }) {
   const plain = coverStyle === "classic";
-  const design = coverDesign(theme, "var(--exam-accent)");
+  const design = coverDesign(theme ?? "classic", "var(--exam-accent)", friendly);
   const statPairs: [string, string | number][] = [
     ["Modules", course.modules.length],
     ["Lessons", stats.lessons],
@@ -1652,7 +1702,7 @@ function ObjectivesList({
       <p className="text-[0.8em] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
         {title}
       </p>
-      <ul className="mt-2 space-y-1">
+      <ul className="mt-[calc(0.5rem*var(--paper-gap,1))] space-y-[calc(0.25rem*var(--paper-gap,1))]">
         {items.map((objective) => (
           <li key={objective} className="flex gap-2">
             <span
@@ -1682,7 +1732,7 @@ function PaperMarkdown({
       data-document-theme={theme}
       data-document-table-style={getDocumentThemeDesign(theme).tableStyle}
       data-document-heading-style={getDocumentThemeDesign(theme).titleRule}
-      className="paper-markdown text-[0.98em] text-foreground [&_a]:text-foreground [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-[0.9em] [&_h1]:mb-2 [&_h1]:mt-4 [&_h1]:text-[1.25em] [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:mt-4 [&_h2]:text-[1.15em] [&_h2]:font-bold [&_h3]:mb-2 [&_h3]:mt-3 [&_h3]:font-semibold [&_li]:my-0.5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_pre]:my-2 [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:text-[0.9em] [&_strong]:font-bold [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:p-1.5 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:p-1.5 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5"
+      className="paper-markdown text-[0.98em] text-foreground [&_a]:text-foreground [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-[0.9em] [&_h1]:mb-[calc(0.5rem*var(--paper-gap,1))] [&_h1]:mt-[calc(1rem*var(--paper-gap,1))] [&_h1]:text-[1.25em] [&_h1]:font-bold [&_h2]:mb-[calc(0.5rem*var(--paper-gap,1))] [&_h2]:mt-[calc(1rem*var(--paper-gap,1))] [&_h2]:text-[1.15em] [&_h2]:font-bold [&_h3]:mb-[calc(0.5rem*var(--paper-gap,1))] [&_h3]:mt-[calc(0.75rem*var(--paper-gap,1))] [&_h3]:font-semibold [&_li]:my-[calc(0.125rem*var(--paper-gap,1))] [&_ol]:my-[calc(0.5rem*var(--paper-gap,1))] [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-[calc(0.5rem*var(--paper-gap,1))] [&_pre]:my-[calc(0.5rem*var(--paper-gap,1))] [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:text-[0.9em] [&_strong]:font-bold [&_table]:my-[calc(0.75rem*var(--paper-gap,1))] [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:p-1.5 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:p-1.5 [&_ul]:my-[calc(0.5rem*var(--paper-gap,1))] [&_ul]:list-disc [&_ul]:pl-5"
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
@@ -1732,14 +1782,15 @@ function QuestionBody({ question }: { question: Question }) {
   // MC/MS options print in a seeded shuffle (seed = question id) so a
   // re-print shows the same order. Every question on the paper — lesson
   // checks, quizzes, the final exam and linked decks — renders here.
-  // The answer key shows answer text (printableAnswer), so it needs no
-  // change. Other types are returned unchanged by the helper.
+  // The answer key renders the same answer text (printableAnswer) through
+  // MathText, so LaTeX typesets there too. Other types are returned
+  // unchanged by the helper.
   const display = shuffleQuestionChoices(question, question.id);
   switch (display.type) {
     case "multiple-choice":
     case "multiple-select":
       return (
-        <ol className="mt-2 space-y-1">
+        <ol className="mt-[calc(0.5rem*var(--paper-gap,1))] space-y-[calc(0.25rem*var(--paper-gap,1))]">
           {(display.options ?? []).map((option, index) => (
             <li key={`${option}-${index}`} className="flex gap-2">
               {display.type === "multiple-select" ? (
@@ -1757,14 +1808,14 @@ function QuestionBody({ question }: { question: Question }) {
       );
     case "true-false":
       return (
-        <p className="mt-2 text-foreground">
+        <p className="mt-[calc(0.5rem*var(--paper-gap,1))] text-foreground">
           <span className="mr-6">☐ True</span>
           <span>☐ False</span>
         </p>
       );
     case "ordering":
       return (
-        <div className="mt-2 space-y-1">
+        <div className="mt-[calc(0.5rem*var(--paper-gap,1))] space-y-[calc(0.25rem*var(--paper-gap,1))]">
           {(question.items ?? []).map((item, index) => (
             <p key={`${item}-${index}`} className="flex gap-3">
               <span aria-hidden className="inline-block w-6 border-b border-border" />
@@ -1776,8 +1827,8 @@ function QuestionBody({ question }: { question: Question }) {
     case "matching": {
       const pairs = question.pairs ?? [];
       return (
-        <div className="mt-2 grid gap-5 sm:grid-cols-2">
-          <div className="space-y-1">
+        <div className="mt-[calc(0.5rem*var(--paper-gap,1))] grid gap-5 sm:grid-cols-2">
+          <div className="space-y-[calc(0.25rem*var(--paper-gap,1))]">
             {pairs.map((pair, index) => (
               <p key={`${pair.left}-${index}`}>
                 <span aria-hidden className="mr-2 inline-block w-6 border-b border-border" />
@@ -1785,7 +1836,7 @@ function QuestionBody({ question }: { question: Question }) {
               </p>
             ))}
           </div>
-          <div className="space-y-1">
+          <div className="space-y-[calc(0.25rem*var(--paper-gap,1))]">
             {pairs.map((pair, index) => (
               <p key={`${pair.right}-${index}`}>
                 <span className="mr-2 font-semibold">{LETTERS[index] ?? index + 1}.</span>
@@ -1798,7 +1849,7 @@ function QuestionBody({ question }: { question: Question }) {
     }
     case "word-bank":
       return (
-        <div className="mt-2">
+        <div className="mt-[calc(0.5rem*var(--paper-gap,1))]">
           {!!question.wordBank?.length && (
             <p className="border border-border px-3 py-1.5 text-[0.9em] text-foreground">
               <span className="font-semibold text-foreground">Word bank: </span>
@@ -1823,7 +1874,7 @@ function QuestionBody({ question }: { question: Question }) {
 
 function PaperLines({ count }: { count: number }) {
   return (
-    <div className="mt-2 space-y-4">
+    <div className="mt-[calc(0.5rem*var(--paper-gap,1))] space-y-[calc(1rem*var(--paper-gap,1))]">
       {Array.from({ length: Math.max(1, count) }).map((_, lineIndex) => (
         <div key={lineIndex} className="border-b border-border" />
       ))}

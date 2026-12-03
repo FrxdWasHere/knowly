@@ -25,12 +25,19 @@ import {
   defaultModulePrintOptions,
   FOOTER_OPTIONS,
   PAPER_SIZE_OPTIONS,
-  SPACING_OPTIONS,
   TYPEFACE_OPTIONS,
   FONT_SCALE_OPTIONS,
   type ModulePrintOptions,
 } from "@/components/print/module-paper";
-import { HERO_LAYOUT_OPTIONS, PAPER_COLUMN_OPTIONS, getPaperDims } from "@/components/print/course-paper";
+import {
+  HERO_LAYOUT_OPTIONS,
+  PAPER_COLUMN_OPTIONS,
+  SPACING_MAX,
+  SPACING_MIN,
+  SPACING_STEP,
+  getPaperDims,
+  normalizeSpacing,
+} from "@/components/print/course-paper";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
@@ -367,14 +374,27 @@ function ModulePrintPage() {
                     label={scale.label}
                   />
                 ))}
-                {SPACING_OPTIONS.map((spacing) => (
-                  <Chip
-                    key={spacing.id}
-                    active={options.spacing === spacing.id}
-                    onClick={() => patch({ spacing: spacing.id })}
-                    label={spacing.label}
-                  />
-                ))}
+              </div>
+              <div className="mt-3">
+                <div className="mb-1.5 flex items-baseline justify-between">
+                  <span className="text-[12px] font-medium">Spacing</span>
+                  <span className="text-[12px] font-semibold tabular-nums text-foreground">
+                    {normalizeSpacing(options.spacing)}%
+                  </span>
+                </div>
+                <Slider
+                  value={[normalizeSpacing(options.spacing)]}
+                  min={SPACING_MIN}
+                  max={SPACING_MAX}
+                  step={SPACING_STEP}
+                  onValueChange={([value]) =>
+                    patch({ spacing: value ?? normalizeSpacing(options.spacing) })
+                  }
+                  aria-label="Spacing"
+                />
+                <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                  Lower is denser — tightens line and paragraph gaps. 85% is the default.
+                </p>
               </div>
             </OptionGroup>
 

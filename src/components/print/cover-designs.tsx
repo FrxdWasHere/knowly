@@ -45,7 +45,18 @@ const lightInk = {
   fill: "rgba(27, 36, 48, 0.06)",
 } as const;
 
-export function coverDesign(themeId: string | undefined, accent: string): CoverDesign {
+export function coverDesign(
+  themeId: string | undefined,
+  accent: string,
+  friendly = false,
+): CoverDesign {
+  // Friendly (ink-saving) mode never prints a dark cover: the cover resets
+  // to a white sheet with the light reading ink, so the whole print is
+  // ink-saving and the title rule (which reads --cover-ink) stays correct.
+  // This is the "print-friendly cover reset" the stylesheets describe.
+  if (friendly) {
+    return { dark: false, surface: "#ffffff", ...lightInk };
+  }
   switch (themeId) {
     /* ---- dark covers ------------------------------------------------- */
     case "module":

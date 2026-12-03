@@ -29,13 +29,14 @@ import {
   FONT_SCALE_OPTIONS,
   PAPER_SIZE_OPTIONS,
   PRINT_MARGIN_PX,
-  SPACING_OPTIONS,
   TYPEFACE_OPTIONS,
   PAPER_COLUMN_GAP_PX,
+  SPACING_DEFAULT,
   columnFlowHeight,
   columnWidth,
   getPaperDims,
   normalizePrintColumns,
+  normalizeSpacing,
   type PaperColumns,
   type PaperFontScale,
   type PaperHeroLayout,
@@ -100,7 +101,7 @@ export const defaultModulePrintOptions: ModulePrintOptions = {
   orientation: "portrait",
   typeface: "sans",
   fontScale: "normal",
-  spacing: "normal",
+  spacing: SPACING_DEFAULT,
   footerStyle: "count",
   runningHeader: true,
   includeTitlePage: true,
@@ -127,12 +128,6 @@ const HEADER_H = 28;
 const FOOTER_H = 28;
 /** Breathing room kept below the last line so nothing ever kisses the footer. */
 const CONTENT_BOTTOM_CLEAR = 14;
-
-const SPACING_FACTORS: Record<PaperSpacing, number> = {
-  compact: 0.9,
-  normal: 1,
-  relaxed: 1.14,
-};
 
 /** Works for any CSS color (hex of any length, rgb(), hsl(), names). */
 const withAlpha = (color: string, alphaPct: number) =>
@@ -456,17 +451,17 @@ const UNIT_SPACE: Partial<Record<ModuleUnitData["kind"], number>> = {
   "answer-item": 6,
 };
 
-const unitSpacePad = (unit: ModuleUnit) => {
+const unitSpacePad = (unit: ModuleUnit, factor = 1) => {
   const data = unit.data;
   // list items are one unit each: inside a list the gap is the line rhythm,
   // while the first item keeps the normal paragraph gap from the prose above
-  if (data.kind === "markdown" && data.list) return data.listStart ? 8 : 2;
+  if (data.kind === "markdown" && data.list) return (data.listStart ? 8 : 2) * factor;
   // a split callout/example/notes continues on the same rhythm
   if (data.kind === "callout" || data.kind === "example") {
-    return data.first === false ? 3 : 10;
+    return (data.first === false ? 3 : 10) * factor;
   }
-  if (data.kind === "notes") return data.first === false ? 4 : 16;
-  return UNIT_SPACE[data.kind] ?? 8;
+  if (data.kind === "notes") return (data.first === false ? 4 : 16) * factor;
+  return (UNIT_SPACE[data.kind] ?? 8) * factor;
 };
 
 const DIFFICULTY_LABEL = ["", "Intro", "Core", "Advanced"] as const;
@@ -720,7 +715,9 @@ export function ModulePaper({
   const measureWidth = columnWidth(contentWidth, columns);
   const flowHeight = columnFlowHeight(contentHeight, columns);
   const fontPx = options.fontScale === "small" ? 11.5 : options.fontScale === "large" ? 13.5 : 12.5;
-  const lineHeight = 1.55 * SPACING_FACTORS[options.spacing];
+  const spacing = normalizeSpacing(options.spacing);
+  const spacingFactor = spacing / 100;
+  const lineHeight = 1.55 * spacingFactor;
   const fontFamily = TYPEFACE_OPTIONS.find((t) => t.id === options.typeface)?.stack;
   const skin = paperThemeVars(options.theme, options.palette, module.color || DEFAULT_ACCENT);
 
@@ -926,6 +923,9 @@ export function ModulePaper({
           "--exam-accent-print": paperAccent ?? skin.accent,
           "--exam-soft": skin.soft,
           "--exam-border": skin.border,
+          /* Density slider: line and paragraph gaps below scale off this
+             var, so the measure pane and the visible flow always agree. */
+          "--paper-gap": spacingFactor,
         } as CSSProperties
       }
     >
@@ -952,6 +952,8 @@ export function ModulePaper({
             decks={decks}
             coverTheme={options.coverTheme}
             theme={options.theme}
+            spacingFactor={spacingFactor}
+            friendly={options.printStyle === "friendly"}
           />
         ))}
       </div>
@@ -984,6 +986,7 @@ export function ModulePaper({
               accent={accent}
               coverTheme={options.coverTheme}
               theme={options.theme}
+              friendly={options.printStyle === "friendly"}
             />
           </ModuleSheet>
         )}
@@ -998,6 +1001,8 @@ export function ModulePaper({
               coverTheme={options.coverTheme}
               theme={options.theme}
               flush={unitIndex === 0}
+              spacingFactor={spacingFactor}
+              friendly={options.printStyle === "friendly"}
             />
           ));
           return (
@@ -1137,6 +1142,8 @@ function UnitSpace({
   coverTheme,
   theme,
   flush,
+  spacingFactor,
+  friendly,
 }: {
   unit: ModuleUnit;
   module: Module;
@@ -1146,11 +1153,24 @@ function UnitSpace({
   theme?: ExamTheme;
   /** first unit on a page: the inter-unit spacing above is dropped */
   flush?: boolean;
+  /** density factor (0.6–1.5) the inter-unit gap scales by */
+  spacingFactor?: number;
+  /** friendly (ink-saving) mode: the in-flow hero resets like the cover */
+  friendly?: boolean;
 }) {
   // flow-root contains children's margins so the measured height is the real one
   return (
-    <div style={{ paddingTop: flush ? 0 : unitSpacePad(unit), display: "flow-root" }}>
-      <UnitView unit={unit} module={module} decks={decks} coverTheme={coverTheme} theme={theme} />
+    <div
+      style={{ paddingTop: flush ? 0 : unitSpacePad(unit, spacingFactor ?? 1), display: "flow-root" }}
+    >
+      <UnitView
+        unit={unit}
+        module={module}
+        decks={decks}
+        coverTheme={coverTheme}
+        theme={theme}
+        friendly={friendly}
+      />
     </div>
   );
 }
@@ -1165,12 +1185,15 @@ function UnitView({
   decks,
   coverTheme,
   theme,
+  friendly,
 }: {
   unit: ModuleUnit;
   module: Module;
   decks: Deck[];
   coverTheme?: string;
   theme?: ExamTheme;
+  /** friendly (ink-saving) mode: the in-flow hero resets like the cover */
+  friendly?: boolean;
 }) {
   const data = unit.data;
   const accent = "var(--exam-accent)";
@@ -1179,7 +1202,11 @@ function UnitView({
   switch (data.kind) {
     case "hero": {
       // the in-flow hero wears the same design as the cover
-      const heroDesign = coverDesign(theme, coverTone(accent, coverTheme ?? "module").start);
+      const heroDesign = coverDesign(
+        theme ?? "classic",
+        coverTone(accent, coverTheme ?? "module").start,
+        friendly,
+      );
       // `height` marks the compact hero and caps it at about a third of the
       // page; the block sizes itself to its copy so a short hero stays short
       const compact = typeof data.height === "number";
@@ -1260,7 +1287,7 @@ function UnitView({
           >
             What you'll learn
           </p>
-          <ul className="mt-2.5 space-y-[0.45em] pl-[1.1em]">
+          <ul className="mt-[calc(0.625rem*var(--paper-gap,1))] space-y-[calc(0.45em*var(--paper-gap,1))] pl-[1.1em]">
             {data.items.map((objective) => (
               <li key={objective} className="flex gap-2.5">
                 <span
@@ -1432,7 +1459,7 @@ function UnitView({
               }}
             />
           </p>
-          <p className="mt-2.5 font-medium leading-relaxed text-pretty">
+          <p className="mt-[calc(0.625rem*var(--paper-gap,1))] font-medium leading-relaxed text-pretty">
             <MathText text={question.question} />
           </p>
           <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[0.68em] uppercase tracking-[0.16em] text-muted-foreground">
@@ -1471,7 +1498,7 @@ function UnitView({
               Practice · on this device
             </span>
           </p>
-          <p className="mt-2 font-semibold">{data.block.title || deck?.title || "Linked deck"}</p>
+          <p className="mt-[calc(0.5rem*var(--paper-gap,1))] font-semibold">{data.block.title || deck?.title || "Linked deck"}</p>
           {deck && (
             <p className="mt-0.5 text-[0.88em] text-muted-foreground">
               {deck.subject} · {deck.questions.length} cards ready to study
@@ -1535,11 +1562,18 @@ function UnitView({
           <p className="min-w-0 text-[0.95em] leading-relaxed text-pretty">
             <span className="font-semibold">Q{data.number}.</span>{" "}
             <MathText text={question.question} /> <span className="text-muted-foreground">—</span>{" "}
-            <span className="font-medium">{printableAnswer(question)}</span>
+            {/* The answer and its explanation go through MathText like the
+                question does, so LaTeX in an answer ($x^2$) typesets
+                instead of printing raw. */}
+            <span className="font-medium">
+              <MathText text={printableAnswer(question)} />
+            </span>
             {question.explanation && (
               <span className="text-muted-foreground">
                 {" "}
-                <span className="italic">({question.explanation})</span>
+                <span className="italic">
+                  (<MathText text={question.explanation} />)
+                </span>
               </span>
             )}
           </p>
@@ -1557,15 +1591,15 @@ function UnitView({
 
 function QuestionBody({ question }: { question: Question }) {
   // MC/MS options print in a seeded shuffle (seed = question id) so a
-  // re-print shows the same order. The answer key shows answer text
-  // (printableAnswer), so it needs no change. Other types are returned
-  // unchanged by the helper.
+  // re-print shows the same order. The answer key renders the same answer
+  // text (printableAnswer) through MathText, so LaTeX typesets there too.
+  // Other types are returned unchanged by the helper.
   const display = shuffleQuestionChoices(question, question.id);
   switch (display.type) {
     case "multiple-choice":
     case "multiple-select":
       return (
-        <ol className="mt-2 space-y-1 pl-[1.1em]">
+        <ol className="mt-[calc(0.5rem*var(--paper-gap,1))] space-y-[calc(0.25rem*var(--paper-gap,1))] pl-[1.1em]">
           {(display.options ?? []).map((option, index) => (
             <li key={`${option}-${index}`} className="flex gap-2">
               {display.type === "multiple-select" ? (
@@ -1583,14 +1617,14 @@ function QuestionBody({ question }: { question: Question }) {
       );
     case "true-false":
       return (
-        <p className="mt-2">
+        <p className="mt-[calc(0.5rem*var(--paper-gap,1))]">
           <span className="mr-6">☐ True</span>
           <span>☐ False</span>
         </p>
       );
     case "ordering":
       return (
-        <div className="mt-2 space-y-1">
+        <div className="mt-[calc(0.5rem*var(--paper-gap,1))] space-y-[calc(0.25rem*var(--paper-gap,1))]">
           {(question.items ?? []).map((item, index) => (
             <p key={`${item}-${index}`} className="flex gap-3">
               <span aria-hidden className="inline-block w-6 border-b border-border" />
@@ -1602,8 +1636,8 @@ function QuestionBody({ question }: { question: Question }) {
     case "matching": {
       const pairs = question.pairs ?? [];
       return (
-        <div className="mt-2 grid grid-cols-2 gap-5">
-          <div className="space-y-1">
+        <div className="mt-[calc(0.5rem*var(--paper-gap,1))] grid grid-cols-2 gap-5">
+          <div className="space-y-[calc(0.25rem*var(--paper-gap,1))]">
             {pairs.map((pair, index) => (
               <p key={`${pair.left}-${index}`}>
                 <span aria-hidden className="mr-2 inline-block w-6 border-b border-border" />
@@ -1611,7 +1645,7 @@ function QuestionBody({ question }: { question: Question }) {
               </p>
             ))}
           </div>
-          <div className="space-y-1">
+          <div className="space-y-[calc(0.25rem*var(--paper-gap,1))]">
             {pairs.map((pair, index) => (
               <p key={`${pair.right}-${index}`}>
                 <span className="mr-2 font-semibold">{LETTERS[index] ?? index + 1}.</span>
@@ -1624,7 +1658,7 @@ function QuestionBody({ question }: { question: Question }) {
     }
     case "word-bank":
       return (
-        <div className="mt-2">
+        <div className="mt-[calc(0.5rem*var(--paper-gap,1))]">
           {!!question.wordBank?.length && (
             <p className="border border-border px-3 py-1.5">
               <span className="font-semibold">Word bank: </span>
@@ -1649,7 +1683,7 @@ function QuestionBody({ question }: { question: Question }) {
 
 function PaperLines({ count }: { count: number }) {
   return (
-    <div className="mt-2 space-y-4">
+    <div className="mt-[calc(0.5rem*var(--paper-gap,1))] space-y-[calc(1rem*var(--paper-gap,1))]">
       {Array.from({ length: Math.max(1, count) }).map((_, lineIndex) => (
         <div key={lineIndex} className="border-b border-border" />
       ))}
@@ -1667,6 +1701,7 @@ function TitlePageBody({
   accent,
   coverTheme,
   theme,
+  friendly,
 }: {
   module: Module;
   padX: number;
@@ -1674,10 +1709,12 @@ function TitlePageBody({
   coverTheme: string;
   /** paper theme: it owns the cover's design, surface and ink */
   theme?: string;
+  /** friendly (ink-saving) mode: the title page resets to a white sheet */
+  friendly?: boolean;
 }) {
   const objectives = module.objectives.slice(0, 4);
   // the cover palette control still chooses the hue; the theme chooses the design
-  const design = coverDesign(theme, coverTone(accent, coverTheme).start);
+  const design = coverDesign(theme ?? "classic", coverTone(accent, coverTheme).start, friendly);
   return (
     <div
       className="module-hero relative flex size-full flex-col overflow-hidden px-[13%] py-[9%]"
@@ -1922,6 +1959,5 @@ export {
   FONT_SCALE_OPTIONS,
   FOOTER_OPTIONS,
   PAPER_SIZE_OPTIONS,
-  SPACING_OPTIONS,
   TYPEFACE_OPTIONS,
 };
