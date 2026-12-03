@@ -62,6 +62,37 @@ describe("CheatSheetSheet — the printable card", () => {
   });
 });
 
+describe("CheatSheetSheet — creative default layout", () => {
+  it("numbers sections and shows the subject as a chip plus a footer strip", () => {
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
+    expect(html).toContain("01");
+    expect(html).toContain("02");
+    expect(html).toContain("Knowly cheat sheet");
+    // Subject pill and footer both carry the subject.
+    expect(html.match(/Biology/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("a picked palette wins over the sheet colour for the card accent", () => {
+    const sheet = filledSheet(); // sheet colour #6d8cff
+    const themed = renderToStaticMarkup(
+      <CheatSheetSheet sheet={sheet} palette="theme" />,
+    );
+    expect(themed).toContain("#6d8cff");
+    const burgundy = renderToStaticMarkup(
+      <CheatSheetSheet sheet={sheet} palette="burgundy" />,
+    );
+    expect(burgundy).toContain("#8c1d2f");
+    expect(burgundy).not.toContain("#6d8cff");
+  });
+
+  it("keeps the grid and the unbroken-section print rules", () => {
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
+    expect(html).toContain("cheat-sheet-grid");
+    expect(html).toContain("break-inside: avoid");
+    expect(html).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
+  });
+});
+
 describe("CheatSheetPointText", () => {
   it("leaves plain text alone and bolds only **spans**", () => {
     const html = renderToStaticMarkup(
