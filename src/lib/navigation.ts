@@ -109,7 +109,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "Chat",
         icon: MessageCircle,
         exact: false,
-        hint: "Messages, groups, study rooms and the bulletin board",
+        hint: "Messages, groups and study rooms",
       },
     ],
   },

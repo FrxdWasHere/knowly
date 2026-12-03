@@ -21,8 +21,8 @@
  *   @mention autocomplete for the thread's members (5.2.3).
  * - No chat presence: the member list cannot group by online status
  *   (chat has no presence data), so it is one "MEMBERS — n" group.
- * - The bulletin board is a board, not a chat, and stays out of this
- *   layout (it renders below the shell in the route).
+ * - Chat is DMs, groups and study rooms only — there is no bulletin
+ *   board in this layout anymore (removed from the route in 5.2.4).
  * - Clicking an avatar opens that person's profile card as a popover
  *   (5.2.3); the route owns the popover, these components only report
  *   the click via `onAvatarClick`.
