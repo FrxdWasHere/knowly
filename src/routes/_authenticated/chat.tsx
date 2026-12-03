@@ -12,8 +12,8 @@
  * (negative margins cancel the app shell's padding, viewport height
  * below the sticky header) — no rounded card, no fixed-height applet
  * frame, no bg-card box around it. The app's outer chrome (sidebar,
- * header) stays as is. The bulletin board still renders below the
- * shell, in normal flow.
+ * header) stays as is. Nothing renders below the shell — chat takes
+ * up whatever space is available.
  *
  * Notifications (5.2.3): a Realtime subscription on `chat_messages`
  * toasts for real new messages in threads I am not currently reading
@@ -31,12 +31,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
-  Megaphone,
   MessageCircle,
   Plus,
   Search,
   Settings,
-  Trash2,
   UserPlus,
   Users,
   X,
@@ -53,7 +51,6 @@ import {
   ChatRail,
   ChatThreadList,
   StudyRoomList,
-  formatMessageTime,
   groupTileColor,
   type ProfileMap,
 } from "@/components/social/chat-view";
@@ -67,13 +64,11 @@ import { StudyRoomsHubPane } from "@/components/social/study-rooms-hub";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { describeSocialError, displayHandle } from "@/lib/friends-ui";
 import {
   addGroupMember,
   createDM,
   createGroup,
-  deleteBulletinPost,
   deleteMessage,
   ensureMyProfileRow,
   extractMentionedUsernames,
@@ -82,13 +77,11 @@ import {
   getThreadMessages,
   isSocialConfigured,
   isThreadUnread,
-  listBulletin,
   listMyStudyRooms,
   listThreadMembers,
   listThreads,
   markThreadRead,
   mergeMessagesById,
-  postBulletin,
   readLastReadAt,
   sendMessage,
   setGroupIcon,
@@ -100,7 +93,6 @@ import {
   uploadGroupIcon,
   validateGroupMemberIds,
   validateImageFile,
-  type BulletinPost,
   type ChatMessage,
   type ChatThreadMember,
   type ChatThreadSummary,
@@ -119,13 +111,13 @@ export const Route = createFileRoute("/_authenticated/chat")({
       {
         name: "description",
         content:
-          "Text-only messages with your friends: one-to-one DMs, groups of up to 20, study rooms with a shared focus timer, and a friends-only bulletin board.",
+          "Text-only messages with your friends: one-to-one DMs, groups of up to 20, and study rooms with a shared focus timer.",
       },
       { property: "og:title", content: "Chat — Knowly" },
       {
         name: "og:description",
         content:
-          "Message your friends, plan a study session in a group, sit in a study room together, or pin a note to the bulletin board.",
+          "Message your friends, plan a study session in a group, or sit in a study room together.",
       },
     ],
   }),
@@ -141,17 +133,6 @@ export const Route = createFileRoute("/_authenticated/chat")({
     </AppPage>
   ),
 });
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
-      <div className="border-b border-border px-4 py-3">
-        <h2 className="font-display text-base font-bold">{title}</h2>
-      </div>
-      {children}
-    </section>
-  );
-}
 
 function ChatPage() {
   const { user } = useAuth();
@@ -204,12 +185,6 @@ function ChatPage() {
   const [addPick, setAddPick] = useState("");
   const [addBusy, setAddBusy] = useState(false);
 
-  // Bulletin board.
-  const [posts, setPosts] = useState<BulletinPost[]>([]);
-  const [bulletinDraft, setBulletinDraft] = useState("");
-  const [bulletinBusy, setBulletinBusy] = useState(false);
-  const [bulletinError, setBulletinError] = useState<string | null>(null);
-
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const groupIconInputRef = useRef<HTMLInputElement>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
@@ -247,13 +222,12 @@ function ChatPage() {
     }
     setLoading(true);
     setLoadError(null);
-    const [threadsResult, idsResult, bulletinResult, roomsResult] = await Promise.all([
+    const [threadsResult, idsResult, roomsResult] = await Promise.all([
       listThreads(),
       getFriendIds(),
-      listBulletin(),
       listMyStudyRooms(),
     ]);
-    const failed = [threadsResult, idsResult, bulletinResult].find((r) => !r.ok);
+    const failed = [threadsResult, idsResult].find((r) => !r.ok);
     if (failed && !failed.ok) {
       setLoadError(describeSocialError(failed.error, failed.message));
       setLoading(false);
@@ -263,7 +237,6 @@ function ChatPage() {
     const ids = idsResult.ok ? idsResult.data : [];
     setThreads(threadList);
     setFriendIds(ids);
-    if (bulletinResult.ok) setPosts(bulletinResult.data);
     // Rail + second column: study rooms I host OR joined, newest first.
     // A rooms failure just leaves the rail without room icons — chat
     // itself never depends on it.
@@ -271,9 +244,6 @@ function ChatPage() {
     const profileIds = new Set<string>(ids);
     for (const summary of threadList) {
       for (const id of summary.member_ids) profileIds.add(id);
-    }
-    if (bulletinResult.ok) {
-      for (const post of bulletinResult.data) profileIds.add(post.author_id);
     }
     const fetched = await getProfilesByIds([...profileIds]);
     if (fetched.ok) {
@@ -584,28 +554,6 @@ function ChatPage() {
       anchor: anchorProfilePopover(event.clientX, event.clientY),
     });
   }, []);
-
-  const handlePostBulletin = async () => {
-    setBulletinError(null);
-    setBulletinBusy(true);
-    const result = await postBulletin(bulletinDraft);
-    setBulletinBusy(false);
-    if (!result.ok) {
-      setBulletinError(describeSocialError(result.error, result.message));
-      return;
-    }
-    setBulletinDraft("");
-    setPosts((prev) => [result.data, ...prev].slice(0, 50));
-  };
-
-  const handleDeleteBulletin = async (postId: string) => {
-    const result = await deleteBulletinPost(postId);
-    if (!result.ok) {
-      setBulletinError(describeSocialError(result.error, result.message));
-      return;
-    }
-    setPosts((prev) => prev.filter((p) => p.id !== postId));
-  };
 
   const friendProfiles = friendIds
     .map((id) => profiles.get(id))
@@ -1166,88 +1114,6 @@ function ChatPage() {
           event.target.value = "";
         }}
       />
-
-      {/* Bulletin board. */}
-      <div className="mt-6">
-        <Section title="Bulletin board — friends only (latest 50)">
-          <div className="space-y-4 px-4 py-4">
-            <div className="flex items-end gap-2">
-              <Textarea
-                value={bulletinDraft}
-                onChange={(event) => setBulletinDraft(event.target.value)}
-                placeholder="Pin a note for your friends — e.g. “Science mock on Friday, bring your notes”"
-                rows={2}
-                maxLength={1000}
-                disabled={!configured || bulletinBusy}
-                className="resize-none"
-                aria-label="Bulletin post"
-              />
-              <Button
-                onClick={() => void handlePostBulletin()}
-                disabled={!configured || bulletinBusy || !bulletinDraft.trim()}
-              >
-                <Megaphone className="size-4" aria-hidden />
-                Post
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Only your friends can see these. No replies in this version — post a fresh note
-              instead. {bulletinDraft.length}/1000
-            </p>
-            {bulletinError && <p className="text-sm text-destructive">{bulletinError}</p>}
-            {posts.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Nothing pinned yet — be the first to post.
-              </p>
-            ) : (
-              <ul className="divide-y divide-border">
-                {posts.map((post) => {
-                  const author = profiles.get(post.author_id);
-                  const mine = post.author_id === myId;
-                  return (
-                    <li key={post.id} className="flex items-start gap-3 py-3">
-                      {author ? (
-                        <SocialAvatar
-                          avatarEmoji={author.avatar_emoji}
-                          avatarImage={author.avatar_image}
-                          displayName={author.display_name}
-                          size="sm"
-                        />
-                      ) : (
-                        <span className="grid size-9 shrink-0 place-items-center rounded-lg border-[3px] border-border bg-block-lemon text-ink">
-                          <Megaphone className="size-4" aria-hidden />
-                        </span>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="flex items-center gap-1.5 text-sm">
-                          <span className="font-semibold">{author?.display_name ?? "Someone"}</span>
-                          {author?.is_verified ? <VerifiedBadge /> : null}
-                          <span className="text-xs text-muted-foreground">
-                            {formatMessageTime(post.created_at)}
-                          </span>
-                        </p>
-                        <p className="whitespace-pre-wrap break-words text-sm leading-6">
-                          {post.body}
-                        </p>
-                      </div>
-                      {mine && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => void handleDeleteBulletin(post.id)}
-                          aria-label="Delete my post"
-                        >
-                          <Trash2 className="size-4" aria-hidden />
-                        </Button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        </Section>
-      </div>
 
       {profilePopover && (
         <ProfilePopover
