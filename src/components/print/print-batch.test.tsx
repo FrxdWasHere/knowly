@@ -13,6 +13,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
 
 import {
   CoursePaper,
@@ -242,6 +243,42 @@ describe("LaTeX in the answer key", () => {
     );
     expect(markup).toContain("katex");
     expect(markup).not.toContain("$");
+    expect(markup).toContain("Paris");
+  });
+});
+
+describe("density scales paragraph text, not just blocks", () => {
+  it("the theme paragraph rules in styles.css scale with --paper-gap", () => {
+    // WHY this test exists (Dec 2026, Fred's live-app finding): the slider
+    // moved block gaps but paragraphs of text never moved. The cause was
+    // src/styles.css pinning paragraph line-height and margins to the
+    // theme's fixed values — .document-markdown p / li and the
+    // .paper-markdown container — which beat the sheet's scaling line
+    // height (inheritance) and the Tailwind [ &_p ] utilities (unlayered
+    // author CSS beats the utilities layer). These rules must multiply the
+    // theme values by --paper-gap (fallback 1, so screen rendering is
+    // unchanged) or the density slider can never reach paragraph text.
+    const css = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
+    const markdownLineHeight = /\.document-markdown p,\s*\.document-markdown li\s*\{[^}]*\}/.exec(css);
+    expect(markdownLineHeight?.[0]).toContain("var(--paper-gap");
+    const markdownGap = /\.document-markdown p\s*\{[^}]*margin-block[^}]*\}/.exec(css);
+    expect(markdownGap?.[0]).toContain("var(--paper-gap");
+    const paperMarkdown = /\.paper-skin\[data-document-theme\] \.print-page \.paper-markdown\s*\{[^}]*\}/.exec(css);
+    expect(paperMarkdown?.[0]).toContain("var(--paper-gap");
+  });
+
+  it("module checkpoint questions and answer-key items inherit the paper line height", () => {
+    // WHY: both paragraphs pinned a fixed leading-relaxed (1.625), so they
+    // never responded to the slider while the blocks around them did. They
+    // must inherit the sheet's 1.55 × density line height, like the course
+    // paper's question and answer text already do.
+    const markup = renderToStaticMarkup(
+      <ModulePaper module={testModule()} decks={[]} options={defaultModulePrintOptions} />,
+    );
+    expect(markup).not.toContain("font-medium leading-relaxed text-pretty");
+    expect(markup).not.toContain("min-w-0 text-[0.95em] leading-relaxed text-pretty");
+    // …and the question + answer still render
+    expect(markup).toContain("Checkpoint");
     expect(markup).toContain("Paris");
   });
 });
