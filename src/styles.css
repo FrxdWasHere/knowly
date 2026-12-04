@@ -2264,16 +2264,22 @@ body {
 .document-reading .document-reading-muted {
   color: var(--document-muted);
 }
+/* Density slider: paragraph leading and gaps scale with --paper-gap (the
+   print density factor, 0.6–1.5, set on the paper root). These rules are
+   unlayered author CSS, so they beat both the sheet's inherited line height
+   and the Tailwind [ &_p ] utilities — without the * var(--paper-gap, 1)
+   the slider could only move block gaps and paragraph text never moved.
+   --paper-gap falls back to 1, so screen rendering is unchanged. */
 .document-markdown {
   font-family: var(--document-body-font);
-  line-height: var(--document-line-height);
+  line-height: calc(var(--document-line-height) * var(--paper-gap, 1));
 }
 .document-markdown p,
 .document-markdown li {
-  line-height: var(--document-line-height);
+  line-height: calc(var(--document-line-height) * var(--paper-gap, 1));
 }
 .document-markdown p {
-  margin-block: var(--document-paragraph-gap);
+  margin-block: calc(var(--document-paragraph-gap) * var(--paper-gap, 1));
 }
 .document-markdown h1,
 .document-markdown h2,
@@ -2506,7 +2512,10 @@ body {
 .paper-skin[data-document-theme] .print-page .paper-markdown {
   color: var(--document-ink);
   font-family: var(--document-body-font);
-  line-height: var(--document-line-height);
+  /* Density slider: the theme leading scales with --paper-gap (see the
+     .document-markdown note above) — otherwise course paragraphs inherit
+     this fixed value instead of the slider's line height. */
+  line-height: calc(var(--document-line-height) * var(--paper-gap, 1));
 }
 .paper-skin[data-document-theme] .print-page .paper-markdown h1 {
   border-bottom: var(--document-title-rule);

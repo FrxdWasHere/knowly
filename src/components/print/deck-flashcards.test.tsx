@@ -1,0 +1,427 @@
+/**
+ * Deck flashcards print — front/back per question type, paper sizes,
+ * determinism, LaTeX on both sides, edge cases.
+ *
+ * Node-env pattern (renderToStaticMarkup + pure-helper assertions, like
+ * cover-title.test.tsx). The paper component renders its sheets without
+ * measuring anything, so a static render is a faithful check of what the
+ * printer gets.
+ */
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import {
+  buildFlashcardSides,
+  DeckFlashcardsPaper,
+  defaultDeckFlashcardsOptions,
+  displayCorrectLetters,
+  flashcardDisplay,
+  flashcardFontPx,
+  matchingRightLetter,
+  normalizeFlashcardsPaper,
+} from "./deck-flashcards";
+import { getPaperDims, PAPER_SIZE_OPTIONS } from "./course-paper";
+import { displayAnswerLetter } from "@/lib/question-display";
+import type { Deck, Question, QuestionType } from "@/lib/types";
+
+function makeQuestion(
+  partial: Partial<Question> & { id: string; type: QuestionType; question: string },
+): Question {
+  return { difficulty: "medium", answer: "", ...partial };
+}
+
+function makeDeck(questions: Question[]): Deck {
+  return {
+    id: "deck-test",
+    title: "Test Deck",
+    subject: "Test",
+    color: "#3b5bdb",
+    tags: [],
+    createdAt: 0,
+    favorite: false,
+    questions,
+    masteredIds: [],
+    bookmarks: [],
+    notes: {},
+  };
+}
+
+/** One question of every type — the shared fixture for the side tests. */
+function allTypesDeck(): Deck {
+  return makeDeck([
+    makeQuestion({
+      id: "q-mc-1",
+      type: "multiple-choice",
+      question: "What is $2^2 + 1$?",
+      answer: "5",
+      options: ["3", "4", "5", "6"],
+      explanation: "Because $2^2 + 1 = 5$.",
+    }),
+    makeQuestion({
+      id: "q-ms-1",
+      type: "multiple-select",
+      question: "Which are prime?",
+      answer: '["2", "3", "5"]',
+      options: ["2", "3", "4", "5"],
+      correctOptions: ["2", "3", "5"],
+      explanation: "2, 3 and 5 are prime.",
+    }),
+    makeQuestion({
+      id: "q-tf-1",
+      type: "true-false",
+      question: "The sky is blue.",
+      answer: "true",
+      explanation: "Rayleigh scattering.",
+    }),
+    makeQuestion({
+      id: "q-fc-1",
+      type: "flashcard",
+      question: "Capital of France?",
+      answer: "Paris",
+    }),
+    makeQuestion({
+      id: "q-fb-1",
+      type: "fill-blank",
+      question: "The capital of France is ___.",
+      answer: "Paris",
+    }),
+    makeQuestion({
+      id: "q-sa-1",
+      type: "short-answer",
+      question: "Name a planet.",
+      answer: "Mars",
+    }),
+    makeQuestion({
+      id: "q-ord-1",
+      type: "ordering",
+      question: "Order the planets by size, largest first.",
+      items: ["Jupiter", "Saturn", "Neptune", "Earth", "Mars"],
+    }),
+    makeQuestion({
+      id: "q-match-1",
+      type: "matching",
+      question: "Match the country to its capital.",
+      pairs: [
+        { left: "France", right: "Paris" },
+        { left: "Japan", right: "Tokyo" },
+        { left: "Italy", right: "Rome" },
+        { left: "Spain", right: "Madrid" },
+      ],
+    }),
+    makeQuestion({
+      id: "q-wb-1",
+      type: "word-bank",
+      question: "The ___ is the largest planet and ___ is the red planet.",
+      answer: "Jupiter | Mars",
+      blanks: ["Jupiter", "Mars"],
+      wordBank: ["Venus", "Jupiter", "Mars", "Saturn"],
+    }),
+  ]);
+}
+
+/** The answer body of a back sheet — everything from its first answer paragraph. */
+function answerPart(markup: string): string {
+  const start = markup.indexOf("text-[1.05em] leading-snug");
+  return start === -1 ? "" : markup.slice(start);
+}
+
+/** Render one side (front or back) of one question, on its own. */
+function renderSide(deck: Deck, questionIndex: number, kind: "front" | "back"): string {
+  // Render the whole paper and slice out this card's sheet by its eyebrow —
+  // the next sheet's eyebrow (or the end of the markup) bounds the slice.
+  const markup = renderToStaticMarkup(
+    <DeckFlashcardsPaper deck={deck} options={defaultDeckFlashcardsOptions} />,
+  );
+  const marker = `Card ${questionIndex + 1} of ${deck.questions.length} · ${kind === "front" ? "Front" : "Back"}`;
+  const start = markup.indexOf(marker);
+  expect(start).toBeGreaterThan(-1);
+  const next = markup.indexOf("Card ", start + marker.length);
+  return markup.slice(start, next === -1 ? undefined : next);
+}
+
+describe("paper sizes — A7 is the smallest, A3 the largest", () => {
+  it("A7 is 280×397 portrait and swaps in landscape", () => {
+    expect(getPaperDims("a7", "portrait")).toEqual({ width: 280, height: 397 });
+    expect(getPaperDims("a7", "landscape")).toEqual({ width: 397, height: 280 });
+  });
+
+  it("A6 and A3 have the exact spec dims", () => {
+    expect(getPaperDims("a6", "portrait")).toEqual({ width: 397, height: 559 });
+    expect(getPaperDims("a3", "portrait")).toEqual({ width: 1123, height: 1587 });
+  });
+
+  it("the size picker offers A7, A6 and A3", () => {
+    const ids = PAPER_SIZE_OPTIONS.map((size) => size.id);
+    expect(ids).toContain("a7");
+    expect(ids).toContain("a6");
+    expect(ids).toContain("a3");
+    expect(ids).toHaveLength(8);
+  });
+
+  it("normalizeFlashcardsPaper falls back to A6", () => {
+    expect(normalizeFlashcardsPaper("a7")).toBe("a7");
+    expect(normalizeFlashcardsPaper("a4")).toBe("a4");
+    expect(normalizeFlashcardsPaper("nope")).toBe("a6");
+    expect(normalizeFlashcardsPaper(undefined)).toBe("a6");
+  });
+
+  it("card type scales with the sheet", () => {
+    expect(flashcardFontPx("a7", "normal")).toBe(11);
+    expect(flashcardFontPx("a6", "normal")).toBe(11.5);
+    expect(flashcardFontPx("a4", "normal")).toBe(12.5);
+    expect(flashcardFontPx("a6", "large")).toBe(12.5);
+    expect(flashcardFontPx("a6", "small")).toBe(10.5);
+  });
+
+  it("the injected stylesheet carries the A7 @page size", () => {
+    const deck = makeDeck([
+      makeQuestion({ id: "q-1", type: "flashcard", question: "Q?", answer: "A" }),
+    ]);
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={deck}
+        options={{ ...defaultDeckFlashcardsOptions, paper: "a7", orientation: "portrait" }}
+      />,
+    );
+    expect(markup).toContain("@page { size: 280px 397px; margin: 0; }");
+  });
+});
+
+describe("buildFlashcardSides — two sides per question, front first", () => {
+  it("yields front then back for every question, in order", () => {
+    const deck = allTypesDeck();
+    const sides = buildFlashcardSides(deck);
+    expect(sides).toHaveLength(18);
+    deck.questions.forEach((question, index) => {
+      expect(sides[index * 2]).toMatchObject({
+        kind: "front",
+        questionIndex: index,
+        question,
+      });
+      expect(sides[index * 2 + 1]).toMatchObject({
+        kind: "back",
+        questionIndex: index,
+        question,
+      });
+    });
+  });
+
+  it("an empty deck yields zero sides", () => {
+    expect(buildFlashcardSides(makeDeck([]))).toHaveLength(0);
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={makeDeck([])} options={defaultDeckFlashcardsOptions} />,
+    );
+    // The stylesheet is always injected, but there is no sheet element.
+    expect(markup).not.toContain('class="print-page');
+  });
+});
+
+describe("fronts — the question side", () => {
+  it("multiple-choice front lists the shuffled options", () => {
+    const deck = allTypesDeck();
+    const markup = renderSide(deck, 0, "front");
+    const display = flashcardDisplay(deck.questions[0]!);
+    const options = display.options ?? [];
+    expect(options).toHaveLength(4);
+    // Rendered in the shuffled order, not the stored order. The option text
+    // sits in its own MathText span, so match that — a bare indexOf would
+    // hit the same digit inside the KaTeX question.
+    const positions = options.map((option) =>
+      markup.indexOf(`class="min-w-0">${option}</span>`),
+    );
+    positions.forEach((position) => expect(position).toBeGreaterThan(-1));
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(options).not.toEqual(["3", "4", "5", "6"]);
+  });
+
+  it("ordering front is shuffled, not the stored order", () => {
+    const deck = allTypesDeck();
+    const display = flashcardDisplay(deck.questions[6]!);
+    expect(display.items).not.toEqual(deck.questions[6]!.items);
+    expect([...(display.items ?? [])].sort()).toEqual(
+      [...(deck.questions[6]!.items ?? [])].sort(),
+    );
+    const markup = renderSide(deck, 6, "front");
+    expect(markup).toContain("Put these in the correct order.");
+  });
+
+  it("matching front keeps lefts in order and shuffles the rights", () => {
+    const deck = allTypesDeck();
+    const display = flashcardDisplay(deck.questions[7]!);
+    const lefts = (display.pairs ?? []).map((pair) => pair.left);
+    expect(lefts).toEqual(["France", "Japan", "Italy", "Spain"]);
+    const rights = (display.pairs ?? []).map((pair) => pair.right);
+    expect(rights).not.toEqual(["Paris", "Tokyo", "Rome", "Madrid"]);
+    expect([...rights].sort()).toEqual(["Madrid", "Paris", "Rome", "Tokyo"]);
+  });
+
+  it("word-bank front shows the shuffled pool and ruled lines", () => {
+    const deck = allTypesDeck();
+    const markup = renderSide(deck, 8, "front");
+    for (const word of ["Venus", "Jupiter", "Mars", "Saturn"]) {
+      expect(markup).toContain(word);
+    }
+    expect(markup).toContain("Word bank:");
+  });
+});
+
+describe("backs — the answer side", () => {
+  it("multiple-choice back names the correct letter and the answer text", () => {
+    const deck = allTypesDeck();
+    const side = buildFlashcardSides(deck)[1]!;
+    const letter = displayAnswerLetter(side.question, side.display);
+    expect(letter).toBe("D");
+    const markup = renderSide(deck, 0, "back");
+    expect(markup).toContain(`${letter}.`);
+    expect(markup).toContain("5");
+    expect(markup).toContain("Because");
+  });
+
+  it("multiple-select back lists every correct letter", () => {
+    const deck = allTypesDeck();
+    const side = buildFlashcardSides(deck)[3]!;
+    const correct = displayCorrectLetters(side.question, side.display);
+    expect(correct.map((entry) => entry.text).sort()).toEqual(["2", "3", "5"]);
+    const markup = renderSide(deck, 1, "back");
+    for (const entry of correct) {
+      expect(entry.letter).toBeDefined();
+      expect(markup).toContain(`${entry.letter}.`);
+      expect(markup).toContain(entry.text);
+    }
+  });
+
+  it("true-false back is the correct value", () => {
+    const markup = renderSide(allTypesDeck(), 2, "back");
+    expect(markup).toContain("True");
+    expect(markup).toContain("Rayleigh scattering.");
+  });
+
+  it("ordering back is the stored order", () => {
+    const deck = allTypesDeck();
+    const markup = renderSide(deck, 6, "back");
+    const items = deck.questions[6]!.items ?? [];
+    const positions = items.map((item) => markup.indexOf(item));
+    positions.forEach((position) => expect(position).toBeGreaterThan(-1));
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
+
+  it("matching back pairs each left with its shuffled right letter", () => {
+    const deck = allTypesDeck();
+    const side = buildFlashcardSides(deck)[15]!;
+    const markup = renderSide(deck, 7, "back");
+    for (const pair of side.question.pairs ?? []) {
+      const letter = matchingRightLetter(pair.right, side.display);
+      expect(markup).toContain(pair.left);
+      expect(markup).toContain(`${letter}.`);
+      expect(markup).toContain(pair.right);
+    }
+  });
+
+  it("word-bank back fills the blanks in order", () => {
+    const markup = renderSide(allTypesDeck(), 8, "back");
+    // The sheet header still shows the raw question (with its blanks); the
+    // answer body below it must have every blank filled, in bold.
+    expect(markup).toContain("<strong><span>Jupiter</span></strong>");
+    expect(markup).toContain("<strong><span>Mars</span></strong>");
+    expect(answerPart(markup)).not.toContain("___");
+    expect(markup).toContain("largest planet");
+  });
+
+  it("fill-blank back puts the answer in place of the blank", () => {
+    const markup = renderSide(allTypesDeck(), 4, "back");
+    expect(markup).toContain("<strong><span>Paris</span></strong>");
+    expect(answerPart(markup)).not.toContain("___");
+    expect(markup).toContain("capital of France is");
+  });
+
+  it("flashcard and short-answer backs show the answer", () => {
+    expect(renderSide(allTypesDeck(), 3, "back")).toContain("Paris");
+    expect(renderSide(allTypesDeck(), 5, "back")).toContain("Mars");
+  });
+});
+
+describe("determinism — a re-print is identical", () => {
+  it("building the sides twice gives identical front orders", () => {
+    const deck = allTypesDeck();
+    const first = buildFlashcardSides(deck);
+    const second = buildFlashcardSides(deck);
+    expect(JSON.stringify(first.map((side) => side.display))).toBe(
+      JSON.stringify(second.map((side) => side.display)),
+    );
+  });
+
+  it("the multiple-choice back letter matches the front order", () => {
+    const deck = allTypesDeck();
+    const [front, back] = [buildFlashcardSides(deck)[0]!, buildFlashcardSides(deck)[1]!];
+    expect(displayAnswerLetter(back.question, back.display)).toBe(
+      displayAnswerLetter(front.question, front.display),
+    );
+  });
+});
+
+describe("LaTeX — typeset on both sides", () => {
+  it("a $…$ question and explanation render KaTeX, with no literal $ left", () => {
+    const deck = makeDeck([
+      makeQuestion({
+        id: "q-mc-1",
+        type: "multiple-choice",
+        question: "What is $2^2 + 1$?",
+        answer: "5",
+        options: ["3", "4", "5", "6"],
+        explanation: "Because $2^2 + 1 = 5$.",
+      }),
+    ]);
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={defaultDeckFlashcardsOptions} />,
+    );
+    expect(markup).toContain("katex");
+    expect(markup).not.toContain("$");
+  });
+});
+
+describe("edge cases — degrade, never crash", () => {
+  it("a multiple-choice question with no options renders a note, not a blank sheet", () => {
+    const deck = makeDeck([
+      makeQuestion({ id: "q-1", type: "multiple-choice", question: "Pick one.", answer: "x" }),
+    ]);
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={defaultDeckFlashcardsOptions} />,
+    );
+    expect(markup).toContain("No options provided");
+    expect(markup).toContain("Pick one.");
+  });
+
+  it("an ordering question with no items falls back to the answer", () => {
+    const deck = makeDeck([
+      makeQuestion({ id: "q-1", type: "ordering", question: "Order these.", answer: "A then B" }),
+    ]);
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={defaultDeckFlashcardsOptions} />,
+    );
+    expect(markup).toContain("A then B");
+  });
+
+  it("an empty answer renders a dash", () => {
+    const deck = makeDeck([
+      makeQuestion({ id: "q-1", type: "flashcard", question: "Q?", answer: "" }),
+    ]);
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={defaultDeckFlashcardsOptions} />,
+    );
+    expect(markup).toContain("—");
+  });
+
+  it("a multiple-select answer stored as a JSON string still resolves its letters", () => {
+    const question = makeQuestion({
+      id: "q-1",
+      type: "multiple-select",
+      question: "Pick the primes.",
+      answer: '["2", "5"]',
+      options: ["2", "3", "4", "5"],
+    });
+    const display = flashcardDisplay(question);
+    const correct = displayCorrectLetters(question, display);
+    expect(correct.map((entry) => entry.text).sort()).toEqual(["2", "5"]);
+    expect(correct.every((entry) => entry.letter)).toBe(true);
+  });
+});

@@ -1459,7 +1459,11 @@ function UnitView({
               }}
             />
           </p>
-          <p className="mt-[calc(0.625rem*var(--paper-gap,1))] font-medium leading-relaxed text-pretty">
+          {/* No fixed leading here: the question inherits the sheet's
+              1.55 × density line height, so the slider moves it like the
+              paragraphs around it (a fixed leading-relaxed pinned it at
+              1.625 whatever the slider said). */}
+          <p className="mt-[calc(0.625rem*var(--paper-gap,1))] font-medium text-pretty">
             <MathText text={question.question} />
           </p>
           <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[0.68em] uppercase tracking-[0.16em] text-muted-foreground">
@@ -1559,7 +1563,9 @@ function UnitView({
           >
             {data.number}
           </span>
-          <p className="min-w-0 text-[0.95em] leading-relaxed text-pretty">
+          {/* No fixed leading here either: the key line inherits the sheet's
+              1.55 × density line height, like the course paper's answer key. */}
+          <p className="min-w-0 text-[0.95em] text-pretty">
             <span className="font-semibold">Q{data.number}.</span>{" "}
             <MathText text={question.question} /> <span className="text-muted-foreground">—</span>{" "}
             {/* The answer and its explanation go through MathText like the

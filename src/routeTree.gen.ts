@@ -87,6 +87,7 @@ import { Route as AuthenticatedCoursesCourseIdIndexRouteImport } from './routes/
 import { Route as AuthenticatedCoursesCourseIdEditRouteImport } from './routes/_authenticated/courses.$courseId.edit'
 import { Route as AuthenticatedCoursesCourseIdPrintRouteImport } from './routes/_authenticated/courses.$courseId.print'
 import { Route as AuthenticatedCoursesCourseIdQuizRouteImport } from './routes/_authenticated/courses.$courseId.quiz'
+import { Route as AuthenticatedDecksDeckIdFlashcardsRouteImport } from './routes/_authenticated/decks.$deckId.flashcards'
 import { Route as AuthenticatedDuelsDuelIdPlayRouteImport } from './routes/_authenticated/duels.$duelId.play'
 import { Route as AuthenticatedModulesModuleIdIndexRouteImport } from './routes/_authenticated/modules.$moduleId.index'
 import { Route as AuthenticatedModulesModuleIdPrintRouteImport } from './routes/_authenticated/modules.$moduleId.print'
@@ -509,6 +510,12 @@ const AuthenticatedCoursesCourseIdQuizRoute =
     path: '/quiz',
     getParentRoute: () => AuthenticatedCoursesCourseIdRoute,
   } as any)
+const AuthenticatedDecksDeckIdFlashcardsRoute =
+  AuthenticatedDecksDeckIdFlashcardsRouteImport.update({
+    id: '/flashcards',
+    path: '/flashcards',
+    getParentRoute: () => AuthenticatedDecksDeckIdRoute,
+  } as any)
 const AuthenticatedDuelsDuelIdPlayRoute =
   AuthenticatedDuelsDuelIdPlayRouteImport.update({
     id: '/play',
@@ -591,7 +598,7 @@ export interface FileRoutesByFullPath {
   '/courses/$courseId': typeof AuthenticatedCoursesCourseIdRouteWithChildren
   '/courses/forge': typeof AuthenticatedCoursesForgeRoute
   '/courses/import': typeof AuthenticatedCoursesImportRoute
-  '/decks/$deckId': typeof AuthenticatedDecksDeckIdRoute
+  '/decks/$deckId': typeof AuthenticatedDecksDeckIdRouteWithChildren
   '/duels/$duelId': typeof AuthenticatedDuelsDuelIdRouteWithChildren
   '/live/$code': typeof AuthenticatedLiveCodeRoute
   '/modules/$moduleId': typeof AuthenticatedModulesModuleIdRouteWithChildren
@@ -611,6 +618,7 @@ export interface FileRoutesByFullPath {
   '/courses/$courseId/edit': typeof AuthenticatedCoursesCourseIdEditRoute
   '/courses/$courseId/print': typeof AuthenticatedCoursesCourseIdPrintRoute
   '/courses/$courseId/quiz': typeof AuthenticatedCoursesCourseIdQuizRoute
+  '/decks/$deckId/flashcards': typeof AuthenticatedDecksDeckIdFlashcardsRoute
   '/duels/$duelId/play': typeof AuthenticatedDuelsDuelIdPlayRoute
   '/modules/$moduleId/print': typeof AuthenticatedModulesModuleIdPrintRoute
   '/courses/$courseId/': typeof AuthenticatedCoursesCourseIdIndexRoute
@@ -672,7 +680,7 @@ export interface FileRoutesByTo {
   '/cheat-sheets/forge': typeof AuthenticatedCheatSheetsForgeRoute
   '/courses/forge': typeof AuthenticatedCoursesForgeRoute
   '/courses/import': typeof AuthenticatedCoursesImportRoute
-  '/decks/$deckId': typeof AuthenticatedDecksDeckIdRoute
+  '/decks/$deckId': typeof AuthenticatedDecksDeckIdRouteWithChildren
   '/duels/$duelId': typeof AuthenticatedDuelsDuelIdRouteWithChildren
   '/live/$code': typeof AuthenticatedLiveCodeRoute
   '/modules/forge': typeof AuthenticatedModulesForgeRoute
@@ -691,6 +699,7 @@ export interface FileRoutesByTo {
   '/courses/$courseId/edit': typeof AuthenticatedCoursesCourseIdEditRoute
   '/courses/$courseId/print': typeof AuthenticatedCoursesCourseIdPrintRoute
   '/courses/$courseId/quiz': typeof AuthenticatedCoursesCourseIdQuizRoute
+  '/decks/$deckId/flashcards': typeof AuthenticatedDecksDeckIdFlashcardsRoute
   '/duels/$duelId/play': typeof AuthenticatedDuelsDuelIdPlayRoute
   '/modules/$moduleId/print': typeof AuthenticatedModulesModuleIdPrintRoute
   '/courses/$courseId': typeof AuthenticatedCoursesCourseIdIndexRoute
@@ -756,7 +765,7 @@ export interface FileRoutesById {
   '/_authenticated/courses/$courseId': typeof AuthenticatedCoursesCourseIdRouteWithChildren
   '/_authenticated/courses/forge': typeof AuthenticatedCoursesForgeRoute
   '/_authenticated/courses/import': typeof AuthenticatedCoursesImportRoute
-  '/_authenticated/decks/$deckId': typeof AuthenticatedDecksDeckIdRoute
+  '/_authenticated/decks/$deckId': typeof AuthenticatedDecksDeckIdRouteWithChildren
   '/_authenticated/duels/$duelId': typeof AuthenticatedDuelsDuelIdRouteWithChildren
   '/_authenticated/live/$code': typeof AuthenticatedLiveCodeRoute
   '/_authenticated/modules/$moduleId': typeof AuthenticatedModulesModuleIdRouteWithChildren
@@ -776,6 +785,7 @@ export interface FileRoutesById {
   '/_authenticated/courses/$courseId/edit': typeof AuthenticatedCoursesCourseIdEditRoute
   '/_authenticated/courses/$courseId/print': typeof AuthenticatedCoursesCourseIdPrintRoute
   '/_authenticated/courses/$courseId/quiz': typeof AuthenticatedCoursesCourseIdQuizRoute
+  '/_authenticated/decks/$deckId/flashcards': typeof AuthenticatedDecksDeckIdFlashcardsRoute
   '/_authenticated/duels/$duelId/play': typeof AuthenticatedDuelsDuelIdPlayRoute
   '/_authenticated/modules/$moduleId/print': typeof AuthenticatedModulesModuleIdPrintRoute
   '/_authenticated/courses/$courseId/': typeof AuthenticatedCoursesCourseIdIndexRoute
@@ -861,6 +871,7 @@ export interface FileRouteTypes {
     | '/courses/$courseId/edit'
     | '/courses/$courseId/print'
     | '/courses/$courseId/quiz'
+    | '/decks/$deckId/flashcards'
     | '/duels/$duelId/play'
     | '/modules/$moduleId/print'
     | '/courses/$courseId/'
@@ -941,6 +952,7 @@ export interface FileRouteTypes {
     | '/courses/$courseId/edit'
     | '/courses/$courseId/print'
     | '/courses/$courseId/quiz'
+    | '/decks/$deckId/flashcards'
     | '/duels/$duelId/play'
     | '/modules/$moduleId/print'
     | '/courses/$courseId'
@@ -1025,6 +1037,7 @@ export interface FileRouteTypes {
     | '/_authenticated/courses/$courseId/edit'
     | '/_authenticated/courses/$courseId/print'
     | '/_authenticated/courses/$courseId/quiz'
+    | '/_authenticated/decks/$deckId/flashcards'
     | '/_authenticated/duels/$duelId/play'
     | '/_authenticated/modules/$moduleId/print'
     | '/_authenticated/courses/$courseId/'
@@ -1593,6 +1606,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCoursesCourseIdQuizRouteImport
       parentRoute: typeof AuthenticatedCoursesCourseIdRoute
     }
+    '/_authenticated/decks/$deckId/flashcards': {
+      id: '/_authenticated/decks/$deckId/flashcards'
+      path: '/flashcards'
+      fullPath: '/decks/$deckId/flashcards'
+      preLoaderRoute: typeof AuthenticatedDecksDeckIdFlashcardsRouteImport
+      parentRoute: typeof AuthenticatedDecksDeckIdRoute
+    }
     '/_authenticated/duels/$duelId/play': {
       id: '/_authenticated/duels/$duelId/play'
       path: '/play'
@@ -1717,6 +1737,21 @@ const AuthenticatedCoursesCourseIdRouteWithChildren =
     AuthenticatedCoursesCourseIdRouteChildren,
   )
 
+interface AuthenticatedDecksDeckIdRouteChildren {
+  AuthenticatedDecksDeckIdFlashcardsRoute: typeof AuthenticatedDecksDeckIdFlashcardsRoute
+}
+
+const AuthenticatedDecksDeckIdRouteChildren: AuthenticatedDecksDeckIdRouteChildren =
+  {
+    AuthenticatedDecksDeckIdFlashcardsRoute:
+      AuthenticatedDecksDeckIdFlashcardsRoute,
+  }
+
+const AuthenticatedDecksDeckIdRouteWithChildren =
+  AuthenticatedDecksDeckIdRoute._addFileChildren(
+    AuthenticatedDecksDeckIdRouteChildren,
+  )
+
 interface AuthenticatedModulesModuleIdRouteChildren {
   AuthenticatedModulesModuleIdPrintRoute: typeof AuthenticatedModulesModuleIdPrintRoute
   AuthenticatedModulesModuleIdIndexRoute: typeof AuthenticatedModulesModuleIdIndexRoute
@@ -1783,7 +1818,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCoursesCourseIdRoute: typeof AuthenticatedCoursesCourseIdRouteWithChildren
   AuthenticatedCoursesForgeRoute: typeof AuthenticatedCoursesForgeRoute
   AuthenticatedCoursesImportRoute: typeof AuthenticatedCoursesImportRoute
-  AuthenticatedDecksDeckIdRoute: typeof AuthenticatedDecksDeckIdRoute
+  AuthenticatedDecksDeckIdRoute: typeof AuthenticatedDecksDeckIdRouteWithChildren
   AuthenticatedModulesModuleIdRoute: typeof AuthenticatedModulesModuleIdRouteWithChildren
   AuthenticatedModulesForgeRoute: typeof AuthenticatedModulesForgeRoute
   AuthenticatedModulesImportRoute: typeof AuthenticatedModulesImportRoute
@@ -1847,7 +1882,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedCoursesCourseIdRouteWithChildren,
   AuthenticatedCoursesForgeRoute: AuthenticatedCoursesForgeRoute,
   AuthenticatedCoursesImportRoute: AuthenticatedCoursesImportRoute,
-  AuthenticatedDecksDeckIdRoute: AuthenticatedDecksDeckIdRoute,
+  AuthenticatedDecksDeckIdRoute: AuthenticatedDecksDeckIdRouteWithChildren,
   AuthenticatedModulesModuleIdRoute:
     AuthenticatedModulesModuleIdRouteWithChildren,
   AuthenticatedModulesForgeRoute: AuthenticatedModulesForgeRoute,
