@@ -41,7 +41,7 @@ import { cn } from "@/lib/utils";
  * Print options + paper sizes
  * --------------------------------------------------------------------- */
 
-export type PaperSizeId = "a4" | "letter" | "legal" | "b5" | "a5";
+export type PaperSizeId = "a7" | "a6" | "a5" | "a4" | "a3" | "letter" | "legal" | "b5";
 export type PaperOrientation = "portrait" | "landscape";
 export type PaperFontScale = "small" | "normal" | "large";
 /** Every sheet keeps a fixed 0.5in content margin — 48px at 96dpi. The paper art
@@ -152,20 +152,26 @@ export const defaultCoursePrintOptions: CoursePrintOptions = {
 export const STORAGE_KEY_COURSE_PRINT = "knowly.course-print.v1";
 
 export const PAPER_SIZE_OPTIONS: { id: PaperSizeId; label: string; sub: string }[] = [
+  { id: "a7", label: "A7", sub: "74 × 105 mm" },
+  { id: "a6", label: "A6", sub: "105 × 148 mm" },
+  { id: "a5", label: "A5", sub: "148 × 210 mm" },
   { id: "a4", label: "A4", sub: "210 × 297 mm" },
+  { id: "a3", label: "A3", sub: "297 × 420 mm" },
   { id: "letter", label: "US Letter", sub: "8.5 × 11 in" },
   { id: "legal", label: "Legal", sub: "8.5 × 13 in" },
   { id: "b5", label: "B5", sub: "176 × 250 mm" },
-  { id: "a5", label: "A5", sub: "148 × 210 mm" },
 ];
 
 /** Sheet size in CSS px at 96dpi — matches the injected @page rules exactly. */
 const PAPER_DIMS: Record<PaperSizeId, { w: number; h: number }> = {
+  a7: { w: 280, h: 397 },
+  a6: { w: 397, h: 559 },
+  a5: { w: 559, h: 794 },
   a4: { w: 794, h: 1123 },
+  a3: { w: 1123, h: 1587 },
   letter: { w: 816, h: 1056 },
   legal: { w: 816, h: 1248 },
   b5: { w: 665, h: 945 },
-  a5: { w: 559, h: 794 },
 };
 
 export function getPaperDims(paper: PaperSizeId, orientation: PaperOrientation) {

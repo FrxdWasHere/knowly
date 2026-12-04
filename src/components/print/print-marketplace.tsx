@@ -324,6 +324,7 @@ const DOCUMENT_LABELS: Record<PrintDocumentType, { singular: string; plural: str
   exam: { singular: "exam paper", plural: "Exams" },
   module: { singular: "study sheet", plural: "Modules" },
   "cheat-sheet": { singular: "cheat sheet", plural: "Cheat Sheets" },
+  deck: { singular: "flashcard set", plural: "Decks" },
 };
 
 const LAYOUT_LABELS: Record<HeroLayout, string> = {

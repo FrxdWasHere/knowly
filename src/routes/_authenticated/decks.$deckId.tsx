@@ -15,6 +15,7 @@ import {
   Tag,
   Check,
   Globe,
+  Layers,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
@@ -249,6 +250,11 @@ function DeckDetail() {
             <Button variant="secondary" asChild>
               <Link to="/quiz" search={{ deckId: deck.id }}>
                 <BrainCircuit /> Quiz
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link to="/decks/$deckId/flashcards" params={{ deckId: deck.id }}>
+                <Layers /> Flashcards
               </Link>
             </Button>
           </div>
