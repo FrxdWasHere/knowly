@@ -283,7 +283,7 @@ type UnitData =
   | { kind: "course-objectives"; items: string[] }
   | { kind: "module-header"; module: CourseModule; index: number }
   | { kind: "objectives"; title: string; items: string[] }
-  | { kind: "lesson-header"; lesson: CourseLesson; index: number }
+  | { kind: "lesson-header"; lesson: CourseLesson; index: number; ordinal: number }
   | { kind: "markdown"; text: string; suggestedHighlights?: string[] }
   | { kind: "callout"; block: CourseBlock }
   | { kind: "image"; block: CourseBlock }
@@ -324,6 +324,108 @@ const UNIT_SPACE: Partial<Record<UnitData["kind"], number>> = {
   "answer-sub": 14,
   "answer-item": 6,
 };
+
+/* --------------------------------------------------------------------- *
+ * Classic revamp (Dec 2026) — professional, textbook-like structure for
+ * the classic theme only. Everything here is gated on the theme being
+ * classic (undefined counts as classic, matching the rest of the paper);
+ * other themes render exactly as before. No colours change — the classic
+ * palette is untouched; structure and typography do the work.
+ * --------------------------------------------------------------------- */
+
+/** Classic is the default theme, so an unset theme is classic too. */
+export function isClassicTheme(theme?: string): boolean {
+  return (theme ?? "classic") === "classic";
+}
+
+/**
+ * Small textbook number chip: soft fill, accent number, hairline border.
+ * Used for question numbers in the lesson flow and the answer key, classic
+ * only. It lives inside the unit, so the measure pane and the visible flow
+ * always agree on its height.
+ */
+export function ClassicNumberChip({ number }: { number: number | string }) {
+  return (
+    <span
+      className="classic-number-chip grid size-[1.45em] shrink-0 place-items-center rounded-md border text-[0.8em] font-bold tabular-nums"
+      style={{
+        borderColor: "var(--exam-border)",
+        background: "var(--exam-soft)",
+        color: "var(--exam-accent)",
+      }}
+    >
+      {number}
+    </span>
+  );
+}
+
+/** The course's lessons in order, numbered 01-based regardless of ids. */
+export function courseLessonList(course: Course): { number: number; title: string }[] {
+  const list: { number: number; title: string }[] = [];
+  course.modules.forEach((module) => {
+    module.lessons.forEach((lesson) => {
+      list.push({ number: list.length + 1, title: lesson.title });
+    });
+  });
+  return list;
+}
+
+/**
+ * Contents strip for the cover: numbered lesson/section titles in small
+ * type. The caller picks the ink tokens — the themed cover uses the cover
+ * vars, the white classic cover uses the document ink.
+ */
+export function CoverContentsStrip({
+  items,
+  inkClass,
+  mutedClass,
+}: {
+  items: { number: number; title: string }[];
+  inkClass: string;
+  mutedClass: string;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div>
+      <p className={cn("text-[0.72em] font-semibold uppercase tracking-[0.28em]", mutedClass)}>
+        Contents
+      </p>
+      <ul className="mt-2.5 space-y-[3px]">
+        {items.map((item) => (
+          <li
+            key={`${item.number}-${item.title}`}
+            className={cn("flex items-baseline gap-2.5 text-[0.82em] leading-snug", inkClass)}
+          >
+            <span className={cn("shrink-0 font-semibold tabular-nums", mutedClass)}>
+              {String(item.number).padStart(2, "0")}
+            </span>
+            <span className="min-w-0">{item.title}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Classic revamp rhythm: a touch more air before the big structural breaks,
+ * so the paper reads like a textbook chapter. The bump scales with the
+ * density factor like every other gap (UnitSlot multiplies by it), so the
+ * slider keeps working.
+ */
+const CLASSIC_SPACE_BUMP: Partial<Record<UnitData["kind"], number>> = {
+  "module-header": 6,
+  "lesson-header": 8,
+  "assessment-header": 6,
+  "section-header": 4,
+  question: 2,
+  "answer-header": 8,
+};
+
+export function classicUnitSpace(kind: UnitData["kind"], theme?: ExamTheme): number {
+  const base = UNIT_SPACE[kind] ?? 8;
+  return isClassicTheme(theme) ? base + (CLASSIC_SPACE_BUMP[kind] ?? 0) : base;
+}
 
 function markdownChunks(text: string): string[] {
   return text
@@ -485,6 +587,9 @@ function buildUnits(
   };
 
   /* ---------------------------- modules ---------------------------- */
+  // Classic revamp: lessons are numbered globally in paper order (01-based)
+  // for the kicker and the cover contents strip, so both agree.
+  let lessonOrdinal = 0;
   course.modules.forEach((module, moduleIndex) => {
     const completed = module.lessons.filter(
       (lesson) => lessonProgress(progress, lesson.id).status === "completed",
@@ -509,7 +614,10 @@ function buildUnits(
     }
 
     module.lessons.forEach((lesson, lessonIndex) => {
-      push({ kind: "lesson-header", lesson, index: lessonIndex }, `lesson:${lesson.id}`);
+      push(
+        { kind: "lesson-header", lesson, index: lessonIndex, ordinal: ++lessonOrdinal },
+        `lesson:${lesson.id}`,
+      );
       for (const block of lesson.blocks) {
         if (block.type === "checkpoint") continue;
         if (block.type === "markdown") {
@@ -887,6 +995,7 @@ export function CoursePaper({
                 padX={padX}
                 padTop={padTop}
                 fontFamily={fontFamily}
+                theme={options.theme}
               />
             ) : (
               <CoverBody
@@ -932,6 +1041,8 @@ export function CoursePaper({
                   options.footerStyle === "none"
                     ? null
                     : footerPageText(pageIndex + (coverOnOwnSheet ? 2 : 1)),
+                // classic revamp: hairline above the footer on content pages
+                rule: isClassicTheme(options.theme),
               }}
             >
               {columns === 2 ? (
@@ -956,7 +1067,7 @@ export function CoursePaper({
  * Sheet shell (white paper with footer) + responsive scaling wrapper
  * --------------------------------------------------------------------- */
 
-function SheetShell({
+export function SheetShell({
   dims,
   scale,
   padding,
@@ -975,7 +1086,7 @@ function SheetShell({
   fontFamily?: string;
   lineHeight?: number;
   headerText?: string | null;
-  footer?: { left: string; text: string | null; light?: boolean };
+  footer?: { left: string; text: string | null; light?: boolean; rule?: boolean };
   fullBleed?: boolean;
   children: ReactNode;
 }) {
@@ -1029,21 +1140,38 @@ function SheetShell({
             </div>
           )}
           {footer && footer.text && (
-            <footer
-              className="absolute inset-x-0 flex items-center justify-between gap-5"
-              style={{
-                bottom: fullBleed ? 40 : footerBottomOffset(padding.padBottom),
-                paddingLeft: padding.padX,
-                paddingRight: padding.padX,
-                paddingTop: 3,
-                paddingBottom: 3,
-              }}
-            >
+            <>
+              {footer.rule && (
+                /* Classic revamp: hairline above the footer — title left,
+                   page number right — on content pages only. The cover keeps
+                   its own treatment (its footer never sets rule). */
+                <div
+                  aria-hidden
+                  className="classic-footer-rule absolute h-px"
+                  style={{
+                    left: padding.padX,
+                    right: padding.padX,
+                    bottom: footerBottomOffset(padding.padBottom) + FOOTER_HEIGHT + 5,
+                    background: "var(--exam-border)",
+                  }}
+                />
+              )}
+              <footer
+                className="absolute inset-x-0 flex items-center justify-between gap-5"
+                style={{
+                  bottom: fullBleed ? 40 : footerBottomOffset(padding.padBottom),
+                  paddingLeft: padding.padX,
+                  paddingRight: padding.padX,
+                  paddingTop: 3,
+                  paddingBottom: 3,
+                }}
+              >
               <span className={cn("min-w-0 truncate text-[10px]", tone)}>{footer.left}</span>
               <span className={cn("shrink-0 text-[10px] font-medium tabular-nums", tone)}>
                 {footer.text}
               </span>
-            </footer>
+              </footer>
+            </>
           )}
         </div>
       </div>
@@ -1079,7 +1207,7 @@ function UnitSlot({
   friendly?: boolean;
 }) {
   return (
-    <div style={{ paddingTop: (UNIT_SPACE[unit.data.kind] ?? 8) * (spacingFactor ?? 1) }}>
+    <div style={{ paddingTop: classicUnitSpace(unit.data.kind, theme) * (spacingFactor ?? 1) }}>
       <UnitView
         data={unit.data}
         course={course}
@@ -1180,18 +1308,39 @@ function UnitView({
       return <ObjectivesList title={data.title} items={data.items} accent={courseColor} />;
     case "lesson-header": {
       const state = data.lesson.summary ?? "";
+      const classic = isClassicTheme(theme);
       return (
         <div>
-          <p className="flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            <span
-              aria-hidden
-              className="inline-block size-1.5 rounded-full"
-              style={{ background: courseColor }}
-            />
-            Lesson {data.index + 1}
-            {data.lesson.estimatedMinutes ? ` · ${data.lesson.estimatedMinutes} min` : ""}
-          </p>
+          {classic ? (
+            /* Classic revamp: small-caps eyebrow kicker in the accent, then
+               the title, then a hairline rule in the border colour — the
+               textbook chapter-heading treatment. */
+            <p
+              className="text-[10px] font-semibold uppercase tracking-[0.22em]"
+              style={{ color: "var(--exam-accent)" }}
+            >
+              Lesson {String(data.ordinal).padStart(2, "0")}
+              {data.lesson.estimatedMinutes ? ` · ${data.lesson.estimatedMinutes} min` : ""}
+            </p>
+          ) : (
+            <p className="flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              <span
+                aria-hidden
+                className="inline-block size-1.5 rounded-full"
+                style={{ background: courseColor }}
+              />
+              Lesson {data.index + 1}
+              {data.lesson.estimatedMinutes ? ` · ${data.lesson.estimatedMinutes} min` : ""}
+            </p>
+          )}
           <h3 className="mt-1 text-[1.25em] font-semibold leading-snug">{data.lesson.title}</h3>
+          {classic && (
+            <div
+              aria-hidden
+              className="mt-2 h-px w-full"
+              style={{ background: "var(--exam-border)" }}
+            />
+          )}
           {state && <p className="mt-[calc(0.5rem*var(--paper-gap,1))] text-foreground">{state}</p>}
           {data.lesson.objectives.length > 0 && (
             <ul className="mt-[calc(0.5rem*var(--paper-gap,1))] space-y-[calc(0.25rem*var(--paper-gap,1))] text-[0.92em] text-foreground">
@@ -1282,7 +1431,14 @@ function UnitView({
         </div>
       );
     case "question":
-      return <QuestionView question={data.question} number={data.number} context={data.context} />;
+      return (
+        <QuestionView
+          question={data.question}
+          number={data.number}
+          context={data.context}
+          theme={theme}
+        />
+      );
     case "assessment-header":
       return (
         <div className="border-b-2 border-foreground pb-2">
@@ -1331,7 +1487,15 @@ function UnitView({
     case "answer-item":
       return (
         <p className="flex gap-2 text-[0.95em]">
-          <span className="font-semibold">{data.label}</span>
+          {isClassicTheme(theme) ? (
+            /* Classic revamp: the same number chip as the lesson flow, so
+               the eye can scan the key. Labels are built as "N." everywhere. */
+            <span className="mt-[0.1em] shrink-0">
+              <ClassicNumberChip number={data.label.replace(/[^0-9]/g, "")} />
+            </span>
+          ) : (
+            <span className="font-semibold">{data.label}</span>
+          )}
           <span className="min-w-0">
             {/* Answers and explanations go through MathText like the
                 question does, so LaTeX in an answer ($x^2$) typesets
@@ -1436,6 +1600,18 @@ function CoverBody({
           )}
         </div>
 
+        {/* Classic revamp: contents strip — the lessons, numbered in order.
+            Cover only; no separate contents page. */}
+        {isClassicTheme(theme) && (
+          <div className="mb-8">
+            <CoverContentsStrip
+              items={courseLessonList(course)}
+              inkClass="text-[color:var(--cover-ink)]"
+              mutedClass="text-[color:var(--cover-muted)]"
+            />
+          </div>
+        )}
+
         {/* foot meta */}
         <div>
           <div aria-hidden className="h-px w-full bg-[color:var(--cover-line)]" />
@@ -1477,12 +1653,15 @@ function CoverBodyClassic({
   padX,
   padTop,
   fontFamily,
+  theme,
 }: {
   course: Course;
   stats: CourseStats;
   padX: number;
   padTop: number;
   fontFamily?: string;
+  /** paper theme: the revamp's contents strip is classic-only */
+  theme?: string;
 }) {
   const statLine = [
     `${course.modules.length} modules`,
@@ -1535,6 +1714,18 @@ function CoverBodyClassic({
           </ul>
         )}
       </div>
+
+      {/* Classic revamp: contents strip — the lessons, numbered in order.
+          Cover only; no separate contents page. */}
+      {isClassicTheme(theme) && (
+        <div className="mb-8 max-w-md">
+          <CoverContentsStrip
+            items={courseLessonList(course)}
+            inkClass="text-foreground"
+            mutedClass="text-muted-foreground"
+          />
+        </div>
+      )}
 
       {/* bottom meta */}
       <div aria-hidden className="h-px w-full bg-border" />
@@ -1754,15 +1945,23 @@ function QuestionView({
   question,
   number,
   context,
+  theme,
 }: {
   question: Question;
   number: number;
   context?: string;
+  theme?: ExamTheme;
 }) {
   return (
     <div className="break-inside-avoid">
       <div className="flex gap-3">
-        <span className="mt-0.5 min-w-0 shrink-0 font-bold">{number}.</span>
+        {isClassicTheme(theme) ? (
+          <span className="mt-0.5 shrink-0">
+            <ClassicNumberChip number={number} />
+          </span>
+        ) : (
+          <span className="mt-0.5 min-w-0 shrink-0 font-bold">{number}.</span>
+        )}
         <div className="min-w-0 flex-1">
           <p className="font-medium">
             <MathText text={question.question} />

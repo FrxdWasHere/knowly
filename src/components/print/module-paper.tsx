@@ -32,9 +32,12 @@ import {
   TYPEFACE_OPTIONS,
   PAPER_COLUMN_GAP_PX,
   SPACING_DEFAULT,
+  ClassicNumberChip,
+  CoverContentsStrip,
   columnFlowHeight,
   columnWidth,
   getPaperDims,
+  isClassicTheme,
   normalizePrintColumns,
   normalizeSpacing,
   type PaperColumns,
@@ -46,6 +49,7 @@ import {
   type PaperSpacing,
   type PaperTypeface,
 } from "@/components/print/course-paper";
+import { extractModuleHeadings } from "@/lib/module-headings";
 import type { CourseBlock, Deck, Module, Question } from "@/lib/types";
 import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-designs";
 import { readableAccent } from "@/lib/print-colors";
@@ -451,7 +455,19 @@ const UNIT_SPACE: Partial<Record<ModuleUnitData["kind"], number>> = {
   "answer-item": 6,
 };
 
-const unitSpacePad = (unit: ModuleUnit, factor = 1) => {
+/**
+ * Classic revamp rhythm: a touch more air before the big structural breaks,
+ * so the paper reads like a textbook chapter. Scales with the density factor
+ * like every other gap. Split continuations keep their tight rhythm.
+ */
+const CLASSIC_MODULE_SPACE_BUMP: Partial<Record<ModuleUnitData["kind"], number>> = {
+  objectives: 2,
+  checkpoint: 2,
+  activity: 2,
+  "answer-header": 8,
+};
+
+const unitSpacePad = (unit: ModuleUnit, factor = 1, theme?: ExamTheme) => {
   const data = unit.data;
   // list items are one unit each: inside a list the gap is the line rhythm,
   // while the first item keeps the normal paragraph gap from the prose above
@@ -461,7 +477,8 @@ const unitSpacePad = (unit: ModuleUnit, factor = 1) => {
     return (data.first === false ? 3 : 10) * factor;
   }
   if (data.kind === "notes") return (data.first === false ? 4 : 16) * factor;
-  return (UNIT_SPACE[data.kind] ?? 8) * factor;
+  const bump = isClassicTheme(theme) ? (CLASSIC_MODULE_SPACE_BUMP[data.kind] ?? 0) : 0;
+  return ((UNIT_SPACE[data.kind] ?? 8) + bump) * factor;
 };
 
 const DIFFICULTY_LABEL = ["", "Intro", "Core", "Advanced"] as const;
@@ -811,7 +828,7 @@ export function ModulePaper({
       let cursor = 0;
       for (const [index, unit] of units.entries()) {
         const boxHeight = heights[index] ?? 0;
-        const pad = unitSpacePad(unit);
+        const pad = unitSpacePad(unit, 1, options.theme);
         const contentOnly = Math.max(0, boxHeight - pad);
         const reserve = blurbish(unit) ? clearance : 0;
         const forced =
@@ -1024,6 +1041,8 @@ export function ModulePaper({
                   options.footerStyle === "none"
                     ? null
                     : footerPageText(pageIndex + (titlePage ? 2 : 1)),
+                // classic revamp: hairline above the footer on content pages
+                rule: isClassicTheme(options.theme),
               }}
             >
               {columns === 2 ? (
@@ -1161,7 +1180,7 @@ function UnitSpace({
   // flow-root contains children's margins so the measured height is the real one
   return (
     <div
-      style={{ paddingTop: flush ? 0 : unitSpacePad(unit, spacingFactor ?? 1), display: "flow-root" }}
+      style={{ paddingTop: flush ? 0 : unitSpacePad(unit, spacingFactor ?? 1, theme), display: "flow-root" }}
     >
       <UnitView
         unit={unit}
@@ -1439,12 +1458,18 @@ function UnitView({
           style={{ borderLeft: `3px solid ${accent}`, background: withAlpha(accent, 6) }}
         >
           <p className="flex items-center gap-2.5">
-            <span
-              className="grid size-[1.5em] shrink-0 place-items-center rounded-full text-[0.82em] font-bold text-white"
-              style={{ background: accent }}
-            >
-              {data.number}
-            </span>
+            {isClassicTheme(theme) ? (
+              /* Classic revamp: the same restrained number chip as the
+                 course paper, instead of the filled accent badge. */
+              <ClassicNumberChip number={data.number} />
+            ) : (
+              <span
+                className="grid size-[1.5em] shrink-0 place-items-center rounded-full text-[0.82em] font-bold text-white"
+                style={{ background: accent }}
+              >
+                {data.number}
+              </span>
+            )}
             <span
               className="text-[0.72em] font-bold uppercase tracking-[0.22em]"
               style={{ color: accentInk }}
@@ -1557,12 +1582,20 @@ function UnitView({
       if (!question) return null;
       return (
         <div className="flex gap-2.5">
-          <span
-            className="mt-[0.1em] grid size-[1.2em] shrink-0 place-items-center rounded-full text-[0.7em] font-bold text-white"
-            style={{ background: accent }}
-          >
-            {data.number}
-          </span>
+          {isClassicTheme(theme) ? (
+            /* Classic revamp: the same number chip as the lesson flow, so the
+               eye can scan the key. */
+            <span className="mt-[0.1em] shrink-0">
+              <ClassicNumberChip number={data.number} />
+            </span>
+          ) : (
+            <span
+              className="mt-[0.1em] grid size-[1.2em] shrink-0 place-items-center rounded-full text-[0.7em] font-bold text-white"
+              style={{ background: accent }}
+            >
+              {data.number}
+            </span>
+          )}
           {/* No fixed leading here either: the key line inherits the sheet's
               1.55 × density line height, like the course paper's answer key. */}
           <p className="min-w-0 text-[0.95em] text-pretty">
@@ -1701,6 +1734,24 @@ function PaperLines({ count }: { count: number }) {
  * Title page — the hero takes all of sheet 1
  * --------------------------------------------------------------------- */
 
+/**
+ * Classic revamp: the module's sections, in order, for the title-page
+ * contents strip. Top-level headings first; level-2 headings only when the
+ * module has no level-1 headings; nothing when it has no headings at all.
+ * Numbered 01-based in document order.
+ */
+export function moduleSectionList(module: Module): { number: number; title: string }[] {
+  const headings = module.blocks
+    .filter((block) => block.type === "markdown")
+    .flatMap((block) => extractModuleHeadings(block.markdown ?? "", `contents-${block.id}`));
+  const sections = headings.some((heading) => heading.level === 1)
+    ? headings.filter((heading) => heading.level === 1)
+    : headings.filter((heading) => heading.level === 2);
+  return sections
+    .map((heading, index) => ({ number: index + 1, title: heading.text }))
+    .filter((item) => item.title.length > 0);
+}
+
 function TitlePageBody({
   module,
   padX,
@@ -1747,7 +1798,19 @@ function TitlePageBody({
         <span className="mx-auto grid size-20 place-items-center rounded-[1.1em] border border-[color:var(--cover-line)] bg-[color:var(--cover-fill)] text-3xl">
           {module.emoji || "📘"}
         </span>
-        <h1 className="mx-auto mt-7 max-w-[92%] text-[2.5em] font-bold leading-[1.14] tracking-tight text-[color:var(--cover-ink)]">
+        {isClassicTheme(theme) && (
+          /* Classic revamp: small-caps eyebrow kicker over the chapter title
+             — the textbook opener treatment. */
+          <p className="mt-6 text-[0.72em] font-semibold uppercase tracking-[0.32em] text-[color:var(--cover-muted)]">
+            Module
+          </p>
+        )}
+        <h1
+          className={cn(
+            "mx-auto max-w-[92%] text-[2.5em] font-bold leading-[1.14] tracking-tight text-[color:var(--cover-ink)]",
+            isClassicTheme(theme) ? "mt-2" : "mt-7",
+          )}
+        >
           {module.title}
         </h1>
         <div aria-hidden className="mt-7 flex items-center justify-center gap-2.5">
@@ -1787,6 +1850,17 @@ function TitlePageBody({
             ))}
           </ul>
         )}
+        {/* Classic revamp: contents strip — the module's sections, numbered
+            in order. Cover only; no separate contents page. */}
+        {isClassicTheme(theme) && (
+          <div className="mx-auto mt-8 max-w-[80%] text-left">
+            <CoverContentsStrip
+              items={moduleSectionList(module)}
+              inkClass="text-[color:var(--cover-ink)]"
+              mutedClass="text-[color:var(--cover-muted)]"
+            />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1801,7 +1875,7 @@ function TitlePageBody({
  * header/footer options are on.
  * --------------------------------------------------------------------- */
 
-function ModuleSheet({
+export function ModuleSheet({
   dims,
   scale,
   padding,
@@ -1826,7 +1900,7 @@ function ModuleSheet({
   /** px between the footer band and the bottom margin */
   footerInset?: number;
   headerText?: string | null;
-  footer?: { left: string; text: string | null };
+  footer?: { left: string; text: string | null; rule?: boolean };
   fullBleed?: boolean;
   children: ReactNode;
 }) {
@@ -1877,8 +1951,22 @@ function ModuleSheet({
               </div>
               <div className="paper-content min-h-0 flex-1 overflow-hidden">{children}</div>
               <footer
-                className="flex shrink-0 items-center justify-between gap-5 text-muted-foreground"
-                style={{ height: FOOTER_H, marginTop: "auto", marginBottom: footerInset }}
+                className={cn(
+                  "flex shrink-0 items-center justify-between gap-5 text-muted-foreground",
+                  footer?.rule && footer?.text && "classic-footer-rule",
+                )}
+                style={{
+                  height: FOOTER_H,
+                  marginTop: "auto",
+                  marginBottom: footerInset,
+                  /* Classic revamp: hairline above the footer — title left,
+                     page number right — on content pages only. The title
+                     page is full-bleed with no footer band, and the rule
+                     never draws when there is no footer text. */
+                  ...(footer?.rule && footer?.text
+                    ? { borderTop: "1px solid var(--exam-border)", boxSizing: "border-box" }
+                    : null),
+                }}
               >
                 {footer?.text && (
                   <>
