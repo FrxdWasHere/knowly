@@ -28,7 +28,7 @@ import {
   isInteractiveComplete,
 } from "@/components/questions/interactive-question";
 import { checkAnswer, questionFeedbackExplanation, TYPE_LABELS } from "@/lib/answers";
-import { displayAnswer } from "@/lib/interactive";
+import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import {
   READ_COMPLETE_THRESHOLD,
@@ -799,7 +799,7 @@ function Checkpoint({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [question.id, attempt],
   );
-  const interactive = ["ordering", "matching", "word-bank"].includes(question.type);
+  const interactive = isInteractive(question.type);
   const feedbackExplanation =
     result === null ? undefined : questionFeedbackExplanation(question, value, result);
 
