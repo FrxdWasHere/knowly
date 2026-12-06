@@ -48,6 +48,7 @@ import {
 export type { SharedModuleTool } from "@/lib/shared-view-tools";
 import { NAV_GROUPS, type NavGroup, type NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
+import { isFullBleedRoute } from "@/lib/full-bleed";
 import { Button } from "@/components/ui/button";
 import { NotificationBadge } from "@/components/social/notification-badge";
 import {
@@ -213,6 +214,11 @@ export function AppShell({
   const avatarUrl = useAvatarUrl(state.settings.avatarImage);
   const palette = useCommandPalette();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
+  // Full-bleed routes (chat) own the whole content area: no shell
+  // padding, no footer — the page fills the space by flex instead of
+  // approximating it with negative margins (which never quite reached
+  // the edges and left the page framed).
+  const fullBleed = isFullBleedRoute(pathname);
   const search = useRouterState({ select: (r) => r.location.searchStr });
   useEffect(() => {
     const updateOnlineStatus = () => setIsOnline(navigator.onLine);
@@ -935,15 +941,23 @@ export function AppShell({
           </nav>
         )}
 
-        <main key={pathname} className={cn("anim-fade-up flex-1", pad)}>
+        <main
+          key={pathname}
+          className={cn(
+            "anim-fade-up flex-1",
+            fullBleed ? "flex min-h-0 flex-col p-0" : pad,
+          )}
+        >
           {children}
         </main>
-        <footer className="print-hide border-t border-border px-4 py-4 text-center md:px-8">
-          <div className="mx-auto flex max-w-6xl flex-col items-center gap-2">
-            <BugReportForm />
-            <CopyrightNotice />
-          </div>
-        </footer>
+        {!fullBleed && (
+          <footer className="print-hide border-t border-border px-4 py-4 text-center md:px-8">
+            <div className="mx-auto flex max-w-6xl flex-col items-center gap-2">
+              <BugReportForm />
+              <CopyrightNotice />
+            </div>
+          </footer>
+        )}
       </div>
 
       {!sharedView && (

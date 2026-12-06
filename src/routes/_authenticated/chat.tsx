@@ -8,12 +8,16 @@
  * pane too. The old `/study-rooms` routes redirect here, so existing
  * share/deep links to a room still land in that room.
  *
- * Full-bleed: the shell fills the ENTIRE content area edge-to-edge
- * (negative margins cancel the app shell's padding, viewport height
- * below the sticky header) — no rounded card, no fixed-height applet
- * frame, no bg-card box around it. The app's outer chrome (sidebar,
- * header) stays as is. Nothing renders below the shell — chat takes
- * up whatever space is available.
+ * Full-bleed: the app shell gives this route an unpadded `<main>`
+ * and no footer (see `isFullBleedRoute`), so the shell fills the
+ * ENTIRE content area edge-to-edge by flex — no rounded card, no
+ * fixed-height applet frame, no bg-card box around it. The app's
+ * outer chrome (sidebar, header) stays as is. Nothing renders below
+ * the shell — chat takes up whatever space is available. (The old
+ * approach — negative margins cancelling the shell padding plus a
+ * viewport-height calc — never quite reached the edges: the bottom
+ * padding was never cancelled and the footer sat below it, so the
+ * page read as a framed box.)
  *
  * Notifications (5.2.3): a Realtime subscription on `chat_messages`
  * toasts for real new messages in threads I am not currently reading
@@ -643,51 +647,29 @@ function ChatPage() {
     )
   ) : null;
 
-  // Full-bleed: cancel the app shell's content padding (density-aware)
-  // so the shell touches the content area's edges. The height is a
-  // viewport calc (header ~4.2rem, + the mobile nav ~3.75rem below
-  // md, + the shell's bottom padding) — close to flush; eyeball after
-  // landing, since the sticky header can wrap on narrow screens.
-  const density = state.settings.density;
-  const bleed =
-    density === "compact"
-      ? "-mx-3 -mt-3 sm:-mx-4 sm:-mt-4"
-      : density === "spacious"
-        ? "-mx-5 -mt-5 sm:-mx-7 sm:-mt-7 lg:-mx-10 lg:-mt-10"
-        : "-mx-4 -mt-4 sm:-mx-5 sm:-mt-5 lg:-mx-8 lg:-mt-8";
-  const bleedHeight =
-    density === "compact"
-      ? "h-[calc(100dvh-8rem)] md:h-[calc(100dvh-5rem)]"
-      : density === "spacious"
-        ? "h-[calc(100dvh-8rem)] md:h-[calc(100dvh-5.5rem)] lg:h-[calc(100dvh-6.75rem)]"
-        : "h-[calc(100dvh-8rem)] md:h-[calc(100dvh-5.25rem)]";
   const somethingSelected = selectedId !== null || selectedRoomCode !== null || roomHubOpen;
 
   return (
-    <div>
+    <div className="flex min-h-0 flex-1 flex-col">
       {!configured && (
-        <p className="mb-4 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+        <p className="mb-4 ml-4 mr-4 mt-4 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300 sm:ml-5 sm:mr-5 sm:mt-5 lg:ml-8 lg:mr-8 lg:mt-8">
           Chat is off in this build — Supabase isn&apos;t configured, so there&apos;s no account to
           message from. Solo study still works as normal.
         </p>
       )}
 
       {loadError && (
-        <p className="mb-4 rounded-xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <p className="mb-4 ml-4 mr-4 mt-4 rounded-xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive sm:ml-5 sm:mr-5 sm:mt-5 lg:ml-8 lg:mr-8 lg:mt-8">
           {loadError}
         </p>
       )}
 
       {loading ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">Loading your chats…</p>
+        <p className="px-4 py-10 text-center text-sm text-muted-foreground">
+          Loading your chats…
+        </p>
       ) : (
-        <div
-          className={cn(
-            "flex min-h-[30rem] overflow-hidden",
-            bleedHeight,
-            bleed,
-          )}
-        >
+        <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* Far-left rail: DM home, conversations, study rooms, create. */}
           <ChatRail
             threads={threads}
