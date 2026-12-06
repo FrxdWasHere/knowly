@@ -1195,6 +1195,22 @@ export function docxImageType(mime: string): "jpg" | "png" | "gif" | "bmp" | und
   }
 }
 
+/**
+ * True for TIFF images: by MIME type, or by magic bytes when the host
+ * sends no (or a wrong) content type. TIFF is the one common format
+ * `createImageBitmap` generally cannot decode, so it gets its own
+ * warning in `imageChildren` instead of the silent `[Image]` placeholder.
+ */
+export function isTiffImage(bytes: Uint8Array, mime: string): boolean {
+  if (mime === "image/tiff" || mime === "image/x-tiff") return true;
+  if (bytes.length < 4) return false;
+  // II*\0 (little-endian) or MM\0* (big-endian).
+  return (
+    (bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||
+    (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a)
+  );
+}
+
 /** Longest side an embedded image may have; larger images are downscaled. */
 const MAX_IMAGE_DIMENSION = 1200;
 /** Widest/tallest an image is displayed on the page (px). */
@@ -1290,9 +1306,11 @@ type PreparedImage = {
 /**
  * Prepare image bytes for embedding (M1): decode with `createImageBitmap`,
  * rasterize anything the `docx` library cannot embed directly (WebP, SVG —
- * TIFF is generally NOT decodable by `createImageBitmap`, so it still falls
- * back to the placeholder) to PNG via canvas, and downscale/re-encode to
- * `MAX_IMAGE_DIMENSION` so a 5 MB photo does not stay 5 MB in the file.
+ * TIFF is generally NOT decodable by `createImageBitmap`, so a TIFF that
+ * fails here falls back to a placeholder with a TIFF-specific warning in
+ * `imageChildren`, naming the image and the PNG fix) to PNG via canvas, and
+ * downscale/re-encode to `MAX_IMAGE_DIMENSION` so a 5 MB photo does not
+ * stay 5 MB in the file.
  * Images already in an embeddable type and within the budget are embedded
  * as-is — the fetched bytes are reused, not copied. Returns `null` when the
  * image cannot be decoded at all (no `createImageBitmap` in this
@@ -1349,19 +1367,21 @@ async function prepareImageForEmbed(
  * image budget all degrade to a placeholder — with a warning entry for
  * the oversized/budget cases so the export toast can say what was skipped.
  * (Plain undecodable/CORS-blocked images keep the old silent placeholder:
- * that is the pre-existing M1 behaviour, not a skip worth alarming over.)
+ * that is the pre-existing M1 behaviour, not a skip worth alarming over.
+ * TIFF is the exception: it gets a named warning and a TIFF-specific
+ * placeholder, because the fix — convert to PNG — is actionable.)
  */
 async function imageChildren(
   block: CourseBlock,
   design: DocxPaperDesign,
   context: { warnings?: DocxExportWarnings; imageBudget?: DocxImageBudget; maxImageBytes?: number } = {},
 ): Promise<Paragraph[]> {
-  const placeholder = (): Paragraph[] => [
+  const placeholder = (note?: string): Paragraph[] => [
     new Paragraph({
       alignment: AlignmentType.CENTER,
       children: [
         new TextRun({
-          text: block.caption ? `[Image: ${block.caption}]` : "[Image]",
+          text: note ?? (block.caption ? `[Image: ${block.caption}]` : "[Image]"),
           italics: true,
           color: design.muted,
         }),
@@ -1393,7 +1413,20 @@ async function imageChildren(
       );
       return placeholder();
     }
-    if (!prepared) return placeholder();
+    if (!prepared) {
+      // A TIFF that `createImageBitmap` could not decode is not a mystery
+      // failure: say so, naming the image, and say what to do about it.
+      // Other undecodable images keep the old silent placeholder.
+      if (isTiffImage(fetched.bytes, fetched.mime)) {
+        context.warnings?.add(label, "TIFF images can't be embedded — convert to PNG and try again");
+        return placeholder(
+          block.caption
+            ? `[Image: ${block.caption} — TIFF, convert to PNG to embed]`
+            : "[TIFF image — convert to PNG to embed]",
+        );
+      }
+      return placeholder();
+    }
     const image = prepared;
     if (context.imageBudget && !context.imageBudget.tryReserve(image.bytes.length)) {
       context.warnings?.add(label, "Image skipped: total image budget for this export is spent");
@@ -1693,6 +1726,58 @@ function coverChildren(
           ],
         }),
       );
+    }
+    // The cover shows five objectives at most — say how many more are
+    // inside, instead of letting the list pass for the whole set.
+    if (course.objectives.length > 5) {
+      out.push(
+        new Paragraph({
+          spacing: { after: 40 },
+          indent: { left: 240 },
+          children: [
+            new TextRun({
+              text: `+${course.objectives.length - 5} more objectives inside`,
+              italics: true,
+              color: muted,
+              size: 21,
+            }),
+          ],
+        }),
+      );
+    }
+  }
+
+  // The classic cover matches its printed counterpart: the white sheet
+  // carries the same contents strip as CoverBodyClassic (numbered lessons
+  // in order). The strip is classic-theme only, like the paper one; the
+  // full Contents page still follows after the cover.
+  if (options.coverStyle === "classic" && (options.theme ?? "classic") === "classic") {
+    const lessons = course.modules.flatMap((module) => module.lessons);
+    if (lessons.length > 0) {
+      out.push(
+        new Paragraph({
+          spacing: { before: 200, after: 80 },
+          children: [
+            new TextRun({ text: "Contents", bold: true, color: muted, size: 18, allCaps: true }),
+          ],
+        }),
+      );
+      lessons.forEach((lesson, index) => {
+        out.push(
+          new Paragraph({
+            spacing: { after: 20 },
+            children: [
+              new TextRun({
+                text: `${String(index + 1).padStart(2, "0")}  `,
+                bold: true,
+                color: muted,
+                size: 20,
+              }),
+              ...inlineRuns(lesson.title, { color: ink, size: 20 }, [], undefined, warnings, "Cover"),
+            ],
+          }),
+        );
+      });
     }
   }
 
@@ -2929,18 +3014,31 @@ function examQuestionChildren(
   return children;
 }
 
-/** Lay out question blocks in two columns when requested by the exam settings. */
-function examQuestionsTable(questionBlocks: Paragraph[][]): Table {
+/**
+ * Lay out question blocks in two columns when requested by the exam settings.
+ *
+ * Rows are balanced by estimated height: blocks are ordered longest-first
+ * and paired with their nearest neighbour in length, so a long question
+ * never sits next to a short one leaving half the row empty. (Pairing
+ * longest-with-shortest looks balanced row-to-row but makes every row as
+ * tall as its longest question, so it wastes more space than pairing
+ * similar lengths.) A very long question already drops the whole paper to
+ * one column at the call site. Without lengths the positional order is kept.
+ */
+function examQuestionsTable(questionBlocks: Paragraph[][], lengths?: number[]): Table {
+  const order = questionBlocks.map((_, index) => index);
+  if (lengths && lengths.length === questionBlocks.length) {
+    order.sort((a, b) => (lengths[b] ?? 0) - (lengths[a] ?? 0));
+  }
   const rows: TableRow[] = [];
-  for (let i = 0; i < questionBlocks.length; i += 2) {
-    const cells = [questionBlocks[i], questionBlocks[i + 1]].map(
-      (block) =>
-        new TableCell({
-          width: { size: 50, type: WidthType.PERCENTAGE },
-          verticalAlign: VerticalAlign.TOP,
-          margins: { top: 0, bottom: 0, left: 100, right: 100 },
-          children: block ?? [new Paragraph({ children: [] })],
-        }),
+  for (let i = 0; i < order.length; i += 2) {
+    const cells = [questionBlocks[order[i]!], questionBlocks[order[i + 1]!]].map((block) =>
+      new TableCell({
+        width: { size: 50, type: WidthType.PERCENTAGE },
+        verticalAlign: VerticalAlign.TOP,
+        margins: { top: 0, bottom: 0, left: 100, right: 100 },
+        children: block ?? [new Paragraph({ children: [] })],
+      }),
     );
     rows.push(new TableRow({ cantSplit: true, children: cells }));
   }
@@ -3175,7 +3273,8 @@ export async function examDocxBlob(
     ].join(" ").length;
   const hasLongQuestion = list.some((q) => examQuestionLength(q) > 800);
   if (options.columns === 2 && !hasLongQuestion) {
-    if (questionBlocks.length) children.push(examQuestionsTable(questionBlocks));
+    if (questionBlocks.length)
+      children.push(examQuestionsTable(questionBlocks, list.map(examQuestionLength)));
   } else {
     children.push(...questionBlocks.flat());
   }

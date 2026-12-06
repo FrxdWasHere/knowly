@@ -22,7 +22,7 @@ import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu, type PrintStyle } from "@/components/print/print-style-menu";
 import { Button } from "@/components/ui/button";
-import { cheatSheetStats, type CheatSheet } from "@/lib/cheat-sheets";
+import { cheatSheetExceedsPageBudget, cheatSheetStats, type CheatSheet } from "@/lib/cheat-sheets";
 import type { ExamTheme } from "@/lib/exam-print";
 import { cn } from "@/lib/utils";
 import { useKnowly } from "@/store/knowly";
@@ -212,6 +212,18 @@ export function CheatSheetPrintStudio({
       <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         <div className="panel print-hide space-y-5 self-start p-5">
           {editIntro}
+
+          {cheatSheetExceedsPageBudget(sheet) && (
+            <p
+              role="status"
+              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-800 dark:text-amber-200"
+            >
+              This sheet has {cheatSheetStats(sheet).sections} sections and{" "}
+              {cheatSheetStats(sheet).points} points — more than a one-page card holds, so it
+              will print across several pages. Split it into a second sheet, or trim sections,
+              to keep it a cheat sheet.
+            </p>
+          )}
 
           <div className={cn("space-y-3", editIntro && "border-t border-border pt-4")}>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
