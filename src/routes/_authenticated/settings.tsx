@@ -56,6 +56,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { DocumentThemePicker } from "@/components/reading/document-theme-picker";
 import { AvatarCropDialog } from "@/components/avatar-crop-dialog";
 import { AVATAR_EMOJIS, GRADE_LEVELS, STUDY_REASONS, SUBJECT_SUGGESTIONS } from "@/lib/defaults";
 import { fileToWallpaperDataUrl } from "@/lib/wallpaper";
@@ -70,7 +71,7 @@ import { cn } from "@/lib/utils";
 import type { Settings } from "@/lib/types";
 import { DEFAULT_SIDEBAR_GROUPS } from "@/lib/sidebar-preferences";
 import { loadSampleNotebook } from "@/lib/sample-notes";
-import { loadDemoSocial } from "@/lib/social/demo-social";
+import { hasDemoSocial, loadDemoSocial } from "@/lib/social/demo-social";
 import { exitDemoSession, notifyDemoSessionChanged } from "@/lib/demo-session";
 import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { InstallAppButton } from "@/components/app-install";
@@ -348,6 +349,10 @@ function SettingsPage() {
   const avatarRef = useRef<HTMLInputElement>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [confirmResetSettings, setConfirmResetSettings] = useState(false);
+  // Item 96: a demo dataset can sit on this device with nobody signed in
+  // (the demo session). Re-checked when the page opens; clearing it ends
+  // the demo and removes Alex's fake friends and chats for good.
+  const [demoDataPresent, setDemoDataPresent] = useState(() => hasDemoSocial());
   const [usage, setUsage] = useState<StorageUsage | null>(null);
   const [cropDialogOpen, setCropDialogOpen] = useState(false);
   const [pendingCropImage, setPendingCropImage] = useState<string | null>(null);
@@ -569,6 +574,26 @@ function SettingsPage() {
             </div>
             <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" aria-hidden />
           </Link>
+          {!user && demoDataPresent && (
+            <button
+              type="button"
+              className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
+              onClick={() => {
+                exitDemoSession();
+                setDemoDataPresent(false);
+                toast.success("Demo data cleared — Alex's friends and chats are gone");
+              }}
+            >
+              <Tile icon={Trash2} tint="--warning" />
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">Clear demo data</p>
+                <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">
+                  Removes the stored demo friends, chats and profile so they can&apos;t come back
+                  after a real sign-in. Your local library is untouched.
+                </p>
+              </div>
+            </button>
+          )}
         </Group>
 
         <Group title="Profile" footer="Used across the dashboard, arena and reports.">
@@ -908,6 +933,17 @@ function SettingsPage() {
 
         <Group title="Appearance" footer="Density, type size and control size are yours to tune.">
           <ThemePicker />
+          <div className="px-4 py-3">
+            <p className="mb-2 text-[15px]">Document theme</p>
+            <DocumentThemePicker
+              value={s.documentTheme ?? "classic"}
+              onChange={(theme) => set("documentTheme", theme)}
+            />
+            <p className="mt-2 text-[12px] leading-5 text-muted-foreground">
+              The shared interior theme for module and course reading — the same picker that lives
+              on each module and lesson page, here for the whole app.
+            </p>
+          </div>
           <ToggleRow
             icon={Zap}
             tint="--chart-4"

@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
   Sparkles,
+  Star,
   Wand2,
 } from "lucide-react";
 import { AppPage } from "@/components/app-page";
@@ -19,7 +20,15 @@ import { MathText } from "@/components/math/math-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { courseStats, nextLesson } from "@/lib/courses";
+import { matchesLabelFilter, sortCourses, type CourseSort } from "@/lib/library-sort";
 import { openImportPanel } from "@/lib/import-panel";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
@@ -94,16 +103,21 @@ function CoursesPage() {
   const { state } = useKnowly();
   const tour = useFeatureTour("knowly.courses.tour.v1");
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<CourseSort>("recent");
+  const [labelFilter, setLabelFilter] = useState("all");
   const courses = useMemo(() => {
     const term = query.trim().toLowerCase();
-    if (!term) return state.courses;
-    return state.courses.filter((course) =>
-      [course.title, course.subject, course.description, course.tags.join(" ")]
-        .join(" ")
-        .toLowerCase()
-        .includes(term),
+    const filtered = state.courses.filter(
+      (course) =>
+        matchesLabelFilter(course.labelIds, labelFilter) &&
+        (!term ||
+          [course.title, course.subject, course.description, course.tags.join(" ")]
+            .join(" ")
+            .toLowerCase()
+            .includes(term)),
     );
-  }, [state.courses, query]);
+    return sortCourses(filtered, state.courseProgress, sort);
+  }, [state.courses, state.courseProgress, query, sort, labelFilter]);
 
   return (
     <AppPage>
@@ -138,6 +152,33 @@ function CoursesPage() {
             className="pl-9"
           />
         </div>
+        <Select value={sort} onValueChange={(value) => setSort(value as CourseSort)}>
+          <SelectTrigger className="w-44" aria-label="Sort courses">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="recent">Recently updated</SelectItem>
+            <SelectItem value="title">Title A–Z</SelectItem>
+            <SelectItem value="most-progress">Most progress</SelectItem>
+            <SelectItem value="least-progress">Least progress</SelectItem>
+          </SelectContent>
+        </Select>
+        {state.labels.length > 0 && (
+          <Select value={labelFilter} onValueChange={setLabelFilter}>
+            <SelectTrigger className="w-44" aria-label="Filter courses by label">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All labels</SelectItem>
+              {state.labels.map((l) => (
+                <SelectItem key={l.id} value={l.id}>
+                  {l.emoji ? `${l.emoji} ` : ""}
+                  {l.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <Badge variant="outline">{state.courses.length} courses</Badge>
       </div>
 
@@ -164,35 +205,51 @@ function CoursesPage() {
 }
 
 function CourseCard({ course }: { course: Course }) {
-  const { state } = useKnowly();
+  const { state, updateCourse } = useKnowly();
   const progress = state.courseProgress[course.id];
   const stats = courseStats(course, progress);
   const next = nextLesson(course, progress);
 
   return (
-    <Link
-      to="/courses/$courseId"
-      params={{ courseId: course.id }}
-      className="panel group flex min-w-0 flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35"
-    >
+    <div className="panel group flex min-w-0 flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35">
       <div className="h-1.5 w-full" style={{ background: course.color }} />
       <div className="flex flex-1 flex-col p-5">
         <div className="flex items-start gap-3">
-          <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-surface-2 text-2xl ring-1 ring-border">
-            {course.emoji || "📘"}
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <h2 className="truncate font-display text-lg font-semibold">
-                <MathText text={course.title} />
-              </h2>
-              <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+          <Link
+            to="/courses/$courseId"
+            params={{ courseId: course.id }}
+            className="flex min-w-0 flex-1 items-start gap-3"
+          >
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-surface-2 text-2xl ring-1 ring-border">
+              {course.emoji || "📘"}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h2 className="truncate font-display text-lg font-semibold">
+                  <MathText text={course.title} />
+                </h2>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+              </div>
+              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                <MathText text={course.subject} />
+                {course.level ? ` · ${course.level}` : ""}
+              </p>
             </div>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              <MathText text={course.subject} />
-              {course.level ? ` · ${course.level}` : ""}
-            </p>
-          </div>
+          </Link>
+          <button
+            type="button"
+            aria-label={`Toggle favorite for ${course.title}`}
+            aria-pressed={course.favorite ?? false}
+            onClick={() => updateCourse(course.id, { favorite: !course.favorite })}
+            className="grid size-8 shrink-0 place-items-center rounded-full hover:bg-surface-2"
+          >
+            <Star
+              className={cn(
+                "size-4",
+                course.favorite ? "fill-primary text-primary" : "text-muted-foreground",
+              )}
+            />
+          </button>
         </div>
 
         {course.description && (
@@ -242,7 +299,7 @@ function CourseCard({ course }: { course: Course }) {
           )}
         </div>
       </div>
-    </Link>
+    </div>
   );
 }
 
@@ -257,7 +314,7 @@ function EmptyCourses({ hasCourses }: { hasCourses: boolean }) {
       </h2>
       <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
         {hasCourses
-          ? "Try a different title, subject or tag."
+          ? "Try a different search, sort or label."
           : "Generate a full course from a topic or reference notes, add one your AI wrote, or build the structure by hand."}
       </p>
       {!hasCourses && (

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 import {
   DEMO_SESSION_CHANGED_EVENT,
+  clearDemoSocialOnRealAuthEvent,
   exitDemoSession,
   getDemoSessionProfile,
   isDemoSessionStored,
@@ -126,9 +127,7 @@ describe("demo session lifecycle", () => {
     notifyDemoSessionChanged();
     expect(dispatchEvent).toHaveBeenCalledTimes(1);
     expect(dispatchEvent.mock.calls[0][0]).toBeInstanceOf(Event);
-    expect((dispatchEvent.mock.calls[0][0] as Event).type).toBe(
-      DEMO_SESSION_CHANGED_EVENT,
-    );
+    expect((dispatchEvent.mock.calls[0][0] as Event).type).toBe(DEMO_SESSION_CHANGED_EVENT);
   });
 
   it("exitDemoSession removes the dataset and notifies listeners", async () => {
@@ -139,9 +138,7 @@ describe("demo session lifecycle", () => {
     expect(getDemoSessionProfile()).toBeNull();
     await expect(isDemoSocialActive()).resolves.toBe(false);
     expect(dispatchEvent).toHaveBeenCalledTimes(1);
-    expect((dispatchEvent.mock.calls[0][0] as Event).type).toBe(
-      DEMO_SESSION_CHANGED_EVENT,
-    );
+    expect((dispatchEvent.mock.calls[0][0] as Event).type).toBe(DEMO_SESSION_CHANGED_EVENT);
   });
 
   it("exitDemoSession is a no-op (except the notification) with no dataset", () => {
@@ -176,5 +173,40 @@ describe("demoUpdateMyProfile", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error).toBe("unavailable");
+  });
+});
+
+describe("clearDemoSocialOnRealAuthEvent (item 96)", () => {
+  it("clears the dataset on a real sign-in, so fake friends cannot resurface later", () => {
+    loadDemoSocial(seed());
+    expect(isDemoSessionStored()).toBe(true);
+    clearDemoSocialOnRealAuthEvent("SIGNED_IN");
+    expect(isDemoSessionStored()).toBe(false);
+  });
+
+  it("clears the dataset on a real sign-out, so a dataset stored mid-session cannot resurrect the demo", () => {
+    loadDemoSocial(seed());
+    clearDemoSocialOnRealAuthEvent("SIGNED_OUT");
+    expect(isDemoSessionStored()).toBe(false);
+  });
+
+  it("leaves the dataset alone on other auth events", () => {
+    loadDemoSocial(seed());
+    for (const event of [
+      "INITIAL_SESSION",
+      "TOKEN_REFRESHED",
+      "PASSWORD_RECOVERY",
+      "USER_UPDATED",
+    ]) {
+      clearDemoSocialOnRealAuthEvent(event);
+      expect(isDemoSessionStored()).toBe(true);
+    }
+  });
+
+  it("is a no-op with no dataset stored", () => {
+    expect(isDemoSessionStored()).toBe(false);
+    clearDemoSocialOnRealAuthEvent("SIGNED_IN");
+    clearDemoSocialOnRealAuthEvent("SIGNED_OUT");
+    expect(isDemoSessionStored()).toBe(false);
   });
 });

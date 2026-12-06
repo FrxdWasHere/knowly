@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
 import { DEFAULT_STATE } from "@/lib/defaults";
-import { decideInitialCloudLoad, countLibraryItems, isEffectivelyEmptyLibrary } from "@/lib/cloud-account-switch";
+import {
+  decideInitialCloudLoad,
+  countLibraryItems,
+  isEffectivelyEmptyLibrary,
+} from "@/lib/cloud-account-switch";
 import {
   createCloudAppState,
   loadCloudAppState,
@@ -84,8 +88,16 @@ function readActiveUser() {
   return readStorage(ACTIVE_USER_KEY);
 }
 
-function readLastSeen(userId: string) {
-  return readStorage(`${LAST_SEEN_PREFIX}.${userId}`);
+/**
+ * Item 100: the last-seen cloud timestamp, validated. A corrupted value
+ * ("garbage", "") reads as "unknown" (null) instead of a date — the
+ * caller treats unknown as "cloud changed elsewhere" and downloads,
+ * never uploads a stale library over a newer cloud copy.
+ */
+function readLastSeen(userId: string): string | null {
+  const raw = readStorage(`${LAST_SEEN_PREFIX}.${userId}`);
+  if (raw === null) return null;
+  return Number.isFinite(Date.parse(raw)) ? raw : null;
 }
 
 function removeStorage(key: string) {
@@ -648,9 +660,7 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       const expectedUpdatedAt = remoteAt.current ?? latest.updatedAt;
       const updatedAt = await replaceCloudAppState(user.id, empty, expectedUpdatedAt);
       if (!updatedAt) {
-        throw new Error(
-          "The cloud copy changed on another device — try erasing it again.",
-        );
+        throw new Error("The cloud copy changed on another device — try erasing it again.");
       }
       markSynced(user.id, updatedAt, empty);
       setNotice("Cloud copy erased — a recovery backup was saved on this device first.");

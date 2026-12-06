@@ -126,3 +126,46 @@ describe("initial cloud load on sign-in (bug 1: account switching)", () => {
     ).toEqual({ kind: "download-cloud" });
   });
 });
+
+describe("decideInitialCloudLoad with corrupted timestamps (item 100)", () => {
+  const ownedUnchanged = {
+    userId: "user-b",
+    activeUserId: "user-b",
+    cloudUpdatedAt: "2026-11-20T00:00:00.000Z",
+    lastSeen: "2026-11-20T00:00:00.000Z",
+    localMatchesCloud: false,
+    hasLocalSnapshot: false,
+  };
+
+  it("uploads local edits when both timestamps are valid and equal", () => {
+    expect(decideInitialCloudLoad(ownedUnchanged)).toEqual({ kind: "upload-local" });
+  });
+
+  it("downloads the cloud copy when lastSeen is garbage, instead of uploading over it", () => {
+    // The old code did Date.parse(cloud) > Date.parse("garbage") — NaN,
+    // so the comparison was false and a stale local library uploaded
+    // over the newer cloud copy.
+    expect(decideInitialCloudLoad({ ...ownedUnchanged, lastSeen: "garbage" })).toEqual({
+      kind: "download-cloud",
+    });
+    expect(decideInitialCloudLoad({ ...ownedUnchanged, lastSeen: "" })).toEqual({
+      kind: "download-cloud",
+    });
+  });
+
+  it("downloads the cloud copy when cloudUpdatedAt is garbage", () => {
+    expect(decideInitialCloudLoad({ ...ownedUnchanged, cloudUpdatedAt: "garbage" })).toEqual({
+      kind: "download-cloud",
+    });
+  });
+
+  it("still downloads when the cloud is newer, garbage or not", () => {
+    expect(
+      decideInitialCloudLoad({
+        ...ownedUnchanged,
+        cloudUpdatedAt: "2026-11-21T00:00:00.000Z",
+        lastSeen: "garbage",
+      }),
+    ).toEqual({ kind: "download-cloud" });
+  });
+});

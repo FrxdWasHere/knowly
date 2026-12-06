@@ -113,6 +113,7 @@ export const DEFAULT_SETTINGS: Settings = {
   colorblindPalette: false,
   focusIndicators: true,
   timerMultiplier: 1,
+  profileSyncPending: false,
   autoReveal: false,
   shuffleStudy: false,
   showHints: true,

@@ -26,6 +26,7 @@ import {
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
+import { syncProfileFromSettings } from "@/lib/social";
 import type { RecoveryBackupMeta } from "@/store/cloud-sync";
 import { resolveBackNavigation } from "@/lib/back-navigation";
 import { downloadOrShare } from "@/lib/download-or-share";
@@ -53,7 +54,7 @@ function AccountPage() {
     restoreRecoveryBackup,
     retry,
   } = useCloudSync();
-  const { state, exportState } = useKnowly();
+  const { state, exportState, updateSettings } = useKnowly();
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
@@ -212,6 +213,35 @@ function AccountPage() {
               >
                 {actionError || error}
               </p>
+            )}
+
+            {state.settings.profileSyncPending && (
+              <div role="alert" className="rounded-xl border-2 border-warning/40 bg-warning/10 p-4">
+                <p className="text-sm font-bold">Your profile hasn&apos;t synced yet</p>
+                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                  Knowly couldn&apos;t save your profile when you finished onboarding — usually
+                  because you were offline — so friends and leagues may see a blank profile until it
+                  syncs.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      const result = await syncProfileFromSettings(
+                        state.settings,
+                        state.onboardingComplete,
+                      );
+                      if (!result.ok) throw new Error(result.message);
+                      updateSettings({ profileSyncPending: false });
+                    })
+                  }
+                >
+                  <RefreshCw /> Retry profile sync
+                </Button>
+              </div>
             )}
 
             <div className="space-y-3 border-t border-border pt-4">

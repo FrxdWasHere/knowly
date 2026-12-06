@@ -275,6 +275,8 @@ export interface ListPublishedDecksOptions {
   sort?: LibrarySort;
   /** Exact subject match; omit for all subjects. */
   subject?: string;
+  /** Text search over published deck titles and descriptions; omit for no search. */
+  q?: string;
   /** 0-based page. Defaults to 0. */
   page?: number;
   /** Defaults to LIBRARY_PAGE_SIZE (20). */

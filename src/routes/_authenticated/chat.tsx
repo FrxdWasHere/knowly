@@ -34,15 +34,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import {
-  MessageCircle,
-  Plus,
-  Search,
-  Settings,
-  UserPlus,
-  Users,
-  X,
-} from "lucide-react";
+import { MessageCircle, Plus, Search, Settings, UserPlus, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { SocialAvatar } from "@/components/social/social-avatar";
@@ -94,6 +86,7 @@ import {
   shouldNotifyForMessage,
   subscribeToNewMessages,
   subscribeToThread,
+  syncProfileFromSettings,
   threadDisplayName,
   threadPreview,
   uploadGroupIcon,
@@ -142,7 +135,7 @@ export const Route = createFileRoute("/_authenticated/chat")({
 
 function ChatPage() {
   const { user } = useAuth();
-  const { state } = useKnowly();
+  const { state, updateSettings } = useKnowly();
   const navigate = useNavigate();
   const search = Route.useSearch();
   // Demo profile (offline): a stored demo dataset stands in for a signed-in user.
@@ -160,7 +153,9 @@ function ChatPage() {
     () => search.room ?? null,
   );
   const [roomHubOpen, setRoomHubOpen] = useState(() => search.rooms === true);
-  const [myRooms, setMyRooms] = useState<{ room: StudyRoom; member: import("@/lib/social").StudyRoomMember }[]>([]);
+  const [myRooms, setMyRooms] = useState<
+    { room: StudyRoom; member: import("@/lib/social").StudyRoomMember }[]
+  >([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [members, setMembers] = useState<string[]>([]);
   const [memberRows, setMemberRows] = useState<ChatThreadMember[]>([]);
@@ -274,6 +269,17 @@ function ChatPage() {
     if (!configured || !myId || ensuredProfileRef.current) return;
     ensuredProfileRef.current = true;
     const settings = state.settings;
+    // Item 97: when an onboarding profile sync failed (usually offline),
+    // this mount IS the retry — push the fields with an upsert, not just
+    // ensure the row exists, and clear the queued flag on success. The
+    // server onboarding flag follows the local one, so a mid-onboarding
+    // failure never marks the server profile complete early.
+    if (settings.profileSyncPending) {
+      void syncProfileFromSettings(settings, state.onboardingComplete).then((result) => {
+        if (result.ok) updateSettings({ profileSyncPending: false });
+      });
+      return;
+    }
     void ensureMyProfileRow({
       display_name: settings.displayName?.trim() || "Scholar",
       avatar_emoji: settings.avatarEmoji,
@@ -432,16 +438,13 @@ function ChatPage() {
       }
       const sender = profilesRef.current.get(message.sender_id);
       const thread = threadsRef.current.find((t) => t.thread.id === message.thread_id);
-      const threadName = thread
-        ? threadDisplayName(thread, myId, profilesRef.current)
-        : "Chat";
+      const threadName = thread ? threadDisplayName(thread, myId, profilesRef.current) : "Chat";
       const senderName = sender?.display_name ?? "Someone";
       const myUsername = myUsernameRef.current;
       const mentioned =
         myUsername !== null &&
         extractMentionedUsernames(message.body).includes(myUsername.toLowerCase());
-      const preview =
-        message.body.length > 80 ? `${message.body.slice(0, 80)}…` : message.body;
+      const preview = message.body.length > 80 ? `${message.body.slice(0, 80)}…` : message.body;
       toast(mentioned ? `${senderName} mentioned you` : `${senderName} · ${threadName}`, {
         description: preview,
         action: {
@@ -575,9 +578,7 @@ function ChatPage() {
       : undefined;
   const selectedOther = selectedOtherId ? (profiles.get(selectedOtherId) ?? null) : null;
   const myProfile = myId ? profiles.get(myId) : undefined;
-  const myThreadRole = myId
-    ? (memberRows.find((m) => m.user_id === myId)?.role ?? null)
-    : null;
+  const myThreadRole = myId ? (memberRows.find((m) => m.user_id === myId)?.role ?? null) : null;
   const mentionable = members
     .filter((id) => id !== myId)
     .map((id) => profiles.get(id))
@@ -665,9 +666,7 @@ function ChatPage() {
       )}
 
       {loading ? (
-        <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-          Loading your chats…
-        </p>
+        <p className="px-4 py-10 text-center text-sm text-muted-foreground">Loading your chats…</p>
       ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* Far-left rail: DM home, conversations, study rooms, create. */}
