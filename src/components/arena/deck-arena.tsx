@@ -395,27 +395,29 @@ export function DeckArena({ deckId }: { deckId: string }) {
 
         {question.type === "multiple-choice" || question.type === "true-false" ? (
           <div className="stagger mt-6 grid gap-2">
-            {(question.type === "true-false" ? ["True", "False"] : shuffledOptions).map((opt) => {
-              const isAnswer = opt.trim().toLowerCase() === question.answer.trim().toLowerCase();
-              const chosen = input === opt;
-              return (
-                <button
-                  key={opt}
-                  disabled={revealed}
-                  onClick={() => {
-                    setInput(opt);
-                    resolve(checkAnswer(question, opt));
-                  }}
-                  className={cn(
-                    "press min-h-[44px] rounded-xl border border-border break-words bg-surface-2/60 px-4 py-3 text-left text-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/60",
-                    revealed && isAnswer && "border-success bg-success/15",
-                    revealed && chosen && !isAnswer && "border-destructive bg-destructive/15",
-                  )}
-                >
-                  <MathText text={opt} />
-                </button>
-              );
-            })}
+            {(question.type === "true-false" ? ["True", "False"] : shuffledOptions).map(
+              (opt, optionIndex) => {
+                const isAnswer = opt.trim().toLowerCase() === question.answer.trim().toLowerCase();
+                const chosen = input === opt;
+                return (
+                  <button
+                    key={`${opt}-${optionIndex}`}
+                    disabled={revealed}
+                    onClick={() => {
+                      setInput(opt);
+                      resolve(checkAnswer(question, opt));
+                    }}
+                    className={cn(
+                      "press min-h-[44px] rounded-xl border border-border break-words bg-surface-2/60 px-4 py-3 text-left text-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/60",
+                      revealed && isAnswer && "border-success bg-success/15",
+                      revealed && chosen && !isAnswer && "border-destructive bg-destructive/15",
+                    )}
+                  >
+                    <MathText text={opt} />
+                  </button>
+                );
+              },
+            )}
           </div>
         ) : question.type === "flashcard" ? (
           <div className="mt-6">

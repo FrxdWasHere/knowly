@@ -1156,11 +1156,11 @@ function RoundsSession() {
 
         {isChoice && displayQuestion?.options && showOptions && (
           <ul className="mt-6 grid gap-2">
-            {displayQuestion.options.map((option) => {
+            {displayQuestion.options.map((option, optionIndex) => {
               const gone = eliminated.includes(option);
               const isAnswer = option === displayQuestion.answer;
               return (
-                <li key={option}>
+                <li key={`${option}-${optionIndex}`}>
                   <button
                     disabled={!!feedback || eliminated.includes(option)}
                     onClick={() => {

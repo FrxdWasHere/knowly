@@ -57,12 +57,12 @@ function MultipleSelectQuestion({
     <div className="mt-6 space-y-3">
       <p className="text-xs text-muted-foreground">Select every correct answer.</p>
       <div className="grid gap-2">
-        {options.map((option) => {
+        {options.map((option, optionIndex) => {
           const isSelected = selected.includes(option);
           const isCorrect = correct.includes(option);
           return (
             <button
-              key={option}
+              key={`${option}-${optionIndex}`}
               type="button"
               role="checkbox"
               aria-checked={isSelected}

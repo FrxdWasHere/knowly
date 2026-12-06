@@ -623,3 +623,57 @@ describe("normalizeState — malformed saved learning path (#6)", () => {
     }
   });
 });
+
+describe("normalizeState — stale deck references are pruned (#38)", () => {
+  it("drops mastered, bookmark, suspended, SRS and note ids for questions that are gone", () => {
+    const deck = goodDeck({
+      masteredIds: ["q1", "q-gone"],
+      bookmarks: ["q1", "q-gone"],
+      suspended: ["q-gone"],
+      srs: {
+        q1: { ease: 2.5, interval: 3, due: 1, reps: 2, lapses: 0, lastReviewed: 1, streak: 2 },
+        "q-gone": {
+          ease: 2.5,
+          interval: 1,
+          due: 1,
+          reps: 1,
+          lapses: 0,
+          lastReviewed: 1,
+          streak: 0,
+        },
+      },
+      notes: { q1: "keep me", "q-gone": "stale" },
+    });
+    const next = normalizeState({ decks: [deck] } as never);
+    const kept = next.decks[0];
+    expect(kept.masteredIds).toEqual(["q1"]);
+    expect(kept.bookmarks).toEqual(["q1"]);
+    expect(kept.suspended).toEqual([]);
+    expect(Object.keys(kept.srs ?? {})).toEqual(["q1"]);
+    expect(kept.notes).toEqual({ q1: "keep me" });
+  });
+
+  it("keeps the deck usable when every reference is stale", () => {
+    const deck = goodDeck({
+      masteredIds: ["q-gone"],
+      bookmarks: ["q-gone"],
+      suspended: ["q-gone"],
+      srs: {
+        "q-gone": {
+          ease: 2.5,
+          interval: 1,
+          due: 1,
+          reps: 1,
+          lapses: 0,
+          lastReviewed: 1,
+          streak: 0,
+        },
+      },
+      notes: { "q-gone": "stale" },
+    });
+    const next = normalizeState({ decks: [deck] } as never);
+    expect(next.decks).toHaveLength(1);
+    expect(next.decks[0].masteredIds).toEqual([]);
+    expect(next.decks[0].questions).toHaveLength(1);
+  });
+});

@@ -75,6 +75,15 @@ function buildQuestion(
       } else if (!q.options.includes(answer)) {
         errors.push(`questions[${i}]: the correct answer isn't one of the options you listed.`);
       }
+      if ((q.options ?? []).some((option) => !option.trim())) {
+        errors.push(`questions[${i}]: multiple-choice options cannot be blank.`);
+      }
+      if (
+        new Set((q.options ?? []).map((option) => option.trim().toLowerCase())).size !==
+        (q.options ?? []).length
+      ) {
+        errors.push(`questions[${i}]: multiple-choice options must be unique.`);
+      }
       if (!q.tutor?.whyCorrect?.trim()) {
         warnings.push(
           `questions[${i}]: multiple-choice questions should explain why the correct option is right.`,
@@ -167,6 +176,12 @@ function buildQuestion(
         errors.push(
           `questions[${i}]: ordering questions need at least 2 items, listed in the correct order.`,
         );
+      } else if (q.items.some((item) => !item.trim())) {
+        errors.push(`questions[${i}]: ordering items cannot be blank.`);
+      } else if (
+        new Set(q.items.map((item) => item.trim().toLowerCase())).size !== q.items.length
+      ) {
+        errors.push(`questions[${i}]: ordering items must be unique.`);
       } else {
         answer = serializeOrdering(q.items);
       }
@@ -181,6 +196,12 @@ function buildQuestion(
         errors.push(
           `questions[${i}]: every pair needs both the question side and the answer side filled in.`,
         );
+      } else if (new Set(q.pairs.map((p) => p.left.trim().toLowerCase())).size !== q.pairs.length) {
+        errors.push(`questions[${i}]: matching pairs must have unique question sides.`);
+      } else if (
+        new Set(q.pairs.map((p) => p.right.trim().toLowerCase())).size !== q.pairs.length
+      ) {
+        errors.push(`questions[${i}]: matching pairs must have unique answer sides.`);
       } else {
         answer = serializeMatching(q.pairs);
       }
@@ -208,6 +229,12 @@ function buildQuestion(
         errors.push(
           `questions[${i}]: there are ${slots} ${BLANK_TOKEN} blank(s) in the question but ${q.blanks.length} answer word(s).`,
         );
+      } else if (q.blanks.some((blank) => !blank.trim())) {
+        errors.push(`questions[${i}]: word-bank blanks cannot be blank.`);
+      } else if (
+        new Set(q.blanks.map((blank) => blank.trim().toLowerCase())).size !== q.blanks.length
+      ) {
+        errors.push(`questions[${i}]: word-bank blanks must be unique.`);
       } else {
         answer = serializeWordBank(q.blanks);
         if (!q.wordBank || q.wordBank.length <= q.blanks.length) {
@@ -316,7 +343,18 @@ export function validateDeckJson(raw: string): ValidationResult {
     return { ok: false, errors, warnings };
   }
 
+  // A deck that repeats the same question would study it twice and count
+  // it twice in due totals, so a repeated question text fails the import
+  // instead of landing as a second card.
+  const seenDeckText = new Set<string>();
   const questions: Question[] = parsed.data.questions.map((q, i) => {
+    const text = q.question.trim().toLowerCase();
+    if (seenDeckText.has(text)) {
+      errors.push(
+        `questions[${i}]: this question is a duplicate of an earlier question in this deck.`,
+      );
+    }
+    seenDeckText.add(text);
     if (!q.explanation)
       warnings.push(`questions[${i}]: no explanation given — adding one makes review stronger.`);
     if (!q.concept)
@@ -766,13 +804,27 @@ export function validateQuestionsJson(
 
   const existingText = new Set(existing.map((q) => q.question.trim().toLowerCase()));
 
-  const questions: Question[] = parsed.data.questions.map((q, i) => {
-    if (existingText.has(q.question.trim().toLowerCase())) {
+  // A question repeated inside the paste itself would land twice, so the
+  // second copy is dropped (with a warning) instead of doubling the card.
+  // Duplicates against the existing deck stay warnings — addQuestions
+  // dedupes those by normalised text as well.
+  const seenPackText = new Set<string>();
+  const questions: Question[] = [];
+  parsed.data.questions.forEach((q, i) => {
+    const text = q.question.trim().toLowerCase();
+    if (seenPackText.has(text)) {
+      warnings.push(
+        `questions[${i}]: this question appears more than once in the paste — keeping only the first copy.`,
+      );
+      return;
+    }
+    seenPackText.add(text);
+    if (existingText.has(text)) {
       warnings.push(`questions[${i}]: looks like a duplicate of a question already in this deck.`);
     }
     if (!q.explanation)
       warnings.push(`questions[${i}]: no explanation given — adding one makes review stronger.`);
-    return buildQuestion(q, i, errors, warnings, q.id || uid());
+    questions.push(buildQuestion(q, i, errors, warnings, q.id || uid()));
   });
 
   if (errors.length) return { ok: false, errors, warnings };
