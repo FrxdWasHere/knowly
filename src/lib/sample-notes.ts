@@ -1,5 +1,6 @@
 import { getNotebook, listPages, putNotebook, putPage } from "@/lib/notes/db";
 import { PAGE_SIZES, type NotePage, type NotebookMeta } from "@/lib/notes/types";
+import { buildSampleNotebooks } from "@/lib/sample-profile";
 
 const NOTEBOOK_ID = "knowly-dev-sample-notebook";
 const PAGE_ID = "knowly-dev-sample-notebook-page";
@@ -109,5 +110,19 @@ export async function loadSampleNotebook(): Promise<NotebookMeta> {
 
   await putPage(page);
   await putNotebook(notebook);
+
+  // Alex's own notebooks from the demo profile (Dec 2026): seed each
+  // bundle once — skip ones already present so re-loading the demo
+  // never duplicates pages. The sandbox notebook above is untouched.
+  try {
+    for (const bundle of buildSampleNotebooks()) {
+      if (await getNotebook(bundle.notebook.id)) continue;
+      for (const bundlePage of bundle.pages) await putPage(bundlePage);
+      await putNotebook(bundle.notebook);
+    }
+  } catch (error) {
+    console.error("[loadSampleNotebook] Could not seed demo notebooks:", error);
+  }
+
   return notebook;
 }

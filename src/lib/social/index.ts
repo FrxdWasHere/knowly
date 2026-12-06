@@ -31,6 +31,7 @@ export * from "./library-logic";
 export * from "./library";
 export * from "./chat-logic";
 export * from "./chat";
+export * from "./demo-social";
 export * from "./study-room-logic";
 export * from "./study-rooms";
 export * from "./image-uploads";

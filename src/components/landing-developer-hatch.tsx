@@ -21,7 +21,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { loadSampleNotebook } from "@/lib/sample-notes";
-import { buildSampleProfile } from "@/lib/sample-profile";
+import { buildSampleProfile, buildSampleSocial } from "@/lib/sample-profile";
+import { loadDemoSocial } from "@/lib/social/demo-social";
 import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
@@ -71,6 +72,7 @@ export function LandingDeveloperHatch({
 
     try {
       await loadSampleNotebook();
+      loadDemoSocial(buildSampleSocial());
     } catch (loadError) {
       setError(
         loadError instanceof Error
@@ -85,7 +87,7 @@ export function LandingDeveloperHatch({
     setPassword("");
     setError("");
     toast.success(
-      `Dev profile ready — ${sample.decks.length} decks, ${sample.courses.length} courses, ${sample.modules.length} modules, and a sample notebook.`,
+      `Dev profile ready — ${sample.decks.length} decks, ${sample.courses.length} courses, ${sample.modules.length} modules, plus a sample notebook, demo friends and chats.`,
     );
   };
 

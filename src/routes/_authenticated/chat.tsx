@@ -72,9 +72,11 @@ import {
   deleteMessage,
   ensureMyProfileRow,
   extractMentionedUsernames,
+  getDemoMyId,
   getFriendIds,
   getProfilesByIds,
   getThreadMessages,
+  hasDemoSocial,
   isSocialConfigured,
   isThreadUnread,
   listMyStudyRooms,
@@ -139,8 +141,9 @@ function ChatPage() {
   const { state } = useKnowly();
   const navigate = useNavigate();
   const search = Route.useSearch();
-  const configured = isSocialConfigured();
-  const myId = user?.id ?? null;
+  // Demo profile (offline): a stored demo dataset stands in for a signed-in user.
+  const configured = isSocialConfigured() || hasDemoSocial();
+  const myId = user?.id ?? getDemoMyId();
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);

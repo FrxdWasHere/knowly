@@ -12,10 +12,26 @@ import {
   wrapQuery,
   type SocialResult,
 } from "./social-client";
+import {
+  demoAcceptFriendRequest,
+  demoAreFriends,
+  demoBlockUser,
+  demoDeclineFriendRequest,
+  demoGetFriendIds,
+  demoGetFriendshipWith,
+  demoListFriends,
+  demoListIncomingRequests,
+  demoListOutgoingRequests,
+  demoRemoveFriendship,
+  demoSendFriendRequest,
+  hasDemoSocial,
+  isDemoSocialActive,
+} from "./demo-social";
 import type { Friendship } from "./types";
 
 /** Send a friend request. A duplicate / existing pair comes back as conflict. */
 export async function sendFriendRequest(addresseeId: string): Promise<SocialResult<Friendship>> {
+  if (await isDemoSocialActive()) return demoSendFriendRequest(addresseeId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   if (addresseeId === auth.userId) {
@@ -37,6 +53,7 @@ export async function sendFriendRequest(addresseeId: string): Promise<SocialResu
 
 /** All accepted friendships I am part of (either direction). */
 export async function listFriends(): Promise<SocialResult<Friendship[]>> {
+  if (await isDemoSocialActive()) return demoListFriends();
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -52,6 +69,7 @@ export async function listFriends(): Promise<SocialResult<Friendship[]>> {
 
 /** The other side's user id for each accepted friendship. */
 export async function getFriendIds(): Promise<SocialResult<string[]>> {
+  if (await isDemoSocialActive()) return demoGetFriendIds();
   const friends = await listFriends();
   if (!friends.ok) return friends;
   const auth = await requireSocialUser();
@@ -66,6 +84,7 @@ export async function getFriendIds(): Promise<SocialResult<string[]>> {
 
 /** Incoming pending requests (I am the addressee). */
 export async function listIncomingRequests(): Promise<SocialResult<Friendship[]>> {
+  if (await isDemoSocialActive()) return demoListIncomingRequests();
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -81,6 +100,7 @@ export async function listIncomingRequests(): Promise<SocialResult<Friendship[]>
 
 /** Outgoing pending requests (I am the requester). */
 export async function listOutgoingRequests(): Promise<SocialResult<Friendship[]>> {
+  if (await isDemoSocialActive()) return demoListOutgoingRequests();
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -96,6 +116,7 @@ export async function listOutgoingRequests(): Promise<SocialResult<Friendship[]>
 
 /** Accept a pending request (addressee only — enforced by RLS + the eq). */
 export async function acceptFriendRequest(friendshipId: string): Promise<SocialResult<Friendship>> {
+  if (await isDemoSocialActive()) return demoAcceptFriendRequest(friendshipId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -113,6 +134,7 @@ export async function acceptFriendRequest(friendshipId: string): Promise<SocialR
 
 /** Decline a pending request (addressee only). */
 export async function declineFriendRequest(friendshipId: string): Promise<SocialResult<Friendship>> {
+  if (await isDemoSocialActive()) return demoDeclineFriendRequest(friendshipId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -134,6 +156,7 @@ export async function declineFriendRequest(friendshipId: string): Promise<Social
  * friends lists (status filter) and from future requests (unique index).
  */
 export async function blockUser(otherUserId: string): Promise<SocialResult<Friendship>> {
+  if (await isDemoSocialActive()) return demoBlockUser(otherUserId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   if (otherUserId === auth.userId) {
@@ -162,6 +185,7 @@ export async function blockUser(otherUserId: string): Promise<SocialResult<Frien
 
 /** Remove a friend (deletes the row) or withdraw my pending request. */
 export async function removeFriendship(friendshipId: string): Promise<SocialResult<null>> {
+  if (await isDemoSocialActive()) return demoRemoveFriendship(friendshipId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -175,6 +199,7 @@ export async function removeFriendship(friendshipId: string): Promise<SocialResu
 export async function getFriendshipWith(
   otherUserId: string,
 ): Promise<SocialResult<Friendship | null>> {
+  if (await isDemoSocialActive()) return demoGetFriendshipWith(otherUserId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -193,6 +218,7 @@ export async function getFriendshipWith(
 
 /** True when the other user is an accepted friend. */
 export async function areFriends(otherUserId: string): Promise<SocialResult<boolean>> {
+  if (await isDemoSocialActive()) return demoAreFriends(otherUserId);
   const row = await getFriendshipWith(otherUserId);
   if (!row.ok) return row;
   return { ok: true, data: row.data?.status === "accepted" };
@@ -208,6 +234,7 @@ export async function areFriends(otherUserId: string): Promise<SocialResult<bool
  * part of.
  */
 export function subscribeToFriendshipChanges(onChange: () => void): () => void {
+  if (hasDemoSocial()) return () => {};
   const client = getSocialClient();
   if (!client) return () => {};
   const channel = client.channel("friendships:incoming");

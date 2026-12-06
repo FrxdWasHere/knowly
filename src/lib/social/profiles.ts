@@ -22,6 +22,16 @@ import {
   wrapQuery,
   type SocialResult,
 } from "./social-client";
+import {
+  demoClaimUsername,
+  demoEnsureInviteCode,
+  demoEnsureMyProfileRow,
+  demoGetMyProfile,
+  demoGetProfilesByIds,
+  demoLookupByInviteCode,
+  demoLookupByUsername,
+  isDemoSocialActive,
+} from "./demo-social";
 import { normalizeUsername, validateUsername } from "./usernames";
 import { normalizeInviteCode, validateInviteCode } from "./invite-codes";
 import { normalizeProfileCustomization } from "./profile-customization";
@@ -29,6 +39,7 @@ import type { PublicProfileSummary, SocialProfile } from "./types";
 
 /** Own full profile row, or null when the user has no row yet. */
 export async function getMyProfile(): Promise<SocialResult<SocialProfile | null>> {
+  if (await isDemoSocialActive()) return demoGetMyProfile();
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -161,6 +172,7 @@ export async function updateMyProfileCustomization(fields: {
 export async function claimUsername(raw: string): Promise<SocialResult<SocialProfile>> {
   const validated = validateUsername(raw);
   if (!validated.ok) return socialError("unknown", validated.error);
+  if (await isDemoSocialActive()) return demoClaimUsername(raw);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -184,6 +196,7 @@ export async function claimUsername(raw: string): Promise<SocialResult<SocialPro
  * failed first attempt); otherwise a fresh code is generated.
  */
 export async function ensureInviteCode(generate: () => string): Promise<SocialResult<string>> {
+  if (await isDemoSocialActive()) return demoEnsureInviteCode(generate);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -221,6 +234,7 @@ export async function lookupByUsername(
 ): Promise<SocialResult<PublicProfileSummary | null>> {
   const validated = validateUsername(raw);
   if (!validated.ok) return socialError("unknown", validated.error);
+  if (await isDemoSocialActive()) return demoLookupByUsername(raw);
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
   const result = await client.rpc("lookup_profile_by_username", {
@@ -237,6 +251,7 @@ export async function lookupByInviteCode(
 ): Promise<SocialResult<PublicProfileSummary | null>> {
   const validated = validateInviteCode(raw);
   if (!validated.ok) return socialError("unknown", validated.error);
+  if (await isDemoSocialActive()) return demoLookupByInviteCode(raw);
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
   const result = await client.rpc("lookup_profile_by_invite_code", {
@@ -272,6 +287,7 @@ export async function ensureMyProfileRow(fields: {
   focus_subjects?: string[];
   daily_goal?: number;
 }): Promise<SocialResult<SocialProfile | null>> {
+  if (await isDemoSocialActive()) return demoEnsureMyProfileRow();
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   if (ensuredProfileUserIds.has(auth.userId)) {
@@ -290,6 +306,7 @@ export async function ensureMyProfileRow(fields: {
 
 /** Fetch showcase rows for a list of user ids (friends, league, feed). RLS: self + friends + pending-request counterparts + group-chat co-members (5.2.3 migration). */
 export async function getProfilesByIds(userIds: string[]): Promise<SocialResult<SocialProfile[]>> {
+  if (await isDemoSocialActive()) return demoGetProfilesByIds(userIds);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   if (userIds.length === 0) return { ok: true, data: [] };
