@@ -208,9 +208,10 @@ export function CoursePrintStudio({ course }: { course: Course }) {
         warnings,
         { signal: controller.signal },
       );
-      downloadBlob(blob, `${sanitizeDocxFilename(course.title, "course")} — study pack.docx`);
+      const result = await downloadBlob(blob, `${sanitizeDocxFilename(course.title, "course")} — study pack.docx`);
       setExportState({ kind: "idle" });
-      toast.success("Word document downloaded", {
+      if (result === "cancelled") return;
+      toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
         description: warningsToastDescription(warnings),
       });
     } catch (error) {
@@ -253,9 +254,10 @@ export function CoursePrintStudio({ course }: { course: Course }) {
         warnings,
         { signal: controller.signal },
       );
-      downloadBlob(blob, `${sanitizeDocxFilename(course.title, "course")} — split study pack.zip`);
+      const result = await downloadBlob(blob, `${sanitizeDocxFilename(course.title, "course")} — split study pack.zip`);
       setExportState({ kind: "idle" });
-      toast.success("Split Word files downloaded", {
+      if (result === "cancelled") return;
+      toast.success(result === "shared" ? "Split Word files shared" : "Split Word files downloaded", {
         description:
           warningsToastDescription(warnings) ??
           `One Word file per module (${course.modules.length} parts) in a single zip.`,

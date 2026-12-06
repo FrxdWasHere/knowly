@@ -76,6 +76,7 @@ import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { InstallAppButton } from "@/components/app-install";
 import { ThemePicker } from "@/components/theme-picker";
 import { useAppInstall } from "@/lib/app-install-context";
+import { downloadOrShare } from "@/lib/download-or-share";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
@@ -412,16 +413,15 @@ function SettingsPage() {
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     updateSettings({ [key]: value } as Partial<Settings>);
 
-  const download = () => {
+  const download = async () => {
     try {
       const blob = new Blob([exportState()], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `knowly-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success("Backup downloaded");
+      const result = await downloadOrShare(
+        blob,
+        `knowly-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      );
+      if (result === "cancelled") return;
+      toast.success(result === "shared" ? "Backup shared" : "Backup downloaded");
     } catch {
       toast.error("Couldn't create the backup file");
     }

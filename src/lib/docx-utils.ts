@@ -4,6 +4,7 @@
  */
 
 import { ShadingType, TextRun, type IBorderOptions, type IRunOptions } from "docx";
+import { downloadOrShare, type DownloadResult } from "@/lib/download-or-share";
 
 const GRAY_LIGHT = "94A3B8";
 
@@ -371,17 +372,12 @@ export function estimateDocxExport(args: {
 }
 
 /**
- * Trigger a browser download of a blob: the anchor must be in the DOM for
- * older Safari, and the object URL is revoked only after a short delay so
- * the download is not aborted in browsers that revoke eagerly.
+ * Trigger a browser download of a blob. On iOS / Android WebView the
+ * `download` attribute is ignored, so this goes through the native share
+ * sheet there instead (see `downloadOrShare`); desktop behaviour is the
+ * unchanged anchor download. Returns whether the file was shared,
+ * downloaded, or the user dismissed the share sheet.
  */
-export function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+export function downloadBlob(blob: Blob, filename: string): Promise<DownloadResult> {
+  return downloadOrShare(blob, filename);
 }

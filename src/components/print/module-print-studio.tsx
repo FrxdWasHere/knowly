@@ -236,8 +236,9 @@ export function ModulePrintStudio({ module }: { module: Module }) {
         warnings,
         { signal: controller.signal },
       );
-      downloadBlob(blob, `${sanitizeDocxFilename(module.title, "module")} — study sheet.docx`);
-      toast.success("Word document downloaded", {
+      const result = await downloadBlob(blob, `${sanitizeDocxFilename(module.title, "module")} — study sheet.docx`);
+      if (result === "cancelled") return;
+      toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
         description: warningsToastDescription(warnings),
       });
     } catch (error) {

@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { downloadOrShare } from "@/lib/download-or-share";
 import {
   FIELD_DOCS,
   SAMPLE_DECK_JSON,
@@ -118,12 +119,7 @@ function FormatPage() {
                   size="sm"
                   onClick={() => {
                     const blob = new Blob([SAMPLE_DECK_JSON], { type: "application/json" });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = "knowly-sample-deck.json";
-                    a.click();
-                    URL.revokeObjectURL(url);
+                    void downloadOrShare(blob, "knowly-sample-deck.json");
                   }}
                 >
                   <Download className="size-3.5" />
@@ -219,12 +215,7 @@ function FormatPage() {
                   size="sm"
                   onClick={() => {
                     const blob = new Blob([SAMPLE_COURSE_JSON], { type: "application/json" });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = "knowly-sample-course.json";
-                    a.click();
-                    URL.revokeObjectURL(url);
+                    void downloadOrShare(blob, "knowly-sample-course.json");
                   }}
                 >
                   <Download className="size-3.5" />
@@ -294,12 +285,7 @@ function FormatPage() {
                   size="sm"
                   onClick={() => {
                     const blob = new Blob([SAMPLE_MODULE_JSON], { type: "application/json" });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = "knowly-sample-module.json";
-                    a.click();
-                    URL.revokeObjectURL(url);
+                    void downloadOrShare(blob, "knowly-sample-module.json");
                   }}
                 >
                   <Download className="size-3.5" />
