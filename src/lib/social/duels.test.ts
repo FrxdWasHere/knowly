@@ -41,7 +41,7 @@ vi.mock("./social-client", () => {
   };
 });
 
-import { getDuel, submitDuelResult } from "./duels";
+import { cancelDuel, getDuel, submitDuelResult } from "./duels";
 
 /** Thenable query builder that records every call, like supabase-js. */
 type Call = [string, ...unknown[]];
@@ -370,5 +370,48 @@ describe("submitDuelResult — normal operation", () => {
     const result = await submitDuelResult("duel-1", { score: 8, total: 10, time_ms: 50_000, hints_used: 0 });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBe("conflict");
+  });
+});
+
+describe("cancelDuel — challenger withdraws a pending duel (Item 83)", () => {
+  it("withdraws a pending duel I challenged, guarded to challenger + pending", async () => {
+    // The mocked client resolves every query with this row: the update
+    // matched, so the duel comes back declined.
+    lastBuilder = null;
+    mocks.client.from = vi.fn(() => {
+      const b = table("duels");
+      b.resolveWith = { data: baseDuel({ status: "declined" }), error: null };
+      return b;
+    });
+    const result = await cancelDuel("duel-1");
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data.status).toBe("declined");
+    expect(lastBuilder).not.toBeNull();
+    const builder = lastBuilder as unknown as Builder;
+    expect(hasCall(builder, "update", { status: "declined" })).toBe(true);
+    expect(hasCall(builder, "eq", "id", "duel-1")).toBe(true);
+    // Challenger-only: the challenged player must not match this guard.
+    expect(hasCall(builder, "eq", "challenger_id", "user-a")).toBe(true);
+    expect(hasCall(builder, "eq", "challenged_id", "user-a")).toBe(false);
+    expect(hasCall(builder, "eq", "status", "pending")).toBe(true);
+  });
+
+  it("fails when no pending duel matches (already played, or not my challenge)", async () => {
+    mocks.client.from = vi.fn(() => {
+      const b = table("duels");
+      // No row matched the challenger + pending guards.
+      b.resolveWith = { data: null, error: null };
+      return b;
+    });
+    const result = await cancelDuel("duel-1");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBe("not-found");
+  });
+
+  it("fails when signed out", async () => {
+    mocks.auth = { ok: false, error: "signed-out", message: "Sign in first." };
+    const result = await cancelDuel("duel-1");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBe("signed-out");
   });
 });

@@ -297,6 +297,30 @@ export async function declineDuel(duelId: string): Promise<SocialResult<Duel>> {
   return wrapQuery(result, "Could not decline the duel.") as SocialResult<Duel>;
 }
 
+/**
+ * Withdraw a challenge I sent (challenger side, while pending). Mirrors
+ * `declineDuel`'s eq-guards, on the challenger side. The row lands as
+ * "declined": the `duels` status check constraint only allows
+ * pending/active/completed/declined/expired, so there is no separate
+ * "cancelled" value — the challenge was called off before play, which is
+ * what "declined" means here (report item #83).
+ */
+export async function cancelDuel(duelId: string): Promise<SocialResult<Duel>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("duels")
+    .update({ status: "declined" })
+    .eq("id", duelId)
+    .eq("challenger_id", auth.userId)
+    .eq("status", "pending")
+    .select("*")
+    .single();
+  return wrapQuery(result, "Could not withdraw the challenge.") as SocialResult<Duel>;
+}
+
 /** Mark a stale pending/active duel expired (called by the UI for duels past expires_at). */
 export async function markDuelExpired(duelId: string): Promise<SocialResult<Duel>> {
   const auth = await requireSocialUser();

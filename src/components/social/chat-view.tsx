@@ -850,10 +850,16 @@ function ChatMessageRow({
           type="button"
           onClick={() => onDelete(message.id)}
           aria-label="Delete message"
-          className="absolute right-2 top-1 hidden items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] text-muted-foreground opacity-0 shadow-sm transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 md:inline-flex"
+          // Report item #81: the delete control used to be `hidden …
+          // md:inline-flex` with a hover-only reveal, so on a phone there
+          // was no way to delete a message at all. It is now always
+          // rendered: an icon-only button on small screens (the label
+          // shows from `sm` up), and the hover reveal only applies from
+          // `md` up, where hover exists.
+          className="absolute right-2 top-1 inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] text-muted-foreground shadow-sm transition-opacity hover:text-destructive focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
         >
           <Trash2 className="size-3" aria-hidden />
-          Delete
+          <span className="hidden sm:inline">Delete</span>
         </button>
       )}
     </div>

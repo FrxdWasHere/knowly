@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useKnowly } from "@/store/knowly";
 import { isSocialConfigured, getCurrentUserId } from "@/lib/social/social-client";
 import {
+  cancelDuel,
   createRematch,
   declineDuel,
   getDuel,
@@ -144,6 +145,7 @@ function DuelDetailPage() {
 
   const myTurn = isMyTurnToPlay(duel, myId);
   const iAmChallenged = duel.challenged_id === myId;
+  const iAmChallenger = duel.challenger_id === myId;
   const played = hasPlayedDuel(duel, myId);
 
   const decline = async () => {
@@ -155,6 +157,21 @@ function DuelDetailPage() {
         return;
       }
       toast.success("Duel declined.");
+      setLoad({ status: "ready", myId, duel: result.data });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const withdraw = async () => {
+    setBusy(true);
+    try {
+      const result = await cancelDuel(duel.id);
+      if (!result.ok) {
+        toast.error("Could not withdraw the challenge.", { description: result.message });
+        return;
+      }
+      toast.success("Challenge withdrawn.");
       setLoad({ status: "ready", myId, duel: result.data });
     } finally {
       setBusy(false);
@@ -233,6 +250,11 @@ function DuelDetailPage() {
             {iAmChallenged && duel.status === "pending" && (
               <Button variant="outline" onClick={() => void decline()} disabled={busy}>
                 <X /> Decline
+              </Button>
+            )}
+            {iAmChallenger && duel.status === "pending" && (
+              <Button variant="outline" onClick={() => void withdraw()} disabled={busy}>
+                <X /> Withdraw challenge
               </Button>
             )}
             {duel.status === "expired" && (
