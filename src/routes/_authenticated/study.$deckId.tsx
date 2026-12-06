@@ -32,6 +32,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { InteractiveQuestion } from "@/components/questions/interactive-question";
 import { QuestionRationales } from "@/components/questions/question-rationales";
 import { QuestionTutorPanel } from "@/components/questions/question-tutor-panel";
+import { PauseCardButton } from "@/components/srs/pause-card-button";
 import { MathKeypad, MathText } from "@/components/math/math-text";
 import { checkAnswer, formatDuration, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
@@ -1355,6 +1356,12 @@ function RoundsSession() {
                 <MathText text={displayAnswer(question)} />
               </p>
             )}
+            <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
+              <PauseCardButton deckId={deck.id} questionId={question.id} />
+              <span className="text-[11px] text-muted-foreground">
+                Pause this card or flag it as broken
+              </span>
+            </div>
             {(explainOpen || (feedback && !feedback.correct)) && (
               <div className="mt-3 space-y-2 border-t border-border/60 pt-3">
                 <QuestionRationales question={displayQuestion ?? question} />

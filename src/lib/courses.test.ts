@@ -412,3 +412,17 @@ describe("short content auto-complete dwell", () => {
     }
   });
 });
+
+describe("activity decks (#130)", () => {
+  it("counts activity-block decks as linked to the course", () => {
+    const course = baseCourse();
+    course.modules[0].lessons[0].blocks = [
+      { id: "b1", type: "activity", markdown: "deck-activity" },
+    ];
+    expect(linkedDeckIdsForCourse(course).sort()).toEqual([
+      "deck-a",
+      "deck-activity",
+      "deck-b",
+    ]);
+  });
+});
