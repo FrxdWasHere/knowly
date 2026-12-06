@@ -40,6 +40,32 @@ export const CHEAT_SHEET_COLORS = NOTE_COLORS;
 /** How many sections a fresh sheet starts with. */
 export const CHEAT_SHEET_STARTER_SECTIONS = 3;
 
+/**
+ * Size caps — a cheat sheet is a dense one-page card, not a notebook. These
+ * are the same maxima the Forge prompt and sliders already use
+ * (see `cheat-sheet-prompt.ts`: the prompt clamp, the sliders and the
+ * import validation all agree on these numbers). The editor add-handlers
+ * and `validateCheatSheetJson` enforce them; anything bigger is trimmed
+ * with a warning instead of silently sprawling.
+ */
+export const CHEAT_SHEET_MAX_SECTIONS = 20;
+export const CHEAT_SHEET_MAX_POINTS_PER_SECTION = 15;
+
+/**
+ * True when the sheet no longer fits the one-card idea: more sections
+ * than the cap, a section with more points than the cap, or more points
+ * in total than the caps allow. The print studio shows a "won't fit one
+ * page" hint for these sheets instead of letting them sprawl silently.
+ */
+export function cheatSheetExceedsPageBudget(sheet: CheatSheet): boolean {
+  if (sheet.sections.length > CHEAT_SHEET_MAX_SECTIONS) return true;
+  const points = sheet.sections.flatMap((section) => section.points);
+  if (points.length > CHEAT_SHEET_MAX_SECTIONS * CHEAT_SHEET_MAX_POINTS_PER_SECTION) return true;
+  return sheet.sections.some(
+    (section) => section.points.length > CHEAT_SHEET_MAX_POINTS_PER_SECTION,
+  );
+}
+
 export function blankCheatSheetPoint(text = ""): CheatSheetPoint {
   return { id: createId("csp"), text };
 }
@@ -208,7 +234,15 @@ export function validateCheatSheetJson(raw: string): CheatSheetValidationResult 
       warnings.push(`Section “${section.title || "Untitled section"}” had no points — dropped.`);
       continue;
     }
-    keptSections.push({ ...section, points: keptPoints });
+    // A cheat sheet is a one-page card: trim points past the cap with an
+    // explanation instead of letting an LLM-generated monster sprawl.
+    const cappedPoints = keptPoints.slice(0, CHEAT_SHEET_MAX_POINTS_PER_SECTION);
+    if (cappedPoints.length !== keptPoints.length) {
+      warnings.push(
+        `Section “${section.title || "Untitled section"}” had ${keptPoints.length} points — kept the first ${CHEAT_SHEET_MAX_POINTS_PER_SECTION}, dropped the rest so the sheet still fits one page.`,
+      );
+    }
+    keptSections.push({ ...section, points: cappedPoints });
   }
   if (!keptSections.length) {
     return {
@@ -217,6 +251,14 @@ export function validateCheatSheetJson(raw: string): CheatSheetValidationResult 
       warnings,
     };
   }
+  // Same cap for sections: keep the first twenty, say what was cut.
+  if (keptSections.length > CHEAT_SHEET_MAX_SECTIONS) {
+    const dropped = keptSections.length - CHEAT_SHEET_MAX_SECTIONS;
+    warnings.push(
+      `That cheat sheet had ${keptSections.length} sections — kept the first ${CHEAT_SHEET_MAX_SECTIONS}, dropped ${dropped} so the sheet still fits one page.`,
+    );
+  }
+  const cappedSections = keptSections.slice(0, CHEAT_SHEET_MAX_SECTIONS);
 
-  return { ok: true, errors, warnings, sheet: { ...sheet, sections: keptSections } };
+  return { ok: true, errors, warnings, sheet: { ...sheet, sections: cappedSections } };
 }

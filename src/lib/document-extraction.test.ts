@@ -7,7 +7,7 @@
  */
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { extractDocument, extractFromDOCX } from "./document-extraction";
+import { extractDocument, extractFromDOCX, extractFromText } from "./document-extraction";
 
 const W =
   "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -471,5 +471,28 @@ describe("tidy() — intentional multiple spaces survive import (item 50)", () =
     });
     const { text } = await extractFromDOCX(file);
     expect(text).toContain("aligned  text  here");
+  });
+});
+
+describe("buildSections — 200-section cap (fix 59)", () => {
+  const longMarkdown = (headings: number) =>
+    Array.from({ length: headings }, (_, i) => `# Chapter ${i + 1}\n\nBody text here.\n`).join("\n");
+
+  it("keeps 200 sections from a 250-heading document and reports the 50 dropped", async () => {
+    const file = new File([longMarkdown(250)], "long.md", { type: "text/markdown" });
+    const { sections, truncatedSections, text } = await extractFromText(file);
+    expect(sections).toHaveLength(200);
+    expect(sections![0].title).toBe("Chapter 1");
+    expect(sections![199].title).toBe("Chapter 200");
+    expect(truncatedSections).toBe(50);
+    // The tail's text is still there — only its headings were dropped.
+    expect(text).toContain("Chapter 250");
+  });
+
+  it("keeps every section under the cap and reports nothing dropped", async () => {
+    const file = new File([longMarkdown(40)], "short.md", { type: "text/markdown" });
+    const { sections, truncatedSections } = await extractFromText(file);
+    expect(sections).toHaveLength(40);
+    expect(truncatedSections).toBeUndefined();
   });
 });

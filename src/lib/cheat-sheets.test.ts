@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   blankCheatSheetSection,
+  cheatSheetExceedsPageBudget,
   cheatSheetIsEmpty,
   cheatSheetStats,
   createCheatSheet,
@@ -151,6 +152,88 @@ describe("validateCheatSheetJson — the LLM's file coming back", () => {
       points: 300,
       filledPoints: 300,
     });
+  });
+
+  it("trims sections past the 20-section cap, with a warning saying what was cut", () => {
+    const monster = JSON.stringify({
+      title: "Monster sheet",
+      subject: "Biology",
+      color: "#6d8cff",
+      sections: Array.from({ length: 25 }, (_, i) => ({
+        title: `Section ${i + 1}`,
+        points: [`Point 1.`],
+      })),
+    });
+    const result = validateCheatSheetJson(monster);
+    expect(result.ok).toBe(true);
+    expect(result.sheet?.sections).toHaveLength(20);
+    expect(result.sheet?.sections[19].title).toBe("Section 20");
+    expect(result.warnings.join(" ")).toContain("25 sections");
+    expect(result.warnings.join(" ")).toContain("dropped 5");
+  });
+
+  it("trims points past 15 per section, with a warning, and keeps the rest", () => {
+    const dense = JSON.stringify({
+      title: "Dense sheet",
+      subject: "Biology",
+      color: "#6d8cff",
+      sections: [
+        {
+          title: "Packed",
+          points: Array.from({ length: 18 }, (_, j) => `Point ${j + 1}.`),
+        },
+      ],
+    });
+    const result = validateCheatSheetJson(dense);
+    expect(result.ok).toBe(true);
+    expect(result.sheet?.sections[0].points).toHaveLength(15);
+    expect(result.sheet?.sections[0].points[14].text).toBe("Point 15.");
+    expect(result.warnings.join(" ")).toContain("18 points");
+    expect(result.warnings.join(" ")).toContain("kept the first 15");
+  });
+});
+
+describe("cheatSheetExceedsPageBudget — the print studio's one-page hint", () => {
+  const sheetAtCap = {
+    title: "At cap",
+    subject: "Biology",
+    color: "#6d8cff",
+    sections: Array.from({ length: 20 }, (_, i) => ({
+      id: `s${i}`,
+      title: `Section ${i + 1}`,
+      points: Array.from({ length: 15 }, (_, j) => ({ id: `p${i}-${j}`, text: `Point ${j + 1}.` })),
+    })),
+    id: "cs",
+    createdAt: 0,
+    updatedAt: 0,
+  };
+
+  it("is false at exactly the caps", () => {
+    expect(cheatSheetExceedsPageBudget(sheetAtCap)).toBe(false);
+  });
+
+  it("is true past the section cap", () => {
+    expect(
+      cheatSheetExceedsPageBudget({
+        ...sheetAtCap,
+        sections: [...sheetAtCap.sections, { id: "s21", title: "One too many", points: [] }],
+      }),
+    ).toBe(true);
+  });
+
+  it("is true when one section has more points than the cap", () => {
+    expect(
+      cheatSheetExceedsPageBudget({
+        ...sheetAtCap,
+        sections: [
+          {
+            id: "s0",
+            title: "Packed",
+            points: Array.from({ length: 16 }, (_, j) => ({ id: `p${j}`, text: `Point ${j}.` })),
+          },
+        ],
+      }),
+    ).toBe(true);
   });
 });
 
