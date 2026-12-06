@@ -46,7 +46,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 import { extractModuleHeadings } from "@/lib/module-headings";
-import { READ_COMPLETE_THRESHOLD, bucketReadFraction, readFractionForScroll } from "@/lib/courses";
+import { READ_COMPLETE_THRESHOLD, SHORT_CONTENT_DWELL_MS, bucketReadFraction, contentFitsViewport, readFractionForScroll } from "@/lib/courses";
 import type { ExamTheme } from "@/lib/exam-print";
 import { serializeModuleJson } from "@/lib/module-schema";
 import { downloadOrShare } from "@/lib/download-or-share";
@@ -109,6 +109,7 @@ function ModuleEditor() {
   const moduleXpAwardedRef = useRef<string | null>(null);
   const moduleAutoCompletedRef = useRef<string | null>(null);
   const moduleScrolledRef = useRef(false);
+  const moduleDwellTimerRef = useRef<number | null>(null);
   const moduleLastWrittenFractionRef = useRef(0);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   const showOutline =
@@ -188,7 +189,10 @@ function ModuleEditor() {
   // Reading progress: track scroll depth through the module, store the max
   // fraction reached (bucketed), mark in-progress on first read, and
   // auto-complete once the reader reaches the end. A real scroll is
-  // required first — merely opening a short module must never award XP.
+  // required first — except for a module shorter than the viewport, which
+  // has no scrollbar and so can never scroll: once it has been fully
+  // visible for SHORT_CONTENT_DWELL_MS it counts as read instead, so
+  // merely opening it still never awards XP.
   useEffect(() => {
     if (editing || !module) return;
     moduleAutoCompletedRef.current = null;
@@ -197,6 +201,12 @@ function ModuleEditor() {
     const root = readingRef.current;
     if (!root) return;
     let raf = 0;
+    const clearDwell = () => {
+      if (moduleDwellTimerRef.current !== null) {
+        window.clearTimeout(moduleDwellTimerRef.current);
+        moduleDwellTimerRef.current = null;
+      }
+    };
     const measure = () => {
       raf = 0;
       const rect = root.getBoundingClientRect();
@@ -212,6 +222,20 @@ function ModuleEditor() {
           readFraction: Math.max(p.readFraction ?? 0, bucketed),
         }));
       }
+      // Short module: no scrollbar, no scroll event — start the dwell
+      // timer while the whole article fits in the viewport; a resize that
+      // makes it taller again cancels it.
+      if (contentFitsViewport(root.scrollHeight, window.innerHeight)) {
+        if (moduleDwellTimerRef.current === null && !moduleScrolledRef.current) {
+          moduleDwellTimerRef.current = window.setTimeout(() => {
+            moduleDwellTimerRef.current = null;
+            moduleScrolledRef.current = true;
+            schedule();
+          }, SHORT_CONTENT_DWELL_MS);
+        }
+      } else {
+        clearDwell();
+      }
       if (
         fraction >= READ_COMPLETE_THRESHOLD &&
         moduleScrolledRef.current &&
@@ -225,6 +249,7 @@ function ModuleEditor() {
       if (!raf) raf = requestAnimationFrame(measure);
     };
     const onScroll = () => {
+      clearDwell();
       moduleScrolledRef.current = true;
       schedule();
     };
@@ -234,6 +259,7 @@ function ModuleEditor() {
     return () => {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", schedule);
+      clearDwell();
       if (raf) cancelAnimationFrame(raf);
     };
     // Only re-run per module / edit mode; completeModule reads the latest
@@ -714,7 +740,17 @@ function OutlineList({
         <li
           key={heading.id}
           className={
-            heading.level === 2 ? "pl-3" : heading.level === 3 ? "pl-6" : undefined
+            heading.level === 2
+              ? "pl-3"
+              : heading.level === 3
+                ? "pl-6"
+                : heading.level === 4
+                  ? "pl-9"
+                  : heading.level === 5
+                    ? "pl-12"
+                    : heading.level === 6
+                      ? "pl-14"
+                      : undefined
           }
         >
           <a
