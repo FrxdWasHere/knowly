@@ -260,7 +260,6 @@ export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
       deps.setNotice(
         "Your cloud copy was kept — this device's library is empty. To clear the cloud copy too, use Settings → Erase all data → “Erase everywhere”.",
       );
-      deps.setStatus("synced");
       return;
     }
 
