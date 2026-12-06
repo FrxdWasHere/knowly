@@ -18,7 +18,13 @@
  * the thread. Opening a thread marks it read on that device only.
  */
 
-import type { BulletinPost, ChatMessage, ChatThreadSummary } from "./types";
+import type {
+  BulletinPost,
+  ChatMessage,
+  ChatThread,
+  ChatThreadMember,
+  ChatThreadSummary,
+} from "./types";
 
 export const MESSAGE_MAX_LENGTH = 2000;
 export const BULLETIN_MAX_LENGTH = 1000;
@@ -27,6 +33,15 @@ export const GROUP_TITLE_MAX_LENGTH = 100;
 export const GROUP_MEMBER_CAP = 20;
 /** Messages loaded per thread view (latest N, oldest first for display). */
 export const CHAT_HISTORY_LIMIT = 100;
+/** Threads shown in the chat list (most recently updated first). */
+export const CHAT_THREAD_LIST_LIMIT = 100;
+/**
+ * Hard cap on message rows the legacy thread-list fallback may fetch
+ * (Item 70): the RPC path fetches one latest message per thread, but a
+ * database without the migration yet falls back to the old query, which
+ * must never again grow linearly with thread count.
+ */
+export const CHAT_THREAD_LIST_MESSAGES_CAP = 500;
 /** Bulletin posts listed (latest N). */
 export const BULLETIN_HISTORY_LIMIT = 50;
 
@@ -219,15 +234,71 @@ export function shouldNotifyForMessage(
  * so no event corrected it). Merging keeps the optimistic message,
  * and the channel refetches when it reaches SUBSCRIBED, so nothing
  * sent in the gap is ever lost.
+ *
+ * Deletion (Item 62): a message deleted by its sender is absent from
+ * the fetched list but present on screen, and a blind merge resurrects
+ * it on every other person's screen. When `myId` is given, a message
+ * on screen but missing from the fetch is kept ONLY when I sent it —
+ * an optimistic send is always mine, and only the sender can delete
+ * their own message, so anyone else's missing message was deleted.
+ * Without `myId` the old keep-everything behaviour applies (callers
+ * that never delete, e.g. the initial open-thread fetch).
  */
 export function mergeMessagesById(
   current: ChatMessage[],
   fetched: ChatMessage[],
+  myId?: string,
 ): ChatMessage[] {
+  const fetchedIds = new Set(fetched.map((m) => m.id));
   const byId = new Map<string, ChatMessage>();
-  for (const message of current) byId.set(message.id, message);
+  for (const message of current) {
+    // A message I did not send that the server no longer returns was
+    // deleted by its sender — drop it instead of resurrecting it.
+    if (myId !== undefined && message.sender_id !== myId && !fetchedIds.has(message.id)) {
+      continue;
+    }
+    byId.set(message.id, message);
+  }
   for (const message of fetched) byId.set(message.id, message);
   return [...byId.values()];
+}
+
+/**
+ * Build the chat-list summaries from the thread, member and message
+ * rows (Item 70: extracted pure so the one-latest-message-per-thread
+ * rule is unit-tested — the newest message per thread wins, threads
+ * with no messages get a null latest). Callers fetch at most one
+ * message per thread; a caller that hands in several rows for one
+ * thread still gets the newest only.
+ */
+export function buildThreadSummaries(
+  threads: ChatThread[],
+  members: ChatThreadMember[],
+  messages: ChatMessage[],
+): ChatThreadSummary[] {
+  const memberIdsByThread = new Map<string, string[]>();
+  for (const member of members) {
+    const list = memberIdsByThread.get(member.thread_id) ?? [];
+    list.push(member.user_id);
+    memberIdsByThread.set(member.thread_id, list);
+  }
+  const latestByThread = new Map<string, ChatMessage>();
+  for (const message of messages) {
+    const seen = latestByThread.get(message.thread_id);
+    if (!seen || message.created_at > seen.created_at) {
+      latestByThread.set(message.thread_id, message);
+    }
+  }
+  const summaries: ChatThreadSummary[] = threads.map((thread) => {
+    const latest = latestByThread.get(thread.id) ?? null;
+    return {
+      thread,
+      member_ids: memberIdsByThread.get(thread.id) ?? [],
+      latest_message: latest,
+      last_message_at: latest?.created_at ?? null,
+    };
+  });
+  return sortThreadSummaries(summaries);
 }
 
 /** Where an @mention query starts in the draft, if the caret is inside one. */

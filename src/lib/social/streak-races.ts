@@ -15,7 +15,7 @@ import {
   wrapQuery,
   type SocialResult,
 } from "./social-client";
-import { evaluateStreakRace, raceEndKey } from "./streak-race-logic";
+import { evaluateStreakRace, raceDayKeys, raceDaysToBackfill, raceEndKey } from "./streak-race-logic";
 import { localDayKey } from "./league-logic";
 import type { StreakRace, StreakRaceDay } from "./types";
 
@@ -153,6 +153,34 @@ export async function markRaceDayStudied(
     .select("*")
     .single();
   return wrapQuery(result, "Could not record the race day.") as SocialResult<StreakRaceDay>;
+}
+
+/**
+ * Backfill an active race's days from local `studyDays` (Item 68):
+ * upsert one `streak_race_days` row per race day the player actually
+ * studied on, so a day studied while offline — or before this race
+ * was ever synced — counts when the race is judged. Idempotent (the
+ * upsert conflicts on race/user/day), so calling it on every session
+ * and every page view is safe. Returns how many days were written.
+ * Days outside the race window or after today are never written.
+ */
+export async function backfillRaceDays(
+  raceId: string,
+  studyDays: Readonly<Record<string, number>>,
+  today: Date = new Date(),
+): Promise<SocialResult<number>> {
+  const race = await getStreakRace(raceId);
+  if (!race.ok) return race;
+  if (race.data.status !== "active" || !race.data.started_at) {
+    return { ok: true, data: 0 };
+  }
+  const startKey = localDayKey(new Date(race.data.started_at));
+  const keys = raceDaysToBackfill(race.data.duration_days, startKey, studyDays, today);
+  for (const key of keys) {
+    const marked = await markRaceDayStudied(raceId, key);
+    if (!marked.ok) return marked;
+  }
+  return { ok: true, data: keys.length };
 }
 
 /**

@@ -16,7 +16,12 @@ import {
 } from "./social-client";
 import { getFriendIds } from "./friendships";
 import { getProfilesByIds } from "./profiles";
-import { aggregateWeeklyXp, rankLeague, weekStartKey, type SessionLike } from "./league-logic";
+import {
+  rankLeague,
+  resolveWeeklyXp,
+  weekStartKey,
+  type SessionLike,
+} from "./league-logic";
 import type { LeagueEntry, LeagueStanding } from "./types";
 
 /** This week's Monday key (local calendar). Defaults to the current week. */
@@ -27,16 +32,23 @@ export function currentWeekStart(now: Date = new Date()): string {
 /**
  * Compute my XP for a week from local history and upsert my league row.
  * Call after a session ends (or on league view) — upsert makes it idempotent.
+ *
+ * Item 66: pass `accumulator` (the state's `leagueXpByWeek`) when the
+ * caller has it — it counts every session ever recorded for the week,
+ * while `history` is capped at 200 and silently drops the earliest
+ * sessions of a heavy studier. Without it, the total falls back to
+ * aggregating the history still held.
  */
 export async function syncWeeklyXp(
   history: SessionLike[],
   weekStart: string = currentWeekStart(),
+  accumulator?: Record<string, number>,
 ): Promise<SocialResult<LeagueEntry>> {
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
-  const xp = aggregateWeeklyXp(history, weekStart);
+  const xp = resolveWeeklyXp(accumulator, history, weekStart);
   const result = await client
     .from("league_entries")
     .upsert({ user_id: auth.userId, week_start: weekStart, xp }, { onConflict: "user_id,week_start" })

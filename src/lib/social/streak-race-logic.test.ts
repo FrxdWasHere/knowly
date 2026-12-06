@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { evaluateStreakRace, raceDayKeys, raceEndKey } from "./streak-race-logic";
+import {
+  evaluateStreakRace,
+  raceDayKeys,
+  raceDaysToBackfill,
+  raceEndKey,
+} from "./streak-race-logic";
 
 const days = (...keys: string[]) => ({ studiedDays: new Set(keys) });
 // Race starts Monday 2026-11-30, 7 days. "Today" is a local Date.
@@ -110,5 +115,33 @@ describe("raceDayKeys / raceEndKey", () => {
   it("returns the final day", () => {
     expect(raceEndKey(7, "2026-11-30")).toBe("2026-12-06");
     expect(raceEndKey(30, "2026-11-30")).toBe("2026-12-29");
+  });
+});
+
+describe("raceDaysToBackfill (Item 68)", () => {
+  const studyDays = {
+    "2026-11-30": 5, // race day 1, studied
+    "2026-12-01": 3, // race day 2, studied
+    "2026-12-02": 0, // race day 3, no study (0 answers)
+    // 2026-12-03: absent — not studied
+    "2026-12-04": 2, // race day 5, studied
+    "2026-12-10": 9, // outside the 7-day race
+  };
+
+  it("returns studied race days up to today, in order", () => {
+    expect(raceDaysToBackfill(7, "2026-11-30", studyDays, new Date(2026, 11, 6))).toEqual([
+      "2026-11-30",
+      "2026-12-01",
+      "2026-12-04",
+    ]);
+  });
+  it("never backfills future days", () => {
+    expect(raceDaysToBackfill(7, "2026-11-30", studyDays, new Date(2026, 11, 2))).toEqual([
+      "2026-11-30",
+      "2026-12-01",
+    ]);
+  });
+  it("returns [] when nothing in the window was studied", () => {
+    expect(raceDaysToBackfill(7, "2026-11-30", {}, new Date(2026, 11, 6))).toEqual([]);
   });
 });

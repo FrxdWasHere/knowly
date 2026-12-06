@@ -403,6 +403,39 @@ describe("ChatMemberList", () => {
     expect(html).toContain('aria-label="Message Jade"');
     expect(html).toContain("(you)");
   });
+
+  // Item 67: an admin sees a Remove button on every other member, and
+  // never on themselves; non-admins see none at all.
+  it("shows an admin-only Remove button on other members", () => {
+    const html = renderToStaticMarkup(
+      <ChatMemberList
+        memberIds={["user-a", "user-b", "user-c"]}
+        myId="user-a"
+        profiles={profiles}
+        isGroup
+        onMessage={noop}
+        isAdmin
+        onRemoveMember={noop}
+      />,
+    );
+    expect(html).toContain('aria-label="Remove Jade from the group"');
+    expect(html).toContain('aria-label="Remove Vera from the group"');
+    expect(html).not.toContain("Remove You from the group");
+  });
+
+  it("shows no Remove button when I am not the admin", () => {
+    const html = renderToStaticMarkup(
+      <ChatMemberList
+        memberIds={["user-a", "user-b", "user-c"]}
+        myId="user-a"
+        profiles={profiles}
+        isGroup
+        onMessage={noop}
+        onRemoveMember={noop}
+      />,
+    );
+    expect(html).not.toContain("from the group");
+  });
 });
 
 describe("StudyRoomList", () => {
