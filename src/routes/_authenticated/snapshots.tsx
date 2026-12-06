@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useKnowly, normalizeState } from "@/store/knowly";
 import { createId } from "@/lib/id";
 import { loadRestorePoints, saveRestorePoints, type RestorePoint } from "@/lib/cloud-local-content";
+import { downloadOrShare } from "@/lib/download-or-share";
 import type { AppState } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/snapshots")({
@@ -106,12 +107,7 @@ function SnapshotsPage() {
 
   const download = (snap: RestorePoint) => {
     const blob = new Blob([JSON.stringify(snap.data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `knowly-backup-${new Date(snap.createdAt).toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    void downloadOrShare(blob, `knowly-backup-${new Date(snap.createdAt).toISOString().slice(0, 10)}.json`);
   };
 
   const uploadFile = async (file: File) => {

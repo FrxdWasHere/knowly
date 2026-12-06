@@ -665,7 +665,7 @@ export function SharedResourceView({
         void navigate({ to: "/modules/$moduleId/print", params: { moduleId: viewerModuleId } });
         break;
       case "export":
-        downloadModuleJson(module);
+        void downloadModuleJson(module);
         break;
       case "complete":
         markModuleComplete(module, { updateModuleProgress, recordSession });

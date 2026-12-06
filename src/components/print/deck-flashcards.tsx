@@ -11,27 +11,13 @@
  * Determinism: every shuffle on a front uses the question id as seed, so
  * front and back agree and a re-print is identical.
  */
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { MathText } from "@/components/math/math-text";
-import {
-  LETTERS,
-  paperThemeVars,
-  type ExamPaletteId,
-  type ExamTheme,
-} from "@/lib/exam-print";
+import { LETTERS, paperThemeVars, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
 import { documentThemeStyle } from "@/lib/document-themes";
 import { readableAccent } from "@/lib/print-colors";
-import {
-  displayAnswerLetter,
-  seededShuffle,
-  shuffleQuestionChoices,
-} from "@/lib/question-display";
+import { displayAnswerLetter, seededShuffle, shuffleQuestionChoices } from "@/lib/question-display";
+import { isCardActive } from "@/lib/srs";
 import {
   BLANK_TOKEN,
   countBlanks,
@@ -144,14 +130,16 @@ export function flashcardDisplay(question: Question): Question {
   }
 }
 
-/** Two sides per question, front then back. An empty deck yields zero sides. */
+/** Two sides per question, front then back. An empty deck yields zero sides. Paused cards are not printed: the sides are built over the active questions only, so numbering ("Card N of M") counts printed cards. */
 export function buildFlashcardSides(deck: Deck): FlashcardSide[] {
   const sides: FlashcardSide[] = [];
-  deck.questions.forEach((question, questionIndex) => {
-    const display = flashcardDisplay(question);
-    sides.push({ kind: "front", questionIndex, question, display });
-    sides.push({ kind: "back", questionIndex, question, display });
-  });
+  deck.questions
+    .filter((question) => isCardActive(deck, question.id))
+    .forEach((question, questionIndex) => {
+      const display = flashcardDisplay(question);
+      sides.push({ kind: "front", questionIndex, question, display });
+      sides.push({ kind: "back", questionIndex, question, display });
+    });
   return sides;
 }
 
@@ -166,10 +154,7 @@ export interface CorrectLetter {
  * `displayAnswerLetter`). An option missing from the display keeps its text
  * with no letter, so nothing is silently dropped.
  */
-export function displayCorrectLetters(
-  question: Question,
-  display: Question,
-): CorrectLetter[] {
+export function displayCorrectLetters(question: Question, display: Question): CorrectLetter[] {
   const correct = question.correctOptions ?? parseMultipleSelect(question.answer);
   const options = display.options ?? [];
   const norm = (value: string) => value.trim().toLowerCase();
@@ -351,8 +336,7 @@ function FrontBody({ side }: { side: FlashcardSide }) {
     }
     case "word-bank": {
       const pool = display.wordBank ?? [];
-      const blankCount =
-        (question.blanks?.length ?? 0) || countBlanks(question.question) || 1;
+      const blankCount = (question.blanks?.length ?? 0) || countBlanks(question.question) || 1;
       return (
         <div className="mt-3">
           {pool.length > 0 ? (
@@ -576,8 +560,7 @@ function FlashcardSheet({
           style={{
             width: dims.width,
             height: dims.height,
-            boxShadow:
-              "0 24px 60px -34px color-mix(in oklab, var(--foreground) 42%, transparent)",
+            boxShadow: "0 24px 60px -34px color-mix(in oklab, var(--foreground) 42%, transparent)",
             border: "1px solid color-mix(in oklab, var(--foreground) 12%, transparent)",
           }}
         >

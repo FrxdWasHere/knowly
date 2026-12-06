@@ -51,6 +51,7 @@ import {
   declineFriendRequest,
   listIncomingRequests,
   listOutgoingRequests,
+  sendFriendRequest,
 } from "./friendships";
 
 /** Thenable query builder that records every call, like supabase-js. */
@@ -229,5 +230,65 @@ describe("declineFriendRequest", () => {
     expect(hasCall(lastBuilder!, "eq", "id", "f-1")).toBe(true);
     expect(hasCall(lastBuilder!, "eq", "addressee_id", "user-a")).toBe(true);
     expect(hasCall(lastBuilder!, "eq", "status", "pending")).toBe(true);
+  });
+});
+
+describe("sendFriendRequest — declined revival (Item 12)", () => {
+  it("revives a declined row to pending instead of failing on the pair slot", async () => {
+    const declined = row({ status: "declined", requester_id: "user-a", addressee_id: "user-b" });
+    const revived = row({ status: "pending", requester_id: "user-a", addressee_id: "user-b" });
+    const builders: Builder[] = [];
+    let callCount = 0;
+    mocks.client.from = vi.fn(() => {
+      const b = table("friendships");
+      // First call is the pair lookup; the second is the revive update.
+      b.resolveWith = { data: callCount === 0 ? declined : revived, error: null };
+      callCount++;
+      builders.push(b);
+      return b;
+    });
+    const result = await sendFriendRequest("user-b");
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data.status).toBe("pending");
+    expect(builders).toHaveLength(2);
+    expect(hasCall(builders[0], "maybeSingle")).toBe(true);
+    expect(hasCall(builders[1], "update", { status: "pending" })).toBe(true);
+    expect(hasCall(builders[1], "eq", "id", "f-1")).toBe(true);
+    expect(hasCall(builders[1], "eq", "status", "declined")).toBe(true);
+    // No insert: the pair slot was reused, not re-created.
+    expect(builders.some((b) => b.calls.some(([m]) => m === "insert"))).toBe(false);
+  });
+
+  it("still refuses a blocked pair", async () => {
+    const blocked = row({ status: "blocked", requester_id: "user-a", addressee_id: "user-b" });
+    mocks.client.from = vi.fn(() => {
+      const b = table("friendships");
+      b.resolveWith = { data: blocked, error: null };
+      return b;
+    });
+    const result = await sendFriendRequest("user-b");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBe("conflict");
+    expect(lastBuilder!.calls.some(([m]) => m === "insert")).toBe(false);
+  });
+
+  it("sends a fresh request when no row exists for the pair", async () => {
+    const pending = row({ status: "pending", requester_id: "user-a", addressee_id: "user-b" });
+    let callCount = 0;
+    mocks.client.from = vi.fn(() => {
+      const b = table("friendships");
+      // Lookup finds nothing; the insert creates the row.
+      b.resolveWith = { data: callCount === 0 ? null : pending, error: null };
+      callCount++;
+      return b;
+    });
+    const result = await sendFriendRequest("user-b");
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data.status).toBe("pending");
+    expect(hasCall(lastBuilder!, "insert", {
+      requester_id: "user-a",
+      addressee_id: "user-b",
+      status: "pending",
+    })).toBe(true);
   });
 });

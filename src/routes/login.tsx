@@ -24,6 +24,9 @@ import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/pos
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { cn } from "@/lib/utils";
 import { unlockDeveloperMode } from "@/lib/developer-mode";
+import { loadSampleNotebook } from "@/lib/sample-notes";
+import { loadDemoSocial } from "@/lib/social/demo-social";
+import { notifyDemoSessionChanged } from "@/lib/demo-session";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/login")({
@@ -82,6 +85,7 @@ function LoginPage() {
     configured,
     loading,
     user,
+    isDemoSession,
     error: sessionError,
     signInWithEmail,
     signUpWithEmail,
@@ -91,7 +95,9 @@ function LoginPage() {
   const { state, hydrated, importState, updateSettings, completeOnboarding } = useKnowly();
   const { status: cloudStatus } = useCloudSync();
   const navigate = useNavigate();
-  const isAuthenticated = Boolean(user);
+  // A demo session counts as signed in here: visiting /login while Alex's
+  // demo is loaded bounces straight back into the app.
+  const isAuthenticated = Boolean(user) || isDemoSession;
   const cloudSettled = isCloudOnboardingStateSettled({
     configured,
     userId: user?.id,
@@ -166,12 +172,19 @@ function LoginPage() {
       return;
     }
 
-    const profileRes = await fetch("/sample-profile.json");
-    if (!profileRes.ok) {
+    // Fetch both files before importing anything: the demo is the profile
+    // AND the friends/chats. (The demo login used to load only the
+    // profile, so Alex's friends and conversations never appeared.)
+    const [profileRes, socialRes] = await Promise.all([
+      fetch("/sample-profile.json"),
+      fetch("/sample-social.json"),
+    ]);
+    if (!profileRes.ok || !socialRes.ok) {
       setError("Couldn't load demo profile data. Try rebuilding the project.");
       return;
     }
     const sample = await profileRes.json();
+    const social = await socialRes.json();
     if (!importState(JSON.stringify(sample))) {
       setError("Couldn't load Alex's demo profile. Your local workspace was not changed.");
       return;
@@ -179,6 +192,20 @@ function LoginPage() {
     updateSettings({ developerMode: true });
     completeOnboarding();
     unlockDeveloperMode();
+    try {
+      await loadSampleNotebook();
+      loadDemoSocial(social);
+      // The demo session starts here: the auth layer re-reads the demo
+      // dataset and presents Alex as signed in (no login prompts).
+      notifyDemoSessionChanged();
+    } catch (loadError) {
+      setError(
+        loadError instanceof Error
+          ? `Profile loaded, but the demo friends and notebook couldn't be created: ${loadError.message}`
+          : "Profile loaded, but the demo friends and notebook couldn't be created.",
+      );
+      return;
+    }
     toast.success("Hey, Alex! Your study cave is ready. Let's make those flashcards work. 🧠");
     void navigate({ to: "/dashboard", replace: true });
   };

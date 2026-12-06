@@ -1,18 +1,19 @@
 import { toast } from "sonner";
 import { serializeModuleJson } from "@/lib/module-schema";
+import { downloadOrShare, type DownloadResult } from "@/lib/download-or-share";
 import type { Module, ModuleProgress } from "@/lib/types";
 import type { RecordSessionInput } from "@/store/knowly";
 
-export function downloadModuleJson(module: Module): void {
+export async function downloadModuleJson(module: Module): Promise<DownloadResult> {
   const json = serializeModuleJson(module);
   const blob = new Blob([json], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = `${module.title.replace(/[\/:*?"<>|]+/g, "-").trim() || "module"} — knowly module.json`;
-  anchor.click();
-  URL.revokeObjectURL(url);
-  toast.success("Module file downloaded");
+  const result = await downloadOrShare(
+    blob,
+    `${module.title.replace(/[\/:*?"<>|]+/g, "-").trim() || "module"} — knowly module.json`,
+  );
+  if (result === "cancelled") return result;
+  toast.success(result === "shared" ? "Module file shared" : "Module file downloaded");
+  return result;
 }
 
 export function markModuleComplete(

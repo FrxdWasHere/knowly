@@ -10,7 +10,9 @@
  *   for this account — restore it and recreate the cloud copy from it.
  * - "already-in-sync": this device owns the cloud copy and nothing changed.
  * - "upload-local": this device owns the cloud copy and holds newer edits.
- * - "download-cloud": the cloud copy is the authority — adopt it.
+ * - "download-cloud": the cloud copy is the authority — adopt it. This
+ *   also covers an effectively empty local library (see the guard below):
+ *   an empty device must never upload over the cloud copy.
  * - "defer-empty-local": no cloud copy yet and the local library is
  *   effectively empty — create nothing. An empty cloud copy would let a
  *   later sign-in on the device with the real library download it over
@@ -165,6 +167,15 @@ export function decideInitialCloudLoad(input: InitialCloudLoadInput): InitialClo
   const ownsCopy = input.activeUserId === input.userId;
   const cloudChangedElsewhere =
     !input.lastSeen || Date.parse(input.cloudUpdatedAt) > Date.parse(input.lastSeen);
+  // Item #2: an effectively empty local library must never upload over a
+  // cloud copy. After "erase all data" the stale identity keys still claim
+  // this device owns the copy and lastSeen equals cloudUpdatedAt, which
+  // used to plan "upload-local" — wiping the account's good cloud copy
+  // with nothing. An empty library has nothing worth preserving, so the
+  // cloud copy is the authority and this device adopts it.
+  if (input.localIsEmpty === true) {
+    return { kind: "download-cloud" };
+  }
   if (ownsCopy && !cloudChangedElsewhere) {
     return input.localMatchesCloud ? { kind: "already-in-sync" } : { kind: "upload-local" };
   }

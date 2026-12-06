@@ -52,7 +52,7 @@ type LoadState =
 function DuelPlayPage() {
   const { duelId } = Route.useParams();
   const navigate = useNavigate();
-  const { state, addDeck, setState } = useKnowly();
+  const { state, addDeck, recordSession } = useKnowly();
   const [load, setLoad] = useState<LoadState>({ status: "loading" });
   const [submitting, setSubmitting] = useState(false);
   const submittedRef = useRef(false);
@@ -154,7 +154,7 @@ function DuelPlayPage() {
         // Feed logging must never block the result.
       }
       if (finished.status === "completed" && finished.winner_id === load.myId) {
-        if (maybeAwardDuelWinBonus({ duel: finished, myId: load.myId, setState })) {
+        if (maybeAwardDuelWinBonus({ duel: finished, myId: load.myId, recordSession })) {
           toast.success(`You won the duel! +${DUEL_WIN_BONUS_XP} XP bonus.`);
         } else {
           toast.success("You won the duel!");

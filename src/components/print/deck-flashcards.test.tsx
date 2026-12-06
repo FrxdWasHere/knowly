@@ -214,6 +214,19 @@ describe("buildFlashcardSides — two sides per question, front first", () => {
     // The stylesheet is always injected, but there is no sheet element.
     expect(markup).not.toContain('class="print-page');
   });
+
+  it("paused cards are not printed (#8): no sides, and numbering counts printed cards", () => {
+    const deck = allTypesDeck();
+    const pausedId = deck.questions[1].id;
+    const sides = buildFlashcardSides({ ...deck, suspended: [pausedId] });
+    expect(sides).toHaveLength(16);
+    expect(sides.map((s) => s.question.id)).not.toContain(pausedId);
+    // questionIndex re-numbers over the printed cards, so "Card N of M" and
+    // the sheet numbers stay contiguous.
+    expect(sides.map((s) => s.questionIndex)).toEqual([
+      0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7,
+    ]);
+  });
 });
 
 describe("fronts — the question side", () => {
@@ -226,9 +239,7 @@ describe("fronts — the question side", () => {
     // Rendered in the shuffled order, not the stored order. The option text
     // sits in its own MathText span, so match that — a bare indexOf would
     // hit the same digit inside the KaTeX question.
-    const positions = options.map((option) =>
-      markup.indexOf(`class="min-w-0">${option}</span>`),
-    );
+    const positions = options.map((option) => markup.indexOf(`class="min-w-0">${option}</span>`));
     positions.forEach((position) => expect(position).toBeGreaterThan(-1));
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
     expect(options).not.toEqual(["3", "4", "5", "6"]);
@@ -238,9 +249,7 @@ describe("fronts — the question side", () => {
     const deck = allTypesDeck();
     const display = flashcardDisplay(deck.questions[6]!);
     expect(display.items).not.toEqual(deck.questions[6]!.items);
-    expect([...(display.items ?? [])].sort()).toEqual(
-      [...(deck.questions[6]!.items ?? [])].sort(),
-    );
+    expect([...(display.items ?? [])].sort()).toEqual([...(deck.questions[6]!.items ?? [])].sort());
     const markup = renderSide(deck, 6, "front");
     expect(markup).toContain("Put these in the correct order.");
   });

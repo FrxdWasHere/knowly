@@ -70,10 +70,13 @@ import { cn } from "@/lib/utils";
 import type { Settings } from "@/lib/types";
 import { DEFAULT_SIDEBAR_GROUPS } from "@/lib/sidebar-preferences";
 import { loadSampleNotebook } from "@/lib/sample-notes";
+import { loadDemoSocial } from "@/lib/social/demo-social";
+import { exitDemoSession, notifyDemoSessionChanged } from "@/lib/demo-session";
 import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { InstallAppButton } from "@/components/app-install";
 import { ThemePicker } from "@/components/theme-picker";
 import { useAppInstall } from "@/lib/app-install-context";
+import { downloadOrShare } from "@/lib/download-or-share";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
@@ -373,6 +376,9 @@ function SettingsPage() {
   const eraseThisDeviceOnly = () => {
     pauseAutoPush();
     resetAll();
+    // A wipe ends the demo session too: the demo dataset is device data,
+    // and leaving it behind would show Alex as signed in with nothing left.
+    exitDemoSession();
     toast.success("All data erased from this device — your cloud copy was kept");
   };
   const eraseEverywhere = async () => {
@@ -383,6 +389,7 @@ function SettingsPage() {
       return;
     }
     resetAll();
+    exitDemoSession();
     toast.success("All data erased, including your cloud copy");
   };
 
@@ -406,16 +413,15 @@ function SettingsPage() {
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     updateSettings({ [key]: value } as Partial<Settings>);
 
-  const download = () => {
+  const download = async () => {
     try {
       const blob = new Blob([exportState()], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `knowly-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success("Backup downloaded");
+      const result = await downloadOrShare(
+        blob,
+        `knowly-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      );
+      if (result === "cancelled") return;
+      toast.success(result === "shared" ? "Backup shared" : "Backup downloaded");
     } catch {
       toast.error("Couldn't create the backup file");
     }
@@ -468,12 +474,20 @@ function SettingsPage() {
       });
       return;
     }
-    const profileRes = await fetch("/sample-profile.json");
-    if (!profileRes.ok) {
+    // Fetch both files before importing anything: the demo is the profile
+    // AND the friends/chats. (This used to load only the profile, so
+    // Alex's friends and conversations never appeared after loading the
+    // demo from Settings.)
+    const [profileRes, socialRes] = await Promise.all([
+      fetch("/sample-profile.json"),
+      fetch("/sample-social.json"),
+    ]);
+    if (!profileRes.ok || !socialRes.ok) {
       toast.error("Couldn't load demo profile data. Try rebuilding the project.");
       return;
     }
     const sample = await profileRes.json();
+    const social = await socialRes.json();
     if (!importState(JSON.stringify(sample))) {
       toast.error("Couldn't load the demo profile");
       return;
@@ -486,6 +500,10 @@ function SettingsPage() {
     updateSettings({ developerMode: true });
     try {
       await loadSampleNotebook();
+      loadDemoSocial(social);
+      // The demo session starts here: the auth layer re-reads the demo
+      // dataset and presents Alex as signed in (no login prompts).
+      notifyDemoSessionChanged();
     } catch (error) {
       toast.error("The profile loaded, but the sample notebook couldn't be created", {
         description:
@@ -1397,6 +1415,7 @@ function SettingsPage() {
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 onClick={() => {
                   resetAll();
+                  exitDemoSession();
                   toast.success("All data erased");
                 }}
               >

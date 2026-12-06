@@ -465,6 +465,13 @@ export interface SessionSummary {
   durationMs: number;
   xpEarned: number;
   percentage: number;
+  /**
+   * True for a duel win bonus session (Item 14): 0 answered, +25 XP, no
+   * questions. It is a real session so the bonus lands in history and
+   * Gradebook, and `syncSocialAfterSession` routes it to league XP only
+   * (no activity-feed entry, no race day — it reports no study).
+   */
+  isDuelWinBonus?: boolean;
 }
 
 export interface Progress {

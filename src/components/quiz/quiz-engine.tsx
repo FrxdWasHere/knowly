@@ -48,7 +48,7 @@ import {
   overrideQuizAnswer,
   bestComboOfAnswers,
 } from "@/lib/gamification";
-import { gradeFromOutcome, type SrsGrade } from "@/lib/srs";
+import { gradeFromOutcome, isCardActive, type SrsGrade } from "@/lib/srs";
 import { questionTypes } from "@/lib/schema";
 import { cn } from "@/lib/utils";
 import { createId } from "@/lib/id";
@@ -262,6 +262,7 @@ export function QuizEngine({
       : decks;
     return selected.flatMap((d) =>
       d.questions
+        .filter((q) => isCardActive(d, q.id))
         .filter((q) => config.types.includes(q.type))
         .filter((q) => config.difficulties.includes(q.difficulty))
         .filter((q) => !config.bookmarkedOnly || d.bookmarks.includes(q.id))

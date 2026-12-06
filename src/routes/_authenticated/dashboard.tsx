@@ -4,18 +4,16 @@ import {
   Zap,
   Target,
   Library,
+  LayoutGrid,
   Trophy,
   Clock,
   TrendingDown,
   Play,
-  Wand2,
-  Download,
   RotateCcw,
   EyeOff,
   BarChart3,
   BookOpen,
   Brain,
-  BookMarked,
   NotebookPen,
   GraduationCap,
   FileText,
@@ -28,6 +26,8 @@ import { MathText } from "@/components/math/math-text";
 import { Button } from "@/components/ui/button";
 import { SrsDashboardWidget } from "@/components/srs/srs-dashboard-widget";
 import { SrsDueChip } from "@/components/srs/srs-status-badge";
+import { LauncherGrid, LauncherHeading } from "@/components/dashboard/launcher";
+import { EMPTY_LAUNCHER, rankLauncherIcons } from "@/lib/dashboard-launcher";
 import { collectDue } from "@/lib/srs";
 import { useKnowly } from "@/store/knowly";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
@@ -166,7 +166,11 @@ function Dashboard() {
     courseProgress,
     moduleProgress,
     papers,
+    cheatSheets,
     timetable,
+    journal,
+    results,
+    templates,
     progress,
     history,
     settings,
@@ -201,6 +205,7 @@ function Dashboard() {
     // offer a way back, since "Reset layout" at the foot of the page is
     // easy to miss.
     const titles: Record<string, string> = {
+      launcher: "Launcher",
       srs: "Review schedule",
       continue: "Continue studying",
       goal: "Today's goal",
@@ -262,6 +267,21 @@ function Dashboard() {
   const moduleList = recentModules(modules);
   const paperList = recentPapers(papers);
   const notebookList = recentNotebooks(notebooks ?? []);
+  // The launcher ranks itself from local usage every render, so the icons
+  // move as the user's habits change — no snapshot, no extra tracking.
+  const launcherIcons = rankLauncherIcons({
+    history,
+    results,
+    decks,
+    courseProgress,
+    moduleProgress,
+    papers,
+    cheatSheets,
+    timetable,
+    journal,
+    templates,
+    notebooks: notebooks ?? [],
+  });
 
   if (!hasContent) {
     if (notesLoading) {
@@ -282,64 +302,8 @@ function Dashboard() {
               : "Nothing here yet. Knowly writes the instructions for you — copy them into any AI you use, then bring the finished content back here."
           }
         />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            {
-              to: "/generate",
-              icon: Wand2,
-              title: "Prompt Forge",
-              body: "Turn your notes into ready-to-use instructions for an AI.",
-            },
-            {
-              to: "/import",
-              icon: Download,
-              title: "Bring in content",
-              body: "Check what your AI made — a deck, course or module — then add it to your library.",
-            },
-            {
-              to: "/format",
-              icon: Library,
-              title: "File formats",
-              body: "See what finished decks, courses and modules look like.",
-            },
-            {
-              to: "/courses/forge",
-              icon: BookMarked,
-              title: "Course Forge",
-              body: "Build a structured course with lessons and checkpoints.",
-            },
-            {
-              to: "/modules/forge",
-              icon: Layers,
-              title: "Module Forge",
-              body: "Build a single self-contained study module.",
-            },
-            {
-              to: "/notes",
-              icon: NotebookPen,
-              title: "Notebooks",
-              body: "Handwrite notes or annotate a PDF on this device.",
-            },
-            {
-              to: "/timetable",
-              icon: CalendarDays,
-              title: "Timetable",
-              body: "Plan your week of classes and study sessions.",
-            },
-          ].map((c) => (
-            <Link
-              key={c.to}
-              to={c.to}
-              className="rounded-2xl border-[3px] border-border bg-surface p-5 shadow-[3px_3px_0_0_var(--shadow-ink)] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[5px_5px_0_0_var(--shadow-ink)]"
-            >
-              <span className="grid size-10 place-items-center rounded-xl border-[2px] border-border bg-block-lemon text-ink">
-                <c.icon className="size-5" />
-              </span>
-              <p className="mt-3 font-display font-bold">{c.title}</p>
-              <p className="mt-1 text-xs font-medium text-muted-foreground">{c.body}</p>
-            </Link>
-          ))}
-        </div>
+        <LauncherHeading>Start here</LauncherHeading>
+        <LauncherGrid icons={EMPTY_LAUNCHER} />
       </div>
     );
   }
@@ -433,6 +397,18 @@ function Dashboard() {
       </div>
 
       <div className="grid grid-flow-row-dense gap-3 md:grid-cols-2 xl:grid-cols-12 stagger">
+        {show("launcher") && (
+          <Widget
+            id="launcher"
+            title="Launcher"
+            icon={LayoutGrid}
+            onHide={hide}
+            className="md:col-span-2 xl:col-span-12 anim-fade-up"
+          >
+            <LauncherGrid icons={launcherIcons} dueCount={dueNow} />
+          </Widget>
+        )}
+
         {show("srs") && decks.length > 0 && (
           <Widget
             id="srs"

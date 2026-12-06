@@ -86,10 +86,11 @@ export function addFriendBlockReason(
     case "blocked":
       return "You can't send a friend request to this person.";
     case "declined":
-      // A declined row still occupies the pair slot; sending again would
-      // hit the unique index, so the honest message is to ask them to
-      // send a fresh request instead.
-      return "A previous request was declined. Ask them to send you a new request.";
+      // Item 12: a declined row no longer blocks a new request —
+      // sendFriendRequest revives it to pending — so there is nothing
+      // to block here. (The old message, "ask them to send you a new
+      // request", was wrong twice over: the new request failed too.)
+      return null;
     case "none":
       return null;
   }

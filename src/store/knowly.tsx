@@ -14,11 +14,13 @@ import {
   ACCENTS,
   AVATAR_EMOJIS,
   DEFAULT_PROGRESS,
+  DEFAULT_QUIZ_CONFIG,
   DEFAULT_SETTINGS,
   DEFAULT_STATE,
   STATE_VERSION,
   oceanDeckColor,
 } from "@/lib/defaults";
+import { DEFAULT_CUSTOM_THEME } from "@/lib/themes";
 import { evaluateAchievements, ACHIEVEMENTS } from "@/lib/gamification";
 import { dayKey } from "@/lib/answers";
 import { applyThemeToRoot, isThemeMode } from "@/lib/theme-dom";
@@ -28,17 +30,29 @@ import { normalizeSidebarGroups } from "@/lib/sidebar-preferences";
 import { createId } from "@/lib/id";
 import { isDocumentTheme } from "@/lib/document-themes";
 import { syncSocialAfterSession } from "@/lib/social-sync";
-import { schedule, DAY_MS, type SrsGrade } from "@/lib/srs";
+import { schedule, DAY_MS, type SrsConfig, type SrsGrade } from "@/lib/srs";
 import {
   applyLearningPathAnswer,
   buildLearningPath,
+  isWellFormedLearningPath,
   markStageCompleted as markStageCompletedPath,
   markStageStarted as markStageStartedPath,
   mergeQuestionsIntoPath,
+  parseLearningPath,
   rebuildLearningPath,
   type BuildLearningPathOptions,
 } from "@/lib/learning-paths";
 import * as storage from "@/lib/storage";
+import {
+  STATE_STAMP_KEY,
+  broadcastStateSaved,
+  initStateTabSync,
+  isNewerStamp,
+  nextStamp,
+  parseStamp,
+  subscribeToStateSync,
+  type StateSyncMessage,
+} from "@/lib/state-tab-sync";
 import type {
   AppState,
   Course,
@@ -51,7 +65,9 @@ import type {
   ModuleProgress,
   Progress,
   Question,
+  QuizConfig,
   QuizResult,
+  QuizWidgets,
   SavedQuizSession,
   SessionSummary,
   Settings,
@@ -87,6 +103,236 @@ function asRecord<T>(value: unknown): Record<string, T> {
     : {};
 }
 
+/** Non-finite number (including explicit `null`) → fallback. */
+function asFiniteNumber(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+/** Non-finite number → fallback; an explicit `null` stays `null`. */
+function asFiniteNumberOrNull(value: unknown, fallback: number | null): number | null {
+  if (value === null) return null;
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+/** Non-string (including explicit `null`) → fallback. */
+function asString(value: unknown, fallback: string): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+/** Non-boolean (including explicit `null`) → fallback. */
+function asBoolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+/** String array; non-strings are dropped, a non-array becomes `fallback`. */
+function asStringArray(value: unknown, fallback: string[] = []): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [...fallback];
+}
+
+/** Empty repaired list → fallback (an empty list would be unusable). */
+function withFallback<T>(value: T[], fallback: readonly T[]): T[] {
+  return value.length > 0 ? value : [...fallback];
+}
+
+const QUESTION_TYPES = [
+  "flashcard",
+  "multiple-choice",
+  "multiple-select",
+  "true-false",
+  "fill-blank",
+  "short-answer",
+  "ordering",
+  "matching",
+  "word-bank",
+] as const;
+const DIFFICULTIES = ["easy", "medium", "hard"] as const;
+
+/**
+ * Repairs one quiz config from a persisted/imported blob. A hand-edited or
+ * old backup may carry explicit `null`s (or wrong types) on any field; each
+ * field falls back to its default instead of breaking the quiz engine.
+ * Never throws.
+ */
+function normalizeQuizConfig(input: unknown): QuizConfig {
+  const raw = asRecord<unknown>(input);
+  const d = DEFAULT_QUIZ_CONFIG;
+  try {
+    return {
+      ...d,
+      ...(raw as Partial<QuizConfig>),
+      deckIds: asStringArray(raw.deckIds, d.deckIds),
+      questionCount: asFiniteNumber(raw.questionCount, d.questionCount),
+      // An absent or fully-invalid list falls back to the defaults — an
+      // empty type/difficulty list would make every quiz unbuildable.
+      types: withFallback(
+        asStringArray(raw.types).filter((type): type is (typeof QUESTION_TYPES)[number] =>
+          (QUESTION_TYPES as readonly string[]).includes(type),
+        ),
+        d.types,
+      ),
+      difficulties: withFallback(
+        asStringArray(raw.difficulties).filter((level): level is (typeof DIFFICULTIES)[number] =>
+          (DIFFICULTIES as readonly string[]).includes(level),
+        ),
+        d.difficulties,
+      ),
+      shuffle: asBoolean(raw.shuffle, d.shuffle),
+      perQuestionSeconds: asFiniteNumberOrNull(raw.perQuestionSeconds, d.perQuestionSeconds),
+      totalMinutes: asFiniteNumberOrNull(raw.totalMinutes, d.totalMinutes),
+      unlimited: asBoolean(raw.unlimited, d.unlimited),
+      passingScore: asFiniteNumber(raw.passingScore, d.passingScore),
+      xpEnabled: asBoolean(raw.xpEnabled, d.xpEnabled),
+      instantFeedback: asBoolean(raw.instantFeedback, d.instantFeedback),
+      feedbackOnNextQuestion: asBoolean(raw.feedbackOnNextQuestion, d.feedbackOnNextQuestion),
+      bookmarkedOnly: asBoolean(raw.bookmarkedOnly, d.bookmarkedOnly),
+      roundPauses: asBoolean(raw.roundPauses, d.roundPauses),
+      questionsPerRound: asFiniteNumber(raw.questionsPerRound, d.questionsPerRound),
+      pauseAutoAdvanceSeconds: asFiniteNumberOrNull(
+        raw.pauseAutoAdvanceSeconds,
+        d.pauseAutoAdvanceSeconds,
+      ),
+      pauseAfterSubtopic: asBoolean(raw.pauseAfterSubtopic, d.pauseAfterSubtopic),
+    };
+  } catch (err) {
+    console.warn("[Storage] Could not repair a quiz config, using defaults:", err);
+    return { ...d, deckIds: [...d.deckIds], types: [...d.types], difficulties: [...d.difficulties] };
+  }
+}
+
+/**
+ * Repairs the settings object from a persisted/imported blob. A plain
+ * spread (`{ ...DEFAULT_SETTINGS, ...settings }`) lets an explicit `null`
+ * on any field survive and crash pages that read it
+ * (`focusSubjects.length`, …), so every field is coerced by type after the
+ * spread and bad values fall back to defaults (report item #19).
+ * Never throws.
+ */
+function normalizeSettings(input: unknown): Settings {
+  const raw = asRecord<unknown>(input);
+  const d = DEFAULT_SETTINGS;
+  const accent = ACCENTS.some((item) => item.id === raw.accent) ? (raw.accent as string) : d.accent;
+  const avatarEmoji =
+    typeof raw.avatarEmoji === "string" && AVATAR_EMOJIS.includes(raw.avatarEmoji)
+      ? raw.avatarEmoji
+      : d.avatarEmoji;
+  // The theme setting is valid if it names a known mode; a save from
+  // before dark mode existed (or with a garbage value) falls back to the
+  // light default. A pre-BB3 save carrying theme: "dark" is honoured.
+  const theme = isThemeMode(raw.theme) ? raw.theme : d.theme;
+  const customThemeRaw = asRecord(raw.customTheme);
+  const customTheme = {
+    background: asString(customThemeRaw.background, DEFAULT_CUSTOM_THEME.background),
+    surface: asString(customThemeRaw.surface, DEFAULT_CUSTOM_THEME.surface),
+    surface2: asString(customThemeRaw.surface2, DEFAULT_CUSTOM_THEME.surface2),
+    foreground: asString(customThemeRaw.foreground, DEFAULT_CUSTOM_THEME.foreground),
+    primary: asString(customThemeRaw.primary, DEFAULT_CUSTOM_THEME.primary),
+    accent: asString(customThemeRaw.accent, DEFAULT_CUSTOM_THEME.accent),
+  };
+  const customThemes = Array.isArray(raw.customThemes)
+    ? raw.customThemes
+        .map((entry) => {
+          if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+          const item = entry as Record<string, unknown>;
+          if (typeof item.id !== "string" || !item.id) return null;
+          if (typeof item.label !== "string") return null;
+          if (item.mode !== "dark" && item.mode !== "light") return null;
+          const colors = asRecord(item.colors);
+          const colorKeys = ["background", "surface", "surface2", "foreground", "primary", "accent"];
+          if (!colorKeys.every((key) => typeof colors[key] === "string")) return null;
+          return {
+            id: item.id,
+            label: item.label,
+            mode: item.mode as "dark" | "light",
+            colors: {
+              background: colors.background as string,
+              surface: colors.surface as string,
+              surface2: colors.surface2 as string,
+              foreground: colors.foreground as string,
+              primary: colors.primary as string,
+              accent: colors.accent as string,
+            },
+          };
+        })
+        .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+    : undefined;
+  const srsRaw = asRecord(raw.srs);
+  const srs: SrsConfig = {
+    learningStepMinutes: asFiniteNumber(srsRaw.learningStepMinutes, d.srs.learningStepMinutes),
+    easyBonus: asFiniteNumber(srsRaw.easyBonus, d.srs.easyBonus),
+    intervalModifier: asFiniteNumber(srsRaw.intervalModifier, d.srs.intervalModifier),
+    maxIntervalDays: asFiniteNumber(srsRaw.maxIntervalDays, d.srs.maxIntervalDays),
+  };
+  const quizWidgetsRaw = asRecord(raw.quizWidgets);
+  const quizWidgets: QuizWidgets = {
+    progress: asBoolean(quizWidgetsRaw.progress, d.quizWidgets.progress),
+    timer: asBoolean(quizWidgetsRaw.timer, d.quizWidgets.timer),
+    questionNumber: asBoolean(quizWidgetsRaw.questionNumber, d.quizWidgets.questionNumber),
+    accuracy: asBoolean(quizWidgetsRaw.accuracy, d.quizWidgets.accuracy),
+    score: asBoolean(quizWidgetsRaw.score, d.quizWidgets.score),
+    xp: asBoolean(quizWidgetsRaw.xp, d.quizWidgets.xp),
+    combo: asBoolean(quizWidgetsRaw.combo, d.quizWidgets.combo),
+    remaining: asBoolean(quizWidgetsRaw.remaining, d.quizWidgets.remaining),
+    difficulty: asBoolean(quizWidgetsRaw.difficulty, d.quizWidgets.difficulty),
+    concept: asBoolean(quizWidgetsRaw.concept, d.quizWidgets.concept),
+  };
+  return {
+    ...d,
+    ...(raw as Partial<Settings>),
+    displayName: asString(raw.displayName, d.displayName),
+    gradeLevel: asString(raw.gradeLevel, d.gradeLevel),
+    school: asString(raw.school, d.school),
+    avatarEmoji,
+    avatarImage: typeof raw.avatarImage === "string" ? raw.avatarImage : null,
+    focusSubjects: asStringArray(raw.focusSubjects),
+    studyReason: asString(raw.studyReason, d.studyReason),
+    dailyGoal: asFiniteNumber(raw.dailyGoal, d.dailyGoal),
+    confirmBeforeExit: asBoolean(raw.confirmBeforeExit, d.confirmBeforeExit),
+    documentTheme: isDocumentTheme(raw.documentTheme) ? raw.documentTheme : undefined,
+    colorTheme: asString(raw.colorTheme, d.colorTheme),
+    customTheme,
+    customThemes,
+    accent,
+    wallpaper: typeof raw.wallpaper === "string" ? raw.wallpaper : null,
+    wallpaperOpacity: asFiniteNumber(raw.wallpaperOpacity, d.wallpaperOpacity),
+    wallpaperBlur: asFiniteNumber(raw.wallpaperBlur, d.wallpaperBlur),
+    fontScale: asFiniteNumber(raw.fontScale, d.fontScale),
+    density:
+      raw.density === "compact" || raw.density === "cozy" || raw.density === "spacious"
+        ? raw.density
+        : d.density,
+    radius: asFiniteNumber(raw.radius, d.radius),
+    buttonSize:
+      raw.buttonSize === "sm" || raw.buttonSize === "default" || raw.buttonSize === "lg"
+        ? raw.buttonSize
+        : d.buttonSize,
+    animationSpeed: asFiniteNumber(raw.animationSpeed, d.animationSpeed),
+    potatoMode: asBoolean(raw.potatoMode, d.potatoMode),
+    theme,
+    showProgressBars: asBoolean(raw.showProgressBars, d.showProgressBars),
+    sidebarCollapsed: asBoolean(raw.sidebarCollapsed, d.sidebarCollapsed),
+    sidebarGroups: normalizeSidebarGroups(raw.sidebarGroups),
+    reducedMotion: asBoolean(raw.reducedMotion, d.reducedMotion),
+    highContrast: asBoolean(raw.highContrast, d.highContrast),
+    colorblindPalette: asBoolean(raw.colorblindPalette, d.colorblindPalette),
+    focusIndicators: asBoolean(raw.focusIndicators, d.focusIndicators),
+    timerMultiplier: asFiniteNumber(raw.timerMultiplier, d.timerMultiplier),
+    autoReveal: asBoolean(raw.autoReveal, d.autoReveal),
+    shuffleStudy: asBoolean(raw.shuffleStudy, d.shuffleStudy),
+    showHints: asBoolean(raw.showHints, d.showHints),
+    showExplanations: asBoolean(raw.showExplanations, d.showExplanations),
+    srs,
+    defaultQuizConfig: normalizeQuizConfig(raw.defaultQuizConfig),
+    quizWidgets,
+    xpEnabled: asBoolean(raw.xpEnabled, d.xpEnabled),
+    achievementPopups: asBoolean(raw.achievementPopups, d.achievementPopups),
+    developerMode: asBoolean(raw.developerMode, d.developerMode),
+    hiddenWidgets: asStringArray(raw.hiddenWidgets),
+  };
+}
+
+
 /**
  * Repairs older persisted progress: earlier versions stored the night-owl and
  * early-bird achievements as `__nightowl` / `__earlybird` keys inside
@@ -116,17 +362,40 @@ function normalizeProgress(input: unknown): Progress {
 /**
  * Every deck is a Learning Path. Older saves (and hand-built decks) may lack
  * one, so this repairs the shape without touching any progress already
- * recorded on an existing path.
+ * recorded on an existing path. A stored path that exists but is misshapen
+ * — `stages` missing, a stage without `progress`, `conceptsCovered` missing,
+ * from an old backup, hand-edited JSON or an AI import — is repaired through
+ * `parseLearningPath` (which guards every field and keeps recorded progress)
+ * instead of trusted: a truthy path is not a well-formed one, and trusting
+ * it blanks the deck page. When nothing is salvageable, a fresh path is
+ * built; when the deck has no cards, it keeps its cards and no path.
  */
 function ensureDeckLearningPath(deck: Deck): Deck {
-  if (deck.learningPath || !deck.questions?.length) return deck;
+  if (!deck.questions?.length) return deck;
+  if (deck.learningPath && isWellFormedLearningPath(deck.learningPath)) return deck;
   try {
+    const previousSource =
+      deck.learningPath && typeof deck.learningPath === "object"
+        ? (deck.learningPath as { source?: unknown }).source
+        : undefined;
+    const source: LearningPath["source"] =
+      previousSource === "auto" ||
+      previousSource === "smart" ||
+      previousSource === "manual" ||
+      previousSource === "imported"
+        ? previousSource
+        : "auto";
     return {
       ...deck,
-      learningPath: buildLearningPath(deck, {
-        source: "auto",
-        lengthPreset: "regular",
-      }),
+      learningPath: deck.learningPath
+        ? parseLearningPath(deck.learningPath, deck, {
+            source,
+            lengthPreset: "regular",
+          })
+        : buildLearningPath(deck, {
+            source,
+            lengthPreset: "regular",
+          }),
     };
   } catch (err) {
     // A deck whose questions can't build a path still keeps its cards.
@@ -217,10 +486,7 @@ const MIGRATIONS: Partial<Record<number, Migration>> = {
     ...state,
     settings: {
       ...state.settings,
-      defaultQuizConfig: {
-        ...DEFAULT_SETTINGS.defaultQuizConfig,
-        ...state.settings.defaultQuizConfig,
-      },
+      defaultQuizConfig: normalizeQuizConfig(state.settings.defaultQuizConfig),
     },
     savedQuizSessions: (state.savedQuizSessions ?? [])
       .filter((session): session is NonNullable<typeof session> => session != null)
@@ -277,37 +543,15 @@ function migrate(parsed: Partial<AppState>): AppState {
  */
 export function normalizeState(parsed: Partial<AppState>): AppState {
   const state = migrate(parsed);
-  const settings =
-    state.settings && typeof state.settings === "object" ? state.settings : DEFAULT_SETTINGS;
-  const accent = ACCENTS.some((item) => item.id === settings.accent)
-    ? settings.accent
-    : DEFAULT_SETTINGS.accent;
-  const avatarEmoji = AVATAR_EMOJIS.includes(settings.avatarEmoji)
-    ? settings.avatarEmoji
-    : DEFAULT_SETTINGS.avatarEmoji;
-  // The theme setting is valid if it names a known mode; a save from
-  // before dark mode existed (or with a garbage value) falls back to the
-  // light default. A pre-BB3 save carrying theme: "dark" is honoured.
-  const theme = isThemeMode(settings.theme) ? settings.theme : DEFAULT_SETTINGS.theme;
+  const settings = normalizeSettings(state.settings);
   // Preset palettes are gone: whatever this save was last using — a dark
   // preset or a dark custom palette — it comes up on the built-in theme
   // now. The palette id is retired below.
   return {
     ...state,
     settings: {
-      ...DEFAULT_SETTINGS,
       ...settings,
-      theme,
-      documentTheme: isDocumentTheme(settings.documentTheme) ? settings.documentTheme : undefined,
       colorTheme: "default",
-      sidebarGroups: normalizeSidebarGroups(settings.sidebarGroups),
-      accent,
-      avatarEmoji,
-      defaultQuizConfig: {
-        ...DEFAULT_SETTINGS.defaultQuizConfig,
-        ...(settings.defaultQuizConfig ?? {}),
-      },
-      srs: { ...DEFAULT_SETTINGS.srs, ...(settings.srs ?? {}) },
     },
     decks: state.decks
       .map((deck) => normalizeDeck(deck))
@@ -380,6 +624,49 @@ export function canAutosave(hydrated: boolean, loadFailed: boolean): boolean {
   return hydrated && !loadFailed;
 }
 
+/**
+ * The exact shape the autosave writes to storage: the in-memory state with
+ * the wallpaper stripped out (it lives in IndexedDB separately, and a large
+ * image must never exhaust the state blob's quota). One definition, used by
+ * the autosave, the hydration seed and the cross-tab reload, so the
+ * no-op-save check always compares like with like.
+ */
+export function buildAutosaveSnapshot(state: AppState): AppState {
+  return {
+    ...state,
+    settings: { ...state.settings, wallpaper: null },
+  };
+}
+
+/**
+ * Set when another tab saved the library after this tab loaded it. While
+ * set, this tab's in-memory library is stale: its next autosave would
+ * silently overwrite the other tab's work, so the banner must be answered
+ * first (reload the other tab's version, or keep this tab's).
+ */
+export interface ExternalStateChange {
+  /** Stamp broadcast by the other tab. */
+  stamp: number;
+  /** When this tab heard about it. */
+  receivedAt: number;
+}
+
+/**
+ * The banner decision, as a pure helper: a broadcast only matters when its
+ * stamp is newer than the stamp this tab last wrote or loaded, and a repeat
+ * of the stamp already on screen is not a new event. Kept pure so the rule
+ * is unit-testable and has exactly one definition.
+ */
+export function nextExternalChange(
+  prev: ExternalStateChange | null,
+  incomingStamp: number,
+  knownStamp: number,
+): ExternalStateChange | null {
+  if (!isNewerStamp(incomingStamp, knownStamp)) return prev;
+  if (prev && prev.stamp === incomingStamp) return prev;
+  return { stamp: incomingStamp, receivedAt: Date.now() };
+}
+
 interface Ctx {
   state: AppState;
   hydrated: boolean;
@@ -395,6 +682,26 @@ interface Ctx {
    * for manual recovery.
    */
   acknowledgeLoadFailure: () => void;
+  /**
+   * Set when another tab saved the library after this tab loaded it. While
+   * set, this tab's in-memory library is stale — its next autosave would
+   * silently overwrite the other tab's work. Null when this tab matches the
+   * stored blob.
+   */
+  externalStateChange: ExternalStateChange | null;
+  /**
+   * Loads the other tab's version of the library from storage, replacing
+   * this tab's in-memory state (including any edits not yet autosaved).
+   * Clears `externalStateChange`.
+   */
+  reloadExternalState: () => Promise<void>;
+  /**
+   * Keeps this tab's in-memory library: saves it now, with a fresh stamp,
+   * so it becomes the stored version and the other tab is warned in turn.
+   * Clears `externalStateChange`. Refuses while `loadFailed` is true, so an
+   * empty fallback state can never overwrite the quarantined blob.
+   */
+  keepLocalState: () => Promise<void>;
   setState: (updater: (s: AppState) => AppState) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   /** Persist (or clear) the wallpaper. Stored in IndexedDB, not the state blob. */
@@ -424,7 +731,7 @@ interface Ctx {
   deleteModule: (id: string) => void;
   updateModuleProgress: (moduleId: string, updater: (p: ModuleProgress) => ModuleProgress) => void;
   recordModuleQuestion: (moduleId: string, questionId: string, correct: boolean) => void;
-  
+
   // Learning Path methods
   updateLearningPath: (deckId: string, updater: (lp: LearningPath) => LearningPath) => void;
   markStageCompleted: (deckId: string, stageId: string) => void;
@@ -438,7 +745,7 @@ interface Ctx {
   ) => void;
   /** Re-plan a deck's Learning Path, carrying existing answer history across. */
   regenerateLearningPath: (deckId: string, options?: BuildLearningPathOptions) => void;
-  
+
   markCourseLesson: (
     courseId: string,
     lessonId: string,
@@ -504,6 +811,8 @@ export interface RecordSessionInput {
    * completion tap would fabricate a study session (report item #15).
    */
   xpOnly?: boolean;
+  /** True when this session is only a duel win bonus (Item 14). */
+  isDuelWinBonus?: boolean;
 }
 
 // Keep one shared context even when this file hot-reloads, so the provider
@@ -515,14 +824,62 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
   const [state, setInternal] = useState<AppState>(DEFAULT_STATE);
   const [hydrated, setHydrated] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [externalStateChange, setExternalStateChange] = useState<ExternalStateChange | null>(null);
   const seenAchievements = useRef<string[] | null>(null);
   const saveErrorShown = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+  /** Stamp of the last save this tab wrote, or loaded (0 = unknown / a save from before stamps existed). */
+  const knownStampRef = useRef(0);
+  /**
+   * Serialised autosave snapshot this tab last wrote (or loaded). The
+   * autosave skips when the next snapshot is identical, so a load that
+   * changes nothing never rewrites the blob — and never broadcasts a stamp
+   * that would banner other tabs for a no-op save.
+   */
+  const lastSavedJsonRef = useRef<string | null>(null);
+  /**
+   * Autosaves run one at a time, in order, so stamps stay strictly
+   * increasing and a slow save can never land after a newer one.
+   */
+  const saveChainRef = useRef<Promise<unknown>>(Promise.resolve());
 
   /** Keeps the `loadFailed` state and the autosave guard in sync. */
   const setLoadFailedFlag = useCallback((value: boolean) => {
     setLoadFailed(value);
+  }, []);
+
+  /**
+   * Writes the current in-memory library to storage and broadcasts the save
+   * to other tabs. Chained onto `saveChainRef` so concurrent callers (the
+   * debounced autosave, "Keep mine") never interleave. Returns the stamp
+   * broadcast, or null when nothing was written because the snapshot is
+   * identical to the last save (unless `force`). Throws when the write
+   * fails, so callers can toast exactly once.
+   */
+  const persistSnapshot = useCallback((force: boolean): Promise<number | null> => {
+    const run = saveChainRef.current.then(async () => {
+      const snapshot = buildAutosaveSnapshot(stateRef.current);
+      const json = JSON.stringify(snapshot);
+      if (!force && json === lastSavedJsonRef.current) return null;
+      const stamp = nextStamp(Date.now(), knownStampRef.current);
+      await storage.setItem(STORAGE_KEY, json);
+      try {
+        await storage.setItem(STATE_STAMP_KEY, String(stamp));
+      } catch (stampErr) {
+        // The blob is saved; only the stamp key failed. Another tab that
+        // loads from here may banner once on the next save — annoying, not
+        // data loss — so warn and carry on with the broadcast.
+        console.warn("[Storage] Could not save state stamp:", stampErr);
+      }
+      lastSavedJsonRef.current = json;
+      knownStampRef.current = stamp;
+      broadcastStateSaved(stamp);
+      return stamp;
+    });
+    // A failure must not break the chain for the next save.
+    saveChainRef.current = run.catch(() => {});
+    return run;
   }, []);
 
   useEffect(() => {
@@ -534,6 +891,18 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         const persisted = await loadPersistedState();
         if (cancelled) return;
         setLoadFailedFlag(persisted.loadFailed);
+        // Learn the stamp the loaded copy already includes, so a save from
+        // another tab that predates this load does not banner us. A missing
+        // key means the blob was last written before stamps existed.
+        try {
+          knownStampRef.current = parseStamp(await storage.getItem(STATE_STAMP_KEY));
+        } catch {
+          knownStampRef.current = 0;
+        }
+        // Seed the autosave's no-op check from the blob we just loaded, so
+        // the first autosave after hydration doesn't rewrite (and
+        // broadcast) a library nobody changed.
+        lastSavedJsonRef.current = JSON.stringify(buildAutosaveSnapshot(persisted.state));
         startTransition(() => {
           setInternal(persisted.state);
         });
@@ -564,7 +933,15 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           });
         }
 
-        if (!cancelled) setHydrated(true);
+        if (!cancelled) {
+          // A save from another tab may have arrived while we were loading:
+          // if the blob we just read already includes it, there is nothing
+          // to warn about.
+          setExternalStateChange((prev) =>
+            prev && prev.stamp <= knownStampRef.current ? null : prev,
+          );
+          setHydrated(true);
+        }
       } catch (err) {
         console.error("[Storage] Error during hydration:", err);
         if (!cancelled) setHydrated(true);
@@ -586,13 +963,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     if (typeof window === "undefined") return;
     const timer = window.setTimeout(async () => {
       try {
-        // The wallpaper is persisted separately (IndexedDB) so a large image
-        // can never exhaust the state blob's quota.
-        const snapshot: AppState = {
-          ...stateRef.current,
-          settings: { ...stateRef.current.settings, wallpaper: null },
-        };
-        await storage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+        await persistSnapshot(false);
         saveErrorShown.current = false;
       } catch (err) {
         console.error("[Storage] Error saving state:", err);
@@ -606,7 +977,88 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [state, hydrated, loadFailed]);
+  }, [state, hydrated, loadFailed, persistSnapshot]);
+
+  useEffect(() => {
+    // Listen for other tabs' saves for the whole life of the tab. The
+    // listener only records the event; the banner (and the choice it
+    // forces) lives in state below. Registering before hydration is safe:
+    // hydration clears any banner whose stamp the loaded blob already
+    // includes, and later broadcasts compare against the seeded stamp.
+    if (typeof window === "undefined") return;
+    initStateTabSync();
+    const unsubscribe = subscribeToStateSync((message: StateSyncMessage) => {
+      if (message.type !== "state-saved") return;
+      setExternalStateChange((prev) =>
+        nextExternalChange(prev, message.stamp, knownStampRef.current),
+      );
+    });
+    return unsubscribe;
+  }, []);
+
+  const reloadExternalState = useCallback(async () => {
+    const bannerStamp = externalStateChange?.stamp ?? 0;
+    try {
+      const persisted = await loadPersistedState();
+      if (persisted.loadFailed) {
+        toast.error("Couldn't load the library from the other tab", {
+          id: "tab-sync-reload-failed",
+          description:
+            "The saved data couldn't be read. Try reloading the page, or keep working here.",
+        });
+        return;
+      }
+      // The reload itself must not trigger a save + broadcast back: seed
+      // the no-op check from exactly what the autosave would write.
+      lastSavedJsonRef.current = JSON.stringify(buildAutosaveSnapshot(persisted.state));
+      // Adopt the newest stamp we know about — the banner's, or the stamp
+      // key's if another save landed after the banner appeared.
+      let latestStamp = bannerStamp;
+      try {
+        latestStamp = Math.max(latestStamp, parseStamp(await storage.getItem(STATE_STAMP_KEY)));
+      } catch {
+        /* keep the banner stamp */
+      }
+      knownStampRef.current = Math.max(knownStampRef.current, latestStamp);
+      setLoadFailedFlag(false);
+      startTransition(() => {
+        setInternal(persisted.state);
+      });
+      setExternalStateChange(null);
+    } catch (err) {
+      console.error("[Storage] Error reloading state from another tab:", err);
+      toast.error("Couldn't load the library from the other tab", {
+        id: "tab-sync-reload-failed",
+        description:
+          "The saved data couldn't be read. Try reloading the page, or keep working here.",
+      });
+    }
+  }, [externalStateChange, setLoadFailedFlag]);
+
+  const keepLocalState = useCallback(async () => {
+    // While a load failure is unacknowledged this tab holds the empty
+    // fallback state: saving it would wipe the quarantined blob (and the
+    // other tab's work). The banner disables this button in that case; this
+    // is the backstop.
+    if (loadFailed) {
+      toast.error("Can't keep this version — your library failed to load", {
+        id: "tab-sync-keep-failed",
+        description:
+          "Restore a backup from Snapshots first, or reload to take the other tab's version.",
+      });
+      return;
+    }
+    try {
+      await persistSnapshot(true);
+      setExternalStateChange(null);
+    } catch (err) {
+      console.error("[Storage] Error saving state (keep mine):", err);
+      toast.error("Couldn't save your work — storage unavailable", {
+        id: "storage-full",
+        description: "Check your browser's storage quota or try exporting a backup.",
+      });
+    }
+  }, [loadFailed, persistSnapshot]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -708,14 +1160,25 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
               ...patch.learningPath,
               updatedAt: Date.now(),
             };
-          } else if (patch.questions) {
+          } else {
             // Rebuild only when the set of question ids actually changed, so
-            // editing wording does not reshuffle a path mid-course.
+            // editing wording does not reshuffle a path mid-course. Pausing
+            // or resuming a card rebuilds too: paths are planned over active
+            // cards only, so a paused card must leave the path (and a
+            // resumed one must come back) instead of lingering until the
+            // next question edit.
             const before = new Set(d.questions.map((q) => q.id));
-            const after = new Set(patch.questions.map((q) => q.id));
-            const changed =
-              before.size !== after.size || [...after].some((qid) => !before.has(qid));
-            if (changed) {
+            const after = new Set((patch.questions ?? d.questions).map((q) => q.id));
+            const questionsChanged =
+              patch.questions !== undefined &&
+              (before.size !== after.size || [...after].some((qid) => !before.has(qid)));
+            const beforeSuspended = new Set(d.suspended ?? []);
+            const afterSuspended = new Set(patch.suspended ?? d.suspended ?? []);
+            const suspendedChanged =
+              patch.suspended !== undefined &&
+              (beforeSuspended.size !== afterSuspended.size ||
+                [...afterSuspended].some((qid) => !beforeSuspended.has(qid)));
+            if (questionsChanged || suspendedChanged) {
               next.learningPath = d.learningPath
                 ? rebuildLearningPath(next, d.learningPath)
                 : undefined;
@@ -949,7 +1412,13 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
    * Update stage progress based on question answer
    */
   const updateStageProgress = useCallback(
-    (deckId: string, stageId: string, questionId: string, correct: boolean, activityId?: string) => {
+    (
+      deckId: string,
+      stageId: string,
+      questionId: string,
+      correct: boolean,
+      activityId?: string,
+    ) => {
       setState((s) => ({
         ...s,
         decks: s.decks.map((d) =>
@@ -1362,6 +1831,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         durationMs: input.durationMs,
         xpEarned: input.xpEarned,
         percentage: Math.round(accuracy),
+        isDuelWinBonus: input.isDuelWinBonus,
       };
       setState((s) => {
         const today = dayKey();
@@ -1464,6 +1934,9 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       hydrated,
       loadFailed,
       acknowledgeLoadFailure: () => setLoadFailedFlag(false),
+      externalStateChange,
+      reloadExternalState,
+      keepLocalState,
       setState,
       updateSettings: (patch) => setState((s) => ({ ...s, settings: { ...s.settings, ...patch } })),
       setWallpaper: (dataUrl) => {
@@ -1574,6 +2047,9 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       state,
       hydrated,
       loadFailed,
+      externalStateChange,
+      reloadExternalState,
+      keepLocalState,
       setLoadFailedFlag,
       setState,
       addDeck,
@@ -1617,7 +2093,46 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <KnowlyContext.Provider value={value}>{children}</KnowlyContext.Provider>;
+  return (
+    <KnowlyContext.Provider value={value}>
+      {children}
+      {hydrated && externalStateChange ? (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 rounded-xl border-2 border-border bg-surface p-4 shadow-[4px_4px_0_0_var(--shadow-ink)]"
+        >
+          <p className="font-bold">This library changed in another tab</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Another tab saved a newer version of your library. Reload to switch to it — your unsaved
+            edits in this tab will be lost — or keep your version, which saves it over the other
+            tab&rsquo;s changes.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void reloadExternalState()}
+              className="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-lg border-2 border-border bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground shadow-[2px_2px_0_0_var(--shadow-ink)] transition-all hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
+            >
+              Reload
+            </button>
+            <button
+              type="button"
+              disabled={loadFailed}
+              title={
+                loadFailed
+                  ? "Your library failed to load, so there is no local version to keep"
+                  : undefined
+              }
+              onClick={() => void keepLocalState()}
+              className="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-lg border-2 border-border bg-surface px-3 py-1.5 text-sm font-bold text-foreground shadow-[2px_2px_0_0_var(--shadow-ink)] transition-all hover:bg-block-lemon hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none"
+            >
+              Keep mine
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </KnowlyContext.Provider>
+  );
 }
 
 export function useKnowly() {

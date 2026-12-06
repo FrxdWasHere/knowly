@@ -10,8 +10,10 @@ import { Label } from "@/components/ui/label";
 import { useKnowly } from "@/store/knowly";
 import { oceanDeckColor, DECK_COLORS } from "@/lib/defaults";
 import { createId } from "@/lib/id";
+import { buildLearningPath } from "@/lib/learning-paths";
+import { mergeDecks } from "@/lib/merge-decks";
 import { cn } from "@/lib/utils";
-import type { Deck } from "@/lib/types";
+import type { Deck, LearningPath } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/deck-tools")({
   head: () => ({
@@ -72,24 +74,30 @@ function DeckToolsPage() {
   const doMerge = () => {
     const decks = state.decks.filter((d) => mergeIds.includes(d.id));
     if (decks.length < 2) return;
-    const now = Date.now();
-    const merged: Deck = {
-      id: createId("deck"),
+    // mergeDecks dedupes questions by id (first wins), merges the SRS maps
+    // keeping the more advanced card per question, and dedupes mastered,
+    // bookmarks and suspended — so months of review history survive the
+    // merge instead of restarting every card as brand new.
+    const base = mergeDecks(decks, {
       title: mergeTitle.trim() || "Merged deck",
       subject: mergeSubject.trim() || decks[0].subject,
       color: nextColor(),
-      tags: [...new Set(decks.flatMap((d) => d.tags ?? []))],
-      createdAt: now,
-      favorite: false,
-      masteredIds: [],
-      bookmarks: [],
-      notes: {},
-      questions: decks.flatMap((d) => d.questions),
-    };
-    const keptMerged = { ...merged, masteredIds: decks.flatMap((d) => d.masteredIds) };
+    });
+    // A merged deck gets a learning path immediately (planned over its
+    // active cards), instead of showing none until reload.
+    let learningPath: LearningPath | undefined;
+    try {
+      learningPath = buildLearningPath(base, {
+        source: "auto",
+        lengthPreset: "regular",
+      });
+    } catch (err) {
+      console.warn("[DeckTools] Could not build a learning path for the merged deck", err);
+    }
+    const merged: Deck = learningPath ? { ...base, learningPath } : base;
     setState((s) => ({
       ...s,
-      decks: [...s.decks.filter((d) => !mergeIds.includes(d.id)), keptMerged],
+      decks: [...s.decks.filter((d) => !mergeIds.includes(d.id)), merged],
     }));
     setMergeIds([]);
     setMergeTitle("");

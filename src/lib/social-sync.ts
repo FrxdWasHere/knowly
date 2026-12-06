@@ -31,7 +31,8 @@ import { syncWeeklyXp } from "./social/leagues";
 import { logActivityEvent } from "./social/activity";
 import { evaluateRace, listMyStreakRaces, markRaceDayStudied } from "./social/streak-races";
 import { DUEL_WIN_BONUS_XP } from "./social/duel-scoring";
-import type { AppState, SessionSummary } from "./types";
+import type { SessionSummary } from "./types";
+import type { RecordSessionInput } from "@/store/knowly";
 import type { Duel } from "./social/types";
 
 export type SocialSyncStatus =
@@ -53,7 +54,12 @@ export async function syncSocialAfterSession(input: {
   resultId?: string | null;
 }): Promise<SocialSyncStatus> {
   const { summary } = input;
-  if (summary.answered <= 0) return { status: "skipped", reason: "nothing-answered" };
+  // A duel win bonus session answers nothing but still carries XP that
+  // belongs in the league (Item 14). Everything else with nothing
+  // answered is skipped, as before — including the 0-answer lesson and
+  // module sessions (Item 15), which must not start counting here.
+  const isBonus = summary.isDuelWinBonus === true;
+  if (summary.answered <= 0 && !isBonus) return { status: "skipped", reason: "nothing-answered" };
   if (!isSocialConfigured()) return { status: "skipped", reason: "unconfigured" };
   if (syncedSummaryIds.has(summary.id)) {
     return { status: "skipped", reason: "already-synced" };
@@ -64,32 +70,36 @@ export async function syncSocialAfterSession(input: {
   } catch {
     // League sync must never break the session flow.
   }
-  try {
-    await logActivityEvent({
-      action_type: summary.mode === "quiz" ? "quiz_completed" : "deck_finished",
-      deck_title: summary.deckTitles[0] ?? null,
-      score: summary.correct,
-      percentage: summary.percentage,
-      xp_earned: summary.xpEarned,
-      result_ref: input.resultId ?? null,
-    });
-  } catch {
-    // Feed logging must never break the session flow.
-  }
-  try {
-    const races = await listMyStreakRaces("active");
-    if (races.ok) {
-      for (const race of races.data) {
-        try {
-          await markRaceDayStudied(race.id);
-          await evaluateRace(race.id);
-        } catch {
-          // One race failing must not block the others.
+  // The feed and streak races describe actual study. A bonus session has
+  // no answers to report, so it syncs league XP only.
+  if (summary.answered > 0) {
+    try {
+      await logActivityEvent({
+        action_type: summary.mode === "quiz" ? "quiz_completed" : "deck_finished",
+        deck_title: summary.deckTitles[0] ?? null,
+        score: summary.correct,
+        percentage: summary.percentage,
+        xp_earned: summary.xpEarned,
+        result_ref: input.resultId ?? null,
+      });
+    } catch {
+      // Feed logging must never break the session flow.
+    }
+    try {
+      const races = await listMyStreakRaces("active");
+      if (races.ok) {
+        for (const race of races.data) {
+          try {
+            await markRaceDayStudied(race.id);
+            await evaluateRace(race.id);
+          } catch {
+            // One race failing must not block the others.
+          }
         }
       }
+    } catch {
+      // Race marking must never break the session flow.
     }
-  } catch {
-    // Race marking must never break the session flow.
   }
   return { status: "synced" };
 }
@@ -97,12 +107,19 @@ export async function syncSocialAfterSession(input: {
 const DUEL_BONUS_KEY = (duelId: string) => `knowly-duel-bonus:${duelId}`;
 
 /**
- * Award the duel win bonus (+25 XP, `DUEL_WIN_BONUS_XP`) to the local XP
- * balance when I won a completed duel. Guarded by a localStorage flag per
- * duel so a revisit — or the second submitter's client — never pays it
- * twice. The bonus is local-only: it is not a session, so it does not
- * appear in history and does not count toward league XP. Returns true when
- * the bonus was awarded by this call.
+ * Award the duel win bonus (+25 XP, `DUEL_WIN_BONUS_XP`) when I won a
+ * completed duel. Guarded by a localStorage flag per duel so a revisit —
+ * or the second submitter's client — never pays it twice on one device.
+ *
+ * Item 14: the bonus is recorded as a real session (mode "quiz", the
+ * duel's deck title, 0 answered, +25 XP) via `recordSession`, so it
+ * lands in history and Gradebook and flows through
+ * `syncSocialAfterSession` to the weekly league. The localStorage flag
+ * stays only as the dedupe guard, not as the award mechanism. One
+ * caveat remains: the flag is per-device, so a winner who opens the
+ * duel on phone and desktop can still collect it twice — a server-side
+ * award is the cleaner long-term fix. Returns true when the bonus was
+ * awarded by this call.
  *
  * NOTE: there is no server-side award path in the W1 backend (the lib only
  * defines the constant), so the first submitter's win is only paid when
@@ -111,9 +128,10 @@ const DUEL_BONUS_KEY = (duelId: string) => `knowly-duel-bonus:${duelId}`;
 export function maybeAwardDuelWinBonus(input: {
   duel: Duel;
   myId: string;
-  setState: (updater: (s: AppState) => AppState) => void;
+  /** The store's recordSession — the bonus is a session, not a silent XP bump. */
+  recordSession: (input: RecordSessionInput) => void;
 }): boolean {
-  const { duel, myId, setState } = input;
+  const { duel, myId, recordSession } = input;
   if (duel.status !== "completed" || duel.winner_id !== myId) return false;
   try {
     if (globalThis.localStorage?.getItem(DUEL_BONUS_KEY(duel.id))) return false;
@@ -126,13 +144,19 @@ export function maybeAwardDuelWinBonus(input: {
     // If the flag cannot be stored, do not award — never pay twice.
     return false;
   }
-  setState((s) => ({
-    ...s,
-    progress: {
-      ...s.progress,
-      xp: s.progress.xp + DUEL_WIN_BONUS_XP,
-      lifetimeXp: s.progress.lifetimeXp + DUEL_WIN_BONUS_XP,
-    },
-  }));
+  recordSession({
+    mode: "quiz",
+    deckIds: [],
+    deckTitles: [duel.deck_title],
+    answered: 0,
+    correct: 0,
+    skipped: 0,
+    durationMs: 0,
+    xpEarned: DUEL_WIN_BONUS_XP,
+    bestCombo: 0,
+    masteredIds: {},
+    conceptStats: {},
+    isDuelWinBonus: true,
+  });
   return true;
 }

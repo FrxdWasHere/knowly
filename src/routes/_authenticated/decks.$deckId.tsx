@@ -36,6 +36,7 @@ import { fragmentDeck, partCleared } from "@/lib/rounds";
 import { activityLabel, isStageUnlocked, pathStats, purposeLabel } from "@/lib/learning-paths";
 import { openImportPanel } from "@/lib/import-panel";
 import { deckExportFilename } from "@/lib/deck-export";
+import { downloadOrShare } from "@/lib/download-or-share";
 import { useKnowly } from "@/store/knowly";
 import { useAuth } from "@/store/auth-context";
 import {
@@ -129,7 +130,7 @@ function DeckDetail() {
   const learningPath = deck.learningPath;
   const learningPathStats = learningPath ? pathStats(learningPath) : undefined;
 
-  const exportDeck = () => {
+  const exportDeck = async () => {
     const payload = {
       title: deck.title,
       subject: deck.subject,
@@ -143,15 +144,17 @@ function DeckDetail() {
       questions: deck.questions,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = deckExportFilename(deck.title);
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success(`Exported “${deck.title}”`, {
-      description: `${deck.questions.length} questions saved as JSON.`,
-    });
+    const result = await downloadOrShare(blob, deckExportFilename(deck.title));
+    if (result === "cancelled") return;
+    toast.success(
+      result === "shared" ? `Shared “${deck.title}”` : `Exported “${deck.title}”`,
+      {
+        description:
+          result === "shared"
+            ? `${deck.questions.length} questions shared as JSON.`
+            : `${deck.questions.length} questions saved as JSON.`,
+      },
+    );
   };
 
   const handlePublish = async () => {

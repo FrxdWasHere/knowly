@@ -285,7 +285,7 @@ describe("submitDuelResult — normal operation", () => {
     }
     // Verify update was called with correct patch
     expect(lastBuilder).not.toBeNull();
-    expect(hasCall(lastBuilder!, "update")).toBe(true);
+    expect(lastBuilder!.calls.some(([m]) => m === "update")).toBe(true);
     // Should NOT set status to completed
     const updateCall = lastBuilder!.calls.find(([m]) => m === "update");
     expect(updateCall).toBeDefined();

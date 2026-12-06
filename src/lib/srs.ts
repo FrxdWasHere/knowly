@@ -192,6 +192,18 @@ export function suspendedSet(deck: Deck): Set<string> {
   return new Set(deck.suspended ?? []);
 }
 
+/**
+ * The one shared pause check: true when a card is in rotation. Every study
+ * surface (rounds, quiz engine, arena, cram, question bank, learning paths,
+ * flashcard print) filters through this, so pausing a card removes it
+ * everywhere instead of only from due counts. Leeches is the deliberate
+ * exception — it lists paused cards so they can be un-paused.
+ */
+export function isCardActive(deck: Deck, questionId: string): boolean {
+  const suspended = deck.suspended;
+  return !suspended || !suspended.includes(questionId);
+}
+
 export function deckSrs(deck: Deck, now = Date.now()): DeckSrs {
   const map = deck.srs ?? {};
   const paused = suspendedSet(deck);

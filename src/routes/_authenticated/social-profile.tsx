@@ -47,6 +47,7 @@ import {
   validateImageFile,
 } from "@/lib/social";
 import { isMemberAway, studyingLabel } from "@/lib/social/study-room-logic";
+import { demoUpdateMyProfile } from "@/lib/social/demo-social";
 import { generateInviteCode } from "@/lib/social/invite-codes";
 import type { ActivityEvent, SocialProfile } from "@/lib/social/types";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
@@ -150,7 +151,7 @@ function recentActivityFromEvent(event: ActivityEvent): ProfileActivity {
 
 function SocialProfilePage() {
   const { state, updateSettings, setAvatar } = useKnowly();
-  const { user } = useAuth();
+  const { user, isDemoSession } = useAuth();
   const s = state.settings;
   const progress = state.progress;
   const configured = isSocialConfigured();
@@ -203,7 +204,11 @@ function SocialProfilePage() {
   const [pendingCropImage, setPendingCropImage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!configured || !user || loadedProfile) return;
+    // A demo session counts as signed in here: the demo blob is Alex's
+    // profile, so the page hydrates from it exactly like the server row.
+    if (loadedProfile) return;
+    if (!user && !isDemoSession) return;
+    if (!configured && !isDemoSession) return;
     let cancelled = false;
     void getMyProfile().then((result) => {
       if (cancelled) return;
@@ -224,14 +229,16 @@ function SocialProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [configured, user, loadedProfile]);
+  }, [configured, user, isDemoSession, loadedProfile]);
 
   // Live activity + friends count, loaded once the profile is in. A study
   // room I am sitting in (heartbeat fresher than 3 minutes) wins; otherwise
   // the latest of my own feed events is the recent activity. Either can
   // fail quietly — the card simply shows no activity section.
   useEffect(() => {
-    if (!configured || !user || !loadedProfile || loadedActivity) return;
+    if (!loadedProfile || loadedActivity) return;
+    if (!user && !isDemoSession) return;
+    if (!configured && !isDemoSession) return;
     let cancelled = false;
     setLoadedActivity(true);
     void (async () => {
@@ -258,7 +265,7 @@ function SocialProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [configured, user, loadedProfile, loadedActivity]);
+  }, [configured, user, isDemoSession, loadedProfile, loadedActivity]);
 
   const usernameValidation = validateUsername(username);
 
@@ -330,6 +337,57 @@ function SocialProfilePage() {
       dailyGoal,
     });
     if (avatarImage !== s.avatarImage) setAvatar(avatarImage);
+
+    // Demo session: keep the demo blob's profile in step with the local
+    // edit instead of the Supabase upsert — the demo never touches the
+    // network, and the username claim routes to the demo dataset too.
+    if (isDemoSession) {
+      setSaving(true);
+      const updated = demoUpdateMyProfile({
+        display_name: name || "Student",
+        avatar_emoji: avatarEmoji,
+        avatar_image: avatarImage,
+        grade_level: gradeLevel,
+        school: school.trim(),
+        bio: normalizeBio(bio),
+        banner,
+        theme_color: themeColor,
+        avatar_frame: avatarFrame,
+        nameplate,
+        profile_effect: profileEffect,
+      });
+      if (!updated.ok) {
+        setSaving(false);
+        setSaveError(
+          `Saved on this device, but the demo profile couldn't be updated: ${describeSocialError(updated.error, updated.message)}`,
+        );
+        return;
+      }
+      setMyProfile(updated.data);
+
+      // Username is claimed separately so a settings sync can never clobber it.
+      const normalized = username.trim() ? suggestUsername(username) : "";
+      if (normalized && normalized !== updated.data.username) {
+        const claimed = await claimUsername(normalized);
+        if (!claimed.ok) {
+          setSaving(false);
+          setUsernameError(
+            claimed.error === "conflict"
+              ? `That username is already taken.`
+              : describeSocialError(claimed.error, claimed.message),
+          );
+          setSaveError("Everything else saved — only the username needs another try.");
+          return;
+        }
+        setMyProfile(claimed.data);
+        setUsername(claimed.data.username ?? normalized);
+      }
+      setSaving(false);
+      toast.success("Profile saved in the demo", {
+        description: "Your demo friends see this profile — it stays on this device.",
+      });
+      return;
+    }
 
     if (!configured || !user) {
       toast.success("Profile saved on this device", {
@@ -480,7 +538,7 @@ function SocialProfilePage() {
             </p>
           </div>
         )}
-        {configured && !user && (
+        {configured && !user && !isDemoSession && (
           <div className="rounded-2xl border border-border bg-card/80 p-4">
             <p className="text-sm leading-6 text-muted-foreground">
               You&apos;re not signed in, so this profile is saved locally only.{" "}
@@ -497,7 +555,7 @@ function SocialProfilePage() {
           <ProfileCard
             profile={previewProfile}
             avatarUrl={avatarUrl}
-            status={user ? "online" : "offline"}
+            status={user || isDemoSession ? "online" : "offline"}
             activity={activity}
             friendsCount={friendsCount}
           />

@@ -173,7 +173,7 @@ function Section({
 }
 
 function FriendsPage() {
-  const { user } = useAuth();
+  const { user, isDemoSession } = useAuth();
   const { state } = useKnowly();
   const { invite: inviteParam } = Route.useSearch();
   // Demo profile (offline): a stored demo dataset stands in for a signed-in user.
@@ -464,7 +464,7 @@ function FriendsPage() {
             as before.
           </p>
         </div>
-      ) : !user ? (
+      ) : !user && !isDemoSession ? (
         <div className="rounded-2xl border border-border bg-card/80 p-5">
           <h2 className="font-display text-lg font-bold">Sign in to add friends</h2>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">

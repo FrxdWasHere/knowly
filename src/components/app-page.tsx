@@ -11,7 +11,7 @@ import { toast } from "sonner";
 
 export function AppPage({ children }: { children: ReactNode }) {
   const { state, hydrated, updateModuleProgress, recordSession } = useKnowly();
-  const { configured, user } = useAuth();
+  const { configured, user, isDemoSession } = useAuth();
   const { status: cloudStatus } = useCloudSync();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (router) => router.location.pathname });
@@ -35,7 +35,7 @@ export function AppPage({ children }: { children: ReactNode }) {
     // account past it. Local-only users have no cloud copy to wait for.
     const destination = resolveOnboardingRoute({
       hydrated,
-      authenticated: Boolean(user),
+      authenticated: Boolean(user) || isDemoSession,
       cloudConfigured: configured,
       cloudSettled: isCloudOnboardingStateSettled({
         configured,
@@ -48,7 +48,7 @@ export function AppPage({ children }: { children: ReactNode }) {
       const returnTo = `${window.location.pathname}${window.location.search}`;
       navigate({ to: "/onboarding", search: { returnTo }, replace: true });
     }
-  }, [hydrated, user, configured, cloudStatus, state.onboardingComplete, sharedDeckId, sharedModuleId, navigate]);
+  }, [hydrated, user, isDemoSession, configured, cloudStatus, state.onboardingComplete, sharedDeckId, sharedModuleId, navigate]);
 
   if (!hydrated) {
     return (
@@ -78,7 +78,7 @@ export function AppPage({ children }: { children: ReactNode }) {
             toast.error("This module isn't in your library yet.");
             return;
           }
-          downloadModuleJson(module);
+          void downloadModuleJson(module);
           break;
         }
         case "complete": {
