@@ -51,6 +51,8 @@ export interface CheatSheetPrintOptions {
   palette?: ExamPaletteId | "theme";
   printStyle?: PrintStyle;
   margin?: CheatSheetMargin;
+  /** Feature 133: compact density — smaller type, tighter gaps. */
+  compact?: boolean;
 }
 
 export const DEFAULT_CHEAT_SHEET_PRINT_OPTIONS: Required<CheatSheetPrintOptions> = {
@@ -58,6 +60,7 @@ export const DEFAULT_CHEAT_SHEET_PRINT_OPTIONS: Required<CheatSheetPrintOptions>
   palette: "theme",
   printStyle: "design",
   margin: "standard",
+  compact: false,
 };
 
 /**
@@ -77,6 +80,7 @@ export function loadStoredCheatSheetPrint(
     palette: "theme",
     printStyle: "design",
     margin: "standard",
+    compact: false,
   };
   if (typeof window === "undefined") return fallback;
   try {
@@ -100,6 +104,7 @@ export function loadStoredCheatSheetPrint(
         CHEAT_SHEET_MARGINS.some((item) => item.id === parsed.margin)
           ? (parsed.margin as CheatSheetMargin)
           : "standard",
+      compact: parsed.compact === true,
     };
   } catch {
     return fallback;
@@ -285,12 +290,15 @@ export function CheatSheetSheet({
   palette = "theme",
   printStyle = "design",
   margin = "standard",
+  compact = false,
 }: {
   sheet: CheatSheet;
   theme?: ExamTheme;
   palette?: ExamPaletteId | "theme";
   printStyle?: PrintStyle;
   margin?: CheatSheetMargin;
+  /** Feature 133: compact density — smaller type, tighter gaps. */
+  compact?: boolean;
 }) {
   const stats = cheatSheetStats(sheet);
   const colors = cheatSheetPaperColors(theme, palette, sheet.color, printStyle);
@@ -300,10 +308,18 @@ export function CheatSheetSheet({
   const accent = colors.accent;
   return (
     <div
-      className="cheat-sheet overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm"
+      className={cn(
+        "cheat-sheet overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm",
+        compact && "cheat-sheet-compact",
+      )}
       style={cheatSheetRootStyle(colors, theme)}
     >
       <style>{cheatSheetPrintStylesheet(colors, margin)}</style>
+      {compact && (
+        <style>{`.cheat-sheet-compact .cheat-sheet-section-title { font-size: 11px !important; padding-top: 4px !important; padding-bottom: 4px !important; }
+.cheat-sheet-compact .cheat-sheet-point { font-size: 11px !important; line-height: 1.3 !important; }
+.cheat-sheet-compact .cheat-sheet-grid { gap: 8px !important; padding: 12px !important; }`}</style>
+      )}
       {/* Accent spine across the top of the card. */}
       <div className="cheat-sheet-accent h-1.5 w-full" style={{ background: accent }} />
       <div className="border-b border-border px-5 pb-4 pt-4">
@@ -378,7 +394,7 @@ export function CheatSheetSheet({
                   <li
                     key={point.id}
                     className={cn(
-                      "flex gap-2 text-[13px] leading-snug",
+                      "cheat-sheet-point flex gap-2 text-[13px] leading-snug",
                       point.text.trim() ? "text-foreground" : "italic text-muted-foreground",
                     )}
                   >

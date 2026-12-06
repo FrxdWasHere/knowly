@@ -24,8 +24,8 @@ import { describeSocialError } from "@/lib/friends-ui";
 import {
   claimStudyRoomHost,
   closeStudyRoom,
+  focusCycleState,
   focusPhase,
-  focusRemainingMs,
   formatFocusRemaining,
   formatInviteCode,
   getCurrentUserId,
@@ -42,6 +42,7 @@ import {
   subscribeToStudyRoom,
   updateMyStudying,
   validateInviteCode,
+  FOCUS_BREAK_MINUTES,
   STUDY_HEARTBEAT_INTERVAL_MS,
   type StudyRoom,
   type StudyRoomMember,
@@ -173,8 +174,11 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
   // profiles load RLS-gated (self + friends), so a stranger shows no badge.
   const { profiles } = useProfiles(members.map((m) => m.user_id));
   const isHost = room?.host_id === userId;
+  // Feature 140: Pomodoro cycles — focus, 5-minute break, focus again —
+  // from the same focus_started_at timestamp. `cycle` is null until the
+  // host starts the first block.
+  const cycle = room ? focusCycleState(room, nowMs) : null;
   const phase = room ? focusPhase(room, nowMs) : "idle";
-  const remaining = room ? focusRemainingMs(room, nowMs) : null;
   const myRow = members.find((m) => m.user_id === userId);
   // Item 75: a crashed host never leaves cleanly, so the room can sit
   // hostless. The host counts as away when their heartbeat is stale (or
@@ -277,7 +281,7 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
         <h2 className="text-2xl font-bold">This room is closed</h2>
         <p className="text-sm text-muted-foreground">
           {isHost
-            ? "You closed this room."
+            ? "You closed this room (or left as its last member)."
             : "The host closed the room."}{" "}
           Create a new one to keep studying together.
         </p>
@@ -287,7 +291,6 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
   }
 
   const focusTotalMs = room.focus_minutes * 60_000;
-  const focusProgress = remaining === null ? 0 : 1 - remaining / Math.max(1, focusTotalMs);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -304,11 +307,11 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
             {room.title}
           </h2>
           <p className="truncate text-xs text-muted-foreground">
-            Room code {formatInviteCode(room.code)} · {room.focus_minutes}-minute focus blocks ·
-            up to 30 people ·{" "}
+            Room code {formatInviteCode(room.code)} · {room.focus_minutes}-minute focus blocks ·{" "}
+            {FOCUS_BREAK_MINUTES}-minute breaks · up to 30 people ·{" "}
             {isHost
-              ? "you're the host — leaving passes hosting to the longest-present member"
-              : "hosting passes to the longest-present member if the host leaves"}
+              ? "you're the host — leaving hands the room to the longest-present member"
+              : "if the host leaves, the longest-present member takes over"}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -385,24 +388,29 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
                 )}
               </>
             )}
-            {phase === "focusing" && remaining !== null && (
+            {cycle?.phase === "focus" && (
               <>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  Focus block running — everyone finishes together.
+                  Focus block {cycle.cycleIndex + 1} running — everyone finishes together, then
+                  a {FOCUS_BREAK_MINUTES}-minute break.
                 </p>
                 <p className="mt-4 font-display text-5xl font-bold tabular-nums">
-                  {formatFocusRemaining(remaining)}
+                  {formatFocusRemaining(cycle.remainingMs)}
                 </p>
                 <div
                   className="mt-4 h-3 overflow-hidden rounded-full border border-border bg-surface-2"
                   role="progressbar"
-                  aria-valuenow={Math.round(focusProgress * 100)}
+                  aria-valuenow={Math.round(
+                    (1 - cycle.remainingMs / Math.max(1, focusTotalMs)) * 100,
+                  )}
                   aria-valuemin={0}
                   aria-valuemax={100}
                 >
                   <div
                     className="h-full bg-primary transition-[width] duration-1000"
-                    style={{ width: `${Math.min(100, Math.max(0, focusProgress * 100))}%` }}
+                    style={{
+                      width: `${Math.min(100, Math.max(0, (1 - cycle.remainingMs / Math.max(1, focusTotalMs)) * 100))}%`,
+                    }}
                   />
                 </div>
                 <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
@@ -422,7 +430,38 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
                 )}
               </>
             )}
-            {phase === "done" && (
+            {cycle?.phase === "break" && (
+              <>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                  Break time — stretch, grab water. Focus block {cycle.cycleIndex + 2} starts
+                  on its own when the break ends.
+                </p>
+                <p className="mt-4 font-display text-5xl font-bold tabular-nums">
+                  {formatFocusRemaining(cycle.remainingMs)}
+                </p>
+                <div
+                  className="mt-4 h-3 overflow-hidden rounded-full border border-border bg-surface-2"
+                  role="progressbar"
+                  aria-valuenow={Math.round(
+                    (1 - cycle.remainingMs / Math.max(1, FOCUS_BREAK_MINUTES * 60_000)) * 100,
+                  )}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div
+                    className="h-full bg-primary transition-[width] duration-1000"
+                    style={{
+                      width: `${Math.min(100, Math.max(0, (1 - cycle.remainingMs / Math.max(1, FOCUS_BREAK_MINUTES * 60_000)) * 100))}%`,
+                    }}
+                  />
+                </div>
+                <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
+                  <Clock className="size-3" aria-hidden />
+                  {FOCUS_BREAK_MINUTES}-minute break · next focus starts automatically
+                </p>
+              </>
+            )}
+            {phase === "done" && !cycle && (
               <>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">
                   Focus block done — take a break, stretch, then start another one.

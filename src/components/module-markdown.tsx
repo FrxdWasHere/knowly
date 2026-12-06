@@ -322,6 +322,9 @@ export function ModuleMarkdownText({
         {children}
       </h3>
     ),
+    // Feature 134: the outline covers levels 1–6, so the renderer must
+    // assign ids to h4–h6 too — in the same document order as
+    // extractModuleHeadings counts them, or every later outline id drifts.
     h4: ({ children }) => (
       <h4 id={nextHeadingId()} className="scroll-mt-24">
         {children}

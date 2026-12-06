@@ -170,6 +170,125 @@ export function cheatSheetIsEmpty(sheet: CheatSheet): boolean {
   return cheatSheetStats(sheet).filledPoints === 0;
 }
 
+/* ------------------------------------------------------------------ */
+/* Fits-on-one-page estimate (feature 133)                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Print margins, in millimetres per side (mirrors CHEAT_SHEET_MARGINS'
+ * 0.25in / 0.5in / 0.75in page margins in cheat-sheet-sheet.tsx).
+ */
+export const CHEAT_SHEET_FIT_MARGINS_MM = {
+  narrow: 6.35,
+  standard: 12.7,
+  wide: 19.05,
+} as const;
+
+export type CheatSheetFitMargin = keyof typeof CHEAT_SHEET_FIT_MARGINS_MM;
+
+export interface CheatSheetFitEstimate {
+  /** True when the whole sheet is estimated to fit on one A4 page. */
+  fitsOnePage: boolean;
+  /** Estimated page count (1 when it fits). */
+  estimatedPages: number;
+  /** Estimated rendered height of the sheet, in mm. */
+  estimatedHeightMm: number;
+  /** Usable height of one A4 page at this margin, in mm. */
+  pageHeightMm: number;
+  /**
+   * Titles of the sections that start beyond the first page, in order —
+   * the "3 sections over one page" warning. Empty when it fits.
+   */
+  sectionsOver: string[];
+}
+
+/**
+ * Estimate whether a cheat sheet fits on one printed A4 page, and which
+ * sections spill over when it doesn't.
+ *
+ * This is an *estimate*, not a measurement: it models the sheet's
+ * two-column layout (13px points, ~42 chars per column line, section
+ * titles, gaps) against the usable A4 height at the chosen margin, and
+ * simulates the print CSS's `break-inside: avoid` — a section that does
+ * not fit the remaining space in a column moves to the next one, and a
+ * section that fits in neither column is over. The studio shows this
+ * estimate live so authors can fix overflow *before* printing; the
+ * one-click Compact action re-runs it at the smaller type / tighter
+ * gaps. Keep the constants in step with cheat-sheet-sheet.tsx: point
+ * text 13px, section titles 13px, two-column grid.
+ */
+export function estimateCheatSheetFit(
+  sheet: CheatSheet,
+  options?: { compact?: boolean; margin?: CheatSheetFitMargin },
+): CheatSheetFitEstimate {
+  const compact = options?.compact ?? false;
+  const marginMm =
+    CHEAT_SHEET_FIT_MARGINS_MM[options?.margin ?? "standard"] ??
+    CHEAT_SHEET_FIT_MARGINS_MM.standard;
+  // A4 portrait: 297mm tall; the header (~30mm) and footer (~10mm) plus
+  // the grid's own padding (~8mm) are not content.
+  const pageHeightMm = 297 - marginMm * 2;
+  const contentHeightMm = pageHeightMm - 30 - 10 - 8;
+
+  // Per-point line geometry at the sheet's type sizes.
+  const charsPerLine = compact ? 48 : 42;
+  const lineHeightMm = compact ? 4.0 : 4.7;
+  const pointGapMm = compact ? 1.0 : 1.6;
+  const sectionTitleMm = compact ? 9 : 11;
+  const sectionPaddingMm = compact ? 4 : 5.3;
+  const sectionGapMm = compact ? 2.1 : 3.2;
+
+  const sectionHeights = sheet.sections.map((section) => {
+    const points = section.points.length > 0 ? section.points : [{ text: "" }];
+    let height = sectionTitleMm + sectionPaddingMm;
+    for (const point of points) {
+      const text = point.text.trim() || "Empty point";
+      const lines = Math.max(1, Math.ceil(text.length / charsPerLine));
+      height += lines * lineHeightMm + pointGapMm;
+    }
+    return { title: section.title.trim() || "Untitled section", height };
+  });
+
+  // Two-column fill, in order: a section goes to the first column with
+  // room for it (break-inside: avoid), otherwise it is over.
+  let remaining = [contentHeightMm, contentHeightMm];
+  let used = [0, 0];
+  const sectionsOver: string[] = [];
+  let overHeightMm = 0;
+  for (const section of sectionHeights) {
+    // A section needs its own height plus the grid gap when its column
+    // already holds a section (break-inside: avoid — it never splits).
+    const neededFor = (column: number) =>
+      section.height + (used[column] > 0 ? sectionGapMm : 0);
+    const column = remaining[0] >= neededFor(0) ? 0 : remaining[1] >= neededFor(1) ? 1 : -1;
+    if (column === -1) {
+      sectionsOver.push(section.title);
+      overHeightMm += section.height + sectionGapMm;
+      continue;
+    }
+    const needed = neededFor(column);
+    remaining[column] -= needed;
+    used[column] += needed;
+  }
+  const estimatedHeightMm = Math.round(
+    (30 + 10 + 8 + Math.max(used[0], used[1]) + overHeightMm) * 10,
+  ) / 10;
+  const estimatedPages =
+    sectionsOver.length === 0
+      ? 1
+      : 1 + Math.ceil(overHeightMm / Math.max(1, contentHeightMm));
+  return {
+    fitsOnePage: sectionsOver.length === 0,
+    estimatedPages,
+    estimatedHeightMm,
+    pageHeightMm: Math.round(pageHeightMm * 10) / 10,
+    sectionsOver,
+  };
+}
+
+/** Compact density: smaller type + tighter gaps, for the one-click Compact action. */
+export const CHEAT_SHEET_COMPACT_FONT_SCALE = 0.85;
+
 /* ------------------------------------------------------------------ *
  * Validating a cheat-sheet JSON file — the LLM's output coming back
  * through the import panel. Mirrors validateModuleJson / validateCourseJson:
