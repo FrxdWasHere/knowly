@@ -57,6 +57,53 @@ export function aggregateWeeklyXp(history: SessionLike[], weekStart: string): nu
   return total;
 }
 
+/**
+ * The per-week XP accumulator (Item 66): week-start key → XP earned
+ * that week. History is capped at 200 sessions, so a week with more
+ * sessions than that loses its earliest ones when re-aggregated; the
+ * accumulator is incremented per session and never truncated.
+ *
+ * Add one session's XP to the accumulator for its week. Non-positive
+ * XP changes nothing; the record is copied, never mutated.
+ */
+export function addLeagueWeekXp(
+  prev: Record<string, number>,
+  weekStart: string,
+  xpEarned: number,
+): Record<string, number> {
+  if (typeof xpEarned !== "number" || xpEarned <= 0) return { ...prev };
+  return { ...prev, [weekStart]: (prev[weekStart] ?? 0) + xpEarned };
+}
+
+/**
+ * Seed a week's accumulator entry once, from whatever history is
+ * still held (Item 66 backfill). This is the best available total for
+ * sessions recorded before the accumulator existed — sessions already
+ * truncated out of history cannot be recovered, but nothing further
+ * is lost once the entry exists.
+ */
+export function backfillLeagueXpWeek(
+  history: SessionLike[],
+  weekStart: string,
+): number {
+  return aggregateWeeklyXp(history, weekStart);
+}
+
+/**
+ * Resolve a week's league XP: the accumulator wins when it has an
+ * entry for the week (it counts every session, truncated or not);
+ * otherwise fall back to aggregating the history we still hold.
+ */
+export function resolveWeeklyXp(
+  accumulator: Record<string, number> | null | undefined,
+  history: SessionLike[],
+  weekStart: string,
+): number {
+  const entry = accumulator?.[weekStart];
+  if (typeof entry === "number" && entry >= 0) return entry;
+  return aggregateWeeklyXp(history, weekStart);
+}
+
 /** Aggregate one week of XP for many users at once (keyed by user id). */
 export function aggregateWeeklyXpByUser(
   histories: Record<string, SessionLike[]>,

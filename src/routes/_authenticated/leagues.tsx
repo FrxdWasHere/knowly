@@ -59,7 +59,9 @@ function LeaguesPage() {
     }
     if (syncFirst) {
       setSyncing(true);
-      const synced = await syncWeeklyXp(state.history, week);
+      // Item 66: sync from the per-week accumulator when present, so
+      // the board counts every session even past 200 in a week.
+      const synced = await syncWeeklyXp(state.history, week, state.leagueXpByWeek);
       setSyncing(false);
       if (!synced.ok) {
         if (synced.error === "signed-out") {

@@ -519,6 +519,43 @@ export function demoBlockUser(otherUserId: string): SocialResult<Friendship> {
   return { ok: true, data: row };
 }
 
+/** Blocked rows I am part of (Item 61) — the Friends page's Blocked section. */
+export function demoListBlocked(): SocialResult<Friendship[]> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  return {
+    ok: true,
+    data: data.friendships.filter(
+      (r) =>
+        r.status === "blocked" &&
+        (r.requester_id === data.me.id || r.addressee_id === data.me.id),
+    ),
+  };
+}
+
+/**
+ * Unblock someone (Item 61): delete the blocked row, exactly like the
+ * live `unblockUser` (which reuses the remove-friendship delete). A
+ * no-op error when the pair is not blocked — unblocking a friend or a
+ * stranger is meaningless.
+ */
+export function demoUnblockUser(otherUserId: string): SocialResult<null> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const existing = data.friendships.find(
+    (r) =>
+      (r.requester_id === data.me.id && r.addressee_id === otherUserId) ||
+      (r.requester_id === otherUserId && r.addressee_id === data.me.id),
+  );
+  if (!existing || existing.status !== "blocked") {
+    return socialError("unknown", "That person is not blocked.");
+  }
+  updateDemoSocial((d) => {
+    d.friendships = d.friendships.filter((r) => r.id !== existing.id);
+  });
+  return { ok: true, data: null };
+}
+
 /* ------------------------------------------------------------------ */
 /* Chat threads + messages + bulletin                                   */
 /* ------------------------------------------------------------------ */
@@ -719,6 +756,124 @@ export function demoAddGroupMember(
       role: "member",
       joined_at: nowIso(),
     });
+  });
+  return { ok: true, data: null };
+}
+
+/** Leave a group (Item 67): last member out deletes the thread. */
+export function demoLeaveThread(threadId: string): SocialResult<null> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const thread = data.threads.find((t) => t.id === threadId) ?? null;
+  if (!thread || thread.kind !== "group" || !isThreadMember(data, threadId)) {
+    return socialError("not-found", "Thread not found.");
+  }
+  const members = data.members.filter((m) => m.thread_id === threadId);
+  const myRow = members.find((m) => m.user_id === data.me.id);
+  updateDemoSocial((d) => {
+    if (members.length <= 1) {
+      // Last member out: the thread, its members and its messages go.
+      d.threads = d.threads.filter((t) => t.id !== threadId);
+      d.members = d.members.filter((m) => m.thread_id !== threadId);
+      d.messages = d.messages.filter((m) => m.thread_id !== threadId);
+      return;
+    }
+    d.members = d.members.filter(
+      (m) => !(m.thread_id === threadId && m.user_id === d.me.id),
+    );
+    // An admin leaving hands admin to the earliest-joined member left.
+    if (myRow?.role === "admin") {
+      const next = d.members
+        .filter((m) => m.thread_id === threadId)
+        .sort((a, b) => a.joined_at.localeCompare(b.joined_at))[0];
+      if (next) next.role = "admin";
+    }
+  });
+  return { ok: true, data: null };
+}
+
+/** Remove a member from a group (Item 67): admin-only, never yourself. */
+export function demoRemoveGroupMember(
+  threadId: string,
+  userId: string,
+): SocialResult<null> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  if (userId === data.me.id) {
+    return socialError("unknown", "To leave the group yourself, use Leave group instead.");
+  }
+  const thread = data.threads.find((t) => t.id === threadId) ?? null;
+  if (!thread || thread.kind !== "group" || !isThreadMember(data, threadId)) {
+    return socialError("not-found", "Thread not found.");
+  }
+  const myRow = data.members.find(
+    (m) => m.thread_id === threadId && m.user_id === data.me.id,
+  );
+  if (myRow?.role !== "admin") {
+    return socialError("forbidden", "Only a group admin can remove members.");
+  }
+  const target = data.members.find(
+    (m) => m.thread_id === threadId && m.user_id === userId,
+  );
+  if (!target) return socialError("unknown", "That person is not in this group.");
+  if (target.role === "admin") {
+    return socialError("forbidden", "You cannot remove another admin.");
+  }
+  updateDemoSocial((d) => {
+    d.members = d.members.filter(
+      (m) => !(m.thread_id === threadId && m.user_id === userId),
+    );
+  });
+  return { ok: true, data: null };
+}
+
+/** Rename a group (Item 67): admin-only, 1–100 chars. */
+export function demoRenameGroup(
+  threadId: string,
+  rawTitle: string,
+): SocialResult<ChatThread> {
+  const title = validateGroupTitle(rawTitle);
+  if (!title.ok) return socialError("unknown", title.error);
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const thread = data.threads.find((t) => t.id === threadId) ?? null;
+  if (!thread || thread.kind !== "group" || !isThreadMember(data, threadId)) {
+    return socialError("not-found", "Thread not found.");
+  }
+  const myRow = data.members.find(
+    (m) => m.thread_id === threadId && m.user_id === data.me.id,
+  );
+  if (myRow?.role !== "admin") {
+    return socialError("forbidden", "Only a group admin can rename the group.");
+  }
+  updateDemoSocial((d) => {
+    const target = d.threads.find((t) => t.id === threadId);
+    if (target) {
+      target.title = title.body;
+      target.updated_at = nowIso();
+    }
+  });
+  return { ok: true, data: { ...thread, title: title.body, updated_at: nowIso() } };
+}
+
+/** Delete a group outright (Item 67): admin-only, members + messages go too. */
+export function demoDeleteGroupThread(threadId: string): SocialResult<null> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const thread = data.threads.find((t) => t.id === threadId) ?? null;
+  if (!thread || thread.kind !== "group" || !isThreadMember(data, threadId)) {
+    return socialError("not-found", "Thread not found.");
+  }
+  const myRow = data.members.find(
+    (m) => m.thread_id === threadId && m.user_id === data.me.id,
+  );
+  if (myRow?.role !== "admin") {
+    return socialError("forbidden", "Only a group admin can delete the group.");
+  }
+  updateDemoSocial((d) => {
+    d.threads = d.threads.filter((t) => t.id !== threadId);
+    d.members = d.members.filter((m) => m.thread_id !== threadId);
+    d.messages = d.messages.filter((m) => m.thread_id !== threadId);
   });
   return { ok: true, data: null };
 }

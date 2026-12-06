@@ -178,6 +178,7 @@ export const DEFAULT_STATE: AppState = {
   settings: DEFAULT_SETTINGS,
   progress: DEFAULT_PROGRESS,
   history: [],
+  leagueXpByWeek: {},
   results: [],
   savedQuizSessions: [],
   templates: [],

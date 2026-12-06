@@ -5,14 +5,18 @@
  * session the app records (quiz, study, review, Arena, lessons, course and
  * module quizzes) flows through there, so one hook covers all of them:
  *
- *   1. League XP — `syncWeeklyXp` upserts this week's total from the local
- *      history (idempotent; a later sync self-heals a stale total).
+ *   1. League XP — `syncWeeklyXp` upserts this week's total from the
+ *      per-week accumulator when the caller passes it (Item 66), else
+ *      from the local history (idempotent; a later sync self-heals a
+ *      stale total).
  *   2. Activity feed — one `logActivityEvent` per session: `quiz_completed`
  *      for quiz mode, `deck_finished` for study mode. Skipped-only sessions
- *      (answered === 0) log nothing.
- *   3. Streak races — `markRaceDayStudied` for each of my active races
- *      (idempotent upsert for today), then `evaluateRace` so a race decided
- *      by today's play flips to completed.
+ *      (answered === 0) log nothing. Live-room sessions log nothing here
+ *      (Item 65: the room logs its own `live_room` event).
+ *   3. Streak races — backfill every race day present in local
+ *      `studyDays` (Item 68: offline-studied days count), then
+ *      `markRaceDayStudied` for today, then `evaluateRace` so a race
+ *      decided by today's play flips to completed.
  *
  * Deliberately NOT hooked here: `streak_milestone` (no clean milestone
  * signal at this point — the streak value is already in the profile
@@ -27,9 +31,14 @@
  * `maybeAwardDuelWinBonus`.
  */
 import { isSocialConfigured } from "./social/social-client";
-import { syncWeeklyXp } from "./social/leagues";
+import { currentWeekStart, syncWeeklyXp } from "./social/leagues";
 import { logActivityEvent } from "./social/activity";
-import { evaluateRace, listMyStreakRaces, markRaceDayStudied } from "./social/streak-races";
+import {
+  backfillRaceDays,
+  evaluateRace,
+  listMyStreakRaces,
+  markRaceDayStudied,
+} from "./social/streak-races";
 import { DUEL_WIN_BONUS_XP } from "./social/duel-scoring";
 import type { SessionSummary } from "./types";
 import type { RecordSessionInput } from "@/store/knowly";
@@ -52,6 +61,14 @@ export async function syncSocialAfterSession(input: {
   history: SessionSummary[];
   /** Local quiz result id, when the session came from a quiz. */
   resultId?: string | null;
+  /** Per-week XP accumulator (Item 66) — the league sync prefers it over truncated history. */
+  leagueXpByWeek?: Record<string, number>;
+  /**
+   * Local studied-days map (Item 68): day key → answers that day.
+   * Race days are backfilled from it, so a day studied while offline
+   * counts once the session syncs.
+   */
+  studyDays?: Record<string, number>;
 }): Promise<SocialSyncStatus> {
   const { summary } = input;
   // A duel win bonus session answers nothing but still carries XP that
@@ -66,30 +83,40 @@ export async function syncSocialAfterSession(input: {
   }
   syncedSummaryIds.add(summary.id);
   try {
-    await syncWeeklyXp(input.history);
+    await syncWeeklyXp(input.history, currentWeekStart(), input.leagueXpByWeek);
   } catch {
     // League sync must never break the session flow.
   }
   // The feed and streak races describe actual study. A bonus session has
   // no answers to report, so it syncs league XP only.
   if (summary.answered > 0) {
-    try {
-      await logActivityEvent({
-        action_type: summary.mode === "quiz" ? "quiz_completed" : "deck_finished",
-        deck_title: summary.deckTitles[0] ?? null,
-        score: summary.correct,
-        percentage: summary.percentage,
-        xp_earned: summary.xpEarned,
-        result_ref: input.resultId ?? null,
-      });
-    } catch {
-      // Feed logging must never break the session flow.
+    // Item 65: a live-room session logs its own `live_room` feed event
+    // in the room — a generic quiz-completed entry here would double
+    // the feed. League XP and race days still apply: it is real study.
+    if (!summary.isLiveRoom) {
+      try {
+        await logActivityEvent({
+          action_type: summary.mode === "quiz" ? "quiz_completed" : "deck_finished",
+          deck_title: summary.deckTitles[0] ?? null,
+          score: summary.correct,
+          percentage: summary.percentage,
+          xp_earned: summary.xpEarned,
+          result_ref: input.resultId ?? null,
+        });
+      } catch {
+        // Feed logging must never break the session flow.
+      }
     }
     try {
       const races = await listMyStreakRaces("active");
       if (races.ok) {
         for (const race of races.data) {
           try {
+            // Item 68: backfill every race day present in local
+            // studyDays first — a day studied while offline (or
+            // before this race was ever synced) counts — then mark
+            // today and judge the race.
+            if (input.studyDays) await backfillRaceDays(race.id, input.studyDays);
             await markRaceDayStudied(race.id);
             await evaluateRace(race.id);
           } catch {

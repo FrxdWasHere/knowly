@@ -15,6 +15,7 @@
  *    formula; it only re-derives totals from stored answers for display.
  */
 import { seededShuffle } from "@/lib/question-display";
+import { XP_PER_ANSWER, XP_PER_CORRECT } from "@/lib/gamification";
 import type { Question } from "@/lib/types";
 import { rankRoomPlayers, type RoomPlayerState } from "@/lib/social/room-logic";
 import type { LiveRoomPlayer } from "@/lib/social/types";
@@ -105,6 +106,25 @@ export function computeRoomResults(players: readonly LiveRoomPlayer[]): RoomResu
       rank: index + 1,
     };
   });
+}
+
+/**
+ * XP a room player earns when the room finishes (Item 65): the solo
+ * quiz base rate — XP_PER_ANSWER + XP_PER_CORRECT per correct answer
+ * — with no combo multiplier and no difficulty bonus (rooms do not
+ * track combos, and every question pays the same). Room points are
+ * NOT converted 1:1: they carry a speed bonus of up to 5 per answer,
+ * so paying them as XP would pay more than the same answers earn
+ * solo. The winner gets no extra bonus here — the per-correct rate
+ * already rewards the win.
+ */
+export function liveRoomXp(correctCount: number): number {
+  return Math.max(0, correctCount) * (XP_PER_ANSWER + XP_PER_CORRECT);
+}
+
+/** localStorage key guarding the once-per-room XP award (per player). */
+export function liveRoomXpAwardKey(roomId: string, userId: string): string {
+  return `knowly:live-room-xp:${roomId}:${userId}`;
 }
 
 export type PlayerPresence = "online" | "away" | "left";
