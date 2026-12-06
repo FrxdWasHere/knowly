@@ -32,8 +32,10 @@ import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import {
   READ_COMPLETE_THRESHOLD,
+  SHORT_CONTENT_DWELL_MS,
   allLessons,
   bucketReadFraction,
+  contentFitsViewport,
   courseStats,
   findLesson,
   lessonProgress,
@@ -90,6 +92,7 @@ function CourseLessonPage() {
   // scroll — merely opening a short lesson must never award XP.
   const autoCompletedRef = useRef<string | null>(null);
   const scrolledRef = useRef(false);
+  const dwellTimerRef = useRef<number | null>(null);
   const [notes, setNotes] = useState(lessonState?.notes ?? "");
   const [notebook, setNotebook] = useState<NotebookMeta | null>(null);
   const [creatingNotebook, setCreatingNotebook] = useState(false);
@@ -193,7 +196,10 @@ function CourseLessonPage() {
   // Reading progress: track scroll depth through the article, store the max
   // fraction reached (bucketed, so the store is not written per pixel), and
   // auto-complete once the reader reaches the end. A real scroll is
-  // required first — merely opening a short lesson must never award XP.
+  // required first — except for a lesson shorter than the viewport, which
+  // has no scrollbar and so can never scroll: once it has been fully
+  // visible for SHORT_CONTENT_DWELL_MS it counts as read instead, so
+  // merely opening it still never awards XP.
   useEffect(() => {
     if (!found || !course) return;
     autoCompletedRef.current = null;
@@ -201,12 +207,32 @@ function CourseLessonPage() {
     const article = articleRef.current;
     if (!article) return;
     let raf = 0;
+    const clearDwell = () => {
+      if (dwellTimerRef.current !== null) {
+        window.clearTimeout(dwellTimerRef.current);
+        dwellTimerRef.current = null;
+      }
+    };
     const measure = () => {
       raf = 0;
       const rect = article.getBoundingClientRect();
       const top = rect.top + window.scrollY;
       const fraction = readFractionForScroll(window.scrollY + window.innerHeight, top, rect.height);
       updateLessonReadFraction(course.id, lessonId, bucketReadFraction(fraction));
+      // Short lesson: no scrollbar, no scroll event — start the dwell
+      // timer while the whole article fits in the viewport; a resize that
+      // makes it taller again cancels it.
+      if (contentFitsViewport(article.scrollHeight, window.innerHeight)) {
+        if (dwellTimerRef.current === null && !scrolledRef.current) {
+          dwellTimerRef.current = window.setTimeout(() => {
+            dwellTimerRef.current = null;
+            scrolledRef.current = true;
+            schedule();
+          }, SHORT_CONTENT_DWELL_MS);
+        }
+      } else {
+        clearDwell();
+      }
       if (
         fraction >= READ_COMPLETE_THRESHOLD &&
         scrolledRef.current &&
@@ -220,6 +246,7 @@ function CourseLessonPage() {
       if (!raf) raf = requestAnimationFrame(measure);
     };
     const onScroll = () => {
+      clearDwell();
       scrolledRef.current = true;
       schedule();
     };
@@ -229,6 +256,7 @@ function CourseLessonPage() {
     return () => {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", schedule);
+      clearDwell();
       if (raf) cancelAnimationFrame(raf);
     };
     // Only re-run per lesson; completeLesson reads the latest status and

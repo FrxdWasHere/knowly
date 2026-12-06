@@ -322,6 +322,36 @@ export function ModuleMarkdownText({
         {children}
       </h3>
     ),
+    h4: ({ children }) => (
+      <h4 id={nextHeadingId()} className="scroll-mt-24">
+        {children}
+      </h4>
+    ),
+    h5: ({ children }) => (
+      <h5 id={nextHeadingId()} className="scroll-mt-24">
+        {children}
+      </h5>
+    ),
+    h6: ({ children }) => (
+      <h6 id={nextHeadingId()} className="scroll-mt-24">
+        {children}
+      </h6>
+    ),
+    /* External links open beside the lesson instead of replacing it (and
+       losing the reader's scroll position); same-document `#` anchors and
+       relative links keep their default same-tab behaviour. */
+    a: ({ href, children }) => {
+      const external =
+        typeof href === "string" &&
+        (/^(?:https?:)?\/\//.test(href) || /^(?:mailto|tel):/.test(href));
+      return external ? (
+        <a href={href} target="_blank" rel="noreferrer noopener">
+          {children}
+        </a>
+      ) : (
+        <a href={href}>{children}</a>
+      );
+    },
     hr: () => (
       <div aria-hidden className="my-[1.1em] flex items-center justify-center gap-2">
         <span className="h-px flex-1 bg-[color:color-mix(in_srgb,var(--document-ink)_25%,transparent)]" />

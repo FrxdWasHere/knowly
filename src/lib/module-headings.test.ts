@@ -78,8 +78,24 @@ describe("extractModuleHeadings", () => {
     ]);
   });
 
-  it("does not count h4–h6 (the renderer gives them no id)", () => {
-    const headings = extractModuleHeadings("# Title\n\n#### Deep heading\n\n## After", PREFIX);
+  it("counts h4–h6 in order, like h1–h3", () => {
+    const headings = extractModuleHeadings(
+      "# Title\n\n## Section\n\n### Detail\n\n#### Deep\n\n##### Deeper\n\n###### Deepest\n\n## After",
+      PREFIX,
+    );
+    expect(headings.map((h) => [h.level, h.text])).toEqual([
+      [1, "Title"],
+      [2, "Section"],
+      [3, "Detail"],
+      [4, "Deep"],
+      [5, "Deeper"],
+      [6, "Deepest"],
+      [2, "After"],
+    ]);
+  });
+
+  it("does not count seven hashes as a heading", () => {
+    const headings = extractModuleHeadings("# Title\n\n####### Not a heading\n\n## After", PREFIX);
     expect(headings.map((h) => h.text)).toEqual(["Title", "After"]);
   });
 

@@ -38,6 +38,7 @@ import { resolveTheme } from "@/lib/theme-dom";
 import { useKnowly } from "@/store/knowly";
 import {
   deleteNotebook,
+  deletePage,
   importNotebookBundle,
   listNotebooks,
   putNotebook,
@@ -46,7 +47,7 @@ import {
   storageEstimate,
   type NoteSearchHit,
 } from "@/lib/notes/db";
-import { importPdfPages } from "@/lib/notes/pdf";
+import { importPdfPages, saveImportedPdfNotebook } from "@/lib/notes/pdf";
 import {
   emptyPage,
   NOTE_COLORS,
@@ -248,9 +249,10 @@ function NotesLibraryPage() {
         height: pages[0].height,
       };
       // Pages first, then the notebook that lists them: if a write fails
-      // halfway, the notebook meta never claims pages that were never saved.
-      for (const page of pages) await putPage(page);
-      await putNotebook(notebook);
+      // halfway, the notebook meta never claims pages that were never saved
+      // — and the pages that were saved are deleted again, so a failed
+      // import leaves no orphan pages behind in IndexedDB.
+      await saveImportedPdfNotebook(pages, notebook, { putPage, putNotebook, deletePage });
       toast.success("PDF imported", { description: `${pages.length} pages ready to annotate` });
       navigate({ to: "/notes/$notebookId", params: { notebookId } });
     } catch (error) {
