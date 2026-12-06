@@ -17,6 +17,20 @@ export const isInteractive = (t: QuestionType) => INTERACTIVE_TYPES.includes(t);
 
 export const serializeOrdering = (items: string[]) => items.join(ITEM_SEP);
 
+/**
+ * Parse a serialised ordering response back into row order, or null when it
+ * is not a full ordering of `items` (#30). The ordering widget derives its
+ * rows from the parent's `value` through this, so clearing the response
+ * reshuffles instead of re-emitting the stale order.
+ */
+export function parseOrdering(value: string, items: string[]): string[] | null {
+  if (!value) return null;
+  const parts = value.split(ITEM_SEP);
+  if (parts.length !== items.length) return null;
+  const sorted = (list: string[]) => JSON.stringify([...list].sort());
+  return sorted(parts) === sorted(items) ? parts : null;
+}
+
 export const serializeMatching = (pairs: { left: string; right: string }[]) =>
   pairs.map((p) => `${p.left}${PAIR_SEP}${p.right}`).join(ITEM_SEP);
 

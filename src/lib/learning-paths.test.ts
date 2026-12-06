@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Deck, Question } from "./types";
+import type { Deck, LearningPath, Question } from "./types";
 import {
   applyLearningPathAnswer,
   buildLearningPath,
@@ -8,6 +8,7 @@ import {
   mergeQuestionsIntoPath,
   parseLearningPath,
   pathStats,
+  rebuildLearningPath,
 } from "./learning-paths";
 
 function makeDeck(): Deck {
@@ -346,5 +347,78 @@ describe("paused cards in learning paths (#8)", () => {
       s.activities.flatMap((a) => a.questions.map((r) => r.questionId)),
     );
     expect(ids).not.toContain("q2");
+  });
+});
+
+describe("rebuildLearningPath (#22)", () => {
+  const refsOf = (path: LearningPath, questionId: string) =>
+    path.stages.flatMap((s) => s.activities.flatMap((a) => a.questions)).filter((r) => r.questionId === questionId);
+
+  /** A previous path where q1 appears twice: its original plus a reinforcement copy. */
+  const previousWithDuplicate = (original: object, copy: object): LearningPath => {
+    const previous = buildLearningPath(makeDeck(), { stageCount: 2 });
+    const first = refsOf(previous, "q1")[0];
+    Object.assign(first, original);
+    previous.stages.at(-1)!.activities.at(-1)!.questions.push({
+      questionId: "q1",
+      isReinforcement: true,
+      mastered: false,
+      attempts: 0,
+      correctAttempts: 0,
+      ...copy,
+    });
+    return previous;
+  };
+
+  it("keeps the latest evidence instead of summing attempts and OR-ing mastery", () => {
+    // Original mastered (2 attempts, both correct, t=1000); the
+    // reinforcement copy was later missed (1 attempt, t=2000). The old
+    // merge reported 3 attempts and mastered=true — resurrecting mastery
+    // the later miss had cleared.
+    const previous = previousWithDuplicate(
+      { attempts: 2, correctAttempts: 2, mastered: true, lastAnsweredAt: 1000 },
+      { attempts: 1, correctAttempts: 0, mastered: false, lastAnsweredAt: 2000 },
+    );
+    const rebuilt = rebuildLearningPath(makeDeck(), previous);
+    // The fresh build itself places q1 in several activities, and every
+    // copy carries the same merged history — so assert the merged values
+    // on all of them, not a single copy.
+    const merged = refsOf(rebuilt, "q1");
+    expect(merged.length).toBeGreaterThan(0);
+    for (const ref of merged) {
+      expect(ref.attempts).toBe(1);
+      expect(ref.correctAttempts).toBe(0);
+      expect(ref.mastered).toBe(false);
+      expect(ref.lastAnsweredAt).toBe(2000);
+    }
+  });
+
+  it("keeps the latest evidence when the reinforcement copy was the success", () => {
+    // Original missed (1 attempt, t=1000); the reinforcement copy was
+    // later answered correctly (1 attempt, t=2000). Attempts must not sum
+    // to 2 — the card was answered once per copy, latest wins.
+    const previous = previousWithDuplicate(
+      { attempts: 1, correctAttempts: 0, mastered: false, lastAnsweredAt: 1000 },
+      { attempts: 1, correctAttempts: 1, mastered: true, lastAnsweredAt: 2000 },
+    );
+    const rebuilt = rebuildLearningPath(makeDeck(), previous);
+    const merged = refsOf(rebuilt, "q1")[0];
+    expect(merged.attempts).toBe(1);
+    expect(merged.correctAttempts).toBe(1);
+    expect(merged.mastered).toBe(true);
+    expect(merged.lastAnsweredAt).toBe(2000);
+  });
+
+  it("an unanswered copy never outranks an answered original", () => {
+    const previous = previousWithDuplicate(
+      { attempts: 3, correctAttempts: 2, mastered: true, lastAnsweredAt: 1000 },
+      { attempts: 0, correctAttempts: 0, mastered: false, lastAnsweredAt: undefined },
+    );
+    const rebuilt = rebuildLearningPath(makeDeck(), previous);
+    const merged = refsOf(rebuilt, "q1")[0];
+    expect(merged.attempts).toBe(3);
+    expect(merged.correctAttempts).toBe(2);
+    expect(merged.mastered).toBe(true);
+    expect(merged.lastAnsweredAt).toBe(1000);
   });
 });

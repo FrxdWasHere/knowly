@@ -14,7 +14,7 @@ import { MathText } from "@/components/math/math-text";
 import { checkAnswer, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
-import { allCourseQuestions, allLessons } from "@/lib/courses";
+import { allCourseQuestions, allLessons, buildCourseQuizSession } from "@/lib/courses";
 import { createId } from "@/lib/id";
 import { useKnowly } from "@/store/knowly";
 import type { CourseAssessmentResult, Question } from "@/lib/types";
@@ -31,7 +31,8 @@ export const Route = createFileRoute("/_authenticated/courses/$courseId/quiz")({
 function CourseQuizPage() {
   const { courseId } = Route.useParams();
   const { assessment } = Route.useSearch();
-  const { state, recordCourseAssessment, recordSession } = useKnowly();
+  const { state, recordCourseAssessment, recordCourseQuestion, recordModuleQuestion, recordSession } =
+    useKnowly();
   const course = state.courses.find((item) => item.id === courseId);
   const assessmentList = useMemo(
     () =>
@@ -169,6 +170,18 @@ function CourseQuizPage() {
     setAnswers(finalAnswers);
     setResult(final);
     recordCourseAssessment(course.id, final);
+    // A course quiz feeds the same progress systems as a deck quiz (#25):
+    // lesson questions update lesson stats + course SRS, module-quiz
+    // questions update module stats, and XP is replayed per answer so
+    // difficulty and combo count. Final-exam questions have no lesson or
+    // module to record into, so they feed XP and concept stats only.
+    const session = buildCourseQuizSession(course, finalAnswers);
+    for (const record of session.lessonRecords) {
+      recordCourseQuestion(course.id, record.lessonId, record.questionId, record.correct, record.grade);
+    }
+    for (const record of session.moduleRecords) {
+      recordModuleQuestion(record.moduleId, record.questionId, record.correct);
+    }
     if (state.settings.xpEnabled) {
       recordSession({
         mode: "quiz",
@@ -178,10 +191,10 @@ function CourseQuizPage() {
         correct: score,
         skipped: 0,
         durationMs: final.durationMs,
-        xpEarned: score * 5,
-        bestCombo: 0,
+        xpEarned: session.xpEarned,
+        bestCombo: session.bestCombo,
         masteredIds: {},
-        conceptStats: {},
+        conceptStats: session.conceptStats,
       });
     }
     toast.success(

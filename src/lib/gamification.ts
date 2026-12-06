@@ -1,4 +1,5 @@
 import type { AnswerRecord, Deck, Progress, QuizResult } from "./types";
+import type { SrsGrade } from "./srs";
 
 export const XP_PER_ANSWER = 2;
 export const XP_PER_CORRECT = 8;
@@ -32,6 +33,19 @@ export function xpForAnswer(record: AnswerRecord, combo: number) {
   const base = XP_PER_ANSWER + (record.correct ? XP_PER_CORRECT : 0);
   const diffBonus = record.difficulty === "hard" ? 4 : record.difficulty === "medium" ? 2 : 0;
   return Math.round((base + (record.correct ? diffBonus : 0)) * comboMultiplier(combo));
+}
+
+/**
+ * Daily Review XP by self-grade (#29). A card barely recalled ("hard")
+ * earns half the base XP of a confident answer, "again" earns nothing, and
+ * "easy" keeps the usual +2 bonus — so XP tracks recall strength instead
+ * of paying a shaky card the same as a solid one.
+ */
+export function xpForReviewGrade(grade: SrsGrade, record: AnswerRecord): number {
+  if (grade === "again") return 0;
+  const base = xpForAnswer(record, 0);
+  if (grade === "hard") return Math.round(base / 2);
+  return base + (grade === "easy" ? 2 : 0);
 }
 
 /** Longest run of consecutive correct, non-skipped answers. */

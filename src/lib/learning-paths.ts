@@ -1768,12 +1768,20 @@ export function rebuildLearningPath(
     stage.activities.forEach((activity) =>
       activity.questions.forEach((ref) => {
         const existing = history.get(ref.questionId);
-        history.set(ref.questionId, {
-          ...ref,
-          attempts: (existing?.attempts ?? 0) + ref.attempts,
-          correctAttempts: (existing?.correctAttempts ?? 0) + ref.correctAttempts,
-          mastered: Boolean(existing?.mastered) || ref.mastered,
-        });
+        if (!existing) {
+          history.set(ref.questionId, { ...ref });
+          return;
+        }
+        // Latest evidence wins (#22). A card can appear twice — its
+        // original plus a reinforcement copy queued after a miss — and
+        // summing attempts or OR-ing `mastered` across the two refs
+        // resurrects mastery a later miss had cleared and inflates the
+        // count. Keep the single most recent ref (max lastAnsweredAt;
+        // an unanswered copy never outranks an answered one, and ties
+        // fall to the later copy in path order).
+        const refTime = ref.lastAnsweredAt ?? -Infinity;
+        const existingTime = existing.lastAnsweredAt ?? -Infinity;
+        if (refTime >= existingTime) history.set(ref.questionId, { ...ref });
       }),
     ),
   );

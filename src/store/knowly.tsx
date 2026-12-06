@@ -30,7 +30,7 @@ import { normalizeSidebarGroups } from "@/lib/sidebar-preferences";
 import { createId } from "@/lib/id";
 import { isDocumentTheme } from "@/lib/document-themes";
 import { syncSocialAfterSession } from "@/lib/social-sync";
-import { schedule, DAY_MS, type SrsConfig, type SrsGrade } from "@/lib/srs";
+import { clampSrsConfig, schedule, DAY_MS, type SrsConfig, type SrsGrade } from "@/lib/srs";
 import {
   applyLearningPathAnswer,
   buildLearningPath,
@@ -258,12 +258,16 @@ function normalizeSettings(input: unknown): Settings {
         .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
     : undefined;
   const srsRaw = asRecord(raw.srs);
-  const srs: SrsConfig = {
+  // Range-clamp, not just fall back: an imported backup can carry
+  // maxIntervalDays 0 or a negative learning step, which would silently
+  // break all scheduling (#27). clampSrsConfig falls back to the default
+  // for non-finite values and clamps the rest to the slider ranges.
+  const srs: SrsConfig = clampSrsConfig({
     learningStepMinutes: asFiniteNumber(srsRaw.learningStepMinutes, d.srs.learningStepMinutes),
     easyBonus: asFiniteNumber(srsRaw.easyBonus, d.srs.easyBonus),
     intervalModifier: asFiniteNumber(srsRaw.intervalModifier, d.srs.intervalModifier),
     maxIntervalDays: asFiniteNumber(srsRaw.maxIntervalDays, d.srs.maxIntervalDays),
-  };
+  });
   const quizWidgetsRaw = asRecord(raw.quizWidgets);
   const quizWidgets: QuizWidgets = {
     progress: asBoolean(quizWidgetsRaw.progress, d.quizWidgets.progress),

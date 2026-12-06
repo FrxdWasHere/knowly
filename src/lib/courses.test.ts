@@ -5,6 +5,7 @@ import {
   allCourseQuestions,
   allLessons,
   bucketReadFraction,
+  buildCourseQuizSession,
   courseStats,
   findLesson,
   lessonProgress,
@@ -286,5 +287,95 @@ describe("course progress helpers", () => {
     expect(
       decks.filter((deck) => linkedDeckIdsForCourse(baseCourse()).includes(deck.id)),
     ).toHaveLength(2);
+  });
+});
+
+describe("buildCourseQuizSession (#25)", () => {
+  const q = (id: string, over: Partial<Question> = {}): Question => ({
+    id,
+    type: "flashcard",
+    question: `Question ${id}`,
+    answer: "Answer",
+    difficulty: "easy",
+    ...over,
+  });
+
+  const quizCourse = (): Course => ({
+    ...baseCourse(),
+    modules: [
+      {
+        id: "module-1",
+        title: "Module 1",
+        objectives: [],
+        linkedDeckIds: [],
+        lessons: [
+          lesson("lesson-1", [q("q1", { concept: "Cells" })]),
+          lesson("lesson-2", [q("q2", { difficulty: "medium", concept: "Cells" })]),
+        ],
+        quiz: {
+          id: "module-quiz-1",
+          title: "Module quiz",
+          questions: [q("q3", { difficulty: "hard", concept: "Tissues" })],
+          passingScore: 80,
+        },
+      },
+    ],
+    finalExam: {
+      id: "final",
+      title: "Final exam",
+      questions: [q("q4")],
+      passingScore: 80,
+    },
+  });
+
+  it("routes each answer to its lesson or module and pays per-answer XP", () => {
+    const course = quizCourse();
+    const session = buildCourseQuizSession(course, [
+      { question: q("q1", { concept: "Cells" }), correct: true },
+      { question: q("q2", { difficulty: "medium", concept: "Cells" }), correct: true },
+      { question: q("q3", { difficulty: "hard", concept: "Tissues" }), correct: false },
+      { question: q("q4"), correct: true },
+    ]);
+
+    expect(session.lessonRecords).toEqual([
+      { lessonId: "lesson-1", questionId: "q1", correct: true, grade: "good" },
+      { lessonId: "lesson-2", questionId: "q2", correct: true, grade: "good" },
+    ]);
+    expect(session.moduleRecords).toEqual([{ moduleId: "module-1", questionId: "q3", correct: false }]);
+    // q4 is a final-exam question: no lesson or module to record into.
+    expect(session.lessonRecords.map((r) => r.questionId)).not.toContain("q4");
+    expect(session.moduleRecords.map((r) => r.questionId)).not.toContain("q4");
+
+    expect(session.conceptStats).toEqual({
+      Cells: { correct: 2, total: 2 },
+      Tissues: { correct: 0, total: 1 },
+    });
+    // Per-answer XP with combo, not flat score * 5: 10 (easy) + 12
+    // (medium) + 0 (wrong) + 10 (easy, combo reset) = 32.
+    expect(session.xpEarned).toBe(32);
+    expect(session.bestCombo).toBe(2);
+  });
+
+  it("grades a wrong lesson answer as again", () => {
+    const course = quizCourse();
+    const session = buildCourseQuizSession(course, [
+      { question: q("q1", { concept: "Cells" }), correct: false },
+    ]);
+    expect(session.lessonRecords).toEqual([
+      { lessonId: "lesson-1", questionId: "q1", correct: false, grade: "again" },
+    ]);
+    expect(session.xpEarned).toBe(0);
+    expect(session.bestCombo).toBe(0);
+  });
+
+  it("handles an empty quiz", () => {
+    const session = buildCourseQuizSession(quizCourse(), []);
+    expect(session).toEqual({
+      lessonRecords: [],
+      moduleRecords: [],
+      conceptStats: {},
+      xpEarned: 0,
+      bestCombo: 0,
+    });
   });
 });

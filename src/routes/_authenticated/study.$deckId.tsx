@@ -35,7 +35,7 @@ import { QuestionTutorPanel } from "@/components/questions/question-tutor-panel"
 import { MathKeypad, MathText } from "@/components/math/math-text";
 import { checkAnswer, formatDuration, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
-import { shuffleQuestionChoices } from "@/lib/question-display";
+import { shuffleQuestionChoices, hintEliminableOptions } from "@/lib/question-display";
 import { xpForAnswer } from "@/lib/gamification";
 import { gradeFromOutcome, capRetryGrade } from "@/lib/srs";
 import { isStageUnlocked, purposeLabel } from "@/lib/learning-paths";
@@ -298,7 +298,12 @@ function RoundsSession() {
         timeMs: Date.now() - questionStart.current,
         given,
       };
-      const grade = gradeFromOutcome(outcome, record.timeMs);
+      const grade = gradeFromOutcome(outcome, record.timeMs, {
+        type: question.type,
+        // A hint (or an explanation, which reveals the answer) means the
+        // answer was given away — never an "easy" grade (#28).
+        hintUsed: eliminated.length > 0 || showHintText,
+      });
       // Bug bash 2 #6: a card already graded "again" in this round must not
       // be re-graded on its retry — a correct retry seconds later would
       // otherwise promote it to a multi-day interval and erase the
@@ -307,7 +312,11 @@ function RoundsSession() {
       const cappedGrade = grade ? capRetryGrade(grade, againGraded.current.has(question.id)) : null;
       if (grade === "again") againGraded.current.add(question.id);
       if (cappedGrade) reviewQuestion(deck.id, question.id, cappedGrade);
-      if (selectedStage && selectedActivity) {
+      // A skip is "not now", not a wrong answer (#23): it must not clear
+      // mastery or queue the card for reinforcement, so the path is only
+      // updated for answers actually given. The skip is still recorded in
+      // the session answers below.
+      if (outcome !== "skip" && selectedStage && selectedActivity) {
         updateStageProgress(
           deck.id,
           selectedStage.id,
@@ -345,12 +354,14 @@ function RoundsSession() {
     [
       combo,
       deck,
+      eliminated,
       isBoss,
       modeMeta.xpMultiplier,
       question,
       reviewQuestion,
       selectedActivity,
       selectedStage,
+      showHintText,
       updateStageProgress,
     ],
   );
@@ -459,12 +470,15 @@ function RoundsSession() {
       return;
     }
     setOptionsShown(true);
-    // Hint eliminates by option TEXT against the display copy, so the
-    // struck-through option is the one on screen.
-    const wrong = displayQuestion.options.filter(
-      (o) => o !== displayQuestion.answer && !eliminated.includes(o),
-    );
-    if (wrong.length <= 1) return;
+    // Elimination is multiple-choice only (#21): for multiple-select the
+    // stored `answer` is the JSON of `correctOptions`, never a single
+    // option, so filtering against it used to mark correct options as
+    // "wrong". Other types get the text hint only, like the quiz engine.
+    const wrong = hintEliminableOptions(displayQuestion, eliminated);
+    if (wrong.length <= 1) {
+      setShowHintText(true);
+      return;
+    }
     const cut = wrong[Math.floor(Math.random() * wrong.length)];
     setEliminated((e) => [...e, cut]);
     setHintsUsed((n) => n + 1);

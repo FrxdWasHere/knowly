@@ -1,5 +1,5 @@
 import { dayKey } from "./answers";
-import type { Deck, Question } from "./types";
+import type { Deck, Question, QuestionType } from "./types";
 
 /** ---------------------------------------------------------------
  *  Knowly spaced repetition — a compact SM-2 variant.
@@ -45,10 +45,30 @@ export const DEFAULT_SRS_CONFIG: SrsConfig = {
   maxIntervalDays: 365,
 };
 
-const resolveConfig = (config?: Partial<SrsConfig>): SrsConfig => ({
-  ...DEFAULT_SRS_CONFIG,
-  ...config,
-});
+/**
+ * Slider ranges from Settings (learningStepMinutes 1–60, easyBonus 1–1.6,
+ * intervalModifier 0.5–2, maxIntervalDays 30–730). Imported backups bypass
+ * those sliders, so every merge point clamps through here (#27): a backup
+ * carrying `maxIntervalDays: 0` or `intervalModifier: 0` used to silently
+ * collapse every interval to 0 or 1 day. Out-of-range or non-finite values
+ * fall back to the default for that knob.
+ */
+const clampSrsNumber = (value: unknown, min: number, max: number, fallback: number): number => {
+  const n = typeof value === "number" && Number.isFinite(value) ? value : fallback;
+  return Math.min(max, Math.max(min, n));
+};
+
+export function clampSrsConfig(config?: Partial<SrsConfig>): SrsConfig {
+  const d = DEFAULT_SRS_CONFIG;
+  return {
+    learningStepMinutes: clampSrsNumber(config?.learningStepMinutes, 1, 60, d.learningStepMinutes),
+    easyBonus: clampSrsNumber(config?.easyBonus, 1, 1.6, d.easyBonus),
+    intervalModifier: clampSrsNumber(config?.intervalModifier, 0.5, 2, d.intervalModifier),
+    maxIntervalDays: clampSrsNumber(config?.maxIntervalDays, 30, 730, d.maxIntervalDays),
+  };
+}
+
+const resolveConfig = (config?: Partial<SrsConfig>): SrsConfig => clampSrsConfig(config);
 
 export const GRADE_META: {
   id: SrsGrade;
@@ -426,15 +446,28 @@ export function formatInterval(days: number): string {
   return `${(days / 365).toFixed(1)}y`;
 }
 
-/** Map a study/quiz outcome onto a review grade. */
+/**
+ * Map a study/quiz outcome onto a review grade.
+ *
+ * Speed only signals recall where the learner produced the answer from
+ * memory — a flashcard recalled, or a short answer typed out. A fast
+ * multiple-choice pick is as likely a lucky guess, so it grades "good",
+ * never "easy" (#28). A hint (or an explanation, which reveals the answer)
+ * means the answer was given away, so that is never "easy" either.
+ */
 export function gradeFromOutcome(
   outcome: "correct" | "incorrect" | "skip",
   timeMs?: number,
+  options?: { type?: QuestionType; hintUsed?: boolean },
 ): SrsGrade | null {
   if (outcome === "skip") return null;
   if (outcome === "incorrect") return "again";
-  // fast, confident recall counts as easy
-  return timeMs != null && timeMs < 6000 ? "easy" : "good";
+  const fastRecall =
+    timeMs != null &&
+    timeMs < 6000 &&
+    !options?.hintUsed &&
+    (options?.type === "flashcard" || options?.type === "short-answer");
+  return fastRecall ? "easy" : "good";
 }
 
 /**
