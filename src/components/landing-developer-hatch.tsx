@@ -21,7 +21,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { loadSampleNotebook } from "@/lib/sample-notes";
-import { buildSampleProfile, buildSampleSocial } from "@/lib/sample-profile";
 import { loadDemoSocial } from "@/lib/social/demo-social";
 import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { useAuth } from "@/store/auth-context";
@@ -63,7 +62,20 @@ export function LandingDeveloperHatch({
       return;
     }
 
-    const sample = buildSampleProfile();
+    // Load pre-generated sample data from public JSON files (build-time generated)
+    const [profileRes, socialRes] = await Promise.all([
+      fetch("/sample-profile.json"),
+      fetch("/sample-social.json"),
+    ]);
+
+    if (!profileRes.ok || !socialRes.ok) {
+      setError("Couldn't load sample data files. Try rebuilding the project.");
+      return;
+    }
+
+    const sample = await profileRes.json();
+    const social = await socialRes.json();
+
     if (!importState(JSON.stringify(sample))) {
       setError("Couldn't load the sample profile.");
       return;
@@ -72,7 +84,7 @@ export function LandingDeveloperHatch({
 
     try {
       await loadSampleNotebook();
-      loadDemoSocial(buildSampleSocial());
+      loadDemoSocial(social);
     } catch (loadError) {
       setError(
         loadError instanceof Error

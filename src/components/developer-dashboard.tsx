@@ -34,7 +34,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { buildSampleProfile, buildSampleSocial } from "@/lib/sample-profile";
 import { loadSampleNotebook } from "@/lib/sample-notes";
 import { loadDemoSocial } from "@/lib/social/demo-social";
 import { isDeveloperModeUnlocked, lockDeveloperMode } from "@/lib/developer-mode";
@@ -231,14 +230,28 @@ export function DeveloperDashboard() {
         setConfirmAction(null);
         return;
       }
-      const sample = buildSampleProfile();
+      // Load pre-generated sample data from public JSON files (build-time generated)
+      const [profileRes, socialRes] = await Promise.all([
+        fetch("/sample-profile.json"),
+        fetch("/sample-social.json"),
+      ]);
+
+      if (!profileRes.ok || !socialRes.ok) {
+        toast.error("Couldn't load sample data files. Try rebuilding the project.");
+        setConfirmAction(null);
+        return;
+      }
+
+      const sample = await profileRes.json();
+      const social = await socialRes.json();
+
       if (!importState(JSON.stringify(sample))) {
         toast.error("Couldn't load the demo profile");
         return;
       }
       try {
         await loadSampleNotebook();
-        loadDemoSocial(buildSampleSocial());
+        loadDemoSocial(social);
         toast.success("Demo profile, sample notebook and demo friends loaded");
       } catch (error) {
         toast.error("The profile loaded, but the sample notebook couldn't be created", {

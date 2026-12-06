@@ -1,6 +1,6 @@
 import { getNotebook, listPages, putNotebook, putPage } from "@/lib/notes/db";
 import { PAGE_SIZES, type NotePage, type NotebookMeta } from "@/lib/notes/types";
-import { buildSampleNotebooks } from "@/lib/sample-profile";
+import { buildSampleNotebooks } from "@/lib/sample-notebooks";
 
 const NOTEBOOK_ID = "knowly-dev-sample-notebook";
 const PAGE_ID = "knowly-dev-sample-notebook-page";

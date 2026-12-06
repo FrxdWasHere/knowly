@@ -68,7 +68,6 @@ import { useAuth } from "@/store/auth-context";
 import { cn } from "@/lib/utils";
 import type { Settings } from "@/lib/types";
 import { DEFAULT_SIDEBAR_GROUPS } from "@/lib/sidebar-preferences";
-import { buildSampleProfile } from "@/lib/sample-profile";
 import { loadSampleNotebook } from "@/lib/sample-notes";
 import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { InstallAppButton } from "@/components/app-install";
@@ -446,7 +445,12 @@ function SettingsPage() {
       });
       return;
     }
-    const sample = buildSampleProfile();
+    const profileRes = await fetch("/sample-profile.json");
+    if (!profileRes.ok) {
+      toast.error("Couldn't load demo profile data. Try rebuilding the project.");
+      return;
+    }
+    const sample = await profileRes.json();
     if (!importState(JSON.stringify(sample))) {
       toast.error("Couldn't load the demo profile");
       return;

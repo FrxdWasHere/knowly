@@ -23,7 +23,6 @@ import { useKnowly } from "@/store/knowly";
 import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { cn } from "@/lib/utils";
-import { buildSampleProfile } from "@/lib/sample-profile";
 import { unlockDeveloperMode } from "@/lib/developer-mode";
 import { toast } from "sonner";
 
@@ -129,7 +128,7 @@ function LoginPage() {
     setMessage("");
   };
 
-  const enterDemoProfile = () => {
+  const enterDemoProfile = async () => {
     setError("");
     setMessage("");
     if (loading) {
@@ -167,7 +166,12 @@ function LoginPage() {
       return;
     }
 
-    const sample = buildSampleProfile();
+    const profileRes = await fetch("/sample-profile.json");
+    if (!profileRes.ok) {
+      setError("Couldn't load demo profile data. Try rebuilding the project.");
+      return;
+    }
+    const sample = await profileRes.json();
     if (!importState(JSON.stringify(sample))) {
       setError("Couldn't load Alex's demo profile. Your local workspace was not changed.");
       return;
