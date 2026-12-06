@@ -90,13 +90,17 @@ function render(course: Course, decks: Deck[]): string {
 }
 
 describe("course print — activity blocks (#40)", () => {
-  it("renders the activity square with its deck, like module print does", () => {
+  it("renders the activity deck's questions inline as a Practice section (#130 supersedes the square)", () => {
     const { course, activityDeck, linkedDeck } = courseWithActivity();
     const markup = render(course, [activityDeck, linkedDeck]);
-    expect(markup).toContain("Practice ·");
-    expect(markup).toContain("Drill the basics");
-    expect(markup).toContain("Activity Deck");
-    expect(markup).toContain("1 cards ready to study");
+    // Feature 130 renders the linked deck's questions inline as a
+    // "Practice · {deck}" section instead of the old activity square, so
+    // the block title and the "N cards ready" line are gone — the deck
+    // title and its questions are what print now.
+    expect(markup).toContain("Practice · Activity Deck");
+    expect(markup).toContain("What is 2 + 2?");
+    expect(markup).not.toContain("Drill the basics");
+    expect(markup).not.toContain("cards ready to study");
   });
 
   it("prints the activity deck's questions in the practice section", () => {
@@ -151,11 +155,13 @@ describe("course print — activity blocks (#40)", () => {
     expect(markup.split("Activity Deck").length - 1).toBe(3);
   });
 
-  it("shows the relink note when the activity deck is missing", () => {
+  it("renders nothing extra when the activity deck is missing (#130 supersedes the relink square)", () => {
     const { course, linkedDeck } = courseWithActivity();
     const markup = render(course, [linkedDeck]);
-    expect(markup).toContain("Practice ·");
-    expect(markup).toContain("Relink this activity to a deck in the module editor.");
+    // Feature 130 prints nothing for a missing activity deck — the old
+    // square's relink note is gone with it.
+    expect(markup).not.toContain("Practice ·");
+    expect(markup).not.toContain("Relink this activity to a deck in the module editor.");
     expect(markup).not.toContain("What is 2 + 2?");
   });
 });
