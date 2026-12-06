@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  addLeagueWeekXp,
   aggregateWeeklyXp,
   aggregateWeeklyXpByUser,
+  backfillLeagueXpWeek,
   isInWeek,
   localDayKey,
   parseDayKey,
   rankLeague,
+  resolveWeeklyXp,
   weekStartKey,
 } from "./league-logic";
 
@@ -116,5 +119,39 @@ describe("rankLeague", () => {
     ]);
     expect(ranked[0].user_id).toBe("a");
     expect(ranked[1].user_id).toBe("b");
+  });
+});
+
+describe("per-week XP accumulator (Item 66)", () => {
+  const history = [
+    { date: new Date(2026, 10, 30, 10).getTime(), xpEarned: 50 },
+    { date: new Date(2026, 11, 2, 10).getTime(), xpEarned: 30 },
+    { date: new Date(2026, 11, 6, 10).getTime(), xpEarned: 20 },
+  ];
+  const week = "2026-11-30";
+
+  it("adds a session's XP without mutating the record", () => {
+    const prev = { [week]: 100 };
+    const next = addLeagueWeekXp(prev, week, 25);
+    expect(next).toEqual({ [week]: 125 });
+    expect(prev).toEqual({ [week]: 100 });
+    expect(addLeagueWeekXp(prev, "2026-12-07", 10)).toEqual({ [week]: 100, "2026-12-07": 10 });
+  });
+  it("ignores zero or negative XP", () => {
+    expect(addLeagueWeekXp({ [week]: 100 }, week, 0)).toEqual({ [week]: 100 });
+    expect(addLeagueWeekXp({ [week]: 100 }, week, -5)).toEqual({ [week]: 100 });
+  });
+  it("seeds a new week from the history still held", () => {
+    expect(backfillLeagueXpWeek(history, week)).toBe(100);
+    expect(backfillLeagueXpWeek([], week)).toBe(0);
+  });
+  it("prefers the accumulator over truncated history", () => {
+    // History lost the earliest sessions (only the last one remains),
+    // but the accumulator still holds the full week's total.
+    const truncated = [history[2]];
+    expect(resolveWeeklyXp({ [week]: 100 }, truncated, week)).toBe(100);
+    // No entry: fall back to aggregating what history still holds.
+    expect(resolveWeeklyXp({}, truncated, week)).toBe(20);
+    expect(resolveWeeklyXp(undefined, truncated, week)).toBe(20);
   });
 });

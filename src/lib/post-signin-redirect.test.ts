@@ -124,12 +124,20 @@ describe("isCloudOnboardingStateSettled", () => {
     }
   });
 
-  it("is settled once the initial load synced or failed (local fallback)", () => {
-    for (const status of ["synced", "error"] as const) {
-      expect(isCloudOnboardingStateSettled({ configured: true, userId: "user-b", status })).toBe(
-        true,
-      );
-    }
+  it("is settled once the initial load synced", () => {
+    expect(
+      isCloudOnboardingStateSettled({ configured: true, userId: "user-b", status: "synced" }),
+    ).toBe(true);
+  });
+
+  it("is NOT settled when the initial load failed (item 99: a failed load must not route on the local flag)", () => {
+    // A failed load used to count as settled, so routing fell back to the
+    // local onboarding flag — the previous account's flag on this device —
+    // sending a returning account to onboarding or a new account past it.
+    // On error the callers wait and show Retry / Continue offline instead.
+    expect(
+      isCloudOnboardingStateSettled({ configured: true, userId: "user-b", status: "error" }),
+    ).toBe(false);
   });
 });
 

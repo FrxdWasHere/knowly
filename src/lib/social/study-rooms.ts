@@ -8,11 +8,16 @@
  * re-join) and carries the null guard the 5.1 live-room RPC lacks
  * (`auth.uid() IS NULL OR p_user_id <> auth.uid()` raises).
  *
- * No host migration in v1 (schema contract): when the host leaves, the
- * room closes. The shared focus timer is a single `focus_started_at`
- * timestamp the host sets; every member computes the same remaining time
- * from it, so no broadcast is needed.
- *
+ * Host migration (Item 75): when the host leaves cleanly, hosting
+ * passes to the earliest-joined remaining member instead of closing the
+ * room (mirroring live rooms); the room only closes when the last member
+ * leaves or the host closes it. When the host's tab crashes, the host's
+ * heartbeat goes stale and the longest-present member can claim hosting
+ * via `claimStudyRoomHost`. The shared focus timer is a single
+ * `focus_started_at` timestamp the host sets; every member computes the
+ * same remaining time from it, so no broadcast is needed. (Feature 140:
+ * focus blocks now run in Pomodoro-style cycles, and the leaving rule is
+ * the handover above — see `leaveStudyRoom`.)
  * Realtime follows the live-room pattern in `rooms.ts`: one channel per
  * room (`study-room:<id>`) carrying postgres_changes for the room +
  * members rows, plus presence for who has the room page open; the caller
@@ -38,15 +43,33 @@ import {
 } from "./social-client";
 import { generateInviteCode } from "./invite-codes";
 import {
+  buildRoomRecap,
+  buildRoomRecapEvent,
+  isMemberAway,
+  pickNextHost,
+  pickNextStudyRoomHost,
   sortOpenRooms,
   validateFocusMinutes,
   validateStudyRoomTitle,
   validateStudyingText,
 } from "./study-room-logic";
+import { logActivityEvent } from "./activity";
+import {
+  demoCloseStudyRoom,
+  demoGetStudyRoom,
+  demoLeaveStudyRoom,
+  demoListMyStudyRooms,
+  demoListOpenRooms,
+  demoListStudyRoomMembers,
+  demoStartFocus,
+  isDemoSocialActive,
+} from "./demo-social";
 import type { StudyRoom, StudyRoomMember } from "./types";
 
 /** Open rooms, newest first (RLS: any signed-in user can browse). */
 export async function listOpenRooms(): Promise<SocialResult<StudyRoom[]>> {
+  // Feature 139: the signed-out demo serves its seeded rooms.
+  if (await isDemoSocialActive()) return demoListOpenRooms();
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -62,6 +85,8 @@ export async function listOpenRooms(): Promise<SocialResult<StudyRoom[]>> {
 
 /** One room by id (RLS: any signed-in user can read an open room). */
 export async function getStudyRoom(roomId: string): Promise<SocialResult<StudyRoom>> {
+  // Feature 139: the signed-out demo serves its seeded rooms.
+  if (await isDemoSocialActive()) return demoGetStudyRoom(roomId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -74,6 +99,8 @@ export async function getStudyRoom(roomId: string): Promise<SocialResult<StudyRo
 export async function listStudyRoomMembers(
   roomId: string,
 ): Promise<SocialResult<StudyRoomMember[]>> {
+  // Feature 139: the signed-out demo serves its seeded rooms.
+  if (await isDemoSocialActive()) return demoListStudyRoomMembers(roomId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -99,6 +126,8 @@ export async function listStudyRoomMembers(
 export async function listMyStudyRooms(): Promise<
   SocialResult<{ room: StudyRoom; member: StudyRoomMember }[]>
 > {
+  // Feature 139: the signed-out demo serves its seeded rooms.
+  if (await isDemoSocialActive()) return demoListMyStudyRooms();
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -215,17 +244,28 @@ export async function joinStudyRoomByCode(
 }
 
 /**
- * Leave a room. Deletes my member row. If I am the host the room closes
- * (no host migration in v1 — the room is over when the host leaves).
- * Returns the updated room (or the room as it was when I was not host).
+ * Leave a room. Deletes my member row. If I am the host, hosting passes
+ * to the earliest-joined remaining member (Item 75 — host migration,
+ * mirroring live rooms) instead of closing the room; the room only closes
+ * when I was the last member left. Returns the updated room.
+ *
+ * Feature 140: the room no longer closes when the host leaves — it
+ * hands over to the longest-present member still here (see
+ * `pickNextHost`). The room only closes when the last member leaves,
+ * and closing posts a recap (who focused, total minutes) to the
+ * activity feed. Returns the updated room (or the room as it was when
+ * I was not host).
  */
 export async function leaveStudyRoom(roomId: string): Promise<SocialResult<StudyRoom>> {
+  // Feature 139: the demo room hands over (or closes) in the local blob.
+  if (await isDemoSocialActive()) return demoLeaveStudyRoom(roomId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const room = await getStudyRoom(roomId);
   if (!room.ok) return room;
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const members = await listStudyRoomMembers(roomId);
   const removed = await client
     .from("study_room_members")
     .delete()
@@ -237,16 +277,104 @@ export async function leaveStudyRoom(roomId: string): Promise<SocialResult<Study
       removed.error.message || "Could not leave the room.",
     );
   }
-  if (room.data.host_id === auth.userId && room.data.status === "open") {
-    const closed = await client
+  if (room.data.status !== "open") return { ok: true, data: room.data };
+  const remaining = (members.ok ? members.data : []).filter(
+    (member) => member.user_id !== auth.userId,
+  );
+  if (room.data.host_id === auth.userId) {
+    const nextHost = pickNextHost(remaining, auth.userId);
+    if (!nextHost) {
+      // Last member out: close the room and post its recap.
+      return closeStudyRoomAsLeaver(room.data, remaining, client);
+    }
+    const handed = await client
       .from("study_rooms")
-      .update({ status: "closed" })
+      .update({ host_id: nextHost.user_id })
       .eq("id", roomId)
+      .eq("host_id", auth.userId)
       .select("*")
       .single();
-    return wrapQuery(closed, "Could not close the room.") as SocialResult<StudyRoom>;
+    return wrapQuery(handed, "Could not hand the room over.") as SocialResult<StudyRoom>;
   }
   return { ok: true, data: room.data };
+}
+
+/** Close a room whose last member just left, and post its recap. */
+async function closeStudyRoomAsLeaver(
+  room: StudyRoom,
+  remainingMembers: StudyRoomMember[],
+  client: NonNullable<ReturnType<typeof getSocialClient>>,
+): Promise<SocialResult<StudyRoom>> {
+  const closed = await client
+    .from("study_rooms")
+    .update({ status: "closed" })
+    .eq("id", room.id)
+    .select("*")
+    .single();
+  const wrapped = wrapQuery(closed, "Could not close the room.") as SocialResult<StudyRoom>;
+  if (wrapped.ok) {
+    // Best-effort: the recap must never fail the close.
+    await logActivityEvent(
+      buildRoomRecapEvent(buildRoomRecap(room, remainingMembers)),
+    ).catch(() => {});
+  }
+  return wrapped;
+}
+
+/**
+ * Take over hosting when the host is gone without a clean leave (Item 75:
+ * a crashed tab never calls `leaveStudyRoom`, so the room would sit
+ * hostless forever). Only the longest-present member still here can
+ * claim it, and only while the host's heartbeat is stale past the
+ * 3-minute away threshold — or the host has no member row at all. The
+ * update is guarded on the old host id, so two members claiming at once
+ * cannot both win: the loser re-reads the room and gets the new host.
+ */
+export async function claimStudyRoomHost(roomId: string): Promise<SocialResult<StudyRoom>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const room = await getStudyRoom(roomId);
+  if (!room.ok) return room;
+  if (room.data.status !== "open") {
+    return socialError("conflict", "That room is closed.");
+  }
+  if (room.data.host_id === auth.userId) return { ok: true, data: room.data };
+  const members = await listStudyRoomMembers(roomId);
+  if (!members.ok) return socialError(members.error, members.message);
+  const hostRow = members.data.find((m) => m.user_id === room.data.host_id);
+  if (hostRow && !isMemberAway(hostRow.last_seen)) {
+    return socialError(
+      "conflict",
+      "The host is still here — only an away host's room can be claimed.",
+    );
+  }
+  const nextHostId = pickNextStudyRoomHost(members.data, room.data.host_id);
+  if (nextHostId !== auth.userId) {
+    return socialError(
+      "forbidden",
+      nextHostId === null
+        ? "Nobody here can take over hosting."
+        : "Hosting passes to the longest-present member.",
+    );
+  }
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const updated = await client
+    .from("study_rooms")
+    .update({ host_id: auth.userId })
+    .eq("id", roomId)
+    .eq("host_id", room.data.host_id)
+    .select("*")
+    .single();
+  if (updated.error) {
+    // No row matched the old host id: someone else claimed it first.
+    // Re-read and hand back the room as it stands now.
+    if (toSocialErrorCode(updated.error) === "not-found") return getStudyRoom(roomId);
+    return wrapQuery(updated, "Could not take over hosting.") as SocialResult<StudyRoom>;
+  }
+  const row = updated.data as StudyRoom | null;
+  if (!row) return getStudyRoom(roomId);
+  return { ok: true, data: row };
 }
 
 /**
@@ -297,6 +425,8 @@ export async function heartbeatStudyRoom(roomId: string): Promise<SocialResult<n
  * Only the host, only while the room is open.
  */
 export async function startFocus(roomId: string): Promise<SocialResult<StudyRoom>> {
+  // Feature 139: the demo host starts the focus block in the local blob.
+  if (await isDemoSocialActive()) return demoStartFocus(roomId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const room = await getStudyRoom(roomId);
@@ -318,8 +448,10 @@ export async function startFocus(roomId: string): Promise<SocialResult<StudyRoom
   return wrapQuery(result, "Could not start the focus timer.") as SocialResult<StudyRoom>;
 }
 
-/** Host closes the room (members see it as closed on next refetch). */
+/** Host closes the room (members see it as closed on next refetch). Posts a recap to the feed. */
 export async function closeStudyRoom(roomId: string): Promise<SocialResult<StudyRoom>> {
+  // Feature 139: the demo host closes the room in the local blob (with recap).
+  if (await isDemoSocialActive()) return demoCloseStudyRoom(roomId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const room = await getStudyRoom(roomId);
@@ -329,13 +461,22 @@ export async function closeStudyRoom(roomId: string): Promise<SocialResult<Study
   }
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const members = await listStudyRoomMembers(roomId);
   const result = await client
     .from("study_rooms")
     .update({ status: "closed" })
     .eq("id", roomId)
     .select("*")
     .single();
-  return wrapQuery(result, "Could not close the room.") as SocialResult<StudyRoom>;
+  const wrapped = wrapQuery(result, "Could not close the room.") as SocialResult<StudyRoom>;
+  if (wrapped.ok) {
+    // Feature 140: the recap — who focused, total minutes — goes to the
+    // activity feed. Best-effort: it must never fail the close.
+    await logActivityEvent(
+      buildRoomRecapEvent(buildRoomRecap(room.data, members.ok ? members.data : [])),
+    ).catch(() => {});
+  }
+  return wrapped;
 }
 
 /* ------------------------------------------------------------------ */
@@ -401,6 +542,12 @@ export function subscribeToStudyRoom(
     .subscribe((status) => {
       if (status === "SUBSCRIBED") {
         void channel.track({ user_id: userId, display_name: displayName });
+        // Join-gap fix (Item 76, same as chat's 5.2.3 fix): a member
+        // joining or the focus timer starting between the initial fetch
+        // and the subscription going live produced no event. Refetch
+        // once the subscription is live so the gap is closed for good.
+        void refetchRoom();
+        void refetchMembers();
       }
     });
 

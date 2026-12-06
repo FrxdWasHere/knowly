@@ -5,10 +5,12 @@ import {
   evaluateAchievements,
   gradeFor,
   levelFromXp,
+  mergeRetryAnswers,
   xpForAnswer,
+  xpForReviewGrade,
 } from "./gamification";
 import { DEFAULT_PROGRESS } from "./defaults";
-import type { AnswerRecord, Deck, Progress } from "./types";
+import type { AnswerRecord, Deck, Progress, QuizResult } from "./types";
 
 const record = (over: Partial<AnswerRecord> = {}): AnswerRecord => ({
   questionId: "q",
@@ -63,6 +65,22 @@ describe("xpForAnswer", () => {
   });
 });
 
+describe("xpForReviewGrade (#29)", () => {
+  it("scales Daily Review XP by recall strength", () => {
+    // Medium-difficulty correct answer: base XP is 12.
+    expect(xpForReviewGrade("again", record())).toBe(0);
+    expect(xpForReviewGrade("hard", record())).toBe(6);
+    expect(xpForReviewGrade("good", record())).toBe(12);
+    expect(xpForReviewGrade("easy", record())).toBe(14);
+  });
+
+  it("halves the base for hard even when the base is odd", () => {
+    // Easy-difficulty correct answer: base XP is 10, half is 5.
+    expect(xpForReviewGrade("hard", record({ difficulty: "easy" }))).toBe(5);
+    expect(xpForReviewGrade("easy", record({ difficulty: "easy" }))).toBe(12);
+  });
+});
+
 describe("achievements", () => {
   it("unlocks first-deck as soon as a deck exists", () => {
     const deck: Deck = {
@@ -102,5 +120,59 @@ describe("gradeFor", () => {
     expect(gradeFor(100)).toBe("A+");
     expect(gradeFor(60)).toBe("D");
     expect(gradeFor(10)).toBe("F");
+  });
+});
+
+describe("mergeRetryAnswers (#125)", () => {
+  const result = (answers: { questionId: string; correct: boolean }[]): QuizResult => ({
+    id: "r1",
+    createdAt: 0,
+    deckIds: ["d1"],
+    deckTitles: ["Deck"],
+    config: { deckIds: ["d1"], types: ["short-answer"], difficulties: ["easy"], questionCount: 2, shuffle: false, unlimited: false, instantFeedback: true, feedbackOnNextQuestion: false, perQuestionSeconds: null, totalMinutes: null, roundPauses: false, questionsPerRound: 5, pauseAfterSubtopic: false, pauseAutoAdvanceSeconds: null, passingScore: 80, xpEnabled: true, bookmarkedOnly: false } as QuizResult["config"],
+    answers: answers.map((a) => ({
+      questionId: a.questionId,
+      deckId: "d1",
+      type: "short-answer",
+      difficulty: "easy",
+      correct: a.correct,
+      skipped: false,
+      timeMs: 1000,
+    })),
+    durationMs: 5000,
+    xpEarned: 0,
+    score: answers.filter((a) => a.correct).length,
+    total: answers.length,
+    percentage: 50,
+    passed: false,
+  });
+
+  it("folds a corrected retry into the original result", () => {
+    const original = result([
+      { questionId: "q1", correct: false },
+      { questionId: "q2", correct: true },
+    ]);
+    const retry = [
+      { ...original.answers[0]!, correct: true, timeMs: 2000 },
+    ] as QuizResult["answers"];
+    const merged = mergeRetryAnswers(original, retry, true);
+    expect(merged).not.toBeNull();
+    expect(merged?.score).toBe(2);
+    expect(merged?.percentage).toBe(100);
+    expect(merged?.passed).toBe(true);
+    expect(merged?.xpEarned).toBeGreaterThan(0);
+    expect(merged?.answers[0]?.correct).toBe(true);
+    expect(merged?.answers[1]?.correct).toBe(true);
+  });
+
+  it("returns null when the retry changed nothing", () => {
+    const original = result([
+      { questionId: "q1", correct: false },
+      { questionId: "q2", correct: true },
+    ]);
+    const retry = [
+      { ...original.answers[0]!, correct: false, timeMs: 2000 },
+    ] as QuizResult["answers"];
+    expect(mergeRetryAnswers(original, retry, true)).toBeNull();
   });
 });

@@ -1,7 +1,26 @@
-import { Fragment, memo, useMemo, useRef } from "react";
+import { Fragment, lazy, memo, Suspense, useMemo, useRef } from "react";
 import "katex/dist/katex.min.css";
-import { latexHtml, MATH_SYMBOLS, splitMath } from "@/lib/math";
+import { MATH_SYMBOLS, splitMath } from "@/lib/math";
 import { cn } from "@/lib/utils";
+
+/**
+ * Item 106: KaTeX is loaded on demand, not with the component. `splitMath`
+ * (in `@/lib/math`) is KaTeX-free, so detecting maths costs nothing; the
+ * renderer itself lives in `@/lib/latex` and is fetched the first time a
+ * page actually shows an equation. `lazy` caches the import, so every
+ * MathText on screen shares one load — and because the load is a Suspense
+ * boundary (not an effect), server rendering resolves it too: the streamed
+ * HTML carries typeset equations, with the raw source as the fallback
+ * while the chunk is still in flight.
+ */
+const TypesetMath = lazy(async () => {
+  const { latexHtml } = await import("@/lib/latex");
+  return {
+    default: ({ source, display }: { source: string; display: boolean }) => (
+      <span dangerouslySetInnerHTML={{ __html: latexHtml(source, display) }} />
+    ),
+  };
+});
 
 /**
  * Renders text with inline LaTeX equations typeset by KaTeX (rendered
@@ -9,7 +28,9 @@ import { cn } from "@/lib/utils";
  *
  * Memoized: store-wide re-renders (answers, XP, navigation) re-run this
  * component on every screen that shows a question — skip that cost when the
- * text hasn't changed.
+ * text hasn't changed. While KaTeX is still loading, math segments show
+ * their source text, then swap to typeset equations once the renderer
+ * arrives — no blank flash, no layout jump from an empty span.
  */
 export const MathText = memo(function MathText({
   text,
@@ -30,8 +51,11 @@ export const MathText = memo(function MathText({
           <span
             key={i}
             className={cn("katex-chip", seg.display && "katex-chip-display")}
-            dangerouslySetInnerHTML={{ __html: latexHtml(seg.source, seg.display) }}
-          />
+          >
+            <Suspense fallback={seg.source}>
+              <TypesetMath source={seg.source} display={seg.display} />
+            </Suspense>
+          </span>
         ),
       )}
     </span>

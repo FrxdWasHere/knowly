@@ -9,7 +9,7 @@ import { useKnowly } from "@/store/knowly";
 import { isSocialConfigured, getCurrentUserId } from "@/lib/social/social-client";
 import { getDuel, submitDuelResult } from "@/lib/social/duels";
 import { logActivityEvent } from "@/lib/social/activity";
-import { DUEL_WIN_BONUS_XP } from "@/lib/social/duel-scoring";
+import { DUEL_WIN_BONUS_XP, isDuelExpired } from "@/lib/social/duel-scoring";
 import type { Duel } from "@/lib/social/types";
 import type { Deck, Question } from "@/lib/types";
 import { ensureDuelDeck } from "@/lib/duel-snapshot";
@@ -75,6 +75,18 @@ function DuelPlayPage() {
         return;
       }
       const duel = fetched.data;
+      // Item 63: never let a player start a duel that has already
+      // expired — the submit path rejects it, so starting would waste
+      // a full attempt on a dead duel. Point at a rematch instead.
+      if (isDuelExpired(duel.expires_at)) {
+        if (!cancelled) {
+          setLoad({
+            status: "error",
+            message: "This duel expired — start a rematch instead.",
+          });
+        }
+        return;
+      }
       if (!isMyTurnToPlay(duel, myId)) {
         if (!cancelled) {
           setLoad({
@@ -125,8 +137,15 @@ function DuelPlayPage() {
       });
       if (!submitted.ok) {
         submittedRef.current = false;
+        // Item 63: the old advice ("open the duel and play again to
+        // resubmit") is impossible once the duel is expired — and
+        // wrong for any other failure too, since the result was never
+        // recorded. Say what actually happened instead.
+        const expired = /expired/i.test(submitted.message);
         toast.error("Could not submit your duel result.", {
-          description: `${submitted.message} Your quiz XP is saved — open the duel and play again to resubmit.`,
+          description: expired
+            ? `${submitted.message} Your quiz XP is saved — start a rematch from the duel page to play again.`
+            : `${submitted.message} Your quiz XP is saved — open the duel and play again to resubmit.`,
         });
         return;
       }

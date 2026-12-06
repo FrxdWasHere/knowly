@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
+import { getSocialClient } from "@/lib/social/social-client";
 import {
   normalizeInviteEmails,
   parseShareSnapshot,
@@ -171,11 +172,47 @@ export async function deleteShareLink(
   if (error) throw error;
 }
 
-export async function readSharedResource(token: string): Promise<SharedResource | null> {
-  const { data, error } = await supabase.rpc("read_shared_resource", { p_token: token });
-  if (error) throw error;
+/**
+ * What opening a shared resource can come back with. The "unavailable"
+ * case is typed (report item #90): a build without Supabase configured
+ * reports `unconfigured` instead of throwing on the lazy Supabase Proxy
+ * and landing the recipient in a generic "could not open" error.
+ */
+export type SharedResourceResult =
+  | { status: "ready"; resource: SharedResource }
+  | { status: "unavailable"; reason: "unconfigured" | "not-found" }
+  | { status: "error"; message: string };
+
+/**
+ * Reads a shared resource by token. Routes through `getSocialClient()`
+ * (report item #90): the old direct `supabase.rpc(...)` threw on first
+ * property access in builds without `VITE_SUPABASE_*` vars, so recipients
+ * there got a generic error instead of "sharing isn't set up". Never
+ * throws for an expected failure — the caller renders the typed result.
+ */
+export async function readSharedResource(token: string): Promise<SharedResourceResult> {
+  const client = getSocialClient();
+  if (!client) {
+    return { status: "unavailable", reason: "unconfigured" };
+  }
+  let data: unknown;
+  let error: { message?: string } | null;
+  try {
+    ({ data, error } = await client.rpc("read_shared_resource", { p_token: token }));
+  } catch (err) {
+    return {
+      status: "error",
+      message: err instanceof Error ? err.message : "Could not load the shared resource.",
+    };
+  }
+  if (error) {
+    return {
+      status: "error",
+      message: error.message || "Could not load the shared resource.",
+    };
+  }
   if (!isRecord(data) || typeof data.title !== "string" || typeof data.resourceType !== "string") {
-    return null;
+    return { status: "unavailable", reason: "not-found" };
   }
 
   const payload = parseShareSnapshot(data.payload);
@@ -184,13 +221,16 @@ export async function readSharedResource(token: string): Promise<SharedResource 
     !isShareResourceType(data.resourceType) ||
     payload.resourceType !== data.resourceType
   ) {
-    return null;
+    return { status: "unavailable", reason: "not-found" };
   }
 
   return {
-    title: data.title,
-    resourceType: data.resourceType,
-    payload,
+    status: "ready",
+    resource: {
+      title: data.title,
+      resourceType: data.resourceType,
+      payload,
+    },
   };
 }
 

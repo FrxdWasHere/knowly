@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   blankCheatSheetSection,
+  cheatSheetExceedsPageBudget,
   cheatSheetIsEmpty,
   cheatSheetStats,
   createCheatSheet,
+  estimateCheatSheetFit,
   normalizeCheatSheet,
   validateCheatSheetJson,
+  type CheatSheet,
 } from "./cheat-sheets";
 
 describe("createCheatSheet", () => {
@@ -152,6 +155,88 @@ describe("validateCheatSheetJson — the LLM's file coming back", () => {
       filledPoints: 300,
     });
   });
+
+  it("trims sections past the 20-section cap, with a warning saying what was cut", () => {
+    const monster = JSON.stringify({
+      title: "Monster sheet",
+      subject: "Biology",
+      color: "#6d8cff",
+      sections: Array.from({ length: 25 }, (_, i) => ({
+        title: `Section ${i + 1}`,
+        points: [`Point 1.`],
+      })),
+    });
+    const result = validateCheatSheetJson(monster);
+    expect(result.ok).toBe(true);
+    expect(result.sheet?.sections).toHaveLength(20);
+    expect(result.sheet?.sections[19].title).toBe("Section 20");
+    expect(result.warnings.join(" ")).toContain("25 sections");
+    expect(result.warnings.join(" ")).toContain("dropped 5");
+  });
+
+  it("trims points past 15 per section, with a warning, and keeps the rest", () => {
+    const dense = JSON.stringify({
+      title: "Dense sheet",
+      subject: "Biology",
+      color: "#6d8cff",
+      sections: [
+        {
+          title: "Packed",
+          points: Array.from({ length: 18 }, (_, j) => `Point ${j + 1}.`),
+        },
+      ],
+    });
+    const result = validateCheatSheetJson(dense);
+    expect(result.ok).toBe(true);
+    expect(result.sheet?.sections[0].points).toHaveLength(15);
+    expect(result.sheet?.sections[0].points[14].text).toBe("Point 15.");
+    expect(result.warnings.join(" ")).toContain("18 points");
+    expect(result.warnings.join(" ")).toContain("kept the first 15");
+  });
+});
+
+describe("cheatSheetExceedsPageBudget — the print studio's one-page hint", () => {
+  const sheetAtCap = {
+    title: "At cap",
+    subject: "Biology",
+    color: "#6d8cff",
+    sections: Array.from({ length: 20 }, (_, i) => ({
+      id: `s${i}`,
+      title: `Section ${i + 1}`,
+      points: Array.from({ length: 15 }, (_, j) => ({ id: `p${i}-${j}`, text: `Point ${j + 1}.` })),
+    })),
+    id: "cs",
+    createdAt: 0,
+    updatedAt: 0,
+  };
+
+  it("is false at exactly the caps", () => {
+    expect(cheatSheetExceedsPageBudget(sheetAtCap)).toBe(false);
+  });
+
+  it("is true past the section cap", () => {
+    expect(
+      cheatSheetExceedsPageBudget({
+        ...sheetAtCap,
+        sections: [...sheetAtCap.sections, { id: "s21", title: "One too many", points: [] }],
+      }),
+    ).toBe(true);
+  });
+
+  it("is true when one section has more points than the cap", () => {
+    expect(
+      cheatSheetExceedsPageBudget({
+        ...sheetAtCap,
+        sections: [
+          {
+            id: "s0",
+            title: "Packed",
+            points: Array.from({ length: 16 }, (_, j) => ({ id: `p${j}`, text: `Point ${j}.` })),
+          },
+        ],
+      }),
+    ).toBe(true);
+  });
 });
 
 describe("blankCheatSheetSection", () => {
@@ -160,5 +245,72 @@ describe("blankCheatSheetSection", () => {
     expect(section.title).toBe("Topic");
     expect(section.points).toHaveLength(1);
     expect(section.points[0].text).toBe("");
+  });
+});
+
+describe("estimateCheatSheetFit — feature 133, fits on one page", () => {
+  const sheetWithSections = (sectionCount: number, pointsPerSection: number): CheatSheet => {
+    const sheet = createCheatSheet("Big sheet");
+    sheet.sections = Array.from({ length: sectionCount }, (_, s) => ({
+      id: `sec-${s}`,
+      title: `Section ${s + 1}`,
+      points: Array.from({ length: pointsPerSection }, (_, p) => ({
+        id: `pt-${s}-${p}`,
+        text: `Key point ${p + 1} with a short bit of text.`,
+      })),
+    }));
+    return sheet;
+  };
+
+  it("a small sheet fits on one page", () => {
+    const fit = estimateCheatSheetFit(sheetWithSections(3, 3));
+    expect(fit.fitsOnePage).toBe(true);
+    expect(fit.estimatedPages).toBe(1);
+    expect(fit.sectionsOver).toEqual([]);
+  });
+
+  it("an 80-section sheet spills over and names the sections", () => {
+    const fit = estimateCheatSheetFit(sheetWithSections(80, 5));
+    expect(fit.fitsOnePage).toBe(false);
+    expect(fit.estimatedPages).toBeGreaterThan(1);
+    expect(fit.sectionsOver.length).toBeGreaterThan(0);
+    // The first sections fit; the spill starts later in the sheet.
+    expect(fit.sectionsOver[0]).toMatch(/^Section /);
+    expect(fit.sectionsOver).not.toContain("Section 1");
+  });
+
+  it("compact mode pulls a borderline sheet back onto one page", () => {
+    // Find a sheet size that overflows normal but fits compact.
+    let found: CheatSheet | null = null;
+    for (let sections = 6; sections <= 12; sections++) {
+      const candidate = sheetWithSections(sections, 8);
+      if (
+        !estimateCheatSheetFit(candidate).fitsOnePage &&
+        estimateCheatSheetFit(candidate, { compact: true }).fitsOnePage
+      ) {
+        found = candidate;
+        break;
+      }
+    }
+    expect(found).not.toBeNull();
+    const normal = estimateCheatSheetFit(found!);
+    const compact = estimateCheatSheetFit(found!, { compact: true });
+    expect(normal.fitsOnePage).toBe(false);
+    expect(compact.fitsOnePage).toBe(true);
+    expect(compact.estimatedHeightMm).toBeLessThan(normal.estimatedHeightMm);
+  });
+
+  it("narrow margins give more room than wide ones", () => {
+    const sheet = sheetWithSections(10, 6);
+    const narrow = estimateCheatSheetFit(sheet, { margin: "narrow" });
+    const wide = estimateCheatSheetFit(sheet, { margin: "wide" });
+    expect(narrow.pageHeightMm).toBeGreaterThan(wide.pageHeightMm);
+    expect(narrow.sectionsOver.length).toBeLessThanOrEqual(wide.sectionsOver.length);
+  });
+
+  it("an empty sheet fits", () => {
+    const sheet = createCheatSheet("Empty");
+    sheet.sections = [];
+    expect(estimateCheatSheetFit(sheet).fitsOnePage).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { RecoveryBackupMeta } from "./cloud-sync";
+import type { LocalSnapshotMeta, RecoveryBackupMeta } from "./cloud-sync";
 import type { SyncConflict, SyncConflictChoice } from "@/lib/sync-conflict";
 
 export type CloudSyncStatus =
@@ -37,6 +37,16 @@ export interface CloudSyncContextValue {
    * copy matches. Rejects when the backup is missing or damaged.
    */
   restoreRecoveryBackup: (key: string) => Promise<void>;
+  /**
+   * Item 104: stashed per-account copies on this device, for account
+   * switching. Deleting one only means that account re-downloads from
+   * the cloud on its next sign-in.
+   */
+  listLocalSnapshots: () => Promise<LocalSnapshotMeta[]>;
+  /** Delete one account's stashed copy from this device. */
+  deleteLocalSnapshot: (userId: string) => Promise<void>;
+  /** Delete every account's stashed copy from this device (device wipe). */
+  clearAllLocalSnapshots: () => Promise<void>;
   /** Re-run the account check after a failure. */
   retry: () => void;
   /**

@@ -62,3 +62,25 @@ describe("paper rendering is mode-driven, not theme-driven", () => {
     expect(render).not.toContain('renderPageToDataUrl(page, 2, "image/jpeg")');
   });
 });
+
+describe("whole-notebook PDF export reports progress", () => {
+  it("exportNotebookPdf takes an onProgress callback and calls it per page", () => {
+    const render = read("./render.ts");
+    expect(render).toContain("onProgress?: (done: number, total: number) => void");
+    expect(render).toContain("onProgress?.(index + 1, pages.length)");
+    // The callback must be able to paint between pages, so the loop yields
+    // to the event loop after each page instead of blocking until save().
+    expect(render).toContain("await new Promise<void>((resolve) => setTimeout(resolve, 0))");
+  });
+
+  it("the notebook page renders the progress text while exporting", () => {
+    const route = readFileSync(
+      fileURLToPath(
+        new URL("../../routes/_authenticated/notes.$notebookId.tsx", import.meta.url),
+      ),
+      "utf8",
+    );
+    expect(route).toContain("Rendering page ${done} of ${total}…");
+    expect(route).toContain("{exporting && exportProgress && (");
+  });
+});

@@ -2,6 +2,21 @@
 @source "../src";
 @import "tw-animate-css";
 
+/* Self-hosted brand fonts (#115): @fontsource bundles the woff2 files, so
+ * the app renders the same faces offline with no request to Google Fonts.
+ * Same family names as the old Google Fonts link ("Space Grotesk",
+ * "DM Sans", "JetBrains Mono"), so nothing else changes. Vite emits the
+ * woff2 files under assets/, where the offline precache plugin picks
+ * them up automatically. */
+@import "@fontsource/space-grotesk/500.css";
+@import "@fontsource/space-grotesk/600.css";
+@import "@fontsource/space-grotesk/700.css";
+@import "@fontsource/dm-sans/400.css";
+@import "@fontsource/dm-sans/500.css";
+@import "@fontsource/dm-sans/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+
 @custom-variant dark (&:is(.dark *));
 /* The dark variant is live: `.dark` on <html> switches the token block
  * below on. Every `dark:` utility in the codebase resolves against it. */
@@ -2305,6 +2320,15 @@ body {
 .document-reading .document-reading-muted {
   color: var(--document-muted);
 }
+/* Screen readers: Tailwind's `text-muted-foreground` is a light-theme grey
+   that goes unreadable on dark document themes (roughly 2–2.5:1 on
+   chalkboard/charcoal). Remap it to the theme's own muted ink, exactly as
+   the print papers already do (`.paper-flow .print-page
+   .text-muted-foreground`). Covers the lesson page, module page and shared
+   view — all three wrap their article in `.document-reading`. */
+.document-reading .text-muted-foreground {
+  color: var(--document-muted) !important;
+}
 /* Density slider: paragraph leading and gaps scale with --paper-gap (the
    print density factor, 0.6–1.5, set on the paper root). These rules are
    unlayered author CSS, so they beat both the sheet's inherited line height
@@ -2326,6 +2350,8 @@ body {
 .document-markdown h2,
 .document-markdown h3,
 .document-markdown h4,
+.document-markdown h5,
+.document-markdown h6,
 .paper-skin .print-page h1,
 .paper-skin .print-page h2,
 .paper-skin .print-page h3,

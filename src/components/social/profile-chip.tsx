@@ -73,7 +73,7 @@ export function profileName(
   myId?: string | null,
 ): string {
   if (myId && userId === myId) return "You";
-  return profiles.get(userId)?.display_name ?? "Unknown";
+  return profiles.get(userId)?.display_name ?? "Someone";
 }
 
 export function ProfileChip({

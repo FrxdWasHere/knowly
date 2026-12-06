@@ -16,8 +16,18 @@ import {
 } from "./social-client";
 import { getFriendIds } from "./friendships";
 import { getProfilesByIds } from "./profiles";
-import { aggregateWeeklyXp, rankLeague, weekStartKey, type SessionLike } from "./league-logic";
+import {
+  rankLeague,
+  resolveWeeklyXp,
+  weekStartKey,
+  type SessionLike,
+} from "./league-logic";
 import type { LeagueEntry, LeagueStanding } from "./types";
+import {
+  demoGetLeagueStandings,
+  demoGetMyWeeklyEntry,
+  isDemoSocialActive,
+} from "./demo-social";
 
 /** This week's Monday key (local calendar). Defaults to the current week. */
 export function currentWeekStart(now: Date = new Date()): string {
@@ -27,19 +37,47 @@ export function currentWeekStart(now: Date = new Date()): string {
 /**
  * Compute my XP for a week from local history and upsert my league row.
  * Call after a session ends (or on league view) — upsert makes it idempotent.
+ *
+ * Item 66: pass `accumulator` (the state's `leagueXpByWeek`) when the
+ * caller has it — it counts every session ever recorded for the week,
+ * while `history` is capped at 200 and silently drops the earliest
+ * sessions of a heavy studier. Without it, the total falls back to
+ * aggregating the history still held.
+ *
+ * Max-wins guard (Item 77): league XP used to be computed from whichever
+ * device synced last, so studying on my phone then opening the league on
+ * my laptop overwrote the real total with the laptop's smaller one. The
+ * stored row is read first and the upsert never lowers it — a lower
+ * client-computed total is discarded. (The cleaner long-term fix is a
+ * server-side increment RPC; until that exists, max-wins keeps standings
+ * from going backwards.)
  */
 export async function syncWeeklyXp(
   history: SessionLike[],
   weekStart: string = currentWeekStart(),
+  accumulator?: Record<string, number>,
 ): Promise<SocialResult<LeagueEntry>> {
+  // Feature 139: the demo league is seed data — syncing just re-reads
+  // my seeded row for the week (there is no account to sync to).
+  if (await isDemoSocialActive()) {
+    const entry = await demoGetMyWeeklyEntry(weekStart);
+    if (!entry.ok) return entry;
+    if (!entry.data) {
+      return socialError("unavailable", "No demo league entry for that week.");
+    }
+    return { ok: true, data: entry.data };
+  }
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
-  const xp = aggregateWeeklyXp(history, weekStart);
+  const xp = resolveWeeklyXp(accumulator, history, weekStart);
+  const existing = await getMyWeeklyEntry(weekStart);
+  if (!existing.ok) return existing;
+  const best = Math.max(existing.data?.xp ?? 0, xp);
   const result = await client
     .from("league_entries")
-    .upsert({ user_id: auth.userId, week_start: weekStart, xp }, { onConflict: "user_id,week_start" })
+    .upsert({ user_id: auth.userId, week_start: weekStart, xp: best }, { onConflict: "user_id,week_start" })
     .select("*")
     .single();
   return wrapQuery(result, "Could not sync weekly XP.") as SocialResult<LeagueEntry>;
@@ -49,6 +87,8 @@ export async function syncWeeklyXp(
 export async function getMyWeeklyEntry(
   weekStart: string = currentWeekStart(),
 ): Promise<SocialResult<LeagueEntry | null>> {
+  // Feature 139: the signed-out demo serves its seeded league rows.
+  if (await isDemoSocialActive()) return demoGetMyWeeklyEntry(weekStart);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -80,6 +120,8 @@ export interface LeagueStandingWithProfile extends LeagueStanding {
 export async function getLeagueStandings(
   weekStart: string = currentWeekStart(),
 ): Promise<SocialResult<LeagueStandingWithProfile[]>> {
+  // Feature 139: the signed-out demo serves its seeded league rows.
+  if (await isDemoSocialActive()) return demoGetLeagueStandings(weekStart);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const friendIds = await getFriendIds();
@@ -102,14 +144,14 @@ export async function getLeagueStandings(
     rows.map((r) => ({
       user_id: r.user_id,
       xp: r.xp,
-      display_name: byId.get(r.user_id)?.display_name ?? r.user_id,
+      display_name: byId.get(r.user_id)?.display_name ?? "Someone",
     })),
   );
   return {
     ok: true,
     data: ranked.map((s) => ({
       ...s,
-      display_name: byId.get(s.user_id)?.display_name ?? "Unknown",
+      display_name: byId.get(s.user_id)?.display_name ?? "Someone",
       avatar_emoji: byId.get(s.user_id)?.avatar_emoji ?? "🙂",
       avatar_image: byId.get(s.user_id)?.avatar_image ?? null,
       is_verified: byId.get(s.user_id)?.is_verified ?? false,

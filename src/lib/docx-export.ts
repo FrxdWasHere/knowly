@@ -43,6 +43,7 @@ import {
   WidthType,
 } from "docx";
 import { LETTERS, examOptionLabel, examQuestionLabel, printableAnswer } from "@/lib/exam-print";
+import { displayAnswerLetter } from "@/lib/question-display";
 import { TYPE_LABELS } from "@/lib/answers";
 import { courseStats, decksForCourse } from "@/lib/courses";
 import {
@@ -55,6 +56,8 @@ import {
 } from "@/lib/docx-paper-design";
 import {
   PRINT_MARGIN_PX,
+  SPACING_DEFAULT,
+  defaultCoursePrintOptions,
   getPaperDims,
   normalizeSpacing,
   type CoursePrintOptions,
@@ -64,7 +67,16 @@ import {
   type PaperSizeId,
   type PaperSpacing,
   type PaperTypeface,
-} from "@/components/print/course-paper";
+} from "@/lib/print-options";
+import {
+  buildFlashcardSides,
+  displayCorrectLetters,
+  fillBlankSegments,
+  filterFlashcardFaces,
+  matchingRightLetter,
+  type DeckFlashcardsOptions,
+  type FlashcardSide,
+} from "@/components/print/deck-flashcards";
 import {
   type Course,
   type CourseBlock,
@@ -101,7 +113,8 @@ import {
   type Shading,
   type BorderLeft,
 } from "@/lib/docx-utils";
-import { type ExamOptions } from "@/lib/exam-print";
+import { type ExamOptions, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
+import { BLANK_TOKEN, countBlanks, displayAnswer } from "@/lib/interactive";
 import { splitMath } from "@/lib/math";
 import { latexToDocxMath } from "@/lib/docx-math";
 
@@ -1195,6 +1208,22 @@ export function docxImageType(mime: string): "jpg" | "png" | "gif" | "bmp" | und
   }
 }
 
+/**
+ * True for TIFF images: by MIME type, or by magic bytes when the host
+ * sends no (or a wrong) content type. TIFF is the one common format
+ * `createImageBitmap` generally cannot decode, so it gets its own
+ * warning in `imageChildren` instead of the silent `[Image]` placeholder.
+ */
+export function isTiffImage(bytes: Uint8Array, mime: string): boolean {
+  if (mime === "image/tiff" || mime === "image/x-tiff") return true;
+  if (bytes.length < 4) return false;
+  // II*\0 (little-endian) or MM\0* (big-endian).
+  return (
+    (bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||
+    (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a)
+  );
+}
+
 /** Longest side an embedded image may have; larger images are downscaled. */
 const MAX_IMAGE_DIMENSION = 1200;
 /** Widest/tallest an image is displayed on the page (px). */
@@ -1290,9 +1319,11 @@ type PreparedImage = {
 /**
  * Prepare image bytes for embedding (M1): decode with `createImageBitmap`,
  * rasterize anything the `docx` library cannot embed directly (WebP, SVG —
- * TIFF is generally NOT decodable by `createImageBitmap`, so it still falls
- * back to the placeholder) to PNG via canvas, and downscale/re-encode to
- * `MAX_IMAGE_DIMENSION` so a 5 MB photo does not stay 5 MB in the file.
+ * TIFF is generally NOT decodable by `createImageBitmap`, so a TIFF that
+ * fails here falls back to a placeholder with a TIFF-specific warning in
+ * `imageChildren`, naming the image and the PNG fix) to PNG via canvas, and
+ * downscale/re-encode to `MAX_IMAGE_DIMENSION` so a 5 MB photo does not
+ * stay 5 MB in the file.
  * Images already in an embeddable type and within the budget are embedded
  * as-is — the fetched bytes are reused, not copied. Returns `null` when the
  * image cannot be decoded at all (no `createImageBitmap` in this
@@ -1349,19 +1380,21 @@ async function prepareImageForEmbed(
  * image budget all degrade to a placeholder — with a warning entry for
  * the oversized/budget cases so the export toast can say what was skipped.
  * (Plain undecodable/CORS-blocked images keep the old silent placeholder:
- * that is the pre-existing M1 behaviour, not a skip worth alarming over.)
+ * that is the pre-existing M1 behaviour, not a skip worth alarming over.
+ * TIFF is the exception: it gets a named warning and a TIFF-specific
+ * placeholder, because the fix — convert to PNG — is actionable.)
  */
 async function imageChildren(
   block: CourseBlock,
   design: DocxPaperDesign,
   context: { warnings?: DocxExportWarnings; imageBudget?: DocxImageBudget; maxImageBytes?: number } = {},
 ): Promise<Paragraph[]> {
-  const placeholder = (): Paragraph[] => [
+  const placeholder = (note?: string): Paragraph[] => [
     new Paragraph({
       alignment: AlignmentType.CENTER,
       children: [
         new TextRun({
-          text: block.caption ? `[Image: ${block.caption}]` : "[Image]",
+          text: note ?? (block.caption ? `[Image: ${block.caption}]` : "[Image]"),
           italics: true,
           color: design.muted,
         }),
@@ -1393,7 +1426,20 @@ async function imageChildren(
       );
       return placeholder();
     }
-    if (!prepared) return placeholder();
+    if (!prepared) {
+      // A TIFF that `createImageBitmap` could not decode is not a mystery
+      // failure: say so, naming the image, and say what to do about it.
+      // Other undecodable images keep the old silent placeholder.
+      if (isTiffImage(fetched.bytes, fetched.mime)) {
+        context.warnings?.add(label, "TIFF images can't be embedded — convert to PNG and try again");
+        return placeholder(
+          block.caption
+            ? `[Image: ${block.caption} — TIFF, convert to PNG to embed]`
+            : "[TIFF image — convert to PNG to embed]",
+        );
+      }
+      return placeholder();
+    }
     const image = prepared;
     if (context.imageBudget && !context.imageBudget.tryReserve(image.bytes.length)) {
       context.warnings?.add(label, "Image skipped: total image budget for this export is spent");
@@ -1693,6 +1739,58 @@ function coverChildren(
           ],
         }),
       );
+    }
+    // The cover shows five objectives at most — say how many more are
+    // inside, instead of letting the list pass for the whole set.
+    if (course.objectives.length > 5) {
+      out.push(
+        new Paragraph({
+          spacing: { after: 40 },
+          indent: { left: 240 },
+          children: [
+            new TextRun({
+              text: `+${course.objectives.length - 5} more objectives inside`,
+              italics: true,
+              color: muted,
+              size: 21,
+            }),
+          ],
+        }),
+      );
+    }
+  }
+
+  // The classic cover matches its printed counterpart: the white sheet
+  // carries the same contents strip as CoverBodyClassic (numbered lessons
+  // in order). The strip is classic-theme only, like the paper one; the
+  // full Contents page still follows after the cover.
+  if (options.coverStyle === "classic" && (options.theme ?? "classic") === "classic") {
+    const lessons = course.modules.flatMap((module) => module.lessons);
+    if (lessons.length > 0) {
+      out.push(
+        new Paragraph({
+          spacing: { before: 200, after: 80 },
+          children: [
+            new TextRun({ text: "Contents", bold: true, color: muted, size: 18, allCaps: true }),
+          ],
+        }),
+      );
+      lessons.forEach((lesson, index) => {
+        out.push(
+          new Paragraph({
+            spacing: { after: 20 },
+            children: [
+              new TextRun({
+                text: `${String(index + 1).padStart(2, "0")}  `,
+                bold: true,
+                color: muted,
+                size: 20,
+              }),
+              ...inlineRuns(lesson.title, { color: ink, size: 20 }, [], undefined, warnings, "Cover"),
+            ],
+          }),
+        );
+      });
     }
   }
 
@@ -2714,6 +2812,11 @@ export async function cheatSheetDocxBlob(
 }
 
 /* ================================================================== *
+ * DECK FLASHCARDS EXPORT
+ * ================================================================== */
+
+
+/* ================================================================== *
  * EXAM EXPORTS
  * ================================================================== */
 
@@ -2929,18 +3032,31 @@ function examQuestionChildren(
   return children;
 }
 
-/** Lay out question blocks in two columns when requested by the exam settings. */
-function examQuestionsTable(questionBlocks: Paragraph[][]): Table {
+/**
+ * Lay out question blocks in two columns when requested by the exam settings.
+ *
+ * Rows are balanced by estimated height: blocks are ordered longest-first
+ * and paired with their nearest neighbour in length, so a long question
+ * never sits next to a short one leaving half the row empty. (Pairing
+ * longest-with-shortest looks balanced row-to-row but makes every row as
+ * tall as its longest question, so it wastes more space than pairing
+ * similar lengths.) A very long question already drops the whole paper to
+ * one column at the call site. Without lengths the positional order is kept.
+ */
+function examQuestionsTable(questionBlocks: Paragraph[][], lengths?: number[]): Table {
+  const order = questionBlocks.map((_, index) => index);
+  if (lengths && lengths.length === questionBlocks.length) {
+    order.sort((a, b) => (lengths[b] ?? 0) - (lengths[a] ?? 0));
+  }
   const rows: TableRow[] = [];
-  for (let i = 0; i < questionBlocks.length; i += 2) {
-    const cells = [questionBlocks[i], questionBlocks[i + 1]].map(
-      (block) =>
-        new TableCell({
-          width: { size: 50, type: WidthType.PERCENTAGE },
-          verticalAlign: VerticalAlign.TOP,
-          margins: { top: 0, bottom: 0, left: 100, right: 100 },
-          children: block ?? [new Paragraph({ children: [] })],
-        }),
+  for (let i = 0; i < order.length; i += 2) {
+    const cells = [questionBlocks[order[i]!], questionBlocks[order[i + 1]!]].map((block) =>
+      new TableCell({
+        width: { size: 50, type: WidthType.PERCENTAGE },
+        verticalAlign: VerticalAlign.TOP,
+        margins: { top: 0, bottom: 0, left: 100, right: 100 },
+        children: block ?? [new Paragraph({ children: [] })],
+      }),
     );
     rows.push(new TableRow({ cantSplit: true, children: cells }));
   }
@@ -3175,7 +3291,8 @@ export async function examDocxBlob(
     ].join(" ").length;
   const hasLongQuestion = list.some((q) => examQuestionLength(q) > 800);
   if (options.columns === 2 && !hasLongQuestion) {
-    if (questionBlocks.length) children.push(examQuestionsTable(questionBlocks));
+    if (questionBlocks.length)
+      children.push(examQuestionsTable(questionBlocks, list.map(examQuestionLength)));
   } else {
     children.push(...questionBlocks.flat());
   }
@@ -3220,6 +3337,346 @@ export async function examDocxBlob(
     runningHeader: options.headerText?.trim() || null,
     fontFamilyOverride: appearance.fontFamily,
     headerAlignment: titleAlignment,
+    coverDark: false,
+    onStatus,
+    warnings,
+    signal,
+  });
+}
+
+/* ================================================================== *
+ * Feature 129 — deck flashcards DOCX export
+ * ================================================================== */
+
+/** Preflight estimate for a flashcards DOCX export. */
+export function estimateDeckFlashcardsDocx(deck: Deck): DocxExportEstimate {
+  let textChars = deck.title.length;
+  for (const q of deck.questions ?? []) {
+    textChars += (q.question?.length ?? 0) + (q.answer?.length ?? 0);
+    for (const option of asArray<string>(q.options)) textChars += option?.length ?? 0;
+  }
+  return estimateDocxExport({ questionCount: deck.questions?.length ?? 0, textChars });
+}
+
+function flashcardCellParagraphs(
+  lines: { text: string; bold?: boolean; italic?: boolean; size?: number }[],
+  design: DocxPaperDesign,
+  field: string,
+  warnings?: DocxExportWarnings,
+): Paragraph[] {
+  return lines.map(
+    (line) =>
+      new Paragraph({
+        spacing: { after: 40, line: 300, lineRule: "auto" },
+        children: inlineRuns(
+          line.text,
+          {
+            bold: line.bold,
+            italics: line.italic,
+            size: line.size,
+            color: line.bold ? design.ink : undefined,
+          },
+          [],
+          undefined,
+          warnings,
+          field,
+        ),
+        ...rtlProps(line.text),
+      }),
+  );
+}
+
+/** Front-face lines for one card, from its seeded display copy. */
+function flashcardFrontLines(display: Question): { text: string; bold?: boolean }[] {
+  const lines: { text: string; bold?: boolean }[] = [{ text: display.question, bold: true }];
+  switch (display.type) {
+    case "multiple-choice":
+    case "multiple-select":
+      (display.options ?? []).forEach((option, i) =>
+        lines.push({ text: `${LETTERS[i] ?? i + 1}. ${option}` }),
+      );
+      break;
+    case "true-false":
+      lines.push({ text: "☐ True    ☐ False" });
+      break;
+    case "ordering":
+      (display.items ?? []).forEach((item, i) => lines.push({ text: `${i + 1}. ${item}` }));
+      break;
+    case "matching":
+      (display.pairs ?? []).forEach((pair, i) =>
+        lines.push({ text: `${i + 1}. ${pair.left}        ${LETTERS[i] ?? i + 1}. ${pair.right}` }),
+      );
+      break;
+    case "word-bank":
+      if ((display.wordBank ?? []).length) {
+        lines.push({ text: `Word bank: ${(display.wordBank ?? []).join(" · ")}` });
+      }
+      lines.push({ text: "Write the answers on the lines below." });
+      break;
+    case "fill-blank":
+    case "short-answer":
+    case "flashcard":
+    default:
+      break;
+  }
+  return lines;
+}
+
+/** Back-face lines for one card: the answer, then the explanation. */
+function flashcardBackLines(
+  question: Question,
+  display: Question,
+): { text: string; bold?: boolean; italic?: boolean }[] {
+  const lines: { text: string; bold?: boolean; italic?: boolean }[] = [];
+  switch (question.type) {
+    case "multiple-choice": {
+      const letter = displayAnswerLetter(question, display);
+      lines.push({
+        text: letter ? `${letter}. ${printableAnswer(question)}` : printableAnswer(question),
+        bold: true,
+      });
+      break;
+    }
+    case "multiple-select": {
+      const correct = displayCorrectLetters(question, display);
+      if (correct.length) {
+        correct.forEach((entry) =>
+          lines.push({ text: entry.letter ? `${entry.letter}. ${entry.text}` : entry.text, bold: true }),
+        );
+      } else {
+        lines.push({ text: printableAnswer(question), bold: true });
+      }
+      break;
+    }
+    case "ordering":
+      (question.items ?? []).forEach((item, i) =>
+        lines.push({ text: `${i + 1}. ${item}`, bold: true }),
+      );
+      break;
+    case "matching":
+      (question.pairs ?? []).forEach((pair, i) =>
+        lines.push({
+          text: `${i + 1}. ${pair.left} → ${matchingRightLetter(pair.right, display)}. ${pair.right}`,
+          bold: true,
+        }),
+      );
+      break;
+    default:
+      lines.push({ text: printableAnswer(question), bold: true });
+      break;
+  }
+  if (question.explanation?.trim()) {
+    lines.push({ text: `Why: ${question.explanation}`, italic: true });
+  }
+  return lines;
+}
+
+/**
+ * Feature 129 — flashcards as editable Word cards. Each card is one row
+ * of a two-column table (Front | Back) in the same seeded display order
+ * as print (`buildFlashcardSides`), with the same subset / face filter the
+ * studio offers, dashed cut borders on every cell, and a "cut along the
+ * lines" header. Text goes through `inlineRuns`, so LaTeX stays math-safe
+ * like every other export. One poisoned card becomes a placeholder row
+ * plus a warning, never a dead export.
+ */
+export async function deckFlashcardsDocxBlob(
+  deck: Deck,
+  options: DeckFlashcardsOptions,
+  onStatus?: (message: string) => void,
+  warnings?: DocxExportWarnings,
+  runOpts?: DocxExportRunOptions,
+): Promise<Blob> {
+  const signal = runOpts?.signal;
+  throwIfAborted(signal);
+  const design = resolveDocxDesign({
+    theme: options.theme,
+    palette: options.palette,
+    fallbackAccent: resolveHex(deck.color),
+    style: options.printStyle,
+  });
+  const dims = getPaperDims(options.paper, options.orientation);
+  const sides = filterFlashcardFaces(
+    buildFlashcardSides(deck, options.subset ?? "all", options.typeFilter ?? "all"),
+    options.sides ?? "both",
+  );
+  // Pair fronts with backs by question; a front-only / back-only export
+  // leaves the other cell as an empty cut-ready box.
+  const byId = new Map<string, { front?: FlashcardSide; back?: FlashcardSide }>();
+  for (const side of sides) {
+    const entry = byId.get(side.question.id) ?? {};
+    if (side.kind === "front") entry.front = side;
+    else entry.back = side;
+    byId.set(side.question.id, entry);
+  }
+  const pairs = Array.from(byId.values());
+
+  onStatus?.("Building flashcards…");
+  reportPreflight(estimateDeckFlashcardsDocx(deck), onStatus);
+  const children: (Paragraph | Table)[] = [];
+
+  children.push(
+    new Paragraph({
+      heading: HeadingLevel.HEADING_1,
+      spacing: { after: 60 },
+      children: inlineRuns(
+        `${deck.title} — Flashcards`,
+        { bold: true, color: design.ink },
+        [],
+        undefined,
+        warnings,
+        "Flashcards title",
+      ),
+      ...rtlProps(deck.title),
+    }),
+    new Paragraph({
+      spacing: { after: 40 },
+      children: inlineRuns(
+        `${pairs.length} card${pairs.length === 1 ? "" : "s"} · ${deck.subject}`,
+        { italics: true, color: design.muted },
+        [],
+        undefined,
+        warnings,
+        "Flashcards meta",
+      ),
+    }),
+    new Paragraph({
+      spacing: { after: 160 },
+      children: inlineRuns(
+        "✂ Cut along the dashed lines. Fronts are on the left, answers on the right — fold or cut apart to study.",
+        { bold: true, color: design.ink },
+        [],
+        undefined,
+        warnings,
+        "Flashcards cut note",
+      ),
+    }),
+  );
+
+  if (!pairs.length) {
+    children.push(
+      new Paragraph({
+        spacing: { before: 120 },
+        children: [
+          new TextRun({
+            text: "No cards match the selected filter — widen the subset and try again.",
+            italics: true,
+            color: design.muted,
+          }),
+        ],
+      }),
+    );
+  } else {
+    const cutBorders = {
+      top: { style: BorderStyle.DASHED, size: 6, color: design.border },
+      bottom: { style: BorderStyle.DASHED, size: 6, color: design.border },
+      left: { style: BorderStyle.DASHED, size: 6, color: design.border },
+      right: { style: BorderStyle.DASHED, size: 6, color: design.border },
+    };
+    const cellOf = (lines: Paragraph[], header: string) =>
+      new TableCell({
+        borders: cutBorders,
+        margins: { top: 80, bottom: 80, left: 100, right: 100 },
+        verticalAlign: VerticalAlign.TOP,
+        children: [
+          new Paragraph({
+            spacing: { after: 60 },
+            children: [
+              new TextRun({
+                text: header.toUpperCase(),
+                bold: true,
+                size: 16,
+                color: design.accent,
+                allCaps: true,
+              }),
+            ],
+          }),
+          ...lines,
+        ],
+      });
+    const headerRow = new TableRow({
+      tableHeader: true,
+      children: (["Front", "Back"] as const).map(
+        (header) =>
+          new TableCell({
+            borders: cutBorders,
+            shading: { type: ShadingType.CLEAR, fill: tint(design.accent, 0.84) },
+            margins: { top: 40, bottom: 40, left: 100, right: 100 },
+            children: [
+              new Paragraph({
+                children: [new TextRun({ text: header, bold: true, color: design.ink })],
+              }),
+            ],
+          }),
+      ),
+    });
+    const rows: TableRow[] = [headerRow];
+    for (const [index, pair] of pairs.entries()) {
+      if (index > 0 && index % 25 === 0) {
+        onStatus?.(`Formatting cards: ${index} of ${pairs.length}`);
+        await yieldToEventLoop();
+        throwIfAborted(signal);
+      }
+      try {
+        const question = pair.front?.question ?? pair.back!.question;
+        const display = pair.front?.display ?? pair.back!.display;
+        const frontLines = pair.front
+          ? flashcardCellParagraphs(flashcardFrontLines(display), design, `Card ${index + 1} front`, warnings)
+          : [new Paragraph({ children: [new TextRun({ text: "—", color: design.muted })] })];
+        const backLines = pair.back
+          ? flashcardCellParagraphs(flashcardBackLines(question, display), design, `Card ${index + 1} back`, warnings)
+          : [new Paragraph({ children: [new TextRun({ text: "—", color: design.muted })] })];
+        rows.push(
+          new TableRow({
+            cantSplit: true,
+            children: [cellOf(frontLines, "Front"), cellOf(backLines, "Back")],
+          }),
+        );
+      } catch (error) {
+        warnings?.add(`Card ${index + 1}`, "Could not be rendered");
+        rows.push(
+          new TableRow({
+            children: [
+              cellOf(
+                [new Paragraph({ children: [new TextRun({ text: "[Card could not be rendered]", italics: true })] })],
+                "Front",
+              ),
+              cellOf(
+                [new Paragraph({ children: [new TextRun({ text: "[Card could not be rendered]", italics: true })] })],
+                "Back",
+              ),
+            ],
+          }),
+        );
+        void error;
+      }
+    }
+    children.push(
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows,
+      }),
+    );
+  }
+
+  onStatus?.("Rendering the paper design (20%)…");
+  throwIfAborted(signal);
+  const art = await buildDocxPaperArt(design, dims, { cover: false, wash: true });
+
+  onStatus?.("Assembling the Word document (80%)…");
+  return assembleDocx({
+    title: `${deck.title} — Flashcards`,
+    children,
+    options: {
+      ...defaultCoursePrintOptions,
+      paper: options.paper,
+      orientation: options.orientation,
+      fontScale: options.fontScale ?? "normal",
+    },
+    design,
+    art,
+    footerLeft: `${deck.title} — Flashcards`,
+    runningHeader: null,
     coverDark: false,
     onStatus,
     warnings,

@@ -15,6 +15,12 @@ import {
 } from "./social-client";
 import { getFriendIds } from "./friendships";
 import { getProfilesByIds } from "./profiles";
+import {
+  demoDeleteActivityEvent,
+  demoGetFriendsFeed,
+  demoLogActivityEvent,
+  isDemoSocialActive,
+} from "./demo-social";
 import type { ActivityActionType, ActivityEvent } from "./types";
 
 export type NewActivityEvent = {
@@ -32,6 +38,9 @@ export type NewActivityEvent = {
 export async function logActivityEvent(
   event: NewActivityEvent,
 ): Promise<SocialResult<ActivityEvent>> {
+  // Feature 139: in the demo the feed is the local blob — appending
+  // there is what makes room recaps and season ends visible offline.
+  if (await isDemoSocialActive()) return demoLogActivityEvent(event);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -63,6 +72,8 @@ export async function getFriendsFeed(
   limit = 50,
   before?: string,
 ): Promise<SocialResult<FeedItem[]>> {
+  // Feature 139: the signed-out demo serves its seeded feed.
+  if (await isDemoSocialActive()) return demoGetFriendsFeed(limit, before);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const friendIds = await getFriendIds();
@@ -88,7 +99,7 @@ export async function getFriendsFeed(
     ok: true,
     data: events.map((event) => ({
       event,
-      display_name: byId.get(event.user_id)?.display_name ?? "Unknown",
+      display_name: byId.get(event.user_id)?.display_name ?? "Someone",
       avatar_emoji: byId.get(event.user_id)?.avatar_emoji ?? "🙂",
       avatar_image: byId.get(event.user_id)?.avatar_image ?? null,
       is_verified: byId.get(event.user_id)?.is_verified ?? false,
@@ -99,6 +110,8 @@ export async function getFriendsFeed(
 
 /** Delete one of my own feed entries. */
 export async function deleteActivityEvent(eventId: string): Promise<SocialResult<null>> {
+  // Feature 139: the signed-out demo deletes from its local blob.
+  if (await isDemoSocialActive()) return demoDeleteActivityEvent(eventId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();

@@ -362,7 +362,7 @@ describe("ChatHeaderBar", () => {
     );
     expect(html).toContain("Jade");
     expect(html).toContain("Direct message");
-    expect(html).toContain('aria-label="Search messages in this conversation"');
+    expect(html).toContain('aria-label="Search loaded messages in this conversation"');
     expect(html).toContain('aria-label="Hide member list"');
   });
 
@@ -402,6 +402,39 @@ describe("ChatMemberList", () => {
     expect(html).toContain('aria-label="Verified account"');
     expect(html).toContain('aria-label="Message Jade"');
     expect(html).toContain("(you)");
+  });
+
+  // Item 67: an admin sees a Remove button on every other member, and
+  // never on themselves; non-admins see none at all.
+  it("shows an admin-only Remove button on other members", () => {
+    const html = renderToStaticMarkup(
+      <ChatMemberList
+        memberIds={["user-a", "user-b", "user-c"]}
+        myId="user-a"
+        profiles={profiles}
+        isGroup
+        onMessage={noop}
+        isAdmin
+        onRemoveMember={noop}
+      />,
+    );
+    expect(html).toContain('aria-label="Remove Jade from the group"');
+    expect(html).toContain('aria-label="Remove Vera from the group"');
+    expect(html).not.toContain("Remove You from the group");
+  });
+
+  it("shows no Remove button when I am not the admin", () => {
+    const html = renderToStaticMarkup(
+      <ChatMemberList
+        memberIds={["user-a", "user-b", "user-c"]}
+        myId="user-a"
+        profiles={profiles}
+        isGroup
+        onMessage={noop}
+        onRemoveMember={noop}
+      />,
+    );
+    expect(html).not.toContain("from the group");
   });
 });
 
@@ -506,5 +539,57 @@ describe("NotificationBadge", () => {
       <NotificationBadge count={150} label="150 pending friend requests" />,
     );
     expect(html).toContain("99+");
+  });
+});
+
+describe("profilesByUsername (Item 72)", () => {
+  it("keys username-less members by their display-name token", () => {
+    const map = profilesByUsername([
+      profile({ id: "user-d", username: null, display_name: "Mary Jane" }),
+    ]);
+    expect(map.get("maryjane")?.id).toBe("user-d");
+  });
+  it("never lets a display token shadow a claimed username", () => {
+    const map = profilesByUsername([
+      profile({ id: "user-e", username: "maryjane", display_name: "Mary" }),
+      profile({ id: "user-d", username: null, display_name: "Mary Jane" }),
+    ]);
+    expect(map.get("maryjane")?.id).toBe("user-e");
+  });
+  it("renders a display-name mention as a chip", () => {
+    const map = profilesByUsername([
+      profile({ id: "user-d", username: null, display_name: "Mary Jane" }),
+    ]);
+    const html = renderToStaticMarkup(
+      <div>{renderMessageBody("hi @MaryJane", map)}</div>,
+    );
+    expect(html).toContain("@MaryJane");
+    expect(html).toContain("bg-primary/15");
+  });
+});
+
+describe("ChatMessageList load-older (Item 71)", () => {
+  const base = {
+    messages: [message({ id: "m-1", body: "latest", created_at: dayIso(0) })],
+    myId: "user-a",
+    profiles,
+    onDeleteMessage: noop,
+    endRef: { current: null },
+  };
+  it("shows a Load older messages button when older pages exist", () => {
+    const html = renderToStaticMarkup(
+      <ChatMessageList {...base} hasOlder onLoadOlder={noop} />,
+    );
+    expect(html).toContain("Load older messages");
+  });
+  it("shows a loading label while the older page loads", () => {
+    const html = renderToStaticMarkup(
+      <ChatMessageList {...base} hasOlder loadingOlder onLoadOlder={noop} />,
+    );
+    expect(html).toContain("Loading older messages");
+  });
+  it("shows no button when the whole thread is loaded", () => {
+    const html = renderToStaticMarkup(<ChatMessageList {...base} />);
+    expect(html).not.toContain("Load older messages");
   });
 });

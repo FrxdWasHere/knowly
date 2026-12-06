@@ -1,5 +1,9 @@
+import { bestComboOfAnswers, xpForAnswer } from "./gamification";
+import type { SrsGrade } from "./srs";
 import type {
+  AnswerRecord,
   Course,
+  CourseBlock,
   CourseLesson,
   CourseLessonProgress,
   CourseModule,
@@ -52,6 +56,100 @@ export function allCourseQuestions(course: Course): Question[] {
   return questions;
 }
 
+/** One answered course-quiz question, as the quiz route records it. */
+export interface CourseQuizAnswer {
+  question: Question;
+  correct: boolean;
+}
+
+/** Per-question progress a finished course quiz feeds back into the course. */
+export interface CourseQuizSession {
+  /** Lesson checkpoint questions, for `recordCourseQuestion` (SRS + stats). */
+  lessonRecords: { lessonId: string; questionId: string; correct: boolean; grade: SrsGrade }[];
+  /** Module-quiz questions, for `recordModuleQuestion` (stats). */
+  moduleRecords: { moduleId: string; questionId: string; correct: boolean }[];
+  /** Concept totals for the session record (questions without a concept are skipped, as in Study). */
+  conceptStats: Record<string, { correct: number; total: number }>;
+  /** XP replayed answer-by-answer through `xpForAnswer`, so difficulty and combo count. */
+  xpEarned: number;
+  bestCombo: number;
+}
+
+/**
+ * Turn a finished course quiz into the progress it should feed back (#25).
+ * Course quizzes used to be a dead end — flat `score * 5` XP, empty
+ * `masteredIds`/`conceptStats`, and no per-question recording — while lesson
+ * checkpoints already called `recordCourseQuestion`.
+ *
+ * Each answer is routed to the progress it belongs to: lesson questions to
+ * their lesson (SRS grade "good"/"again" plus question stats), module-quiz
+ * questions to their module (question stats). Final-exam questions belong
+ * to no lesson or module, so they feed XP and concept stats only — there is
+ * no course-level per-question store to record them into. `masteredIds`
+ * stays empty by design: the session record only applies it to decks, and
+ * course mastery lives in the lesson SRS the records above feed.
+ */
+export function buildCourseQuizSession(
+  course: Course,
+  answers: CourseQuizAnswer[],
+): CourseQuizSession {
+  const lessonByQuestionId = new Map<string, string>();
+  for (const { lesson } of allLessons(course)) {
+    for (const question of lesson.questions) lessonByQuestionId.set(question.id, lesson.id);
+  }
+  const moduleByQuestionId = new Map<string, string>();
+  for (const module of course.modules) {
+    if (!module.quiz) continue;
+    for (const question of module.quiz.questions) moduleByQuestionId.set(question.id, module.id);
+  }
+
+  const lessonRecords: CourseQuizSession["lessonRecords"] = [];
+  const moduleRecords: CourseQuizSession["moduleRecords"] = [];
+  const conceptStats: Record<string, { correct: number; total: number }> = {};
+  const records: AnswerRecord[] = [];
+  let combo = 0;
+  let xpEarned = 0;
+
+  for (const { question, correct } of answers) {
+    const lessonId = lessonByQuestionId.get(question.id);
+    if (lessonId) {
+      lessonRecords.push({
+        lessonId,
+        questionId: question.id,
+        correct,
+        grade: correct ? "good" : "again",
+      });
+    } else {
+      const moduleId = moduleByQuestionId.get(question.id);
+      if (moduleId) moduleRecords.push({ moduleId, questionId: question.id, correct });
+    }
+
+    if (question.concept) {
+      const prev = conceptStats[question.concept] ?? { correct: 0, total: 0 };
+      conceptStats[question.concept] = {
+        correct: prev.correct + (correct ? 1 : 0),
+        total: prev.total + 1,
+      };
+    }
+
+    const record: AnswerRecord = {
+      questionId: question.id,
+      deckId: "",
+      type: question.type,
+      difficulty: question.difficulty,
+      concept: question.concept,
+      correct,
+      skipped: false,
+      timeMs: 0,
+    };
+    records.push(record);
+    xpEarned += xpForAnswer(record, combo);
+    combo = correct ? combo + 1 : 0;
+  }
+
+  return { lessonRecords, moduleRecords, conceptStats, xpEarned, bestCombo: bestComboOfAnswers(records) };
+}
+
 export function lessonProgress(
   progress: CourseProgress | undefined,
   lessonId: string,
@@ -79,6 +177,21 @@ export const READ_COMPLETE_THRESHOLD = 0.9;
 export function bucketReadFraction(fraction: number): number {
   const clamped = Math.min(1, Math.max(0, fraction));
   return Math.floor(clamped * 20) / 20;
+}
+
+/**
+ * Dwell for short content: a lesson/module shorter than the viewport has
+ * no scrollbar, so no scroll event ever fires and auto-complete used to be
+ * dead for it. Content that fits entirely in the viewport counts as
+ * "scrolled" once it has been continuously visible for this long — the
+ * reader still has to actually sit with it, so merely opening it does not
+ * award XP.
+ */
+export const SHORT_CONTENT_DWELL_MS = 3000;
+
+/** True when the article fits entirely in the viewport (no scrollbar). */
+export function contentFitsViewport(contentHeight: number, viewportHeight: number): boolean {
+  return contentHeight <= viewportHeight + 1;
 }
 
 /**
@@ -192,6 +305,13 @@ export function courseQuestionCount(course: Course): number {
   return allCourseQuestions(course).length;
 }
 
+/** Activity squares carry the deck id in `block.markdown` (module-schema). */
+export function activityDeckId(block: CourseBlock): string | undefined {
+  if (!block || block.type !== "activity") return undefined;
+  const id = typeof block.markdown === "string" ? block.markdown.trim() : "";
+  return id ? id : undefined;
+}
+
 export function linkedDeckIdsForCourse(course: Course): string[] {
   return Array.from(
     new Set([
@@ -199,6 +319,13 @@ export function linkedDeckIdsForCourse(course: Course): string[] {
       ...course.modules.flatMap((module) => module.linkedDeckIds),
       ...course.modules.flatMap((module) =>
         module.lessons.flatMap((lesson) => lesson.linkedDeckIds),
+      ),
+      // Feature 130 — activity blocks link decks too: a lesson's practice
+      // square points at a deck, so it counts as linked to the course.
+      ...course.modules.flatMap((module) =>
+        module.lessons.flatMap((lesson) =>
+          lesson.blocks.flatMap((block) => activityDeckId(block) ?? []),
+        ),
       ),
     ]),
   );

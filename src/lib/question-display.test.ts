@@ -11,6 +11,7 @@ import { checkAnswer } from "./answers";
 import { seededShuffle as seededShuffleFromDocxUtils } from "./docx-utils";
 import {
   displayAnswerLetter,
+  hintEliminableOptions,
   seededShuffle,
   shuffleQuestionChoices,
 } from "./question-display";
@@ -305,5 +306,26 @@ describe("seededShuffle — compatibility after the move", () => {
     expect(seededShuffle(items, "s")).toEqual(seededShuffle(items, "s"));
     expect([...seededShuffle(items, "s")].sort()).toEqual([1, 2, 3, 4, 5]);
     expect(seededShuffle(items, "s")).not.toEqual(items);
+  });
+});
+
+describe("hintEliminableOptions (#21)", () => {
+  it("only offers wrong options for multiple-choice, excluding already-eliminated ones", () => {
+    expect(hintEliminableOptions(mc(), [])).toEqual(["London", "Berlin", "Madrid"]);
+    expect(hintEliminableOptions(mc(), ["London"])).toEqual(["Berlin", "Madrid"]);
+    expect(hintEliminableOptions(mc(), ["London", "Berlin", "Madrid"])).toEqual([]);
+  });
+
+  it("never offers any option for multiple-select", () => {
+    // The stored `answer` is the JSON of `correctOptions`, never equal to
+    // a single option — filtering against it used to put every option,
+    // correct ones included, in the "wrong" pool.
+    expect(hintEliminableOptions(ms(), [])).toEqual([]);
+    expect(hintEliminableOptions(ms({ correctOptions: ["Red"] }), [])).toEqual([]);
+  });
+
+  it("offers nothing for types without options", () => {
+    expect(hintEliminableOptions(make({ type: "flashcard" }), [])).toEqual([]);
+    expect(hintEliminableOptions(make({ type: "true-false", answer: "True" }), [])).toEqual([]);
   });
 });

@@ -20,6 +20,9 @@ const ACTION_ICON: Record<FeedItem["event"]["action_type"], typeof Activity> = {
   duel_won: Trophy,
   level_up: Trophy,
   deck_published: Activity,
+  live_room: Swords,
+  rivalry_season_ended: Trophy,
+  study_room_recap: Activity,
 };
 
 export function FeedList({

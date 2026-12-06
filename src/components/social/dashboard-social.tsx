@@ -21,7 +21,8 @@ import { getCurrentUserId, isSocialConfigured } from "@/lib/social/social-client
 import { getLeagueStandings, syncWeeklyXp, currentWeekStart } from "@/lib/social/leagues";
 import type { LeagueStandingWithProfile } from "@/lib/social/leagues";
 import { getFriendsFeed, type FeedItem } from "@/lib/social/activity";
-import { listMyDuels } from "@/lib/social/duels";
+import { listMyDuels, markDuelExpired } from "@/lib/social/duels";
+import { isDuelExpired } from "@/lib/social/duel-scoring";
 import type { Duel } from "@/lib/social/types";
 import { weekLabel } from "@/lib/social-helpers";
 import { LeagueTable } from "./league-views";
@@ -92,7 +93,9 @@ export function DashboardSocialCards({
       if (!cancelled) setSignedIn(id !== null);
     });
     void (async () => {
-      const synced = await syncWeeklyXp(state.history);
+      // Item 66: sync from the per-week accumulator when present, so
+      // the board counts every session even past 200 in a week.
+      const synced = await syncWeeklyXp(state.history, weekStart, state.leagueXpByWeek);
       if (cancelled || !synced.ok) return;
       const rows = await getLeagueStandings(weekStart);
       if (!cancelled && rows.ok) setStandings(rows.data);
@@ -109,8 +112,16 @@ export function DashboardSocialCards({
       }
       const active = await listMyDuels("active");
       if (!cancelled && active.ok) {
+        // Item 63: an expired duel is not "your turn" — drop it from
+        // the inbox and mark it expired server-side (same as the duels
+        // list page), so it stops looking playable.
+        const unexpired = active.data.filter((d) => !isDuelExpired(d.expires_at));
+        const stale = active.data.filter((d) => isDuelExpired(d.expires_at));
+        if (stale.length) {
+          void Promise.all(stale.map((d) => markDuelExpired(d.id).catch(() => null)));
+        }
         setMyTurnDuels(
-          active.data.filter(
+          unexpired.filter(
             (d) =>
               (d.challenger_id === myId && d.challenger_score === null) ||
               (d.challenged_id === myId && d.challenged_score === null),

@@ -23,10 +23,10 @@
  * and survives reloads. Loading the demo again overwrites the blob with
  * a fresh seed; `clearDemoSocial()` removes it entirely.
  *
- * Deliberately NOT covered here: study rooms, duels, leagues, activity
- * feed, public library and group icons — those keep their existing
- * offline behaviour (graceful error/empty states) and can get the same
- * treatment later by adding more demo functions in this style.
+ * Deliberately NOT covered here: public library and group icons — those
+ * keep their existing offline behaviour (graceful error/empty states).
+ * Feature 139 added the rest: duels, leagues, study rooms, streak races
+ * and the activity feed all serve demo seed data the same way.
  */
 import { createId } from "../id";
 import {
@@ -34,6 +34,7 @@ import {
   socialError,
   type SocialResult,
 } from "./social-client";
+import type { FeedItem, NewActivityEvent } from "./activity";
 import {
   BULLETIN_HISTORY_LIMIT,
   CHAT_HISTORY_LIMIT,
@@ -46,15 +47,30 @@ import {
 } from "./chat-logic";
 import { normalizeInviteCode, validateInviteCode } from "./invite-codes";
 import { validateUsername } from "./usernames";
+import { headToHeadStats } from "../social-helpers";
+import { rankLeague } from "./league-logic";
+import {
+  buildRoomRecap,
+  buildRoomRecapEvent,
+  pickNextHost,
+  sortOpenRooms,
+} from "./study-room-logic";
 import type {
+  ActivityEvent,
   BulletinPost,
   ChatMessage,
   ChatThread,
   ChatThreadMember,
   ChatThreadSummary,
+  Duel,
   Friendship,
+  LeagueEntry,
+  LeagueStanding,
   PublicProfileSummary,
   SocialProfile,
+  StreakRace,
+  StudyRoom,
+  StudyRoomMember,
 } from "./types";
 
 /** The whole demo social dataset, as seeded by `buildSampleSocial()`. */
@@ -71,6 +87,13 @@ export interface DemoSocialData {
   bulletin: BulletinPost[];
   /** userId -> invite code (the demo user's included). */
   inviteCodes: Record<string, string>;
+  /** Feature 139: duels, leagues, study rooms, streak races, activity feed. */
+  duels: Duel[];
+  leagueEntries: LeagueEntry[];
+  rooms: StudyRoom[];
+  roomMembers: StudyRoomMember[];
+  feed: ActivityEvent[];
+  streakRaces: StreakRace[];
 }
 
 const DEMO_SOCIAL_KEY = "knowly.demo-social.v1";
@@ -519,6 +542,43 @@ export function demoBlockUser(otherUserId: string): SocialResult<Friendship> {
   return { ok: true, data: row };
 }
 
+/** Blocked rows I am part of (Item 61) — the Friends page's Blocked section. */
+export function demoListBlocked(): SocialResult<Friendship[]> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  return {
+    ok: true,
+    data: data.friendships.filter(
+      (r) =>
+        r.status === "blocked" &&
+        (r.requester_id === data.me.id || r.addressee_id === data.me.id),
+    ),
+  };
+}
+
+/**
+ * Unblock someone (Item 61): delete the blocked row, exactly like the
+ * live `unblockUser` (which reuses the remove-friendship delete). A
+ * no-op error when the pair is not blocked — unblocking a friend or a
+ * stranger is meaningless.
+ */
+export function demoUnblockUser(otherUserId: string): SocialResult<null> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const existing = data.friendships.find(
+    (r) =>
+      (r.requester_id === data.me.id && r.addressee_id === otherUserId) ||
+      (r.requester_id === otherUserId && r.addressee_id === data.me.id),
+  );
+  if (!existing || existing.status !== "blocked") {
+    return socialError("unknown", "That person is not blocked.");
+  }
+  updateDemoSocial((d) => {
+    d.friendships = d.friendships.filter((r) => r.id !== existing.id);
+  });
+  return { ok: true, data: null };
+}
+
 /* ------------------------------------------------------------------ */
 /* Chat threads + messages + bulletin                                   */
 /* ------------------------------------------------------------------ */
@@ -563,6 +623,7 @@ export function demoListThreadMembers(
 
 export function demoGetThreadMessages(
   threadId: string,
+  before?: string,
 ): SocialResult<ChatMessage[]> {
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
@@ -571,6 +632,7 @@ export function demoGetThreadMessages(
   }
   const latest = data.messages
     .filter((m) => m.thread_id === threadId)
+    .filter((m) => !before || m.created_at < before)
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
     .slice(0, CHAT_HISTORY_LIMIT);
   return { ok: true, data: sortMessagesForDisplay(latest) };
@@ -691,6 +753,40 @@ export function demoCreateGroup(
   return { ok: true, data: thread };
 }
 
+/**
+ * Demo group-icon change (Item 74): the demo has no Supabase session, so
+ * the real RPC would only fail with "Sign in". Store the icon URL in the
+ * demo blob instead, admin-only like the RPC, and return the thread.
+ */
+export function demoSetGroupIcon(
+  threadId: string,
+  iconImage: string | null,
+): SocialResult<ChatThread> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const thread = data.threads.find((t) => t.id === threadId) ?? null;
+  if (!thread) return socialError("not-found", "Thread not found.");
+  if (thread.kind !== "group") {
+    return socialError("unknown", "That is not a group chat.");
+  }
+  const mine = data.members.find(
+    (m) => m.thread_id === threadId && m.user_id === data.me.id,
+  );
+  if (!mine || mine.role !== "admin") {
+    return socialError("forbidden", "Only a group admin can change the group icon.");
+  }
+  const updated = updateDemoSocial((d) => {
+    const row = d.threads.find((t) => t.id === threadId);
+    if (row) {
+      row.icon_image = iconImage;
+      row.updated_at = nowIso();
+    }
+  });
+  if (!updated) return socialError("unavailable", "No demo data loaded.");
+  const row = updated.threads.find((t) => t.id === threadId) ?? thread;
+  return { ok: true, data: row };
+}
+
 export function demoAddGroupMember(
   threadId: string,
   userId: string,
@@ -719,6 +815,124 @@ export function demoAddGroupMember(
       role: "member",
       joined_at: nowIso(),
     });
+  });
+  return { ok: true, data: null };
+}
+
+/** Leave a group (Item 67): last member out deletes the thread. */
+export function demoLeaveThread(threadId: string): SocialResult<null> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const thread = data.threads.find((t) => t.id === threadId) ?? null;
+  if (!thread || thread.kind !== "group" || !isThreadMember(data, threadId)) {
+    return socialError("not-found", "Thread not found.");
+  }
+  const members = data.members.filter((m) => m.thread_id === threadId);
+  const myRow = members.find((m) => m.user_id === data.me.id);
+  updateDemoSocial((d) => {
+    if (members.length <= 1) {
+      // Last member out: the thread, its members and its messages go.
+      d.threads = d.threads.filter((t) => t.id !== threadId);
+      d.members = d.members.filter((m) => m.thread_id !== threadId);
+      d.messages = d.messages.filter((m) => m.thread_id !== threadId);
+      return;
+    }
+    d.members = d.members.filter(
+      (m) => !(m.thread_id === threadId && m.user_id === d.me.id),
+    );
+    // An admin leaving hands admin to the earliest-joined member left.
+    if (myRow?.role === "admin") {
+      const next = d.members
+        .filter((m) => m.thread_id === threadId)
+        .sort((a, b) => a.joined_at.localeCompare(b.joined_at))[0];
+      if (next) next.role = "admin";
+    }
+  });
+  return { ok: true, data: null };
+}
+
+/** Remove a member from a group (Item 67): admin-only, never yourself. */
+export function demoRemoveGroupMember(
+  threadId: string,
+  userId: string,
+): SocialResult<null> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  if (userId === data.me.id) {
+    return socialError("unknown", "To leave the group yourself, use Leave group instead.");
+  }
+  const thread = data.threads.find((t) => t.id === threadId) ?? null;
+  if (!thread || thread.kind !== "group" || !isThreadMember(data, threadId)) {
+    return socialError("not-found", "Thread not found.");
+  }
+  const myRow = data.members.find(
+    (m) => m.thread_id === threadId && m.user_id === data.me.id,
+  );
+  if (myRow?.role !== "admin") {
+    return socialError("forbidden", "Only a group admin can remove members.");
+  }
+  const target = data.members.find(
+    (m) => m.thread_id === threadId && m.user_id === userId,
+  );
+  if (!target) return socialError("unknown", "That person is not in this group.");
+  if (target.role === "admin") {
+    return socialError("forbidden", "You cannot remove another admin.");
+  }
+  updateDemoSocial((d) => {
+    d.members = d.members.filter(
+      (m) => !(m.thread_id === threadId && m.user_id === userId),
+    );
+  });
+  return { ok: true, data: null };
+}
+
+/** Rename a group (Item 67): admin-only, 1–100 chars. */
+export function demoRenameGroup(
+  threadId: string,
+  rawTitle: string,
+): SocialResult<ChatThread> {
+  const title = validateGroupTitle(rawTitle);
+  if (!title.ok) return socialError("unknown", title.error);
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const thread = data.threads.find((t) => t.id === threadId) ?? null;
+  if (!thread || thread.kind !== "group" || !isThreadMember(data, threadId)) {
+    return socialError("not-found", "Thread not found.");
+  }
+  const myRow = data.members.find(
+    (m) => m.thread_id === threadId && m.user_id === data.me.id,
+  );
+  if (myRow?.role !== "admin") {
+    return socialError("forbidden", "Only a group admin can rename the group.");
+  }
+  updateDemoSocial((d) => {
+    const target = d.threads.find((t) => t.id === threadId);
+    if (target) {
+      target.title = title.body;
+      target.updated_at = nowIso();
+    }
+  });
+  return { ok: true, data: { ...thread, title: title.body, updated_at: nowIso() } };
+}
+
+/** Delete a group outright (Item 67): admin-only, members + messages go too. */
+export function demoDeleteGroupThread(threadId: string): SocialResult<null> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const thread = data.threads.find((t) => t.id === threadId) ?? null;
+  if (!thread || thread.kind !== "group" || !isThreadMember(data, threadId)) {
+    return socialError("not-found", "Thread not found.");
+  }
+  const myRow = data.members.find(
+    (m) => m.thread_id === threadId && m.user_id === data.me.id,
+  );
+  if (myRow?.role !== "admin") {
+    return socialError("forbidden", "Only a group admin can delete the group.");
+  }
+  updateDemoSocial((d) => {
+    d.threads = d.threads.filter((t) => t.id !== threadId);
+    d.members = d.members.filter((m) => m.thread_id !== threadId);
+    d.messages = d.messages.filter((m) => m.thread_id !== threadId);
   });
   return { ok: true, data: null };
 }
@@ -765,4 +979,370 @@ export function demoDeleteBulletinPost(postId: string): SocialResult<null> {
     d.bulletin = d.bulletin.filter((p) => p.id !== postId);
   });
   return { ok: true, data: null };
+}
+
+/* ------------------------------------------------------------------ */
+/* Duels, leagues, study rooms, streak races, activity feed (139)      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Feature 139: the signed-out demo shows the whole social surface, not
+ * just friends and chat. These read from the same localStorage blob;
+ * writes that need an account (challenge, submit, create room) stay
+ * unavailable in the demo — the data-access layer says so plainly
+ * instead of showing a "Sign in" panel where a demo should be.
+ *
+ * Old blobs (stored before feature 139) have no new arrays; every
+ * getter below treats a missing array as empty, so a stale blob never
+ * crashes the demo — reloading the demo overwrites it with a full seed.
+ */
+
+function demoDuels(data: DemoSocialData): Duel[] {
+  return data.duels ?? [];
+}
+
+function demoFeed(data: DemoSocialData): ActivityEvent[] {
+  return data.feed ?? [];
+}
+
+function demoRooms(data: DemoSocialData): StudyRoom[] {
+  return data.rooms ?? [];
+}
+
+function demoRoomMembers(data: DemoSocialData): StudyRoomMember[] {
+  return data.roomMembers ?? [];
+}
+
+function demoLeagueEntries(data: DemoSocialData): LeagueEntry[] {
+  return data.leagueEntries ?? [];
+}
+
+function demoRaces(data: DemoSocialData): StreakRace[] {
+  return data.streakRaces ?? [];
+}
+
+function isMyDuel(data: DemoSocialData, duel: Duel): boolean {
+  return duel.challenger_id === data.me.id || duel.challenged_id === data.me.id;
+}
+
+export function demoListMyDuels(status?: Duel["status"]): SocialResult<Duel[]> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const duels = demoDuels(data)
+    .filter((duel) => isMyDuel(data, duel) && (!status || duel.status === status))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return { ok: true, data: duels };
+}
+
+export function demoGetDuel(duelId: string): SocialResult<Duel> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const duel = demoDuels(data).find((d) => d.id === duelId && isMyDuel(data, d)) ?? null;
+  if (!duel) return socialError("not-found", "Duel not found.");
+  return { ok: true, data: duel };
+}
+
+export function demoGetHeadToHead(
+  friendId: string,
+): SocialResult<{ wins: number; losses: number; draws: number; total: number }> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const stats = headToHeadStats(demoDuels(data), data.me.id, friendId);
+  return {
+    ok: true,
+    data: { wins: stats.wins, losses: stats.losses, draws: stats.draws, total: stats.total },
+  };
+}
+
+export function demoGetMyWeeklyEntry(weekStart: string): SocialResult<LeagueEntry | null> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const entry =
+    demoLeagueEntries(data).find(
+      (row) => row.user_id === data.me.id && row.week_start === weekStart,
+    ) ?? null;
+  return { ok: true, data: entry };
+}
+
+export interface DemoLeagueStanding extends LeagueStanding {
+  display_name: string;
+  avatar_emoji: string;
+  avatar_image: string | null;
+  is_verified: boolean;
+  is_me: boolean;
+}
+
+/** Friends-only standings for a week, from the demo seed. */
+export function demoGetLeagueStandings(weekStart: string): SocialResult<DemoLeagueStanding[]> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const friends = demoListFriends();
+  const friendIds = new Set(
+    friends.ok
+      ? friends.data.map((row) =>
+          row.requester_id === data.me.id ? row.addressee_id : row.requester_id,
+        )
+      : [],
+  );
+  const userIds = new Set([data.me.id, ...friendIds]);
+  const rows = demoLeagueEntries(data).filter(
+    (row) => row.week_start === weekStart && userIds.has(row.user_id),
+  );
+  const byId = new Map(allProfiles(data).map((p) => [p.id, p]));
+  const ranked = rankLeague(
+    rows.map((row) => ({
+      user_id: row.user_id,
+      xp: row.xp,
+      display_name: byId.get(row.user_id)?.display_name ?? row.user_id,
+    })),
+  );
+  return {
+    ok: true,
+    data: ranked.map((standing) => ({
+      ...standing,
+      display_name: byId.get(standing.user_id)?.display_name ?? "Unknown",
+      avatar_emoji: byId.get(standing.user_id)?.avatar_emoji ?? "🙂",
+      avatar_image: byId.get(standing.user_id)?.avatar_image ?? null,
+      is_verified: byId.get(standing.user_id)?.is_verified ?? false,
+      is_me: standing.user_id === data.me.id,
+    })),
+  };
+}
+
+export function demoGetFriendsFeed(
+  limit = 50,
+  before?: string,
+): SocialResult<FeedItem[]> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const friends = demoListFriends();
+  const friendIds = new Set(
+    friends.ok
+      ? friends.data.map((row) =>
+          row.requester_id === data.me.id ? row.addressee_id : row.requester_id,
+        )
+      : [],
+  );
+  const userIds = new Set([data.me.id, ...friendIds]);
+  const events = demoFeed(data)
+    .filter((event) => userIds.has(event.user_id) && (!before || event.created_at < before))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, limit);
+  const byId = new Map(allProfiles(data).map((p) => [p.id, p]));
+  return {
+    ok: true,
+    data: events.map((event) => ({
+      event,
+      display_name: byId.get(event.user_id)?.display_name ?? "Unknown",
+      avatar_emoji: byId.get(event.user_id)?.avatar_emoji ?? "🙂",
+      avatar_image: byId.get(event.user_id)?.avatar_image ?? null,
+      is_verified: byId.get(event.user_id)?.is_verified ?? false,
+      is_me: event.user_id === data.me.id,
+    })),
+  };
+}
+
+/** Append a feed event to the demo blob (room recaps, season ends). */
+export function demoLogActivityEvent(event: NewActivityEvent): SocialResult<ActivityEvent> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const row: ActivityEvent = {
+    id: createId("act"),
+    user_id: data.me.id,
+    action_type: event.action_type,
+    deck_title: event.deck_title ?? null,
+    deck_snapshot_id: event.deck_snapshot_id ?? null,
+    duel_id: event.duel_id ?? null,
+    result_ref: event.result_ref ?? null,
+    score: event.score ?? null,
+    percentage: event.percentage ?? null,
+    xp_earned: event.xp_earned ?? null,
+    created_at: nowIso(),
+  };
+  updateDemoSocial((d) => {
+    d.feed = [...(d.feed ?? []), row];
+  });
+  return { ok: true, data: row };
+}
+
+export function demoDeleteActivityEvent(eventId: string): SocialResult<null> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const event = demoFeed(data).find((e) => e.id === eventId) ?? null;
+  if (!event) return socialError("not-found", "Event not found.");
+  if (event.user_id !== data.me.id) {
+    return socialError("forbidden", "You can only delete your own entries.");
+  }
+  updateDemoSocial((d) => {
+    d.feed = (d.feed ?? []).filter((e) => e.id !== eventId);
+  });
+  return { ok: true, data: null };
+}
+
+export function demoListOpenRooms(): SocialResult<StudyRoom[]> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  return {
+    ok: true,
+    data: sortOpenRooms(demoRooms(data).filter((room) => room.status === "open")),
+  };
+}
+
+export function demoGetStudyRoom(roomId: string): SocialResult<StudyRoom> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const room = demoRooms(data).find((r) => r.id === roomId) ?? null;
+  if (!room) return socialError("not-found", "Room not found.");
+  return { ok: true, data: room };
+}
+
+export function demoListStudyRoomMembers(roomId: string): SocialResult<StudyRoomMember[]> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  if (!demoRooms(data).some((r) => r.id === roomId)) {
+    return socialError("not-found", "Room not found.");
+  }
+  return {
+    ok: true,
+    data: demoRoomMembers(data)
+      .filter((m) => m.room_id === roomId)
+      .sort((a, b) => a.joined_at.localeCompare(b.joined_at)),
+  };
+}
+
+export function demoListMyStudyRooms(): SocialResult<
+  { room: StudyRoom; member: StudyRoomMember }[]
+> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const mine = demoRoomMembers(data).filter((m) => m.user_id === data.me.id);
+  const byId = new Map(
+    demoRooms(data)
+      .filter((room) => room.status === "open")
+      .map((room) => [room.id, room]),
+  );
+  const joined = mine
+    .map((member) => {
+      const room = byId.get(member.room_id);
+      return room ? { room, member } : null;
+    })
+    .filter((x): x is { room: StudyRoom; member: StudyRoomMember } => x !== null);
+  joined.sort((a, b) => b.room.created_at.localeCompare(a.room.created_at));
+  return { ok: true, data: joined };
+}
+
+/** Demo host starts (or restarts) the shared focus block. */
+export function demoStartFocus(roomId: string): SocialResult<StudyRoom> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const room = demoRooms(data).find((r) => r.id === roomId) ?? null;
+  if (!room) return socialError("not-found", "Room not found.");
+  if (room.host_id !== data.me.id) {
+    return socialError("forbidden", "Only the host can start the focus timer.");
+  }
+  if (room.status !== "open") return socialError("conflict", "That room is closed.");
+  const updated = updateDemoSocial((d) => {
+    const target = (d.rooms ?? []).find((r) => r.id === roomId);
+    if (target) target.focus_started_at = nowIso();
+  });
+  if (!updated) return socialError("unavailable", "No demo data loaded.");
+  return {
+    ok: true,
+    data: { ...room, focus_started_at: nowIso() },
+  };
+}
+
+/**
+ * Demo host closes the room — posts the same recap (feature 140) to
+ * the demo feed, so the demo shows the whole loop.
+ */
+export function demoCloseStudyRoom(roomId: string): SocialResult<StudyRoom> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const room = demoRooms(data).find((r) => r.id === roomId) ?? null;
+  if (!room) return socialError("not-found", "Room not found.");
+  if (room.host_id !== data.me.id) {
+    return socialError("forbidden", "Only the host can close the room.");
+  }
+  const members = demoRoomMembers(data).filter((m) => m.room_id === roomId);
+  const recapEvent = buildRoomRecapEvent(buildRoomRecap(room, members));
+  const updated = updateDemoSocial((d) => {
+    const target = (d.rooms ?? []).find((r) => r.id === roomId);
+    if (target) target.status = "closed";
+    d.feed = [
+      ...(d.feed ?? []),
+      {
+        id: createId("act"),
+        user_id: d.me.id,
+        action_type: recapEvent.action_type,
+        deck_title: recapEvent.deck_title ?? null,
+        deck_snapshot_id: null,
+        duel_id: null,
+        result_ref: null,
+        score: recapEvent.score ?? null,
+        percentage: null,
+        xp_earned: null,
+        created_at: nowIso(),
+      },
+    ];
+  });
+  if (!updated) return socialError("unavailable", "No demo data loaded.");
+  return { ok: true, data: { ...room, status: "closed" } };
+}
+
+/**
+ * Demo leave: drops my member row; a host leaving hands over to the
+ * longest-present member (feature 140), and the last member out closes
+ * the room with a recap.
+ */
+export function demoLeaveStudyRoom(roomId: string): SocialResult<StudyRoom> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const room = demoRooms(data).find((r) => r.id === roomId) ?? null;
+  if (!room) return socialError("not-found", "Room not found.");
+  if (room.status !== "open") return { ok: true, data: room };
+  const remaining = demoRoomMembers(data).filter(
+    (m) => m.room_id === roomId && m.user_id !== data.me.id,
+  );
+  let nextRoom: StudyRoom = room;
+  if (room.host_id === data.me.id) {
+    const nextHost = pickNextHost(remaining, data.me.id);
+    if (!nextHost) {
+      return demoCloseStudyRoom(roomId);
+    }
+    nextRoom = { ...room, host_id: nextHost.user_id };
+  }
+  updateDemoSocial((d) => {
+    d.roomMembers = (d.roomMembers ?? []).filter(
+      (m) => !(m.room_id === roomId && m.user_id === d.me.id),
+    );
+    const target = (d.rooms ?? []).find((r) => r.id === roomId);
+    if (target) target.host_id = nextRoom.host_id;
+  });
+  return { ok: true, data: nextRoom };
+}
+
+export function demoListMyStreakRaces(status?: StreakRace["status"]): SocialResult<StreakRace[]> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const races = demoRaces(data)
+    .filter(
+      (race) =>
+        (race.player_a_id === data.me.id || race.player_b_id === data.me.id) &&
+        (!status || race.status === status),
+    )
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return { ok: true, data: races };
+}
+
+export function demoGetStreakRace(raceId: string): SocialResult<StreakRace> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const race =
+    demoRaces(data).find(
+      (r) =>
+        r.id === raceId && (r.player_a_id === data.me.id || r.player_b_id === data.me.id),
+    ) ?? null;
+  if (!race) return socialError("not-found", "Streak race not found.");
+  return { ok: true, data: race };
 }

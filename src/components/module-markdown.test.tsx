@@ -142,6 +142,14 @@ describe("Module Markdown: outline ids match rendered heading ids", () => {
       "Title\n=====\n\nIntro.\n\n## First section\n\n> ## A quoted aside\n\nText.\n\n---\n\n## Second section\n\nEnd.",
     ],
     ["bare hash lines", "# Title\n\n#\n\n## After"],
+    [
+      "ATX headings h4–h6",
+      "# Title\n\n## Section\n\n### Detail\n\n#### Deep\n\n##### Deeper\n\n###### Deepest\n\nEnd.",
+    ],
+    [
+      "h4–h6 headings (feature 134: full hierarchy)",
+      "# Title\n\nText.\n\n## Section one\n\n#### Deep detail\n\n##### Deeper\n\n###### Deepest\n\n## After",
+    ],
   ];
   for (const [name, markdown] of cases) {
     it(name, () => {
@@ -150,4 +158,34 @@ describe("Module Markdown: outline ids match rendered heading ids", () => {
       expect(renderedHeadingIds(markdown)).toEqual(outline);
     });
   }
+});
+
+describe("Module Markdown: links", () => {
+  function renderedLinks(markdown: string): string[] {
+    const html = renderToStaticMarkup(
+      <ModuleMarkdownText markdown={markdown} headingPrefix={OUTLINE_PREFIX} />,
+    );
+    return [...html.matchAll(/<a[^>]*>/g)].map((m) => m[0]);
+  }
+
+  it("opens external links in a new tab", () => {
+    const links = renderedLinks(
+      "See [the docs](https://example.com/guide) and [mail us](mailto:teacher@example.com).",
+    );
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link).toContain('target="_blank"');
+      expect(link).toContain('rel="noreferrer noopener"');
+    }
+  });
+
+  it("keeps same-document anchors in the same tab", () => {
+    const links = renderedLinks(
+      "# Section\n\nJump to [the section](#section) or [the docs](https://example.com).",
+    );
+    expect(links).toHaveLength(2);
+    const [anchor, external] = links;
+    expect(anchor).not.toContain("target=");
+    expect(external).toContain('target="_blank"');
+  });
 });

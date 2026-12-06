@@ -39,8 +39,6 @@ import {
   TYPEFACE_OPTIONS,
   PAPER_COLUMN_GAP_PX,
   SPACING_DEFAULT,
-  ClassicNumberChip,
-  CoverContentsStrip,
   columnFlowHeight,
   columnWidth,
   getPaperDims,
@@ -55,7 +53,8 @@ import {
   type PaperSizeId,
   type PaperSpacing,
   type PaperTypeface,
-} from "@/components/print/course-paper";
+} from "@/lib/print-options";
+import { ClassicNumberChip, CoverContentsStrip } from "@/components/print/course-paper";
 import { extractModuleHeadings } from "@/lib/module-headings";
 import type { CourseBlock, Deck, Module, Question } from "@/lib/types";
 import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-designs";
@@ -1480,7 +1479,39 @@ function UnitView({
       );
     case "checkpoint": {
       const question = module.questions.find((q) => q.id === data.questionId);
-      if (!question) return null;
+      // A checkpoint pointing at a deleted question used to vanish
+      // silently from the printout. Render a marker instead, like the
+      // DOCX exporter does, so the gap is visible.
+      if (!question) {
+        return (
+          <div
+            className="rounded-xl px-4 py-3.5"
+            style={{ borderLeft: `3px solid ${accent}`, background: withAlpha(accent, 6) }}
+          >
+            <p className="flex items-center gap-2.5">
+              {isClassicTheme(theme) ? (
+                <ClassicNumberChip number={data.number} />
+              ) : (
+                <span
+                  className="grid size-[1.5em] shrink-0 place-items-center rounded-full text-[0.82em] font-bold text-white"
+                  style={{ background: accent }}
+                >
+                  {data.number}
+                </span>
+              )}
+              <span
+                className="text-[0.72em] font-bold uppercase tracking-[0.22em]"
+                style={{ color: accentInk }}
+              >
+                Checkpoint {data.number}
+              </span>
+            </p>
+            <p className="mt-[calc(0.625rem*var(--paper-gap,1))] font-medium italic text-muted-foreground">
+              ◆ Checkpoint — question not found in this lesson
+            </p>
+          </div>
+        );
+      }
       return (
         <div
           className="rounded-xl px-4 py-3.5"
@@ -1877,6 +1908,13 @@ function TitlePageBody({
                 <span className="min-w-0 text-pretty">{objective}</span>
               </li>
             ))}
+            {module.objectives.length > 4 && (
+              <li className="flex gap-2.5 text-[0.9em] italic text-[color:var(--cover-muted)]">
+                <span className="min-w-0 text-pretty">
+                  +{module.objectives.length - 4} more objectives inside
+                </span>
+              </li>
+            )}
           </ul>
         )}
         {/* Classic revamp: contents strip — the module's sections, numbered

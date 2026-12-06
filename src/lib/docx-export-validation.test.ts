@@ -8,7 +8,7 @@
  * code first (see the coordinator's report for the fail-before list).
  */
 import { inflateRawSync } from "node:zlib";
-import { defaultCoursePrintOptions } from "@/components/print/course-paper";
+import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { defaultExamOptions, type ExamOptions } from "@/lib/exam-print";
 import type { Course, CourseBlock, Module, Question } from "@/lib/types";
 import {
@@ -948,6 +948,36 @@ describe("L5 — two-column exams do not split questions", () => {
     );
     const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
     expect(documentXml).not.toContain("<w:tbl>");
+  });
+
+  it("pairs similar-length questions, so no row wastes half its width (fix 56)", async () => {
+    // Two long stems and two short ones, in mixed order: positional
+    // pairing would put a long question next to a short one twice.
+    const questions = [
+      q({ id: "q-alpha", question: `STEM-ALPHA ${"word ".repeat(135)}`, answer: "x" }),
+      q({ id: "q-bravo", question: "STEM-BRAVO short", answer: "x" }),
+      q({ id: "q-charlie", question: `STEM-CHARLIE ${"word ".repeat(120)}`, answer: "x" }),
+      q({ id: "q-delta", question: "STEM-DELTA short", answer: "x" }),
+    ];
+    const blob = await examDocxBlob(
+      "Exam",
+      questions,
+      examOptions({ columns: 2, includeAnswerKey: false }),
+      defaultCoursePrintOptions,
+    );
+    const text = plainText(readZipText(await blob.arrayBuffer(), "word/document.xml"));
+    // Longest with longest, shortest with shortest — not positional.
+    const alpha = text.indexOf("STEM-ALPHA");
+    const bravo = text.indexOf("STEM-BRAVO");
+    const charlie = text.indexOf("STEM-CHARLIE");
+    const delta = text.indexOf("STEM-DELTA");
+    expect(alpha).toBeGreaterThanOrEqual(0);
+    expect(charlie).toBeGreaterThanOrEqual(0);
+    expect(bravo).toBeGreaterThanOrEqual(0);
+    expect(delta).toBeGreaterThanOrEqual(0);
+    expect(alpha).toBeLessThan(charlie);
+    expect(charlie).toBeLessThan(bravo);
+    expect(bravo).toBeLessThan(delta);
   });
 });
 

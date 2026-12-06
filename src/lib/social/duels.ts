@@ -24,6 +24,13 @@ import {
   type SocialResult,
 } from "./social-client";
 import { decideDuelWinner, isDuelExpired, rematchSeed, type DuelSide } from "./duel-scoring";
+import { areFriends } from "./friendships";
+import {
+  demoGetDuel,
+  demoGetHeadToHead,
+  demoListMyDuels,
+  isDemoSocialActive,
+} from "./demo-social";
 import type { Duel, DuelResult } from "./types";
 import type { TablesUpdate } from "@/integrations/supabase/types";
 
@@ -52,6 +59,19 @@ export async function createDuel(input: {
   }
   if (input.question_count <= 0) {
     return socialError("unknown", "A duel needs at least one question.");
+  }
+  // Item 78: the "challenge a friend" picker is not the enforcement —
+  // the data layer checks friendship itself, mirroring the RPC-level
+  // checks `create_dm_thread` / `create_group_thread` do for chat. (The
+  // `duels` RLS policies were not verified to enforce this, so the check
+  // lives here rather than being assumed of the DB.)
+  const friends = await areFriends(input.challenged_id);
+  if (!friends.ok) return friends;
+  if (!friends.data) {
+    return socialError(
+      "forbidden",
+      "You can only duel your friends — send a friend request first.",
+    );
   }
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
@@ -127,6 +147,8 @@ export async function repairStuckDuel(duel: Duel): Promise<SocialResult<Duel>> {
 
 /** One duel by id (RLS: participants only). */
 export async function getDuel(duelId: string): Promise<SocialResult<Duel>> {
+  // Feature 139: the signed-out demo serves its seeded duels.
+  if (await isDemoSocialActive()) return demoGetDuel(duelId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -147,6 +169,8 @@ export async function getDuel(duelId: string): Promise<SocialResult<Duel>> {
 
 /** My duels, newest first. Pass a status to filter (e.g. "pending" for the inbox). */
 export async function listMyDuels(status?: Duel["status"]): Promise<SocialResult<Duel[]>> {
+  // Feature 139: the signed-out demo serves its seeded duels.
+  if (await isDemoSocialActive()) return demoListMyDuels(status);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -297,6 +321,30 @@ export async function declineDuel(duelId: string): Promise<SocialResult<Duel>> {
   return wrapQuery(result, "Could not decline the duel.") as SocialResult<Duel>;
 }
 
+/**
+ * Withdraw a challenge I sent (challenger side, while pending). Mirrors
+ * `declineDuel`'s eq-guards, on the challenger side. The row lands as
+ * "declined": the `duels` status check constraint only allows
+ * pending/active/completed/declined/expired, so there is no separate
+ * "cancelled" value — the challenge was called off before play, which is
+ * what "declined" means here (report item #83).
+ */
+export async function cancelDuel(duelId: string): Promise<SocialResult<Duel>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("duels")
+    .update({ status: "declined" })
+    .eq("id", duelId)
+    .eq("challenger_id", auth.userId)
+    .eq("status", "pending")
+    .select("*")
+    .single();
+  return wrapQuery(result, "Could not withdraw the challenge.") as SocialResult<Duel>;
+}
+
 /** Mark a stale pending/active duel expired (called by the UI for duels past expires_at). */
 export async function markDuelExpired(duelId: string): Promise<SocialResult<Duel>> {
   const auth = await requireSocialUser();
@@ -317,6 +365,8 @@ export async function markDuelExpired(duelId: string): Promise<SocialResult<Duel
 export async function getHeadToHead(
   friendId: string,
 ): Promise<SocialResult<{ wins: number; losses: number; draws: number; total: number }>> {
+  // Feature 139: the signed-out demo serves its seeded duels.
+  if (await isDemoSocialActive()) return demoGetHeadToHead(friendId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();

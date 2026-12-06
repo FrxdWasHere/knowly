@@ -9,6 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { toast } from "sonner";
 
 import appCss from "../styles.css?url";
 import { KnowlyProvider } from "@/store/knowly";
@@ -20,6 +21,7 @@ import { IosInstallSheet } from "@/components/ios-install-sheet";
 import { AppInstallProvider } from "@/components/app-install";
 import { Button } from "@/components/ui/button";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme-dom";
+import { watchServiceWorkerUpdates } from "@/lib/service-worker-update";
 
 function NotFoundComponent() {
   return (
@@ -121,12 +123,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=JetBrains+Mono:wght@400;500&display=swap",
-      },
+      // No Google Fonts link: the brand fonts are self-hosted via
+      // @fontsource (see the @imports at the top of src/styles.css), so
+      // the app renders offline with no third-party font request (#115).
       { rel: "icon", href: "/favicon.png", type: "image/png" },
       { rel: "apple-touch-icon", href: "/knowly-icon.png" },
       { rel: "manifest", href: "/manifest.webmanifest" },
@@ -158,8 +157,31 @@ function RootComponent() {
 
   useEffect(() => {
     if (import.meta.env.DEV || !("serviceWorker" in navigator)) return;
+    let cancelled = false;
+    let stopWatching: (() => void) | undefined;
+    // A tab that stays open keeps running its old bundle after a deploy
+    // (#114): the new worker installs underneath via skipWaiting +
+    // clients.claim(), so prompt for a reload instead of silently
+    // staying stale. The fixed toast id keeps the prompt from stacking.
+    const promptReload = () => {
+      toast("A new version of Knowly is ready", {
+        id: "sw-update-ready",
+        description: "Reload to get the latest fixes and features.",
+        duration: Infinity,
+        action: {
+          label: "Reload",
+          onClick: () => window.location.reload(),
+        },
+      });
+    };
     void navigator.serviceWorker
       .register(`/sw.js?v=${encodeURIComponent(__KNOWLY_VERSION__)}`, { scope: "/" })
+      .then((registration) => {
+        if (cancelled) return;
+        stopWatching = watchServiceWorkerUpdates(registration, {
+          onUpdateReady: promptReload,
+        });
+      })
       .catch((error: unknown) => {
         console.error("[PWA] Could not register offline support:", error);
       });
@@ -169,6 +191,27 @@ function RootComponent() {
     if (navigator.storage?.persist) {
       void navigator.storage.persist().catch(() => undefined);
     }
+    // Check for an update whenever the tab comes back into use — a tab
+    // left open for hours should not wait for the browser's own
+    // (up to 24h) update check.
+    const checkForUpdate = () => {
+      if (document.hidden) return;
+      void navigator.serviceWorker
+        .getRegistration()
+        .then((registration) => {
+          if (registration) return registration.update();
+          return undefined;
+        })
+        .catch(() => undefined);
+    };
+    window.addEventListener("focus", checkForUpdate);
+    document.addEventListener("visibilitychange", checkForUpdate);
+    return () => {
+      cancelled = true;
+      stopWatching?.();
+      window.removeEventListener("focus", checkForUpdate);
+      document.removeEventListener("visibilitychange", checkForUpdate);
+    };
   }, []);
 
   return (

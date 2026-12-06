@@ -3,24 +3,31 @@
  * determinism, LaTeX on both sides, edge cases.
  *
  * Node-env pattern (renderToStaticMarkup + pure-helper assertions, like
- * cover-title.test.tsx). The paper component renders its sheets without
- * measuring anything, so a static render is a faithful check of what the
- * printer gets.
+ * cover-title.test.tsx). A static render doesn't run the preview's
+ * overflow measurement (layout effects), so it checks what the printer
+ * gets at the starting font size; the auto-shrink math itself is tested
+ * through fitFlashcardFontPx.
  */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import {
+  backPrompt,
   buildFlashcardSides,
   DeckFlashcardsPaper,
   defaultDeckFlashcardsOptions,
   displayCorrectLetters,
+  effectiveCardsPerSheet,
+  filterFlashcardFaces,
+  fitFlashcardFontPx,
   flashcardDisplay,
   flashcardFontPx,
+  flashcardSheetCount,
   matchingRightLetter,
   normalizeFlashcardsPaper,
+  splitFillBlankAnswer,
 } from "./deck-flashcards";
-import { getPaperDims, PAPER_SIZE_OPTIONS } from "./course-paper";
+import { getPaperDims, PAPER_SIZE_OPTIONS } from "@/lib/print-options";
 import { displayAnswerLetter } from "@/lib/question-display";
 import type { Deck, Question, QuestionType } from "@/lib/types";
 
@@ -347,6 +354,68 @@ describe("backs — the answer side", () => {
     expect(renderSide(allTypesDeck(), 3, "back")).toContain("Paris");
     expect(renderSide(allTypesDeck(), 5, "back")).toContain("Mars");
   });
+
+  it("fill-blank back fills every blank when the answer splits per blank (#37)", () => {
+    const deck = makeDeck([
+      makeQuestion({
+        id: "q-fb-multi",
+        type: "fill-blank",
+        question: "The ___ is the powerhouse of the ___.",
+        answer: "mitochondria | cell",
+      }),
+    ]);
+    const markup = renderSide(deck, 0, "back");
+    expect(markup).toContain("<strong><span>mitochondria</span></strong>");
+    expect(markup).toContain("<strong><span>cell</span></strong>");
+    expect(answerPart(markup)).not.toContain("___");
+  });
+
+  it("fill-blank back shows the whole answer on its own line when it cannot split per blank (#37)", () => {
+    const deck = makeDeck([
+      makeQuestion({
+        id: "q-fb-unsplit",
+        type: "fill-blank",
+        question: "The ___ is the powerhouse of the ___.",
+        answer: "mitochondria and the cell",
+      }),
+    ]);
+    const markup = renderSide(deck, 0, "back");
+    expect(markup).toContain("Answer:");
+    expect(markup).toContain("mitochondria and the cell");
+    // The prompt stays unfilled rather than stuffing the whole answer
+    // into the first blank and leaving the rest blank.
+    expect(answerPart(markup)).toContain("___");
+  });
+
+  it("true-false back never defaults an invalid answer to False (#37)", () => {
+    const deck = makeDeck([
+      makeQuestion({
+        id: "q-tf-bad",
+        type: "true-false",
+        question: "Is this data valid?",
+        answer: "maybe",
+      }),
+    ]);
+    const markup = renderSide(deck, 0, "back");
+    expect(markup).toContain("maybe");
+  });
+
+  it("backs show a short prompt, not the full question (#37)", () => {
+    const deck = makeDeck([
+      makeQuestion({
+        id: "q-long",
+        type: "short-answer",
+        question:
+          "Explain in detail the single most important factor that determines the rate at which a chemical reaction proceeds under standard conditions. ZEBRA TAIL",
+        answer: "Temperature",
+      }),
+    ]);
+    const markup = renderSide(deck, 0, "back");
+    expect(markup).toContain("…");
+    expect(markup).not.toContain("ZEBRA TAIL");
+    // The front still carries the whole question.
+    expect(renderSide(deck, 0, "front")).toContain("ZEBRA TAIL");
+  });
 });
 
 describe("determinism — a re-print is identical", () => {
@@ -432,5 +501,158 @@ describe("edge cases — degrade, never crash", () => {
     const correct = displayCorrectLetters(question, display);
     expect(correct.map((entry) => entry.text).sort()).toEqual(["2", "5"]);
     expect(correct.every((entry) => entry.letter)).toBe(true);
+  });
+});
+
+describe("overflow — auto-shrink math (#36)", () => {
+  it("fitFlashcardFontPx leaves a fitting sheet alone", () => {
+    expect(fitFlashcardFontPx(11, 300, 397)).toBe(11);
+    expect(fitFlashcardFontPx(11, 397, 397)).toBe(11);
+  });
+
+  it("fitFlashcardFontPx scales the font by the overflow ratio, to a half point", () => {
+    expect(fitFlashcardFontPx(12, 500, 400)).toBe(9.5);
+  });
+
+  it("fitFlashcardFontPx never shrinks below the floor", () => {
+    expect(fitFlashcardFontPx(12, 800, 400)).toBe(8);
+    expect(fitFlashcardFontPx(11, 2000, 397)).toBe(8);
+  });
+});
+
+describe("backPrompt — short prompt for the back (#37)", () => {
+  it("keeps a short question whole", () => {
+    expect(backPrompt("What is 2 + 2?")).toBe("What is 2 + 2?");
+  });
+
+  it("truncates a long question at a word boundary with an ellipsis", () => {
+    const long = "word ".repeat(50).trim();
+    const prompt = backPrompt(long);
+    expect(prompt.endsWith("…")).toBe(true);
+    // Cut at a word boundary, not mid-word.
+    expect(prompt.slice(0, -1).endsWith("word")).toBe(true);
+    expect(prompt.length).toBeLessThanOrEqual(141);
+  });
+});
+
+describe("splitFillBlankAnswer — one fill per blank (#37)", () => {
+  const fb = (question: string, answer: string) =>
+    makeQuestion({ id: "x", type: "fill-blank", question, answer });
+
+  it("splits a serialised multi-blank answer one fill per blank", () => {
+    expect(splitFillBlankAnswer(fb("The ___ and the ___.", "a | b"))).toEqual(["a", "b"]);
+    expect(splitFillBlankAnswer(fb("The ___ is here.", "a"))).toEqual(["a"]);
+  });
+
+  it("returns null when the answer cannot split one fill per blank", () => {
+    expect(splitFillBlankAnswer(fb("The ___ and the ___.", "a and b"))).toBeNull();
+    expect(splitFillBlankAnswer(fb("The ___ and the ___.", "a | b | c"))).toBeNull();
+    expect(splitFillBlankAnswer(fb("No blanks here.", "a"))).toBeNull();
+  });
+});
+
+describe("flashcard subsets and cut guides (#124)", () => {
+  // Dates relative to real time, so the static paper render (which uses
+  // Date.now()) agrees with the pure-helper assertions (which pass NOW).
+  const NOW = Date.now();
+  const DAY = 86_400_000;
+  function mixedDeck(): Deck {
+    const deck = makeDeck([
+      makeQuestion({ id: "q-new", type: "flashcard", question: "New card?", answer: "new" }),
+      makeQuestion({ id: "q-due", type: "flashcard", question: "Due card?", answer: "due" }),
+      makeQuestion({ id: "q-missed", type: "multiple-choice", question: "Missed card?", answer: "B", options: ["A", "B"] }),
+      makeQuestion({ id: "q-marked", type: "flashcard", question: "Marked card?", answer: "marked" }),
+    ]);
+    deck.srs = {
+      "q-due": { reps: 3, interval: 2, ease: 2.5, due: NOW - DAY, lapses: 0, streak: 3, lastReviewed: NOW - DAY },
+      "q-missed": { reps: 2, interval: 0, ease: 2.0, due: NOW + DAY, lapses: 2, streak: 0, lastReviewed: NOW - DAY },
+      "q-marked": { reps: 1, interval: 1, ease: 2.5, due: NOW + DAY, lapses: 0, streak: 1, lastReviewed: NOW - DAY },
+    };
+    deck.bookmarks = ["q-marked"];
+    return deck;
+  }
+
+  it("buildFlashcardSides filters by subset", () => {
+    const deck = mixedDeck();
+    const distinct = (sides: ReturnType<typeof buildFlashcardSides>) =>
+      [...new Set(sides.map((s) => s.question.id))];
+    // Two sides (front + back) per question.
+    expect(buildFlashcardSides(deck, "all", "all", NOW)).toHaveLength(8);
+    expect(distinct(buildFlashcardSides(deck, "all", "all", NOW))).toEqual([
+      "q-new", "q-due", "q-missed", "q-marked",
+    ]);
+    // A card with no SRS record is new, and new cards count as due.
+    expect(distinct(buildFlashcardSides(deck, "due", "all", NOW))).toEqual([
+      "q-new", "q-due",
+    ]);
+    expect(distinct(buildFlashcardSides(deck, "missed", "all", NOW))).toEqual([
+      "q-missed",
+    ]);
+    expect(distinct(buildFlashcardSides(deck, "bookmarked", "all", NOW))).toEqual([
+      "q-marked",
+    ]);
+  });
+
+  it("buildFlashcardSides filters by type and drops paused cards", () => {
+    const deck = mixedDeck();
+    deck.suspended = ["q-new"];
+    expect(
+      [...new Set(buildFlashcardSides(deck, "all", "multiple-choice", NOW).map((s) => s.question.id))],
+    ).toEqual(["q-missed"]);
+    expect(
+      buildFlashcardSides(deck, "all", "all", NOW).map((s) => s.question.id),
+    ).not.toContain("q-new");
+  });
+
+  it("filterFlashcardFaces keeps only the requested faces", () => {
+    const deck = mixedDeck();
+    const sides = buildFlashcardSides(deck, "all", "all", NOW);
+    const fronts = filterFlashcardFaces(sides, "front");
+    expect(fronts).toHaveLength(4);
+    expect(fronts.every((f) => f.kind === "front")).toBe(true);
+    expect(filterFlashcardFaces(sides, "back").every((f) => f.kind === "back")).toBe(true);
+    expect(filterFlashcardFaces(sides, "both")).toHaveLength(8);
+  });
+
+  it("flashcardSheetCount counts cards and sheets for the filter", () => {
+    const deck = mixedDeck();
+    const all = flashcardSheetCount(deck, { ...defaultDeckFlashcardsOptions, subset: "all" }, NOW);
+    // 4 cards x 2 faces, one face per sheet.
+    expect(all).toEqual({ cards: 4, sheets: 8 });
+    const due = flashcardSheetCount(deck, { ...defaultDeckFlashcardsOptions, subset: "due" }, NOW);
+    expect(due).toEqual({ cards: 2, sheets: 4 });
+    const twoUp = flashcardSheetCount(
+      deck,
+      { ...defaultDeckFlashcardsOptions, subset: "all", cardsPerSheet: 2, paper: "a6" },
+      NOW,
+    );
+    expect(twoUp).toEqual({ cards: 4, sheets: 4 });
+  });
+
+  it("effectiveCardsPerSheet forces 1 on large paper", () => {
+    expect(effectiveCardsPerSheet({ ...defaultDeckFlashcardsOptions, cardsPerSheet: 4, paper: "a4" })).toBe(1);
+    expect(effectiveCardsPerSheet({ ...defaultDeckFlashcardsOptions, cardsPerSheet: 4, paper: "a7" })).toBe(4);
+  });
+
+  it("DeckFlashcardsPaper renders cut guides and two-up sheets", () => {
+    const deck = mixedDeck();
+    const cut = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={{ ...defaultDeckFlashcardsOptions, cutGuides: true, subset: "due" }} />,
+    );
+    expect(cut).toContain("✂");
+    expect(cut).toContain("Due card?");
+    // New cards count as due, so the new card prints too.
+    expect(cut).toContain("New card?");
+    expect(cut).not.toContain("Missed card?");
+    expect(cut).not.toContain("Marked card?");
+    const twoUp = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={deck}
+        options={{ ...defaultDeckFlashcardsOptions, cardsPerSheet: 2, paper: "a6" }}
+      />,
+    );
+    expect(twoUp).toContain("Card 1 of 4");
+    expect(twoUp).toContain("Card 4 of 4");
+    expect(twoUp).toContain("Missed card?");
   });
 });

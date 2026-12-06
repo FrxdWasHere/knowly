@@ -1,16 +1,27 @@
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2, Play } from "lucide-react";
 import { SrsRing } from "@/components/srs/srs-ring";
+import { ExamReadinessPanel } from "@/components/srs/exam-readiness-panel";
 import { Button } from "@/components/ui/button";
-import { collectDue, deckSrs, forecast, formatDue, STAGE_META } from "@/lib/srs";
+import {
+  buildDailyReviewQueue,
+  deckSrs,
+  forecast,
+  formatDue,
+  STAGE_META,
+} from "@/lib/srs";
 import { cn } from "@/lib/utils";
 import type { Deck } from "@/lib/types";
 
 /** Dashboard widget body: today's review load, 7-day forecast and deck queue. */
-export function SrsDashboardWidget({ decks }: { decks: Deck[] }) {
+export function SrsDashboardWidget({ decks, dailyNewCardCap }: { decks: Deck[]; dailyNewCardCap?: number }) {
   const now = Date.now();
-  const due = collectDue(decks, now);
-  const days = forecast(decks, 7, now);
+  // Feature 121 — the widget shows today's actual session (overdue reviews
+  // first, new cards capped), and the forecast carries capped-out new cards
+  // to tomorrow instead of piling them all into today.
+  const session = buildDailyReviewQueue(decks, now, dailyNewCardCap ?? 20);
+  const due = session.queue;
+  const days = forecast(decks, 7, now, dailyNewCardCap ?? 20);
   const peak = Math.max(1, ...days.map((d) => d.count));
 
   const totals = decks.reduce(
@@ -91,6 +102,12 @@ export function SrsDashboardWidget({ decks }: { decks: Deck[] }) {
                 <Play /> {due.length ? "Start review" : "Review ahead"}
               </Link>
             </Button>
+            {session.deferredNew > 0 && (
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                {session.deferredNew} new card{session.deferredNew === 1 ? "" : "s"} held for
+                tomorrow by your daily new-card cap.
+              </p>
+            )}
           </div>
         </div>
 
@@ -193,6 +210,9 @@ export function SrsDashboardWidget({ decks }: { decks: Deck[] }) {
           )}
         </div>
       )}
+
+      {/* Feature 128 — exam-readiness forecast */}
+      <ExamReadinessPanel decks={decks} />
     </div>
   );
 }

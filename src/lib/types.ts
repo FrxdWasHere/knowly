@@ -300,6 +300,8 @@ export interface Course {
   needsGraphs?: boolean;
   /** binder labels stuck on this course */
   labelIds?: string[];
+  /** starred in the course library: favourites sort first (item 93) */
+  favorite?: boolean;
   objectives: string[];
   estimatedMinutes?: number;
   sources: CourseSource[];
@@ -347,6 +349,10 @@ export interface Module {
   notes?: string;
   /** home textbook notebook id, if this module lives inside one */
   notebookId?: string;
+  /** binder labels stuck on this module (item 93) */
+  labelIds?: string[];
+  /** starred in the module library: favourites sort first (item 93) */
+  favorite?: boolean;
   createdAt: number;
   updatedAt: number;
   archived?: boolean;
@@ -472,6 +478,15 @@ export interface SessionSummary {
    * (no activity-feed entry, no race day — it reports no study).
    */
   isDuelWinBonus?: boolean;
+  /**
+   * True for a live-room session (Item 65): the room's own XP award,
+   * recorded once per player on their own client when the room
+   * finishes. `syncSocialAfterSession` routes it to league XP (and
+   * race days, since it is real study) but logs no generic
+   * quiz-completed feed entry — the room logs its own `live_room`
+   * event instead.
+   */
+  isLiveRoom?: boolean;
 }
 
 export interface Progress {
@@ -529,6 +544,12 @@ export interface Settings {
   // appearance — app theme (light/dark/system); reading themes are separate.
   /** Shared interior theme for Module and Course reading and print views. */
   documentTheme?: ExamTheme;
+  /**
+   * Item 97: the last onboarding profile sync failed (usually offline)
+   * and has not been retried yet. Set by onboarding, cleared by any
+   * later successful profile sync (Chat backfill, Account retry).
+   */
+  profileSyncPending?: boolean;
   /** legacy palette id; app theming now comes from the built-in light theme */
   colorTheme: string;
   /** legacy custom palette, kept so older backups still restore cleanly */
@@ -651,6 +672,16 @@ export interface AppState {
   settings: Settings;
   progress: Progress;
   history: SessionSummary[];
+  /**
+   * Per-week XP accumulator (Item 66): week-start key (Monday, local)
+   * → XP earned that week. History only keeps the last 200 sessions,
+   * so re-aggregating it silently dropped a heavy studier's earliest
+   * sessions from the league total; the accumulator is incremented in
+   * `recordSession` and never truncated, and `syncWeeklyXp` prefers it
+   * over the truncated history. Seeded once from whatever history is
+   * still held when a week is first seen.
+   */
+  leagueXpByWeek: Record<string, number>;
   results: QuizResult[];
   savedQuizSessions: SavedQuizSession[];
   templates: PromptTemplate[];
