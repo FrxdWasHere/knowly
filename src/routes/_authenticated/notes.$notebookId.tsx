@@ -2041,7 +2041,7 @@ function NotebookEditorPage() {
         setRecordingElapsedMs(elapsed);
         if (elapsed >= AUDIO_MAX_DURATION_MS) {
           // Cap hit: stop automatically so a recording can never balloon.
-          toast.info("Recording stopped at the 10-minute limit");
+          toast.info("Recording stopped — it reached the 10 minute limit");
           recorder.stop();
         }
       }, 250);
