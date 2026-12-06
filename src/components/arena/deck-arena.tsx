@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
+  Eye,
   Flame,
   Heart,
   RotateCcw,
@@ -60,6 +61,11 @@ export function DeckArena({ deckId }: { deckId: string }) {
   const [input, setInput] = useState("");
   const answerInput = useRef<HTMLInputElement>(null);
   const [revealed, setRevealed] = useState(false);
+  // Flashcards are self-graded, so the answer must be shown before the
+  // grade buttons appear (#24): grading "I knew it" without ever seeing
+  // the answer is meaningless. Separate from `revealed` so the grade
+  // buttons can still call resolve() after the reveal.
+  const [flashRevealed, setFlashRevealed] = useState(false);
   const [wasCorrect, setWasCorrect] = useState<boolean | null>(null);
   const [roundXp, setRoundXp] = useState(0);
   const [combo, setCombo] = useState(0);
@@ -109,6 +115,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
     setIndex(0);
     setInput("");
     setRevealed(false);
+    setFlashRevealed(false);
     setWasCorrect(null);
     setRoundXp(0);
     setCombo(0);
@@ -181,6 +188,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
     setIndex((i) => i + 1);
     setInput("");
     setRevealed(false);
+    setFlashRevealed(false);
     setWasCorrect(null);
     setSeconds(ROUND_SECONDS);
     questionStart.current = Date.now();
@@ -419,23 +427,30 @@ export function DeckArena({ deckId }: { deckId: string }) {
           </div>
         ) : question.type === "flashcard" ? (
           <div className="mt-6">
-            {revealed ? (
-              <p className="anim-fade-up rounded-xl border border-border bg-surface-2/60 p-4 text-sm">
-                <MathText text={question.answer} />
-              </p>
+            {flashRevealed ? (
+              <>
+                <p className="anim-fade-up rounded-xl border border-border bg-surface-2/60 p-4 text-sm">
+                  <MathText text={question.answer} />
+                </p>
+                {!revealed && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button className="press min-h-[44px]" onClick={() => resolve(true)}>
+                      <Check /> I knew it
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="press min-h-[44px]"
+                      onClick={() => resolve(false)}
+                    >
+                      <X /> I missed it
+                    </Button>
+                  </div>
+                )}
+              </>
             ) : (
-              <div className="flex flex-wrap gap-2">
-                <Button className="press min-h-[44px]" onClick={() => resolve(true)}>
-                  <Check /> I knew it
-                </Button>
-                <Button
-                  variant="outline"
-                  className="press min-h-[44px]"
-                  onClick={() => resolve(false)}
-                >
-                  <X /> I missed it
-                </Button>
-              </div>
+              <Button className="press min-h-[44px]" onClick={() => setFlashRevealed(true)}>
+                <Eye /> Reveal answer
+              </Button>
             )}
           </div>
         ) : isInteractive(question.type) ? (

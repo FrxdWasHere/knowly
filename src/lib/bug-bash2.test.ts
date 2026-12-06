@@ -54,10 +54,14 @@ describe("bug bash 2 #4 — flashcards are never auto-correct", () => {
 });
 
 describe("bug bash 2 #7 — quiz outcomes map onto SRS grades", () => {
-  it("maps incorrect to again, skip to null, fast correct to easy, slow correct to good", () => {
+  it("maps incorrect to again, skip to null, fast recall to easy, slow correct to good", () => {
     expect(gradeFromOutcome("incorrect")).toBe("again");
     expect(gradeFromOutcome("skip")).toBeNull();
-    expect(gradeFromOutcome("correct", 3000)).toBe("easy");
+    // Fast counts as "easy" only where speed signals recall (#28): a
+    // recalled flashcard or a typed short answer — not a fast pick.
+    expect(gradeFromOutcome("correct", 3000, { type: "flashcard" })).toBe("easy");
+    expect(gradeFromOutcome("correct", 3000, { type: "short-answer" })).toBe("easy");
+    expect(gradeFromOutcome("correct", 3000, { type: "multiple-choice" })).toBe("good");
     expect(gradeFromOutcome("correct", 20_000)).toBe("good");
   });
 

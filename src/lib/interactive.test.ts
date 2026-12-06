@@ -5,6 +5,7 @@ import {
   countBlanks,
   displayAnswer,
   isInteractive,
+  parseOrdering,
   serializeMultipleSelect,
   serializeMatching,
   serializeOrdering,
@@ -68,6 +69,16 @@ describe("ordering", () => {
 
   it("renders a numbered display answer", () => {
     expect(displayAnswer(q)).toBe("1. first  2. second  3. third");
+  });
+
+  it("parses a full ordering back, or null when it is not one (#30)", () => {
+    const items = ["first", "second", "third"];
+    expect(parseOrdering("second | first | third", items)).toEqual(["second", "first", "third"]);
+    expect(parseOrdering("first | second | third", items)).toEqual(items);
+    expect(parseOrdering("", items)).toBeNull();
+    expect(parseOrdering("first | second", items)).toBeNull();
+    expect(parseOrdering("first | second | other", items)).toBeNull();
+    expect(parseOrdering("first | first | third", items)).toBeNull();
   });
 });
 

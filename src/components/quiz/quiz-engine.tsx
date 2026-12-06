@@ -327,7 +327,10 @@ export function QuizEngine({
           // The card was graded "again" when it was first answered wrong
           // (#7); grade the corrected outcome on top of that so SRS
           // reflects the override. This adds one extra rep to the card.
-          const grade = gradeFromOutcome("correct", answer.timeMs);
+          // The override happens after the fact, so no hint was involved
+          // in the correction itself; the question type still decides
+          // whether a fast answer may count as "easy" (#28).
+          const grade = gradeFromOutcome("correct", answer.timeMs, { type: answer.type });
           if (grade && answer.deckId) reviewQuestion(answer.deckId, answer.questionId, grade);
           const correctDelta = corrected.score - prev.correct;
           const xpDelta = corrected.xpEarned - prev.xpEarned;
@@ -1260,9 +1263,11 @@ function QuizRun({
       };
       // Grade the answer into SRS, as study does, so a due card answered in
       // a quiz/exam stops being due. Skips leave the card untouched.
+      // Speed only counts as "easy" for recall types without a hint (#28).
       const grade = gradeFromOutcome(
         skipped ? "skip" : correct ? "correct" : "incorrect",
         record.timeMs,
+        { type: question.type, hintUsed: eliminated.length > 0 || showHintText },
       );
       if (grade && record.deckId) reviewQuestion(record.deckId, question.id, grade);
       const gained = config.xpEnabled ? xpForAnswer(record, combo) : 0;
@@ -1356,6 +1361,7 @@ function QuizRun({
       config.roundPauses,
       deckSubjects,
       config.xpEnabled,
+      eliminated,
       exam,
       hearts,
       index,
@@ -1363,6 +1369,7 @@ function QuizRun({
       pool,
       question,
       reviewQuestion,
+      showHintText,
       total,
       xp,
     ],

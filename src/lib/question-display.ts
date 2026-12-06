@@ -93,6 +93,23 @@ export function shuffleQuestionChoices(question: Question, seed?: string): Quest
   return { ...question, options: shuffled };
 }
 
+/**
+ * Options a Hint may strike through (#21). Only multiple-choice questions
+ * support elimination: their `answer` is a single option text, so every
+ * other option is genuinely wrong. For multiple-select the stored `answer`
+ * is the JSON serialisation of `correctOptions`, never equal to any single
+ * option — filtering against it used to put every option, correct ones
+ * included, in the "wrong" pool. Multiple-select therefore returns no
+ * eliminable options and the hint shows the text hint only, mirroring
+ * the quiz engine's multiple-choice-only 50/50.
+ */
+export function hintEliminableOptions(question: Question, eliminated: string[]): string[] {
+  if (question.type !== "multiple-choice" || !question.options) return [];
+  return question.options.filter(
+    (option) => option !== question.answer && !eliminated.includes(option),
+  );
+}
+
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 /**

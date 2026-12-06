@@ -623,3 +623,58 @@ describe("normalizeState — malformed saved learning path (#6)", () => {
     }
   });
 });
+
+describe("normalizeState — SRS settings range clamp (#27)", () => {
+  it("clamps an imported backup's SRS knobs to the slider ranges", () => {
+    const next = normalizeState({
+      settings: {
+        ...DEFAULT_STATE.settings,
+        srs: {
+          learningStepMinutes: 0,
+          easyBonus: 5,
+          intervalModifier: 0,
+          maxIntervalDays: 0,
+        },
+      },
+    } as never);
+    expect(next.settings.srs).toEqual({
+      learningStepMinutes: 1,
+      easyBonus: 1.6,
+      intervalModifier: 0.5,
+      maxIntervalDays: 30,
+    });
+  });
+
+  it("falls back to the default for non-finite SRS knobs", () => {
+    const next = normalizeState({
+      settings: {
+        ...DEFAULT_STATE.settings,
+        srs: {
+          learningStepMinutes: Number.NaN,
+          easyBonus: "lots",
+          intervalModifier: null,
+          maxIntervalDays: Number.POSITIVE_INFINITY,
+        },
+      },
+    } as never);
+    expect(next.settings.srs).toEqual({
+      learningStepMinutes: 10,
+      easyBonus: 1.25,
+      intervalModifier: 1,
+      maxIntervalDays: 365,
+    });
+  });
+
+  it("keeps valid in-range SRS settings untouched", () => {
+    const srs = {
+      learningStepMinutes: 20,
+      easyBonus: 1.4,
+      intervalModifier: 1.5,
+      maxIntervalDays: 180,
+    };
+    const next = normalizeState({
+      settings: { ...DEFAULT_STATE.settings, srs },
+    } as never);
+    expect(next.settings.srs).toEqual(srs);
+  });
+});

@@ -790,6 +790,12 @@ function Checkpoint({
   const [revealed, setRevealed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Only the first submit per lesson visit is recorded (#26). "Try again"
+  // re-grades locally so the learner can retry, but re-recording every
+  // retry stacked SRS grades (again, then good) and inflated attempts —
+  // the interval jumped as if the card had been learned first time. The
+  // ref resets when the lesson is left and the checkpoint remounts.
+  const recordedRef = useRef(false);
   // One shuffled display copy per checkpoint per attempt: multiple-choice
   // options render from this, and multiple-select gets the same order via
   // InteractiveQuestion. Grading is by option text (checkAnswer in
@@ -806,7 +812,10 @@ function Checkpoint({
   const submit = (given: string, forced?: boolean) => {
     const correct = forced ?? checkAnswer(question, given);
     setResult(correct);
-    onAnswered(correct, correct ? "good" : "again");
+    if (!recordedRef.current) {
+      recordedRef.current = true;
+      onAnswered(correct, correct ? "good" : "again");
+    }
   };
 
   return (
