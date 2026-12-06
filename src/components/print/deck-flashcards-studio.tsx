@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { Layers, Palette, Printer, RotateCcw, Ruler, Type } from "lucide-react";
+import { FileText, Layers, Palette, Printer, RotateCcw, Ruler, Type } from "lucide-react";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
 import {
   FONT_SCALE_OPTIONS,
@@ -27,7 +28,8 @@ import { useKnowly } from "@/store/knowly";
  * Extracted from the /decks/$deckId/flashcards route so the print hub
  * (/print?type=flashcard&id=…) renders the same studio below its picker;
  * the route is now a thin wrapper that loads the deck and renders this.
- * Flashcards print only — there is deliberately no Word (.docx) export.
+ * Flashcards print, and export to Word (.docx) — front and back cards as
+ * an editable two-column table, in the same order as print.
  */
 
 function Chip({
@@ -78,6 +80,40 @@ export function DeckFlashcardsStudio({ deck }: { deck: Deck }) {
   const { state, updateSettings } = useKnowly();
   const [options, setOptions] = useState<DeckFlashcardsOptions>(loadOptionsSync);
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
+  const [docxWorking, setDocxWorking] = useState(false);
+
+  // Word export: the same cards as print, as an editable front/back
+  // table — docx is a ~1 MB library, so it loads only on demand.
+  const exportDocx = async () => {
+    if (docxWorking || deck.questions.length === 0) return;
+    setDocxWorking(true);
+    try {
+      const { deckFlashcardsDocxBlob, DocxExportWarnings, warningsToastDescription } =
+        await import("@/lib/docx-export");
+      const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
+      const warnings = new DocxExportWarnings();
+      const blob = await deckFlashcardsDocxBlob(
+        deck,
+        { theme: options.theme, palette: options.palette, printStyle: options.printStyle },
+        undefined,
+        warnings,
+      );
+      const result = await downloadBlob(
+        blob,
+        `${sanitizeDocxFilename(deck.title, "flashcards")} — flashcards.docx`,
+      );
+      if (result === "cancelled") return;
+      toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
+        description: warningsToastDescription(warnings),
+      });
+    } catch (error) {
+      console.error("Flashcards DOCX export failed:", error);
+      const message = error instanceof Error ? error.message : String(error);
+      toast.error("The Word file didn't download", { description: message.slice(0, 200) });
+    } finally {
+      setDocxWorking(false);
+    }
+  };
   // Normalise at use, so an old or corrupt saved paper still prints.
   const paper = normalizeFlashcardsPaper(options.paper);
   const dims = getPaperDims(paper, options.orientation);
@@ -119,6 +155,13 @@ export function DeckFlashcardsStudio({ deck }: { deck: Deck }) {
               <div className="flex flex-wrap items-center gap-2.5">
                 <Button onClick={() => window.print()} disabled={deck.questions.length === 0}>
                   <Printer /> Print / Save as PDF
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={exportDocx}
+                  disabled={deck.questions.length === 0 || docxWorking}
+                >
+                  <FileText /> {docxWorking ? "Exporting…" : "Export Word (.docx)"}
                 </Button>
               </div>
             }

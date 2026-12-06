@@ -87,6 +87,12 @@ import {
   resizeElementToBounds,
 } from "@/lib/notes/render";
 import {
+  MAX_RECORDING_MS,
+  RECORDING_TIMESLICE_MS,
+  formatRecordingElapsed,
+  recordingSizeExceeded,
+} from "@/lib/notes/audio-recording";
+import {
   buildNotesFlashcardPrompt,
   buildNotesQuizPrompt,
   buildNotesSummaryPrompt,
@@ -283,7 +289,9 @@ function NotebookEditorPage() {
   const [studyOpen, setStudyOpen] = useState(false);
   const [studyMode, setStudyMode] = useState<"flashcards" | "summary" | "quiz">("flashcards");
   const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [recordingElapsed, setRecordingElapsed] = useState(0);
   const [activeSectionId, setActiveSectionId] = useState<string>("");
   const [sectionEditor, setSectionEditor] = useState<{
     target: NotebookSection | null;
@@ -314,7 +322,10 @@ function NotebookEditorPage() {
     recorder: MediaRecorder;
     chunks: Blob[];
     stream: MediaStream;
+    startedAt: number;
   } | null>(null);
+  /** Interval id for the live elapsed-time display while recording. */
+  const recordingTimerRef = useRef<number | null>(null);
   /** Sticky-note editing starts on pointer-up, after its creation gesture ends. */
   const pendingEditRef = useRef<string | null>(null);
   const moveFrameRef = useRef<number | null>(null);
@@ -1875,6 +1886,32 @@ function NotebookEditorPage() {
     }
   };
 
+  const stopRecordingTimer = () => {
+    if (recordingTimerRef.current !== null) {
+      window.clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+  };
+
+  // Leaving the page mid-recording used to strand a live MediaRecorder
+  // and its mic stream; stop both on unmount.
+  useEffect(
+    () => () => {
+      stopRecordingTimer();
+      const current = recorderRef.current;
+      if (current) {
+        try {
+          current.recorder.stop();
+        } catch {
+          // already stopped — the stream still needs releasing
+        }
+        current.stream.getTracks().forEach((track) => track.stop());
+        recorderRef.current = null;
+      }
+    },
+    [],
+  );
+
   const toggleRecording = async () => {
     if (recording) {
       recorderRef.current?.recorder.stop();
@@ -1888,10 +1925,21 @@ function NotebookEditorPage() {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
       const chunks: Blob[] = [];
+      let bytes = 0;
+      const startedAt = Date.now();
       recorder.ondataavailable = (event) => {
-        if (event.data.size) chunks.push(event.data);
+        if (!event.data.size) return;
+        chunks.push(event.data);
+        bytes += event.data.size;
+        // Size cap: stop as soon as the accumulated audio reaches it,
+        // instead of growing one giant blob in IndexedDB.
+        if (recordingSizeExceeded(bytes)) {
+          toast.info("Recording stopped — it reached the 10 MB limit");
+          recorder.stop();
+        }
       };
       recorder.onstop = () => {
+        stopRecordingTimer();
         stream.getTracks().forEach((track) => track.stop());
         const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
         void fileToDataUrl(blob).then((src) => {
@@ -1912,11 +1960,26 @@ function NotebookEditorPage() {
         });
         recorderRef.current = null;
         setRecording(false);
+        setRecordingElapsed(0);
       };
-      recorder.start();
-      recorderRef.current = { recorder, chunks, stream };
+      // A 1-second timeslice, so chunks arrive incrementally instead of
+      // only on stop — a tab closed mid-recording still loses the audio,
+      // but nothing else can silently grow unbounded.
+      recorder.start(RECORDING_TIMESLICE_MS);
+      recorderRef.current = { recorder, chunks, stream, startedAt };
       setRecording(true);
-      toast.info("Recording… tap the microphone again to stop");
+      setRecordingElapsed(0);
+      // Live elapsed timer, plus the time cap: a forgotten recording
+      // auto-stops at 10 minutes instead of running forever.
+      recordingTimerRef.current = window.setInterval(() => {
+        const elapsed = Date.now() - startedAt;
+        setRecordingElapsed(elapsed);
+        if (elapsed >= MAX_RECORDING_MS) {
+          toast.info("Recording stopped — it reached the 10 minute limit");
+          recorder.stop();
+        }
+      }, 500);
+      toast.info("Recording… tap the microphone again to stop (10 minute limit)");
     } catch {
       toast.error("Microphone permission was denied");
     }
@@ -1971,14 +2034,18 @@ function NotebookEditorPage() {
   const exportPdf = async () => {
     if (!notebook) return;
     setExporting(true);
+    setExportProgress(`Rendering page 1 of ${pages.length}…`);
     try {
-      const result = await exportNotebookPdf(notebook.title, pages);
+      const result = await exportNotebookPdf(notebook.title, pages, (done, total) =>
+        setExportProgress(`Rendering page ${done} of ${total}…`),
+      );
       if (!result || result === "cancelled") return;
       toast.success(result === "shared" ? "Notebook shared as PDF" : "Notebook exported as PDF");
     } catch {
       toast.error("PDF export failed");
     } finally {
       setExporting(false);
+      setExportProgress(null);
     }
   };
 
@@ -2778,7 +2845,9 @@ function NotebookEditorPage() {
               : `Pattern: ${clampTemplateOpacity(currentPage.templateOpacity)}%`}
           </span>
           {selectedIds.length > 0 && <span>{selectedIds.length} selected</span>}
-          {recording && <span className="text-destructive">Recording</span>}
+          {recording && (
+            <span className="text-destructive">Recording {formatRecordingElapsed(recordingElapsed)}</span>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <span>{Math.round(zoom * 100)}% zoom</span>
@@ -2919,6 +2988,11 @@ function NotebookEditorPage() {
               <FileJson className="size-4" /> Copy of the whole notebook (as a file)
             </Button>
           </div>
+          {exporting && exportProgress && (
+            <p className="mt-3 text-sm text-muted-foreground" role="status">
+              {exportProgress}
+            </p>
+          )}
         </DialogContent>
       </Dialog>
 
