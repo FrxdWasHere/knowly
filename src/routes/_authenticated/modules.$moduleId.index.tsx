@@ -159,7 +159,9 @@ function ModuleEditor() {
     }
     if (!alreadyComplete && !alreadyAwarded && state.settings.xpEnabled) {
       moduleXpAwardedRef.current = module.id;
-      // Award XP without fabricating a fake answered session
+      // Award XP without fabricating a fake answered session — xpOnly
+      // grants the +25 XP and records no history, totals or streak
+      // (report item #15).
       recordSession({
         mode: "study",
         deckIds: module.linkedDeckIds,
@@ -172,6 +174,7 @@ function ModuleEditor() {
         bestCombo: 0,
         masteredIds: {},
         conceptStats: {},
+        xpOnly: true,
       });
     }
     if (!alreadyComplete) {
