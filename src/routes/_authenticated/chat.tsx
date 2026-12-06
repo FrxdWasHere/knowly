@@ -74,10 +74,12 @@ import {
   addGroupMember,
   createDM,
   createGroup,
+  deleteGroupIconFile,
   deleteGroupThread,
   deleteMessage,
   ensureMyProfileRow,
   extractMentionedUsernames,
+  fallbackMentionProfile,
   getDemoMyId,
   getFriendIds,
   getProfilesByIds,
@@ -90,6 +92,7 @@ import {
   listThreadMembers,
   listThreads,
   markThreadRead,
+  mentionTokenFor,
   mergeMessagesById,
   readLastReadAt,
   removeGroupMember,
@@ -97,6 +100,7 @@ import {
   sendMessage,
   setGroupIcon,
   shouldNotifyForMessage,
+  sortMessagesForDisplay,
   subscribeToNewMessages,
   subscribeToThread,
   threadDisplayName,
@@ -104,6 +108,7 @@ import {
   uploadGroupIcon,
   validateGroupMemberIds,
   validateImageFile,
+  CHAT_HISTORY_LIMIT,
   type ChatMessage,
   type ChatThreadMember,
   type ChatThreadSummary,
@@ -170,6 +175,10 @@ function ChatPage() {
   const [members, setMembers] = useState<string[]>([]);
   const [memberRows, setMemberRows] = useState<ChatThreadMember[]>([]);
   const [threadBusy, setThreadBusy] = useState(false);
+  // Item 71: the thread view loads the latest 100 messages; older pages
+  // load on demand. True while the last fetch returned a full page.
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [draft, setDraft] = useState("");
   const [sendBusy, setSendBusy] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
@@ -383,6 +392,8 @@ function ChatPage() {
     setMessages([]);
     setMembers([]);
     setMemberRows([]);
+    setHasOlderMessages(false);
+    setLoadingOlder(false);
     setThreadBusy(true);
     markThreadRead(threadId);
     const [messagesResult, membersResult] = await Promise.all([
@@ -394,6 +405,8 @@ function ChatPage() {
       setThreadError(describeSocialError(messagesResult.error, messagesResult.message));
       return;
     }
+    // A full page means older messages may exist (Item 71).
+    setHasOlderMessages(messagesResult.data.length >= CHAT_HISTORY_LIMIT);
     // MERGE, never replace (5.2.3 first-message race): a send that
     // landed while this fetch was in flight must survive it.
     setMessages((prev) => mergeMessagesById(prev, messagesResult.data));
@@ -412,6 +425,26 @@ function ChatPage() {
       }
     }
   }, []);
+
+  // Item 71: page one step older than the oldest loaded message. The
+  // merge re-sorts oldest-first so the new page lands above the current
+  // list instead of appending after it.
+  const loadOlderMessages = useCallback(async () => {
+    if (!selectedId || loadingOlder || !hasOlderMessages) return;
+    const oldest = messagesRef.current[0]?.created_at;
+    if (!oldest) return;
+    setLoadingOlder(true);
+    const result = await getThreadMessages(selectedId, oldest);
+    setLoadingOlder(false);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    if (result.data.length < CHAT_HISTORY_LIMIT) setHasOlderMessages(false);
+    setMessages((prev) =>
+      sortMessagesForDisplay(mergeMessagesById(result.data, prev)),
+    );
+  }, [selectedId, loadingOlder, hasOlderMessages]);
 
   // Realtime: one channel per open thread; refetch on any message change.
   useEffect(() => {
@@ -458,9 +491,16 @@ function ChatPage() {
         : "Chat";
       const senderName = sender?.display_name ?? "Someone";
       const myUsername = myUsernameRef.current;
-      const mentioned =
-        myUsername !== null &&
-        extractMentionedUsernames(message.body).includes(myUsername.toLowerCase());
+      // Item 72: a null username used to silently disable mention
+      // notifications. Match my display-name token too, so members who
+      // never claimed a username still get "mentioned you" toasts.
+      const myProfile = myId ? profilesRef.current.get(myId) : undefined;
+      const myTokens = new Set<string>();
+      if (myUsername) myTokens.add(myUsername.toLowerCase());
+      if (myProfile) myTokens.add(mentionTokenFor(myProfile).toLowerCase());
+      const mentioned = extractMentionedUsernames(message.body).some((token) =>
+        myTokens.has(token),
+      );
       const preview =
         message.body.length > 80 ? `${message.body.slice(0, 80)}…` : message.body;
       toast(mentioned ? `${senderName} mentioned you` : `${senderName} · ${threadName}`, {
@@ -641,6 +681,9 @@ function ChatPage() {
       setThreadError(valid.error);
       return;
     }
+    // Item 74: remember the old icon so it can be deleted from storage
+    // once the new one is stored — replaced icons used to orphan forever.
+    const previousIcon = selected?.thread.icon_image ?? null;
     const uploaded = await uploadGroupIcon(file, selectedId);
     if (!uploaded.ok) {
       setThreadError(describeSocialError(uploaded.error, uploaded.message));
@@ -651,6 +694,7 @@ function ChatPage() {
       setThreadError(describeSocialError(updated.error, updated.message));
       return;
     }
+    void deleteGroupIconFile(previousIcon);
     toast.success("Group icon updated");
     void refreshThreads();
   };
@@ -680,10 +724,12 @@ function ChatPage() {
   const myThreadRole = myId
     ? (memberRows.find((m) => m.user_id === myId)?.role ?? null)
     : null;
+  // Item 73: built from thread member ids, not from the profiles map —
+  // a member with no profile row is still mentionable (as "Someone"),
+  // instead of being silently dropped from the popup.
   const mentionable = members
     .filter((id) => id !== myId)
-    .map((id) => profiles.get(id))
-    .filter((p): p is SocialProfile => Boolean(p));
+    .map((id) => profiles.get(id) ?? fallbackMentionProfile(id));
 
   const isUnread = useCallback(
     (summary: ChatThreadSummary) =>
@@ -708,7 +754,7 @@ function ChatPage() {
   }, [messages, messageQuery]);
   const searchResultCount =
     messageQuery.trim() && messages.length > 0
-      ? `${visibleMessages.length} of ${messages.length}`
+      ? `${visibleMessages.length} of ${messages.length} loaded`
       : null;
 
   const headerAvatar = selected ? (
@@ -1097,7 +1143,13 @@ function ChatPage() {
                   searchResultCount={searchResultCount}
                   membersOpen={membersOpen}
                   onToggleMembers={() => setMembersOpen((v) => !v)}
-                  canEditGroupIcon={selectedIsGroup === true && myThreadRole === "admin"}
+                  canEditGroupIcon={
+                    selectedIsGroup === true &&
+                    myThreadRole === "admin" &&
+                    // Item 74: icons aren't available in the demo — hide
+                    // the pencil instead of offering a button that fails.
+                    !hasDemoSocial()
+                  }
                   onEditGroupIcon={() => groupIconInputRef.current?.click()}
                 />
 
@@ -1113,6 +1165,9 @@ function ChatPage() {
                     onDeleteMessage={(messageId) => void handleDeleteMessage(messageId)}
                     endRef={messagesEndRef}
                     onAvatarClick={openProfile}
+                    hasOlder={hasOlderMessages}
+                    loadingOlder={loadingOlder}
+                    onLoadOlder={() => void loadOlderMessages()}
                   />
                 )}
 

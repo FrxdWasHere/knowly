@@ -41,7 +41,7 @@ vi.mock("./social-client", () => {
   };
 });
 
-import { submitRoomAnswer } from "./rooms";
+import { submitRoomAnswer, subscribeToRoom } from "./rooms";
 
 /** Thenable query builder that records every call, like supabase-js. */
 type Call = [string, ...unknown[]];
@@ -60,6 +60,10 @@ class Builder {
   }
   eq(...args: unknown[]) {
     this.calls.push(["eq", ...args]);
+    return this;
+  }
+  order(...args: unknown[]) {
+    this.calls.push(["order", ...args]);
     return this;
   }
   single(...args: unknown[]) {
@@ -191,5 +195,50 @@ describe("submitRoomAnswer — double-answer guard (Item 13)", () => {
       expect(result.data.score).toBe(27);
       expect(result.data.answers).toHaveLength(2);
     }
+  });
+});
+
+describe("subscribeToRoom — join-gap refetch (Item 76)", () => {
+  it("refetches room + players when the channel reaches SUBSCRIBED", async () => {
+    const roomRow = { id: "room-1", host_id: "user-a", status: "lobby" };
+    const players = [playerRow()];
+    // getRoom / listRoomPlayers resolve per table; the Builder is thenable.
+    mocks.client.from = vi.fn((tableName: string) => {
+      const b = new Builder();
+      b.resolveWith = {
+        data: tableName === "live_rooms" ? roomRow : players,
+        error: null,
+      };
+      return b;
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const channelStub: any = {
+      on(..._args: unknown[]) {
+        return channelStub;
+      },
+      subscribe: vi.fn((_cb: (status: string) => void) => channelStub),
+      track: vi.fn(() => Promise.resolve()),
+      presenceState: () => ({}),
+    };
+    let captured: ((status: string) => void) | null = null;
+    channelStub.subscribe = vi.fn((cb: (status: string) => void) => {
+      captured = cb;
+      return channelStub;
+    });
+    mocks.client.channel = vi.fn(() => channelStub);
+    mocks.client.removeChannel = vi.fn();
+    const onRoomChange = vi.fn();
+    const onPlayersChange = vi.fn();
+    const unsubscribe = subscribeToRoom("room-1", "user-a", "Alex", {
+      onRoomChange,
+      onPlayersChange,
+    });
+    expect(captured).not.toBeNull();
+    captured!("SUBSCRIBED");
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(channelStub.track).toHaveBeenCalledWith({ user_id: "user-a", display_name: "Alex" });
+    expect(onRoomChange).toHaveBeenCalledWith(expect.objectContaining({ id: "room-1" }));
+    expect(onPlayersChange).toHaveBeenCalledWith(players);
+    unsubscribe();
   });
 });

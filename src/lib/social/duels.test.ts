@@ -41,7 +41,16 @@ vi.mock("./social-client", () => {
   };
 });
 
-import { getDuel, submitDuelResult } from "./duels";
+const friendMocks = vi.hoisted(() => ({
+  areFriends: true,
+}));
+
+vi.mock("./friendships", () => ({
+  areFriends: (_id: string) =>
+    Promise.resolve({ ok: true, data: friendMocks.areFriends }),
+}));
+
+import { createDuel, getDuel, submitDuelResult } from "./duels";
 
 /** Thenable query builder that records every call, like supabase-js. */
 type Call = [string, ...unknown[]];
@@ -370,5 +379,37 @@ describe("submitDuelResult — normal operation", () => {
     const result = await submitDuelResult("duel-1", { score: 8, total: 10, time_ms: 50_000, hints_used: 0 });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBe("conflict");
+  });
+});
+
+describe("createDuel — friendship check (Item 78)", () => {
+  const input = {
+    challenged_id: "user-b",
+    deck_snapshot_id: "deck-1",
+    deck_title: "Test Deck",
+    question_count: 10,
+    seed: "seed-123",
+  };
+  beforeEach(() => {
+    friendMocks.areFriends = true;
+    mocks.client.from = vi.fn(() => {
+      const b = table("duels");
+      b.resolveWith = { data: baseDuel(), error: null };
+      return b;
+    });
+  });
+
+  it("creates the duel when the challenged user is a friend", async () => {
+    const result = await createDuel(input);
+    expect(result.ok).toBe(true);
+    expect(lastBuilder?.calls.some(([m]) => m === "insert")).toBe(true);
+  });
+
+  it("refuses to duel a stranger before touching the duels table", async () => {
+    friendMocks.areFriends = false;
+    const result = await createDuel(input);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBe("forbidden");
+    expect(lastBuilder).toBeNull();
   });
 });

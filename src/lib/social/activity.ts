@@ -88,7 +88,7 @@ export async function getFriendsFeed(
     ok: true,
     data: events.map((event) => ({
       event,
-      display_name: byId.get(event.user_id)?.display_name ?? "Unknown",
+      display_name: byId.get(event.user_id)?.display_name ?? "Someone",
       avatar_emoji: byId.get(event.user_id)?.avatar_emoji ?? "🙂",
       avatar_image: byId.get(event.user_id)?.avatar_image ?? null,
       is_verified: byId.get(event.user_id)?.is_verified ?? false,
