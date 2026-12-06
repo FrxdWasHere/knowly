@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { RecoveryBackupMeta } from "./cloud-sync";
+import type { SyncConflict, SyncConflictChoice } from "@/lib/sync-conflict";
 
 export type CloudSyncStatus =
   "unavailable" | "signed-out" | "checking" | "syncing" | "synced" | "error";
@@ -38,6 +39,14 @@ export interface CloudSyncContextValue {
   restoreRecoveryBackup: (key: string) => Promise<void>;
   /** Re-run the account check after a failure. */
   retry: () => void;
+  /**
+   * Item 142: a sync conflict waiting for the user's choice — null
+   * when there is none. While set, the auto-push is paused: the app
+   * must not silently download the other device's copy any more.
+   */
+  pendingConflict: SyncConflict | null;
+  /** Resolves the pending conflict with the user's choice. */
+  resolveConflict: (choice: SyncConflictChoice) => void;
 }
 
 export const CloudSyncContext = createContext<CloudSyncContextValue | null>(null);

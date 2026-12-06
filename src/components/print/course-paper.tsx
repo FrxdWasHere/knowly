@@ -20,6 +20,13 @@ import {
   type ExamPaletteId,
   type ExamTheme,
 } from "@/lib/exam-print";
+import {
+  PrintMeasureCache,
+  hashContent,
+  measureCacheKey,
+  measureWithCache,
+  type MeasureParams,
+} from "@/lib/print-measure-cache";
 import { courseStats, decksForCourse, lessonProgress, type CourseStats } from "@/lib/courses";
 import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-designs";
 import { readableAccent } from "@/lib/print-colors";
@@ -805,6 +812,10 @@ export function CoursePaper({
 
   const measureRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  // Item 150: measured heights cached by unit id + content hash +
+  // measure params, so dragging density/paper options re-measures
+  // only units whose content actually changed.
+  const measureCacheRef = useRef<PrintMeasureCache | null>(null);
   const [layout, setLayout] = useState<{
     pages: PaperUnit[][];
     toc: Record<string, number>;
@@ -822,7 +833,27 @@ export function CoursePaper({
         setLayout({ pages: [], toc: {} });
         return;
       }
-      const heights = slots.map((slot) => slot.getBoundingClientRect().height);
+      // Item 150: only cache misses read the DOM. A density/paper
+      // change reuses heights for every unit whose content is
+      // unchanged; revisiting an earlier option set is a full hit.
+      if (measureCacheRef.current === null) {
+        measureCacheRef.current = new PrintMeasureCache();
+      }
+      const cache = measureCacheRef.current;
+      const params: MeasureParams = {
+        measureWidth,
+        fontPx,
+        lineHeight,
+        fontFamily: fontFamily ?? "",
+      };
+      const heights = measureWithCache(
+        slots,
+        units.map((unit) =>
+          measureCacheKey(unit.id, hashContent(JSON.stringify(unit.data)), params),
+        ),
+        cache,
+        (slot) => (slot as HTMLElement).getBoundingClientRect().height,
+      );
       const pages: PaperUnit[][] = [];
       const toc: Record<string, number> = {};
       let current: PaperUnit[] = [];
