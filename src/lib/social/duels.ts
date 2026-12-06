@@ -10,10 +10,11 @@
  *
  * Winner determination happens in the app, not in a trigger, so the rule
  * stays in one place (`duel-scoring.ts`) and is unit-tested there. The
- * two-submit race (both sides finishing at once) can leave winner_id
- * unset on a duel both sides completed — the UI treats a completed duel
- * with null winner_id as a draw, and `decideDuelWinner` recomputes it
- * from the stored results, so nothing is ever lost.
+ * two-submit race (both sides finishing at once) is handled two ways:
+ * `submitDuelResult` re-reads the row before the final update when the
+ * duel would otherwise stay active, and a stuck row — both scores
+ * posted, still "active" — is repaired on read (`getDuel`) and on list
+ * load (see `loadDuels` in the Duels route), so it can never wedge.
  */
 import {
   getSocialClient,
@@ -62,6 +63,68 @@ export async function createDuel(input: {
   return wrapQuery(result, "Could not create the duel.") as SocialResult<Duel>;
 }
 
+/**
+ * True when a duel row has both results posted but is still marked
+ * "active" — the wedge left by the two-submit race (Item 11). The
+ * winner is fully determined by the stored scores, so the row can be
+ * completed without any new input.
+ */
+export function isStuckDuel(duel: Duel): boolean {
+  return (
+    duel.status === "active" &&
+    duel.challenger_score !== null &&
+    duel.challenged_score !== null
+  );
+}
+
+/**
+ * Complete a stuck duel (Item 11): recompute the winner from the stored
+ * results and write status "completed" + winner_id. Returns the duel as
+ * written (the patch merged onto the row, so the caller sees the duel as
+ * written even if the echoed row is stale). A row whose stored results
+ * do not decide a winner is returned unchanged.
+ */
+export async function repairStuckDuel(duel: Duel): Promise<SocialResult<Duel>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const challengerResult = toDuelResult(
+    duel.challenger_score,
+    duel.challenger_time_ms,
+    duel.challenger_hints_used,
+    duel.question_count,
+  );
+  const challengedResult = toDuelResult(
+    duel.challenged_score,
+    duel.challenged_time_ms,
+    duel.challenged_hints_used,
+    duel.question_count,
+  );
+  const outcome = decideDuelWinner(challengerResult, challengedResult);
+  if (outcome === "incomplete") return { ok: true, data: duel };
+  // `as const` keeps status a literal, so the merged row below still
+  // types as a Duel (a TablesUpdate-typed patch would widen it to string).
+  const patch = {
+    status: "completed" as const,
+    winner_id:
+      outcome === "challenger"
+        ? duel.challenger_id
+        : outcome === "challenged"
+          ? duel.challenged_id
+          : null,
+  };
+  const updated = await client
+    .from("duels")
+    .update(patch)
+    .eq("id", duel.id)
+    .select("*")
+    .single();
+  const wrapped = wrapQuery(updated, "Could not complete the duel.") as SocialResult<Duel>;
+  if (!wrapped.ok) return wrapped;
+  return { ok: true, data: { ...wrapped.data, ...patch } };
+}
+
 /** One duel by id (RLS: participants only). */
 export async function getDuel(duelId: string): Promise<SocialResult<Duel>> {
   const auth = await requireSocialUser();
@@ -69,7 +132,17 @@ export async function getDuel(duelId: string): Promise<SocialResult<Duel>> {
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
   const result = await client.from("duels").select("*").eq("id", duelId).single();
-  return wrapQuery(result, "Duel not found.") as SocialResult<Duel>;
+  const wrapped = wrapQuery(result, "Duel not found.") as SocialResult<Duel>;
+  if (!wrapped.ok) return wrapped;
+  // Repair sweep (Item 11): a duel both sides finished but still marked
+  // active is a wedge from the two-submit race — complete it now, so the
+  // detail page never shows it stuck. A failed repair never fails the
+  // read; the raw row is returned instead.
+  if (isStuckDuel(wrapped.data)) {
+    const repaired = await repairStuckDuel(wrapped.data);
+    if (repaired.ok) return repaired;
+  }
+  return wrapped;
 }
 
 /** My duels, newest first. Pass a status to filter (e.g. "pending" for the inbox). */
@@ -92,10 +165,13 @@ export async function listMyDuels(status?: Duel["status"]): Promise<SocialResult
  * Post my result for a duel. When both sides have now played, the duel is
  * completed and winner_id is set (null on a dead tie). Returns the updated duel.
  *
- * Race-condition fix (Item 11): re-read the duel row immediately before the
- * final update so the second submitter sees the first's result and can
- * complete the duel. Without this, two near-simultaneous submits both see
- * an incomplete duel and both write status="active", leaving the duel stuck.
+ * Race-condition fix (Item 11): when this submit would leave the duel
+ * active, the opponent may have submitted between my first read and now —
+ * so re-read the duel row immediately before the final update and
+ * recompute, letting the second writer complete the duel instead of both
+ * writers leaving it "active". The residual window (both re-reads landing
+ * before either write) is closed by the repair sweep: `getDuel` and the
+ * Duels list complete a row that already has both scores.
  */
 export async function submitDuelResult(
   duelId: string,
@@ -137,9 +213,11 @@ export async function submitDuelResult(
   let { challengerResult, challengedResult } = buildResults(duel);
   let outcome = decideDuelWinner(challengerResult, challengedResult);
 
-  // If the other side hasn't played yet, we can proceed with the update.
-  // But if this submit would complete the duel, re-read first to avoid the race.
-  if (outcome !== "incomplete") {
+  // If this submit would leave the duel active, the opponent may have
+  // submitted between my first read and now — re-read immediately
+  // before the update and recompute, so the second writer completes the
+  // duel instead of both writers leaving it "active".
+  if (outcome === "incomplete") {
     // Re-read the duel to get the freshest state before deciding winner
     const fresh = await getDuel(duelId);
     if (!fresh.ok) return fresh;
@@ -156,7 +234,7 @@ export async function submitDuelResult(
     outcome = decideDuelWinner(challengerResult, challengedResult);
   }
 
-  const patch: TablesUpdate<"duels"> =
+  const sidePatch: TablesUpdate<"duels"> =
     side === "challenger"
       ? {
           challenger_score: result.score,
@@ -171,17 +249,21 @@ export async function submitDuelResult(
           challenged_completed_at: completedAt,
         };
 
-  if (outcome !== "incomplete") {
-    patch["status"] = "completed";
-    patch["winner_id"] =
-      outcome === "challenger"
-        ? duel.challenger_id
-        : outcome === "challenged"
-          ? duel.challenged_id
-          : null;
-  } else {
-    patch["status"] = "active";
-  }
+  // `as const` keeps status a literal, so the merged row below still
+  // types as a Duel (a TablesUpdate-typed patch would widen it to string).
+  const patch =
+    outcome !== "incomplete"
+      ? {
+          ...sidePatch,
+          status: "completed" as const,
+          winner_id:
+            outcome === "challenger"
+              ? duel.challenger_id
+              : outcome === "challenged"
+                ? duel.challenged_id
+                : null,
+        }
+      : { ...sidePatch, status: "active" as const };
 
   const updated = await client
     .from("duels")
@@ -189,7 +271,13 @@ export async function submitDuelResult(
     .eq("id", duelId)
     .select("*")
     .single();
-  return wrapQuery(updated, "Could not save the duel result.") as SocialResult<Duel>;
+  const wrapped = wrapQuery(updated, "Could not save the duel result.") as SocialResult<Duel>;
+  if (!wrapped.ok) return wrapped;
+  // The update just wrote exactly these fields; merge them onto the
+  // echoed row so the caller sees the duel as written even if the echoed
+  // row is stale (a concurrent submit, or a client echoing the
+  // pre-update row).
+  return { ok: true, data: { ...wrapped.data, ...patch } };
 }
 
 /** Decline a duel (challenged side, while pending). */

@@ -257,6 +257,17 @@ export async function submitRoomAnswer(input: {
   if (current.error) return wrapQuery(current, "You are not in this room.") as SocialResult<LiveRoomPlayer>;
   // DB row carries answers as Json; normalise to the typed array here.
   const row = current.data as unknown as LiveRoomPlayer;
+  // Item 13: the answers array is the record — refuse a second answer
+  // for a question already answered, so a refresh mid-question cannot
+  // score the same question twice. (Two truly simultaneous submits can
+  // still both pass this read-then-write check; the UI also guards with
+  // its submitting flag, and a refresh — the reported hole — is sequential.)
+  if (
+    Array.isArray(row.answers) &&
+    row.answers.some((a) => a.questionIndex === input.answer.questionIndex)
+  ) {
+    return socialError("conflict", "You already answered this question.");
+  }
   const answers = Array.isArray(row.answers) ? [...row.answers, input.answer] : [input.answer];
   const points = scoreLiveAnswer(input.answer.correct, input.answer.timeMs, input.questionTimeLimitMs);
   const updated = await client

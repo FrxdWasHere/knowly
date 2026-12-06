@@ -163,8 +163,10 @@ describe("add-friend guards", () => {
     expect(addFriendBlockReason(profile(), "user-a", friendship({ status: "blocked" }))).toBe(
       "You can't send a friend request to this person.",
     );
+    // Item 12: a declined row no longer blocks a new request — sending
+    // revives it to pending — so a declined row allows the add.
     expect(addFriendBlockReason(profile(), "user-a", friendship({ status: "declined" }))).toBe(
-      "A previous request was declined. Ask them to send you a new request.",
+      null,
     );
   });
 

@@ -497,6 +497,8 @@ export interface RecordSessionInput {
   masteredIds: Record<string, string[]>;
   conceptStats: Record<string, { correct: number; total: number }>;
   result?: QuizResult;
+  /** True when this session is only a duel win bonus (Item 14). */
+  isDuelWinBonus?: boolean;
 }
 
 // Keep one shared context even when this file hot-reloads, so the provider
@@ -1335,6 +1337,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         durationMs: input.durationMs,
         xpEarned: input.xpEarned,
         percentage: Math.round(accuracy),
+        isDuelWinBonus: input.isDuelWinBonus,
       };
       setState((s) => {
         const today = dayKey();

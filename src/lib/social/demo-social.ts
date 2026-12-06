@@ -340,6 +340,18 @@ export function demoSendFriendRequest(
       (row.requester_id === addresseeId && row.addressee_id === data.me.id),
   );
   if (existing) {
+    // Item 12: a declined request is not a permanent ban — revive it
+    // to pending instead of failing on the pair slot.
+    if (existing.status === "declined") {
+      updateDemoSocial((d) => {
+        const target = d.friendships.find((r) => r.id === existing.id);
+        if (target) {
+          target.status = "pending";
+          target.updated_at = nowIso();
+        }
+      });
+      return { ok: true, data: { ...existing, status: "pending", updated_at: nowIso() } };
+    }
     return socialError("conflict", "A friend request between you already exists.");
   }
   const row: Friendship = {
