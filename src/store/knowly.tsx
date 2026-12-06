@@ -525,7 +525,12 @@ function migrate(parsed: Partial<AppState>): AppState {
         ? state.progress
         : DEFAULT_PROGRESS,
   };
-  let version = typeof state.version === "number" ? state.version : 1;
+  let version = typeof parsed.version === "number" ? parsed.version : 1;
+  // A save that declares no version predates versioning: treat it as v1.
+  // Reading the version off the merged state instead would stamp it
+  // current (DEFAULT_STATE carries STATE_VERSION) and skip every
+  // migration — so an unversioned save carrying null saved-quiz entries
+  // would never reach the v8 repair that drops them.
   while (version < STATE_VERSION) {
     const step = MIGRATIONS[version];
     if (step) state = step(state);
@@ -567,10 +572,12 @@ export function normalizeState(parsed: Partial<AppState>): AppState {
     labels: asArray(state.labels),
     papers: asArray(state.papers),
     readingHighlights: asArray(state.readingHighlights),
-    savedQuizSessions: asArray<SavedQuizSession>(state.savedQuizSessions).map((session) => ({
-      ...session,
-      config: { ...DEFAULT_SETTINGS.defaultQuizConfig, ...(session?.config ?? {}) },
-    })),
+    savedQuizSessions: asArray<SavedQuizSession>(state.savedQuizSessions)
+      .filter((session): session is SavedQuizSession => session != null)
+      .map((session) => ({
+        ...session,
+        config: { ...DEFAULT_SETTINGS.defaultQuizConfig, ...(session?.config ?? {}) },
+      })),
     // Explicit `null`s survive a plain `??` spread via `...state`, so repair
     // them here — later code assumes arrays (state.history.length, .map).
     history: asArray(state.history),

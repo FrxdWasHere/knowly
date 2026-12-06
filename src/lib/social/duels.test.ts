@@ -285,6 +285,9 @@ describe("submitDuelResult — normal operation", () => {
     }
     // Verify update was called with correct patch
     expect(lastBuilder).not.toBeNull();
+    // NB: `update` is always called with a patch argument, so the
+    // hasCall helper (exact-arg match) can never match it — check the
+    // method name only.
     expect(lastBuilder!.calls.some(([m]) => m === "update")).toBe(true);
     // Should NOT set status to completed
     const updateCall = lastBuilder!.calls.find(([m]) => m === "update");
