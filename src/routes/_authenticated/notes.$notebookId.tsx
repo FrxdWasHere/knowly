@@ -1958,8 +1958,9 @@ function NotebookEditorPage() {
     setExporting(true);
     try {
       const dataUrl = await renderPageForExport(currentPage, 2);
-      downloadDataUrl(dataUrl, `${notebook.title}-page-${pages.indexOf(currentPage) + 1}.png`);
-      toast.success("Page exported as PNG");
+      const result = await downloadDataUrl(dataUrl, `${notebook.title}-page-${pages.indexOf(currentPage) + 1}.png`);
+      if (result === "cancelled") return;
+      toast.success(result === "shared" ? "Page shared as PNG" : "Page exported as PNG");
     } catch {
       toast.error("Couldn't export this page");
     } finally {
@@ -1971,8 +1972,9 @@ function NotebookEditorPage() {
     if (!notebook) return;
     setExporting(true);
     try {
-      await exportNotebookPdf(notebook.title, pages);
-      toast.success("Notebook exported as PDF");
+      const result = await exportNotebookPdf(notebook.title, pages);
+      if (!result || result === "cancelled") return;
+      toast.success(result === "shared" ? "Notebook shared as PDF" : "Notebook exported as PDF");
     } catch {
       toast.error("PDF export failed");
     } finally {
@@ -1986,11 +1988,12 @@ function NotebookEditorPage() {
     try {
       const bundle = await exportNotebookBundle(notebook.id);
       if (!bundle) throw new Error("Notebook not found");
-      downloadText(
+      const result = await downloadText(
         bundle,
         `${notebook.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "notebook"}.json`,
       );
-      toast.success("Notebook copy saved");
+      if (result === "cancelled") return;
+      toast.success(result === "shared" ? "Notebook copy shared" : "Notebook copy saved");
     } catch {
       toast.error("Couldn't save the notebook copy");
     } finally {

@@ -18,6 +18,7 @@ import {
   subscribeCloudLocalContent,
 } from "@/lib/cloud-local-content";
 import { saveAvatar } from "@/lib/avatar-store";
+import { downloadOrShare } from "@/lib/download-or-share";
 import * as storage from "@/lib/storage";
 import type { AppState } from "@/lib/types";
 import {
@@ -717,12 +718,7 @@ function stamp() {
 
 function downloadJson(value: unknown, filename: string) {
   const blob = new Blob([JSON.stringify(value, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  void downloadOrShare(blob, filename);
 }
 
 /** How many recovery backups are kept per account; older ones are pruned. */

@@ -78,7 +78,7 @@ export function AppPage({ children }: { children: ReactNode }) {
             toast.error("This module isn't in your library yet.");
             return;
           }
-          downloadModuleJson(module);
+          void downloadModuleJson(module);
           break;
         }
         case "complete": {

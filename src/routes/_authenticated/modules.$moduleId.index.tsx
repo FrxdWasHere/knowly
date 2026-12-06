@@ -49,6 +49,7 @@ import { extractModuleHeadings } from "@/lib/module-headings";
 import { READ_COMPLETE_THRESHOLD, bucketReadFraction, readFractionForScroll } from "@/lib/courses";
 import type { ExamTheme } from "@/lib/exam-print";
 import { serializeModuleJson } from "@/lib/module-schema";
+import { downloadOrShare } from "@/lib/download-or-share";
 import { buildModuleShareSnapshot } from "@/lib/share-content";
 import { createId } from "@/lib/id";
 import { documentThemeStyle, getDocumentThemeDesign } from "@/lib/document-themes";
@@ -377,16 +378,15 @@ function ModuleEditor() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => {
+            onClick={async () => {
               const json = serializeModuleJson(module);
               const blob = new Blob([json], { type: "application/json" });
-              const url = URL.createObjectURL(blob);
-              const anchor = document.createElement("a");
-              anchor.href = url;
-              anchor.download = `${module.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || "module"} — knowly module.json`;
-              anchor.click();
-              URL.revokeObjectURL(url);
-              toast.success("Module file downloaded");
+              const result = await downloadOrShare(
+                blob,
+                `${module.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || "module"} — knowly module.json`,
+              );
+              if (result === "cancelled") return;
+              toast.success(result === "shared" ? "Module file shared" : "Module file downloaded");
             }}
           >
             <Download className="size-4" /> <span className="hidden sm:inline">Export JSON</span>

@@ -12,6 +12,11 @@ import type {
 } from "./types";
 import { NOTE_PAPER_PAIR, clampTemplateOpacity, hexLuminance, pagePaperMode } from "./types";
 import { readableOn } from "@/lib/themes";
+import {
+  downloadDataUrlBlob,
+  downloadOrShare,
+  type DownloadResult,
+} from "@/lib/download-or-share";
 
 const imageCache = new Map<string, HTMLImageElement>();
 
@@ -624,8 +629,11 @@ export async function renderPageForExport(
   return renderPageToDataUrl(lightPage, scale, type, "light");
 }
 
-export async function exportNotebookPdf(notebookTitle: string, pages: NotePage[]): Promise<void> {
-  if (!pages.length) return;
+export async function exportNotebookPdf(
+  notebookTitle: string,
+  pages: NotePage[],
+): Promise<DownloadResult | undefined> {
+  if (!pages.length) return undefined;
   // jsPDF (plus html2canvas/canvg) is a large bundle — load it only when a
   // PDF is actually exported, not when the notebook opens.
   const { jsPDF } = await import("jspdf");
@@ -647,24 +655,22 @@ export async function exportNotebookPdf(notebookTitle: string, pages: NotePage[]
     const image = await renderPageForExport(page, 2, "image/jpeg");
     doc.addImage(image, "JPEG", 0, 0, page.width * 0.75, page.height * 0.75);
   }
-  doc.save(`${notebookTitle.replace(/[^a-z0-9-_ ]/gi, "").trim() || "notebook"}.pdf`);
+  // jsPDF's `save()` uses the same anchor download iOS Safari ignores, so
+  // hand the blob to the share-or-download helper instead.
+  const filename = `${notebookTitle.replace(/[^a-z0-9-_ ]/gi, "").trim() || "notebook"}.pdf`;
+  return downloadOrShare(doc.output("blob"), filename);
 }
 
-export function downloadDataUrl(dataUrl: string, filename: string) {
-  const anchor = document.createElement("a");
-  anchor.href = dataUrl;
-  anchor.download = filename;
-  anchor.click();
+export function downloadDataUrl(dataUrl: string, filename: string): Promise<DownloadResult> {
+  return downloadDataUrlBlob(dataUrl, filename);
 }
 
-export function downloadText(text: string, filename: string, type = "application/json") {
-  const blob = new Blob([text], { type });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
+export function downloadText(
+  text: string,
+  filename: string,
+  type = "application/json",
+): Promise<DownloadResult> {
+  return downloadOrShare(new Blob([text], { type }), filename);
 }
 
 export interface Bounds {

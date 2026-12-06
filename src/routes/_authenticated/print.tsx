@@ -535,9 +535,10 @@ function PrintExamPage() {
         warnings,
         { signal: controller.signal },
       );
-      downloadBlob(blob, `${sanitizeDocxFilename(options.title || "exam")}.docx`);
+      const result = await downloadBlob(blob, `${sanitizeDocxFilename(options.title || "exam")}.docx`);
       setExportState({ kind: "idle" });
-      toast.success("Word document downloaded", {
+      if (result === "cancelled") return;
+      toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
         description: warningsToastDescription(warnings),
       });
     } catch (error) {

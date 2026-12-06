@@ -40,6 +40,7 @@ import { isDeveloperModeUnlocked, lockDeveloperMode } from "@/lib/developer-mode
 import { collectDue } from "@/lib/srs";
 import { estimateStorageUsage, formatBytes, type StorageUsage } from "@/lib/storage-usage";
 import { cn } from "@/lib/utils";
+import { downloadOrShare } from "@/lib/download-or-share";
 import { useKnowly } from "@/store/knowly";
 import { useAuth } from "@/store/auth-context";
 
@@ -198,16 +199,15 @@ export function DeveloperDashboard() {
     }
   };
 
-  const downloadBackup = () => {
+  const downloadBackup = async () => {
     try {
       const blob = new Blob([exportState()], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `knowly-dev-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 0);
-      toast.success("Full backup downloaded");
+      const result = await downloadOrShare(
+        blob,
+        `knowly-dev-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      );
+      if (result === "cancelled") return;
+      toast.success(result === "shared" ? "Full backup shared" : "Full backup downloaded");
     } catch (error) {
       console.error("[DeveloperDashboard] Couldn't export backup:", error);
       toast.error("Couldn't export the backup");

@@ -28,6 +28,7 @@ import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
 import type { RecoveryBackupMeta } from "@/store/cloud-sync";
 import { resolveBackNavigation } from "@/lib/back-navigation";
+import { downloadOrShare } from "@/lib/download-or-share";
 
 export const Route = createFileRoute("/account")({
   ssr: false,
@@ -111,12 +112,7 @@ function AccountPage() {
 
   const downloadLocalBackup = () => {
     const blob = new Blob([exportState()], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `knowly-local-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    void downloadOrShare(blob, `knowly-local-backup-${new Date().toISOString().slice(0, 10)}.json`);
   };
 
   return (
