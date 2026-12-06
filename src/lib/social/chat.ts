@@ -42,6 +42,7 @@ import {
   demoRemoveGroupMember,
   demoRenameGroup,
   demoSendMessage,
+  demoSetGroupIcon,
   hasDemoSocial,
   isDemoSocialActive,
 } from "./demo-social";
@@ -161,19 +162,27 @@ export async function listThreadMembers(
   return wrapQuery(result) as SocialResult<ChatThreadMember[]>;
 }
 
-/** Latest messages in a thread, oldest first for display. */
-export async function getThreadMessages(threadId: string): Promise<SocialResult<ChatMessage[]>> {
-  if (await isDemoSocialActive()) return demoGetThreadMessages(threadId);
+/** Latest messages in a thread, oldest first for display. Pass `before`
+ * (an ISO timestamp) to page older: only messages created before it are
+ * returned (Item 71 — the thread view loads the latest 100, then pages
+ * backwards with "Load older messages"). */
+export async function getThreadMessages(
+  threadId: string,
+  before?: string,
+): Promise<SocialResult<ChatMessage[]>> {
+  if (await isDemoSocialActive()) return demoGetThreadMessages(threadId, before);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
-  const result = await client
+  let query = client
     .from("chat_messages")
     .select("*")
     .eq("thread_id", threadId)
     .order("created_at", { ascending: false })
     .limit(CHAT_HISTORY_LIMIT);
+  if (before) query = query.lt("created_at", before);
+  const result = await query;
   if (result.error) return wrapQuery(result) as SocialResult<ChatMessage[]>;
   return { ok: true, data: sortMessagesForDisplay((result.data ?? []) as ChatMessage[]) };
 }
@@ -662,11 +671,16 @@ export function subscribeToNewMessages(
  * Set (or clear, with null) a group chat's icon. Admin-only, enforced
  * server-side by the `set_group_icon` RPC (5.2.3 migration) — the
  * caller must be an admin of the thread. Returns the updated thread.
+ *
+ * Demo guard (Item 74): the demo has no Supabase session, so the RPC
+ * would only fail with "Sign in" — the demo stores the icon in the demo
+ * blob instead, like every other demo chat function.
  */
 export async function setGroupIcon(
   threadId: string,
   iconImage: string | null,
 ): Promise<SocialResult<ChatThread>> {
+  if (await isDemoSocialActive()) return demoSetGroupIcon(threadId, iconImage);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();

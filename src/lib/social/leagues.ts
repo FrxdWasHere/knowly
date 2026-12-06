@@ -38,6 +38,14 @@ export function currentWeekStart(now: Date = new Date()): string {
  * while `history` is capped at 200 and silently drops the earliest
  * sessions of a heavy studier. Without it, the total falls back to
  * aggregating the history still held.
+ *
+ * Max-wins guard (Item 77): league XP used to be computed from whichever
+ * device synced last, so studying on my phone then opening the league on
+ * my laptop overwrote the real total with the laptop's smaller one. The
+ * stored row is read first and the upsert never lowers it — a lower
+ * client-computed total is discarded. (The cleaner long-term fix is a
+ * server-side increment RPC; until that exists, max-wins keeps standings
+ * from going backwards.)
  */
 export async function syncWeeklyXp(
   history: SessionLike[],
@@ -48,10 +56,13 @@ export async function syncWeeklyXp(
   if (!auth.ok) return auth;
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
-  const xp = resolveWeeklyXp(accumulator, history, weekStart);
+  if (!existing.ok) return existing;
+  const best = Math.max(existing.data?.xp ?? 0, xp);
   const result = await client
     .from("league_entries")
-    .upsert({ user_id: auth.userId, week_start: weekStart, xp }, { onConflict: "user_id,week_start" })
+  const result = await client
+    .from("league_entries")
+    .upsert({ user_id: auth.userId, week_start: weekStart, xp: best }, { onConflict: "user_id,week_start" })
     .select("*")
     .single();
   return wrapQuery(result, "Could not sync weekly XP.") as SocialResult<LeagueEntry>;
@@ -114,14 +125,14 @@ export async function getLeagueStandings(
     rows.map((r) => ({
       user_id: r.user_id,
       xp: r.xp,
-      display_name: byId.get(r.user_id)?.display_name ?? r.user_id,
+      display_name: byId.get(r.user_id)?.display_name ?? "Someone",
     })),
   );
   return {
     ok: true,
     data: ranked.map((s) => ({
       ...s,
-      display_name: byId.get(s.user_id)?.display_name ?? "Unknown",
+      display_name: byId.get(s.user_id)?.display_name ?? "Someone",
       avatar_emoji: byId.get(s.user_id)?.avatar_emoji ?? "🙂",
       avatar_image: byId.get(s.user_id)?.avatar_image ?? null,
       is_verified: byId.get(s.user_id)?.is_verified ?? false,

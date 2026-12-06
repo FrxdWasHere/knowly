@@ -3,9 +3,11 @@ import {
   GROUP_MEMBER_CAP,
   buildThreadSummaries,
   extractMentionedUsernames,
+  fallbackMentionProfile,
   insertMention,
   isThreadUnread,
   markThreadRead,
+  mentionTokenFor,
   mergeMessagesById,
   parseMentionQuery,
   readLastReadAt,
@@ -422,5 +424,34 @@ describe("extractMentionedUsernames", () => {
   });
   it("returns [] when nobody is mentioned", () => {
     expect(extractMentionedUsernames("just a message")).toEqual([]);
+  });
+});
+
+describe("mentionTokenFor (Items 72-73)", () => {
+  it("uses the claimed username when there is one", () => {
+    expect(mentionTokenFor({ username: "jade", display_name: "Jade" })).toBe("jade");
+  });
+  it("falls back to the display name collapsed to one token", () => {
+    expect(mentionTokenFor({ username: null, display_name: "Mary Jane" })).toBe("MaryJane");
+  });
+  it("falls back to Someone when there is no usable name", () => {
+    expect(mentionTokenFor({ username: null, display_name: "   " })).toBe("Someone");
+  });
+  it("lets a display-name mention round-trip through extract + insert", () => {
+    const query = parseMentionQuery("hi @Ma", 6);
+    expect(query).not.toBeNull();
+    const inserted = insertMention("hi @Ma", query!, mentionTokenFor({ username: null, display_name: "Mary Jane" }));
+    expect(inserted.text).toBe("hi @MaryJane ");
+    expect(extractMentionedUsernames(inserted.text)).toEqual(["maryjane"]);
+  });
+});
+
+describe("fallbackMentionProfile (Item 73)", () => {
+  it("keeps a row-less member mentionable as Someone", () => {
+    const fallback = fallbackMentionProfile("user-x");
+    expect(fallback.id).toBe("user-x");
+    expect(fallback.display_name).toBe("Someone");
+    expect(fallback.username).toBeNull();
+    expect(mentionTokenFor(fallback)).toBe("Someone");
   });
 });

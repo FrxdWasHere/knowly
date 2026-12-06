@@ -139,11 +139,14 @@ export function fallbackProfileForId(userId: string): PublicProfileSummary {
     avatar_emoji: "👤",
     avatar_image: null,
     is_verified: false,
+    // Placeholders only — `statsUnknown` tells the Friends page to hide
+    // the stats line instead of rendering these zeroes as real (Item 80).
     total_xp: 0,
     current_streak: 0,
     longest_streak: 0,
     grade_level: "",
     school: "",
+    statsUnknown: true,
   };
 }
 

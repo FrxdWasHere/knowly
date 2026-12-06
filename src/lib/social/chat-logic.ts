@@ -24,6 +24,7 @@ import type {
   ChatThread,
   ChatThreadMember,
   ChatThreadSummary,
+  SocialProfile,
 } from "./types";
 
 export const MESSAGE_MAX_LENGTH = 2000;
@@ -356,4 +357,45 @@ export function extractMentionedUsernames(body: string): string[] {
     }
   }
   return found;
+}
+
+/**
+ * The token inserted for an @mention (Items 72-73): the claimed username
+ * when there is one, otherwise the display name collapsed to a single
+ * token ("Mary Jane" -> "MaryJane") so the mention still parses as one
+ * `@token` and still matches for notifications and chips. A member who
+ * never claimed a username is mentionable by name instead of showing up
+ * as "@no-username" and being unpickable.
+ */
+export function mentionTokenFor(profile: {
+  username: string | null;
+  display_name: string;
+}): string {
+  if (profile.username) return profile.username;
+  const collapsed = profile.display_name.replace(/\s+/g, "");
+  return collapsed || "Someone";
+}
+
+/**
+ * Stand-in profile for a thread member whose profile row never loaded
+ * (Item 73): they still appear in the mention popup as "Someone" instead
+ * of being dropped from `mentionable`. The stats here are placeholders
+ * for a row that never loaded - the composer never renders them.
+ */
+export function fallbackMentionProfile(id: string): SocialProfile {
+  return {
+    id,
+    username: null,
+    display_name: "Someone",
+    avatar_emoji: "\u{1F464}",
+    avatar_image: null,
+    is_verified: false,
+    total_xp: 0,
+    current_streak: 0,
+    longest_streak: 0,
+    grade_level: "",
+    school: "",
+    created_at: "",
+    updated_at: "",
+  };
 }

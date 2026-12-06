@@ -18,10 +18,12 @@
  *      `markRaceDayStudied` for today, then `evaluateRace` so a race
  *      decided by today's play flips to completed.
  *
- * Deliberately NOT hooked here: `streak_milestone` (no clean milestone
- * signal at this point — the streak value is already in the profile
- * showcase) and `level_up` (same). Both need a before/after comparison
- * the store does not keep; they can be added later without touching this.
+ * Milestones and level-ups (Item 79): `recordSession` passes the streak
+ * and level before / after the session, and this module logs
+ * `streak_milestone` (with the streak in `score`) when a milestone day
+ * is crossed and `level_up` (with the new level in `score`) when the
+ * level rises. Dedupe rides on the per-summary guard below, so a
+ * double-recorded session never logs the same milestone twice.
  *
  * Safety: returns immediately when social is unconfigured (offline solo
  * use — the common case in tests), when the session answered nothing, or
@@ -55,6 +57,22 @@ export function __resetSocialSyncForTests(): void {
   syncedSummaryIds.clear();
 }
 
+/** Streak lengths worth celebrating in the feed (Item 79). */
+export const STREAK_MILESTONE_DAYS = [3, 7, 14, 30, 60, 90, 180, 365];
+
+/**
+ * The milestone crossed between two streak values, if any — the highest
+ * one crossed, so a jump from 6 to 8 days reports 7, not 3. Null when no
+ * milestone falls in (before, after].
+ */
+export function streakMilestoneCrossed(beforeStreak: number, afterStreak: number): number | null {
+  let crossed: number | null = null;
+  for (const milestone of STREAK_MILESTONE_DAYS) {
+    if (beforeStreak < milestone && afterStreak >= milestone) crossed = milestone;
+  }
+  return crossed;
+}
+
 export async function syncSocialAfterSession(input: {
   summary: SessionSummary;
   /** Local history including the new summary (newest first). */
@@ -69,6 +87,11 @@ export async function syncSocialAfterSession(input: {
    * counts once the session syncs.
    */
   studyDays?: Record<string, number>;
+  /** Streak / level before and after the session (Item 79). */
+  streakBefore?: number;
+  streakAfter?: number;
+  levelBefore?: number;
+  levelAfter?: number;
 }): Promise<SocialSyncStatus> {
   const { summary } = input;
   // A duel win bonus session answers nothing but still carries XP that
@@ -126,6 +149,31 @@ export async function syncSocialAfterSession(input: {
       }
     } catch {
       // Race marking must never break the session flow.
+    }
+  }
+  // Item 79: streak milestones and level-ups. These run for every synced
+  // session — including a 0-answer duel bonus, which still advances the
+  // streak and can push XP over a level line — and are deduped by the
+  // per-summary guard above.
+  if (input.streakBefore !== undefined && input.streakAfter !== undefined) {
+    const milestone = streakMilestoneCrossed(input.streakBefore, input.streakAfter);
+    if (milestone !== null) {
+      try {
+        await logActivityEvent({ action_type: "streak_milestone", score: milestone });
+      } catch {
+        // Feed logging must never break the session flow.
+      }
+    }
+  }
+  if (
+    input.levelBefore !== undefined &&
+    input.levelAfter !== undefined &&
+    input.levelAfter > input.levelBefore
+  ) {
+    try {
+      await logActivityEvent({ action_type: "level_up", score: input.levelAfter });
+    } catch {
+      // Feed logging must never break the session flow.
     }
   }
   return { status: "synced" };
