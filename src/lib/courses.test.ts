@@ -1,10 +1,14 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { SAMPLE_COURSE_JSON, validateCourseJson } from "./course-schema";
 import {
   READ_COMPLETE_THRESHOLD,
+  SHORT_CONTENT_DWELL_MS,
   allCourseQuestions,
   allLessons,
   bucketReadFraction,
+  contentFitsViewport,
   courseStats,
   findLesson,
   lessonProgress,
@@ -286,5 +290,34 @@ describe("course progress helpers", () => {
     expect(
       decks.filter((deck) => linkedDeckIdsForCourse(baseCourse()).includes(deck.id)),
     ).toHaveLength(2);
+  });
+});
+
+describe("short content auto-complete dwell", () => {
+  it("contentFitsViewport: fits when the article is no taller than the viewport", () => {
+    expect(contentFitsViewport(400, 800)).toBe(true);
+    expect(contentFitsViewport(800, 800)).toBe(true);
+    expect(contentFitsViewport(801, 800)).toBe(true); // 1px tolerance
+    expect(contentFitsViewport(802, 800)).toBe(false);
+    expect(contentFitsViewport(2000, 800)).toBe(false);
+  });
+
+  it("the dwell is short enough to feel instant but long enough to require reading", () => {
+    expect(SHORT_CONTENT_DWELL_MS).toBeGreaterThanOrEqual(1000);
+    expect(SHORT_CONTENT_DWELL_MS).toBeLessThanOrEqual(5000);
+  });
+
+  it("both readers use the dwell for viewport-fitting content", () => {
+    // A short lesson/module has no scrollbar, so no scroll event ever
+    // fires — the dwell timer is what lets it auto-complete at all.
+    for (const rel of [
+      "../routes/_authenticated/courses.$courseId.lessons.$lessonId.tsx",
+      "../routes/_authenticated/modules.$moduleId.index.tsx",
+    ]) {
+      const source = readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+      expect(source).toContain("contentFitsViewport(");
+      expect(source).toContain("SHORT_CONTENT_DWELL_MS");
+      expect(source).toContain("setTimeout");
+    }
   });
 });

@@ -632,6 +632,7 @@ export async function renderPageForExport(
 export async function exportNotebookPdf(
   notebookTitle: string,
   pages: NotePage[],
+  onProgress?: (done: number, total: number) => void,
 ): Promise<DownloadResult | undefined> {
   if (!pages.length) return undefined;
   // jsPDF (plus html2canvas/canvg) is a large bundle — load it only when a
@@ -654,6 +655,11 @@ export async function exportNotebookPdf(
     }
     const image = await renderPageForExport(page, 2, "image/jpeg");
     doc.addImage(image, "JPEG", 0, 0, page.width * 0.75, page.height * 0.75);
+    // Report after each page and yield, so the caller's progress text
+    // ("Rendering page 12 of 60…") actually paints between pages instead
+    // of the whole export looking frozen until `save()` at the end.
+    onProgress?.(index + 1, pages.length);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
   // jsPDF's `save()` uses the same anchor download iOS Safari ignores, so
   // hand the blob to the share-or-download helper instead.

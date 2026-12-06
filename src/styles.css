@@ -2305,6 +2305,15 @@ body {
 .document-reading .document-reading-muted {
   color: var(--document-muted);
 }
+/* Screen readers: Tailwind's `text-muted-foreground` is a light-theme grey
+   that goes unreadable on dark document themes (roughly 2–2.5:1 on
+   chalkboard/charcoal). Remap it to the theme's own muted ink, exactly as
+   the print papers already do (`.paper-flow .print-page
+   .text-muted-foreground`). Covers the lesson page, module page and shared
+   view — all three wrap their article in `.document-reading`. */
+.document-reading .text-muted-foreground {
+  color: var(--document-muted) !important;
+}
 /* Density slider: paragraph leading and gaps scale with --paper-gap (the
    print density factor, 0.6–1.5, set on the paper root). These rules are
    unlayered author CSS, so they beat both the sheet's inherited line height
@@ -2326,6 +2335,8 @@ body {
 .document-markdown h2,
 .document-markdown h3,
 .document-markdown h4,
+.document-markdown h5,
+.document-markdown h6,
 .paper-skin .print-page h1,
 .paper-skin .print-page h2,
 .paper-skin .print-page h3,

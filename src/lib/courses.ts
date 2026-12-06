@@ -82,6 +82,21 @@ export function bucketReadFraction(fraction: number): number {
 }
 
 /**
+ * Dwell for short content: a lesson/module shorter than the viewport has
+ * no scrollbar, so no scroll event ever fires and auto-complete used to be
+ * dead for it. Content that fits entirely in the viewport counts as
+ * "scrolled" once it has been continuously visible for this long — the
+ * reader still has to actually sit with it, so merely opening it does not
+ * award XP.
+ */
+export const SHORT_CONTENT_DWELL_MS = 3000;
+
+/** True when the article fits entirely in the viewport (no scrollbar). */
+export function contentFitsViewport(contentHeight: number, viewportHeight: number): boolean {
+  return contentHeight <= viewportHeight + 1;
+}
+
+/**
  * How far the reader has got through an element, from the viewport's bottom
  * edge: 0 when the element's top is just below the viewport, 1 when the
  * bottom has passed it. Pure geometry — the pages feed it

@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { EXAM_THEMES } from "@/lib/exam-print";
 import {
   DOCUMENT_THEME_DESIGNS,
   documentHighlightContrast,
   documentThemeContrast,
+  documentThemeStyle,
   getDocumentHighlight,
 } from "@/lib/document-themes";
 
@@ -44,6 +47,31 @@ describe("document theme designs", () => {
       expect(documentHighlightContrast(theme.id)).toBeGreaterThanOrEqual(4.5);
       expect(documentThemeContrast(theme.id, "screen")).toBeGreaterThanOrEqual(4.5);
       expect(documentThemeContrast(theme.id, "paper")).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+describe("document reading: muted text stays legible in dark themes", () => {
+  it("remaps text-muted-foreground to the theme's muted ink on screen", () => {
+    // The lesson/module/shared readers wrap their article in
+    // `.document-reading` and use `text-muted-foreground` for summaries and
+    // meta — a light-theme grey that was ~2:1 on dark document themes.
+    // The print papers already remap it; the screen readers must too.
+    const css = readFileSync(
+      fileURLToPath(new URL("../styles.css", import.meta.url)),
+      "utf8",
+    );
+    expect(css).toContain(".document-reading .text-muted-foreground");
+    expect(css).toContain("color: var(--document-muted) !important;");
+  });
+
+  it("documentThemeStyle sets --document-muted for every theme on screen", () => {
+    for (const theme of EXAM_THEMES) {
+      const style = documentThemeStyle(theme.id, "screen") as unknown as Record<
+        string,
+        unknown
+      >;
+      expect(style["--document-muted"]).toBeTruthy();
     }
   });
 });

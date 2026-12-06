@@ -396,3 +396,80 @@ describe("buildSections — endIndex off-by-one (finding 21)", () => {
     expect(sections![0].endIndex).toBe(text.length);
   });
 });
+
+describe("extractFromDOCX — non-w: namespace prefix (item 49)", () => {
+  /** A .docx whose WordprocessingML namespace is bound to `x:` instead of `w:`. */
+  async function makePrefixedDocx(): Promise<File> {
+    const xp = (text: string) =>
+      `<x:p><x:r><x:t>${text}</x:t></x:r></x:p>`;
+    const xListItem = (numId: number, ilvl: number, text: string) =>
+      `<x:p><x:pPr><x:numPr><x:ilvl x:val="${ilvl}"/><x:numId x:val="${numId}"/></x:numPr></x:pPr><x:r><x:t>${text}</x:t></x:r></x:p>`;
+    const zip = new JSZip();
+    zip.file("[Content_Types].xml", contentTypes());
+    zip
+      .folder("_rels")!
+      .file(
+        ".rels",
+        `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
+      );
+    zip
+      .folder("word")!
+      .file(
+        "document.xml",
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<x:document xmlns:x="${W}" xmlns:r="${R}"><x:body>${xp("First paragraph")}${xp("Second paragraph")}${xListItem(1, 1, "Nested point")}</x:body></x:document>`,
+      );
+    zip.folder("word/_rels")!.file("document.xml.rels", rels());
+    zip.folder("word")!.file("styles.xml", STYLES);
+    // Same letter numbering as NUMBERING_WITH_LETTERS, rebound to `x:` —
+    // tags and attributes via the `w:` replace, plus the declaration
+    // itself (`xmlns:w=` has no `w:` substring, so it needs its own).
+    zip
+      .folder("word")!
+      .file(
+        "numbering.xml",
+        NUMBERING_WITH_LETTERS.replace(/w:/g, "x:").replace("xmlns:w=", "xmlns:x="),
+      );
+    const buffer = await zip.generateAsync({ type: "arraybuffer" });
+    return new File([buffer], "prefixed.docx", {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+  }
+
+  it("keeps paragraph breaks and letter numbering on the fallback path", async () => {
+    const file = await makePrefixedDocx();
+    const { text } = await extractFromDOCX(file);
+    // Paragraphs stay separate lines (the old code lost the breaks and
+    // returned one wall of text: "First paragraph Second paragraph").
+    expect(text).toContain("First paragraph\nSecond paragraph");
+    expect(text).not.toContain("First paragraph Second paragraph");
+    // `a)` is the fallback's real letter format — mammoth would flatten
+    // it to `1.`, so this also proves the fallback path ran, not mammoth.
+    expect(text).toMatch(/a\) Nested point/);
+  });
+});
+
+describe("tidy() — intentional multiple spaces survive import (item 50)", () => {
+  it("keeps double spaces and indentation in plain-text imports", async () => {
+    const file = new File(["def  f(x):\n    return  x  +  1\n"], "code.txt", {
+      type: "text/plain",
+    });
+    const { text } = await extractDocument(file);
+    expect(text).toContain("def  f(x):");
+    expect(text).toContain("    return  x  +  1");
+  });
+
+  it("keeps double spaces in .docx imports (mammoth path)", async () => {
+    const file = await makeDocx({ body: p("aligned  text  here") });
+    const { text } = await extractFromDOCX(file);
+    expect(text).toContain("aligned  text  here");
+  });
+
+  it("keeps double spaces in .docx imports (fallback path)", async () => {
+    const file = await makeDocx({
+      body: p("aligned  text  here"),
+      numbering: NUMBERING_WITH_LETTERS,
+    });
+    const { text } = await extractFromDOCX(file);
+    expect(text).toContain("aligned  text  here");
+  });
+});
