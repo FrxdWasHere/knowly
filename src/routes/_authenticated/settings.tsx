@@ -65,6 +65,7 @@ import { useWallpaperUrl } from "@/hooks/use-wallpaper-url";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { useKnowly } from "@/store/knowly";
 import { useAuth } from "@/store/auth-context";
+import { useCloudSync } from "@/store/cloud-sync-context";
 import { cn } from "@/lib/utils";
 import type { Settings } from "@/lib/types";
 import { DEFAULT_SIDEBAR_GROUPS } from "@/lib/sidebar-preferences";
@@ -336,6 +337,7 @@ function SettingsPage() {
   const { canInstall, installed, isIos } = useAppInstall();
   const s = state.settings;
   const { user, loading: authLoading } = useAuth();
+  const { hasCloudCopy, eraseCloudCopy, pauseAutoPush } = useCloudSync();
   const wallpaperUrl = useWallpaperUrl(s.wallpaper);
   const avatarUrl = useAvatarUrl(s.avatarImage);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -362,6 +364,27 @@ function SettingsPage() {
     state.history.length > 0 ||
     state.results.length > 0 ||
     state.journal.length > 0;
+
+  // Fix #1: erasing must never silently destroy the cloud copy. When
+  // signed in with a cloud copy the dialog offers a choice: wipe this
+  // device only (pause the auto-push first, so the empty library is
+  // never uploaded) or wipe everywhere (erase the cloud copy first, so
+  // a cloud failure leaves the local library intact).
+  const eraseThisDeviceOnly = () => {
+    pauseAutoPush();
+    resetAll();
+    toast.success("All data erased from this device — your cloud copy was kept");
+  };
+  const eraseEverywhere = async () => {
+    try {
+      await eraseCloudCopy();
+    } catch {
+      toast.error("Could not erase the cloud copy — nothing on this device was erased");
+      return;
+    }
+    resetAll();
+    toast.success("All data erased, including your cloud copy");
+  };
 
   // Re-measure whenever the sizeable parts of the state change.
   useEffect(() => {
@@ -1349,19 +1372,37 @@ function SettingsPage() {
               This deletes your decks, courses, modules, progress, history and settings from this
               device. Notebooks are stored separately and will remain. This can’t be undone — export
               a backup first if you want to keep anything.
+              {hasCloudCopy &&
+                " You’re signed in and have a cloud copy: choose whether it survives. Erasing this device only keeps it, so you can sign in elsewhere and get it back."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep my data</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => {
-                resetAll();
-                toast.success("All data erased");
-              }}
-            >
-              Erase everything
-            </AlertDialogAction>
+            {hasCloudCopy ? (
+              <>
+                <AlertDialogAction onClick={eraseThisDeviceOnly}>
+                  Erase this device only
+                </AlertDialogAction>
+                <AlertDialogAction
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  onClick={() => {
+                    void eraseEverywhere();
+                  }}
+                >
+                  Erase everywhere
+                </AlertDialogAction>
+              </>
+            ) : (
+              <AlertDialogAction
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={() => {
+                  resetAll();
+                  toast.success("All data erased");
+                }}
+              >
+                Erase everything
+              </AlertDialogAction>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

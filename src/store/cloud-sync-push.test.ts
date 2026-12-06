@@ -192,3 +192,94 @@ describe("runCloudPush (bug-bash-2 #5)", () => {
     expect(harness.deps.setStatus).not.toHaveBeenCalledWith("error");
   });
 });
+
+describe("runCloudPush empty-library guard (fix #1)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const decksSnapshot = (count: number) =>
+    ({
+      decks: Array.from({ length: count }, (_, index) => ({ id: `deck-${index}` })),
+    }) as unknown as CloudSnapshot;
+  const emptySnapshot = { decks: [] } as unknown as CloudSnapshot;
+
+  it("refuses to overwrite a non-empty cloud copy with an empty library", async () => {
+    const { deps } = buildHarness({
+      captureSnapshot: vi.fn(async () => emptySnapshot),
+      getLastUploadedSerialized: vi.fn(() => JSON.stringify(decksSnapshot(1))),
+    });
+
+    await runCloudPush(deps);
+
+    expect(deps.replaceCloudAppState).not.toHaveBeenCalled();
+    // Critical: marking synced would make the next empty push look allowed.
+    expect(deps.markSynced).not.toHaveBeenCalled();
+    expect(deps.setNotice).toHaveBeenCalledWith(
+      expect.stringContaining("Your cloud copy was kept"),
+    );
+  });
+
+  it("allows an empty push when the last upload was empty too", async () => {
+    const { deps } = buildHarness({
+      captureSnapshot: vi.fn(async () => emptySnapshot),
+      // Serialized differently from the new snapshot (extra empty field),
+      // so the dedupe check does not short-circuit before the guard.
+      getLastUploadedSerialized: vi.fn(() => JSON.stringify({ decks: [], courses: [] })),
+    });
+
+    await runCloudPush(deps);
+
+    expect(deps.replaceCloudAppState).toHaveBeenCalledWith("user-1", emptySnapshot, "t1");
+    expect(deps.markSynced).toHaveBeenCalledWith("user-1", "t2", emptySnapshot);
+    expect(deps.saveRecoveryBackup).not.toHaveBeenCalled();
+  });
+
+  it("backs up the last-uploaded copy before a shrinking push replaces it", async () => {
+    const before = decksSnapshot(10);
+    const after = decksSnapshot(2);
+    const { deps } = buildHarness({
+      captureSnapshot: vi.fn(async () => after),
+      getLastUploadedSerialized: vi.fn(() => JSON.stringify(before)),
+    });
+
+    await runCloudPush(deps);
+
+    // The backup must be the copy about to be overwritten, not the new one.
+    expect(deps.saveRecoveryBackup).toHaveBeenCalledWith("user-1", before);
+    expect(deps.replaceCloudAppState).toHaveBeenCalledWith("user-1", after, "t1");
+    expect(
+      vi.mocked(deps.saveRecoveryBackup).mock.invocationCallOrder[0],
+    ).toBeLessThan(vi.mocked(deps.replaceCloudAppState).mock.invocationCallOrder[0]);
+  });
+
+  it("does not back up a non-shrinking push", async () => {
+    const before = decksSnapshot(10);
+    const after = {
+      decks: Array.from({ length: 10 }, (_, index) => ({ id: `renamed-${index}` })),
+    } as unknown as CloudSnapshot;
+    const { deps } = buildHarness({
+      captureSnapshot: vi.fn(async () => after),
+      getLastUploadedSerialized: vi.fn(() => JSON.stringify(before)),
+    });
+
+    await runCloudPush(deps);
+
+    expect(deps.saveRecoveryBackup).not.toHaveBeenCalled();
+    expect(deps.replaceCloudAppState).toHaveBeenCalledWith("user-1", after, "t1");
+  });
+
+  it("explicit-wipe bypass: an empty library matching the last upload is a no-op, not a refusal", async () => {
+    // After eraseCloudCopy marks the empty snapshot synced, the next
+    // auto-push of the same empty library must neither push nor warn.
+    const { deps } = buildHarness({
+      captureSnapshot: vi.fn(async () => emptySnapshot),
+      getLastUploadedSerialized: vi.fn(() => JSON.stringify(emptySnapshot)),
+    });
+
+    await runCloudPush(deps);
+
+    expect(deps.replaceCloudAppState).not.toHaveBeenCalled();
+    expect(deps.setNotice).not.toHaveBeenCalled();
+  });
+});

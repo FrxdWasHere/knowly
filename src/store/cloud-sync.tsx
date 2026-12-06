@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
 import { DEFAULT_STATE } from "@/lib/defaults";
-import { decideInitialCloudLoad, isEffectivelyEmptyLibrary } from "@/lib/cloud-account-switch";
+import { decideInitialCloudLoad, countLibraryItems, isEffectivelyEmptyLibrary } from "@/lib/cloud-account-switch";
 import {
   createCloudAppState,
   loadCloudAppState,
@@ -50,6 +50,22 @@ function serializeSnapshot(value: unknown): string {
 function readStorage(key: string): string | null {
   try {
     return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Parses a serialized snapshot back, or null when there is none / it is
+ * damaged. Null means "unknown baseline", never "empty": callers that
+ * guard on the last upload must allow the push when this returns null.
+ */
+function parseSnapshot(serialized: string): CloudSnapshot | null {
+  if (!serialized) return null;
+  try {
+    const parsed: unknown = JSON.parse(serialized);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return parsed as CloudSnapshot;
   } catch {
     return null;
   }
@@ -174,9 +190,42 @@ export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
     const serialized = serializeSnapshot(snapshot);
     if (serialized === deps.getLastUploadedSerialized()) return;
 
+    // Fix #1: an effectively-empty library must never silently overwrite a
+    // non-empty cloud copy. After "Erase all data" the provider still
+    // thinks this device owns the cloud copy, so without this guard the
+    // auto-push would treat the empty library as newer edits and destroy
+    // the only other copy. Refuse the push and say the cloud copy was
+    // kept; do NOT mark synced — that would make the next empty push
+    // look allowed. An unknown or unparseable last upload ("", the
+    // first-push baseline) stays "allow", so a genuinely new account can
+    // still push its first (empty) snapshot.
+    const lastUploadedSnapshot = parseSnapshot(deps.getLastUploadedSerialized());
+    if (
+      isEffectivelyEmptyLibrary(snapshot) &&
+      lastUploadedSnapshot &&
+      !isEffectivelyEmptyLibrary(lastUploadedSnapshot)
+    ) {
+      deps.setNotice(
+        "Your cloud copy was kept — this device's library is empty. To clear the cloud copy too, use Settings → Erase all data → “Erase everywhere”.",
+      );
+      deps.setStatus("synced");
+      return;
+    }
+
     deps.setStatus("syncing");
     const remoteUpdatedAt = deps.getRemoteUpdatedAt();
     if (!remoteUpdatedAt) return;
+    // A push that would shrink the cloud copy to under half its size
+    // backs the copy about to be overwritten up first — a mistaken bulk
+    // delete on this device stays recoverable. The backup is the
+    // last-uploaded snapshot, not the new local one.
+    if (lastUploadedSnapshot && !isEffectivelyEmptyLibrary(lastUploadedSnapshot)) {
+      const beforeCount = countLibraryItems(lastUploadedSnapshot);
+      if (beforeCount > 0 && countLibraryItems(snapshot) < beforeCount / 2) {
+        await deps.saveRecoveryBackup(userId, lastUploadedSnapshot);
+        if (!deps.isStillCurrent()) return;
+      }
+    }
     const updatedAt = await deps.replaceCloudAppState(userId, snapshot, remoteUpdatedAt);
     if (!deps.isStillCurrent()) return;
     if (!updatedAt) {
@@ -242,6 +291,11 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
   const lastUploaded = useRef("");
   const activeUser = useRef<string | null>(null);
   const initializedFor = useRef<string | null>(null);
+  // Fix #1: one-shot pause for the auto-push effect, set by pauseAutoPush
+  // before an "erase this device only" wipe. The effect consumes it on
+  // its next firing; it is deliberately NOT sticky, or later edits would
+  // never auto-sync again. markSynced clears it as a safety.
+  const pauseAutoPushRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
   // The signed-in user, for identity re-checks after awaits in sync work.
@@ -259,6 +313,9 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     activeUser.current = id;
     remoteAt.current = updatedAt;
     lastUploaded.current = serializeSnapshot(snapshot);
+    // A completed sync means the pause (if any) has served its purpose;
+    // never let a stale one-shot flag linger and swallow a later push.
+    pauseAutoPushRef.current = false;
     writeStorage(ACTIVE_USER_KEY, id);
     writeStorage(`${LAST_SEEN_PREFIX}.${id}`, updatedAt);
     // Keep this account's stored local profile current, so switching to
@@ -433,6 +490,16 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     if (status !== "synced" || !user || !remoteAt.current || activeUser.current !== user.id) return;
 
     const timer = window.setTimeout(() => {
+      // Fix #1: an "erase this device only" wipe set the one-shot pause —
+      // consume it and skip this push so the empty library never reaches
+      // the cloud copy. The flag is checked here, at timer fire, not at
+      // effect entry: the effect re-runs (and clears this timer) on every
+      // state change, and clearing the flag there would swallow the pause
+      // before any push was actually skipped.
+      if (pauseAutoPushRef.current) {
+        pauseAutoPushRef.current = false;
+        return;
+      }
       // Capture the user id at timer fire; runCloudPush re-checks after
       // every await that this user is still the signed-in one.
       const userId = user.id;
@@ -463,6 +530,21 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     setNotice(null);
     try {
       const snapshot = await captureSnapshot(stateRef.current);
+      // Fix #1: the same empty-over-non-empty guard as the auto-push —
+      // a manual "Sync this device up" after an erase must not destroy
+      // the cloud copy either. The explicit wipe path is eraseCloudCopy.
+      const lastUploadedSnapshot = parseSnapshot(lastUploaded.current);
+      if (
+        isEffectivelyEmptyLibrary(snapshot) &&
+        lastUploadedSnapshot &&
+        !isEffectivelyEmptyLibrary(lastUploadedSnapshot)
+      ) {
+        const message =
+          "This device's library is empty, so the cloud copy was kept. To clear the cloud copy too, use Settings → Erase all data → “Erase everywhere”.";
+        setError(message);
+        setStatus("error");
+        throw new Error(message);
+      }
       const updatedAt = await overwriteCloudAppState(user.id, snapshot);
       markSynced(user.id, updatedAt, snapshot);
       setNotice("Cloud copy replaced with this device's library.");
@@ -474,6 +556,50 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       throw syncError;
     }
   }, [user, markSynced]);
+
+  /**
+   * Fix #1: the explicit wipe path. Backs the cloud copy up as a recovery
+   * backup first, then replaces it with an empty library and marks synced.
+   * The guarded replace refuses when another device wrote since this
+   * device last saw the copy — a cloud failure leaves the local library
+   * intact, so callers must only wipe the device after this resolves.
+   */
+  const eraseCloudCopy = useCallback(async () => {
+    if (!user) throw new Error("Sign in before erasing your cloud copy.");
+    setStatus("syncing");
+    setError(null);
+    setNotice(null);
+    try {
+      const latest = await loadCloudAppState(user.id);
+      if (!latest) throw new Error("There is no cloud copy to erase.");
+      await saveRecoveryBackup(user.id, latest.state);
+      const empty = freshDefaultSnapshot();
+      const expectedUpdatedAt = remoteAt.current ?? latest.updatedAt;
+      const updatedAt = await replaceCloudAppState(user.id, empty, expectedUpdatedAt);
+      if (!updatedAt) {
+        throw new Error(
+          "The cloud copy changed on another device — try erasing it again.",
+        );
+      }
+      markSynced(user.id, updatedAt, empty);
+      setNotice("Cloud copy erased — a recovery backup was saved on this device first.");
+      setStatus("synced");
+    } catch (syncError: unknown) {
+      console.error("[Cloud sync] Could not erase the cloud copy:", syncError);
+      setError(describeError(syncError));
+      setStatus("error");
+      throw syncError;
+    }
+  }, [user, markSynced]);
+
+  /**
+   * Fix #1: one-shot pause for the auto-push effect, used before an
+   * "erase this device only" wipe. The effect consumes it on its next
+   * firing; markSynced clears it as a safety. Never sticky.
+   */
+  const pauseAutoPush = useCallback(() => {
+    pauseAutoPushRef.current = true;
+  }, []);
 
   const restoreFromCloud = useCallback(async () => {
     if (!user) throw new Error("Sign in before restoring from the cloud.");
@@ -559,6 +685,8 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       notice,
       uploadThisDevice,
       restoreFromCloud,
+      eraseCloudCopy,
+      pauseAutoPush,
       downloadCloudBackup,
       listRecoveryBackups: listRecoveryBackupsForUser,
       restoreRecoveryBackup,
@@ -571,6 +699,8 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       notice,
       uploadThisDevice,
       restoreFromCloud,
+      eraseCloudCopy,
+      pauseAutoPush,
       downloadCloudBackup,
       listRecoveryBackupsForUser,
       restoreRecoveryBackup,
