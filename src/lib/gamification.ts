@@ -1,4 +1,5 @@
-import type { AnswerRecord, Deck, Progress, QuizResult } from "./types";
+import type { AnswerRecord, Deck, Progress, Question, QuizResult } from "./types";
+import type { SrsGrade } from "./srs";
 
 export const XP_PER_ANSWER = 2;
 export const XP_PER_CORRECT = 8;
@@ -34,6 +35,19 @@ export function xpForAnswer(record: AnswerRecord, combo: number) {
   return Math.round((base + (record.correct ? diffBonus : 0)) * comboMultiplier(combo));
 }
 
+/**
+ * Daily Review XP by self-grade (#29). A card barely recalled ("hard")
+ * earns half the base XP of a confident answer, "again" earns nothing, and
+ * "easy" keeps the usual +2 bonus — so XP tracks recall strength instead
+ * of paying a shaky card the same as a solid one.
+ */
+export function xpForReviewGrade(grade: SrsGrade, record: AnswerRecord): number {
+  if (grade === "again") return 0;
+  const base = xpForAnswer(record, 0);
+  if (grade === "hard") return Math.round(base / 2);
+  return base + (grade === "easy" ? 2 : 0);
+}
+
 /** Longest run of consecutive correct, non-skipped answers. */
 export function bestComboOfAnswers(answers: AnswerRecord[]): number {
   let best = 0;
@@ -43,6 +57,45 @@ export function bestComboOfAnswers(answers: AnswerRecord[]): number {
     best = Math.max(best, combo);
   }
   return best;
+}
+
+/**
+ * One record per question, decided by the FIRST attempt. Study retries
+ * append a second record for the same question (miss, then correct on the
+ * retry); session totals must count that card once, as its first attempt
+ * decided it, while the recap still lists both attempts.
+ */
+export function firstAttemptPerQuestion(answers: AnswerRecord[]): AnswerRecord[] {
+  const firstByQuestion = new Map<string, AnswerRecord>();
+  for (const answer of answers) {
+    if (!firstByQuestion.has(answer.questionId)) firstByQuestion.set(answer.questionId, answer);
+  }
+  return [...firstByQuestion.values()];
+}
+
+/**
+ * Complete a timed-out quiz/exam attempt: every pool question past the
+ * answered ones counts as asked-but-wrong (not skipped), so the total is
+ * the pool size and the percentage is over the whole attempt. Answering 2
+ * of 30 correctly and letting the clock expire must score 2/30, not 100%.
+ * Unanswered questions were never answered, so they carry no given answer
+ * and no time — and nothing here grades SRS.
+ */
+export function completeTimedOutAttempt(
+  pool: Question[],
+  answers: AnswerRecord[],
+): AnswerRecord[] {
+  const unanswered: AnswerRecord[] = pool.slice(answers.length).map((question) => ({
+    questionId: question.id,
+    deckId: (question as Question & { deckId?: string }).deckId ?? "",
+    type: question.type,
+    difficulty: question.difficulty,
+    concept: question.concept,
+    correct: false,
+    skipped: false,
+    timeMs: 0,
+  }));
+  return [...answers, ...unanswered];
 }
 
 /**
@@ -64,6 +117,51 @@ export function overrideQuizAnswer(
   const answers = result.answers.map((a, i) =>
     i === index ? { ...a, correct: true, overridden: true } : a,
   );
+  const answered = answers.filter((a) => !a.skipped).length;
+  const score = answers.filter((a) => a.correct).length;
+  const percentage = answered ? Math.round((score / answered) * 100) : 0;
+  let xpEarned = 0;
+  if (xpEnabled) {
+    let combo = 0;
+    for (const a of answers) {
+      xpEarned += xpForAnswer(a, combo);
+      combo = a.correct && !a.skipped ? combo + 1 : 0;
+    }
+  }
+  return {
+    ...result,
+    answers,
+    score,
+    percentage,
+    passed: percentage >= result.config.passingScore,
+    xpEarned,
+  };
+}
+
+/**
+ * Feature 125 — fold a "retry incorrect" run back into the original quiz
+ * result. Each retried answer replaces its original (by question id); score,
+ * percentage, pass state and XP are recomputed from the corrected answers
+ * with the same combo replay `overrideQuizAnswer` uses, so a successful
+ * retry truly corrects the record instead of stacking a second session on
+ * top of the first. Returns null when no answer changed correctness — the
+ * caller then leaves the stored session alone.
+ */
+export function mergeRetryAnswers(
+  result: QuizResult,
+  retryAnswers: AnswerRecord[],
+  xpEnabled: boolean,
+): QuizResult | null {
+  const byId = new Map<string, AnswerRecord>();
+  for (const a of retryAnswers) byId.set(a.questionId, a);
+  let changed = false;
+  const answers = result.answers.map((a) => {
+    const retry = byId.get(a.questionId);
+    if (!retry || retry.correct === a.correct) return a;
+    changed = true;
+    return { ...retry };
+  });
+  if (!changed) return null;
   const answered = answers.filter((a) => !a.skipped).length;
   const score = answers.filter((a) => a.correct).length;
   const percentage = answered ? Math.round((score / answered) * 100) : 0;

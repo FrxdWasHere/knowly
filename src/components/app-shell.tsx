@@ -46,7 +46,7 @@ import {
 } from "@/lib/shared-view-tools";
 
 export type { SharedModuleTool } from "@/lib/shared-view-tools";
-import { NAV_GROUPS, type NavGroup, type NavItem } from "@/lib/navigation";
+import { NAV_GROUPS, isNavItemActive, type NavGroup, type NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { isFullBleedRoute } from "@/lib/full-bleed";
 import { Button } from "@/components/ui/button";
@@ -87,9 +87,6 @@ function resolveNavGroups(
     ];
   });
 }
-
-const isNavItemActive = (item: NavItem, pathname: string) =>
-  item.active ?? (item.exact ? pathname === item.to : pathname.startsWith(item.to));
 
 const navLinkClass = (active: boolean) =>
   cn(
@@ -429,7 +426,7 @@ export function AppShell({
   /** Sections stay open by default; a click on the heading tucks it away. */
   const [closedGroups, setClosedGroups] = useState<string[]>([]);
   const activeGroupId = navGroups.find((group) =>
-    group.items.some((item) => isNavItemActive(item, pathname)),
+    group.items.some((item) => isNavItemActive(item, pathname, search, group.items)),
   )?.id;
   useEffect(() => {
     if (!activeGroupId) return;
@@ -595,7 +592,7 @@ export function AppShell({
                   <div key={group.id} className="mt-4 space-y-0.5 first:mt-1">
                     <div aria-hidden className="mx-3 mb-2 border-t border-sidebar-border" />
                     {group.items.map((item, index) => {
-                      const active = isNavItemActive(item, pathname);
+                      const active = isNavItemActive(item, pathname, search, group.items);
                       const icon = (
                         <span className={cn(navIconClass(active), "relative")}>
                           <item.icon className="size-4" />
@@ -614,6 +611,7 @@ export function AppShell({
                           type="button"
                           onClick={item.onClick}
                           title={title}
+                          aria-label={title}
                           className={cn(navLinkClass(active), "w-full justify-center px-2")}
                         >
                           {icon}
@@ -623,6 +621,7 @@ export function AppShell({
                           key={`${group.id}-${item.to}-${item.label}-${index}`}
                           to={item.to}
                           title={title}
+                          aria-label={title}
                           className={cn(navLinkClass(active), "justify-center px-2")}
                         >
                           {icon}
@@ -646,7 +645,9 @@ export function AppShell({
                 <>
                   {visibleNavGroups.map((group) => {
                     const closed = closedGroups.includes(group.id);
-                    const hasActive = group.items.some((item) => isNavItemActive(item, pathname));
+                    const hasActive = group.items.some((item) =>
+                      isNavItemActive(item, pathname, search, group.items),
+                    );
                     const panelId = `sidebar-section-${group.id.replace(/[^a-z0-9]/gi, "-").toLowerCase()}`;
                     return (
                       <section key={group.id} className="mt-4 first:mt-1" aria-label={group.label}>
@@ -688,7 +689,7 @@ export function AppShell({
                               <li key={`${group.id}-${item.to}-${item.label}-${index}`}>
                                 <NavRow
                                   item={item}
-                                  active={isNavItemActive(item, pathname)}
+                                  active={isNavItemActive(item, pathname, search, group.items)}
                                   dueCount={dueCount}
                                   pendingFriendRequests={pendingFriendRequests}
                                 />
@@ -842,7 +843,11 @@ export function AppShell({
                       {user.email}
                     </span>
                     <Button asChild variant="outline" size="sm">
-                      <Link to="/account" title="Account and cloud sync">
+                      <Link
+                        to="/account"
+                        title="Account and cloud sync"
+                        aria-label="Account and cloud sync"
+                      >
                         <Cloud />
                         <span className="hidden sm:inline">Sync</span>
                       </Link>

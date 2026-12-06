@@ -137,6 +137,36 @@ describe("print regression: exam DOCX honours every theme", () => {
   });
 });
 
+describe("print regression: one font — papers pin the default font", () => {
+  it("exam, course and module papers override both document font vars", () => {
+    for (const file of [
+      "../components/print/exam-paper.tsx",
+      "../components/print/course-paper.tsx",
+      "../components/print/module-paper.tsx",
+    ]) {
+      const source = read(file);
+      expect(source, file).toContain("DEFAULT_DOCUMENT_FONT");
+      expect(source, file).toContain('"--document-body-font": DEFAULT_DOCUMENT_FONT');
+      expect(source, file).toContain('"--document-heading-font": DEFAULT_DOCUMENT_FONT');
+    }
+    // The exam paper no longer reads the saved font choice at all…
+    const exam = read("../components/print/exam-paper.tsx");
+    expect(exam).not.toContain("EXAM_FONTS");
+    expect(exam).not.toContain("font.stack");
+    // …and the exam page no longer offers a font picker (the field stays
+    // on saved papers and the Word export still honours it).
+    const page = read("../routes/_authenticated/print.tsx");
+    expect(page).not.toContain("EXAM_FONTS");
+    // The module/course papers no longer read the saved typeface either.
+    expect(read("../components/print/course-paper.tsx")).not.toContain(
+      "TYPEFACE_OPTIONS.find",
+    );
+    expect(read("../components/print/module-paper.tsx")).not.toContain(
+      "TYPEFACE_OPTIONS.find",
+    );
+  });
+});
+
 describe("print regression: dark washes stay legible", () => {
   it("the exam print sheet drops dark washes and pale ink in print", () => {
     const css = read("../styles.css");

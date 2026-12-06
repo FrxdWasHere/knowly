@@ -155,6 +155,7 @@ export function validateModuleJson(raw: string): ModuleValidationResult {
     blocks,
     questions,
     linkedDeckIds: parsed.data.linkedDeckIds,
+    favorite: false,
     createdAt: now,
     updatedAt: now,
   };

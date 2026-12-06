@@ -163,3 +163,20 @@ describe("dark mode present: Potato Mode stays theme-neutral", () => {
     expect(block).toContain("box-shadow: none !important;");
   });
 });
+
+describe("dark mode present: reading pages remap app text tokens to document vars", () => {
+  it("styles.css remaps muted/foreground text inside .document-reading", () => {
+    // App tokens are unreadable inside a document article whenever the
+    // app theme and the document theme disagree (measured: light-app
+    // muted on terminal paper 2.40:1, dark-app muted on classic paper
+    // 2.31:1, full-strength app foreground ~1:1 either way). The remap
+    // mirrors the print-side rule for .print-page.
+    const css = read("../styles.css");
+    expect(css).toContain(".document-reading .text-muted-foreground");
+    expect(css).toContain("color: var(--document-muted) !important;");
+    expect(css).toContain('.document-reading [class*="text-foreground"]');
+    expect(css).toContain("color: var(--document-ink) !important;");
+    expect(css).toContain('.document-reading [class*="text-foreground/80"]');
+    expect(css).toContain('.document-reading [class*="text-foreground/70"]');
+  });
+});

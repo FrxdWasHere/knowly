@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { MathText } from "@/components/math/math-text";
 import { QuestionPractice } from "@/components/questions/question-practice";
-import { ModuleMarkdownText } from "@/components/module-markdown";
+import { ModuleMarkdownText } from "@/components/module-markdown-lazy";
 import { SharedThemeToggle } from "@/components/share/shared-theme-toggle";
 import { AppShell, PageHeader, type SharedDeckTool } from "@/components/app-shell";
 import type { SharedModuleTool } from "@/lib/shared-view-tools";
@@ -401,7 +401,20 @@ function ModuleOutline({
       <h2 className="font-display text-sm font-semibold">In this module</h2>
       <ol className="mt-2 space-y-1">
         {headings.map((heading) => (
-          <li key={heading.id} className={heading.level === 3 ? "pl-4" : undefined}>
+          <li
+            key={heading.id}
+            className={
+              heading.level === 3
+                ? "pl-4"
+                : heading.level === 4
+                  ? "pl-6"
+                  : heading.level === 5
+                    ? "pl-8"
+                    : heading.level === 6
+                      ? "pl-10"
+                      : undefined
+            }
+          >
             <a
               href={`#${heading.id}`}
               className={

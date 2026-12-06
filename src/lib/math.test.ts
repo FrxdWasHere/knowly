@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { hasLatex, latexHtml, splitMath } from "./math";
+import { hasLatex, splitMath } from "./math";
+import { latexHtml } from "./latex";
 
 describe("splitMath", () => {
   it("returns plain text untouched", () => {

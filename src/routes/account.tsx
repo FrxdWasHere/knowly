@@ -29,7 +29,8 @@ import {
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
-import type { RecoveryBackupMeta } from "@/store/cloud-sync";
+import { syncProfileFromSettings } from "@/lib/social";
+import type { LocalSnapshotMeta, RecoveryBackupMeta } from "@/store/cloud-sync";
 import { resolveBackNavigation } from "@/lib/back-navigation";
 import { downloadOrShare } from "@/lib/download-or-share";
 import {
@@ -65,9 +66,11 @@ function AccountPage() {
     downloadCloudBackup,
     listRecoveryBackups,
     restoreRecoveryBackup,
+    listLocalSnapshots,
+    deleteLocalSnapshot,
     retry,
   } = useCloudSync();
-  const { state, exportState } = useKnowly();
+  const { state, exportState, updateSettings } = useKnowly();
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
@@ -81,6 +84,8 @@ function AccountPage() {
   const [knownAccounts, setKnownAccounts] = useState<KnownAccount[]>([]);
   const [profileSyncPending, setProfileSyncPending] = useState(false);
   const [profileSyncBusy, setProfileSyncBusy] = useState(false);
+  const [localSnapshots, setLocalSnapshots] = useState<LocalSnapshotMeta[]>([]);
+  const [localSnapshotsLoading, setLocalSnapshotsLoading] = useState(false);
   const router = useRouter();
   const navigate = useNavigate();
 
@@ -152,6 +157,27 @@ function AccountPage() {
       setProfileSyncBusy(false);
     }
   };
+
+  // Item 104: stashed per-account copies on this device. They exist so
+  // switching accounts restores a library without re-downloading — but
+  // they used to accumulate forever, including other people's libraries
+  // on shared devices. List them here so each one can be deleted; the
+  // account's cloud copy is untouched, so deleting one only means that
+  // account re-downloads on its next sign-in.
+  const refreshLocalSnapshots = useCallback(async () => {
+    setLocalSnapshotsLoading(true);
+    try {
+      setLocalSnapshots(await listLocalSnapshots());
+    } catch {
+      setLocalSnapshots([]);
+    } finally {
+      setLocalSnapshotsLoading(false);
+    }
+  }, [listLocalSnapshots]);
+
+  useEffect(() => {
+    void refreshLocalSnapshots();
+  }, [refreshLocalSnapshots]);
 
   // Bug-bash-1 bug 7: return to the last page in router history instead of
   // a fixed location. canGoBack() is false when the user landed directly
@@ -285,22 +311,35 @@ function AccountPage() {
               </p>
             )}
 
-            {profileSyncPending && (
-              <div
-                role="status"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-primary/40 bg-primary/10 p-3"
-              >
-                <p className="text-sm">
-                  Your profile hasn&apos;t synced to Knowly social yet — it will retry automatically
-                  when you&apos;re back online.
+            {(profileSyncPending || state.settings.profileSyncPending) && (
+              <div role="alert" className="rounded-xl border-2 border-warning/40 bg-warning/10 p-4">
+                <p className="text-sm font-bold">Your profile hasn&apos;t synced yet</p>
+                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                  Knowly couldn&apos;t save your profile when you finished onboarding — usually
+                  because you were offline — so friends and leagues may see a blank profile until it
+                  syncs.
                 </p>
                 <Button
-                  size="sm"
                   variant="outline"
-                  onClick={() => void retryProfileSync()}
-                  disabled={profileSyncBusy}
+                  size="sm"
+                  className="mt-3"
+                  disabled={busy || profileSyncBusy}
+                  onClick={() =>
+                    void run(async () => {
+                      // Item 144: retry the queued sync first; item 97:
+                      // then retry the flag-based sync and clear the flag
+                      // only once the profile actually lands.
+                      await retryProfileSync();
+                      const result = await syncProfileFromSettings(
+                        state.settings,
+                        state.onboardingComplete,
+                      );
+                      if (!result.ok) throw new Error(result.message);
+                      updateSettings({ profileSyncPending: false });
+                    })
+                  }
                 >
-                  {profileSyncBusy ? "Retrying…" : "Retry now"}
+                  <RefreshCw /> Retry profile sync
                 </Button>
               </div>
             )}
@@ -481,6 +520,63 @@ function AccountPage() {
                     </li>
                   ))}
                 </ul>
+              )}
+              {/* Item 104: stashed copies from OTHER accounts on this
+                  device. The current account's snapshot is already listed
+                  above (item 143), so only other accounts show here —
+                  deleting one just means that account re-downloads on its
+                  next sign-in; its cloud copy is untouched. */}
+              {localSnapshotsLoading ? (
+                <p className="text-sm text-muted-foreground" role="status">
+                  Loading stored copies…
+                </p>
+              ) : (
+                localSnapshots.filter((snapshot) => snapshot.userId !== user?.id).length > 0 && (
+                  <div className="space-y-2 border-t border-border pt-3">
+                    <h3 className="text-sm font-bold">Other accounts on this device</h3>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      When you switch accounts, the outgoing library is stashed here so switching
+                      back restores it without re-downloading.
+                    </p>
+                    <ul className="space-y-2">
+                      {localSnapshots
+                        .filter((snapshot) => snapshot.userId !== user?.id)
+                        .map((snapshot) => (
+                          <li
+                            key={snapshot.userId}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-border bg-surface-2/60 p-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold">
+                                Account {snapshot.userId.slice(0, 8)}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {snapshot.deckCount === null
+                                  ? "Library size unknown — this copy may be damaged"
+                                  : `${snapshot.deckCount} decks · ${snapshot.courseCount ?? 0} courses` +
+                                    (snapshot.byteSize === null
+                                      ? ""
+                                      : ` · ${(snapshot.byteSize / 1024).toFixed(0)} KB`)}
+                              </p>
+                            </div>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                void run(async () => {
+                                  await deleteLocalSnapshot(snapshot.userId);
+                                  await refreshLocalSnapshots();
+                                })
+                              }
+                              disabled={busy}
+                            >
+                              Delete
+                            </Button>
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                )
               )}
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Button

@@ -321,7 +321,7 @@ function pick<T>(items: T[], count: number): T[] {
   return items.slice(0, Math.max(0, count));
 }
 
-function questionMinutes(questions: Question[]): number {
+export function questionMinutes(questions: Question[]): number {
   const seconds = questions.reduce((total, q) => total + (SECONDS_BY_TYPE[q.type] ?? 45), 0);
   return Math.max(2, Math.ceil(seconds / 60));
 }
@@ -1768,12 +1768,20 @@ export function rebuildLearningPath(
     stage.activities.forEach((activity) =>
       activity.questions.forEach((ref) => {
         const existing = history.get(ref.questionId);
-        history.set(ref.questionId, {
-          ...ref,
-          attempts: (existing?.attempts ?? 0) + ref.attempts,
-          correctAttempts: (existing?.correctAttempts ?? 0) + ref.correctAttempts,
-          mastered: Boolean(existing?.mastered) || ref.mastered,
-        });
+        if (!existing) {
+          history.set(ref.questionId, { ...ref });
+          return;
+        }
+        // Latest evidence wins (#22). A card can appear twice — its
+        // original plus a reinforcement copy queued after a miss — and
+        // summing attempts or OR-ing `mastered` across the two refs
+        // resurrects mastery a later miss had cleared and inflates the
+        // count. Keep the single most recent ref (max lastAnsweredAt;
+        // an unanswered copy never outranks an answered one, and ties
+        // fall to the later copy in path order).
+        const refTime = ref.lastAnsweredAt ?? -Infinity;
+        const existingTime = existing.lastAnsweredAt ?? -Infinity;
+        if (refTime >= existingTime) history.set(ref.questionId, { ...ref });
       }),
     ),
   );
@@ -1806,6 +1814,271 @@ export function rebuildLearningPath(
     createdAt: previous.createdAt,
     source: options.source ?? previous.source,
   });
+}
+
+/* ------------------------------------------------------------------ *
+ * Feature 123 — learning-path repair and re-plan
+ * ------------------------------------------------------------------ */
+
+export type PathIssueKind = "uncovered" | "dangling" | "stale-minutes" | "duplicate";
+
+export interface PathIssue {
+  kind: PathIssueKind;
+  questionId?: string;
+  stageId?: string;
+  activityId?: string;
+  detail: string;
+}
+
+export interface PathAudit {
+  issues: PathIssue[];
+  healthy: boolean;
+  uncovered: number;
+  dangling: number;
+  staleMinutes: number;
+  duplicates: number;
+}
+
+interface PathRefLocation {
+  stageId: string;
+  activityId: string;
+  ref: ActivityQuestionReference;
+}
+
+function pathRefLocations(path: LearningPath): Map<string, PathRefLocation[]> {
+  const byId = new Map<string, PathRefLocation[]>();
+  const stages = Array.isArray(path?.stages) ? path.stages : [];
+  for (const stage of stages) {
+    if (!stage || typeof stage !== "object") continue;
+    const activities = Array.isArray(stage.activities) ? stage.activities : [];
+    for (const activity of activities) {
+      if (!activity || typeof activity !== "object") continue;
+      const refs = Array.isArray(activity.questions) ? activity.questions : [];
+      for (const ref of refs) {
+        if (!ref || typeof ref.questionId !== "string") continue;
+        const list = byId.get(ref.questionId) ?? [];
+        list.push({ stageId: stage.id, activityId: activity.id, ref });
+        byId.set(ref.questionId, list);
+      }
+    }
+  }
+  return byId;
+}
+
+/**
+ * Feature 123 — path health check. Reports the four ways a path goes
+ * stale, without changing anything:
+ * - uncovered: an active deck question no activity references;
+ * - dangling: a reference to a question that is no longer in the deck
+ *   (or is paused, so the path can never serve it);
+ * - stale-minutes: an activity or stage estimate that no longer matches
+ *   the questions it holds (recomputed with `questionMinutes`);
+ * - duplicate: one question listed twice inside a single activity (the
+ *   builder never does this; a question taught in several activities is
+ *   normal pedagogy, not a duplicate).
+ * Malformed stored paths degrade to an empty audit, never a throw.
+ */
+export function auditLearningPath(path: LearningPath | undefined, deck: Deck): PathAudit {
+  const issues: PathIssue[] = [];
+  if (!path || typeof path !== "object") {
+    return { issues, healthy: true, uncovered: 0, dangling: 0, staleMinutes: 0, duplicates: 0 };
+  }
+  const active = deck.questions.filter((question) => isCardActive(deck, question.id));
+  const byId = pathRefLocations(path);
+  const deckIds = new Set(deck.questions.map((question) => question.id));
+  const paused = new Set(deck.suspended ?? []);
+
+  for (const question of active) {
+    if (!byId.has(question.id)) {
+      issues.push({
+        kind: "uncovered",
+        questionId: question.id,
+        detail: `“${question.question.slice(0, 60)}” is not on the path.`,
+      });
+    }
+  }
+
+  for (const [questionId, locations] of byId) {
+    if (!deckIds.has(questionId)) {
+      issues.push({
+        kind: "dangling",
+        questionId,
+        stageId: locations[0]?.stageId,
+        activityId: locations[0]?.activityId,
+        detail: `References a question that is no longer in the deck.`,
+      });
+    } else if (paused.has(questionId)) {
+      issues.push({
+        kind: "dangling",
+        questionId,
+        stageId: locations[0]?.stageId,
+        activityId: locations[0]?.activityId,
+        detail: `References a paused card, so the path can never serve it.`,
+      });
+    }
+  }
+
+  const stages = Array.isArray(path.stages) ? path.stages : [];
+
+  // Duplicates: the same question twice inside ONE activity. A question
+  // appearing in several activities is normal pedagogy — the builder
+  // teaches the same cards, then quizzes them — so only a within-activity
+  // repeat (which the builder never produces) counts as stale.
+  for (const stage of stages) {
+    if (!stage || typeof stage !== "object") continue;
+    const activities = Array.isArray(stage.activities) ? stage.activities : [];
+    for (const activity of activities) {
+      if (!activity || typeof activity !== "object") continue;
+      const refs = Array.isArray(activity.questions) ? activity.questions : [];
+      const seen = new Set<string>();
+      for (const ref of refs) {
+        if (!ref || typeof ref.questionId !== "string") continue;
+        if (seen.has(ref.questionId)) {
+          issues.push({
+            kind: "duplicate",
+            questionId: ref.questionId,
+            stageId: stage.id,
+            activityId: activity.id,
+            detail: `“${activity.title}” lists this question twice; its progress is split.`,
+          });
+        }
+        seen.add(ref.questionId);
+      }
+    }
+  }
+
+  for (const stage of stages) {
+    if (!stage || typeof stage !== "object") continue;
+    const activities = Array.isArray(stage.activities) ? stage.activities : [];
+    let stageExpected = 0;
+    for (const activity of activities) {
+      if (!activity || typeof activity !== "object") continue;
+      const refs = Array.isArray(activity.questions) ? activity.questions : [];
+      const resolved = refs
+        .map((ref) => deck.questions.find((q) => q.id === ref.questionId))
+        .filter((q): q is Question => Boolean(q));
+      const expected = questionMinutes(resolved);
+      stageExpected += expected;
+      if (activity.estimatedMinutes !== expected) {
+        issues.push({
+          kind: "stale-minutes",
+          stageId: stage.id,
+          activityId: activity.id,
+          detail: `“${activity.title}” says ${activity.estimatedMinutes} min but its questions take ${expected} min.`,
+        });
+      }
+    }
+    if (stage.estimatedMinutes !== stageExpected) {
+      issues.push({
+        kind: "stale-minutes",
+        stageId: stage.id,
+        detail: `“${stage.title}” says ${stage.estimatedMinutes} min but its activities take ${stageExpected} min.`,
+      });
+    }
+  }
+
+  return {
+    issues,
+    healthy: issues.length === 0,
+    uncovered: issues.filter((i) => i.kind === "uncovered").length,
+    dangling: issues.filter((i) => i.kind === "dangling").length,
+    staleMinutes: issues.filter((i) => i.kind === "stale-minutes").length,
+    duplicates: issues.filter((i) => i.kind === "duplicate").length,
+  };
+}
+
+/**
+ * Latest-evidence merge for one question's history: when a card appears in
+ * several refs (original plus reinforcement copy), keep the single most
+ * recent ref (max `lastAnsweredAt`, ties broken by more attempts) instead
+ * of summing attempts and OR-ing mastery — the item-22 shape, applied
+ * here so a repair never resurrects mastery a later miss had cleared.
+ */
+function latestEvidenceRefs(path: LearningPath): Map<string, ActivityQuestionReference> {
+  const byId = new Map<string, ActivityQuestionReference>();
+  for (const locations of pathRefLocations(path).values()) {
+    for (const { ref } of locations) {
+      const existing = byId.get(ref.questionId);
+      if (
+        !existing ||
+        (ref.lastAnsweredAt ?? 0) > (existing.lastAnsweredAt ?? 0) ||
+        ((ref.lastAnsweredAt ?? 0) === (existing.lastAnsweredAt ?? 0) &&
+          ref.attempts > existing.attempts)
+      ) {
+        byId.set(ref.questionId, { ...ref });
+      }
+    }
+  }
+  return byId;
+}
+
+export interface PathRepair {
+  path: LearningPath;
+  /** issues the repair cleared */
+  fixed: PathIssue[];
+  /** issues still present after the repair (should normally be empty) */
+  remaining: PathIssue[];
+}
+
+/**
+ * Feature 123 — repair a stale path without losing progress: build a fresh
+ * plan over the deck's current active questions, then carry every recorded
+ * answer across with the latest-evidence merge above, so uncovered
+ * questions join the path, dangling and duplicate refs drop, and every
+ * estimate is recomputed. Stage completion and `createdAt` survive the
+ * rebuild; a healthy path comes back unchanged.
+ */
+export function repairLearningPath(
+  path: LearningPath | undefined,
+  deck: Deck,
+  options: BuildLearningPathOptions = {},
+): PathRepair {
+  if (!path) {
+    const fresh = buildLearningPath(deck, options);
+    return { path: fresh, fixed: [], remaining: [] };
+  }
+  const before = auditLearningPath(path, deck);
+  if (before.healthy) return { path, fixed: [], remaining: [] };
+
+  const history = latestEvidenceRefs(path);
+  const next = buildLearningPath(deck, options);
+  const stages = next.stages.map((stage) => ({
+    ...stage,
+    activities: stage.activities.map((activity) => ({
+      ...activity,
+      questions: activity.questions.map((ref) => {
+        const prior = history.get(ref.questionId);
+        return prior
+          ? {
+              ...ref,
+              attempts: prior.attempts,
+              correctAttempts: prior.correctAttempts,
+              mastered: prior.mastered,
+              lastAnsweredAt: prior.lastAnsweredAt,
+            }
+          : ref;
+      }),
+    })),
+  }));
+
+  const repaired = recomputePath({
+    ...next,
+    stages,
+    reinforcementQuestionIds: path.reinforcementQuestionIds.filter((id) =>
+      deck.questions.some((question) => question.id === id),
+    ),
+    createdAt: path.createdAt,
+    source: options.source ?? path.source,
+  });
+  const after = auditLearningPath(repaired, deck);
+  const fixed = before.issues.filter(
+    (issue) =>
+      !after.issues.some(
+        (remaining) =>
+          remaining.kind === issue.kind && remaining.questionId === issue.questionId,
+      ),
+  );
+  return { path: repaired, fixed, remaining: after.issues };
 }
 
 /** A compact estimate for UI previews before questions exist. */

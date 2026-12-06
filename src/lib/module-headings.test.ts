@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractModuleHeadings } from "@/lib/module-headings";
+import { computeHeadingFractions, extractModuleHeadings } from "@/lib/module-headings";
 
 const PREFIX = "module-m1-block-b1";
 
@@ -78,9 +78,45 @@ describe("extractModuleHeadings", () => {
     ]);
   });
 
-  it("does not count h4–h6 (the renderer gives them no id)", () => {
-    const headings = extractModuleHeadings("# Title\n\n#### Deep heading\n\n## After", PREFIX);
+  it("counts h4–h6 in order, like h1–h3", () => {
+    const headings = extractModuleHeadings(
+      "# Title\n\n## Section\n\n### Detail\n\n#### Deep\n\n##### Deeper\n\n###### Deepest\n\n## After",
+      PREFIX,
+    );
+    expect(headings.map((h) => [h.level, h.text])).toEqual([
+      [1, "Title"],
+      [2, "Section"],
+      [3, "Detail"],
+      [4, "Deep"],
+      [5, "Deeper"],
+      [6, "Deepest"],
+      [2, "After"],
+    ]);
+  });
+
+  it("counts h4–h6 too (feature 134: the renderer gives them ids now)", () => {
+    const headings = extractModuleHeadings("# Title\n\n#### Deep heading\n\n##### Deeper\n\n###### Deepest\n\n## After", PREFIX);
+    expect(headings.map((h) => [h.level, h.text])).toEqual([
+      [1, "Title"],
+      [4, "Deep heading"],
+      [5, "Deeper"],
+      [6, "Deepest"],
+      [2, "After"],
+    ]);
+    expect(headings.map((h) => h.id)).toEqual([
+      `${PREFIX}-heading-0`,
+      `${PREFIX}-heading-1`,
+      `${PREFIX}-heading-2`,
+      `${PREFIX}-heading-3`,
+      `${PREFIX}-heading-4`,
+    ]);
+  });
+
+  it("does not count seven hashes as a heading", () => {
+    const headings = extractModuleHeadings("# Title\n\n####### Not a heading\n\n## After", PREFIX);
     expect(headings.map((h) => h.text)).toEqual(["Title", "After"]);
+  });
+
   });
 
   it("strips inline formatting and links from the outline text", () => {
@@ -89,5 +125,35 @@ describe("extractModuleHeadings", () => {
       PREFIX,
     );
     expect(headings.map((h) => h.text)).toEqual(["The cell and its parts", "A link heading"]);
+  });
+});
+
+describe("computeHeadingFractions — feature 134, per-section progress", () => {
+  const spans = [
+    { id: "h0", top: 0, height: 1000 },
+    { id: "h1", top: 1000, height: 1000 },
+    { id: "h2", top: 2000, height: 500 },
+  ];
+
+  it("is 0 before a section is reached and 1 once it has passed", () => {
+    expect(computeHeadingFractions(0, spans)).toEqual({ h0: 0, h1: 0, h2: 0 });
+    expect(computeHeadingFractions(3000, spans)).toEqual({ h0: 1, h1: 1, h2: 1 });
+  });
+
+  it("tracks each section independently", () => {
+    // Viewport bottom halfway through the first section.
+    expect(computeHeadingFractions(500, spans)).toEqual({ h0: 0.5, h1: 0, h2: 0 });
+    // Bottom of the first section, start of the second.
+    expect(computeHeadingFractions(1000, spans)).toEqual({ h0: 1, h1: 0, h2: 0 });
+    // Halfway through the second section.
+    expect(computeHeadingFractions(1500, spans)).toEqual({ h0: 1, h1: 0.5, h2: 0 });
+  });
+
+  it("buckets to 5% steps and guards zero-height sections", () => {
+    const fractions = computeHeadingFractions(123, [
+      { id: "a", top: 0, height: 1000 },
+      { id: "b", top: 1000, height: 0 },
+    ]);
+    expect(fractions).toEqual({ a: 0.1, b: 0 });
   });
 });

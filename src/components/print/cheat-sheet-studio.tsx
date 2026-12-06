@@ -1,20 +1,28 @@
-import { FileDown, Printer } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { FileDown, Printer, RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
 import {
   CheatSheetSheet,
-  CHEAT_SHEET_MARGINS,
+  cheatSheetDocxSpacing,
   CHEAT_SHEET_PRINT_STORAGE_KEY,
+  DEFAULT_CHEAT_SHEET_PRINT_OPTIONS,
   loadStoredCheatSheetPrint,
   type CheatSheetPrintOptions,
 } from "@/components/cheat-sheet/cheat-sheet-sheet";
-import { defaultCoursePrintOptions } from "@/components/print/course-paper";
+import {
+  defaultCoursePrintOptions,
+  FONT_SCALE_OPTIONS,
+  getPaperDims,
+  PAPER_COLUMN_OPTIONS,
+  PAPER_SIZE_OPTIONS,
+} from "@/lib/print-options";
+import { MarginControl } from "@/components/print/print-margin-control";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu, type PrintStyle } from "@/components/print/print-style-menu";
 import { Button } from "@/components/ui/button";
-import type { CheatSheet } from "@/lib/cheat-sheets";
+import { cheatSheetExceedsPageBudget, cheatSheetStats, estimateCheatSheetFit, type CheatSheet } from "@/lib/cheat-sheets";
 import type { ExamTheme } from "@/lib/exam-print";
 import { cn } from "@/lib/utils";
 import { useKnowly } from "@/store/knowly";
@@ -33,10 +41,40 @@ import { useKnowly } from "@/store/knowly";
  */
 type StoredCheatSheetPrint = Required<CheatSheetPrintOptions>;
 
+/** Small toggle pill shared by the print-option pickers below. */
+function Pill({
+  active,
+  onClick,
+  title,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+        active
+          ? "border-primary bg-primary/15 text-primary"
+          : "text-muted-foreground hover:text-foreground",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function CheatSheetPrintStudio({
   sheet,
-  headerTitle = "Cheat sheet print studio",
-  headerDescription = "A dense reference card, not a notebook: short sections, tight key points, one page to print. Pick a paper theme, style and margins, then print it or save it as a Word file.",
+  headerTitle = "Cheat Sheet Print Studio",
+  headerDescription = "A dense reference card, not a notebook: short sections, tight key points, one page to print. Pick a paper size, theme and style, then print it or save it as a Word file.",
   headerExtraActions,
   editIntro,
   editSections,
@@ -61,8 +99,9 @@ export function CheatSheetPrintStudio({
   const [docxWorking, setDocxWorking] = useState(false);
   const exportAbortRef = useRef<AbortController | null>(null);
   const autoPrintDoneRef = useRef(false);
-  // Print options: theme, palette, style and margins are this visit's
-  // choices, persisted to localStorage. The stored theme falls back to
+  // Print options: theme, palette, style, paper size, orientation,
+  // columns, spacing, text size and margins are this visit's choices,
+  // persisted to localStorage. The stored theme falls back to
   // the shared settings.documentTheme on a first visit.
   const [printOptions, setPrintOptions] = useState<StoredCheatSheetPrint>(() =>
     loadStoredCheatSheetPrint(state.settings.documentTheme ?? "classic"),
@@ -75,6 +114,17 @@ export function CheatSheetPrintStudio({
   const pickPrintTheme = (next: ExamTheme) => {
     setPrintOptions((current) => ({ ...current, theme: next }));
   };
+
+  // Feature 133: fits-on-one-page check — an estimate (not a measurement)
+  // of the rendered sheet against one A4 page at the chosen margin.
+  const fit = useMemo(
+    () =>
+      estimateCheatSheetFit(sheet, {
+        compact: printOptions.compact,
+        margin: printOptions.margin,
+      }),
+    [sheet, printOptions.compact, printOptions.margin],
+  );
 
   const handlePrint = () => {
     const previousTitle = document.title;
@@ -113,11 +163,15 @@ export function CheatSheetPrintStudio({
       const blob = await cheatSheetDocxBlob(
         sheet,
         {
-          paper: defaultCoursePrintOptions.paper,
-          orientation: defaultCoursePrintOptions.orientation,
-          fontScale: defaultCoursePrintOptions.fontScale,
+          // The Word file follows the same paper choices as the preview —
+          // paper, orientation, text size and density come from the print
+          // options; the typeface and footer stay the course defaults
+          // (there is no typeface or footer option on cheat sheets).
+          paper: printOptions.paper,
+          orientation: printOptions.orientation,
+          fontScale: printOptions.fontSize,
           typeface: defaultCoursePrintOptions.typeface,
-          spacing: defaultCoursePrintOptions.spacing,
+          spacing: cheatSheetDocxSpacing(printOptions.spacing),
           footerStyle: defaultCoursePrintOptions.footerStyle,
           theme: printOptions.theme,
           palette: printOptions.palette,
@@ -166,9 +220,21 @@ export function CheatSheetPrintStudio({
         />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         <div className="panel print-hide space-y-5 self-start p-5">
           {editIntro}
+
+          {cheatSheetExceedsPageBudget(sheet) && (
+            <p
+              role="status"
+              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-800 dark:text-amber-200"
+            >
+              This sheet has {cheatSheetStats(sheet).sections} sections and{" "}
+              {cheatSheetStats(sheet).points} points — more than a one-page card holds, so it
+              will print across several pages. Split it into a second sheet, or trim sections,
+              to keep it a cheat sheet.
+            </p>
+          )}
 
           <div className={cn("space-y-3", editIntro && "border-t border-border pt-4")}>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
@@ -196,32 +262,175 @@ export function CheatSheetPrintStudio({
               />
             </div>
             <div className="space-y-2">
-              <span className="text-xs font-medium">Print margins</span>
-              <div className="flex gap-2">
-                {CHEAT_SHEET_MARGINS.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() =>
-                      setPrintOptions((current) => ({ ...current, margin: option.id }))
-                    }
-                    aria-pressed={printOptions.margin === option.id}
-                    className={cn(
-                      "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
-                      printOptions.margin === option.id
-                        ? "border-primary bg-primary/15 text-primary"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
+              <span className="text-xs font-medium">Paper size</span>
+              <div className="flex flex-wrap gap-1.5">
+                {PAPER_SIZE_OPTIONS.map((size) => (
+                  <Pill
+                    key={size.id}
+                    active={printOptions.paper === size.id}
+                    onClick={() => setPrintOptions((current) => ({ ...current, paper: size.id }))}
+                    title={size.sub}
                   >
-                    {option.label}
-                  </button>
+                    {size.label}
+                    <span className="ml-1.5 text-[10px] text-muted-foreground">{size.sub}</span>
+                  </Pill>
                 ))}
               </div>
+            </div>
+            <div className="space-y-2">
+              <span className="text-xs font-medium">Orientation</span>
+              <div className="flex flex-wrap gap-1.5">
+                <Pill
+                  active={printOptions.orientation === "portrait"}
+                  onClick={() =>
+                    setPrintOptions((current) => ({ ...current, orientation: "portrait" }))
+                  }
+                >
+                  Portrait
+                </Pill>
+                <Pill
+                  active={printOptions.orientation === "landscape"}
+                  onClick={() =>
+                    setPrintOptions((current) => ({ ...current, orientation: "landscape" }))
+                  }
+                >
+                  Landscape
+                </Pill>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <span className="text-xs font-medium">Columns</span>
+              <div className="flex flex-wrap gap-1.5">
+                {PAPER_COLUMN_OPTIONS.map((column) => (
+                  <Pill
+                    key={column.id}
+                    active={printOptions.columns === column.id}
+                    onClick={() =>
+                      setPrintOptions((current) => ({ ...current, columns: column.id }))
+                    }
+                    title={column.sub}
+                  >
+                    {column.label}
+                  </Pill>
+                ))}
+              </div>
+              <p className="text-[11px] leading-4 text-muted-foreground">
+                One column reads like a page; two columns packs the card denser.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <span className="text-xs font-medium">Spacing</span>
+              <div className="flex flex-wrap gap-1.5">
+                <Pill
+                  active={printOptions.spacing === "compact"}
+                  onClick={() => setPrintOptions((current) => ({ ...current, spacing: "compact" }))}
+                >
+                  Compact
+                </Pill>
+                <Pill
+                  active={printOptions.spacing === "roomy"}
+                  onClick={() => setPrintOptions((current) => ({ ...current, spacing: "roomy" }))}
+                >
+                  Roomy
+                </Pill>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <span className="text-xs font-medium">Text size</span>
+              <div className="flex flex-wrap gap-1.5">
+                {FONT_SCALE_OPTIONS.map((scale) => (
+                  <Pill
+                    key={scale.id}
+                    active={printOptions.fontSize === scale.id}
+                    onClick={() =>
+                      setPrintOptions((current) => ({ ...current, fontSize: scale.id }))
+                    }
+                  >
+                    {scale.label}
+                  </Pill>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <span className="text-xs font-medium">Print margins</span>
+              <MarginControl
+                value={printOptions.marginMm}
+                onChange={(marginMm) => setPrintOptions((current) => ({ ...current, marginMm }))}
+              />
               <p className="text-[11px] leading-4 text-muted-foreground">
                 How much white space the printer leaves around the card. The theme applies on screen
                 too — the sheet is paper, not app chrome.
               </p>
             </div>
+
+            {/* Feature 133: fits-on-one-page mode — warn before printing,
+                one-click Compact to pull an overflowing sheet back. */}
+            <div className="space-y-2">
+              <span className="text-xs font-medium">Fits on one page</span>
+              {fit.fitsOnePage ? (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Fits on one page
+                  {printOptions.compact ? " in Compact mode" : ""} — about{" "}
+                  {Math.round(fit.estimatedHeightMm)}mm of {Math.round(fit.pageHeightMm)}mm.
+                </p>
+              ) : (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  <span className="font-semibold text-foreground">
+                    {fit.sectionsOver.length}{" "}
+                    {fit.sectionsOver.length === 1 ? "section" : "sections"} over one page
+                  </span>{" "}
+                  — {fit.sectionsOver.join(", ")} would spill onto page {fit.estimatedPages}.
+                  Compact shrinks the type and gaps to pull it back.
+                </p>
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPrintOptions((current) => ({ ...current, compact: true }))}
+                  aria-pressed={printOptions.compact}
+                  className={cn(
+                    "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+                    printOptions.compact
+                      ? "border-primary bg-primary/15 text-primary"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Compact
+                </button>
+                {printOptions.compact && (
+                  <button
+                    type="button"
+                    onClick={() => setPrintOptions((current) => ({ ...current, compact: false }))}
+                    className="rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    Normal size
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] leading-4 text-muted-foreground">
+                An estimate from the sheet&apos;s text — the printer is the final judge.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-border bg-surface/50 p-3 text-[11px] leading-5 text-muted-foreground">
+            <span>
+              {PAPER_SIZE_OPTIONS.find((s) => s.id === printOptions.paper)?.label} ·{" "}
+              {(() => {
+                const dims = getPaperDims(printOptions.paper, printOptions.orientation);
+                return `${Math.round((dims.width / 96) * 10) / 10}" × ${Math.round((dims.height / 96) * 10) / 10}"`;
+              })()}{" "}
+              — {cheatSheetStats(sheet).sections} sections · {cheatSheetStats(sheet).filledPoints}{" "}
+              key points.
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setPrintOptions(DEFAULT_CHEAT_SHEET_PRINT_OPTIONS)}
+              title="Reset all options"
+            >
+              <RotateCcw /> Reset
+            </Button>
           </div>
 
           {editSections && (
@@ -229,14 +438,23 @@ export function CheatSheetPrintStudio({
           )}
         </div>
 
-        <div className="min-w-0">
-          <CheatSheetSheet
-            sheet={sheet}
-            theme={printOptions.theme}
-            palette={printOptions.palette}
-            printStyle={printOptions.printStyle}
-            margin={printOptions.margin}
-          />
+        <div className="cheat-sheet-preview min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
+          <div className="preview-stage min-w-0 rounded-3xl bg-surface-2/40 p-6 sm:p-8">
+            <CheatSheetSheet
+              sheet={sheet}
+              theme={printOptions.theme}
+              palette={printOptions.palette}
+              printStyle={printOptions.printStyle}
+              marginMm={printOptions.marginMm}
+              paper={printOptions.paper}
+              orientation={printOptions.orientation}
+              columns={printOptions.columns}
+              spacing={printOptions.spacing}
+              fontSize={printOptions.fontSize}
+              compact={printOptions.compact}
+            />
+          </div>
+        </div>
         </div>
       </div>
 

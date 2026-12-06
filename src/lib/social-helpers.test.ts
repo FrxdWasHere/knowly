@@ -68,7 +68,7 @@ function makeDuel(over: Partial<Duel> = {}): Duel {
     challenged_hints_used: 0,
     challenged_completed_at: null,
     winner_id: null,
-    expires_at: "2026-12-07T00:00:00.000Z",
+    expires_at: "2099-12-31T00:00:00.000Z",
     created_at: "2026-11-30T00:00:00.000Z",
     updated_at: "2026-11-30T00:00:00.000Z",
     ...over,
@@ -179,6 +179,17 @@ describe("duel side / result helpers", () => {
     expect(isMyTurnToPlay(duel, "user-a")).toBe(false);
     expect(isMyTurnToPlay(makeDuel({ status: "completed" }), "user-b")).toBe(false);
     expect(isMyTurnToPlay(makeDuel({ status: "declined" }), "user-b")).toBe(false);
+  });
+
+  it("is never my turn on an expired duel, even while it is still 'active' (Item 63)", () => {
+    const expired = makeDuel({ status: "active", expires_at: "2020-01-01T00:00:00.000Z" });
+    expect(isMyTurnToPlay(expired, "user-b")).toBe(false);
+    expect(
+      isMyTurnToPlay(
+        makeDuel({ status: "pending", expires_at: "2020-01-01T00:00:00.000Z" }),
+        "user-a",
+      ),
+    ).toBe(false);
   });
 
   it("recomputes the outcome from stored results", () => {
@@ -297,6 +308,8 @@ describe("weekLabel / relativeTime / feedText", () => {
     expect(feedText(event)).toContain("90%");
     const duelEvent: ActivityEvent = { ...event, action_type: "duel_won", score: 10 };
     expect(feedText(duelEvent)).toContain("won a duel");
+    const roomEvent: ActivityEvent = { ...event, action_type: "live_room", score: 42 };
+    expect(feedText(roomEvent)).toContain("finished a live room");
   });
 });
 

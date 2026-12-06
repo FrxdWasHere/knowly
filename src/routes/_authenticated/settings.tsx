@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  AtSign,
   BarChart3,
   Bell,
   BookOpen,
@@ -56,6 +57,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { DocumentThemePicker } from "@/components/reading/document-theme-picker";
 import { AvatarCropDialog } from "@/components/avatar-crop-dialog";
 import { AVATAR_EMOJIS, GRADE_LEVELS, STUDY_REASONS, SUBJECT_SUGGESTIONS } from "@/lib/defaults";
 import { fileToWallpaperDataUrl } from "@/lib/wallpaper";
@@ -88,7 +90,14 @@ import { cn } from "@/lib/utils";
 import type { Settings } from "@/lib/types";
 import { DEFAULT_SIDEBAR_GROUPS } from "@/lib/sidebar-preferences";
 import { loadSampleNotebook } from "@/lib/sample-notes";
-import { loadDemoSocial } from "@/lib/social/demo-social";
+import { hasDemoSocial, loadDemoSocial } from "@/lib/social/demo-social";
+import {
+  getChatNotificationPermission,
+  isChatNotificationSupported,
+  requestChatNotificationPermission,
+  useChatNotificationPreferences,
+  type ChatNotificationPermission,
+} from "@/lib/social/chat-notifications";
 import { exitDemoSession, notifyDemoSessionChanged } from "@/lib/demo-session";
 import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { InstallAppButton } from "@/components/app-install";
@@ -350,7 +359,7 @@ function SettingsPage() {
   const { canInstall, installed, isIos } = useAppInstall();
   const s = state.settings;
   const { user, loading: authLoading } = useAuth();
-  const { hasCloudCopy, eraseCloudCopy, pauseAutoPush } = useCloudSync();
+  const { hasCloudCopy, eraseCloudCopy, pauseAutoPush, clearAllLocalSnapshots } = useCloudSync();
   const wallpaperUrl = useWallpaperUrl(s.wallpaper);
   const avatarUrl = useAvatarUrl(s.avatarImage);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -358,6 +367,30 @@ function SettingsPage() {
   const avatarRef = useRef<HTMLInputElement>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [confirmResetSettings, setConfirmResetSettings] = useState(false);
+  // Chat notifications (item #82): opt-in OS notifications for DMs and
+  // @mentions, stored locally (not synced — they are per-device).
+  const [chatPrefs, setChatPrefs] = useChatNotificationPreferences();
+  const [chatPermission, setChatPermission] = useState<ChatNotificationPermission>(
+    getChatNotificationPermission,
+  );
+  const chatSupported = isChatNotificationSupported();
+  const toggleChatNotifications = async (on: boolean) => {
+    if (!on) {
+      setChatPrefs({ enabled: false });
+      return;
+    }
+    // Turning on asks the browser first: without permission the toggle
+    // would promise notifications it cannot deliver.
+    const permission = await requestChatNotificationPermission();
+    setChatPermission(permission);
+    if (permission === "granted") {
+      setChatPrefs({ enabled: true });
+    }
+  };
+  // Item 96: a demo dataset can sit on this device with nobody signed in
+  // (the demo session). Re-checked when the page opens; clearing it ends
+  // the demo and removes Alex's fake friends and chats for good.
+  const [demoDataPresent, setDemoDataPresent] = useState(() => hasDemoSocial());
   const [usage, setUsage] = useState<StorageUsage | null>(null);
   // Item 145: the health breakdown (state / notebooks / avatar /
   // wallpaper / snapshots / recovery backups) behind the meter.
@@ -397,6 +430,9 @@ function SettingsPage() {
   const eraseThisDeviceOnly = () => {
     pauseAutoPush();
     resetAll();
+    // Item 104: a device wipe must not leave other accounts' stashed
+    // libraries behind — clear every stashed local snapshot too.
+    void clearAllLocalSnapshots();
     // A wipe ends the demo session too: the demo dataset is device data,
     // and leaving it behind would show Alex as signed in with nothing left.
     exitDemoSession();
@@ -410,6 +446,7 @@ function SettingsPage() {
       return;
     }
     resetAll();
+    void clearAllLocalSnapshots();
     exitDemoSession();
     toast.success("All data erased, including your cloud copy");
   };
@@ -665,6 +702,26 @@ function SettingsPage() {
             </div>
             <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" aria-hidden />
           </Link>
+          {!user && demoDataPresent && (
+            <button
+              type="button"
+              className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
+              onClick={() => {
+                exitDemoSession();
+                setDemoDataPresent(false);
+                toast.success("Demo data cleared — Alex's friends and chats are gone");
+              }}
+            >
+              <Tile icon={Trash2} tint="--warning" />
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">Clear demo data</p>
+                <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">
+                  Removes the stored demo friends, chats and profile so they can&apos;t come back
+                  after a real sign-in. Your local library is untouched.
+                </p>
+              </div>
+            </button>
+          )}
         </Group>
 
         <Group title="Profile" footer="Used across the dashboard, arena and reports.">
@@ -844,6 +901,38 @@ function SettingsPage() {
         </Group>
 
         <Group
+          title="Chat notifications"
+          footer={
+            !chatSupported
+              ? "This browser doesn't support notifications."
+              : chatPermission === "denied"
+                ? "Notifications are blocked for Knowly in this browser — allow them in your browser settings to turn them on."
+                : "Notifications only arrive while Knowly is open in the background. Mentions only, by default — turn that off to be notified for every message."
+          }
+        >
+          <ToggleRow
+            icon={Bell}
+            tint="--primary"
+            label="Notify me about chat messages"
+            hint={
+              chatPermission === "granted"
+                ? "On — new messages notify you while Knowly is in the background"
+                : "Asks the browser for permission first"
+            }
+            checked={chatPrefs.enabled}
+            onChange={(v) => void toggleChatNotifications(v)}
+          />
+          <ToggleRow
+            icon={AtSign}
+            tint="--accent"
+            label="Only @mentions"
+            hint="Off notifies you for every DM and group message"
+            checked={chatPrefs.mentionsOnly}
+            onChange={(v) => setChatPrefs({ mentionsOnly: v })}
+          />
+        </Group>
+
+        <Group
           title="Wallpaper"
           footer="Upload any image from this device. It is stored locally in this browser, kept separate from your study data."
         >
@@ -1004,6 +1093,17 @@ function SettingsPage() {
 
         <Group title="Appearance" footer="Density, type size and control size are yours to tune.">
           <ThemePicker />
+          <div className="px-4 py-3">
+            <p className="mb-2 text-[15px]">Document theme</p>
+            <DocumentThemePicker
+              value={s.documentTheme ?? "classic"}
+              onChange={(theme) => set("documentTheme", theme)}
+            />
+            <p className="mt-2 text-[12px] leading-5 text-muted-foreground">
+              The shared interior theme for module and course reading — the same picker that lives
+              on each module and lesson page, here for the whole app.
+            </p>
+          </div>
           <ToggleRow
             icon={Zap}
             tint="--chart-4"
@@ -1223,6 +1323,21 @@ function SettingsPage() {
               max={730}
               step={5}
               onValueChange={([v]) => set("srs", { ...s.srs, maxIntervalDays: v })}
+            />
+          </SliderBlock>
+          <SliderBlock
+            icon={Sparkles}
+            tint="--chart-3"
+            label="New cards per review"
+            value={`${s.srs.dailyNewCardCap ?? 20} cards`}
+            hint="Daily Review does overdue reviews first, then at most this many brand-new cards — the rest wait for tomorrow."
+          >
+            <Slider
+              value={[s.srs.dailyNewCardCap ?? 20]}
+              min={0}
+              max={100}
+              step={5}
+              onValueChange={([v]) => set("srs", { ...s.srs, dailyNewCardCap: v })}
             />
           </SliderBlock>
         </Group>
@@ -1574,6 +1689,7 @@ function SettingsPage() {
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 onClick={() => {
                   resetAll();
+                  void clearAllLocalSnapshots();
                   exitDemoSession();
                   toast.success("All data erased");
                 }}

@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
+  amendSrsGrade,
+  buildDailyReviewQueue,
   capRetryGrade,
   cardStage,
+  clampSrsConfig,
+  clampDailyNewCardCap,
   collectDue,
   collectLeeches,
   collectWeak,
   DAY_MS,
   deckSrs,
+  examReadiness,
   forecast,
   gradeFromOutcome,
   isCardActive,
   isDue,
+  leechDrill,
   newCard,
   previewInterval,
   schedule,
@@ -179,13 +185,15 @@ describe("srs config", () => {
 
   it("applies the easy bonus", () => {
     const card = { ...newCard(), reps: 3, interval: 10, ease: 2 };
-    expect(previewInterval(card, "easy", { easyBonus: 2 })).toBe(40);
+    // 1.6 is the slider max (#27 clamps anything above it).
+    expect(previewInterval(card, "easy", { easyBonus: 1.6 })).toBe(32);
     expect(previewInterval(card, "easy")).toBe(25); // default 1.25
   });
 
   it("caps intervals at maxIntervalDays", () => {
     const card = { ...newCard(), reps: 3, interval: 100, ease: 2.5 };
-    expect(previewInterval(card, "good", { maxIntervalDays: 10 })).toBe(10);
+    // 30 is the slider min (#27 clamps anything below it); 250 still caps.
+    expect(previewInterval(card, "good", { maxIntervalDays: 30 })).toBe(30);
   });
 
   it("keeps the defaults when no config is supplied", () => {
@@ -198,8 +206,87 @@ describe("gradeFromOutcome", () => {
   it("maps outcomes to grades", () => {
     expect(gradeFromOutcome("skip")).toBeNull();
     expect(gradeFromOutcome("incorrect")).toBe("again");
-    expect(gradeFromOutcome("correct", 3000)).toBe("easy");
     expect(gradeFromOutcome("correct", 20_000)).toBe("good");
+  });
+
+  it("only treats fast recall as easy (#28)", () => {
+    // Speed signals recall only where the learner produced the answer
+    // from memory: a recalled flashcard or a typed short answer.
+    expect(gradeFromOutcome("correct", 3000, { type: "flashcard" })).toBe("easy");
+    expect(gradeFromOutcome("correct", 3000, { type: "short-answer" })).toBe("easy");
+    expect(gradeFromOutcome("correct", 20_000, { type: "flashcard" })).toBe("good");
+    // A fast multiple-choice pick is as likely a lucky guess.
+    expect(gradeFromOutcome("correct", 3000, { type: "multiple-choice" })).toBe("good");
+    expect(gradeFromOutcome("correct", 3000, { type: "multiple-select" })).toBe("good");
+    expect(gradeFromOutcome("correct", 3000, { type: "ordering" })).toBe("good");
+    // No type given: conservative "good", never "easy".
+    expect(gradeFromOutcome("correct", 3000)).toBe("good");
+  });
+
+  it("never grades a hinted answer as easy (#28)", () => {
+    expect(gradeFromOutcome("correct", 3000, { type: "flashcard", hintUsed: true })).toBe("good");
+    expect(gradeFromOutcome("correct", 3000, { type: "short-answer", hintUsed: true })).toBe(
+      "good",
+    );
+  });
+});
+
+describe("clampSrsConfig (#27)", () => {
+  it("clamps out-of-range knobs to the slider ranges", () => {
+    const clamped = clampSrsConfig({
+      learningStepMinutes: 0,
+      easyBonus: 5,
+      intervalModifier: 0,
+      maxIntervalDays: 0,
+    });
+    expect(clamped).toEqual({
+      learningStepMinutes: 1,
+      easyBonus: 1.6,
+      intervalModifier: 0.5,
+      maxIntervalDays: 30,
+    });
+    expect(
+      clampSrsConfig({
+        learningStepMinutes: 999,
+        easyBonus: 0.1,
+        intervalModifier: 99,
+        maxIntervalDays: 9999,
+      }),
+    ).toEqual({
+      learningStepMinutes: 60,
+      easyBonus: 1,
+      intervalModifier: 2,
+      maxIntervalDays: 730,
+    });
+  });
+
+  it("falls back to the default for non-finite values and keeps valid ones", () => {
+    const clamped = clampSrsConfig({
+      learningStepMinutes: Number.NaN,
+      easyBonus: 1.25,
+      intervalModifier: Number.POSITIVE_INFINITY,
+      maxIntervalDays: undefined,
+    });
+    expect(clamped.learningStepMinutes).toBe(10);
+    expect(clamped.easyBonus).toBe(1.25);
+    expect(clamped.intervalModifier).toBe(1);
+    expect(clamped.maxIntervalDays).toBe(365);
+    expect(clampSrsConfig()).toEqual({
+      learningStepMinutes: 10,
+      easyBonus: 1.25,
+      intervalModifier: 1,
+      maxIntervalDays: 365,
+    });
+  });
+
+  it("a corrupt config can no longer collapse every interval (#27)", () => {
+    const card = { ...newCard(NOW), reps: 2, interval: 10, ease: 2.5 };
+    // maxIntervalDays 0 used to clamp every interval to 0 (every card
+    // always due); intervalModifier 0 used to collapse them to 1 day.
+    // Clamped to the slider floors (30 days, 0.5×) the intervals stay sane.
+    expect(previewInterval(card, "good", { maxIntervalDays: 0 })).toBe(25);
+    expect(previewInterval(card, "good", { intervalModifier: 0 })).toBe(13);
+    expect(previewInterval(card, "easy", { maxIntervalDays: 0 })).toBe(30);
   });
 });
 
@@ -286,5 +373,185 @@ describe("isCardActive (#8)", () => {
     const d = deck("d1", [q("a")]);
     delete (d as Partial<Deck>).suspended;
     expect(isCardActive(d, "a")).toBe(true);
+  });
+});
+
+describe("buildDailyReviewQueue (#121)", () => {
+  it("puts overdue reviews before brand-new cards", () => {
+    const d = deck("d1", [q("new-1"), q("new-2"), q("old")], {
+      srs: {
+        old: { ...newCard(NOW), reps: 3, interval: 5, due: NOW - DAY_MS, ease: 2.5 },
+      },
+    });
+    const built = buildDailyReviewQueue([d], NOW, 20);
+    expect(built.queue.map((item) => item.question.id)).toEqual(["old", "new-1", "new-2"]);
+    expect(built.overdueReviews).toBe(1);
+    expect(built.newIncluded).toBe(2);
+    expect(built.deferredNew).toBe(0);
+  });
+
+  it("caps new cards and reports the deferred remainder", () => {
+    const questions = Array.from({ length: 25 }, (_, i) => q(`new-${i}`));
+    const d = deck("d1", questions);
+    const built = buildDailyReviewQueue([d], NOW, 20);
+    expect(built.queue).toHaveLength(20);
+    expect(built.newIncluded).toBe(20);
+    expect(built.deferredNew).toBe(5);
+    expect(built.overdueReviews).toBe(0);
+  });
+
+  it("never caps overdue reviews, even with a zero cap", () => {
+    const d = deck("d1", [q("new-1"), q("old")], {
+      srs: {
+        old: { ...newCard(NOW), reps: 2, interval: 3, due: NOW - DAY_MS, ease: 2.5 },
+      },
+    });
+    const built = buildDailyReviewQueue([d], NOW, 0);
+    expect(built.queue.map((item) => item.question.id)).toEqual(["old"]);
+    expect(built.deferredNew).toBe(1);
+  });
+
+  it("orders overdue reviews oldest-due first", () => {
+    const d = deck("d1", [q("a"), q("b")], {
+      srs: {
+        a: { ...newCard(NOW), reps: 1, interval: 2, due: NOW - DAY_MS, ease: 2.5 },
+        b: { ...newCard(NOW), reps: 1, interval: 2, due: NOW - 3 * DAY_MS, ease: 2.5 },
+      },
+    });
+    const built = buildDailyReviewQueue([d], NOW, 20);
+    expect(built.queue.map((item) => item.question.id)).toEqual(["b", "a"]);
+  });
+});
+
+describe("forecast with a new-card cap (#121)", () => {
+  it("carries capped-out new cards to tomorrow", () => {
+    const questions = Array.from({ length: 25 }, (_, i) => q(`new-${i}`));
+    const d = deck("d1", questions);
+    const days = forecast([d], 7, NOW, 20);
+    expect(days[0].count).toBe(20);
+    expect(days[1].count).toBe(5);
+    expect(days.slice(2).reduce((n, day) => n + day.count, 0)).toBe(0);
+  });
+
+  it("is unchanged without a cap", () => {
+    const d = deck("d1", [q("a"), q("b")]);
+    const days = forecast([d], 7, NOW);
+    expect(days[0].count).toBe(2);
+  });
+});
+
+describe("clampDailyNewCardCap (#121)", () => {
+  it("clamps to 0–100 and falls back to the default", () => {
+    expect(clampDailyNewCardCap(-5)).toBe(0);
+    expect(clampDailyNewCardCap(500)).toBe(100);
+    expect(clampDailyNewCardCap("nope")).toBe(20);
+    expect(clampDailyNewCardCap(undefined)).toBe(20);
+    expect(clampDailyNewCardCap(7.9)).toBe(7);
+  });
+});
+
+describe("amendSrsGrade (#125)", () => {
+  it("a corrected retry clears the lapse and adds no extra rep", () => {
+    const before = { ...newCard(NOW), reps: 2, interval: 4, ease: 2.5, lapses: 0, streak: 2 };
+    const afterMiss = schedule(before, "again", NOW);
+    expect(afterMiss.lapses).toBe(1);
+    expect(afterMiss.reps).toBe(3);
+    const amended = amendSrsGrade(afterMiss, "again", "good", NOW);
+    expect(amended.lapses).toBe(0);
+    expect(amended.reps).toBe(3);
+    // Restored to a learning card (interval 0), so "good" schedules the
+    // standard 3-day step — shorter than the 4 days it had before the miss.
+    expect(amended.interval).toBe(3);
+  });
+
+  it("a second miss after an amend still counts as a lapse", () => {
+    const before = { ...newCard(NOW), reps: 1, interval: 1, ease: 2.5, lapses: 0 };
+    const afterMiss = schedule(before, "again", NOW);
+    const amended = amendSrsGrade(afterMiss, "again", "again", NOW);
+    expect(amended.lapses).toBe(1);
+    expect(amended.reps).toBe(2);
+    expect(amended.interval).toBe(0);
+  });
+
+  it("reverses the ease delta of the previous grade", () => {
+    const before = { ...newCard(NOW), reps: 2, interval: 4, ease: 2.5 };
+    const afterEasy = schedule(before, "easy", NOW);
+    expect(afterEasy.ease).toBe(2.62);
+    const amended = amendSrsGrade(afterEasy, "easy", "good", NOW);
+    expect(amended.ease).toBe(2.5);
+  });
+});
+
+describe("leechDrill (#122)", () => {
+  it("returns at most 5 of the weakest cards, weakest first", () => {
+    const questions = Array.from({ length: 8 }, (_, i) => q(`q${i}`));
+    const srs: Record<string, ReturnType<typeof newCard>> = {};
+    questions.forEach((question, i) => {
+      srs[question.id] = {
+        ...newCard(NOW),
+        reps: 2,
+        interval: 1,
+        due: NOW - DAY_MS,
+        ease: 2.5 - i * 0.1,
+        lapses: i,
+      };
+    });
+    const d = deck("d1", questions, { srs });
+    const drill = leechDrill([d], 5);
+    expect(drill).toHaveLength(5);
+    expect(drill[0]?.question.id).toBe("q7");
+  });
+
+  it("returns nothing when nothing is weak", () => {
+    const d = deck("d1", [q("a")]);
+    expect(leechDrill([d])).toHaveLength(0);
+  });
+});
+
+describe("examReadiness (#128)", () => {
+  it("spreads the workload over the days left", () => {
+    const questions = Array.from({ length: 10 }, (_, i) => q(`q${i}`));
+    const d = deck("d1", questions);
+    const exam = NOW + 4 * DAY_MS;
+    const plan = examReadiness([d], exam, NOW, 30);
+    expect(plan.daysLeft).toBe(4);
+    expect(plan.workload).toBe(10);
+    expect(plan.cardsPerDay).toBe(2);
+    expect(plan.onTrack).toBe(true);
+    expect(plan.perDeck[0]?.cardsPerDay).toBe(2);
+  });
+
+  it("flags a deck that cannot clear by exam day at the planned pace", () => {
+    const questions = Array.from({ length: 100 }, (_, i) => q(`q${i}`));
+    const d = deck("d1", questions);
+    const plan = examReadiness([d], NOW + DAY_MS, NOW, 10);
+    expect(plan.onTrack).toBe(false);
+    expect(plan.perDeck[0]?.onTrack).toBe(false);
+  });
+
+  it("ignores cards due after the exam and ranks dragging concepts", () => {
+    const weak: Question = {
+      id: "w1",
+      type: "short-answer",
+      question: "weak one",
+      answer: "a",
+      difficulty: "hard",
+      concept: "Cells",
+    };
+    const d = deck("d1", [q("future"), weak], {
+      srs: {
+        future: { ...newCard(NOW), reps: 2, interval: 30, due: NOW + 30 * DAY_MS, ease: 2.5, streak: 3 },
+        w1: { ...newCard(NOW), reps: 3, interval: 1, due: NOW - DAY_MS, ease: 1.8, lapses: 2 },
+      },
+    });
+    const plan = examReadiness([d], NOW + 7 * DAY_MS, NOW, 30);
+    expect(plan.workload).toBe(1);
+    expect(plan.perDeck[0]?.draggingConcepts).toEqual([{ concept: "Cells", weakCards: 1 }]);
+  });
+
+  it("reports zero workload for an empty library", () => {
+    const plan = examReadiness([], NOW + 7 * DAY_MS, NOW, 30);
+    expect(plan.workload).toBe(0);
+    expect(plan.onTrack).toBe(true);
   });
 });

@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { Deck, Question } from "./types";
+import type { Deck, LearningPath, Question } from "./types";
 import {
   applyLearningPathAnswer,
+  auditLearningPath,
   buildLearningPath,
   isStageUnlocked,
   isWellFormedLearningPath,
   mergeQuestionsIntoPath,
   parseLearningPath,
   pathStats,
+  rebuildLearningPath,
+  repairLearningPath,
 } from "./learning-paths";
 
 function makeDeck(): Deck {
@@ -346,5 +349,217 @@ describe("paused cards in learning paths (#8)", () => {
       s.activities.flatMap((a) => a.questions.map((r) => r.questionId)),
     );
     expect(ids).not.toContain("q2");
+  });
+});
+
+describe("rebuildLearningPath (#22)", () => {
+  const refsOf = (path: LearningPath, questionId: string) =>
+    path.stages.flatMap((s) => s.activities.flatMap((a) => a.questions)).filter((r) => r.questionId === questionId);
+
+  /** A previous path where q1 appears twice: its original plus a reinforcement copy. */
+  const previousWithDuplicate = (original: object, copy: object): LearningPath => {
+    const previous = buildLearningPath(makeDeck(), { stageCount: 2 });
+    const first = refsOf(previous, "q1")[0];
+    Object.assign(first, original);
+    previous.stages.at(-1)!.activities.at(-1)!.questions.push({
+      questionId: "q1",
+      isReinforcement: true,
+      mastered: false,
+      attempts: 0,
+      correctAttempts: 0,
+      ...copy,
+    });
+    return previous;
+  };
+
+  it("keeps the latest evidence instead of summing attempts and OR-ing mastery", () => {
+    // Original mastered (2 attempts, both correct, t=1000); the
+    // reinforcement copy was later missed (1 attempt, t=2000). The old
+    // merge reported 3 attempts and mastered=true — resurrecting mastery
+    // the later miss had cleared.
+    const previous = previousWithDuplicate(
+      { attempts: 2, correctAttempts: 2, mastered: true, lastAnsweredAt: 1000 },
+      { attempts: 1, correctAttempts: 0, mastered: false, lastAnsweredAt: 2000 },
+    );
+    const rebuilt = rebuildLearningPath(makeDeck(), previous);
+    // The fresh build itself places q1 in several activities, and every
+    // copy carries the same merged history — so assert the merged values
+    // on all of them, not a single copy.
+    const merged = refsOf(rebuilt, "q1");
+    expect(merged.length).toBeGreaterThan(0);
+    for (const ref of merged) {
+      expect(ref.attempts).toBe(1);
+      expect(ref.correctAttempts).toBe(0);
+      expect(ref.mastered).toBe(false);
+      expect(ref.lastAnsweredAt).toBe(2000);
+    }
+  });
+
+  it("keeps the latest evidence when the reinforcement copy was the success", () => {
+    // Original missed (1 attempt, t=1000); the reinforcement copy was
+    // later answered correctly (1 attempt, t=2000). Attempts must not sum
+    // to 2 — the card was answered once per copy, latest wins.
+    const previous = previousWithDuplicate(
+      { attempts: 1, correctAttempts: 0, mastered: false, lastAnsweredAt: 1000 },
+      { attempts: 1, correctAttempts: 1, mastered: true, lastAnsweredAt: 2000 },
+    );
+    const rebuilt = rebuildLearningPath(makeDeck(), previous);
+    const merged = refsOf(rebuilt, "q1")[0];
+    expect(merged.attempts).toBe(1);
+    expect(merged.correctAttempts).toBe(1);
+    expect(merged.mastered).toBe(true);
+    expect(merged.lastAnsweredAt).toBe(2000);
+  });
+
+  it("an unanswered copy never outranks an answered original", () => {
+    const previous = previousWithDuplicate(
+      { attempts: 3, correctAttempts: 2, mastered: true, lastAnsweredAt: 1000 },
+      { attempts: 0, correctAttempts: 0, mastered: false, lastAnsweredAt: undefined },
+    );
+    const rebuilt = rebuildLearningPath(makeDeck(), previous);
+    const merged = refsOf(rebuilt, "q1")[0];
+    expect(merged.attempts).toBe(3);
+    expect(merged.correctAttempts).toBe(2);
+    expect(merged.mastered).toBe(true);
+    expect(merged.lastAnsweredAt).toBe(1000);
+  });
+});
+
+describe("auditLearningPath + repairLearningPath (#123)", () => {
+  it("reports a healthy path as healthy", () => {
+    const deck = makeDeck();
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    const audit = auditLearningPath(path, deck);
+    expect(audit.healthy).toBe(true);
+    expect(audit.issues).toEqual([]);
+  });
+
+  it("finds uncovered questions, dangling refs, duplicates and stale minutes", () => {
+    const deck = makeDeck();
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    const stale = structuredClone(path);
+    // Uncovered: drop q4 from every activity.
+    for (const stage of stale.stages) {
+      for (const activity of stage.activities) {
+        activity.questions = activity.questions.filter((ref) => ref.questionId !== "q4");
+      }
+    }
+    // Dangling: point one ref at a question that no longer exists.
+    stale.stages[0].activities[0].questions[0] = {
+      ...stale.stages[0].activities[0].questions[0],
+      questionId: "gone",
+    };
+    // Duplicate: list q1 twice inside the SAME activity (the builder
+    // never does this — a question taught in several activities is normal).
+    outer: for (const stage of stale.stages) {
+      for (const activity of stage.activities) {
+        const q1Ref = activity.questions.find((ref) => ref.questionId === "q1");
+        if (q1Ref) {
+          activity.questions.push({ ...q1Ref });
+          break outer;
+        }
+      }
+    }
+    // Stale minutes: lie about the first activity and stage.
+    stale.stages[0].activities[0].estimatedMinutes = 999;
+    stale.stages[0].estimatedMinutes = 999;
+
+    const audit = auditLearningPath(stale, deck);
+    expect(audit.healthy).toBe(false);
+    expect(audit.uncovered).toBe(1);
+    expect(audit.dangling).toBe(1);
+    expect(audit.duplicates).toBe(1);
+    expect(audit.staleMinutes).toBeGreaterThanOrEqual(2);
+    expect(audit.issues.map((i) => i.kind)).toContain("uncovered");
+  });
+
+  it("repair covers the uncovered question, drops the dangling and duplicate refs, and fixes the estimates — keeping progress", () => {
+    const deck = makeDeck();
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    // Give q1 real progress, then stale the path around it.
+    const answered = applyLearningPathAnswer(path, "q1", true, {
+      stageId: path.stages[0].id,
+      activityId: path.stages[0].activities[0].id,
+    });
+    const stale = structuredClone(answered);
+    for (const stage of stale.stages) {
+      for (const activity of stage.activities) {
+        activity.questions = activity.questions.filter((ref) => ref.questionId !== "q4");
+      }
+    }
+    stale.stages[0].activities[0].questions.push({
+      questionId: "gone",
+      isReinforcement: false,
+      mastered: false,
+      attempts: 0,
+      correctAttempts: 0,
+    });
+    stale.stages[0].activities[0].estimatedMinutes = 999;
+
+    const { path: repaired, fixed, remaining } = repairLearningPath(stale, deck);
+    expect(remaining).toEqual([]);
+    expect(fixed.length).toBeGreaterThan(0);
+    expect(auditLearningPath(repaired, deck).healthy).toBe(true);
+    // q1's recorded answer survives the repair — every copy of q1 on the
+    // rebuilt path carries the same latest evidence.
+    const q1Refs = repaired.stages.flatMap((s) =>
+      s.activities.flatMap((a) => a.questions.filter((r) => r.questionId === "q1")),
+    );
+    expect(q1Refs.length).toBeGreaterThan(0);
+    for (const ref of q1Refs) {
+      expect(ref.attempts).toBe(1);
+      expect(ref.correctAttempts).toBe(1);
+    }
+    // q4 is back on the path and the dangling ref is gone.
+    const allIds = repaired.stages.flatMap((s) =>
+      s.activities.flatMap((a) => a.questions.map((r) => r.questionId)),
+    );
+    expect(allIds).toContain("q4");
+    expect(allIds).not.toContain("gone");
+  });
+
+  it("repair leaves a healthy path untouched", () => {
+    const deck = makeDeck();
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    const { path: repaired, fixed } = repairLearningPath(path, deck);
+    expect(fixed).toEqual([]);
+    expect(repaired).toBe(path);
+  });
+
+  it("repair keeps the latest evidence when a card appears twice", () => {
+    const deck = makeDeck();
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    const stale = structuredClone(path);
+    // q1 mastered in the first activity, then missed later in a second
+    // copy: the latest evidence (miss) must win, not the sticky OR.
+    const first = stale.stages[0].activities[0].questions.find((r) => r.questionId === "q1");
+    if (first) {
+      first.mastered = true;
+      first.attempts = 1;
+      first.correctAttempts = 1;
+      first.lastAnsweredAt = 100;
+    }
+    const secondActivity = stale.stages[1]?.activities[0];
+    if (secondActivity && first) {
+      secondActivity.questions.push({
+        ...first,
+        mastered: false,
+        attempts: 2,
+        correctAttempts: 1,
+        lastAnsweredAt: 200,
+      });
+    }
+    const { path: repaired } = repairLearningPath(stale, deck);
+    const q1Refs = repaired.stages.flatMap((s) =>
+      s.activities.flatMap((a) => a.questions.filter((r) => r.questionId === "q1")),
+    );
+    // Every copy of q1 on the rebuilt path carries the latest evidence:
+    // the later miss (attempts 2, not mastered), never the stale
+    // mastered=true from the earlier copy.
+    expect(q1Refs.length).toBeGreaterThan(0);
+    for (const ref of q1Refs) {
+      expect(ref.mastered).toBe(false);
+      expect(ref.attempts).toBe(2);
+    }
   });
 });

@@ -14,9 +14,11 @@ import rehypeKatex from "rehype-katex";
 import { MathText } from "@/components/math/math-text";
 import { createReadingHighlightPlugin } from "@/components/module-markdown";
 import {
-  LETTERS,
+  examOptionLabel,
+  examQuestionLabel,
   paperThemeVars,
   printableAnswer,
+  type ExamOptions,
   type ExamPaletteId,
   type ExamTheme,
 } from "@/lib/exam-print";
@@ -27,10 +29,14 @@ import {
   measureWithCache,
   type MeasureParams,
 } from "@/lib/print-measure-cache";
-import { courseStats, decksForCourse, lessonProgress, type CourseStats } from "@/lib/courses";
+import { activityDeckId, courseStats, decksForCourse, lessonProgress, type CourseStats } from "@/lib/courses";
 import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-designs";
 import { readableAccent } from "@/lib/print-colors";
-import { documentThemeStyle, getDocumentThemeDesign } from "@/lib/document-themes";
+import {
+  DEFAULT_DOCUMENT_FONT,
+  documentThemeStyle,
+  getDocumentThemeDesign,
+} from "@/lib/document-themes";
 import { TYPE_LABELS } from "@/lib/answers";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import {
@@ -44,230 +50,62 @@ import {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+/* Print options live in @/lib/print-options (item 106): importing them
+ * from here would drag react-markdown into every eager route that only
+ * needs a paper size. */
+import {
+  PRINT_MARGIN_PX,
+  PAPER_COLUMN_GAP_PX,
+  columnWidth,
+  columnFlowHeight,
+  normalizePrintColumns,
+  getPaperDims,
+  footerBottomOffset,
+  footerFloor,
+  FOOTER_HEIGHT,
+  normalizeSpacing,
+  TYPEFACE_OPTIONS,
+  isClassicTheme,
+  courseLessonList,
+  type PaperCoverStyle,
+  type CoursePrintOptions,
+} from "@/lib/print-options";
+
 /* --------------------------------------------------------------------- *
- * Print options + paper sizes
+ * Settable print margins (flashcards, cheat sheets) — millimetres.
  * --------------------------------------------------------------------- */
 
-export type PaperSizeId = "a7" | "a6" | "a5" | "a4" | "a3" | "letter" | "legal" | "b5";
-export type PaperOrientation = "portrait" | "landscape";
-export type PaperFontScale = "small" | "normal" | "large";
-/** Every sheet keeps a fixed 0.5in content margin — 48px at 96dpi. The paper art
- *  runs to the sheet edge, so a no-margin PDF export comes out finished. */
-export const PRINT_MARGIN_PX = 48;
-export type PaperTypeface = "theme" | "sans" | "serif";
-/**
- * Print density, as a percent of the normal rhythm: 100 is the old "normal",
- * lower is denser. The slider runs 60–150 (step 5); 85 is the new default,
- * tighter than the old normal because dense print is the point.
- */
-export type PaperSpacing = number;
-
-export const SPACING_MIN = 60;
-export const SPACING_MAX = 150;
-export const SPACING_STEP = 5;
-export const SPACING_DEFAULT = 85;
-export type PaperBreaks = "flow" | "modules" | "lessons";
-export type PaperFooterStyle = "count" | "of" | "plain" | "none";
-export type PaperCoverStyle = "book" | "classic";
-/**
- * How much room the hero takes: `page` prints it as a dedicated cover sheet,
- * `compact` keeps it in the flow at the top of page one, about a third of the
- * page area.
- */
-export type PaperHeroLayout = "page" | "compact";
-
-/**
- * Column layout of the lesson flow. `1` is the classic single column; `2`
- * flows the same content into two balanced columns per sheet, newspaper-style.
- * The cover / title page always stays single-column, and the Word export
- * ignores this — it stays single-column (a two-column DOCX section would
- * squeeze its cover and wide tables into one column).
- */
-export type PaperColumns = 1 | 2;
-
-export const PAPER_COLUMN_OPTIONS: { id: PaperColumns; label: string; sub: string }[] = [
-  { id: 1, label: "Single column", sub: "Classic flow" },
-  { id: 2, label: "Two columns", sub: "Dense, newspaper-style" },
+/** Margin presets: Small is the default — more words fit on each card. */
+export const PRINT_MARGIN_PRESETS: { id: PrintMarginPreset; label: string; mm: number }[] = [
+  { id: "small", label: "Small", mm: 6 },
+  { id: "normal", label: "Normal", mm: 12 },
+  { id: "large", label: "Large", mm: 19 },
 ];
+export type PrintMarginPreset = "small" | "normal" | "large" | "custom";
+export const PRINT_MARGIN_DEFAULT_MM = 6;
+export const PRINT_MARGIN_MIN_MM = 0;
+export const PRINT_MARGIN_MAX_MM = 25;
 
-/** Gap between the two columns, in px at 96dpi. */
-export const PAPER_COLUMN_GAP_PX = 24;
-
-/** Width of one column inside a sheet whose content area is `contentWidth`. */
-export function columnWidth(contentWidth: number, columns: PaperColumns): number {
-  return columns === 2
-    ? Math.max(100, (contentWidth - PAPER_COLUMN_GAP_PX) / 2)
-    : contentWidth;
+/** Millimetres → px at 96dpi, rounded; clamped to 0–25mm. */
+export function marginMmToPx(mm: number): number {
+  const clamped = Math.min(
+    PRINT_MARGIN_MAX_MM,
+    Math.max(PRINT_MARGIN_MIN_MM, Number.isFinite(mm) ? mm : PRINT_MARGIN_DEFAULT_MM),
+  );
+  return Math.round((clamped * 96) / 25.4);
 }
 
-/** How much flow height one sheet holds: two columns hold twice the flow. */
-export function columnFlowHeight(contentHeight: number, columns: PaperColumns): number {
-  return columns === 2 ? contentHeight * 2 : contentHeight;
+/** Which preset a mm value matches, or "custom" when it matches none. */
+export function printMarginPresetId(mm: number): PrintMarginPreset {
+  const preset = PRINT_MARGIN_PRESETS.find((p) => p.mm === Math.round(mm));
+  return preset ? preset.id : "custom";
 }
 
-/** Anything that isn't an explicit `2` prints single-column (old saves, bad values). */
-export function normalizePrintColumns(value: unknown): PaperColumns {
-  return value === 2 ? 2 : 1;
+/** Old, missing or corrupt saved margins fall back to Small (6mm). */
+export function normalizePrintMarginMm(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return PRINT_MARGIN_DEFAULT_MM;
+  return Math.min(PRINT_MARGIN_MAX_MM, Math.max(PRINT_MARGIN_MIN_MM, Math.round(value)));
 }
-
-export interface CoursePrintOptions {
-  paper: PaperSizeId;
-  orientation: PaperOrientation;
-  fontScale: PaperFontScale;
-  typeface: PaperTypeface;
-  spacing: PaperSpacing;
-  breaks: PaperBreaks;
-  footerStyle: PaperFooterStyle;
-  includeCover: boolean;
-  coverStyle: PaperCoverStyle;
-  heroLayout: PaperHeroLayout;
-  includeToc: boolean;
-  includeAnswerKey: boolean;
-  includeNotes: boolean;
-  runningHeader: boolean;
-  /** Paper personality, shared with the exam builder themes. */
-  theme?: ExamTheme;
-  /** Ink palette curated per theme; "theme" keeps the course colour. */
-  palette?: ExamPaletteId | "theme";
-  /** "design" keeps the full covers and washes; "friendly" saves ink. */
-  printStyle?: "design" | "friendly";
-  /** Lesson-flow columns; the cover stays single-column either way. */
-  columns?: PaperColumns;
-}
-
-export const defaultCoursePrintOptions: CoursePrintOptions = {
-  paper: "a4",
-  orientation: "portrait",
-  fontScale: "normal",
-  typeface: "theme",
-  spacing: SPACING_DEFAULT,
-  breaks: "modules",
-  footerStyle: "count",
-  includeCover: true,
-  coverStyle: "book",
-  heroLayout: "page",
-  includeToc: true,
-  includeAnswerKey: true,
-  includeNotes: true,
-  runningHeader: true,
-  theme: "classic",
-  palette: "theme",
-  printStyle: "design",
-  columns: 1,
-};
-
-export const STORAGE_KEY_COURSE_PRINT = "knowly.course-print.v1";
-
-export const PAPER_SIZE_OPTIONS: { id: PaperSizeId; label: string; sub: string }[] = [
-  { id: "a7", label: "A7", sub: "74 × 105 mm" },
-  { id: "a6", label: "A6", sub: "105 × 148 mm" },
-  { id: "a5", label: "A5", sub: "148 × 210 mm" },
-  { id: "a4", label: "A4", sub: "210 × 297 mm" },
-  { id: "a3", label: "A3", sub: "297 × 420 mm" },
-  { id: "letter", label: "US Letter", sub: "8.5 × 11 in" },
-  { id: "legal", label: "Legal", sub: "8.5 × 13 in" },
-  { id: "b5", label: "B5", sub: "176 × 250 mm" },
-];
-
-/** Sheet size in CSS px at 96dpi — matches the injected @page rules exactly. */
-const PAPER_DIMS: Record<PaperSizeId, { w: number; h: number }> = {
-  a7: { w: 280, h: 397 },
-  a6: { w: 397, h: 559 },
-  a5: { w: 559, h: 794 },
-  a4: { w: 794, h: 1123 },
-  a3: { w: 1123, h: 1587 },
-  letter: { w: 816, h: 1056 },
-  legal: { w: 816, h: 1248 },
-  b5: { w: 665, h: 945 },
-};
-
-export function getPaperDims(paper: PaperSizeId, orientation: PaperOrientation) {
-  const size = PAPER_DIMS[paper];
-  return orientation === "landscape"
-    ? { width: size.h, height: size.w }
-    : { width: size.w, height: size.h };
-}
-
-/** Nothing may sit this close to the bottom footer: 25px above it, the footer's own band, and 25px below it down to the sheet edge. */
-export const FOOTER_KEEPCLEAR = 25;
-/** Height of the footer line itself — 10px text plus its 3px padding each side. */
-const FOOTER_HEIGHT = 20;
-/** Where the footer's bottom edge sits above the sheet edge. */
-export function footerBottomOffset(padBottom: number): number {
-  return Math.max(FOOTER_KEEPCLEAR, Math.round(padBottom * 0.32));
-}
-/** Distance from the sheet bottom to the lowest point content may reach, so the footer band keeps a 25px gap on both sides. */
-export function footerFloor(padBottom: number): number {
-  return footerBottomOffset(padBottom) + FOOTER_HEIGHT + FOOTER_KEEPCLEAR;
-}
-
-/**
- * Map a saved spacing value onto the numeric slider scale. Old string saves
- * keep their exact behaviour (compact 90 / normal 100 / relaxed 114);
- * numbers pass through clamped to the slider range; anything else (old or
- * corrupt saves) falls back to the default. Apply at USE, like
- * normalizePrintColumns, so old saves keep working.
- */
-export function normalizeSpacing(value: unknown): number {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return Math.min(SPACING_MAX, Math.max(SPACING_MIN, Math.round(value)));
-  }
-  if (value === "compact") return 90;
-  if (value === "relaxed") return 114;
-  if (value === "normal") return 100;
-  return SPACING_DEFAULT;
-}
-
-export const FONT_SCALE_OPTIONS: { id: PaperFontScale; label: string }[] = [
-  { id: "small", label: "Small" },
-  { id: "normal", label: "Normal" },
-  { id: "large", label: "Large" },
-];
-
-export const TYPEFACE_OPTIONS: { id: PaperTypeface; label: string; sub: string; stack: string }[] =
-  [
-    {
-      id: "theme",
-      label: "Theme",
-      sub: "Distinctive document type",
-      stack: "var(--document-body-font)",
-    },
-    {
-      id: "sans",
-      label: "Modern",
-      sub: "Clean sans",
-      stack: 'var(--font-sans, "Segoe UI"), Arial, sans-serif',
-    },
-    {
-      id: "serif",
-      label: "Classic",
-      sub: "Book serif",
-      stack: 'Georgia, Cambria, "Palatino Linotype", "Times New Roman", serif',
-    },
-  ];
-
-export const BREAK_OPTIONS: { id: PaperBreaks; label: string; sub: string }[] = [
-  { id: "flow", label: "Flow", sub: "Fill every page" },
-  { id: "modules", label: "New page · modules", sub: "Each module starts fresh" },
-  { id: "lessons", label: "New page · lessons", sub: "Each lesson starts fresh" },
-];
-
-export const FOOTER_OPTIONS: { id: PaperFooterStyle; label: string; sub: string }[] = [
-  { id: "count", label: "3 / 9", sub: "page · count" },
-  { id: "of", label: "Page 3 of 9", sub: "formal" },
-  { id: "plain", label: "3", sub: "minimal" },
-  { id: "none", label: "None", sub: "no footer" },
-];
-
-export const COVER_OPTIONS: { id: PaperCoverStyle; label: string; sub: string }[] = [
-  { id: "book", label: "Themed", sub: "Designed by the paper theme" },
-  { id: "classic", label: "Plain", sub: "White title page" },
-];
-
-export const HERO_LAYOUT_OPTIONS: { id: PaperHeroLayout; label: string; sub: string }[] = [
-  { id: "page", label: "Full cover page", sub: "Hero gets sheet 1 to itself" },
-  { id: "compact", label: "Compact hero", sub: "Fits its copy, up to a third of p1" },
-];
 
 const SERIF_HEADINGS_STACK = '"Book Antiqua", "Palatino Linotype", Georgia, serif';
 
@@ -295,6 +133,7 @@ type UnitData =
   | { kind: "callout"; block: CourseBlock }
   | { kind: "image"; block: CourseBlock }
   | { kind: "divider" }
+  | { kind: "activity"; block: CourseBlock; index: number; deck?: Deck }
   | { kind: "notes"; text: string }
   | { kind: "section-header"; label: string }
   | { kind: "question"; question: Question; number: number; context?: string }
@@ -310,6 +149,48 @@ interface PaperUnit {
   tocKey?: string;
 }
 
+/** Cheap string hash (djb2) for cache keys — the fingerprint, not crypto. */
+export function hashString(value: string): number {
+  let hash = 5381;
+  for (let i = 0; i < value.length; i++) {
+    hash = ((hash << 5) + hash + value.charCodeAt(i)) | 0;
+  }
+  return hash;
+}
+
+/**
+ * Fingerprint of one unit's rendered content, for the measure cache
+ * (#116). Deck headers carry a whole Deck — fingerprint its id +
+ * question count instead of stringifying every question.
+ */
+export function unitContentFingerprint(unit: PaperUnit): string {
+  const data = unit.data;
+  if (data.kind === "deck-header") {
+    return `deck-header:${data.deck.id}:${data.deck.questions.length}:${data.index}`;
+  }
+  return `${data.kind}:${hashString(JSON.stringify(data))}`;
+}
+
+/** Two paginations are the same when every page holds the same units in order. */
+export function sameCoursePages(a: PaperUnit[][], b: PaperUnit[][]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((page, i) => page.length === b[i].length && page.every((unit, j) => unit === b[i][j]))
+  );
+}
+
+/** Same pages and same TOC — a re-measure that changes nothing. */
+export function sameCourseLayout(
+  a: { pages: PaperUnit[][]; toc: Record<string, number> } | null,
+  b: { pages: PaperUnit[][]; toc: Record<string, number> },
+): boolean {
+  if (!a) return false;
+  if (!sameCoursePages(a.pages, b.pages)) return false;
+  const aKeys = Object.keys(a.toc);
+  const bKeys = Object.keys(b.toc);
+  return aKeys.length === bKeys.length && aKeys.every((key) => a.toc[key] === b.toc[key]);
+}
+
 const UNIT_SPACE: Partial<Record<UnitData["kind"], number>> = {
   hero: 0,
   "toc-header": 0,
@@ -322,6 +203,7 @@ const UNIT_SPACE: Partial<Record<UnitData["kind"], number>> = {
   callout: 10,
   image: 10,
   divider: 14,
+  activity: 10,
   notes: 18,
   "section-header": 24,
   question: 14,
@@ -339,11 +221,6 @@ const UNIT_SPACE: Partial<Record<UnitData["kind"], number>> = {
  * other themes render exactly as before. No colours change — the classic
  * palette is untouched; structure and typography do the work.
  * --------------------------------------------------------------------- */
-
-/** Classic is the default theme, so an unset theme is classic too. */
-export function isClassicTheme(theme?: string): boolean {
-  return (theme ?? "classic") === "classic";
-}
 
 /**
  * Small textbook number chip: soft fill, accent number, hairline border.
@@ -364,17 +241,6 @@ export function ClassicNumberChip({ number }: { number: number | string }) {
       {number}
     </span>
   );
-}
-
-/** The course's lessons in order, numbered 01-based regardless of ids. */
-export function courseLessonList(course: Course): { number: number; title: string }[] {
-  const list: { number: number; title: string }[] = [];
-  course.modules.forEach((module) => {
-    module.lessons.forEach((lesson) => {
-      list.push({ number: list.length + 1, title: lesson.title });
-    });
-  });
-  return list;
 }
 
 /**
@@ -439,6 +305,25 @@ function markdownChunks(text: string): string[] {
     .split(/\n{2,}/)
     .map((chunk) => chunk.trim())
     .filter(Boolean);
+}
+
+/** Works for any CSS color (hex of any length, rgb(), hsl(), names). */
+const withAlpha = (color: string, alphaPct: number) =>
+  `color-mix(in srgb, ${color} ${alphaPct}%, transparent)`;
+
+/**
+ * Activity squares carry the deck id in `block.markdown` (module-schema).
+ * Mirrors `activityDeckId` in docx-export.ts — kept local because that
+ * module imports this one, so importing it back would be a cycle.
+ */
+function activityDeckId(block: CourseBlock): string | undefined {
+  if (!block || block.type !== "activity") return undefined;
+  const id = typeof block.markdown === "string" ? block.markdown.trim() : "";
+  return id ? id : undefined;
+}
+
+function activityDeckIds(blocks: CourseBlock[]): string[] {
+  return [...new Set(blocks.flatMap((b) => activityDeckId(b) ?? []))];
 }
 
 function buildUnits(
@@ -512,8 +397,17 @@ function buildUnits(
         },
       });
     }
-    const practiceDeckCount = decksForCourse(course, decks).filter(
-      (deck) => deck.questions.length > 0,
+    // Practice decks are the linked decks plus any deck an activity
+    // square points at — an activity-only deck still prints, so the
+    // contents must count it too.
+    const practiceDeckIds = new Set([
+      ...decksForCourse(course, decks).map((deck) => deck.id),
+      ...course.modules.flatMap((module) =>
+        module.lessons.flatMap((lesson) => activityDeckIds(lesson.blocks ?? [])),
+      ),
+    ]);
+    const practiceDeckCount = decks.filter(
+      (deck) => practiceDeckIds.has(deck.id) && deck.questions.length > 0,
     ).length;
     if (practiceDeckCount > 0) {
       push({
@@ -576,10 +470,11 @@ function buildUnits(
 
   const answerDeckIds = new Set<string>();
   const pushAnswerDeck = (ids: string[]) => {
-    const fresh = ids
-      .map((id) => deckById.get(id))
-      .filter((deck): deck is Deck => Boolean(deck) && !answerDeckIds.has(deck!.id));
-    for (const deck of fresh) {
+    // Check-and-add per id, not filter-then-add: a deck referenced twice
+    // in one call (linked AND an activity square) must print once.
+    for (const id of ids) {
+      const deck = deckById.get(id);
+      if (!deck || answerDeckIds.has(deck.id)) continue;
       answerDeckIds.add(deck.id);
       push({ kind: "answer-sub", label: deck.title, tone: "two" });
       deck.questions.forEach((question, questionIndex) =>
@@ -596,6 +491,9 @@ function buildUnits(
   /* ---------------------------- modules ---------------------------- */
   // Classic revamp: lessons are numbered globally in paper order (01-based)
   // for the kicker and the cover contents strip, so both agree.
+  // Feature 130 — activity decks per module, so the answer key can carry
+  // the inline practice sections' answers under their own module.
+  const activityDecksByModule = new Map<string, string[]>();
   let lessonOrdinal = 0;
   course.modules.forEach((module, moduleIndex) => {
     const completed = module.lessons.filter(
@@ -637,6 +535,25 @@ function buildUnits(
           push({ kind: "callout", block });
         } else if (block.type === "divider") {
           push({ kind: "divider" });
+        } else if (block.type === "activity") {
+        } else if (block.type === "activity") {
+          // Feature 130 — a lesson's practice square no longer vanishes:
+          // the linked deck's questions print inline as a
+          // "Practice · {deck}" section, so the printed course is
+          // self-contained. The deck is marked printed so the linked-deck
+          // group below doesn't repeat it, and its answers join the key.
+          const activityId = activityDeckId(block);
+          const activityDeck = activityId ? deckById.get(activityId) : undefined;
+          if (activityDeck?.questions.length) {
+            pushQuestionSet(`Practice · ${activityDeck.title}`, activityDeck.questions);
+            printedDeckIds.add(activityDeck.id);
+            const list = activityDecksByModule.get(module.id) ?? [];
+            if (!list.includes(activityDeck.id)) list.push(activityDeck.id);
+            activityDecksByModule.set(module.id, list);
+          }
+        }
+      }
+
         }
       }
 
@@ -644,7 +561,10 @@ function buildUnits(
       if (lessonState.notes && options.includeNotes)
         push({ kind: "notes", text: lessonState.notes });
       pushQuestionSet("Check your understanding", lesson.questions);
-      pushDeckGroup(lesson.linkedDeckIds);
+      // The lesson's practice decks: its linked decks plus any deck an
+      // activity square points at, so their questions reach the practice
+      // section instead of disappearing with the square.
+      pushDeckGroup([...lesson.linkedDeckIds, ...activityDeckIds(lesson.blocks)]);
     });
 
     if (module.quiz?.questions.length) {
@@ -699,16 +619,22 @@ function buildUnits(
         tone: "one",
       });
       module.lessons.forEach((lesson) => {
-        if (!lesson.questions.length) return;
-        push({ kind: "answer-sub", label: `Lesson · ${lesson.title}`, tone: "two" });
-        lesson.questions.forEach((question, questionIndex) =>
-          push({
-            kind: "answer-item",
-            label: `${questionIndex + 1}.`,
-            value: printableAnswer(question),
-            explanation: question.explanation,
-          }),
-        );
+        if (lesson.questions.length) {
+          push({ kind: "answer-sub", label: `Lesson · ${lesson.title}`, tone: "two" });
+          lesson.questions.forEach((question, questionIndex) =>
+            push({
+              kind: "answer-item",
+              label: `${questionIndex + 1}.`,
+              value: printableAnswer(question),
+              explanation: question.explanation,
+            }),
+          );
+        }
+        // The lesson's practice decks — linked decks and activity decks
+        // alike — print their answers here too. (Lesson linked decks were
+        // missing from the key entirely: their questions print in the
+        // body but their answers never reached the key.)
+        pushAnswerDeck([...lesson.linkedDeckIds, ...activityDeckIds(lesson.blocks)]);
       });
       if (module.quiz?.questions.length) {
         push({ kind: "answer-sub", label: `Module quiz · ${module.quiz.title}`, tone: "two" });
@@ -722,6 +648,9 @@ function buildUnits(
         );
       }
       pushAnswerDeck(module.linkedDeckIds);
+      // Feature 130 — answers for the inline practice sections, under
+      // their own module, next to the linked-deck answers.
+      pushAnswerDeck(activityDecksByModule.get(module.id) ?? []);
     });
 
     if (course.finalExam?.questions.length) {
@@ -780,7 +709,11 @@ export function CoursePaper({
   const spacing = normalizeSpacing(options.spacing);
   const spacingFactor = spacing / 100;
   const lineHeight = 1.55 * spacingFactor;
-  const fontFamily = TYPEFACE_OPTIONS.find((t) => t.id === options.typeface)?.stack;
+  // One font: the paper always renders in the default Knowly font, whatever
+  // theme is picked or typeface is saved — the theme still owns colours,
+  // accents and ornaments. options.typeface is ignored here (kept for
+  // saved-option compat and the Word export, which still honours it).
+  const fontFamily = DEFAULT_DOCUMENT_FONT;
   const skin = paperThemeVars(options.theme, options.palette, course.color || "#3b5bdb");
 
   /* The sheet is white paper, but a dark theme hands the identity colour over
@@ -822,20 +755,56 @@ export function CoursePaper({
   } | null>(null);
   const [stageWidth, setStageWidth] = useState<number | null>(null);
 
+  /* Cache of measured unit heights, keyed by unit id + content
+     fingerprint under the current measure context (width, font,
+     spacing, theme). Unchanged units are not re-measured — reading
+     getBoundingClientRect forces layout, so skipping it is the whole
+     win on long courses (#116). */
+  const measureCacheRef = useRef<{
+    context: string;
+    heights: Map<string, number>;
+  }>({ context: "", heights: new Map() });
+
   /* paginate by measuring the hidden flow */
   useEffect(() => {
     let cancelled = false;
+    let rafId = 0;
+    let timerId: ReturnType<typeof setTimeout> | undefined;
+    // The measure context: everything that can change a unit's height.
+    // A new context drops the cache — heights from a different width,
+    // font or spacing are wrong, not just stale.
+    const measureContext = [
+      measureWidth,
+      fontPx,
+      lineHeight,
+      fontFamily,
+      spacingFactor,
+      options.theme,
+      options.palette,
+      coverStyle,
+      options.printStyle,
+    ].join("|");
     const run = () => {
       const host = measureRef.current;
       if (!host || cancelled) return;
       const slots = Array.from(host.children) as HTMLElement[];
       if (!slots.length) {
-        setLayout({ pages: [], toc: {} });
+        // Guard the empty layout too — don't re-render on every run.
+        setLayout((prev) =>
+          prev && prev.pages.length === 0 && Object.keys(prev.toc).length === 0
+            ? prev
+            : { pages: [], toc: {} },
+        );
         return;
       }
       // Item 150: only cache misses read the DOM. A density/paper
       // change reuses heights for every unit whose content is
       // unchanged; revisiting an earlier option set is a full hit.
+      // The measure context (spacing, theme, palette, cover, print
+      // style) is folded into the content hash — those change a
+      // unit's height too, so a density change must be a cache miss,
+      // not a stale hit (the #116 inline cache this replaces keyed
+      // on the same context).
       if (measureCacheRef.current === null) {
         measureCacheRef.current = new PrintMeasureCache();
       }
@@ -849,7 +818,7 @@ export function CoursePaper({
       const heights = measureWithCache(
         slots,
         units.map((unit) =>
-          measureCacheKey(unit.id, hashContent(JSON.stringify(unit.data)), params),
+          measureCacheKey(unit.id, hashContent(JSON.stringify(unit.data) + "|" + measureContext), params),
         ),
         cache,
         (slot) => (slot as HTMLElement).getBoundingClientRect().height,
@@ -882,12 +851,29 @@ export function CoursePaper({
         cursor += height;
       }
       if (current.length > 0) pages.push(current);
-      setLayout({ pages, toc });
+      // No-op guard, copied from module-paper: an identical pagination
+      // must not re-render every page (#116).
+      const next = { pages, toc };
+      setLayout((prev) => (sameCourseLayout(prev, next) ? prev : next));
     };
-    run();
-    document.fonts?.ready.then(run).catch(() => undefined);
+    // Debounce (#116): the density slider fires this effect on every
+    // tick. Wait for a frame plus a short pause so a drag measures once,
+    // not once per tick — the skeleton covers the wait.
+    const schedule = () => {
+      if (typeof requestAnimationFrame === "function") {
+        rafId = requestAnimationFrame(() => {
+          timerId = setTimeout(run, 100);
+        });
+      } else {
+        timerId = setTimeout(run, 100);
+      }
+    };
+    schedule();
+    document.fonts?.ready.then(schedule).catch(() => undefined);
     return () => {
       cancelled = true;
+      cancelAnimationFrame(rafId);
+      if (timerId !== undefined) clearTimeout(timerId);
     };
   }, [
     units,
@@ -901,6 +887,11 @@ export function CoursePaper({
     options.paper,
     options.orientation,
     options.breaks,
+    options.theme,
+    options.palette,
+    options.printStyle,
+    coverStyle,
+    spacingFactor,
     coverOnOwnSheet,
   ]);
 
@@ -944,6 +935,10 @@ export function CoursePaper({
           "--exam-accent-print": paperAccent ?? skin.accent,
           "--exam-soft": skin.soft,
           "--exam-border": skin.border,
+          /* One font: pin the theme's body/heading fonts to the default, so
+             picking a theme never changes the typeface. */
+          "--document-body-font": DEFAULT_DOCUMENT_FONT,
+          "--document-heading-font": DEFAULT_DOCUMENT_FONT,
           /* Density slider: line and paragraph gaps below scale off this
              var, so the measure pane and the visible flow always agree. */
           "--paper-gap": spacingFactor,
@@ -977,6 +972,10 @@ export function CoursePaper({
             coverStyle={coverStyle}
             spacingFactor={spacingFactor}
             friendly={options.printStyle === "friendly"}
+            numberStyle={options.numberStyle ?? "dot"}
+            optionCase={options.optionCase ?? "upper"}
+            answerLines={normalizeAnswerLines(options.answerLines)}
+            headerAlign={options.headerAlign ?? "left"}
           />
         ))}
       </div>
@@ -1027,6 +1026,7 @@ export function CoursePaper({
                 padTop={padTop}
                 fontFamily={fontFamily}
                 theme={options.theme}
+                headerAlign={options.headerAlign ?? "left"}
               />
             ) : (
               <CoverBody
@@ -1037,6 +1037,7 @@ export function CoursePaper({
                 fontFamily={fontFamily}
                 theme={options.theme}
                 friendly={options.printStyle === "friendly"}
+                headerAlign={options.headerAlign ?? "left"}
               />
             )}
           </SheetShell>
@@ -1054,6 +1055,10 @@ export function CoursePaper({
               coverStyle={coverStyle}
               spacingFactor={spacingFactor}
               friendly={options.printStyle === "friendly"}
+              numberStyle={options.numberStyle ?? "dot"}
+              optionCase={options.optionCase ?? "upper"}
+              answerLines={normalizeAnswerLines(options.answerLines)}
+              headerAlign={options.headerAlign ?? "left"}
             />
           ));
           return (
@@ -1223,6 +1228,10 @@ function UnitSlot({
   coverStyle,
   spacingFactor,
   friendly,
+  numberStyle,
+  optionCase,
+  answerLines,
+  headerAlign,
 }: {
   unit: PaperUnit;
   course: Course;
@@ -1236,6 +1245,14 @@ function UnitSlot({
   spacingFactor?: number;
   /** friendly (ink-saving) mode: the compact hero resets like the cover */
   friendly?: boolean;
+  /** exam-style question numbering ("1." / "Q1." / "(1)") */
+  numberStyle: ExamOptions["numberStyle"];
+  /** exam-style option letters (upper "A." / lower "a.") */
+  optionCase: ExamOptions["optionCase"];
+  /** ruled lines after open questions */
+  answerLines: number;
+  /** cover title alignment (left / centred) */
+  headerAlign: ExamOptions["headerAlign"];
 }) {
   return (
     <div style={{ paddingTop: classicUnitSpace(unit.data.kind, theme) * (spacingFactor ?? 1) }}>
@@ -1247,6 +1264,10 @@ function UnitSlot({
         theme={theme}
         coverStyle={coverStyle}
         friendly={friendly}
+        numberStyle={numberStyle}
+        optionCase={optionCase}
+        answerLines={answerLines}
+        headerAlign={headerAlign}
       />
     </div>
   );
@@ -1260,6 +1281,10 @@ function UnitView({
   theme,
   coverStyle,
   friendly,
+  numberStyle,
+  optionCase,
+  answerLines,
+  headerAlign,
 }: {
   data: UnitData;
   course: Course;
@@ -1268,6 +1293,10 @@ function UnitView({
   theme?: ExamTheme;
   coverStyle?: PaperCoverStyle;
   friendly?: boolean;
+  numberStyle: ExamOptions["numberStyle"];
+  optionCase: ExamOptions["optionCase"];
+  answerLines: number;
+  headerAlign: ExamOptions["headerAlign"];
 }) {
   switch (data.kind) {
     case "hero":
@@ -1279,6 +1308,7 @@ function UnitView({
           theme={theme}
           coverStyle={coverStyle}
           friendly={friendly}
+          headerAlign={headerAlign}
         />
       );
     case "toc-header":
@@ -1429,7 +1459,7 @@ function UnitView({
     }
     case "image":
       return (
-        <figure className="text-center">
+        <figure className="break-inside-avoid text-center">
           {data.block.url && (
             <img
               src={data.block.url}
@@ -1446,6 +1476,45 @@ function UnitView({
       );
     case "divider":
       return <hr className="border-border" />;
+    case "activity": {
+      const deck = data.deck;
+      const accent = "var(--exam-accent)";
+      const accentInk = `color-mix(in oklab, ${accent} 78%, #171c26 22%)`;
+      return (
+        <div
+          className="rounded-xl border border-dashed px-4 py-3.5"
+          style={{ borderColor: withAlpha(accent, 53), background: withAlpha(accent, 3) }}
+        >
+          <p className="flex items-center gap-2.5">
+            <span
+              className="grid size-[1.35em] shrink-0 place-items-center rounded-md text-[0.78em] font-bold text-white"
+              style={{ background: accent }}
+            >
+              {data.index}
+            </span>
+            <span
+              className="text-[0.72em] font-bold uppercase tracking-[0.22em]"
+              style={{ color: accentInk }}
+            >
+              Practice · on this device
+            </span>
+          </p>
+          <p className="mt-[calc(0.5rem*var(--paper-gap,1))] font-semibold">
+            {data.block.title || deck?.title || "Linked deck"}
+          </p>
+          {deck && (
+            <p className="mt-0.5 text-[0.88em] text-muted-foreground">
+              {deck.subject} · {deck.questions.length} cards ready to study
+            </p>
+          )}
+          {!deck && (
+            <p className="mt-0.5 text-[0.88em] text-muted-foreground">
+              Relink this activity to a deck in the module editor.
+            </p>
+          )}
+        </div>
+      );
+    }
     case "notes":
       return (
         <div className="border-l-4 border-border pl-3">
@@ -1468,6 +1537,9 @@ function UnitView({
           number={data.number}
           context={data.context}
           theme={theme}
+          numberStyle={numberStyle}
+          optionCase={optionCase}
+          answerLines={answerLines}
         />
       );
     case "assessment-header":
@@ -1515,17 +1587,22 @@ function UnitView({
           {data.label}
         </p>
       );
-    case "answer-item":
+    case "answer-item": {
+      // Labels are built as "N." everywhere; the number is re-derived here
+      // so the exam numbering style (1. / Q1. / (1)) applies to the key too.
+      const answerNumber = Number(data.label.replace(/[^0-9]/g, "")) || 1;
       return (
         <p className="flex gap-2 text-[0.95em]">
           {isClassicTheme(theme) ? (
             /* Classic revamp: the same number chip as the lesson flow, so
                the eye can scan the key. Labels are built as "N." everywhere. */
             <span className="mt-[0.1em] shrink-0">
-              <ClassicNumberChip number={data.label.replace(/[^0-9]/g, "")} />
+              <ClassicNumberChip number={questionChipLabel(answerNumber, numberStyle)} />
             </span>
           ) : (
-            <span className="font-semibold">{data.label}</span>
+            <span className="font-semibold">
+              {examQuestionLabel(answerNumber - 1, numberStyle)}
+            </span>
           )}
           <span className="min-w-0">
             {/* Answers and explanations go through MathText like the
@@ -1541,6 +1618,7 @@ function UnitView({
           </span>
         </p>
       );
+    }
     default:
       return null;
   }
@@ -1558,6 +1636,7 @@ function CoverBody({
   fontFamily,
   theme,
   friendly,
+  headerAlign,
 }: {
   course: Course;
   stats: CourseStats;
@@ -1568,6 +1647,8 @@ function CoverBody({
   theme?: string;
   /** friendly (ink-saving) mode: the cover resets to a white sheet */
   friendly?: boolean;
+  /** cover title alignment: left (default) or centred */
+  headerAlign?: ExamOptions["headerAlign"];
 }) {
   const statPairs: [string, string | number][] = [
     ["Modules", course.modules.length],
@@ -1578,6 +1659,7 @@ function CoverBody({
     ["Progress", `${stats.percent}%`],
   ];
   const design = coverDesign(theme ?? "classic", "var(--exam-accent)", friendly);
+  const centered = (headerAlign ?? "left") === "center";
   return (
     <div
       className="cover-art relative flex size-full flex-col overflow-hidden"
@@ -1596,7 +1678,7 @@ function CoverBody({
         }}
       >
         {/* head */}
-        <div className="flex items-center gap-3.5">
+        <div className={cn("flex items-center gap-3.5", centered && "justify-center")}>
           <span className="grid size-14 shrink-0 place-items-center rounded-xl border border-[color:var(--cover-line)] bg-[color:var(--cover-fill)] text-[1.9em]">
             {course.emoji || "📘"}
           </span>
@@ -1612,8 +1694,8 @@ function CoverBody({
         </div>
 
         {/* title block, vertically centered like a book cover */}
-        <div className="my-auto py-10">
-          <div aria-hidden className="flex items-center gap-3">
+        <div className={cn("my-auto py-10", centered && "text-center")}>
+          <div aria-hidden className={cn("flex items-center gap-3", centered && "justify-center")}>
             <span className="h-px w-10 bg-[color:var(--cover-line)]" />
             <span className="size-1.5 rounded-full bg-[color:var(--cover-ink)]" />
             <span className="h-px w-4 bg-[color:var(--cover-line)]" />
@@ -1625,7 +1707,12 @@ function CoverBody({
             {course.title}
           </h1>
           {course.description && (
-            <p className="mt-5 max-w-md text-[1.08em] italic text-[color:var(--cover-muted)]">
+            <p
+              className={cn(
+                "mt-5 max-w-md text-[1.08em] italic text-[color:var(--cover-muted)]",
+                centered && "mx-auto",
+              )}
+            >
               {course.description}
             </p>
           )}
@@ -1634,7 +1721,7 @@ function CoverBody({
         {/* Classic revamp: contents strip — the lessons, numbered in order.
             Cover only; no separate contents page. */}
         {isClassicTheme(theme) && (
-          <div className="mb-8">
+          <div className={cn("mb-8", centered && "mx-auto max-w-md")}>
             <CoverContentsStrip
               items={courseLessonList(course)}
               inkClass="text-[color:var(--cover-ink)]"
@@ -1646,10 +1733,21 @@ function CoverBody({
         {/* foot meta */}
         <div>
           <div aria-hidden className="h-px w-full bg-[color:var(--cover-line)]" />
-          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5">
+          <div
+            className={cn(
+              "mt-4 flex flex-wrap gap-x-5 gap-y-1.5",
+              centered && "justify-center",
+            )}
+          >
             {statPairs.map(([label, value]) => (
               <p key={label} className="flex items-baseline gap-1.5">
-                <span className="text-[1.05em] font-bold tabular-nums">{value}</span>
+                {/* the value pins the cover ink explicitly instead of
+                    inheriting it from the wrapper, like every other cover
+                    line — so the whole cover is white by default, not just
+                    the title */}
+                <span className="text-[1.05em] font-bold tabular-nums text-[color:var(--cover-ink)]">
+                  {value}
+                </span>
                 <span className="text-[0.78em] uppercase tracking-[0.18em] text-[color:var(--cover-muted)]">
                   {label}
                 </span>
@@ -1657,7 +1755,9 @@ function CoverBody({
             ))}
           </div>
           {course.tags.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
+            <div
+              className={cn("mt-3 flex flex-wrap gap-1.5", centered && "justify-center")}
+            >
               {course.tags.map((tag) => (
                 <span
                   key={tag}
@@ -1668,7 +1768,12 @@ function CoverBody({
               ))}
             </div>
           )}
-          <p className="mt-4 text-[0.78em] uppercase tracking-[0.2em] text-[color:var(--cover-muted)]">
+          <p
+            className={cn(
+              "mt-4 text-[0.78em] uppercase tracking-[0.2em] text-[color:var(--cover-muted)]",
+              centered && "text-center",
+            )}
+          >
             Printed study pack · generated with Knowly
           </p>
         </div>
@@ -1685,6 +1790,7 @@ function CoverBodyClassic({
   padTop,
   fontFamily,
   theme,
+  headerAlign,
 }: {
   course: Course;
   stats: CourseStats;
@@ -1693,7 +1799,10 @@ function CoverBodyClassic({
   fontFamily?: string;
   /** paper theme: the revamp's contents strip is classic-only */
   theme?: string;
+  /** cover title alignment: left (default) or centred */
+  headerAlign?: ExamOptions["headerAlign"];
 }) {
+  const centered = (headerAlign ?? "left") === "center";
   const statLine = [
     `${course.modules.length} modules`,
     `${stats.lessons} lessons`,
@@ -1723,15 +1832,25 @@ function CoverBodyClassic({
       </p>
 
       {/* centre title block */}
-      <div className="my-auto flex flex-col items-start py-12">
+      <div
+        className={cn(
+          "my-auto flex flex-col py-12",
+          centered ? "items-center text-center" : "items-start",
+        )}
+      >
         <h1 className="text-[2.7em] font-bold leading-[1.06] tracking-tight">{course.title}</h1>
         {course.description && (
-          <p className="mt-5 max-w-md text-[1.05em] leading-[1.6] text-foreground">
+          <p
+            className={cn(
+              "mt-5 max-w-md text-[1.05em] leading-[1.6] text-foreground",
+              centered && "mx-auto",
+            )}
+          >
             {course.description}
           </p>
         )}
         {course.objectives.length > 0 && (
-          <ul className="mt-6 max-w-md space-y-1.5">
+          <ul className={cn("mt-6 max-w-md space-y-1.5", centered && "mx-auto")}>
             {course.objectives.slice(0, 5).map((objective) => (
               <li key={objective} className="flex gap-2 text-[0.95em] text-foreground">
                 <span
@@ -1742,6 +1861,11 @@ function CoverBodyClassic({
                 <span className="min-w-0">{objective}</span>
               </li>
             ))}
+            {course.objectives.length > 5 && (
+              <li className="flex gap-2 text-[0.95em] italic text-muted-foreground">
+                <span className="min-w-0">+{course.objectives.length - 5} more objectives inside</span>
+              </li>
+            )}
           </ul>
         )}
       </div>
@@ -1749,7 +1873,7 @@ function CoverBodyClassic({
       {/* Classic revamp: contents strip — the lessons, numbered in order.
           Cover only; no separate contents page. */}
       {isClassicTheme(theme) && (
-        <div className="mb-8 max-w-md">
+        <div className={cn("mb-8 max-w-md", centered && "mx-auto")}>
           <CoverContentsStrip
             items={courseLessonList(course)}
             inkClass="text-foreground"
@@ -1760,9 +1884,16 @@ function CoverBodyClassic({
 
       {/* bottom meta */}
       <div aria-hidden className="h-px w-full bg-border" />
-      <p className="mt-4 text-[0.85em] font-medium tabular-nums text-foreground">{statLine}</p>
+      <p
+        className={cn(
+          "mt-4 text-[0.85em] font-medium tabular-nums text-foreground",
+          centered && "text-center",
+        )}
+      >
+        {statLine}
+      </p>
       {course.tags.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className={cn("mt-3 flex flex-wrap gap-1.5", centered && "justify-center")}>
           {course.tags.map((tag) => (
             <span
               key={tag}
@@ -1773,7 +1904,12 @@ function CoverBodyClassic({
           ))}
         </div>
       )}
-      <p className="mt-4 text-[0.78em] uppercase tracking-[0.2em] text-muted-foreground">
+      <p
+        className={cn(
+          "mt-4 text-[0.78em] uppercase tracking-[0.2em] text-muted-foreground",
+          centered && "text-center",
+        )}
+      >
         Printed study pack · generated with Knowly
       </p>
     </div>
@@ -1791,6 +1927,7 @@ function CompactHero({
   theme,
   coverStyle,
   friendly,
+  headerAlign,
 }: {
   course: Course;
   stats: CourseStats;
@@ -1802,8 +1939,11 @@ function CompactHero({
   coverStyle?: PaperCoverStyle;
   /** friendly (ink-saving) mode: the hero resets to a white sheet */
   friendly?: boolean;
+  /** cover title alignment: left (default) or centred */
+  headerAlign?: ExamOptions["headerAlign"];
 }) {
   const plain = coverStyle === "classic";
+  const centered = (headerAlign ?? "left") === "center";
   const design = coverDesign(theme ?? "classic", "var(--exam-accent)", friendly);
   const statPairs: [string, string | number][] = [
     ["Modules", course.modules.length],
@@ -1833,18 +1973,33 @@ function CompactHero({
           </p>
         </div>
         <div>
-          <h1 className="line-clamp-3 text-[1.85em] font-bold leading-[1.1] tracking-tight">
+          <h1
+            className={cn(
+              "line-clamp-3 text-[1.85em] font-bold leading-[1.1] tracking-tight",
+              centered && "text-center",
+            )}
+          >
             {course.title}
           </h1>
           {course.description && (
-            <p className="mt-2 line-clamp-2 max-w-lg text-[0.9em] leading-snug text-foreground">
+            <p
+              className={cn(
+                "mt-2 line-clamp-2 max-w-lg text-[0.9em] leading-snug text-foreground",
+                centered && "mx-auto text-center",
+              )}
+            >
               {course.description}
             </p>
           )}
         </div>
         <div>
           <div aria-hidden className="h-px w-full bg-border" />
-          <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5">
+          <div
+            className={cn(
+              "mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5",
+              centered && "justify-center",
+            )}
+          >
             {statPairs.map(([label, value]) => (
               <p key={label} className="flex items-baseline gap-1.5">
                 <span className="text-[0.95em] font-bold tabular-nums">{value}</span>
@@ -1885,11 +2040,21 @@ function CompactHero({
       </div>
 
       <div className="relative py-1">
-        <h1 className="line-clamp-3 font-display text-[1.85em] font-bold leading-[1.1] tracking-tight text-[color:var(--cover-ink)]">
+        <h1
+          className={cn(
+            "line-clamp-3 font-display text-[1.85em] font-bold leading-[1.1] tracking-tight text-[color:var(--cover-ink)]",
+            centered && "text-center",
+          )}
+        >
           {course.title}
         </h1>
         {course.description && (
-          <p className="mt-2 line-clamp-2 max-w-lg text-[0.9em] italic leading-snug text-[color:var(--cover-muted)]">
+          <p
+            className={cn(
+              "mt-2 line-clamp-2 max-w-lg text-[0.9em] italic leading-snug text-[color:var(--cover-muted)]",
+              centered && "mx-auto text-center",
+            )}
+          >
             {course.description}
           </p>
         )}
@@ -1897,7 +2062,12 @@ function CompactHero({
 
       <div className="relative">
         <div aria-hidden className="h-px w-full bg-[color:var(--cover-line)]" />
-        <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5">
+        <div
+          className={cn(
+            "mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5",
+            centered && "justify-center",
+          )}
+        >
           {statPairs.map(([label, value]) => (
             <p key={label} className="flex items-baseline gap-1.5 text-[color:var(--cover-ink)]">
               <span className="text-[0.95em] font-bold tabular-nums">{value}</span>
@@ -1977,21 +2147,29 @@ function QuestionView({
   number,
   context,
   theme,
+  numberStyle,
+  optionCase,
+  answerLines,
 }: {
   question: Question;
   number: number;
   context?: string;
   theme?: ExamTheme;
+  numberStyle: ExamOptions["numberStyle"];
+  optionCase: ExamOptions["optionCase"];
+  answerLines: number;
 }) {
   return (
     <div className="break-inside-avoid">
       <div className="flex gap-3">
         {isClassicTheme(theme) ? (
           <span className="mt-0.5 shrink-0">
-            <ClassicNumberChip number={number} />
+            <ClassicNumberChip number={questionChipLabel(number, numberStyle)} />
           </span>
         ) : (
-          <span className="mt-0.5 min-w-0 shrink-0 font-bold">{number}.</span>
+          <span className="mt-0.5 min-w-0 shrink-0 font-bold">
+            {examQuestionLabel(number - 1, numberStyle)}
+          </span>
         )}
         <div className="min-w-0 flex-1">
           <p className="font-medium">
@@ -2007,14 +2185,22 @@ function QuestionView({
             )}
             {context && <span>{context}</span>}
           </p>
-          <QuestionBody question={question} />
+          <QuestionBody question={question} optionCase={optionCase} answerLines={answerLines} />
         </div>
       </div>
     </div>
   );
 }
 
-function QuestionBody({ question }: { question: Question }) {
+function QuestionBody({
+  question,
+  optionCase,
+  answerLines,
+}: {
+  question: Question;
+  optionCase: ExamOptions["optionCase"];
+  answerLines: number;
+}) {
   // MC/MS options print in a seeded shuffle (seed = question id) so a
   // re-print shows the same order. Every question on the paper — lesson
   // checks, quizzes, the final exam and linked decks — renders here.
@@ -2035,7 +2221,9 @@ function QuestionBody({ question }: { question: Question }) {
                   className="mt-0.5 inline-block size-3 shrink-0 border border-foreground/60"
                 />
               ) : (
-                <span className="font-semibold">{LETTERS[index] ?? index + 1}.</span>
+                <span className="font-semibold">
+                  {examOptionLabel(index, optionCase)}.
+                </span>
               )}
               <MathText text={option} className="min-w-0" />
             </li>
@@ -2075,7 +2263,7 @@ function QuestionBody({ question }: { question: Question }) {
           <div className="space-y-[calc(0.25rem*var(--paper-gap,1))]">
             {pairs.map((pair, index) => (
               <p key={`${pair.right}-${index}`}>
-                <span className="mr-2 font-semibold">{LETTERS[index] ?? index + 1}.</span>
+                <span className="mr-2 font-semibold">{examOptionLabel(index, optionCase)}.</span>
                 <MathText text={pair.right} className="min-w-0" />
               </p>
             ))}
@@ -2104,7 +2292,9 @@ function QuestionBody({ question }: { question: Question }) {
     case "short-answer":
     case "flashcard":
     default:
-      return <PaperLines count={question.type === "flashcard" ? 2 : 3} />;
+      // Exam print's answer-lines slider: the same count of ruled lines
+      // after every open question (word-bank above keeps its blank count).
+      return <PaperLines count={answerLines} />;
   }
 }
 

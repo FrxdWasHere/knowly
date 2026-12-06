@@ -197,7 +197,8 @@ Pages support templates (blank, lined, grid, dotted, Cornell, checklist, graph, 
 
 ## Optional Supabase sync
 
-Cloud sync is entirely opt-in. Set these in a root `.env.local`:
+Cloud sync is entirely opt-in. Copy [`.env.example`](.env.example) to a root
+`.env.local` and fill in the values:
 
 ```bash
 VITE_SUPABASE_URL=...

@@ -32,11 +32,12 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { InteractiveQuestion } from "@/components/questions/interactive-question";
 import { QuestionRationales } from "@/components/questions/question-rationales";
 import { QuestionTutorPanel } from "@/components/questions/question-tutor-panel";
+import { PauseCardButton } from "@/components/srs/pause-card-button";
 import { MathKeypad, MathText } from "@/components/math/math-text";
 import { checkAnswer, formatDuration, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
-import { shuffleQuestionChoices } from "@/lib/question-display";
-import { xpForAnswer } from "@/lib/gamification";
+import { shuffleQuestionChoices, hintEliminableOptions } from "@/lib/question-display";
+import { firstAttemptPerQuestion, xpForAnswer } from "@/lib/gamification";
 import { gradeFromOutcome, capRetryGrade } from "@/lib/srs";
 import { isStageUnlocked, purposeLabel } from "@/lib/learning-paths";
 import {
@@ -226,8 +227,13 @@ function RoundsSession() {
     (finalAnswers: AnswerRecord[], finalXp: number) => {
       if (!deck || saved.current || !finalAnswers.length) return;
       saved.current = true;
+      // A retried card appears twice in the session (miss, then correct
+      // on the retry). Count each question once, decided by its first
+      // attempt, so one card can't count as 2 answered / 1 correct /
+      // 1 wrong. The recap list still shows both attempts.
+      const counted = firstAttemptPerQuestion(finalAnswers);
       const conceptStats: Record<string, { correct: number; total: number }> = {};
-      finalAnswers.forEach((a) => {
+      counted.forEach((a) => {
         if (!a.concept || a.skipped) return;
         const prev = conceptStats[a.concept] ?? { correct: 0, total: 0 };
         conceptStats[a.concept] = {
@@ -239,13 +245,13 @@ function RoundsSession() {
         mode: "study",
         deckIds: [deck.id],
         deckTitles: [deck.title],
-        answered: finalAnswers.filter((a) => !a.skipped).length,
-        correct: finalAnswers.filter((a) => a.correct).length,
-        skipped: finalAnswers.filter((a) => a.skipped).length,
+        answered: counted.filter((a) => !a.skipped).length,
+        correct: counted.filter((a) => a.correct).length,
+        skipped: counted.filter((a) => a.skipped).length,
         durationMs: Date.now() - startedAt.current,
         xpEarned: settings.xpEnabled ? finalXp : 0,
         bestCombo,
-        masteredIds: { [deck.id]: finalAnswers.filter((a) => a.correct).map((a) => a.questionId) },
+        masteredIds: { [deck.id]: counted.filter((a) => a.correct).map((a) => a.questionId) },
         conceptStats,
       });
     },
@@ -298,16 +304,27 @@ function RoundsSession() {
         timeMs: Date.now() - questionStart.current,
         given,
       };
-      const grade = gradeFromOutcome(outcome, record.timeMs);
-      // Bug bash 2 #6: a card already graded "again" in this round must not
-      // be re-graded on its retry — a correct retry seconds later would
-      // otherwise promote it to a multi-day interval and erase the
-      // 10-minute relearning step. The retry still counts for the session
-      // (answers/XP/stage progress below) but keeps interval 0.
-      const cappedGrade = grade ? capRetryGrade(grade, againGraded.current.has(question.id)) : null;
+      // A retry of a card already graded "again" this round: the SRS grade
+      // is capped (bug bash 2 #6), and the same cap applies to the learning
+      // path and XP. A miss-then-correct retry must not flip the card to
+      // mastered seconds after the miss, and the card counts once in the
+      // session, decided by its first attempt. The retry still appears in
+      // the recap list, but it earns no XP and records no path progress.
+      const isRetry = againGraded.current.has(question.id);
+      const grade = gradeFromOutcome(outcome, record.timeMs, {
+        type: question.type,
+        // A hint (or an explanation, which reveals the answer) means the
+        // answer was given away — never an "easy" grade (#28).
+        hintUsed: eliminated.length > 0 || showHintText,
+      });
+      const cappedGrade = grade ? capRetryGrade(grade, isRetry) : null;
       if (grade === "again") againGraded.current.add(question.id);
       if (cappedGrade) reviewQuestion(deck.id, question.id, cappedGrade);
-      if (selectedStage && selectedActivity) {
+      // A skip is "not now", not a wrong answer (#23): it must not clear
+      // mastery or queue the card for reinforcement, so the path is only
+      // updated for answers actually given. The skip is still recorded in
+      // the session answers below.
+      if (outcome !== "skip" && selectedStage && selectedActivity && !isRetry) {
         updateStageProgress(
           deck.id,
           selectedStage.id,
@@ -319,7 +336,9 @@ function RoundsSession() {
 
       const nextCombo = outcome === "correct" ? combo + 1 : 0;
       const gained =
-        outcome === "skip" ? 0 : Math.round(xpForAnswer(record, combo) * modeMeta.xpMultiplier);
+        isRetry || outcome === "skip"
+          ? 0
+          : Math.round(xpForAnswer(record, combo) * modeMeta.xpMultiplier);
 
       setAnswers((a) => [...a, record]);
       setRoundAnswers((a) => [...a, record]);
@@ -345,12 +364,14 @@ function RoundsSession() {
     [
       combo,
       deck,
+      eliminated,
       isBoss,
       modeMeta.xpMultiplier,
       question,
       reviewQuestion,
       selectedActivity,
       selectedStage,
+      showHintText,
       updateStageProgress,
     ],
   );
@@ -459,12 +480,15 @@ function RoundsSession() {
       return;
     }
     setOptionsShown(true);
-    // Hint eliminates by option TEXT against the display copy, so the
-    // struck-through option is the one on screen.
-    const wrong = displayQuestion.options.filter(
-      (o) => o !== displayQuestion.answer && !eliminated.includes(o),
-    );
-    if (wrong.length <= 1) return;
+    // Elimination is multiple-choice only (#21): for multiple-select the
+    // stored `answer` is the JSON of `correctOptions`, never a single
+    // option, so filtering against it used to mark correct options as
+    // "wrong". Other types get the text hint only, like the quiz engine.
+    const wrong = hintEliminableOptions(displayQuestion, eliminated);
+    if (wrong.length <= 1) {
+      setShowHintText(true);
+      return;
+    }
     const cut = wrong[Math.floor(Math.random() * wrong.length)];
     setEliminated((e) => [...e, cut]);
     setHintsUsed((n) => n + 1);
@@ -1147,11 +1171,11 @@ function RoundsSession() {
 
         {isChoice && displayQuestion?.options && showOptions && (
           <ul className="mt-6 grid gap-2">
-            {displayQuestion.options.map((option) => {
+            {displayQuestion.options.map((option, optionIndex) => {
               const gone = eliminated.includes(option);
               const isAnswer = option === displayQuestion.answer;
               return (
-                <li key={option}>
+                <li key={`${option}-${optionIndex}`}>
                   <button
                     disabled={!!feedback || eliminated.includes(option)}
                     onClick={() => {
@@ -1332,6 +1356,12 @@ function RoundsSession() {
                 <MathText text={displayAnswer(question)} />
               </p>
             )}
+            <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
+              <PauseCardButton deckId={deck.id} questionId={question.id} />
+              <span className="text-[11px] text-muted-foreground">
+                Pause this card or flag it as broken
+              </span>
+            </div>
             {(explainOpen || (feedback && !feedback.correct)) && (
               <div className="mt-3 space-y-2 border-t border-border/60 pt-3">
                 <QuestionRationales question={displayQuestion ?? question} />

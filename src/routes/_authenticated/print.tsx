@@ -50,7 +50,6 @@ import {
   ALL_TYPES,
   defaultExamOptions,
   selectQuestions,
-  EXAM_FONTS,
   EXAM_THEMES,
   EXAM_PALETTES,
   THEME_PALETTES,
@@ -108,11 +107,11 @@ export const PRINT_TYPES = ["exam", "module", "course", "cheat-sheet", "flashcar
 export type PrintType = (typeof PRINT_TYPES)[number];
 
 const PRINT_TABS: { id: PrintType; label: string; icon: LucideIcon; hint: string }[] = [
-  { id: "exam", label: "Exam print", icon: FileText, hint: "Paper exam + answer key" },
-  { id: "module", label: "Module print", icon: BookOpen, hint: "One module as a study sheet" },
-  { id: "course", label: "Course print", icon: GraduationCap, hint: "A whole course as a book set" },
-  { id: "cheat-sheet", label: "Cheat sheet print", icon: LayoutGrid, hint: "Dense one-page revision cards" },
-  { id: "flashcard", label: "Flashcard print", icon: Layers, hint: "Front and back cards, down to A7" },
+  { id: "exam", label: "Exam Print", icon: FileText, hint: "Paper exam + answer key" },
+  { id: "module", label: "Module Print", icon: BookOpen, hint: "One module as a study sheet" },
+  { id: "course", label: "Course Print", icon: GraduationCap, hint: "A whole course as a book set" },
+  { id: "cheat-sheet", label: "Cheat Sheet Print", icon: LayoutGrid, hint: "Dense one-page revision cards" },
+  { id: "flashcard", label: "Flashcard Print", icon: Layers, hint: "Front and back cards, down to A7" },
 ];
 
 /**
@@ -240,7 +239,7 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
         ? "No courses yet."
         : type === "cheat-sheet"
           ? "No cheat sheets yet — make one from the Cheat Sheets page."
-          : "No decks yet — make one or bring one in first, or paste questions on the Exam print tab.";
+          : "No decks yet — make one or bring one in first, or paste questions on the Exam Print tab.";
 
   const select = (id: string) => {
     void navigate({ to: "/print", search: { type, id } });
@@ -253,61 +252,75 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
   return (
     <div>
       {!pickedRow ? (
-        <section className="panel p-5">
-          <h2 className="text-sm font-semibold">Pick a {tab.label.toLowerCase().replace(" print", "")} to print</h2>
-          <p className="mt-1 text-xs text-muted-foreground">{tab.hint} — search, pick one, and the options appear below with a live preview.</p>
-          <div className="relative mt-4">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search ${type === "flashcard" ? "decks" : type === "cheat-sheet" ? "cheat sheets" : `${type}s`}…`}
-              className="pl-9"
-              aria-label="Search"
-            />
-          </div>
-          <div className="mt-4 space-y-2">
-            {rows.length === 0 && (
-              <p className="text-xs text-muted-foreground">{emptyText}</p>
-            )}
-            {rows.length > 0 && visibleRows.length === 0 && (
-              <p className="text-xs text-muted-foreground">
-                Nothing matches “{query.trim()}” — try a different search.
-              </p>
-            )}
-            {visibleRows.map((row) => (
-              <button
-                key={row.id}
-                type="button"
-                disabled={row.disabled}
-                onClick={() => select(row.id)}
-                className={cn(
-                  "press flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
-                  row.disabled
-                    ? "cursor-not-allowed border-border opacity-60"
-                    : "border-border hover:border-primary/40",
-                )}
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  {row.color && (
-                    <span
-                      aria-hidden
-                      className="size-3 shrink-0 rounded-full border border-border"
-                      style={{ backgroundColor: row.color }}
-                    />
+        <div className="print-hide grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+          <section className="panel p-5">
+            <h2 className="text-sm font-semibold">
+              Pick a {tab.label.toLowerCase().replace(" print", "")} to print
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">{tab.hint} — search, pick one, and the options appear below with a live preview.</p>
+            <div className="relative mt-4">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={`Search ${type === "flashcard" ? "decks" : type === "cheat-sheet" ? "cheat sheets" : `${type}s`}…`}
+                className="pl-9"
+                aria-label="Search"
+              />
+            </div>
+            <div className="mt-4 space-y-2">
+              {rows.length === 0 && (
+                <p className="text-xs text-muted-foreground">{emptyText}</p>
+              )}
+              {rows.length > 0 && visibleRows.length === 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Nothing matches “{query.trim()}” — try a different search.
+                </p>
+              )}
+              {visibleRows.map((row) => (
+                <button
+                  key={row.id}
+                  type="button"
+                  disabled={row.disabled}
+                  onClick={() => select(row.id)}
+                  className={cn(
+                    "press flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                    row.disabled
+                      ? "cursor-not-allowed border-border opacity-60"
+                      : "border-border hover:border-primary/40",
                   )}
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{row.title}</span>
-                    <span className="text-[11px] text-muted-foreground">{row.meta}</span>
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    {row.color && (
+                      <span
+                        aria-hidden
+                        className="size-3 shrink-0 rounded-full border border-border"
+                        style={{ backgroundColor: row.color }}
+                      />
+                    )}
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{row.title}</span>
+                      <span className="text-[11px] text-muted-foreground">{row.meta}</span>
+                    </span>
                   </span>
-                </span>
-                {row.disabled && row.disabledNote && (
-                  <span className="shrink-0 text-[11px] text-muted-foreground">{row.disabledNote}</span>
+                  {row.disabled && row.disabledNote && (
+                    <span className="shrink-0 text-[11px] text-muted-foreground">{row.disabledNote}</span>
                 )}
               </button>
             ))}
           </div>
-        </section>
+          </section>
+          {/* Empty preview pane: same sticky wrapper and paper frame as the
+              exam studio, until an item is picked. */}
+          <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
+            <div className="overflow-hidden rounded-xl border border-border shadow-sm">
+              <p className="p-10 text-center text-sm text-muted-foreground">
+                Pick a {tab.label.toLowerCase().replace(" print", "")} to see its paper preview
+                here.
+              </p>
+            </div>
+          </div>
+        </div>
       ) : (
         <>
           <div className="panel mb-4 flex flex-wrap items-center justify-between gap-2 px-4 py-3">
@@ -522,7 +535,7 @@ function PrintExamPage() {
         DocxExportWarnings,
         warningsToastDescription,
       } = await import("@/lib/docx-export");
-      const { defaultCoursePrintOptions } = await import("@/components/print/course-paper");
+      const { defaultCoursePrintOptions } = await import("@/lib/print-options");
       const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
       const warnings = new DocxExportWarnings();
       const blob = await examDocxBlob(
@@ -564,7 +577,7 @@ function PrintExamPage() {
     <div className="max-w-6xl">
       <div className="print-hide">
         <PageHeader
-          title={fromPaper ? "Reprint paper" : "Printable exam"}
+          title={fromPaper ? "Reprint Paper" : "Printable Exam"}
           description={
             mode === "bulk"
               ? "Build a batch of numbered papers from the same pool — one for each class, version or sitting."
@@ -1021,27 +1034,9 @@ function PrintExamPage() {
                 Browse marketplace
               </Button>
             </div>
-            <div className="space-y-2">
-              <Label className="text-xs">Font</Label>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                {EXAM_FONTS.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => set({ fontFamily: f.id })}
-                    className={cn(
-                      "rounded-md border px-2 py-2 text-left text-sm transition-colors",
-                      options.fontFamily === f.id
-                        ? "border-primary bg-primary/10 text-foreground"
-                        : "border-border hover:border-primary/50",
-                    )}
-                    style={{ fontFamily: f.stack }}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {/* No font picker: every paper prints in the default font (see
+                ExamPaper); fontFamily stays on saved papers and the Word
+                export, but no longer changes the paper. */}
             <div className="space-y-2">
               <Label className="text-xs">Text size</Label>
               <div className="flex flex-wrap gap-1.5">

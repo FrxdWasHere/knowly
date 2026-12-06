@@ -89,9 +89,23 @@ export function loadRestorePoints(): RestorePoint[] {
   }
 }
 
-export function saveRestorePoints(restorePoints: RestorePoint[]): void {
-  localStorage.setItem(RESTORE_POINTS_KEY, JSON.stringify(restorePoints));
+/**
+ * Saves the restore-point list. Returns false instead of throwing when the
+ * write fails: restore points live in localStorage (small quota) while the
+ * main state lives in IndexedDB, so a big library's snapshot can exceed it
+ * and the old unguarded `setItem` crashed the backup button instead of
+ * saving (report item #85). Callers show the download-a-backup fallback
+ * when this returns false. Returns true on success.
+ */
+export function saveRestorePoints(restorePoints: RestorePoint[]): boolean {
+  try {
+    localStorage.setItem(RESTORE_POINTS_KEY, JSON.stringify(restorePoints));
+  } catch (err) {
+    console.error("[Snapshots] Could not save restore points (storage full?):", err);
+    return false;
+  }
   notifyCloudLocalContentChanged();
+  return true;
 }
 
 export async function exportCloudLocalContent(): Promise<CloudLocalContent> {
@@ -159,7 +173,17 @@ export async function replaceCloudLocalContent(content: CloudLocalContent): Prom
     throw new Error("The cloud copy contains invalid saved content.");
   }
 
-  localStorage.setItem(RESTORE_POINTS_KEY, JSON.stringify(content.restorePoints));
+  // Same quota trap as `saveRestorePoints` (item #85): a big restore-point
+  // list can exceed the localStorage quota, so fail with a clear message
+  // instead of the raw QuotaExceededError.
+  try {
+    localStorage.setItem(RESTORE_POINTS_KEY, JSON.stringify(content.restorePoints));
+  } catch (err) {
+    throw new Error(
+      "The cloud copy's restore points are too large to save locally — download a backup file instead.",
+      { cause: err },
+    );
+  }
 
   const keys = [...new Set([...(await storage.keys()), ...localStorageKeys()])];
   const existingPageKeys = keys.filter((key) => key.startsWith(MODULE_PRINT_PAGES_PREFIX));

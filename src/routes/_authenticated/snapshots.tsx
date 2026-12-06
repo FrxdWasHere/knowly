@@ -1,11 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Camera, Download, Upload, RotateCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, Camera, Download, Upload, RotateCcw, Trash2 } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useKnowly, normalizeState } from "@/store/knowly";
+import {
+  useKnowly,
+  normalizeState,
+  loadCorruptState,
+  recoverCorruptState,
+  discardCorruptState,
+  type CorruptStateInfo,
+} from "@/store/knowly";
+import { saveAvatar } from "@/lib/avatar-store";
+import { saveWallpaper } from "@/lib/wallpaper-store";
 import { createId } from "@/lib/id";
 import { loadRestorePoints, saveRestorePoints, type RestorePoint } from "@/lib/cloud-local-content";
 import { downloadOrShare } from "@/lib/download-or-share";
@@ -46,15 +55,27 @@ function fmt(ts: number) {
   });
 }
 
+function fmtSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function SnapshotsPage() {
   const { state, setState, loadFailed, acknowledgeLoadFailure } = useKnowly();
   const [snapshots, setSnapshots] = useState<RestorePoint[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Report item #84: the quarantined corrupt library, when one exists.
+  const [corrupt, setCorrupt] = useState<CorruptStateInfo | null>(null);
+  const [recoverBusy, setRecoverBusy] = useState(false);
 
   useEffect(() => {
     setSnapshots(loadRestorePoints());
     setLoaded(true);
+    void loadCorruptState().then((info) => {
+      if (info) setCorrupt(info);
+    });
   }, []);
 
   const cardCount = useMemo(
@@ -77,7 +98,12 @@ function SnapshotsPage() {
       data: state,
     };
     const list = [snap, ...loadRestorePoints()].slice(0, 20);
-    saveRestorePoints(list);
+    // Item #85: the save can fail when localStorage is full — offer the
+    // download fallback instead of crashing.
+    if (!saveRestorePoints(list)) {
+      flash("Restore point too large to save locally — download a backup file instead.");
+      return;
+    }
     setSnapshots(list);
     flash("Restore point saved.");
   };
@@ -86,13 +112,17 @@ function SnapshotsPage() {
     // Route through the same normalization/migration as import — a restore
     // point taken on an old version must not land verbatim and crash pages
     // that expect newer collections.
-    setState((current) => {
-      const next = normalizeState(snap.data);
-      return {
-        ...next,
-        settings: { ...next.settings, developerMode: current.settings.developerMode },
-      };
-    });
+    const next = normalizeState(snap.data);
+    setState((current) => ({
+      ...next,
+      settings: { ...next.settings, developerMode: current.settings.developerMode },
+    }));
+    // Item 103: the avatar and wallpaper live in IndexedDB, not the state
+    // blob — sync them to the restored values (or clear them when the
+    // snapshot has none), exactly as importState does, or the old ones
+    // resurrect on the next reload.
+    void saveWallpaper(next.settings.wallpaper ?? null);
+    void saveAvatar(next.settings.avatarImage ?? null);
     // Restoring is the user's confirmation to replace the (possibly
     // quarantined) blob — re-enable the autosave.
     acknowledgeLoadFailure();
@@ -101,8 +131,53 @@ function SnapshotsPage() {
 
   const remove = (id: string) => {
     const list = loadRestorePoints().filter((s) => s.id !== id);
-    saveRestorePoints(list);
+    if (!saveRestorePoints(list)) {
+      flash("Could not update snapshots — storage is full. Download a backup file instead.");
+      return;
+    }
     setSnapshots(list);
+  };
+
+  /**
+   * Report item #84: try to recover the quarantined corrupt copy. The blob
+   * is run through the same per-item repair as a normal load, and the
+   * result reports how many items were dropped. A recovered library
+   * replaces the current (empty fallback) state and re-enables the
+   * autosave, exactly like restoring a snapshot; the quarantine is
+   * cleared so the copy doesn't linger.
+   */
+  const recoverCorrupt = async () => {
+    if (!corrupt) return;
+    setRecoverBusy(true);
+    try {
+      const result = recoverCorruptState(corrupt.raw);
+      if (!result.ok || !result.state) {
+        flash(result.reason ?? "That copy could not be recovered.");
+        return;
+      }
+      const recovered = result.state;
+      setState((current) => ({
+        ...recovered,
+        settings: { ...recovered.settings, developerMode: current.settings.developerMode },
+      }));
+      await discardCorruptState();
+      setCorrupt(null);
+      acknowledgeLoadFailure();
+      const droppedTotal = Object.values(result.dropped ?? {}).reduce((n, c) => n + c, 0);
+      flash(
+        droppedTotal > 0
+          ? `Preserved copy recovered — ${droppedTotal} item${droppedTotal === 1 ? "" : "s"} couldn't be repaired and were skipped.`
+          : "Preserved copy recovered.",
+      );
+    } finally {
+      setRecoverBusy(false);
+    }
+  };
+
+  const discardCorrupt = async () => {
+    await discardCorruptState();
+    setCorrupt(null);
+    flash("Preserved copy discarded.");
   };
 
   const download = (snap: RestorePoint) => {
@@ -130,7 +205,10 @@ function SnapshotsPage() {
         data,
       };
       const list = [snap, ...loadRestorePoints()].slice(0, 20);
-      saveRestorePoints(list);
+      if (!saveRestorePoints(list)) {
+        flash("Backup too large to save locally — download a backup file instead.");
+        return;
+      }
       setSnapshots(list);
       flash("Backup loaded.");
     } catch {
@@ -198,6 +276,33 @@ function SnapshotsPage() {
           <Button size="sm" variant="outline" className="mt-3" onClick={acknowledgeLoadFailure}>
             Start fresh — my old data wasn&apos;t loaded
           </Button>
+        </div>
+      )}
+
+      {corrupt && (
+        <div className="mb-6 rounded-xl border border-amber-500/40 bg-amber-500/10 p-5">
+          <p className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="size-4 shrink-0" />
+            A preserved copy of your library was found
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Knowly couldn&apos;t read your saved library, so it kept the unreadable copy instead
+            of overwriting it.
+            {corrupt.savedAt ? ` Preserved ${fmt(corrupt.savedAt)} · ` : " "}
+            {fmtSize(corrupt.size)}
+            {corrupt.deckCount !== null
+              ? ` · ${corrupt.deckCount} deck${corrupt.deckCount === 1 ? "" : "s"}`
+              : " · deck count unknown"}
+            . Try recovering it — anything too damaged to repair is skipped and counted.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => void recoverCorrupt()} disabled={recoverBusy}>
+              <RotateCcw className="mr-1.5 size-3.5" /> Try to recover this copy
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void discardCorrupt()}>
+              <Trash2 className="mr-1.5 size-3.5" /> Discard
+            </Button>
+          </div>
         </div>
       )}
 

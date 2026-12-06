@@ -87,11 +87,26 @@ import {
   resizeElementToBounds,
 } from "@/lib/notes/render";
 import {
+  MAX_RECORDING_MS,
+  RECORDING_TIMESLICE_MS,
+  formatRecordingElapsed,
+  recordingSizeExceeded,
+} from "@/lib/notes/audio-recording";
+import {
   buildNotesFlashcardPrompt,
   buildNotesQuizPrompt,
   buildNotesSummaryPrompt,
   collectNotebookText,
 } from "@/lib/notes/study";
+import {
+  AUDIO_MAX_DURATION_MS,
+  AUDIO_WAVEFORM_BARS,
+  AUDIO_WAVEFORM_SAMPLE_MS,
+  audioDurationLabel,
+  downsampleWaveform,
+  formatRecordingTime,
+  recordingCapProgress,
+} from "@/lib/notes/audio";
 import {
   broadcastNotebookUpdate,
   broadcastPageUpdate,
@@ -283,7 +298,11 @@ function NotebookEditorPage() {
   const [studyOpen, setStudyOpen] = useState(false);
   const [studyMode, setStudyMode] = useState<"flashcards" | "summary" | "quiz">("flashcards");
   const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [recordingElapsed, setRecordingElapsed] = useState(0);
+  // Feature 132: live recording timer (10-minute cap, auto-stop).
+  const [recordingElapsedMs, setRecordingElapsedMs] = useState(0);
   const [activeSectionId, setActiveSectionId] = useState<string>("");
   const [sectionEditor, setSectionEditor] = useState<{
     target: NotebookSection | null;
@@ -314,7 +333,15 @@ function NotebookEditorPage() {
     recorder: MediaRecorder;
     chunks: Blob[];
     stream: MediaStream;
+    /** Live analyser levels (0–1), sampled while recording. */
+    peaks: number[];
+    startedAt: number;
+    audioContext: AudioContext | null;
+    sampleTimer: number | null;
+    elapsedTimer: number | null;
   } | null>(null);
+  /** Interval id for the live elapsed-time display while recording. */
+  const recordingTimerRef = useRef<number | null>(null);
   /** Sticky-note editing starts on pointer-up, after its creation gesture ends. */
   const pendingEditRef = useRef<string | null>(null);
   const moveFrameRef = useRef<number | null>(null);
@@ -1875,6 +1902,32 @@ function NotebookEditorPage() {
     }
   };
 
+  const stopRecordingTimer = () => {
+    if (recordingTimerRef.current !== null) {
+      window.clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+  };
+
+  // Leaving the page mid-recording used to strand a live MediaRecorder
+  // and its mic stream; stop both on unmount.
+  useEffect(
+    () => () => {
+      stopRecordingTimer();
+      const current = recorderRef.current;
+      if (current) {
+        try {
+          current.recorder.stop();
+        } catch {
+          // already stopped — the stream still needs releasing
+        }
+        current.stream.getTracks().forEach((track) => track.stop());
+        recorderRef.current = null;
+      }
+    },
+    [],
+  );
+
   const toggleRecording = async () => {
     if (recording) {
       recorderRef.current?.recorder.stop();
@@ -1888,11 +1941,29 @@ function NotebookEditorPage() {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
       const chunks: Blob[] = [];
+      let bytes = 0;
+      const peaks: number[] = [];
+      const startedAt = Date.now();
       recorder.ondataavailable = (event) => {
-        if (event.data.size) chunks.push(event.data);
+        if (!event.data.size) return;
+        chunks.push(event.data);
+        bytes += event.data.size;
+        // Size cap: stop as soon as the accumulated audio reaches it,
+        // instead of growing one giant blob in IndexedDB.
+        if (recordingSizeExceeded(bytes)) {
+          toast.info("Recording stopped — it reached the 10 MB limit");
+          recorder.stop();
+        }
       };
       recorder.onstop = () => {
+        stopRecordingTimer();
         stream.getTracks().forEach((track) => track.stop());
+        const entry = recorderRef.current;
+        if (entry?.sampleTimer) window.clearInterval(entry.sampleTimer);
+        if (entry?.elapsedTimer) window.clearInterval(entry.elapsedTimer);
+        entry?.audioContext?.close().catch(() => {});
+        const durationMs = Date.now() - startedAt;
+        const waveform = downsampleWaveform(peaks, AUDIO_WAVEFORM_BARS);
         const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
         void fileToDataUrl(blob).then((src) => {
           const page = pageRef.current;
@@ -1906,19 +1977,103 @@ function NotebookEditorPage() {
             height: 60,
             src,
             label: `Recording ${new Date().toLocaleTimeString()}`,
+            durationMs,
+            waveform,
           };
           commitElements([...page.elements, element]);
           toast.success("Recording added to the page");
         });
         recorderRef.current = null;
         setRecording(false);
+        setRecordingElapsed(0);
+        setRecordingElapsedMs(0);
       };
-      recorder.start();
-      recorderRef.current = { recorder, chunks, stream };
+      // A 1-second timeslice, so chunks arrive incrementally instead of
+      // only on stop — a tab closed mid-recording still loses the audio,
+      // but nothing else can silently grow unbounded, and the 10 MB size
+      // cap above can actually trigger mid-recording.
+      recorder.start(RECORDING_TIMESLICE_MS);
+      // Feature 132: live timer + 10-minute cap with auto-stop, and a
+      // waveform sampled from the mic stream while recording.
+      let audioContext: AudioContext | null = null;
+      try {
+        audioContext = new AudioContext();
+        const source = audioContext.createMediaStreamSource(stream);
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        const samples = new Uint8Array(analyser.fftSize);
+        const sampleTimer = window.setInterval(() => {
+          analyser.getByteTimeDomainData(samples);
+          let peak = 0;
+          for (const value of samples) {
+            peak = Math.max(peak, Math.abs(value - 128) / 128);
+          }
+          peaks.push(peak);
+        }, AUDIO_WAVEFORM_SAMPLE_MS);
+        recorderRef.current = {
+          recorder,
+          chunks,
+          stream,
+          peaks,
+          startedAt,
+          audioContext,
+          sampleTimer,
+          elapsedTimer: null,
+        };
+      } catch {
+        // No analyser (older browser / AudioContext blocked): recording
+        // still works, the waveform just stays flat.
+        recorderRef.current = {
+          recorder,
+          chunks,
+          stream,
+          peaks,
+          startedAt,
+          audioContext: null,
+          sampleTimer: null,
+          elapsedTimer: null,
+        };
+      }
+      const elapsedTimer = window.setInterval(() => {
+        const elapsed = Date.now() - startedAt;
+        setRecordingElapsed(elapsed);
+        setRecordingElapsedMs(elapsed);
+        if (elapsed >= AUDIO_MAX_DURATION_MS) {
+          // Cap hit: stop automatically so a recording can never balloon.
+          toast.info("Recording stopped — it reached the 10 minute limit");
+          recorder.stop();
+        }
+      }, 250);
+      if (recorderRef.current) recorderRef.current.elapsedTimer = elapsedTimer;
+      setRecordingElapsed(0);
+      setRecordingElapsedMs(0);
       setRecording(true);
-      toast.info("Recording… tap the microphone again to stop");
+      toast.info("Recording… tap the microphone again to stop", {
+        description: "Recordings stop automatically at 10 minutes.",
+      });
     } catch {
       toast.error("Microphone permission was denied");
+    }
+  };
+
+  /** Feature 132: copy a summary / quiz prompt built from a voice note's transcript. */
+  const copyAudioStudyPrompt = async (
+    element: AudioElement,
+    mode: "summary" | "quiz",
+  ) => {
+    if (!notebook || !element.transcript?.trim()) return;
+    const prompt =
+      mode === "summary"
+        ? buildNotesSummaryPrompt(`${notebook.title} — ${element.label}`, element.transcript)
+        : buildNotesQuizPrompt(`${notebook.title} — ${element.label}`, element.transcript);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      toast.success(mode === "summary" ? "Summary prompt copied" : "Quiz prompt copied", {
+        description: "Paste it into your AI app — it only uses the transcript.",
+      });
+    } catch {
+      toast.error("Couldn't copy the prompt");
     }
   };
 
@@ -1971,14 +2126,18 @@ function NotebookEditorPage() {
   const exportPdf = async () => {
     if (!notebook) return;
     setExporting(true);
+    setExportProgress(`Rendering page 1 of ${pages.length}…`);
     try {
-      const result = await exportNotebookPdf(notebook.title, pages);
+      const result = await exportNotebookPdf(notebook.title, pages, (done, total) =>
+        setExportProgress(`Rendering page ${done} of ${total}…`),
+      );
       if (!result || result === "cancelled") return;
       toast.success(result === "shared" ? "Notebook shared as PDF" : "Notebook exported as PDF");
     } catch {
       toast.error("PDF export failed");
     } finally {
       setExporting(false);
+      setExportProgress(null);
     }
   };
 
@@ -2152,6 +2311,7 @@ function NotebookEditorPage() {
         onUndo={undo}
         onRedo={redo}
         recording={recording}
+        recordingElapsedMs={recordingElapsedMs}
         onToggleRecording={toggleRecording}
         onStudy={(mode) => generateStudy(mode)}
         onExport={() => setExportOpen(true)}
@@ -2656,6 +2816,7 @@ function NotebookEditorPage() {
                     }
 
                     if (element.type === "audio") {
+                      const durationLabel = audioDurationLabel(element.durationMs);
                       return (
                         <div
                           key={element.id}
@@ -2671,20 +2832,87 @@ function NotebookEditorPage() {
                             <p className="truncate text-[10px] font-medium text-primary">
                               {element.label}
                             </p>
-                            <button
-                              type="button"
-                              aria-label="Delete recording"
-                              onClick={() =>
-                                commitElements(
-                                  currentPage.elements.filter((item) => item.id !== element.id),
-                                )
-                              }
-                              className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-foreground/10 hover:text-destructive"
-                            >
-                              <X className="size-3" />
-                            </button>
+                            <span className="flex shrink-0 items-center gap-1">
+                              {durationLabel && (
+                                <span className="rounded-full bg-surface-2/70 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
+                                  {durationLabel} / 10:00
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                aria-label="Delete recording"
+                                onClick={() =>
+                                  commitElements(
+                                    currentPage.elements.filter((item) => item.id !== element.id),
+                                  )
+                                }
+                                className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-foreground/10 hover:text-destructive"
+                              >
+                                <X className="size-3" />
+                              </button>
+                            </span>
                           </div>
+                          {/* Feature 132: per-recording waveform, from the live levels. */}
+                          {element.waveform && element.waveform.length > 0 && (
+                            <div
+                              className="mb-1 flex h-6 items-end gap-px"
+                              aria-hidden
+                              title="Recording waveform"
+                            >
+                              {element.waveform.map((level, index) => (
+                                <span
+                                  key={index}
+                                  className="w-full min-w-0 rounded-sm bg-primary/60"
+                                  style={{ height: `${Math.max(8, Math.round(level * 100))}%` }}
+                                />
+                              ))}
+                            </div>
+                          )}
                           <audio controls src={element.src} className="h-8 w-full" />
+                          {/* Feature 132: manual transcript — the recording
+                              becomes searchable study text, and feeds the
+                              summary / quiz prompt flow like written notes. */}
+                          <div className="mt-1.5 space-y-1.5">
+                            <label className="block text-[10px] font-medium text-muted-foreground">
+                              Transcript — type what was said (or paste from dictation) to make
+                              this recording searchable and studyable
+                            </label>
+                            <textarea
+                              defaultValue={element.transcript ?? ""}
+                              placeholder="e.g. Photosynthesis: light reactions in the thylakoid…"
+                              rows={2}
+                              onBlur={(event) => {
+                                const next = event.target.value.trim();
+                                if (next === (element.transcript ?? "")) return;
+                                commitElements(
+                                  currentPage.elements.map((item) =>
+                                    item.id === element.id && item.type === "audio"
+                                      ? { ...item, transcript: next || undefined }
+                                      : item,
+                                  ),
+                                );
+                              }}
+                              className="w-full resize-y rounded-md border border-border bg-background px-2 py-1 text-xs leading-5 outline-none focus:border-primary"
+                            />
+                            {element.transcript?.trim() ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => void copyAudioStudyPrompt(element, "summary")}
+                                  className="rounded-full border border-border px-2 py-1 text-[11px] font-medium hover:bg-foreground/5"
+                                >
+                                  Copy summary prompt
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void copyAudioStudyPrompt(element, "quiz")}
+                                  className="rounded-full border border-border px-2 py-1 text-[11px] font-medium hover:bg-foreground/5"
+                                >
+                                  Copy quiz prompt
+                                </button>
+                              </div>
+                            ) : null}
+                          </div>
                         </div>
                       );
                     }
@@ -2778,7 +3006,9 @@ function NotebookEditorPage() {
               : `Pattern: ${clampTemplateOpacity(currentPage.templateOpacity)}%`}
           </span>
           {selectedIds.length > 0 && <span>{selectedIds.length} selected</span>}
-          {recording && <span className="text-destructive">Recording</span>}
+          {recording && (
+            <span className="text-destructive">Recording {formatRecordingElapsed(recordingElapsed)}</span>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <span>{Math.round(zoom * 100)}% zoom</span>
@@ -2919,6 +3149,11 @@ function NotebookEditorPage() {
               <FileJson className="size-4" /> Copy of the whole notebook (as a file)
             </Button>
           </div>
+          {exporting && exportProgress && (
+            <p className="mt-3 text-sm text-muted-foreground" role="status">
+              {exportProgress}
+            </p>
+          )}
         </DialogContent>
       </Dialog>
 
@@ -3275,6 +3510,7 @@ function ToolRibbon({
   onUndo,
   onRedo,
   recording,
+  recordingElapsedMs,
   onToggleRecording,
   onStudy,
   onExport,
@@ -3317,6 +3553,8 @@ function ToolRibbon({
   onUndo: () => void;
   onRedo: () => void;
   recording: boolean;
+  /** Feature 132: live timer while recording (10-minute cap). */
+  recordingElapsedMs: number;
   onToggleRecording: () => void;
   onStudy: (mode: "summary" | "flashcards" | "quiz") => void;
   onExport: () => void;
@@ -3637,12 +3875,31 @@ function ToolRibbon({
         <RibbonGroup label="Audio">
           <RibbonButton
             icon={recording ? MicOff : Mic}
-            label={recording ? "Stop" : "Record"}
-            title={recording ? "Stop recording audio" : "Record audio onto this page"}
+            label={recording ? `Stop ${formatRecordingTime(recordingElapsedMs)}` : "Record"}
+            title={
+              recording
+                ? `Stop recording audio — ${formatRecordingTime(recordingElapsedMs)} of 10:00`
+                : "Record audio onto this page"
+            }
             active={recording}
             pressed={recording}
             onClick={onToggleRecording}
           />
+          {recording && (
+            <div
+              className="h-1 w-[52px] overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-label="Recording time toward the 10-minute limit"
+              aria-valuenow={Math.round(recordingCapProgress(recordingElapsedMs) * 100)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className="h-full rounded-full bg-primary"
+                style={{ width: `${recordingCapProgress(recordingElapsedMs) * 100}%` }}
+              />
+            </div>
+          )}
         </RibbonGroup>
       </div>
     </section>

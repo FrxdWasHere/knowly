@@ -29,6 +29,13 @@ interface DocumentThemeDesign {
 const SERIF = 'Georgia, Cambria, "Palatino Linotype", serif';
 const SANS = 'Arial, Helvetica, "Segoe UI", system-ui, sans-serif';
 const KNOWLY_SANS = "var(--font-sans-family)";
+/**
+ * The default Knowly body font — the classic theme's body font, DM Sans
+ * via the app's --font-sans-family (src/styles.css). Print pins every theme
+ * to this so picking a theme never changes the typeface; themes still vary
+ * colours, accents and ornaments.
+ */
+export const DEFAULT_DOCUMENT_FONT = "var(--font-sans-family)";
 const ROUND = '"Trebuchet MS", Verdana, "Segoe UI", sans-serif';
 const MONO = '"Courier New", Courier, ui-monospace, monospace';
 const HAND = '"Comic Sans MS", "Chalkboard SE", "Bradley Hand", cursive';

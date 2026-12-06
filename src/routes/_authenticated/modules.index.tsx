@@ -8,6 +8,7 @@ import {
   Layers,
   Plus,
   Search,
+  Star,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -17,8 +18,22 @@ import { MathText } from "@/components/math/math-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { openImportPanel } from "@/lib/import-panel";
+import {
+  matchesLabelFilter,
+  moduleProgressPercent,
+  sortModules,
+  type ModuleSort,
+} from "@/lib/library-sort";
 import { useKnowly } from "@/store/knowly";
+import { cn } from "@/lib/utils";
 import type { Module } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/modules/")({
@@ -37,29 +52,25 @@ export const Route = createFileRoute("/_authenticated/modules/")({
 
 const DIFFICULTY_LABEL = ["", "Intro", "Core", "Advanced"] as const;
 
-function modulePercent(
-  module: Module,
-  progress: { status: string; questionStats?: Record<string, { correct: number }> } | undefined,
-): number {
-  if (progress?.status === "completed") return 100;
-  const stats = progress?.questionStats ?? {};
-  const attempted = Object.keys(stats).length;
-  if (!module.questions.length || !attempted) return progress?.status === "in-progress" ? 15 : 0;
-  const correct = Object.values(stats).filter((s) => s.correct > 0).length;
-  return Math.min(90, Math.round((correct / module.questions.length) * 100));
-}
-
 function ModulesIndex() {
   const { state, deleteModule } = useKnowly();
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<ModuleSort>("recent");
+  const [labelFilter, setLabelFilter] = useState("all");
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
-    if (!term) return state.modules;
-    return state.modules.filter((module) =>
-      [module.title, module.subject, module.tags.join(" ")].join(" ").toLowerCase().includes(term),
+    const list = state.modules.filter(
+      (module) =>
+        matchesLabelFilter(module.labelIds, labelFilter) &&
+        (!term ||
+          [module.title, module.subject, module.tags.join(" ")]
+            .join(" ")
+            .toLowerCase()
+            .includes(term)),
     );
-  }, [state.modules, query]);
+    return sortModules(list, state.moduleProgress, sort);
+  }, [state.modules, state.moduleProgress, query, sort, labelFilter]);
 
   return (
     <AppPage>
@@ -90,6 +101,33 @@ function ModulesIndex() {
             className="pl-9"
           />
         </div>
+        <Select value={sort} onValueChange={(value) => setSort(value as ModuleSort)}>
+          <SelectTrigger className="w-44" aria-label="Sort modules">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="recent">Recently updated</SelectItem>
+            <SelectItem value="title">Title A–Z</SelectItem>
+            <SelectItem value="most-progress">Most progress</SelectItem>
+            <SelectItem value="least-progress">Least progress</SelectItem>
+          </SelectContent>
+        </Select>
+        {state.labels.length > 0 && (
+          <Select value={labelFilter} onValueChange={setLabelFilter}>
+            <SelectTrigger className="w-44" aria-label="Filter modules by label">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All labels</SelectItem>
+              {state.labels.map((l) => (
+                <SelectItem key={l.id} value={l.id}>
+                  {l.emoji ? `${l.emoji} ` : ""}
+                  {l.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <Badge variant="outline">{state.modules.length} modules</Badge>
       </div>
 
@@ -107,9 +145,9 @@ function ModulesIndex() {
 }
 
 function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: string) => void }) {
-  const { state } = useKnowly();
+  const { state, updateModule } = useKnowly();
   const progress = state.moduleProgress[module.id];
-  const percent = modulePercent(module, progress);
+  const percent = moduleProgressPercent(module, progress);
   const activityCount = module.blocks.filter((block) => block.type === "activity").length;
   const blurbCount = module.blocks.filter((block) => block.type === "callout").length;
 
@@ -138,6 +176,20 @@ function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: strin
               </p>
             </div>
           </Link>
+          <button
+            type="button"
+            aria-label={`Toggle favorite for ${module.title}`}
+            aria-pressed={module.favorite ?? false}
+            onClick={() => updateModule(module.id, { favorite: !module.favorite })}
+            className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-surface-2"
+          >
+            <Star
+              className={cn(
+                "size-4",
+                module.favorite ? "fill-primary text-primary" : "text-muted-foreground",
+              )}
+            />
+          </button>
           <Button
             size="icon"
             variant="ghost"
@@ -208,7 +260,7 @@ function EmptyModules({ hasModules }: { hasModules: boolean }) {
       </h2>
       <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
         {hasModules
-          ? "Try a different title, subject or tag."
+          ? "Try a different search, sort or label."
           : "Get instructions for your AI with Module Prompter, bring a module file in, or hand-build one block by block."}
       </p>
       {!hasModules && (

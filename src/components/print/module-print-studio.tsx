@@ -4,6 +4,7 @@ import {
   Edit3,
   FileText,
   Heading1,
+  ListChecks,
   MoveVertical,
   Palette,
   Printer,
@@ -22,7 +23,6 @@ import {
   defaultModulePrintOptions,
   FOOTER_OPTIONS,
   PAPER_SIZE_OPTIONS,
-  TYPEFACE_OPTIONS,
   FONT_SCALE_OPTIONS,
   type ModulePrintOptions,
 } from "@/components/print/module-paper";
@@ -34,7 +34,7 @@ import {
   SPACING_STEP,
   getPaperDims,
   normalizeSpacing,
-} from "@/components/print/course-paper";
+} from "@/lib/print-options";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
@@ -271,7 +271,7 @@ export function ModulePrintStudio({ module }: { module: Module }) {
       <div className="mx-auto w-full">
         <div className="print-hide">
           <PageHeader
-            title="Module print studio"
+            title="Module Print Studio"
             description="The whole module as one colorful study sheet — a full-page title sheet, then the lesson, notes and answer key."
             action={
               <div className="flex flex-wrap items-center gap-2.5">
@@ -294,7 +294,7 @@ export function ModulePrintStudio({ module }: { module: Module }) {
           />
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
           <div className="panel print-hide space-y-5 self-start p-5">
             <OptionGroup icon={<Ruler className="size-4 text-primary" />} label="Paper">
               <div className="flex flex-wrap gap-1.5">
@@ -342,16 +342,10 @@ export function ModulePrintStudio({ module }: { module: Module }) {
             </OptionGroup>
 
             <OptionGroup icon={<Type className="size-4 text-primary" />} label="Typography">
+              {/* One font: the paper always prints in the default font, so
+                  there is no typeface picker here any more. The saved
+                  typeface field stays for old saves and the Word export. */}
               <div className="flex flex-wrap gap-1.5">
-                {TYPEFACE_OPTIONS.map((typeface) => (
-                  <Chip
-                    key={typeface.id}
-                    active={options.typeface === typeface.id}
-                    onClick={() => patch({ typeface: typeface.id })}
-                    label={typeface.label}
-                    sub={typeface.sub}
-                  />
-                ))}
                 {FONT_SCALE_OPTIONS.map((scale) => (
                   <Chip
                     key={scale.id}
@@ -380,6 +374,58 @@ export function ModulePrintStudio({ module }: { module: Module }) {
                 />
                 <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
                   Lower is denser — tightens line and paragraph gaps. 85% is the default.
+                </p>
+              </div>
+            </OptionGroup>
+
+            <OptionGroup icon={<ListChecks className="size-4 text-primary" />} label="Questions">
+              <p className="text-[11px] leading-4 text-muted-foreground">
+                The same question options as exam print — numbering, choice letters and
+                ruled lines for open questions.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                <Chip
+                  active={(options.numberStyle ?? "dot") === "dot"}
+                  onClick={() => patch({ numberStyle: "dot" })}
+                  label="1."
+                />
+                <Chip
+                  active={(options.numberStyle ?? "dot") === "q"}
+                  onClick={() => patch({ numberStyle: "q" })}
+                  label="Q1."
+                />
+                <Chip
+                  active={(options.numberStyle ?? "dot") === "paren"}
+                  onClick={() => patch({ numberStyle: "paren" })}
+                  label="(1)"
+                />
+                <Chip
+                  active={(options.optionCase ?? "upper") === "upper"}
+                  onClick={() => patch({ optionCase: "upper" })}
+                  label="A. B. C."
+                />
+                <Chip
+                  active={(options.optionCase ?? "upper") === "lower"}
+                  onClick={() => patch({ optionCase: "lower" })}
+                  label="a. b. c."
+                />
+              </div>
+              <div className="mt-3">
+                <div className="mb-1.5 flex items-baseline justify-between">
+                  <span className="text-[12px] font-medium">
+                    Answer lines: {options.answerLines ?? 2}
+                  </span>
+                </div>
+                <Slider
+                  value={[options.answerLines ?? 2]}
+                  min={1}
+                  max={8}
+                  step={1}
+                  onValueChange={([value]) => patch({ answerLines: value ?? 2 })}
+                  aria-label="Answer lines"
+                />
+                <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                  Ruled lines after fill-in-the-blank, short-answer and flashcard questions.
                 </p>
               </div>
             </OptionGroup>
@@ -572,8 +618,10 @@ export function ModulePrintStudio({ module }: { module: Module }) {
             </div>
           </div>
 
-          <div className="preview-stage min-w-0 rounded-3xl bg-surface-2/40 p-6 sm:p-8">
-            <ModulePaper module={module} decks={state.decks} options={options} />
+          <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
+            <div className="preview-stage min-w-0 rounded-3xl bg-surface-2/40 p-6 sm:p-8">
+              <ModulePaper module={module} decks={state.decks} options={options} />
+            </div>
           </div>
         </div>
       </div>

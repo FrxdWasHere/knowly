@@ -58,6 +58,12 @@ export interface PublicProfileSummary {
   longest_streak: number;
   grade_level: string;
   school: string;
+  /**
+   * True when this is the stand-in for a missing profile row (Item 80):
+   * the stats are unknown, not zero — the Friends page hides the XP /
+   * streak line instead of smearing a real friend with fake zeroes.
+   */
+  statsUnknown?: boolean;
   /** 5.2.1 customization — same columns as SocialProfile; the lookup RPCs only return these once the 5.2.1 migration updates them. */
   bio?: string | null;
   banner?: string | null;
@@ -182,7 +188,12 @@ export type ActivityActionType =
   | "duel_completed"
   | "duel_won"
   | "level_up"
-  | "deck_published";
+  | "deck_published"
+  | "live_room"
+  /** Feature 138: a rivalry season ended (result_ref = "YYYY-MM" season key). */
+  | "rivalry_season_ended"
+  /** Feature 140: a study room closed with a recap (deck_title = room title, score = focus minutes). */
+  | "study_room_recap";
 
 export interface ActivityEvent {
   id: string;
@@ -275,6 +286,8 @@ export interface ListPublishedDecksOptions {
   sort?: LibrarySort;
   /** Exact subject match; omit for all subjects. */
   subject?: string;
+  /** Text search over published deck titles and descriptions; omit for no search. */
+  q?: string;
   /** 0-based page. Defaults to 0. */
   page?: number;
   /** Defaults to LIBRARY_PAGE_SIZE (20). */

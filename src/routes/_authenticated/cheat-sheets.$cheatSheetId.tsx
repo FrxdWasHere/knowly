@@ -20,6 +20,8 @@ import {
   blankCheatSheetPoint,
   blankCheatSheetSection,
   CHEAT_SHEET_COLORS,
+  CHEAT_SHEET_MAX_POINTS_PER_SECTION,
+  CHEAT_SHEET_MAX_SECTIONS,
   type CheatSheet,
 } from "@/lib/cheat-sheets";
 import { cn } from "@/lib/utils";
@@ -230,6 +232,14 @@ function CheatSheetEditorPage() {
                         onKeyDown={(e) => {
                           if (e.key !== "Enter") return;
                           e.preventDefault();
+                          // A cheat sheet is a one-page card: no more points
+                          // past the cap, here or on the Add point button.
+                          if (section.points.length >= CHEAT_SHEET_MAX_POINTS_PER_SECTION) {
+                            toast.warning(
+                              `This section already has ${CHEAT_SHEET_MAX_POINTS_PER_SECTION} points — the most a cheat sheet holds.`,
+                            );
+                            return;
+                          }
                           const nextPoint = blankCheatSheetPoint();
                           const points = [...section.points];
                           points.splice(pointIndex + 1, 0, nextPoint);
@@ -283,11 +293,23 @@ function CheatSheetEditorPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() =>
+                  disabled={section.points.length >= CHEAT_SHEET_MAX_POINTS_PER_SECTION}
+                  title={
+                    section.points.length >= CHEAT_SHEET_MAX_POINTS_PER_SECTION
+                      ? `This section already has ${CHEAT_SHEET_MAX_POINTS_PER_SECTION} points — the most a cheat sheet holds.`
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (section.points.length >= CHEAT_SHEET_MAX_POINTS_PER_SECTION) {
+                      toast.warning(
+                        `This section already has ${CHEAT_SHEET_MAX_POINTS_PER_SECTION} points — the most a cheat sheet holds.`,
+                      );
+                      return;
+                    }
                     patchSection(section.id, {
                       points: [...section.points, blankCheatSheetPoint()],
-                    })
-                  }
+                    });
+                  }}
                 >
                   <Plus /> Add point
                 </Button>
@@ -295,10 +317,30 @@ function CheatSheetEditorPage() {
             ))}
             <Button
               variant="outline"
-              onClick={() => patch({ sections: [...draft.sections, blankCheatSheetSection()] })}
+              disabled={draft.sections.length >= CHEAT_SHEET_MAX_SECTIONS}
+              title={
+                draft.sections.length >= CHEAT_SHEET_MAX_SECTIONS
+                  ? `This sheet already has ${CHEAT_SHEET_MAX_SECTIONS} sections — the most a cheat sheet holds.`
+                  : undefined
+              }
+              onClick={() => {
+                if (draft.sections.length >= CHEAT_SHEET_MAX_SECTIONS) {
+                  toast.warning(
+                    `This sheet already has ${CHEAT_SHEET_MAX_SECTIONS} sections — the most a cheat sheet holds.`,
+                  );
+                  return;
+                }
+                patch({ sections: [...draft.sections, blankCheatSheetSection()] });
+              }}
             >
               <Plus /> Add section
             </Button>
+            {draft.sections.length >= CHEAT_SHEET_MAX_SECTIONS && (
+              <p className="text-[11px] leading-4 text-muted-foreground">
+                {CHEAT_SHEET_MAX_SECTIONS} sections is the most a cheat sheet holds — split this
+                into a second sheet to cover more.
+              </p>
+            )}
           </div>
         }
         autoPrint={search.print === "1"}

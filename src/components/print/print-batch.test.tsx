@@ -15,16 +15,19 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 
+import { CoursePaper } from "./course-paper";
 import {
-  CoursePaper,
   SPACING_DEFAULT,
   SPACING_MAX,
   SPACING_MIN,
   SPACING_STEP,
   defaultCoursePrintOptions,
+  normalizeAnswerLines,
   normalizeSpacing,
-} from "./course-paper";
+} from "@/lib/print-options";
 import { ModulePaper, defaultModulePrintOptions } from "./module-paper";
+import { ExamPaper } from "./exam-paper";
+import { defaultExamOptions } from "@/lib/exam-print";
 import type { Course, CourseModule, Module, Question } from "@/lib/types";
 
 function q(overrides: Partial<Question> & { id: string }): Question {
@@ -280,5 +283,383 @@ describe("density scales paragraph text, not just blocks", () => {
     // …and the question + answer still render
     expect(markup).toContain("Checkpoint");
     expect(markup).toContain("Paris");
+  });
+});
+
+/* --------------------------------------------------------------------- *
+ * Print polish (Dec 2026): one font, exam options ported to module and
+ * course, covers all-white by default.
+ * --------------------------------------------------------------------- */
+
+const mcQuestion = q({
+  id: "q-mc",
+  type: "multiple-choice",
+  question: "Which city is the capital of France?",
+  options: ["Paris", "London", "Rome"],
+  answer: "Paris",
+});
+
+const shortQuestion = q({
+  id: "q-short",
+  type: "short-answer",
+  question: "What is the capital of France?",
+  answer: "Paris",
+});
+
+/** One lesson, one question — so ruled-line counts are exact. */
+function singleQuestionCourse(question: Question): Course {
+  return testCourse({
+    modules: [
+      {
+        id: "course-module",
+        title: "Course Module",
+        objectives: [],
+        lessons: [
+          {
+            id: "lesson",
+            title: "Lesson",
+            objectives: [],
+            blocks: [],
+            questions: [question],
+            linkedDeckIds: [],
+          },
+        ],
+        linkedDeckIds: [],
+      },
+    ],
+  });
+}
+
+/** One checkpoint, one question — so ruled-line counts are exact. */
+function singleCheckpointModule(question: Question): Module {
+  return testModule({
+    blocks: [{ id: "block-checkpoint", type: "checkpoint", questionId: question.id }],
+    questions: [question],
+  });
+}
+
+/** Exact ruled-line divs (section headers carry an extra pb-2, so they never match). */
+function ruledLineCount(markup: string): number {
+  return markup.split('class="border-b border-border"').length - 1;
+}
+
+describe("one font — every theme prints in the default font", () => {
+  it("exam paper pins both document font vars, whatever font is saved", () => {
+    for (const fontFamily of ["mono", "handwritten"] as const) {
+      const markup = renderToStaticMarkup(
+        <ExamPaper
+          questions={[shortQuestion]}
+          options={{ ...defaultExamOptions(), theme: "terminal", fontFamily }}
+        />,
+      );
+      expect(markup).toContain("--document-body-font:var(--font-sans-family)");
+      expect(markup).toContain("--document-heading-font:var(--font-sans-family)");
+      // the saved font never reaches the paper — not even as an inline stack
+      expect(markup).not.toContain("Courier New");
+      expect(markup).not.toContain("Comic Sans");
+    }
+  });
+
+  it("course paper pins the default font for a non-default theme", () => {
+    const markup = renderToStaticMarkup(
+      <CoursePaper
+        course={testCourse()}
+        progress={undefined}
+        decks={[]}
+        options={{ ...defaultCoursePrintOptions, theme: "lab-report", typeface: "serif" }}
+      />,
+    );
+    expect(markup).toContain("--document-body-font:var(--font-sans-family)");
+    expect(markup).toContain("--document-heading-font:var(--font-sans-family)");
+    // the lab-report theme's own body font is Arial; the saved typeface is
+    // Georgia — neither may survive on the paper
+    expect(markup).toContain("font-family:var(--font-sans-family)");
+    expect(markup).not.toContain("Georgia");
+    expect(markup).not.toContain("Arial, Helvetica");
+  });
+
+  it("module paper pins the default font for a non-default theme", () => {
+    const markup = renderToStaticMarkup(
+      <ModulePaper
+        module={testModule()}
+        decks={[]}
+        options={{ ...defaultModulePrintOptions, theme: "terminal", typeface: "serif" }}
+      />,
+    );
+    expect(markup).toContain("--document-body-font:var(--font-sans-family)");
+    expect(markup).toContain("--document-heading-font:var(--font-sans-family)");
+    expect(markup).toContain("font-family:var(--font-sans-family)");
+    expect(markup).not.toContain("Georgia");
+  });
+
+  it("the saved typeface field still exists for old saves (paper ignores it)", () => {
+    expect(defaultCoursePrintOptions.typeface).toBe("theme");
+    expect(defaultModulePrintOptions.typeface).toBe("sans");
+    expect(defaultExamOptions().fontFamily).toBe("default");
+  });
+});
+
+describe("ported exam options — question numbering", () => {
+  it("course: Q1. and (1) styles reach the lesson questions and the key", () => {
+    for (const [numberStyle, label] of [
+      ["dot", "1."],
+      ["q", "Q1."],
+      ["paren", "(1)"],
+    ] as const) {
+      const markup = renderToStaticMarkup(
+        <CoursePaper
+          course={singleQuestionCourse(shortQuestion)}
+          progress={undefined}
+          decks={[]}
+          options={{ ...defaultCoursePrintOptions, theme: "module", numberStyle }}
+        />,
+      );
+      expect(markup).toContain(`>${label}</span>`);
+    }
+  });
+
+  it("course: the classic chip shows Q1 / (1) instead of the bare number", () => {
+    const qStyle = renderToStaticMarkup(
+      <CoursePaper
+        course={singleQuestionCourse(shortQuestion)}
+        progress={undefined}
+        decks={[]}
+        options={{ ...defaultCoursePrintOptions, numberStyle: "q" }}
+      />,
+    );
+    expect(qStyle).toContain("classic-number-chip");
+    expect(qStyle).toContain(">Q1</span>");
+    const parenStyle = renderToStaticMarkup(
+      <CoursePaper
+        course={singleQuestionCourse(shortQuestion)}
+        progress={undefined}
+        decks={[]}
+        options={{ ...defaultCoursePrintOptions, numberStyle: "paren" }}
+      />,
+    );
+    expect(parenStyle).toContain(">(1)</span>");
+  });
+
+  it("module: Q1. and (1) styles reach the checkpoint and the key", () => {
+    for (const [numberStyle, label] of [
+      ["dot", "1."],
+      ["q", "Q1."],
+      ["paren", "(1)"],
+    ] as const) {
+      const markup = renderToStaticMarkup(
+        <ModulePaper
+          module={singleCheckpointModule(shortQuestion)}
+          decks={[]}
+          options={{ ...defaultModulePrintOptions, theme: "module", numberStyle }}
+        />,
+      );
+      // the answer-key prefix always carries the full label…
+      expect(markup).toContain(`>${label}</span>`);
+      // …and the badge/chip carries the same style without the dot
+      expect(markup).toContain(`>${label.replace(".", "")}</span>`);
+    }
+  });
+
+  it("module: the classic chip shows Q1 instead of the bare number", () => {
+    const markup = renderToStaticMarkup(
+      <ModulePaper
+        module={singleCheckpointModule(shortQuestion)}
+        decks={[]}
+        options={{ ...defaultModulePrintOptions, numberStyle: "q" }}
+      />,
+    );
+    expect(markup).toContain("classic-number-chip");
+    expect(markup).toContain(">Q1</span>");
+  });
+});
+
+describe("ported exam options — option letters and answer lines", () => {
+  it("course: lowercase choice letters reach multiple-choice options", () => {
+    const lower = renderToStaticMarkup(
+      <CoursePaper
+        course={singleQuestionCourse(mcQuestion)}
+        progress={undefined}
+        decks={[]}
+        options={{ ...defaultCoursePrintOptions, theme: "module", optionCase: "lower" }}
+      />,
+    );
+    expect(lower).toContain(">a.</span>");
+    expect(lower).toContain(">b.</span>");
+    expect(lower).not.toContain(">A.</span>");
+    const upper = renderToStaticMarkup(
+      <CoursePaper
+        course={singleQuestionCourse(mcQuestion)}
+        progress={undefined}
+        decks={[]}
+        options={{ ...defaultCoursePrintOptions, theme: "module", optionCase: "upper" }}
+      />,
+    );
+    expect(upper).toContain(">A.</span>");
+    expect(upper).toContain(">B.</span>");
+  });
+
+  it("module: lowercase choice letters reach checkpoint options", () => {
+    const lower = renderToStaticMarkup(
+      <ModulePaper
+        module={singleCheckpointModule(mcQuestion)}
+        decks={[]}
+        options={{ ...defaultModulePrintOptions, theme: "module", optionCase: "lower" }}
+      />,
+    );
+    expect(lower).toContain(">a.</span>");
+    expect(lower).not.toContain(">A.</span>");
+  });
+
+  it("normalizeAnswerLines clamps to the 1–8 slider, default 2", () => {
+    expect(normalizeAnswerLines(5)).toBe(5);
+    expect(normalizeAnswerLines(1)).toBe(1);
+    expect(normalizeAnswerLines(8)).toBe(8);
+    expect(normalizeAnswerLines(99)).toBe(8);
+    expect(normalizeAnswerLines(0)).toBe(1);
+    expect(normalizeAnswerLines(undefined)).toBe(2);
+    expect(normalizeAnswerLines("nope")).toBe(2);
+    expect(defaultCoursePrintOptions.answerLines).toBe(2);
+    expect(defaultModulePrintOptions.answerLines).toBe(2);
+  });
+
+  it("course: answerLines sets the ruled lines after an open question", () => {
+    const five = renderToStaticMarkup(
+      <CoursePaper
+        course={singleQuestionCourse(shortQuestion)}
+        progress={undefined}
+        decks={[]}
+        options={{ ...defaultCoursePrintOptions, answerLines: 5 }}
+      />,
+    );
+    expect(ruledLineCount(five)).toBe(5);
+    const two = renderToStaticMarkup(
+      <CoursePaper
+        course={singleQuestionCourse(shortQuestion)}
+        progress={undefined}
+        decks={[]}
+        options={{ ...defaultCoursePrintOptions, answerLines: 2 }}
+      />,
+    );
+    expect(ruledLineCount(two)).toBe(2);
+  });
+
+  it("module: answerLines sets the ruled lines after a checkpoint", () => {
+    const five = renderToStaticMarkup(
+      <ModulePaper
+        module={singleCheckpointModule(shortQuestion)}
+        decks={[]}
+        options={{ ...defaultModulePrintOptions, answerLines: 5 }}
+      />,
+    );
+    expect(ruledLineCount(five)).toBe(5);
+  });
+});
+
+describe("ported exam options — cover title alignment (course)", () => {
+  it("centred aligns the book-cover title block", () => {
+    const markup = renderToStaticMarkup(
+      <CoursePaper
+        course={testCourse()}
+        progress={undefined}
+        decks={[]}
+        options={{ ...defaultCoursePrintOptions, headerAlign: "center" }}
+      />,
+    );
+    expect(markup).toContain('class="my-auto py-10 text-center"');
+  });
+
+  it("left (the default) keeps the book-cover title block left-aligned", () => {
+    const markup = renderToStaticMarkup(
+      <CoursePaper
+        course={testCourse()}
+        progress={undefined}
+        decks={[]}
+        options={defaultCoursePrintOptions}
+      />,
+    );
+    expect(markup).toContain('class="my-auto py-10"');
+    expect(markup).not.toContain('class="my-auto py-10 text-center"');
+    expect(defaultCoursePrintOptions.headerAlign).toBe("left");
+  });
+
+  it("centred aligns the classic cover title block too", () => {
+    const markup = renderToStaticMarkup(
+      <CoursePaper
+        course={testCourse()}
+        progress={undefined}
+        decks={[]}
+        options={{
+          ...defaultCoursePrintOptions,
+          coverStyle: "classic",
+          headerAlign: "center",
+        }}
+      />,
+    );
+    expect(markup).toContain("items-center text-center");
+  });
+
+  it("centred aligns the compact hero title", () => {
+    const markup = renderToStaticMarkup(
+      <CoursePaper
+        course={testCourse()}
+        progress={undefined}
+        decks={[]}
+        options={{
+          ...defaultCoursePrintOptions,
+          heroLayout: "compact",
+          headerAlign: "center",
+        }}
+      />,
+    );
+    expect(markup).toContain("text-[color:var(--cover-ink)] text-center");
+  });
+});
+
+describe("covers all-white by default, classic cover stays dark", () => {
+  it("course: every line on the default cover reads the cover ink", () => {
+    const markup = renderToStaticMarkup(
+      <CoursePaper
+        course={testCourse()}
+        progress={undefined}
+        decks={[]}
+        options={defaultCoursePrintOptions}
+      />,
+    );
+    // the default cover is the classic dark navy, so its ink is white…
+    expect(markup).toContain("--cover-ink:#ffffff");
+    // …and the stat values pin that ink explicitly instead of inheriting it
+    expect(markup).toContain('tabular-nums text-[color:var(--cover-ink)]">');
+    // no cover line falls back to the document ink: everything from the
+    // cover-art div on is cover tokens (the measure pane before it is the
+    // only place document ink classes may appear)
+    const cover = markup.slice(markup.indexOf('class="cover-art'));
+    expect(cover).not.toContain("text-foreground");
+    expect(cover).not.toContain("text-muted-foreground");
+  });
+
+  it("module: every line on the default title page reads the cover ink", () => {
+    const markup = renderToStaticMarkup(
+      <ModulePaper module={testModule()} decks={[]} options={defaultModulePrintOptions} />,
+    );
+    expect(markup).toContain("--cover-ink:#ffffff");
+    const cover = markup.slice(markup.indexOf('class="module-hero'));
+    expect(cover).not.toContain("text-foreground");
+    expect(cover).not.toContain("text-muted-foreground");
+  });
+
+  it("course: the classic cover style is untouched — white page, dark title", () => {
+    const markup = renderToStaticMarkup(
+      <CoursePaper
+        course={testCourse()}
+        progress={undefined}
+        decks={[]}
+        options={{ ...defaultCoursePrintOptions, coverStyle: "classic" }}
+      />,
+    );
+    // no themed cover art at all on the plain white title page…
+    expect(markup).not.toContain('class="cover-art');
+    // …and the title + contents strip read the dark document ink
+    expect(markup).toContain('class="text-[2.7em] font-bold leading-[1.06] tracking-tight"');
+    expect(markup).toContain("leading-snug text-foreground");
   });
 });

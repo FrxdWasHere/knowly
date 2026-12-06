@@ -4,7 +4,9 @@ import {
   checkInteractive,
   countBlanks,
   displayAnswer,
+  hasStructuredAnswer,
   isInteractive,
+  parseOrdering,
   serializeMultipleSelect,
   serializeMatching,
   serializeOrdering,
@@ -30,6 +32,18 @@ describe("isInteractive", () => {
     expect(isInteractive("word-bank")).toBe(true);
     expect(isInteractive("multiple-select")).toBe(true);
     expect(isInteractive("multiple-choice")).toBe(false);
+  });
+});
+
+describe("hasStructuredAnswer", () => {
+  it("covers the interactive types plus multiple-choice (#35)", () => {
+    for (const type of ["multiple-select", "ordering", "matching", "word-bank"] as const) {
+      expect(hasStructuredAnswer(type)).toBe(true);
+    }
+    expect(hasStructuredAnswer("multiple-choice")).toBe(true);
+    for (const type of ["flashcard", "true-false", "fill-blank", "short-answer"] as const) {
+      expect(hasStructuredAnswer(type)).toBe(false);
+    }
   });
 });
 
@@ -68,6 +82,16 @@ describe("ordering", () => {
 
   it("renders a numbered display answer", () => {
     expect(displayAnswer(q)).toBe("1. first  2. second  3. third");
+  });
+
+  it("parses a full ordering back, or null when it is not one (#30)", () => {
+    const items = ["first", "second", "third"];
+    expect(parseOrdering("second | first | third", items)).toEqual(["second", "first", "third"]);
+    expect(parseOrdering("first | second | third", items)).toEqual(items);
+    expect(parseOrdering("", items)).toBeNull();
+    expect(parseOrdering("first | second", items)).toBeNull();
+    expect(parseOrdering("first | second | other", items)).toBeNull();
+    expect(parseOrdering("first | first | third", items)).toBeNull();
   });
 });
 
