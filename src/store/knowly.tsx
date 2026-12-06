@@ -30,7 +30,7 @@ import { normalizeSidebarGroups } from "@/lib/sidebar-preferences";
 import { createId } from "@/lib/id";
 import { isDocumentTheme } from "@/lib/document-themes";
 import { syncSocialAfterSession } from "@/lib/social-sync";
-import { clampSrsConfig, schedule, DAY_MS, type SrsConfig, type SrsGrade } from "@/lib/srs";
+import { clampSrsConfig, schedule, DAY_MS, type SrsCard, type SrsConfig, type SrsGrade } from "@/lib/srs";
 import {
   applyLearningPathAnswer,
   buildLearningPath,
@@ -415,6 +415,40 @@ function ensureDeckLearningPath(deck: Deck): Deck {
  * so the caller drops it. Never throws — one bad deck must never wipe the
  * whole library.
  */
+/**
+ * Drops references to questions the deck no longer contains (#38): a stale
+ * mastered id inflates "percent mastered" past 100% and can trigger the
+ * Deck Master achievement for cards that aren't there, and stale SRS,
+ * bookmark, suspended and note entries describe cards the deck doesn't have.
+ */
+function pruneDeckReferences(deck: Deck): Deck {
+  const ids = new Set(
+    deck.questions
+      .filter(
+        (q): q is Question =>
+          Boolean(q) && typeof q === "object" && typeof (q as Question).id === "string",
+      )
+      .map((q) => q.id),
+  );
+  const keepIds = (list: unknown) =>
+    asArray(list).filter((id): id is string => typeof id === "string" && ids.has(id));
+  const keepKeys = <T,>(record: unknown) => {
+    const kept: Record<string, T> = {};
+    for (const [key, value] of Object.entries(asRecord<T>(record))) {
+      if (ids.has(key)) kept[key] = value;
+    }
+    return kept;
+  };
+  return {
+    ...deck,
+    masteredIds: keepIds(deck.masteredIds),
+    bookmarks: keepIds(deck.bookmarks),
+    suspended: keepIds(deck.suspended),
+    srs: keepKeys(deck.srs),
+    notes: keepKeys<string>(deck.notes),
+  };
+}
+
 function normalizeDeck(raw: unknown): Deck | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   try {
@@ -433,7 +467,7 @@ function normalizeDeck(raw: unknown): Deck | null {
       bookmarks: asArray(deck.bookmarks),
       notes: asRecord(deck.notes),
     };
-    return ensureDeckLearningPath(repaired);
+    return ensureDeckLearningPath(pruneDeckReferences(repaired));
   } catch (err) {
     console.warn("[Storage] Skipping a deck that could not be repaired:", err);
     return null;
@@ -765,6 +799,18 @@ interface Ctx {
   recordCourseAssessment: (courseId: string, result: CourseAssessmentResult) => void;
   /** grade one question's spaced-repetition card */
   reviewQuestion: (deckId: string, questionId: string, grade: SrsGrade) => void;
+  /**
+   * Restore a card's SRS entry to an earlier snapshot (or delete it when
+   * the snapshot is undefined) — the "I was actually right" override
+   * amends a grade instead of stacking a second one on top (#39).
+   */
+  restoreSrsCard: (deckId: string, questionId: string, card: SrsCard | undefined) => void;
+  /**
+   * Clear one lapse from a card, floored at zero — the fallback when the
+   * pre-answer snapshot wasn't captured (e.g. a resumed session) and the
+   * override still has to undo the lapse the miss added (#39).
+   */
+  clearSrsLapse: (deckId: string, questionId: string) => void;
   /** spend banked XP (heart refills). Returns false when there isn't enough. */
   spendXp: (amount: number) => boolean;
   recordSession: (input: RecordSessionInput) => void;
@@ -1132,7 +1178,17 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         const decks = s.decks.map((d) => {
           if (d.id !== deckId) return d;
           const existing = new Set(d.questions.map((q) => q.id));
-          const fresh = questions.filter((q) => !existing.has(q.id));
+          // Same question text, new id, still lands twice without this —
+          // dedupe by normalised text as well as by id, including within
+          // the incoming batch itself (#33).
+          const existingText = new Set(d.questions.map((q) => q.question.trim().toLowerCase()));
+          const fresh = questions.filter((q) => {
+            if (existing.has(q.id)) return false;
+            const text = q.question.trim().toLowerCase();
+            if (existingText.has(text)) return false;
+            existingText.add(text);
+            return true;
+          });
           if (!fresh.length) return d;
           const updated: Deck = { ...d, questions: [...d.questions, ...fresh] };
           if (updated.learningPath) {
@@ -1187,6 +1243,18 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
                 ? rebuildLearningPath(next, d.learningPath)
                 : undefined;
             }
+            if (questionsChanged) {
+              // The question set changed: drop mastered, bookmark,
+              // suspended, SRS and note entries for cards that are gone,
+              // so mastery and due counts describe the deck as it is now
+              // (#38).
+              const pruned = pruneDeckReferences(next);
+              next.masteredIds = pruned.masteredIds;
+              next.bookmarks = pruned.bookmarks;
+              next.suspended = pruned.suspended;
+              next.srs = pruned.srs;
+              next.notes = pruned.notes;
+            }
           }
 
           return ensureDeckLearningPath(next);
@@ -1212,6 +1280,43 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
               }
             : d,
         ),
+      }));
+    },
+    [setState],
+  );
+
+  const restoreSrsCard = useCallback(
+    (deckId: string, questionId: string, card: SrsCard | undefined) => {
+      setState((s) => ({
+        ...s,
+        decks: s.decks.map((d) => {
+          if (d.id !== deckId) return d;
+          const srs = { ...(d.srs ?? {}) };
+          if (card === undefined) delete srs[questionId];
+          else srs[questionId] = card;
+          return { ...d, srs };
+        }),
+      }));
+    },
+    [setState],
+  );
+
+  const clearSrsLapse = useCallback(
+    (deckId: string, questionId: string) => {
+      setState((s) => ({
+        ...s,
+        decks: s.decks.map((d) => {
+          if (d.id !== deckId) return d;
+          const current = d.srs?.[questionId];
+          if (!current || current.lapses <= 0) return d;
+          return {
+            ...d,
+            srs: {
+              ...(d.srs ?? {}),
+              [questionId]: { ...current, lapses: current.lapses - 1 },
+            },
+          };
+        }),
       }));
     },
     [setState],
@@ -1982,6 +2087,8 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       recordCourseQuestion,
       recordCourseAssessment,
       reviewQuestion,
+      restoreSrsCard,
+      clearSrsLapse,
       spendXp,
       recordSession,
       saveQuizSession,
@@ -2079,6 +2186,8 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       recordCourseQuestion,
       recordCourseAssessment,
       reviewQuestion,
+      restoreSrsCard,
+      clearSrsLapse,
       spendXp,
       recordSession,
       saveQuizSession,

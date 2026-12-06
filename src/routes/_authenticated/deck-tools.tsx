@@ -9,9 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useKnowly } from "@/store/knowly";
 import { oceanDeckColor, DECK_COLORS } from "@/lib/defaults";
-import { createId } from "@/lib/id";
 import { buildLearningPath } from "@/lib/learning-paths";
 import { mergeDecks } from "@/lib/merge-decks";
+import { buildSplitDeckPiece, splitDeckGroups } from "@/lib/split-decks";
 import { cn } from "@/lib/utils";
 import type { Deck, LearningPath } from "@/lib/types";
 
@@ -107,48 +107,16 @@ function DeckToolsPage() {
 
   const doSplit = () => {
     if (!splitDeck) return;
-    let groups: { title: string; tags: string[]; questions: typeof splitDeck.questions }[] = [];
-
-    if (splitMode === "tags") {
-      const picked = splitTagsPicked.length ? splitTagsPicked : splitTags;
-      groups = picked.map((tag) => ({
-        title: `${splitDeck.title} — ${tag}`,
-        tags: [tag],
-        questions: splitDeck.questions.filter((q) => (q.tags ?? []).includes(tag)),
-      }));
-      const rest = splitDeck.questions.filter(
-        (q) => !picked.some((t) => (q.tags ?? []).includes(t)),
-      );
-      if (rest.length) {
-        groups.push({ title: `${splitDeck.title} — other`, tags: [], questions: rest });
-      }
-    } else {
-      const size = Math.max(1, Math.min(200, splitSize));
-      for (let i = 0; i < splitDeck.questions.length; i += size) {
-        const part = splitDeck.questions.slice(i, i + size);
-        groups.push({
-          title: `${splitDeck.title} (${Math.floor(i / size) + 1})`,
-          tags: splitDeck.tags ?? [],
-          questions: part,
-        });
-      }
-    }
-
-    groups = groups.filter((g) => g.questions.length > 0);
+    const picked = splitTagsPicked.length ? splitTagsPicked : splitTags;
+    const groups = splitDeckGroups(splitDeck, splitMode, splitSize, picked).filter(
+      (g) => g.questions.length > 0,
+    );
     if (groups.length < 2) return;
 
     const colorSeq = DECK_COLORS.indexOf(splitDeck.color);
-    const newDecks: Deck[] = groups.map((g, i) => ({
-      ...splitDeck,
-      id: createId("deck"),
-      title: g.title,
-      tags: g.tags,
-      color: DECK_COLORS[(colorSeq + i + 1) % DECK_COLORS.length],
-      masteredIds: [],
-      bookmarks: [],
-      notes: {},
-      questions: g.questions,
-    }));
+    const newDecks: Deck[] = groups.map((g, i) =>
+      buildSplitDeckPiece(splitDeck, g, DECK_COLORS[(colorSeq + i + 1) % DECK_COLORS.length]),
+    );
 
     setState((s) => ({
       ...s,
