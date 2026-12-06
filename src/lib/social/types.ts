@@ -182,7 +182,8 @@ export type ActivityActionType =
   | "duel_completed"
   | "duel_won"
   | "level_up"
-  | "deck_published";
+  | "deck_published"
+  | "live_room";
 
 export interface ActivityEvent {
   id: string;

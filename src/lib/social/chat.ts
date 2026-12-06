@@ -30,13 +30,17 @@ import {
   demoCreateDM,
   demoCreateGroup,
   demoDeleteBulletinPost,
+  demoDeleteGroupThread,
   demoDeleteMessage,
   demoGetThread,
   demoGetThreadMessages,
+  demoLeaveThread,
   demoListBulletin,
   demoListThreadMembers,
   demoListThreads,
   demoPostBulletin,
+  demoRemoveGroupMember,
+  demoRenameGroup,
   demoSendMessage,
   hasDemoSocial,
   isDemoSocialActive,
@@ -44,9 +48,11 @@ import {
 import {
   BULLETIN_HISTORY_LIMIT,
   CHAT_HISTORY_LIMIT,
+  CHAT_THREAD_LIST_LIMIT,
+  CHAT_THREAD_LIST_MESSAGES_CAP,
+  buildThreadSummaries,
   mergeMessagesById,
   sortMessagesForDisplay,
-  sortThreadSummaries,
   validateBulletinBody,
   validateGroupMemberIds,
   validateGroupTitle,
@@ -60,7 +66,19 @@ import type {
   ChatThreadSummary,
 } from "./types";
 
-/** My threads, newest message first, with member ids + latest message. */
+/**
+ * My threads, newest message first, with member ids + latest message.
+ *
+ * Bounded (Item 70): the list fetches ONE latest message per thread
+ * through the `latest_chat_messages_for_threads` RPC — the old query
+ * pulled the latest 100 messages per thread, so 200 threads cost up
+ * to 20,000 rows just to show names and one-line previews. The thread
+ * list itself is capped at CHAT_THREAD_LIST_LIMIT (most recently
+ * updated first). When the database predates the migration and the
+ * RPC is missing, the old query runs with a hard total cap instead
+ * (previews may go stale for quiet threads until the migration runs,
+ * but the payload stays bounded).
+ */
 export async function listThreads(): Promise<SocialResult<ChatThreadSummary[]>> {
   if (await isDemoSocialActive()) return demoListThreads();
   const auth = await requireSocialUser();
@@ -72,47 +90,47 @@ export async function listThreads(): Promise<SocialResult<ChatThreadSummary[]>> 
     .select("thread_id")
     .eq("user_id", auth.userId);
   if (memberships.error) return wrapQuery(memberships) as SocialResult<ChatThreadSummary[]>;
-  const threadIds = [...new Set((memberships.data ?? []).map((m) => m.thread_id))];
+  const allThreadIds = [...new Set((memberships.data ?? []).map((m) => m.thread_id))];
+  if (allThreadIds.length === 0) return { ok: true, data: [] };
+
+  // Cap the list itself: the most recently updated threads first.
+  const threadsResult = await client
+    .from("chat_threads")
+    .select("*")
+    .in("id", allThreadIds)
+    .order("updated_at", { ascending: false })
+    .limit(CHAT_THREAD_LIST_LIMIT);
+  if (threadsResult.error) return wrapQuery(threadsResult) as SocialResult<ChatThreadSummary[]>;
+  const threads = (threadsResult.data ?? []) as ChatThread[];
+  const threadIds = threads.map((t) => t.id);
   if (threadIds.length === 0) return { ok: true, data: [] };
 
-  const [threadsResult, membersResult, messagesResult] = await Promise.all([
-    client.from("chat_threads").select("*").in("id", threadIds),
-    client.from("chat_thread_members").select("*").in("thread_id", threadIds),
-    client
+  const membersResult = await client
+    .from("chat_thread_members")
+    .select("*")
+    .in("thread_id", threadIds);
+  if (membersResult.error) return wrapQuery(membersResult) as SocialResult<ChatThreadSummary[]>;
+  const members = (membersResult.data ?? []) as ChatThreadMember[];
+
+  // One latest message per thread via RPC; fall back to the capped
+  // legacy query when the database predates the migration.
+  const latestResult = await client.rpc("latest_chat_messages_for_threads", {
+    p_thread_ids: threadIds,
+  });
+  let messages: ChatMessage[];
+  if (!latestResult.error) {
+    messages = ((latestResult.data ?? []) as ChatMessage[]);
+  } else {
+    const legacy = await client
       .from("chat_messages")
       .select("*")
       .in("thread_id", threadIds)
       .order("created_at", { ascending: false })
-      .limit(CHAT_HISTORY_LIMIT * threadIds.length),
-  ]);
-  if (threadsResult.error) return wrapQuery(threadsResult) as SocialResult<ChatThreadSummary[]>;
-  if (membersResult.error) return wrapQuery(membersResult) as SocialResult<ChatThreadSummary[]>;
-  if (messagesResult.error) return wrapQuery(messagesResult) as SocialResult<ChatThreadSummary[]>;
-
-  const threads = (threadsResult.data ?? []) as ChatThread[];
-  const members = (membersResult.data ?? []) as ChatThreadMember[];
-  const messages = (messagesResult.data ?? []) as ChatMessage[];
-  const memberIdsByThread = new Map<string, string[]>();
-  for (const member of members) {
-    const list = memberIdsByThread.get(member.thread_id) ?? [];
-    list.push(member.user_id);
-    memberIdsByThread.set(member.thread_id, list);
+      .limit(CHAT_THREAD_LIST_MESSAGES_CAP);
+    if (legacy.error) return wrapQuery(legacy) as SocialResult<ChatThreadSummary[]>;
+    messages = (legacy.data ?? []) as ChatMessage[];
   }
-  const latestByThread = new Map<string, ChatMessage>();
-  for (const message of messages) {
-    // Messages arrive newest first; the first seen per thread is latest.
-    if (!latestByThread.has(message.thread_id)) latestByThread.set(message.thread_id, message);
-  }
-  const summaries: ChatThreadSummary[] = threads.map((thread) => {
-    const latest = latestByThread.get(thread.id) ?? null;
-    return {
-      thread,
-      member_ids: memberIdsByThread.get(thread.id) ?? [],
-      latest_message: latest,
-      last_message_at: latest?.created_at ?? null,
-    };
-  });
-  return { ok: true, data: sortThreadSummaries(summaries) };
+  return { ok: true, data: buildThreadSummaries(threads, members, messages) };
 }
 
 /** One thread by id (RLS: members only). */
@@ -312,6 +330,136 @@ export async function addGroupMember(
   return { ok: true, data: null };
 }
 
+/**
+ * Leave a group thread (Item 67). Any member may leave; the last
+ * member out deletes the thread, and an admin leaving hands admin to
+ * the earliest-joined remaining member (server-side, in the RPC).
+ */
+export async function leaveThread(threadId: string): Promise<SocialResult<null>> {
+  if (await isDemoSocialActive()) return demoLeaveThread(threadId);
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client.rpc("leave_group_thread", { p_thread_id: threadId });
+  if (result.error) {
+    const message = result.error.message || "";
+    if (/not a group chat/i.test(message)) {
+      return socialError("unknown", "That is not a group chat.");
+    }
+    if (/not a member/i.test(message)) {
+      return socialError("forbidden", "You are not a member of this group.");
+    }
+    return socialError(
+      toSocialErrorCode(result.error),
+      result.error.message || "Could not leave the group.",
+    );
+  }
+  return { ok: true, data: null };
+}
+
+/**
+ * Remove a member from a group (Item 67). Admin-only; the admin
+ * removes someone else (to leave yourself, use `leaveThread`).
+ */
+export async function removeGroupMember(
+  threadId: string,
+  userId: string,
+): Promise<SocialResult<null>> {
+  if (await isDemoSocialActive()) return demoRemoveGroupMember(threadId, userId);
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  if (userId === auth.userId) {
+    return socialError("unknown", "To leave the group yourself, use Leave group instead.");
+  }
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client.rpc("remove_group_member", {
+    p_thread_id: threadId,
+    p_user_id: userId,
+  });
+  if (result.error) {
+    const message = result.error.message || "";
+    if (/not a group chat/i.test(message)) {
+      return socialError("unknown", "That is not a group chat.");
+    }
+    if (/only a group admin/i.test(message)) {
+      return socialError("forbidden", "Only a group admin can remove members.");
+    }
+    if (/not a member/i.test(message)) {
+      return socialError("unknown", "That person is not in this group.");
+    }
+    return socialError(
+      toSocialErrorCode(result.error),
+      result.error.message || "Could not remove them from the group.",
+    );
+  }
+  return { ok: true, data: null };
+}
+
+/**
+ * Rename a group thread (Item 67). Admin-only; 1–100 chars, same
+ * rule as creating a group. Returns the updated thread.
+ */
+export async function renameGroup(
+  threadId: string,
+  rawTitle: string,
+): Promise<SocialResult<ChatThread>> {
+  const title = validateGroupTitle(rawTitle);
+  if (!title.ok) return socialError("unknown", title.error);
+  if (await isDemoSocialActive()) return demoRenameGroup(threadId, rawTitle);
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client.rpc("rename_group_thread", {
+    p_thread_id: threadId,
+    p_title: title.body,
+  });
+  if (result.error) {
+    const message = result.error.message || "";
+    if (/not a group chat/i.test(message)) {
+      return socialError("unknown", "That is not a group chat.");
+    }
+    if (/only a group admin/i.test(message)) {
+      return socialError("forbidden", "Only a group admin can rename the group.");
+    }
+    return socialError(
+      toSocialErrorCode(result.error),
+      result.error.message || "Could not rename the group.",
+    );
+  }
+  return getThread(threadId);
+}
+
+/**
+ * Delete a group thread outright (Item 67). Admin-only; members and
+ * messages go with it (ON DELETE CASCADE), like leaving as the last
+ * member. DMs cannot be deleted this way.
+ */
+export async function deleteGroupThread(threadId: string): Promise<SocialResult<null>> {
+  if (await isDemoSocialActive()) return demoDeleteGroupThread(threadId);
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client.rpc("delete_group_thread", { p_thread_id: threadId });
+  if (result.error) {
+    const message = result.error.message || "";
+    if (/not a group chat/i.test(message)) {
+      return socialError("unknown", "That is not a group chat.");
+    }
+    if (/only a group admin/i.test(message)) {
+      return socialError("forbidden", "Only a group admin can delete the group.");
+    }
+    return socialError(
+      toSocialErrorCode(result.error),
+      result.error.message || "Could not delete the group.",
+    );
+  }
+  return { ok: true, data: null };
+}
+
 /* ------------------------------------------------------------------ */
 /* Bulletin board (friends-only posts, latest 50, no replies in v1).   */
 /* ------------------------------------------------------------------ */
@@ -379,6 +527,12 @@ export interface ThreadSubscriptionCallbacks {
    * optimistic send must survive a fetch that started before it).
    */
   getCurrentMessages?: () => ChatMessage[];
+  /**
+   * My user id, so a refetch can drop messages deleted by their sender
+   * (Item 62) while still keeping my own optimistic sends — see
+   * `mergeMessagesById`. Omit it only where deletes do not matter.
+   */
+  myId?: string;
 }
 
 /**
@@ -407,7 +561,11 @@ export function subscribeToThread(
     const messages = await getThreadMessages(threadId);
     if (messages.ok) {
       callbacks.onMessagesChange?.(
-        mergeMessagesById(callbacks.getCurrentMessages?.() ?? [], messages.data),
+        mergeMessagesById(
+          callbacks.getCurrentMessages?.() ?? [],
+          messages.data,
+          callbacks.myId,
+        ),
       );
     }
   };
@@ -420,7 +578,21 @@ export function subscribeToThread(
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "chat_messages", filter: `thread_id=eq.${threadId}` },
-      () => {
+      (payload) => {
+        // Item 62: a DELETE event is a removal, not a refetch-merge —
+        // merging would resurrect the deleted row on everyone else's
+        // screen (the fetch no longer returns it, but the merge keeps
+        // any id already on screen). Drop it from the on-screen list
+        // directly; every other event still refetches.
+        const eventType = (payload as { eventType?: unknown }).eventType;
+        if (eventType === "DELETE") {
+          const deletedId = (payload as { old?: { id?: unknown } }).old?.id;
+          if (typeof deletedId === "string") {
+            const current = callbacks.getCurrentMessages?.() ?? [];
+            callbacks.onMessagesChange?.(current.filter((m) => m.id !== deletedId));
+            return;
+          }
+        }
         void refetchMessages();
       },
     )
@@ -452,9 +624,16 @@ export function subscribeToThread(
  * caller gets the message itself (no refetch per event). The caller
  * filters with `shouldNotifyForMessage` (own sends and the open thread
  * never notify) and decides what to show.
+ *
+ * `onSubscribed` (Item 69) fires once the channel is live: a message
+ * that arrived between the page's first thread-list load and the
+ * subscription going live produced no event, so the caller refetches
+ * the thread list there to close the gap — the same pattern
+ * `subscribeToThread` already uses for messages.
  */
 export function subscribeToNewMessages(
   onMessage: (message: ChatMessage) => void,
+  onSubscribed?: () => void,
 ): () => void {
   if (hasDemoSocial()) return () => {};
   const client = getSocialClient();
@@ -470,7 +649,9 @@ export function subscribeToNewMessages(
         if (row && typeof row === "object") onMessage(row as ChatMessage);
       },
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") onSubscribed?.();
+    });
 
   return () => {
     void client.removeChannel(channel);

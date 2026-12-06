@@ -49,9 +49,11 @@ vi.mock("./social-client", () => {
 import {
   acceptFriendRequest,
   declineFriendRequest,
+  listBlocked,
   listIncomingRequests,
   listOutgoingRequests,
   sendFriendRequest,
+  unblockUser,
 } from "./friendships";
 
 /** Thenable query builder that records every call, like supabase-js. */
@@ -290,5 +292,65 @@ describe("sendFriendRequest — declined revival (Item 12)", () => {
       addressee_id: "user-b",
       status: "pending",
     })).toBe(true);
+  });
+});
+
+describe("listBlocked / unblockUser (Item 61)", () => {
+  const blocked = row({ status: "blocked", requester_id: "user-a", addressee_id: "user-b" });
+
+  it("asks for blocked rows I am part of — and only those", async () => {
+    const b = table("friendships");
+    b.resolveWith = { data: [blocked], error: null };
+    mocks.client.from = vi.fn(() => b);
+    const result = await listBlocked();
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data).toEqual([blocked]);
+    expect(hasCall(b, "eq", "status", "blocked")).toBe(true);
+    expect(
+      b.calls.some(
+        ([m, arg]) =>
+          m === "or" && typeof arg === "string" && arg.includes("user-a"),
+      ),
+    ).toBe(true);
+  });
+
+  it("deletes the blocked row to unblock", async () => {
+    let callCount = 0;
+    mocks.client.from = vi.fn(() => {
+      const b = table("friendships");
+      // First call: the pair lookup finds the blocked row; second: the delete.
+      b.resolveWith =
+        callCount === 0 ? { data: blocked, error: null } : { data: null, error: null };
+      callCount++;
+      return b;
+    });
+    const result = await unblockUser("user-b");
+    expect(result).toEqual({ ok: true, data: null });
+    expect(callCount).toBe(2);
+    expect(hasCall(lastBuilder!, "delete")).toBe(true);
+    expect(hasCall(lastBuilder!, "eq", "id", "f-1")).toBe(true);
+  });
+
+  it("refuses to unblock a pair that is not blocked", async () => {
+    mocks.client.from = vi.fn(() => {
+      const b = table("friendships");
+      b.resolveWith = { data: row({ status: "accepted" }), error: null };
+      return b;
+    });
+    const result = await unblockUser("user-b");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBe("unknown");
+    // The lookup ran, but no delete was ever issued.
+    expect(lastBuilder!.calls.some(([m]) => m === "delete")).toBe(false);
+  });
+
+  it("refuses to unblock when there is no row for the pair", async () => {
+    mocks.client.from = vi.fn(() => {
+      const b = table("friendships");
+      b.resolveWith = { data: null, error: null };
+      return b;
+    });
+    const result = await unblockUser("user-b");
+    expect(result.ok).toBe(false);
   });
 });

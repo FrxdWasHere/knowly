@@ -61,6 +61,7 @@ import {
   Search,
   Send,
   Trash2,
+  UserMinus,
   Users,
 } from "lucide-react";
 import { SocialAvatar } from "@/components/social/social-avatar";
@@ -954,6 +955,8 @@ export function ChatMemberList({
   addMember,
   friendIds,
   onAvatarClick,
+  isAdmin,
+  onRemoveMember,
 }: {
   memberIds: string[];
   myId: string;
@@ -966,6 +969,10 @@ export function ChatMemberList({
   friendIds?: ReadonlySet<string>;
   /** Clicking a member's avatar opens their profile card. */
   onAvatarClick?: (userId: string, event: React.MouseEvent) => void;
+  /** True when I admin this group — enables the per-member Remove button. */
+  isAdmin?: boolean;
+  /** Admin-only: remove this member from the group. */
+  onRemoveMember?: (userId: string) => void;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3">
@@ -1022,6 +1029,18 @@ export function ChatMemberList({
                       className="h-7 shrink-0 px-2"
                     >
                       <MessageCircle className="size-4" aria-hidden />
+                    </Button>
+                  )}
+                  {isGroup && isAdmin && !mine && onRemoveMember && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => onRemoveMember(id)}
+                      aria-label={`Remove ${name} from the group`}
+                      className="h-7 shrink-0 px-2 text-destructive hover:text-destructive"
+                    >
+                      <UserMinus className="size-4" aria-hidden />
                     </Button>
                   )}
                 </div>

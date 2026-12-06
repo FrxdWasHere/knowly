@@ -1,6 +1,7 @@
 import { describe, expect, it, afterEach } from "vitest";
 import {
   GROUP_MEMBER_CAP,
+  buildThreadSummaries,
   extractMentionedUsernames,
   insertMention,
   isThreadUnread,
@@ -305,6 +306,71 @@ describe("mergeMessagesById", () => {
     );
     expect(merged.map((m) => m.id)).toEqual(["m-1", "m-2", "m-3"]);
     expect(merged.find((m) => m.id === "m-2")?.body).toBe("server");
+  });
+
+  // Item 62: a message deleted by its sender must disappear on other
+  // people's screens — the merge used to resurrect it, because the
+  // fetch no longer returns it but the on-screen id was kept.
+  it("drops someone else's message that the fetch no longer returns (deleted)", () => {
+    const mine = msg("m-1", "mine");
+    const theirs = { ...msg("m-2", "theirs"), sender_id: "user-b" };
+    const merged = mergeMessagesById([mine, theirs], [mine], "user-a");
+    expect(merged.map((m) => m.id)).toEqual(["m-1"]);
+  });
+  it("still keeps my own optimistic message the fetch predates", () => {
+    const optimistic = msg("m-new", "first!");
+    const merged = mergeMessagesById([optimistic], [], "user-a");
+    expect(merged).toEqual([optimistic]);
+  });
+  it("keeps the old behaviour when no myId is given", () => {
+    const theirs = { ...msg("m-2", "theirs"), sender_id: "user-b" };
+    expect(mergeMessagesById([theirs], []).map((m) => m.id)).toEqual(["m-2"]);
+  });
+});
+
+describe("buildThreadSummaries", () => {
+  const thread = (id: string, updated_at: string) => ({
+    id,
+    kind: "group" as const,
+    title: `Group ${id}`,
+    created_by: "user-a",
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at,
+  });
+  const message = (id: string, thread_id: string, created_at: string): ChatMessage => ({
+    id,
+    thread_id,
+    sender_id: "user-b",
+    body: `msg ${id}`,
+    created_at,
+  });
+
+  it("keeps only the newest message per thread", () => {
+    const summaries = buildThreadSummaries(
+      [thread("t-1", "2026-12-02T00:00:00Z"), thread("t-2", "2026-12-01T00:00:00Z")],
+      [
+        { thread_id: "t-1", user_id: "user-a", role: "admin", joined_at: "2026-12-01T00:00:00Z" },
+        { thread_id: "t-1", user_id: "user-b", role: "member", joined_at: "2026-12-01T00:00:00Z" },
+      ],
+      [
+        message("m-old", "t-1", "2026-12-01T10:00:00Z"),
+        message("m-new", "t-1", "2026-12-01T11:00:00Z"),
+        message("m-2", "t-2", "2026-12-01T09:00:00Z"),
+      ],
+    );
+    const t1 = summaries.find((s) => s.thread.id === "t-1");
+    expect(t1?.latest_message?.id).toBe("m-new");
+    expect(t1?.member_ids).toEqual(["user-a", "user-b"]);
+    expect(summaries[0].thread.id).toBe("t-1"); // latest message first
+  });
+  it("gives no-message threads a null latest and sorts them last", () => {
+    const summaries = buildThreadSummaries(
+      [thread("t-1", "2026-12-02T00:00:00Z"), thread("t-2", "2026-12-01T00:00:00Z")],
+      [],
+      [message("m-1", "t-2", "2026-12-01T10:00:00Z")],
+    );
+    expect(summaries.find((s) => s.thread.id === "t-1")?.latest_message).toBeNull();
+    expect(summaries[0].thread.id).toBe("t-2");
   });
 });
 
