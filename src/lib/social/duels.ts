@@ -24,6 +24,12 @@ import {
   type SocialResult,
 } from "./social-client";
 import { decideDuelWinner, isDuelExpired, rematchSeed, type DuelSide } from "./duel-scoring";
+import {
+  demoGetDuel,
+  demoGetHeadToHead,
+  demoListMyDuels,
+  isDemoSocialActive,
+} from "./demo-social";
 import type { Duel, DuelResult } from "./types";
 import type { TablesUpdate } from "@/integrations/supabase/types";
 
@@ -127,6 +133,8 @@ export async function repairStuckDuel(duel: Duel): Promise<SocialResult<Duel>> {
 
 /** One duel by id (RLS: participants only). */
 export async function getDuel(duelId: string): Promise<SocialResult<Duel>> {
+  // Feature 139: the signed-out demo serves its seeded duels.
+  if (await isDemoSocialActive()) return demoGetDuel(duelId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -147,6 +155,8 @@ export async function getDuel(duelId: string): Promise<SocialResult<Duel>> {
 
 /** My duels, newest first. Pass a status to filter (e.g. "pending" for the inbox). */
 export async function listMyDuels(status?: Duel["status"]): Promise<SocialResult<Duel[]>> {
+  // Feature 139: the signed-out demo serves its seeded duels.
+  if (await isDemoSocialActive()) return demoListMyDuels(status);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -317,6 +327,8 @@ export async function markDuelExpired(duelId: string): Promise<SocialResult<Duel
 export async function getHeadToHead(
   friendId: string,
 ): Promise<SocialResult<{ wins: number; losses: number; draws: number; total: number }>> {
+  // Feature 139: the signed-out demo serves its seeded duels.
+  if (await isDemoSocialActive()) return demoGetHeadToHead(friendId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();

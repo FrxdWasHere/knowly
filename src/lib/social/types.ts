@@ -182,7 +182,11 @@ export type ActivityActionType =
   | "duel_completed"
   | "duel_won"
   | "level_up"
-  | "deck_published";
+  | "deck_published"
+  /** Feature 138: a rivalry season ended (result_ref = "YYYY-MM" season key). */
+  | "rivalry_season_ended"
+  /** Feature 140: a study room closed with a recap (deck_title = room title, score = focus minutes). */
+  | "study_room_recap";
 
 export interface ActivityEvent {
   id: string;

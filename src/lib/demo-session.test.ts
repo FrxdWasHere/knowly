@@ -86,6 +86,13 @@ function seed(): DemoSocialData {
     messages: [],
     bulletin: [],
     inviteCodes: { "demo-alex": "ALEX-1234" },
+    // Feature 139: duels, leagues, rooms, feed, races — empty in this seed.
+    duels: [],
+    leagueEntries: [],
+    rooms: [],
+    roomMembers: [],
+    feed: [],
+    streakRaces: [],
   };
 }
 

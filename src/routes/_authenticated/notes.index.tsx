@@ -38,6 +38,7 @@ import { resolveTheme } from "@/lib/theme-dom";
 import { useKnowly } from "@/store/knowly";
 import {
   deleteNotebook,
+  deletePage,
   importNotebookBundle,
   listNotebooks,
   putNotebook,
@@ -136,6 +137,8 @@ function NotesLibraryPage() {
   const [deleteTarget, setDeleteTarget] = useState<NotebookMeta | null>(null);
   const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null);
   const [importing, setImporting] = useState(false);
+  // Feature 131: live PDF import progress ("Rendering page N of M").
+  const [pdfProgress, setPdfProgress] = useState<{ page: number; total: number } | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
 
@@ -221,10 +224,24 @@ function NotesLibraryPage() {
 
   const importPdf = async (file: File) => {
     setImporting(true);
-    toast.info("Importing PDF pages…", { description: "Rendering each page for annotation." });
+    setPdfProgress(null);
+    // Feature 131: a failed import must leave no orphan pages. Pages are
+    // saved one by one after rendering, so track what landed and delete
+    // them again if anything later in the import fails.
+    const savedPageIds: string[] = [];
+    // Written by the onTruncated callback below — a plain holder object,
+    // because TS cannot see assignments made inside a callback.
+    const truncatedInfo: { current: { imported: number; total: number } | null } = {
+      current: null,
+    };
     try {
       const notebookId = createId();
-      const pages = await importPdfPages(file, notebookId);
+      const pages = await importPdfPages(file, notebookId, {
+        onProgress: (progress) => setPdfProgress(progress),
+        onTruncated: (info) => {
+          truncatedInfo.current = info;
+        },
+      });
       if (!pages.length) {
         toast.error("No pages could be read from that PDF");
         return;
@@ -249,9 +266,28 @@ function NotesLibraryPage() {
       };
       // Pages first, then the notebook that lists them: if a write fails
       // halfway, the notebook meta never claims pages that were never saved.
-      for (const page of pages) await putPage(page);
-      await putNotebook(notebook);
-      toast.success("PDF imported", { description: `${pages.length} pages ready to annotate` });
+      try {
+        for (const page of pages) {
+          await putPage(page);
+          savedPageIds.push(page.id);
+        }
+        await putNotebook(notebook);
+      } catch (error) {
+        // Roll back: delete every page that landed, so a half-saved import
+        // leaves no invisible junk in storage.
+        await Promise.all(savedPageIds.map((id) => deletePage(id).catch(() => {})));
+        throw error;
+      }
+      toast.success(
+        truncatedInfo.current
+          ? `PDF imported — first ${truncatedInfo.current.imported} of ${truncatedInfo.current.total} pages`
+          : "PDF imported",
+        {
+          description: truncatedInfo.current
+            ? `This PDF has ${truncatedInfo.current.total} pages; the import cap is ${truncatedInfo.current.imported}. Import again with a smaller file to get the rest.`
+            : `${pages.length} pages ready to annotate`,
+        },
+      );
       navigate({ to: "/notes/$notebookId", params: { notebookId } });
     } catch (error) {
       toast.error("Couldn't import that PDF", {
@@ -259,6 +295,7 @@ function NotesLibraryPage() {
       });
     } finally {
       setImporting(false);
+      setPdfProgress(null);
     }
   };
 
@@ -336,6 +373,31 @@ function NotesLibraryPage() {
           <Badge variant="outline">{(storage.usage / 1024 / 1024).toFixed(1)} MB used</Badge>
         )}
       </div>
+
+      {/* Feature 131: live PDF import progress — "Rendering page N of M". */}
+      {pdfProgress && (
+        <div
+          className="mb-6 rounded-xl border border-border bg-card p-3"
+          role="status"
+          aria-live="polite"
+        >
+          <p className="text-sm font-medium">
+            Rendering page {pdfProgress.page} of {pdfProgress.total}…
+          </p>
+          <div
+            className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-valuenow={pdfProgress.page}
+            aria-valuemin={0}
+            aria-valuemax={pdfProgress.total}
+          >
+            <div
+              className="h-full rounded-full bg-primary transition-[width]"
+              style={{ width: `${(pdfProgress.page / Math.max(1, pdfProgress.total)) * 100}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       {newOpen && (
         <NewNotebookPanel

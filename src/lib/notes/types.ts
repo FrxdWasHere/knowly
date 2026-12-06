@@ -97,6 +97,17 @@ export interface AudioElement {
   height: number;
   src: string;
   label: string;
+  /** Feature 132: finished length in ms (10-minute cap, auto-stop). */
+  durationMs?: number;
+  /** Feature 132: downsampled analyser peaks, 0–1, rendered as bars. */
+  waveform?: number[];
+  /**
+   * Feature 132: manual transcript for the recording. Typed (or pasted
+   * from OS dictation) by the owner — browsers have no reliable
+   * built-in speech-to-text — and it feeds the notes study-prompt flow
+   * like any written note.
+   */
+  transcript?: string;
 }
 
 export type NoteElement =
@@ -310,6 +321,9 @@ export function textFromPage(page: NotePage): string {
   for (const element of page.elements) {
     if (element.type === "text" || element.type === "sticky") parts.push(element.text);
     if (element.type === "tape" && element.label) parts.push(element.label);
+    // Feature 132: a transcribed voice note is study text too — it feeds
+    // the summary / quiz prompt flow like any written note.
+    if (element.type === "audio" && element.transcript) parts.push(element.transcript);
   }
   return parts.join("\n");
 }

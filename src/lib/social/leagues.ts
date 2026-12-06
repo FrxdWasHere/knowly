@@ -18,6 +18,11 @@ import { getFriendIds } from "./friendships";
 import { getProfilesByIds } from "./profiles";
 import { aggregateWeeklyXp, rankLeague, weekStartKey, type SessionLike } from "./league-logic";
 import type { LeagueEntry, LeagueStanding } from "./types";
+import {
+  demoGetLeagueStandings,
+  demoGetMyWeeklyEntry,
+  isDemoSocialActive,
+} from "./demo-social";
 
 /** This week's Monday key (local calendar). Defaults to the current week. */
 export function currentWeekStart(now: Date = new Date()): string {
@@ -32,6 +37,16 @@ export async function syncWeeklyXp(
   history: SessionLike[],
   weekStart: string = currentWeekStart(),
 ): Promise<SocialResult<LeagueEntry>> {
+  // Feature 139: the demo league is seed data — syncing just re-reads
+  // my seeded row for the week (there is no account to sync to).
+  if (await isDemoSocialActive()) {
+    const entry = await demoGetMyWeeklyEntry(weekStart);
+    if (!entry.ok) return entry;
+    if (!entry.data) {
+      return socialError("unavailable", "No demo league entry for that week.");
+    }
+    return { ok: true, data: entry.data };
+  }
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -49,6 +64,8 @@ export async function syncWeeklyXp(
 export async function getMyWeeklyEntry(
   weekStart: string = currentWeekStart(),
 ): Promise<SocialResult<LeagueEntry | null>> {
+  // Feature 139: the signed-out demo serves its seeded league rows.
+  if (await isDemoSocialActive()) return demoGetMyWeeklyEntry(weekStart);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -80,6 +97,8 @@ export interface LeagueStandingWithProfile extends LeagueStanding {
 export async function getLeagueStandings(
   weekStart: string = currentWeekStart(),
 ): Promise<SocialResult<LeagueStandingWithProfile[]>> {
+  // Feature 139: the signed-out demo serves its seeded league rows.
+  if (await isDemoSocialActive()) return demoGetLeagueStandings(weekStart);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const friendIds = await getFriendIds();

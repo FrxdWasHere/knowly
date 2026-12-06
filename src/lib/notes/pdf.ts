@@ -14,6 +14,29 @@ export interface ImportPdfProgress {
 
 export type ImportPdfProgressCallback = (progress: ImportPdfProgress) => void;
 
+/** Reported once when the PDF holds more pages than the import cap. */
+export interface PdfTruncatedInfo {
+  /** Pages actually imported (the cap). */
+  imported: number;
+  /** Pages the PDF actually holds. */
+  total: number;
+}
+
+/**
+ * Pure cap math for a PDF import (feature 131): how many pages an import
+ * of `totalPages` will take under `maxPages`, and whether anything was
+ * left out. The importer and its tests share this, so the "first N of M"
+ * note can never disagree with the pages actually imported.
+ */
+export function pdfImportPlan(
+  totalPages: number,
+  maxPages: number,
+): { imported: number; total: number; truncated: boolean } {
+  const total = Math.max(0, Math.floor(totalPages));
+  const imported = Math.min(total, Math.max(0, Math.floor(maxPages)));
+  return { imported, total, truncated: total > imported };
+}
+
 /**
  * Renders each PDF page to a high-resolution image and turns it into a
  * notebook page. Annotations are stored as normal note elements on top.
@@ -24,6 +47,9 @@ export type ImportPdfProgressCallback = (progress: ImportPdfProgress) => void;
  * @param options.maxPages - Maximum pages to import (default: 100)
  * @param options.maxFileSize - Maximum file size in bytes (default: 50 MB)
  * @param options.onProgress - Callback for progress updates
+ * @param options.onTruncated - Called once when the PDF holds more pages
+ *   than maxPages, so the caller can tell the user only the first N pages
+ *   were imported
  * @returns Array of imported NotePage objects
  * @throws Error if file exceeds size limit
  */
@@ -34,11 +60,13 @@ export async function importPdfPages(
     maxPages?: number;
     maxFileSize?: number;
     onProgress?: ImportPdfProgressCallback;
+    onTruncated?: (info: PdfTruncatedInfo) => void;
   }
 ): Promise<NotePage[]> {
   const maxPages = options?.maxPages ?? PDF_MAX_PAGES;
   const maxFileSize = options?.maxFileSize ?? PDF_MAX_FILE_SIZE;
   const onProgress = options?.onProgress;
+  const onTruncated = options?.onTruncated;
 
   // Check file size before processing
   if (file.size > maxFileSize) {
@@ -55,7 +83,8 @@ export async function importPdfPages(
   const pages: NotePage[] = [];
   const now = Date.now();
 
-  const totalPages = Math.min(pdf.numPages, maxPages);
+  const plan = pdfImportPlan(pdf.numPages, maxPages);
+  const totalPages = plan.imported;
   let importedCount = 0;
 
   try {
@@ -105,6 +134,10 @@ export async function importPdfPages(
     }
   } finally {
     await loadingTask.destroy();
+  }
+
+  if (plan.truncated) {
+    onTruncated?.({ imported: plan.imported, total: plan.total });
   }
 
   return pages;

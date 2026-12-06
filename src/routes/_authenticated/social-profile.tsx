@@ -47,6 +47,7 @@ import {
   validateImageFile,
 } from "@/lib/social";
 import { isMemberAway, studyingLabel } from "@/lib/social/study-room-logic";
+import { rivalrySeasonLabel } from "@/lib/social-helpers";
 import { demoUpdateMyProfile } from "@/lib/social/demo-social";
 import { generateInviteCode } from "@/lib/social/invite-codes";
 import type { ActivityEvent, SocialProfile } from "@/lib/social/types";
@@ -144,6 +145,28 @@ function recentActivityFromEvent(event: ActivityEvent): ProfileActivity {
       return {
         kind: "recent",
         title: event.deck_title ? `Published ${event.deck_title}` : "Published a deck",
+        startedAt: event.created_at,
+      };
+    // Features 138 / 140: the new season-end and room-recap events.
+    case "rivalry_season_ended":
+      return {
+        kind: "recent",
+        title: event.result_ref
+          ? `Ended the ${rivalrySeasonLabel(event.result_ref)} rivalry season`
+          : "Ended a rivalry season",
+        detail:
+          event.score !== null
+            ? `${event.score} ${event.score === 1 ? "duel" : "duels"} · ${event.percentage ?? 0}% wins`
+            : null,
+        startedAt: event.created_at,
+      };
+    case "study_room_recap":
+      return {
+        kind: "recent",
+        title: event.deck_title
+          ? `Wrapped up a study room — ${event.deck_title}`
+          : "Wrapped up a study room",
+        detail: event.score !== null ? `${event.score} min focused` : null,
         startedAt: event.created_at,
       };
   }
