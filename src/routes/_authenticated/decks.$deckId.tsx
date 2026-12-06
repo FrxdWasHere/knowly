@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -63,12 +63,27 @@ export const Route = createFileRoute("/_authenticated/decks/$deckId")({
       },
     ],
   }),
-  component: () => (
+  component: DeckDetailRoute,
+});
+
+function DeckDetailRoute() {
+  const matches = useMatches();
+  // The flashcards studio is a child route of this page (see
+  // decks.$deckId.flashcards.tsx). A matched child only mounts inside the
+  // parent's <Outlet /> — without one the router matches the child but this
+  // page keeps rendering its own detail view, so the Flashcards button
+  // looked dead: it navigated, and nothing changed. When a child is active,
+  // hand the page over to it; otherwise render the detail view as before.
+  const childActive = matches.some((match) =>
+    match.routeId.startsWith("/_authenticated/decks/$deckId/"),
+  );
+  if (childActive) return <Outlet />;
+  return (
     <AppPage>
       <DeckDetail />
     </AppPage>
-  ),
-});
+  );
+}
 
 function DeckDetail() {
   const { deckId } = Route.useParams();

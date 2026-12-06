@@ -1125,8 +1125,11 @@ body {
     padding: 0.5in !important;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
-    background-color: #fff !important;
-    color: #000 !important;
+    /* The full document design reaches the sheet as --document-* tokens
+       (see ExamPaper); the printed page is that design's paper page with
+       its ink, not app chrome. */
+    background-color: var(--document-page, #fff) !important;
+    color: var(--document-ink, #000) !important;
     font-size: 11.5pt;
   }
   /* The paper's own background stops where its last line does, which would
@@ -1146,6 +1149,25 @@ body {
     background-position: inherit;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+  /* Dark theme washes (neon, sunset, chalkboard) would otherwise print
+     under black ink: the sheet is paper-white in print, so the full-bleed
+     layer must not carry a dark gradient. The accent borders and rules
+     still print — only the wash is dropped. */
+  .exam-paper.exam-theme-neon::before,
+  .exam-paper.exam-theme-sunset::before,
+  .exam-paper.exam-theme-chalkboard::before {
+    background-image: none;
+  }
+  /* …and the pale ink those themes set on their own elements would vanish
+     on the now-white sheet. */
+  .exam-theme-sunset .exam-masthead,
+  .exam-theme-sunset .exam-question,
+  .exam-theme-sunset .exam-answer-key,
+  .exam-theme-chalkboard .exam-masthead,
+  .exam-theme-chalkboard .exam-question,
+  .exam-theme-terminal .exam-footer {
+    color: #000 !important;
   }
   .exam-question {
     break-inside: avoid;
@@ -1965,6 +1987,25 @@ body {
   --color-destructive: #b3261e;
   color: #1f2937;
   color-scheme: light;
+}
+/* Dark washes print dark end-to-end (neon is navy throughout; sunset runs
+   to deep purple), so the pinned dark ink would vanish into them. These
+   two themes flip the sheet's ink light instead — the wash is the paper,
+   and the words have to read on it. (Chalkboard's wash fades to white, so
+   it keeps the dark ink.) Print-friendly strips the wash, so the flip
+   applies to design mode only. */
+.paper-skin.paper-theme-neon:not(.print-friendly),
+.paper-skin.paper-theme-sunset:not(.print-friendly) {
+  --foreground: #f1f5f9;
+  --card-foreground: #f1f5f9;
+  --popover-foreground: #f1f5f9;
+  --muted-foreground: #cbd5e1;
+  --secondary-foreground: #f1f5f9;
+  --accent-foreground: #f1f5f9;
+  --color-foreground: #f1f5f9;
+  --color-card-foreground: #f1f5f9;
+  --color-muted-foreground: #cbd5e1;
+  color: #f1f5f9;
 }
 /* Belt and braces: a .print-page is a sheet of paper, always light — even
  * if a future surface renders one outside .paper-skin. Without this, a

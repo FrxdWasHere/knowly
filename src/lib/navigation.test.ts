@@ -28,6 +28,10 @@ const ALL_DESTINATIONS = [
   "/quiz",
   "/exam",
   "/print",
+  "/print?type=module",
+  "/print?type=course",
+  "/print?type=cheat-sheet",
+  "/print?type=flashcard",
   "/papers",
   "/focus",
   "/cards",
@@ -96,13 +100,29 @@ describe("sidebar navigation structure", () => {
     );
   });
 
-  it("default sidebar order is home, create, library, learning, study, progress, settings", () => {
+  it("the Print group holds the five print studios in Fred's order", () => {
+    expect(tos("Print")).toEqual([
+      "/print",
+      "/print?type=module",
+      "/print?type=course",
+      "/print?type=cheat-sheet",
+      "/print?type=flashcard",
+    ]);
+    // "Print Exam" moved out of Study (renamed "Exam print"); the shelf
+    // and the cheat-sheet library stay where they were.
+    expect(tos("Study")).not.toContain("/print");
+    expect(tos("Study")).toContain("/papers");
+    expect(tos("Learning")).toContain("/cheat-sheets");
+  });
+
+  it("default sidebar order is home, create, library, learning, study, print, progress, settings", () => {
     expect(DEFAULT_SIDEBAR_GROUPS.map((entry) => entry.id)).toEqual([
       "Home",
       "Create",
       "Library",
       "Learning",
       "Study",
+      "Print",
       "Progress",
       "Settings",
     ]);

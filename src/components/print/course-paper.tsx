@@ -2136,6 +2136,23 @@ export function printStylesheet(dims: { width: number; height: number }) {
   /* Two-column flow: never strand a heading at the bottom of a column. */
   .paper-columns h1, .paper-columns h2, .paper-columns h3, .paper-columns h4 { break-after: avoid; }
   .course-paper { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  /* Flashcards print through this same stylesheet: their sheets carry the
+     .deck-flashcards class so the theme wash prints instead of dropping
+     to white like an unstyled background. */
+  .deck-flashcards { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  /* Dark washes (neon, sunset) print dark, so the ink flips light for
+     those themes — the default dark ink would vanish into the wash. The
+     vars are redefined on the sheet itself so they win over the values
+     inherited from the .paper-skin wrapper. Design mode only: friendly
+     strips the wash, so it keeps the dark ink. */
+  .paper-skin.paper-theme-neon:not(.print-friendly) .paper-flow .print-page,
+  .paper-skin.paper-theme-sunset:not(.print-friendly) .paper-flow .print-page {
+    --foreground: #f1f5f9;
+    --card-foreground: #f1f5f9;
+    --muted-foreground: #cbd5e1;
+    --document-ink: #f1f5f9;
+    --document-muted: #cbd5e1;
+  }
   /* The sheet itself is white under the theme's paper wash, so the art reaches
      the sheet edge while the words keep their 0.5in margin. */
   .paper-flow .print-page { background-color: var(--document-page, #ffffff) !important; color: var(--document-ink, #1f2937) !important; }

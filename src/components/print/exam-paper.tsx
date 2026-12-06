@@ -1,14 +1,13 @@
 import {
   EXAM_FONTS,
-  EXAM_THEMES,
-  EXAM_PALETTES,
-  THEME_PALETTES,
   examOptionLabel,
   examQuestionLabel,
+  paperThemeVars,
   printableAnswer,
   type ExamOptions,
   type QuestionEdit,
 } from "@/lib/exam-print";
+import { documentThemeStyle } from "@/lib/document-themes";
 import { X } from "lucide-react";
 import { useMemo } from "react";
 import type { Question } from "@/lib/types";
@@ -231,16 +230,24 @@ export function ExamPaper({
         ? "text-[15px]"
         : "text-[13px]";
   const centered = options.headerAlign === "center";
-  const theme = EXAM_THEMES.find((item) => item.id === options.theme) ?? EXAM_THEMES[0]!;
-  const palette = EXAM_PALETTES.find(
-    (item) => item.id === options.palette && THEME_PALETTES[theme.id].includes(item.id),
-  );
+  // The same paper path course/module/flashcards use: paperThemeVars resolves
+  // the theme + palette (palettes stay gated per theme), documentThemeStyle
+  // in paper mode supplies the full document design — paper page/surface,
+  // ink, fonts, heading rules, table style — as --document-* tokens, and
+  // .paper-skin pins the sheet to light paper. Previously the exam paper
+  // only set --exam-accent/--exam-soft/--exam-border, so the rich design
+  // never reached it. (The soft/border tints now come from the same
+  // resolution course/module use — a light mix off the accent — instead of
+  // the theme's own soft/border values.)
+  const skin = paperThemeVars(options.theme, options.palette);
+  const theme = skin.theme;
   const themed = options.theme !== "classic";
   const themeStyle = {
     fontFamily: font.stack,
-    "--exam-accent": palette?.accent ?? theme.accent,
-    "--exam-soft": palette?.soft ?? theme.soft,
-    "--exam-border": palette?.border ?? theme.border,
+    ...documentThemeStyle(skin.theme.id, "paper", skin.accent),
+    "--exam-accent": skin.accent,
+    "--exam-soft": skin.soft,
+    "--exam-border": skin.border,
   } as React.CSSProperties;
   const commit = (key: keyof ExamOptions) =>
     onChange ? (v: string) => onChange({ [key]: v } as Partial<ExamOptions>) : undefined;
@@ -265,12 +272,14 @@ export function ExamPaper({
   return (
     <div
       className={cn(
-        "exam-paper bg-card p-8 leading-relaxed text-card-foreground md:p-10 print:bg-white print:text-black",
+        "exam-paper paper-skin bg-card p-8 leading-relaxed text-card-foreground md:p-10 print:bg-white print:text-black",
         `exam-theme-${options.theme ?? "classic"}`,
+        `paper-theme-${skin.theme.id}`,
         themed && "exam-paper-themed",
         options.printStyle === "friendly" && "print-friendly",
         size,
       )}
+      data-document-theme={skin.theme.id}
       style={themeStyle}
     >
       <style>{FULL_BLEED_SHEET}</style>

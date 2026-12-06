@@ -11,6 +11,7 @@ describe("normalizeSidebarGroups", () => {
       "Library",
       "Learning",
       "Study",
+      "Print",
       "Progress",
       "Settings",
     ]);
@@ -57,6 +58,7 @@ describe("normalizeSidebarGroups", () => {
       "Learning",
       "Create",
       "Study",
+      "Print",
       "Progress",
       "Settings",
     ]);

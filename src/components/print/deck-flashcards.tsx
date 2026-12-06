@@ -572,7 +572,7 @@ function FlashcardSheet({
         style={{ transform: `scale(${scale})`, transformOrigin: "top left" }}
       >
         <div
-          className="print-page relative overflow-hidden bg-card"
+          className="print-page deck-flashcards relative overflow-hidden bg-card"
           style={{
             width: dims.width,
             height: dims.height,
