@@ -10,7 +10,7 @@ import { useKnowly } from "@/store/knowly";
 import { TYPE_LABELS, formatDuration, shuffleArray } from "@/lib/answers";
 import { displayAnswer } from "@/lib/interactive";
 import { xpForAnswer } from "@/lib/gamification";
-import { cardStage, weakness, type SrsCard } from "@/lib/srs";
+import { cardStage, isCardActive, weakness, type SrsCard } from "@/lib/srs";
 import { cn } from "@/lib/utils";
 import type { AnswerRecord, Deck, Question } from "@/lib/types";
 
@@ -65,6 +65,9 @@ function buildQueue(decks: Deck[], ids: string[], order: Order, count: number): 
   for (const deck of decks) {
     if (!ids.includes(deck.id)) continue;
     for (const q of deck.questions) {
+      // Paused cards are not crammed: Cram ignores the SRS schedule, not the
+      // learner's pause.
+      if (!isCardActive(deck, q.id)) continue;
       items.push({ deckId: deck.id, deckTitle: deck.title, deckColor: deck.color, question: q });
     }
   }
@@ -104,7 +107,10 @@ function CramPage() {
   const [queue, setQueue] = useState<CramItem[] | null>(null);
 
   const available = useMemo(
-    () => decks.filter((d) => selected.includes(d.id)).reduce((n, d) => n + d.questions.length, 0),
+    () =>
+      decks
+        .filter((d) => selected.includes(d.id))
+        .reduce((n, d) => n + d.questions.filter((q) => isCardActive(d, q.id)).length, 0),
     [decks, selected],
   );
 

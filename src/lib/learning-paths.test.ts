@@ -4,8 +4,10 @@ import {
   applyLearningPathAnswer,
   buildLearningPath,
   isStageUnlocked,
+  isWellFormedLearningPath,
   mergeQuestionsIntoPath,
   parseLearningPath,
+  pathStats,
 } from "./learning-paths";
 
 function makeDeck(): Deck {
@@ -203,5 +205,146 @@ describe("bug bash 2", () => {
     expect(after?.questions.some((r) => r.questionId === "q6")).toBe(true);
     // Two 70s questions must add minutes; Math.max would leave it flat.
     expect(after?.estimatedMinutes).toBeGreaterThan(before);
+  });
+});
+
+describe("malformed saved learning paths (#6)", () => {
+  it("isWellFormedLearningPath accepts a path the builder produced", () => {
+    expect(isWellFormedLearningPath(buildLearningPath(makeDeck()))).toBe(true);
+  });
+
+  it("isWellFormedLearningPath rejects every misshapen form", () => {
+    const good = buildLearningPath(makeDeck());
+    expect(isWellFormedLearningPath(null)).toBe(false);
+    expect(isWellFormedLearningPath("a path")).toBe(false);
+    expect(isWellFormedLearningPath({})).toBe(false);
+    expect(isWellFormedLearningPath({ stages: "nope" })).toBe(false);
+    expect(isWellFormedLearningPath({ stages: [] })).toBe(false);
+    expect(isWellFormedLearningPath({ ...good, conceptsCovered: undefined })).toBe(false);
+    expect(isWellFormedLearningPath({ ...good, reinforcementQuestionIds: null })).toBe(false);
+    expect(
+      isWellFormedLearningPath({
+        ...good,
+        stages: good.stages.map((s, i) => (i === 0 ? { ...s, progress: undefined } : s)),
+      }),
+    ).toBe(false);
+    expect(
+      isWellFormedLearningPath({
+        ...good,
+        stages: good.stages.map((s, i) =>
+          i === 0 ? { ...s, progress: { ...s.progress, status: "halfway" } } : s,
+        ),
+      }),
+    ).toBe(false);
+    expect(
+      isWellFormedLearningPath({
+        ...good,
+        stages: good.stages.map((s, i) => (i === 0 ? { ...s, activities: "nope" } : s)),
+      }),
+    ).toBe(false);
+    expect(
+      isWellFormedLearningPath({
+        ...good,
+        stages: good.stages.map((s, i) =>
+          i === 0 ? { ...s, activities: [{ ...s.activities[0], questions: "nope" }] } : s,
+        ),
+      }),
+    ).toBe(false);
+  });
+
+  it("pathStats degrades to empty stats instead of throwing on a misshapen path", () => {
+    const stats = pathStats({ stages: "nope" } as unknown as import("./types").LearningPath);
+    expect(stats).toMatchObject({
+      totalStages: 0,
+      completedStages: 0,
+      startedStages: 0,
+      totalQuestions: 0,
+      masteredQuestions: 0,
+      masteryPct: 0,
+      reinforcementCount: 0,
+    });
+    expect(stats.nextStage).toBeUndefined();
+    expect(stats.currentStage).toBeUndefined();
+
+    const halfBroken = pathStats({
+      stages: [{ progress: undefined, activities: "nope" }],
+    } as unknown as import("./types").LearningPath);
+    expect(halfBroken.totalStages).toBe(1);
+    expect(halfBroken.totalQuestions).toBe(0);
+    expect(halfBroken.masteryPct).toBe(0);
+  });
+
+  it("pathStats still counts a well-formed path with a mastered card", () => {
+    const stats = pathStats({
+      stages: [
+        {
+          progress: { status: "completed" },
+          activities: [{ questions: [{ questionId: "q1", mastered: true }] }],
+        },
+      ],
+    } as unknown as import("./types").LearningPath);
+    expect(stats.totalStages).toBe(1);
+    expect(stats.completedStages).toBe(1);
+    expect(stats.totalQuestions).toBe(1);
+    expect(stats.masteredQuestions).toBe(1);
+    expect(stats.masteryPct).toBe(100);
+  });
+});
+
+describe("paused cards in learning paths (#8)", () => {
+  it("buildLearningPath never plans a paused card", () => {
+    const deck: Deck = { ...makeDeck(), suspended: ["q2"] };
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    const ids = path.stages.flatMap((s) =>
+      s.activities.flatMap((a) => a.questions.map((r) => r.questionId)),
+    );
+    expect(ids).not.toContain("q2");
+    expect([...new Set(ids)].sort()).toEqual(["q1", "q3", "q4"]);
+  });
+
+  it("buildLearningPath of an all-paused deck is an empty path, not a throw", () => {
+    const deck: Deck = { ...makeDeck(), suspended: ["q1", "q2", "q3", "q4"] };
+    const path = buildLearningPath(deck);
+    expect(path.stages).toEqual([]);
+    expect(pathStats(path).totalQuestions).toBe(0);
+  });
+
+  it("parseLearningPath does not append a paused card through coverage", () => {
+    const deck: Deck = { ...makeDeck(), suspended: ["q2"] };
+    const parsed = parseLearningPath(
+      {
+        stages: [
+          {
+            id: "s1",
+            activities: [{ id: "a1", type: "practice-quiz", questions: ["q1"] }],
+          },
+        ],
+      },
+      deck,
+    );
+    const ids = parsed.stages.flatMap((s) =>
+      s.activities.flatMap((a) => a.questions.map((r) => r.questionId)),
+    );
+    expect(ids).not.toContain("q2");
+    expect([...new Set(ids)].sort()).toEqual(["q1", "q3", "q4"]);
+  });
+
+  it("parseLearningPath drops a stage that only references paused cards", () => {
+    const deck: Deck = { ...makeDeck(), suspended: ["q2"] };
+    const parsed = parseLearningPath(
+      {
+        stages: [
+          {
+            id: "s1",
+            activities: [{ id: "a1", type: "practice-quiz", questions: ["q2"] }],
+          },
+        ],
+      },
+      deck,
+    );
+    const ids = parsed.stages.flatMap((s) =>
+      s.activities.flatMap((a) => a.questions.map((r) => r.questionId)),
+    );
+    expect(ids).not.toContain("q2");
   });
 });

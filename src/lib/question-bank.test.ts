@@ -147,3 +147,71 @@ describe("makeMockSeed", () => {
     expect(a).not.toBe(b);
   });
 });
+
+describe("paused cards (#8)", () => {
+  const pausedBank: BankEntry[] = buildQuestionBank([
+    makeDeck("deck-paused", "Science", [
+      makeQuestion({ id: "p1", concept: "Cells" }),
+      makeQuestion({ id: "p2", concept: "Cells" }),
+      makeQuestion({ id: "p3", concept: "Cells" }),
+    ]),
+  ]);
+
+  it("buildQuestionBank marks paused cards on their entries", () => {
+    expect(pausedBank).toHaveLength(3);
+    expect(pausedBank.map((e) => e.suspended)).toEqual([false, false, false]);
+    const withPause = buildQuestionBank([
+      {
+        ...makeDeck("deck-paused", "Science", [
+          makeQuestion({ id: "p1", concept: "Cells" }),
+          makeQuestion({ id: "p2", concept: "Cells" }),
+        ]),
+        suspended: ["p2"],
+      },
+    ]);
+    expect(withPause.map((e) => e.suspended)).toEqual([false, true]);
+  });
+
+  it("filterBank never lists a paused card", () => {
+    const withPause = buildQuestionBank([
+      {
+        ...makeDeck("deck-paused", "Science", [
+          makeQuestion({ id: "p1", concept: "Cells" }),
+          makeQuestion({ id: "p2", concept: "Cells" }),
+          makeQuestion({ id: "p3", concept: "Cells" }),
+        ]),
+        suspended: ["p2"],
+      },
+    ]);
+    const listed = filterBank(withPause, {});
+    expect(listed.map((e) => e.question.id)).toEqual(["p1", "p3"]);
+  });
+
+  it("drawQuestions never draws a paused card and reports the active pool", () => {
+    const withPause = buildQuestionBank([
+      {
+        ...makeDeck("deck-paused", "Science", [
+          makeQuestion({ id: "p1", concept: "Cells" }),
+          makeQuestion({ id: "p2", concept: "Cells" }),
+          makeQuestion({ id: "p3", concept: "Cells" }),
+        ]),
+        suspended: ["p2"],
+      },
+    ]);
+    const draw = drawQuestions(withPause, { count: 10, seed: "paused-draw" });
+    expect(draw.questions.map((q) => q.id).sort()).toEqual(["p1", "p3"]);
+    expect(draw.available).toBe(2);
+  });
+
+  it("a fully paused deck draws nothing", () => {
+    const withPause = buildQuestionBank([
+      {
+        ...makeDeck("deck-paused", "Science", [makeQuestion({ id: "p1" })]),
+        suspended: ["p1"],
+      },
+    ]);
+    const draw = drawQuestions(withPause, { count: 5, seed: "all-paused" });
+    expect(draw.questions).toEqual([]);
+    expect(draw.available).toBe(0);
+  });
+});

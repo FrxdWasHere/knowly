@@ -1,4 +1,5 @@
 import { shuffleArray } from "./answers";
+import { isCardActive } from "./srs";
 import type { Deck, Difficulty, Question } from "./types";
 
 /* ------------------------------------------------------------------ *
@@ -135,8 +136,11 @@ export function fragmentDeck(
   deck: Deck,
   { size = PART_SIZE, now = Date.now() }: { size?: number; now?: number } = {},
 ): DeckPart[] {
+  // Paused cards are not studied: they belong to no part and count as
+  // neither mastered nor due.
   const grouped = new Map<string, Question[]>();
   for (const question of deck.questions) {
+    if (!isCardActive(deck, question.id)) continue;
     const key = subTopicOf(question, deck.subject);
     const bucket = grouped.get(key);
     if (bucket) bucket.push(question);
@@ -209,18 +213,22 @@ export function buildRounds(
   mode: RoundMode = "normal",
   { size = ROUND_SIZE, bossSize = BOSS_SIZE }: { size?: number; bossSize?: number } = {},
 ): Question[][] {
+  // Paused cards never reach a round, in any mode — the pool is filtered
+  // before the mode picks from it, so a hard or boss round cannot resurrect
+  // one either.
+  const active = questions.filter((q) => isCardActive(deck, q.id));
   let pool: Question[];
   switch (mode) {
     case "hard": {
-      const hard = questions.filter((q) => q.difficulty === "hard");
-      pool = hard.length ? hard : questions;
+      const hard = active.filter((q) => q.difficulty === "hard");
+      pool = hard.length ? hard : active;
       break;
     }
     case "boss":
-      pool = hardestQuestions(deck, bossSize, questions);
+      pool = hardestQuestions(deck, bossSize, active);
       break;
     default:
-      pool = questions;
+      pool = active;
   }
 
   const ordered = mode === "speed" ? shuffleArray(pool) : pool;

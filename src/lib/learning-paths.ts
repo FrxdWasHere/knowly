@@ -18,6 +18,7 @@ import {
   MAX_LEARNING_STAGES,
   type LengthBudget,
 } from "./length-detail";
+import { isCardActive } from "./srs";
 
 /* ------------------------------------------------------------------ *
  * Learning Paths
@@ -782,9 +783,15 @@ export function buildLearningPath(
   deck: Deck,
   options: BuildLearningPathOptions = {},
 ): LearningPath {
+  // Paused cards are not planned: a learning path must never serve a card
+  // the learner paused. The deck id/title/subject stay the caller's.
+  const activeDeck: Deck = {
+    ...deck,
+    questions: deck.questions.filter((question) => isCardActive(deck, question.id)),
+  };
   const budget = budgetFromOptions(options);
-  const concepts = analyzeDeckConcepts(deck);
-  const questionCount = deck.questions.length;
+  const concepts = analyzeDeckConcepts(activeDeck);
+  const questionCount = activeDeck.questions.length;
 
   // A stage needs real material. Small decks get fewer stages even when the
   // length setting asks for a long path.
@@ -802,7 +809,7 @@ export function buildLearningPath(
   // A manual blueprint overrides the automatic titles/activity families while
   // still using the material's questions.
   if (options.blueprint?.length) {
-    seeds = blueprintSeeds(options.blueprint, concepts, deck, seeds);
+    seeds = blueprintSeeds(options.blueprint, concepts, activeDeck, seeds);
   }
 
   const stages: LearningStage[] = [];
@@ -818,25 +825,25 @@ export function buildLearningPath(
         index,
         seeds.length,
         budget,
-        deck.questions,
+        activeDeck.questions,
         priorQuestions,
         priorConcepts,
-        deck.subject,
+        activeDeck.subject,
         options.blueprint?.[index],
       ),
     );
   });
 
   const conceptsCovered = unique(stages.flatMap((stage) => stage.concepts));
-  const title = options.title?.trim() || deck.title;
+  const title = options.title?.trim() || activeDeck.title;
 
   return {
     id: uid("path"),
-    deckId: deck.id,
+    deckId: activeDeck.id,
     title,
     description: `A ${budget.label.toLowerCase()} learning path through ${conceptsCovered.length || 1} concept${
       conceptsCovered.length === 1 ? "" : "s"
-    } in “${deck.title}”.`,
+    } in “${activeDeck.title}”.`,
     source: options.source ?? "auto",
     lengthPreset: budget.preset,
     stages,
@@ -909,27 +916,38 @@ export interface LearningPathStats {
 }
 
 function uniqueQuestionIds(path: LearningPath): string[] {
+  // Defensive: a path restored from an old backup, hand-edited JSON or an
+  // AI import may carry a non-array `stages` or `activities` — never throw
+  // while rendering, just report no questions.
+  const stages = Array.isArray((path as LearningPath | null)?.stages)
+    ? (path as LearningPath).stages
+    : [];
   return unique(
-    path.stages.flatMap((stage) =>
-      stage.activities.flatMap((activity) => activity.questions.map((ref) => ref.questionId)),
+    stages.flatMap((stage) =>
+      (Array.isArray(stage?.activities) ? stage.activities : []).flatMap((activity) =>
+        (Array.isArray(activity?.questions) ? activity.questions : []).map((ref) => ref.questionId),
+      ),
     ),
   );
 }
 
 export function pathStats(path: LearningPath): LearningPathStats {
-  const totalStages = path.stages.length;
-  const completedStages = path.stages.filter(
-    (stage) => stage.progress.status === "completed",
-  ).length;
-  const startedStages = path.stages.filter(
-    (stage) => stage.progress.status !== "not-started",
+  // Same defence as uniqueQuestionIds: a misshapen stored path must degrade
+  // to empty stats, never blank the deck page or dashboard.
+  const stages = Array.isArray((path as LearningPath | null)?.stages)
+    ? (path as LearningPath).stages
+    : [];
+  const totalStages = stages.length;
+  const completedStages = stages.filter((stage) => stage?.progress?.status === "completed").length;
+  const startedStages = stages.filter(
+    (stage) => stage?.progress && stage.progress.status !== "not-started",
   ).length;
   const ids = uniqueQuestionIds(path);
   const mastered = new Set<string>();
-  path.stages.forEach((stage) =>
-    stage.activities.forEach((activity) =>
-      activity.questions.forEach((ref) => {
-        if (ref.mastered) mastered.add(ref.questionId);
+  stages.forEach((stage) =>
+    (Array.isArray(stage?.activities) ? stage.activities : []).forEach((activity) =>
+      (Array.isArray(activity?.questions) ? activity.questions : []).forEach((ref) => {
+        if (ref?.mastered) mastered.add(ref.questionId);
       }),
     ),
   );
@@ -942,12 +960,45 @@ export function pathStats(path: LearningPath): LearningPathStats {
     totalQuestions: ids.length,
     masteredQuestions: mastered.size,
     masteryPct,
-    nextStage: path.stages.find((stage) => stage.progress.status !== "completed"),
+    nextStage: stages.find((stage) => stage?.progress?.status !== "completed"),
     currentStage:
-      path.stages.find((stage) => stage.progress.status === "in-progress") ??
-      path.stages.find((stage) => stage.progress.status !== "completed"),
-    reinforcementCount: path.reinforcementQuestionIds.length,
+      stages.find((stage) => stage?.progress?.status === "in-progress") ??
+      stages.find((stage) => stage?.progress?.status !== "completed"),
+    reinforcementCount: Array.isArray((path as LearningPath | null)?.reinforcementQuestionIds)
+      ? (path as LearningPath).reinforcementQuestionIds.length
+      : 0,
   };
+}
+
+/**
+ * True when a stored path has the exact shape the builders produce: a
+ * non-empty `stages` array, every stage with a non-empty `activities` array
+ * and a `progress` record with a valid status, every activity with a
+ * `questions` array, and array `conceptsCovered` /
+ * `reinforcementQuestionIds`. Anything else is repaired on load
+ * (see `ensureDeckLearningPath` in the store) instead of trusted.
+ */
+export function isWellFormedLearningPath(path: unknown): path is LearningPath {
+  if (!path || typeof path !== "object") return false;
+  const candidate = path as Partial<LearningPath>;
+  if (!Array.isArray(candidate.stages) || !candidate.stages.length) return false;
+  if (!Array.isArray(candidate.conceptsCovered)) return false;
+  if (!Array.isArray(candidate.reinforcementQuestionIds)) return false;
+  return candidate.stages.every((stage) => {
+    if (!stage || typeof stage !== "object") return false;
+    if (!Array.isArray(stage.activities) || !stage.activities.length) return false;
+    if (!stage.progress || typeof stage.progress !== "object") return false;
+    if (
+      stage.progress.status !== "not-started" &&
+      stage.progress.status !== "in-progress" &&
+      stage.progress.status !== "completed"
+    ) {
+      return false;
+    }
+    return stage.activities.every(
+      (activity) => !!activity && typeof activity === "object" && Array.isArray(activity.questions),
+    );
+  });
 }
 
 export function nextActivity(stage: LearningStage): LearningActivity | undefined {
@@ -1369,6 +1420,14 @@ export function parseLearningPath(
   const rawStages = Array.isArray(record.stages) ? record.stages : [];
   if (!rawStages.length) return buildLearningPath(deck, options);
 
+  // Like buildLearningPath, a parsed path never resurrects a paused card:
+  // references resolve and coverage is computed over the active questions
+  // only. The deck id/title/subject stay the caller's.
+  const activeDeck: Deck = {
+    ...deck,
+    questions: deck.questions.filter((question) => isCardActive(deck, question.id)),
+  };
+
   const existingRefs = new Map<string, ActivityQuestionReference>();
   const priorProgress = new Map<string, LearningStage>();
   if (Array.isArray(record.stages)) {
@@ -1422,7 +1481,7 @@ export function parseLearningPath(
         activity.type,
         purpose === "concept-exposure" ? "concept-introduction" : "understanding-check",
       );
-      const questions = resolveQuestionRefs(activity.questions ?? activity.questionIds, deck);
+      const questions = resolveQuestionRefs(activity.questions ?? activity.questionIds, activeDeck);
       if (!questions.length) return;
       questions.forEach((question) => used.add(question.id));
       const meta = ACTIVITY_META[type];
@@ -1450,9 +1509,9 @@ export function parseLearningPath(
       : unique(
           activities.flatMap((activity) =>
             activity.questions
-              .map((ref) => deck.questions.find((q) => q.id === ref.questionId))
+              .map((ref) => activeDeck.questions.find((q) => q.id === ref.questionId))
               .filter((q): q is Question => Boolean(q))
-              .map((q) => conceptOf(q, deck.subject)),
+              .map((q) => conceptOf(q, activeDeck.subject)),
           ),
         );
 
@@ -1476,7 +1535,7 @@ export function parseLearningPath(
             concepts,
             activities.flatMap((activity) =>
               activity.questions
-                .map((ref) => deck.questions.find((q) => q.id === ref.questionId))
+                .map((ref) => activeDeck.questions.find((q) => q.id === ref.questionId))
                 .filter((q): q is Question => Boolean(q)),
             ),
           ),
@@ -1521,10 +1580,10 @@ export function parseLearningPath(
     });
   });
 
-  if (!stages.length) return buildLearningPath(deck, options);
+  if (!stages.length) return buildLearningPath(activeDeck, options);
 
   // Coverage guarantee: append any card the AI forgot to the closest stage.
-  const uncovered = deck.questions.filter((question) => !used.has(question.id));
+  const uncovered = activeDeck.questions.filter((question) => !used.has(question.id));
   if (uncovered.length) {
     const last = stages[stages.length - 1];
     const activity = last.activities[last.activities.length - 1];
@@ -1534,7 +1593,7 @@ export function parseLearningPath(
       // questions must grow the estimate, not just race the old one.
       activity.estimatedMinutes = questionMinutes(
         activity.questions
-          .map((ref) => deck.questions.find((q) => q.id === ref.questionId))
+          .map((ref) => activeDeck.questions.find((q) => q.id === ref.questionId))
           .filter((q): q is Question => Boolean(q)),
       );
       last.estimatedMinutes = last.activities.reduce(
@@ -1556,21 +1615,21 @@ export function parseLearningPath(
     }
     last.concepts = unique([
       ...last.concepts,
-      ...uncovered.map((question) => conceptOf(question, deck.subject)),
+      ...uncovered.map((question) => conceptOf(question, activeDeck.subject)),
     ]);
   }
 
   const conceptsCovered = unique(stages.flatMap((stage) => stage.concepts));
   const path: LearningPath = {
     id: coerceString(record.id) ?? uid("path"),
-    deckId: deck.id,
-    title: coerceString(record.title) ?? deck.title,
+    deckId: activeDeck.id,
+    title: coerceString(record.title) ?? activeDeck.title,
     description:
       coerceString(record.description) ??
       `A learning path through ${conceptsCovered.length || 1} concept${
         conceptsCovered.length === 1 ? "" : "s"
-      } in “${deck.title}”.`,
-    source: "imported",
+      } in “${activeDeck.title}”.`,
+    source: options.source ?? "imported",
     lengthPreset: options.lengthPreset,
     stages,
     createdAt: typeof record.createdAt === "number" ? record.createdAt : Date.now(),

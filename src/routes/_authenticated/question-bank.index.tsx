@@ -126,7 +126,8 @@ function QuestionBankPage() {
         description="Every question from every local deck in one pool — search it, filter it, and draw a seeded mixed-subject mock. The same seed always draws the same questions, so a mock is reproducible."
         action={
           <Badge variant="secondary" className="gap-1.5 px-3 py-1.5">
-            <Database className="size-3.5" /> {bank.length} questions · {state.decks.length} decks
+            <Database className="size-3.5" /> {bank.filter((e) => !e.suspended).length} questions ·{" "}
+            {state.decks.length} decks
           </Badge>
         }
       />
@@ -312,7 +313,9 @@ function QuestionBankPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             {bank.length === 0
               ? "Import a deck to fill the bank."
-              : "Loosen the filters or clear the search."}
+              : bank.some((e) => !e.suspended)
+                ? "Loosen the filters or clear the search."
+                : "Every card in the bank is paused — resume one from Leeches to see it here."}
           </p>
         </div>
       ) : (

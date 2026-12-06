@@ -224,3 +224,35 @@ describe("part progression", () => {
     expect(nextPart(parts).id).toBe(parts[0].id);
   });
 });
+
+describe("paused cards (#8)", () => {
+  it("fragmentDeck leaves paused cards out of every part and out of due counts", () => {
+    const a = question({ concept: "Cells" });
+    const b = question({ concept: "Cells" });
+    const parts = fragmentDeck(deck([a, b], { suspended: [b.id] }));
+    const ids = parts.flatMap((p) => p.questions.map((q) => q.id));
+    expect(ids).toEqual([a.id]);
+    expect(parts[0].due).toBe(1); // only the active never-reviewed card
+  });
+
+  it("buildRounds never serves a paused card, in any mode", () => {
+    const cards = [
+      question({ difficulty: "hard" }),
+      question({ difficulty: "hard" }),
+      question({ difficulty: "easy" }),
+    ];
+    const d = deck(cards, { suspended: [cards[1].id] });
+    for (const mode of ["normal", "hard", "speed", "boss"] as const) {
+      const rounds = buildRounds(d, cards, mode);
+      expect(rounds.flat().map((q) => q.id)).not.toContain(cards[1].id);
+    }
+    expect(buildRounds(d, cards, "normal").flat()).toHaveLength(2);
+  });
+
+  it("an all-paused deck fragments to no parts and builds no rounds", () => {
+    const cards = [question(), question()];
+    const d = deck(cards, { suspended: cards.map((c) => c.id) });
+    expect(fragmentDeck(d)).toEqual([]);
+    expect(buildRounds(d, cards)).toEqual([]);
+  });
+});

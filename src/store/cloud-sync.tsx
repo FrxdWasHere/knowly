@@ -87,6 +87,57 @@ function readLastSeen(userId: string) {
   return readStorage(`${LAST_SEEN_PREFIX}.${userId}`);
 }
 
+function removeStorage(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* storage can be unavailable in private browsing */
+  }
+}
+
+/**
+ * Removes one account's sync identity from this device: the active-user
+ * claim, that account's last-seen cloud timestamp, and its stashed local
+ * snapshot. After this, the next sign-in for the account cannot mistake
+ * this device's library for the account's own newer edits. Best-effort
+ * throughout — a key that cannot be removed is left behind, and the
+ * empty-library guard in `decideInitialCloudLoad` still stops an empty
+ * library from uploading over the cloud copy.
+ */
+export async function clearCloudSyncIdentity(userId: string): Promise<void> {
+  // The active-user key is a single global claim: only drop it when it
+  // names this account, so clearing one account never releases another
+  // account's claim on the device library.
+  if (readActiveUser() === userId) removeStorage(ACTIVE_USER_KEY);
+  removeStorage(`${LAST_SEEN_PREFIX}.${userId}`);
+  try {
+    await storage.removeItem(localSnapshotKey(userId));
+  } catch {
+    /* best-effort; a snapshot that cannot be removed is left behind */
+  }
+}
+
+/**
+ * Item #2: releases one account's sync identity, but only when this
+ * device's library is effectively empty — the state "erase all data"
+ * leaves behind. Clearing unconditionally would break two things the
+ * identity keys exist for: a non-empty library signed out and back in
+ * must keep uploading its newer edits (lastSeen), and a library that
+ * belongs to another account must stay recognisable as theirs so the
+ * next sign-in stashes it instead of adopting it as its own cloud copy.
+ * An empty library has nothing to upload, restore or protect, so its
+ * identity keys are safe to drop. Returns true when the identity was
+ * cleared.
+ */
+export async function clearSyncIdentityIfLibraryEmpty(
+  userId: string,
+  snapshot: CloudSnapshot,
+): Promise<boolean> {
+  if (!isEffectivelyEmptyLibrary(snapshot)) return false;
+  await clearCloudSyncIdentity(userId);
+  return true;
+}
+
 /** A fresh, empty library for an account that has no cloud copy and no local data of its own. */
 function freshDefaultSnapshot(): CloudSnapshot {
   return {
@@ -335,6 +386,25 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     }
     if (authLoading || !hydrated) return;
     if (!userId) {
+      // Item #2: this device just signed out. When its library is
+      // effectively empty — the state "erase all data" leaves behind —
+      // the outgoing account's sync identity keys go with it, so signing
+      // back in cannot mistake the empty library for newer edits and
+      // upload it over the good cloud copy. The check is async and
+      // fire-and-forget; if the library cannot be read, the keys stay
+      // and the empty-library guard in decideInitialCloudLoad still
+      // stops an empty upload at the next sign-in.
+      const outgoingUserId = activeUser.current;
+      if (outgoingUserId) {
+        void (async () => {
+          try {
+            const snapshot = await captureSnapshot(stateRef.current);
+            await clearSyncIdentityIfLibraryEmpty(outgoingUserId, snapshot);
+          } catch {
+            /* best-effort; identity keys stay and the guard still applies */
+          }
+        })();
+      }
       initializedFor.current = null;
       setStatus("signed-out");
       setRemote(null);
