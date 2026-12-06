@@ -29,7 +29,7 @@ import {
   isInteractiveComplete,
 } from "@/components/questions/interactive-question";
 import { useKnowly } from "@/store/knowly";
-import { isCardActive } from "@/lib/srs";
+import { gradeFromOutcome, isCardActive } from "@/lib/srs";
 import { MathText, MathKeypad } from "@/components/math/math-text";
 import { useCoarsePointer } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
@@ -49,7 +49,7 @@ interface Floater {
 }
 
 export function DeckArena({ deckId }: { deckId: string }) {
-  const { state, recordSession } = useKnowly();
+  const { state, recordSession, reviewQuestion } = useKnowly();
   const navigate = useNavigate();
   const coarsePointer = useCoarsePointer();
   const deck = state.decks.find((d) => d.id === deckId);
@@ -72,6 +72,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
   const [seconds, setSeconds] = useState(ROUND_SECONDS);
   const [floaters, setFloaters] = useState<Floater[]>([]);
   const startedAt = useRef(Date.now());
+  const questionStart = useRef(Date.now());
   const banked = useRef(false);
   const floatId = useRef(0);
 
@@ -120,6 +121,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
     setSeconds(ROUND_SECONDS);
     banked.current = false;
     startedAt.current = Date.now();
+    questionStart.current = Date.now();
   };
 
   const resolve = useCallback(
@@ -129,6 +131,15 @@ export function DeckArena({ deckId }: { deckId: string }) {
       const delta = isCorrect
         ? Math.round((BASE_XP[question.difficulty] ?? 10) * multiplier)
         : -(PENALTY[question.difficulty] ?? 8);
+
+      // Grade the answer into SRS, as the quiz engine does, so a card
+      // answered correctly in Arena stops being due — and a miss lapses
+      // it. The `revealed` guard above means each card is graded once.
+      const grade = gradeFromOutcome(
+        isCorrect ? "correct" : "incorrect",
+        Date.now() - questionStart.current,
+      );
+      if (grade) reviewQuestion(deckId, question.id, grade);
 
       setRoundXp((x) => x + delta);
       pushFloater(`${delta > 0 ? "+" : ""}${delta} XP`, isCorrect);
@@ -159,7 +170,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
         },
       }));
     },
-    [combo, question, revealed],
+    [combo, deckId, question, revealed, reviewQuestion],
   );
 
   const next = () => {
@@ -172,6 +183,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
     setRevealed(false);
     setWasCorrect(null);
     setSeconds(ROUND_SECONDS);
+    questionStart.current = Date.now();
   };
 
   // Countdown per round.

@@ -1,4 +1,4 @@
-import type { AnswerRecord, Deck, Progress, QuizResult } from "./types";
+import type { AnswerRecord, Deck, Progress, Question, QuizResult } from "./types";
 
 export const XP_PER_ANSWER = 2;
 export const XP_PER_CORRECT = 8;
@@ -43,6 +43,45 @@ export function bestComboOfAnswers(answers: AnswerRecord[]): number {
     best = Math.max(best, combo);
   }
   return best;
+}
+
+/**
+ * One record per question, decided by the FIRST attempt. Study retries
+ * append a second record for the same question (miss, then correct on the
+ * retry); session totals must count that card once, as its first attempt
+ * decided it, while the recap still lists both attempts.
+ */
+export function firstAttemptPerQuestion(answers: AnswerRecord[]): AnswerRecord[] {
+  const firstByQuestion = new Map<string, AnswerRecord>();
+  for (const answer of answers) {
+    if (!firstByQuestion.has(answer.questionId)) firstByQuestion.set(answer.questionId, answer);
+  }
+  return [...firstByQuestion.values()];
+}
+
+/**
+ * Complete a timed-out quiz/exam attempt: every pool question past the
+ * answered ones counts as asked-but-wrong (not skipped), so the total is
+ * the pool size and the percentage is over the whole attempt. Answering 2
+ * of 30 correctly and letting the clock expire must score 2/30, not 100%.
+ * Unanswered questions were never answered, so they carry no given answer
+ * and no time — and nothing here grades SRS.
+ */
+export function completeTimedOutAttempt(
+  pool: Question[],
+  answers: AnswerRecord[],
+): AnswerRecord[] {
+  const unanswered: AnswerRecord[] = pool.slice(answers.length).map((question) => ({
+    questionId: question.id,
+    deckId: (question as Question & { deckId?: string }).deckId ?? "",
+    type: question.type,
+    difficulty: question.difficulty,
+    concept: question.concept,
+    correct: false,
+    skipped: false,
+    timeMs: 0,
+  }));
+  return [...answers, ...unanswered];
 }
 
 /**

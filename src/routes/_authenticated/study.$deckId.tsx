@@ -36,7 +36,7 @@ import { MathKeypad, MathText } from "@/components/math/math-text";
 import { checkAnswer, formatDuration, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
-import { xpForAnswer } from "@/lib/gamification";
+import { firstAttemptPerQuestion, xpForAnswer } from "@/lib/gamification";
 import { gradeFromOutcome, capRetryGrade } from "@/lib/srs";
 import { isStageUnlocked, purposeLabel } from "@/lib/learning-paths";
 import {
@@ -226,8 +226,13 @@ function RoundsSession() {
     (finalAnswers: AnswerRecord[], finalXp: number) => {
       if (!deck || saved.current || !finalAnswers.length) return;
       saved.current = true;
+      // A retried card appears twice in the session (miss, then correct
+      // on the retry). Count each question once, decided by its first
+      // attempt, so one card can't count as 2 answered / 1 correct /
+      // 1 wrong. The recap list still shows both attempts.
+      const counted = firstAttemptPerQuestion(finalAnswers);
       const conceptStats: Record<string, { correct: number; total: number }> = {};
-      finalAnswers.forEach((a) => {
+      counted.forEach((a) => {
         if (!a.concept || a.skipped) return;
         const prev = conceptStats[a.concept] ?? { correct: 0, total: 0 };
         conceptStats[a.concept] = {
@@ -239,13 +244,13 @@ function RoundsSession() {
         mode: "study",
         deckIds: [deck.id],
         deckTitles: [deck.title],
-        answered: finalAnswers.filter((a) => !a.skipped).length,
-        correct: finalAnswers.filter((a) => a.correct).length,
-        skipped: finalAnswers.filter((a) => a.skipped).length,
+        answered: counted.filter((a) => !a.skipped).length,
+        correct: counted.filter((a) => a.correct).length,
+        skipped: counted.filter((a) => a.skipped).length,
         durationMs: Date.now() - startedAt.current,
         xpEarned: settings.xpEnabled ? finalXp : 0,
         bestCombo,
-        masteredIds: { [deck.id]: finalAnswers.filter((a) => a.correct).map((a) => a.questionId) },
+        masteredIds: { [deck.id]: counted.filter((a) => a.correct).map((a) => a.questionId) },
         conceptStats,
       });
     },
@@ -298,16 +303,18 @@ function RoundsSession() {
         timeMs: Date.now() - questionStart.current,
         given,
       };
+      // A retry of a card already graded "again" this round: the SRS grade
+      // is capped (bug bash 2 #6), and the same cap applies to the learning
+      // path and XP. A miss-then-correct retry must not flip the card to
+      // mastered seconds after the miss, and the card counts once in the
+      // session, decided by its first attempt. The retry still appears in
+      // the recap list, but it earns no XP and records no path progress.
+      const isRetry = againGraded.current.has(question.id);
       const grade = gradeFromOutcome(outcome, record.timeMs);
-      // Bug bash 2 #6: a card already graded "again" in this round must not
-      // be re-graded on its retry — a correct retry seconds later would
-      // otherwise promote it to a multi-day interval and erase the
-      // 10-minute relearning step. The retry still counts for the session
-      // (answers/XP/stage progress below) but keeps interval 0.
-      const cappedGrade = grade ? capRetryGrade(grade, againGraded.current.has(question.id)) : null;
+      const cappedGrade = grade ? capRetryGrade(grade, isRetry) : null;
       if (grade === "again") againGraded.current.add(question.id);
       if (cappedGrade) reviewQuestion(deck.id, question.id, cappedGrade);
-      if (selectedStage && selectedActivity) {
+      if (selectedStage && selectedActivity && !isRetry) {
         updateStageProgress(
           deck.id,
           selectedStage.id,
@@ -319,7 +326,9 @@ function RoundsSession() {
 
       const nextCombo = outcome === "correct" ? combo + 1 : 0;
       const gained =
-        outcome === "skip" ? 0 : Math.round(xpForAnswer(record, combo) * modeMeta.xpMultiplier);
+        isRetry || outcome === "skip"
+          ? 0
+          : Math.round(xpForAnswer(record, combo) * modeMeta.xpMultiplier);
 
       setAnswers((a) => [...a, record]);
       setRoundAnswers((a) => [...a, record]);

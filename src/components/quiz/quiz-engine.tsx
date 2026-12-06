@@ -47,6 +47,7 @@ import {
   comboMultiplier,
   overrideQuizAnswer,
   bestComboOfAnswers,
+  completeTimedOutAttempt,
 } from "@/lib/gamification";
 import { gradeFromOutcome, isCardActive, type SrsGrade } from "@/lib/srs";
 import { questionTypes } from "@/lib/schema";
@@ -1417,9 +1418,19 @@ function QuizRun({
   useEffect(() => {
     if (!totalMinutes) return;
     if (elapsed / 60000 >= totalMinutes) {
-      onFinish(answers, Date.now() - started.current, bestCombo, xp, totalHintsRef.current);
+      // Timeout completes the attempt over the whole pool: the unanswered
+      // remainder counts as incorrect, so a 2-of-30-answered timeout
+      // scores 2/30 instead of 100%. (The course quiz autoFinish does
+      // the same for its remaining questions.)
+      onFinish(
+        completeTimedOutAttempt(pool, answers),
+        Date.now() - started.current,
+        bestCombo,
+        xp,
+        totalHintsRef.current,
+      );
     }
-  }, [answers, bestCombo, totalMinutes, elapsed, onFinish, xp]);
+  }, [answers, bestCombo, totalMinutes, elapsed, onFinish, pool, xp]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

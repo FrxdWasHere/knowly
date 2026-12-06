@@ -12,7 +12,7 @@ import {
 } from "@/components/questions/interactive-question";
 import { MathText } from "@/components/math/math-text";
 import { checkAnswer, TYPE_LABELS } from "@/lib/answers";
-import { displayAnswer } from "@/lib/interactive";
+import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import { allCourseQuestions, allLessons } from "@/lib/courses";
 import { createId } from "@/lib/id";
@@ -142,7 +142,7 @@ function CourseQuizPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [current.id, index, attempt],
   );
-  const interactive = ["ordering", "matching", "word-bank"].includes(current.type);
+  const interactive = isInteractive(current.type);
   const canSubmit = interactive
     ? isInteractiveComplete(current, value)
     : ["flashcard"].includes(current.type)
