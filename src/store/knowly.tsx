@@ -1246,15 +1246,20 @@ export function formatDroppedCounts(dropped: Record<string, number>): string {
 
 /**
  * The exact shape the autosave writes to storage: the in-memory state with
- * the wallpaper stripped out (it lives in IndexedDB separately, and a large
- * image must never exhaust the state blob's quota). One definition, used by
- * the autosave, the hydration seed and the cross-tab reload, so the
- * no-op-save check always compares like with like.
+ * the wallpaper and the avatar stripped out (both live in IndexedDB
+ * separately, and a large image must never exhaust the state blob's quota).
+ * One definition, used by the autosave, the hydration seed and the
+ * cross-tab reload, so the no-op-save check always compares like with like.
+ *
+ * Item 102: the avatar used to ride along here — a 2 MB photo copied into
+ * every autosave write — while the wallpaper was already stripped for
+ * exactly this reason. Hydration re-applies the avatar from IndexedDB
+ * (see below), so stripping it here loses nothing.
  */
 export function buildAutosaveSnapshot(state: AppState): AppState {
   return {
     ...state,
-    settings: { ...state.settings, wallpaper: null },
+    settings: { ...state.settings, wallpaper: null, avatarImage: null },
   };
 }
 
@@ -1553,10 +1558,18 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           }
         }
 
-        // Load avatar image from IndexedDB
+        // Load avatar image from IndexedDB. A blob written before item
+        // 102 may still carry an inline avatar: migrate it into IndexedDB
+        // only when IndexedDB has none, so a stale tab's autosave can
+        // never overwrite a newer avatar already stored there.
+        const legacyAvatar = persisted.state.settings.avatarImage;
         const avatar = await loadAvatar();
-        if (!cancelled && avatar) {
-          setInternal((s) => ({ ...s, settings: { ...s.settings, avatarImage: avatar } }));
+        if (!cancelled) {
+          if (avatar) {
+            setInternal((s) => ({ ...s, settings: { ...s.settings, avatarImage: avatar } }));
+          } else if (legacyAvatar) {
+            await saveAvatar(legacyAvatar);
+          }
         }
 
         if (persisted.loadFailed && !cancelled) {
@@ -2814,7 +2827,17 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         setLoadFailedFlag(false);
         void storage.removeItem(STORAGE_CORRUPT_KEY);
       },
-      exportState: () => JSON.stringify(state, null, 2),
+      // Item 102: a backup file must not carry the avatar either — it
+      // lives in IndexedDB, and a 2 MB data URL in every export is the
+      // same waste as in the autosave. (Importing such a backup clears
+      // the avatar via importState, exactly as a backup taken with no
+      // avatar would; the avatar itself stays in this device's IndexedDB.)
+      exportState: () =>
+        JSON.stringify(
+          { ...state, settings: { ...state.settings, avatarImage: null } },
+          null,
+          2,
+        ),
       importState: (json) => {
         try {
           const parsed = JSON.parse(json) as Partial<AppState> | null;

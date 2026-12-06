@@ -9,9 +9,12 @@ import {
 } from "@/lib/cloud-account-switch";
 import {
   createCloudAppState,
+  describeSnapshotSize,
   loadCloudAppState,
+  MAX_CLOUD_SNAPSHOT_BYTES,
   overwriteCloudAppState,
   replaceCloudAppState,
+  snapshotByteSize,
   type CloudAppState,
   type CloudSnapshot,
 } from "@/lib/cloud-app-state";
@@ -123,11 +126,7 @@ export async function clearCloudSyncIdentity(userId: string): Promise<void> {
   // account's claim on the device library.
   if (readActiveUser() === userId) removeStorage(ACTIVE_USER_KEY);
   removeStorage(`${LAST_SEEN_PREFIX}.${userId}`);
-  try {
-    await storage.removeItem(localSnapshotKey(userId));
-  } catch {
-    /* best-effort; a snapshot that cannot be removed is left behind */
-  }
+  await deleteLocalSnapshot(userId);
 }
 
 /**
@@ -198,6 +197,72 @@ async function hasLocalSnapshot(userId: string) {
   }
 }
 
+/**
+ * Item 104: deletes one account's stashed local snapshot, if any.
+ * Best-effort — a snapshot that cannot be removed is left behind, and
+ * the account's cloud copy is unaffected (deleting the stash only means
+ * the next sign-in re-downloads instead of restoring locally).
+ */
+export async function deleteLocalSnapshot(userId: string): Promise<void> {
+  try {
+    await storage.removeItem(localSnapshotKey(userId));
+  } catch {
+    /* best-effort; a snapshot that cannot be removed is left behind */
+  }
+}
+
+export interface LocalSnapshotMeta {
+  /** The account the stashed copy belongs to (a user id). */
+  userId: string;
+  /** Serialised size in bytes; null when the stored copy is damaged. */
+  byteSize: number | null;
+  deckCount: number | null;
+  courseCount: number | null;
+}
+
+/**
+ * Item 104: every account that ever signed in on this device leaves a
+ * stashed copy behind. Lists them all so the Account page can show — and
+ * delete — each one; a damaged copy still lists (so it can be pruned),
+ * its size just unknown.
+ */
+export async function listLocalSnapshots(): Promise<LocalSnapshotMeta[]> {
+  const prefix = `${LOCAL_SNAPSHOT_PREFIX}.`;
+  const keys = (await storage.keys()).filter((key) => key.startsWith(prefix));
+  const metas = await Promise.all(
+    keys.map(async (key) => {
+      const userId = key.slice(prefix.length);
+      let byteSize: number | null = null;
+      let deckCount: number | null = null;
+      let courseCount: number | null = null;
+      try {
+        const raw = await storage.getItem(key);
+        if (raw) {
+          const snapshot = JSON.parse(raw) as Partial<CloudSnapshot>;
+          byteSize = new TextEncoder().encode(raw).length;
+          deckCount = Array.isArray(snapshot.decks) ? snapshot.decks.length : null;
+          courseCount = Array.isArray(snapshot.courses) ? snapshot.courses.length : null;
+        }
+      } catch {
+        // A damaged copy still lists (so it can be pruned); its size is
+        // just unknown.
+      }
+      return { userId, byteSize, deckCount, courseCount };
+    }),
+  );
+  return metas.sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));
+}
+
+/**
+ * Item 104: deletes every account's stashed local snapshot on this device.
+ * Used by "Erase all data" — a device wipe must not leave other people's
+ * libraries behind.
+ */
+export async function clearAllLocalSnapshots(): Promise<void> {
+  const snapshots = await listLocalSnapshots();
+  await Promise.all(snapshots.map((snapshot) => deleteLocalSnapshot(snapshot.userId)));
+}
+
 /** The device's whole library: app state plus every notebook page. */
 async function captureSnapshot(state: AppState): Promise<CloudSnapshot> {
   const [notes, localContent] = await Promise.all([exportAllNotes(), exportCloudLocalContent()]);
@@ -209,7 +274,19 @@ async function captureSnapshot(state: AppState): Promise<CloudSnapshot> {
       `[Cloud sync] Skipped ${skippedEntries} invalid saved ${skippedEntries === 1 ? "entry" : "entries"} while preparing the cloud copy.`,
     );
   }
-  return { ...state, ...content, notes };
+  const snapshot = { ...state, ...content, notes };
+  // Item 101: the upload itself refuses an over-limit snapshot (see
+  // checkSnapshotSize in cloud-app-state), but capture feeds the local
+  // snapshot too, which has no size ceiling — so warn here instead of
+  // throwing, or a large library could never save locally either.
+  const bytes = snapshotByteSize(snapshot);
+  if (bytes > MAX_CLOUD_SNAPSHOT_BYTES) {
+    console.warn(
+      `[Cloud sync] Library is too large to sync (${describeSnapshotSize(snapshot)}). ` +
+        `The next cloud upload will be refused until it shrinks — remove large notebook images or delete old restore points.`,
+    );
+  }
+  return snapshot;
 }
 
 function describeError(syncError: unknown) {
@@ -428,7 +505,23 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         void (async () => {
           try {
             const snapshot = await captureSnapshot(stateRef.current);
-            await clearSyncIdentityIfLibraryEmpty(outgoingUserId, snapshot);
+            const identityCleared = await clearSyncIdentityIfLibraryEmpty(
+              outgoingUserId,
+              snapshot,
+            );
+            // Item 104: a fully synced library needs no stashed copy — the
+            // cloud already holds it, so the next sign-in re-downloads
+            // instead of restoring locally. Drop the stash so shared
+            // devices stop accumulating other people's libraries. An
+            // unsynced library keeps its stash: deleting it would lose
+            // edits that never reached the cloud.
+            if (
+              !identityCleared &&
+              lastUploaded.current &&
+              serializeSnapshot(snapshot) === lastUploaded.current
+            ) {
+              await deleteLocalSnapshot(outgoingUserId);
+            }
           } catch {
             /* best-effort; identity keys stay and the guard still applies */
           }
@@ -764,6 +857,18 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     return listRecoveryBackups(user.id);
   }, [user]);
 
+  const listLocalSnapshotsForDevice = useCallback(async () => {
+    return listLocalSnapshots();
+  }, []);
+
+  const deleteLocalSnapshotForUser = useCallback(async (userId: string) => {
+    await deleteLocalSnapshot(userId);
+  }, []);
+
+  const clearAllLocalSnapshotsForDevice = useCallback(async () => {
+    await clearAllLocalSnapshots();
+  }, []);
+
   const restoreRecoveryBackup = useCallback(
     async (key: string) => {
       if (!user) throw new Error("Sign in before restoring a recovery backup.");
@@ -832,6 +937,9 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       downloadCloudBackup,
       listRecoveryBackups: listRecoveryBackupsForUser,
       restoreRecoveryBackup,
+      listLocalSnapshots: listLocalSnapshotsForDevice,
+      deleteLocalSnapshot: deleteLocalSnapshotForUser,
+      clearAllLocalSnapshots: clearAllLocalSnapshotsForDevice,
       retry,
     }),
     [
@@ -846,6 +954,9 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       downloadCloudBackup,
       listRecoveryBackupsForUser,
       restoreRecoveryBackup,
+      listLocalSnapshotsForDevice,
+      deleteLocalSnapshotForUser,
+      clearAllLocalSnapshotsForDevice,
       retry,
     ],
   );

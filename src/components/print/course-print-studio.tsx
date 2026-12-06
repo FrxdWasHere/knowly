@@ -19,7 +19,6 @@ import { PageHeader } from "@/components/app-shell";
 import {
   BREAK_OPTIONS,
   COVER_OPTIONS,
-  CoursePaper,
   FONT_SCALE_OPTIONS,
   FOOTER_OPTIONS,
   HERO_LAYOUT_OPTIONS,
@@ -34,7 +33,8 @@ import {
   getPaperDims,
   normalizeSpacing,
   type CoursePrintOptions,
-} from "@/components/print/course-paper";
+} from "@/lib/print-options";
+import { CoursePaper } from "@/components/print/course-paper";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";

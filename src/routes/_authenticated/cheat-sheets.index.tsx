@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/app-shell";
 import { loadStoredCheatSheetPrint } from "@/components/cheat-sheet/cheat-sheet-sheet";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { MathText } from "@/components/math/math-text";
-import { defaultCoursePrintOptions } from "@/components/print/course-paper";
+import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {

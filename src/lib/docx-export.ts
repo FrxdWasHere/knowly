@@ -65,7 +65,7 @@ import {
   type PaperSizeId,
   type PaperSpacing,
   type PaperTypeface,
-} from "@/components/print/course-paper";
+} from "@/lib/print-options";
 import {
   type Course,
   type CourseBlock,

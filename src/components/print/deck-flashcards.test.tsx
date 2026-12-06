@@ -24,7 +24,7 @@ import {
   normalizeFlashcardsPaper,
   splitFillBlankAnswer,
 } from "./deck-flashcards";
-import { getPaperDims, PAPER_SIZE_OPTIONS } from "./course-paper";
+import { getPaperDims, PAPER_SIZE_OPTIONS } from "@/lib/print-options";
 import { displayAnswerLetter } from "@/lib/question-display";
 import type { Deck, Question, QuestionType } from "@/lib/types";
 

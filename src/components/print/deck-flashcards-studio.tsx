@@ -7,7 +7,7 @@ import {
   FONT_SCALE_OPTIONS,
   PAPER_SIZE_OPTIONS,
   getPaperDims,
-} from "@/components/print/course-paper";
+} from "@/lib/print-options";
 import {
   DeckFlashcardsPaper,
   defaultDeckFlashcardsOptions,

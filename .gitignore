@@ -26,6 +26,11 @@ src-tauri/gen
 # src-tauri/win7-legacy-README.md).
 src-tauri/Microsoft.WebView2.FixedVersionRuntime.*
 
+# No sidecar: the 5.2 static build has no Node sidecar (the old
+# knowly-node Windows binary was removed, item 110) — keep this folder
+# empty so a stray binary never gets committed again.
+src-tauri/binaries/
+
 # Wrangler / Cloudflare
 .wrangler/
 .dev.vars

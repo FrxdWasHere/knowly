@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { prerender } from "react-dom/static";
 import { describe, expect, it } from "vitest";
+import type { ReactElement } from "react";
 import { CheatSheetPointText, CheatSheetSheet } from "./cheat-sheet-sheet";
 import { createCheatSheet } from "@/lib/cheat-sheets";
 
@@ -105,6 +107,22 @@ describe("CheatSheetPointText", () => {
 });
 
 describe("CheatSheetSheet — LaTeX", () => {
+  // Item 106: MathText loads KaTeX behind a Suspense boundary, so a plain
+  // renderToStaticMarkup only ever sees the raw-source fallback. These
+  // tests prerender instead — it awaits the boundary — so they assert the
+  // typeset output users actually get.
+  async function renderResolved(element: ReactElement): Promise<string> {
+    const { prelude } = await prerender(element);
+    const reader = prelude.getReader();
+    const chunks: Uint8Array[] = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) chunks.push(value);
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  }
+
   function mathSheet() {
     const sheet = createCheatSheet("Physics", "Science", "#6d8cff");
     sheet.sections = [
@@ -121,26 +139,26 @@ describe("CheatSheetSheet — LaTeX", () => {
     return sheet;
   }
 
-  it("typesets inline $...$ instead of showing raw dollars", () => {
-    const html = renderToStaticMarkup(<CheatSheetSheet sheet={mathSheet()} />);
+  it("typesets inline $...$ instead of showing raw dollars", async () => {
+    const html = await renderResolved(<CheatSheetSheet sheet={mathSheet()} />);
     expect(html).toContain("katex");
     expect(html).not.toContain("$E = mc^2$");
   });
 
-  it("typesets display $$...$$ and math in section titles", () => {
-    const html = renderToStaticMarkup(<CheatSheetSheet sheet={mathSheet()} />);
+  it("typesets display $$...$$ and math in section titles", async () => {
+    const html = await renderResolved(<CheatSheetSheet sheet={mathSheet()} />);
     expect(html).toContain("katex-display");
     expect(html).toContain("Energy");
   });
 
-  it("keeps bold working when a point mixes **bold** and math", () => {
-    const html = renderToStaticMarkup(<CheatSheetSheet sheet={mathSheet()} />);
+  it("keeps bold working when a point mixes **bold** and math", async () => {
+    const html = await renderResolved(<CheatSheetSheet sheet={mathSheet()} />);
     expect(html).toContain("<strong>");
     expect(html).toContain("katex");
   });
 
-  it("uses the same rendering in print — the print path is this component", () => {
-    const html = renderToStaticMarkup(<CheatSheetSheet sheet={mathSheet()} />);
+  it("uses the same rendering in print — the print path is this component", async () => {
+    const html = await renderResolved(<CheatSheetSheet sheet={mathSheet()} />);
     expect(html).toContain("@media print");
     expect(html).toContain("katex");
     expect(html).toContain("break-inside: avoid");

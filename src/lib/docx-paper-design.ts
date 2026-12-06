@@ -1,4 +1,4 @@
-import type { CoursePrintOptions } from "@/components/print/course-paper";
+import type { CoursePrintOptions } from "@/lib/print-options";
 import {
   resolveThemePalette,
   type ExamFont,
