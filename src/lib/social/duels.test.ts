@@ -382,7 +382,6 @@ describe("submitDuelResult — normal operation", () => {
   });
 });
 
-<<<<<<< HEAD
 describe("createDuel — friendship check (Item 78)", () => {
   const input = {
     challenged_id: "user-b",

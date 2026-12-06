@@ -134,3 +134,56 @@ export function libraryPageCount(total: number, pageSize: number): number {
 export function normalizeLibrarySubject(subject: string): string {
   return subject.trim();
 }
+
+/**
+ * Item 94: public-library text search. The term is trimmed; an empty
+ * term means no search filter.
+ */
+export function normalizeLibrarySearch(query: string): string {
+  return query.trim();
+}
+
+/**
+ * Escape a user term for a PostgREST `ilike` pattern: `%` and `_` are
+ * LIKE wildcards and `\` is the LIKE escape, so they are backslash-
+ * escaped to match literally. This is the LIKE layer only — the
+ * PostgREST `.or()` quoting happens in `buildLibrarySearchOr`.
+ */
+export function escapeLibrarySearchTerm(term: string): string {
+  return term.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+}
+
+/**
+ * The `.or()` filter for a library text search over the published
+ * decks' public text: title and description. Author search is NOT here
+ * on purpose — published_decks carries only an owner_id, and profiles
+ * are RLS-hidden for strangers, so no client query can match an author
+ * name without a server-side change (denormalised owner name or RPC).
+ * Returns null when there is nothing to search for.
+ */
+export function buildLibrarySearchOr(query: string): string | null {
+  const term = normalizeLibrarySearch(query);
+  if (!term) return null;
+  const pattern = `%${escapeLibrarySearchTerm(term)}%`;
+  // PostgREST layer: the `.or()` grammar splits on `,` and treats `(`, `)`,
+  // `.` and `:` as syntax, so the pattern is wrapped in double quotes (a
+  // reserved character inside quotes no longer splits the grammar) and
+  // `\` / `"` inside the quotes are backslash-escaped. Raw interpolation
+  // into `.or()` breaks silently on a comma in the term — a search for
+  // "Last, First" would split into extra conditions and return nothing,
+  // with no error surfaced — so the quoting here is load-bearing.
+  const quoted = `"${pattern.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  return `title.ilike.${quoted},description.ilike.${quoted}`;
+}
+
+/**
+ * Item 94: the Subject dropdown must list every subject in the library,
+ * not just the subjects on the current page. PostgREST has no DISTINCT
+ * select, so the subject column is fetched and deduped here — sorted,
+ * blanks dropped.
+ */
+export function distinctLibrarySubjects(values: (string | null | undefined)[]): string[] {
+  return [...new Set(values.map((value) => (value ?? "").trim()).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b),
+  );
+}

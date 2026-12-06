@@ -19,8 +19,11 @@ struct AppDeepLinkState {
 
 /// Translates a `knowly://auth/callback` / `knowly://auth/reset-password`
 /// deep link into the matching in-app `/auth/*` path, preserving query
-/// and fragment (Supabase's implicit flow carries the session tokens in
-/// the fragment). Anything else returns `None` and is ignored.
+/// and fragment. Since the PKCE switch (item 91) the emailed link carries
+/// a single-use `?code=` in the query, which the Supabase client exchanges
+/// for a session on load; the fragment is preserved for backwards
+/// compatibility with any implicit-flow link still in flight. Anything
+/// else returns `None` and is ignored.
 /// The path is resolved to a full URL at delivery time
 /// (`resolve_auth_target`): against the window's current URL, which is
 /// the asset-protocol origin on every platform since 5.2 (static

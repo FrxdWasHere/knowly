@@ -35,6 +35,7 @@ import {
 import { normalizeUsername, validateUsername } from "./usernames";
 import { normalizeInviteCode, validateInviteCode } from "./invite-codes";
 import { normalizeProfileCustomization } from "./profile-customization";
+import type { Settings } from "@/lib/types";
 import type { PublicProfileSummary, SocialProfile } from "./types";
 
 /** Own full profile row, or null when the user has no row yet. */
@@ -76,6 +77,51 @@ export async function upsertMyProfile(fields: {
     .select("*")
     .single();
   return wrapQuery(result, "Could not save profile.") as SocialResult<SocialProfile>;
+}
+
+/**
+ * Item 97: the local Settings mirrored into a server profile row.
+ * Onboarding, the Chat backfill and the Account-page retry all push the
+ * same fields — one mapping, so a retry can never drift from what
+ * onboarding tried to save. Username / claims are excluded (claimed
+ * separately, once the row exists).
+ */
+export function profileFieldsFromSettings(settings: Settings): {
+  display_name: string;
+  avatar_emoji: string;
+  avatar_image?: string | null;
+  grade_level?: string;
+  school?: string;
+  study_reason?: string;
+  focus_subjects?: string[];
+  daily_goal?: number;
+} {
+  return {
+    display_name: settings.displayName?.trim() || "Scholar",
+    avatar_emoji: settings.avatarEmoji,
+    avatar_image: settings.avatarImage,
+    grade_level: settings.gradeLevel,
+    school: settings.school,
+    study_reason: settings.studyReason,
+    focus_subjects: settings.focusSubjects,
+    daily_goal: settings.dailyGoal,
+  };
+}
+
+/**
+ * Item 97: push local Settings into the server profile row (creating it
+ * when onboarding happened offline and no row exists yet). Returns the
+ * upsert result so callers can queue a retry — see
+ * `settings.profileSyncPending`.
+ */
+export async function syncProfileFromSettings(
+  settings: Settings,
+  markComplete = false,
+): Promise<SocialResult<SocialProfile>> {
+  return upsertMyProfile({
+    ...profileFieldsFromSettings(settings),
+    ...(markComplete ? { onboarding_complete: true } : {}),
+  });
 }
 
 /**
