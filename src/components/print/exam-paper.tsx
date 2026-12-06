@@ -1,5 +1,4 @@
 import {
-  EXAM_FONTS,
   examOptionLabel,
   examQuestionLabel,
   paperThemeVars,
@@ -7,7 +6,7 @@ import {
   type ExamOptions,
   type QuestionEdit,
 } from "@/lib/exam-print";
-import { documentThemeStyle } from "@/lib/document-themes";
+import { DEFAULT_DOCUMENT_FONT, documentThemeStyle } from "@/lib/document-themes";
 import { X } from "lucide-react";
 import { useMemo } from "react";
 import type { Question } from "@/lib/types";
@@ -222,7 +221,6 @@ export function ExamPaper({
 }) {
   const totalMarks = questions.length * Math.max(0, options.pointsPerQuestion);
   const gap = options.spacing === "compact" ? "space-y-4" : "space-y-7";
-  const font = EXAM_FONTS.find((f) => f.id === options.fontFamily) ?? EXAM_FONTS[0]!;
   const size =
     options.fontSize === "small"
       ? "text-[12px]"
@@ -243,8 +241,16 @@ export function ExamPaper({
   const theme = skin.theme;
   const themed = options.theme !== "classic";
   const themeStyle = {
-    fontFamily: font.stack,
+    // One font: the paper always renders in the default Knowly font,
+    // whatever theme is picked — the theme still owns colours, accents
+    // and ornaments. options.fontFamily is deliberately ignored here: the
+    // field stays on ExamOptions for saved-paper compat, and the Word
+    // export still honours it (resolveDocxExamAppearance), but the printed
+    // paper no longer changes typeface with it.
+    fontFamily: DEFAULT_DOCUMENT_FONT,
     ...documentThemeStyle(skin.theme.id, "paper", skin.accent),
+    "--document-body-font": DEFAULT_DOCUMENT_FONT,
+    "--document-heading-font": DEFAULT_DOCUMENT_FONT,
     "--exam-accent": skin.accent,
     "--exam-soft": skin.soft,
     "--exam-border": skin.border,

@@ -1,6 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { CheatSheetPointText, CheatSheetSheet } from "./cheat-sheet-sheet";
+import {
+  CheatSheetPointText,
+  CheatSheetSheet,
+  cheatSheetDocxSpacing,
+  cheatSheetFontPx,
+  DEFAULT_CHEAT_SHEET_PRINT_OPTIONS,
+  legacyCheatSheetMarginMm,
+  loadStoredCheatSheetPrint,
+} from "./cheat-sheet-sheet";
+import { getPaperDims } from "@/components/print/course-paper";
 import { createCheatSheet } from "@/lib/cheat-sheets";
 
 function filledSheet() {
@@ -43,6 +52,8 @@ describe("CheatSheetSheet — the printable card", () => {
     const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
     expect(html).toContain("cheat-sheet-grid");
     expect(html).toContain("break-inside: avoid");
+    // Default columns is 2 — cheat sheets keep their dense two-column
+    // default (exam print's is 1).
     expect(html).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
   });
 
@@ -74,13 +85,9 @@ describe("CheatSheetSheet — creative default layout", () => {
 
   it("a picked palette wins over the sheet colour for the card accent", () => {
     const sheet = filledSheet(); // sheet colour #6d8cff
-    const themed = renderToStaticMarkup(
-      <CheatSheetSheet sheet={sheet} palette="theme" />,
-    );
+    const themed = renderToStaticMarkup(<CheatSheetSheet sheet={sheet} palette="theme" />);
     expect(themed).toContain("#6d8cff");
-    const burgundy = renderToStaticMarkup(
-      <CheatSheetSheet sheet={sheet} palette="burgundy" />,
-    );
+    const burgundy = renderToStaticMarkup(<CheatSheetSheet sheet={sheet} palette="burgundy" />);
     expect(burgundy).toContain("#8c1d2f");
     expect(burgundy).not.toContain("#6d8cff");
   });
@@ -149,9 +156,7 @@ describe("CheatSheetSheet — LaTeX", () => {
 
 describe("CheatSheetSheet — document themes and print options", () => {
   it("applies the chosen theme's paper colours on screen and in print", () => {
-    const html = renderToStaticMarkup(
-      <CheatSheetSheet sheet={filledSheet()} theme="manuscript" />,
-    );
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} theme="manuscript" />);
     // Manuscript paper: warm page, dark brown ink.
     expect(html).toContain("#f8f1e2");
     expect(html).toContain("#392c1b");
@@ -159,9 +164,7 @@ describe("CheatSheetSheet — document themes and print options", () => {
   });
 
   it("a dark screen theme still prints light paper with dark ink", () => {
-    const html = renderToStaticMarkup(
-      <CheatSheetSheet sheet={filledSheet()} theme="terminal" />,
-    );
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} theme="terminal" />);
     // Terminal's paper mode is light; its dark screen page must never appear.
     expect(html).toContain("#f6fbf7");
     expect(html).toContain("#172b20");
@@ -194,14 +197,147 @@ describe("CheatSheetSheet — document themes and print options", () => {
     expect(html).toContain("#392c1b");
   });
 
-  it("margin settings reach the printed sheet via @page", () => {
+  it("margin settings reach the sheet as content padding, and @page is size-only", () => {
     const def = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
-    expect(def).toContain("@page { margin: 0.5in; }");
-    const narrow = renderToStaticMarkup(
-      <CheatSheetSheet sheet={filledSheet()} margin="narrow" />,
+    expect(def).toContain("@page { size: 794px 1123px; margin: 0; }");
+    // Small (6 mm) is the default: 6 mm is 23 px at 96 dpi.
+    expect(def).toContain("padding-left:23px");
+    const large = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} marginMm={19} />);
+    expect(large).toContain("padding-left:72px");
+    expect(large).not.toContain("padding-left:23px");
+  });
+});
+
+describe("CheatSheetSheet — one default font for every theme", () => {
+  it("pins the default font for a serif theme (manuscript)", () => {
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} theme="manuscript" />);
+    expect(html).toContain("--document-body-font:var(--font-sans-family)");
+    expect(html).toContain("--document-heading-font:var(--font-sans-family)");
+    // Manuscript's own body/heading font is a book serif — it must not appear.
+    expect(html).not.toContain("Georgia, Cambria");
+    // The title and section numbers used to take the app's display face.
+    expect(html).not.toContain("font-display");
+  });
+
+  it("pins the default font for a handwritten theme (comic)", () => {
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} theme="comic" />);
+    expect(html).toContain("--document-body-font:var(--font-sans-family)");
+    expect(html).toContain("--document-heading-font:var(--font-sans-family)");
+    // Comic's own fonts are rounded body + handwritten headings.
+    expect(html).not.toContain("Trebuchet MS");
+    expect(html).not.toContain("Comic Sans MS");
+    expect(html).not.toContain("font-display");
+  });
+
+  it("keeps the theme's colours while the font is pinned", () => {
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} theme="manuscript" />);
+    // Manuscript paper colours still show — only the typeface is pinned.
+    expect(html).toContain("#f8f1e2");
+    expect(html).toContain("#392c1b");
+  });
+});
+
+describe("CheatSheetSheet — preview follows the paper size", () => {
+  it("defaults to A4 portrait, the exam-print size", () => {
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
+    expect(html).toContain("width:794px");
+    expect(html).toContain("min-height:1123px");
+    expect(html).toContain("@page { size: 794px 1123px; margin: 0; }");
+    expect(getPaperDims("a4", "portrait")).toEqual({ width: 794, height: 1123 });
+  });
+
+  it("renders A7 at 280×397 and swaps in landscape", () => {
+    const small = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} paper="a7" />);
+    expect(small).toContain("width:280px");
+    expect(small).toContain("min-height:397px");
+    expect(small).toContain("@page { size: 280px 397px; margin: 0; }");
+    const wide = renderToStaticMarkup(
+      <CheatSheetSheet sheet={filledSheet()} paper="a4" orientation="landscape" />,
     );
-    expect(narrow).toContain("@page { margin: 0.25in; }");
-    const wide = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} margin="wide" />);
-    expect(wide).toContain("@page { margin: 0.75in; }");
+    expect(wide).toContain("width:1123px");
+    expect(wide).toContain("min-height:794px");
+    expect(wide).toContain("@page { size: 1123px 794px; margin: 0; }");
+  });
+
+  it("the print stylesheet undoes the preview scale and flattens the preview column", () => {
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
+    expect(html).toContain(".preview-scale { transform: none !important; }");
+    expect(html).toContain(".preview-scale-wrap { width: auto !important;");
+    expect(html).toContain(
+      ".cheat-sheet-preview { overflow: visible !important; max-height: none !important;",
+    );
+    expect(html).toContain(".preview-stage { padding: 0 !important;");
+  });
+});
+
+describe("CheatSheetSheet — ported exam options reach the sheet", () => {
+  it("columns: two columns by default, one when chosen", () => {
+    const two = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
+    expect(two).toContain("sm:grid-cols-2");
+    expect(two).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
+    const one = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} columns={1} />);
+    expect(one).toContain("grid-cols-1");
+    expect(one).not.toContain("sm:grid-cols-2");
+    expect(one).toContain("grid-template-columns: repeat(1, minmax(0, 1fr))");
+  });
+
+  it("spacing: roomy by default, compact tightens the grid gap", () => {
+    const roomy = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
+    expect(roomy).toContain("cheat-sheet-grid grid gap-3");
+    expect(roomy).not.toContain("cheat-sheet-grid grid gap-2");
+    const compact = renderToStaticMarkup(
+      <CheatSheetSheet sheet={filledSheet()} spacing="compact" />,
+    );
+    expect(compact).toContain("cheat-sheet-grid grid gap-2");
+    expect(compact).not.toContain("cheat-sheet-grid grid gap-3");
+  });
+
+  it("text size: normal is 13px, small 12px, large 15px — exam print's sizes", () => {
+    expect(cheatSheetFontPx("normal")).toBe(13);
+    expect(cheatSheetFontPx("small")).toBe(12);
+    expect(cheatSheetFontPx("large")).toBe(15);
+    const small = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} fontSize="small" />);
+    expect(small).toContain("font-size:12px");
+    const large = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} fontSize="large" />);
+    expect(large).toContain("font-size:15px");
+    const normal = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
+    expect(normal).toContain("font-size:13px");
+  });
+
+  it("defaults: A4 portrait, 2 columns, roomy, normal text, 6 mm margin", () => {
+    expect(DEFAULT_CHEAT_SHEET_PRINT_OPTIONS).toMatchObject({
+      paper: "a4",
+      orientation: "portrait",
+      columns: 2,
+      spacing: "roomy",
+      fontSize: "normal",
+      marginMm: 6,
+      theme: "classic",
+      palette: "theme",
+      printStyle: "design",
+    });
+    // No stored options (node has no window): the loader returns the
+    // fallback, with the caller's theme.
+    expect(loadStoredCheatSheetPrint("manuscript")).toMatchObject({
+      theme: "manuscript",
+      paper: "a4",
+      orientation: "portrait",
+      columns: 2,
+      spacing: "roomy",
+      fontSize: "normal",
+      marginMm: 6,
+    });
+  });
+
+  it("legacy margin ids map to millimetres", () => {
+    expect(legacyCheatSheetMarginMm("narrow")).toBe(6);
+    expect(legacyCheatSheetMarginMm("standard")).toBe(12);
+    expect(legacyCheatSheetMarginMm("wide")).toBe(19);
+    expect(legacyCheatSheetMarginMm(undefined)).toBe(12);
+  });
+
+  it("exam spacing maps to the DOCX density scale", () => {
+    expect(cheatSheetDocxSpacing("compact")).toBe(90);
+    expect(cheatSheetDocxSpacing("roomy")).toBe(100);
   });
 });

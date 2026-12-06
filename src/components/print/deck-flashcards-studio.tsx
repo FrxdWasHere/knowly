@@ -6,6 +6,7 @@ import {
   FONT_SCALE_OPTIONS,
   PAPER_SIZE_OPTIONS,
   getPaperDims,
+  normalizePrintMarginMm,
 } from "@/components/print/course-paper";
 import {
   DeckFlashcardsPaper,
@@ -15,6 +16,7 @@ import {
   type DeckFlashcardsOptions,
 } from "@/components/print/deck-flashcards";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
+import { MarginControl } from "@/components/print/print-margin-control";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
 import { Button } from "@/components/ui/button";
@@ -113,7 +115,7 @@ export function DeckFlashcardsStudio({ deck }: { deck: Deck }) {
       <div className="mx-auto w-full">
         <div className="print-hide">
           <PageHeader
-            title="Flashcards studio"
+            title="Flashcards Studio"
             description={`${deck.title} · ${deck.questions.length} question${deck.questions.length === 1 ? "" : "s"} · ${deck.questions.length * 2} pages — one front and one back per card.`}
             action={
               <div className="flex flex-wrap items-center gap-2.5">
@@ -139,7 +141,7 @@ export function DeckFlashcardsStudio({ deck }: { deck: Deck }) {
             </Button>
           </div>
         ) : (
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
             <div className="panel print-hide space-y-5 self-start p-5">
               <OptionGroup icon={<Ruler className="size-4 text-primary" />} label="Paper">
                 <div className="flex flex-wrap gap-1.5">
@@ -165,13 +167,20 @@ export function DeckFlashcardsStudio({ deck }: { deck: Deck }) {
                     label="Landscape"
                   />
                 </div>
+                <div className="mt-3">
+                  <MarginControl
+                    value={normalizePrintMarginMm(options.marginMm)}
+                    onChange={(marginMm) => patch({ marginMm })}
+                  />
+                </div>
                 <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                  Every sheet keeps a 0.5in margin around the words — pick “Margins:
-                  None” when printing and the card still sits centred. For
-                  double-sided printing, flip on the short edge in portrait and
-                  the long edge in landscape, so each back lands behind its
-                  front. Pick the matching paper size in the print dialog, or
-                  the printer will scale the cards.
+                  Margins are settable above — Small (6 mm) is the default, so
+                  more fits on each card. Pick “Margins: None” when printing
+                  and the card still sits centred. For double-sided printing,
+                  flip on the short edge in portrait and the long edge in
+                  landscape, so each back lands behind its front. Pick the
+                  matching paper size in the print dialog, or the printer
+                  will scale the cards.
                 </p>
               </OptionGroup>
 
@@ -235,8 +244,10 @@ export function DeckFlashcardsStudio({ deck }: { deck: Deck }) {
               </div>
             </div>
 
-            <div className="preview-stage min-w-0 rounded-3xl bg-surface-2/40 p-6 sm:p-8">
-              <DeckFlashcardsPaper deck={deck} options={{ ...options, paper }} />
+            <div className="min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
+              <div className="preview-stage min-w-0 rounded-3xl bg-surface-2/40 p-6 sm:p-8">
+                <DeckFlashcardsPaper deck={deck} options={{ ...options, paper }} />
+              </div>
             </div>
           </div>
         )}

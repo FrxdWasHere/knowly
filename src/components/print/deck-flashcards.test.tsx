@@ -20,7 +20,12 @@ import {
   matchingRightLetter,
   normalizeFlashcardsPaper,
 } from "./deck-flashcards";
-import { getPaperDims, PAPER_SIZE_OPTIONS } from "./course-paper";
+import {
+  getPaperDims,
+  marginMmToPx,
+  normalizePrintMarginMm,
+  PAPER_SIZE_OPTIONS,
+} from "./course-paper";
 import { displayAnswerLetter } from "@/lib/question-display";
 import type { Deck, Question, QuestionType } from "@/lib/types";
 
@@ -432,5 +437,69 @@ describe("edge cases — degrade, never crash", () => {
     const correct = displayCorrectLetters(question, display);
     expect(correct.map((entry) => entry.text).sort()).toEqual(["2", "5"]);
     expect(correct.every((entry) => entry.letter)).toBe(true);
+  });
+});
+
+describe("margins — settable, smaller means more room", () => {
+  it("normalizePrintMarginMm falls back to 6mm and clamps 0–25", () => {
+    expect(normalizePrintMarginMm(undefined)).toBe(6);
+    expect(normalizePrintMarginMm("wide")).toBe(6);
+    expect(normalizePrintMarginMm(Number.NaN)).toBe(6);
+    expect(normalizePrintMarginMm(0)).toBe(0);
+    expect(normalizePrintMarginMm(-4)).toBe(0);
+    expect(normalizePrintMarginMm(30)).toBe(25);
+    expect(normalizePrintMarginMm(12.4)).toBe(12);
+  });
+
+  it("marginMmToPx grows with the margin — 6mm is 23px, 19mm is 72px", () => {
+    expect(marginMmToPx(6)).toBe(23);
+    expect(marginMmToPx(19)).toBe(72);
+    expect(marginMmToPx(6)).toBeLessThan(marginMmToPx(19));
+    expect(marginMmToPx(0)).toBe(0);
+  });
+
+  it("the margin reaches the sheet: 6mm pads 23px, 19mm pads 72px", () => {
+    const deck = makeDeck([
+      makeQuestion({ id: "q-1", type: "flashcard", question: "Q?", answer: "A" }),
+    ]);
+    const small = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={deck}
+        options={{ ...defaultDeckFlashcardsOptions, marginMm: 6 }}
+      />,
+    );
+    const large = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={deck}
+        options={{ ...defaultDeckFlashcardsOptions, marginMm: 19 }}
+      />,
+    );
+    expect(small).toContain("padding:23px 23px 23px");
+    expect(large).toContain("padding:72px 72px 72px");
+    expect(small).not.toContain("padding:72px 72px 72px");
+  });
+
+  it("the default options carry the Small margin (6mm)", () => {
+    expect(defaultDeckFlashcardsOptions.marginMm).toBe(6);
+  });
+});
+
+describe("font — every theme prints flashcards in the default font", () => {
+  it("pins --document-body-font to the default font for neon, chalkboard and classic", () => {
+    const deck = makeDeck([
+      makeQuestion({ id: "q-1", type: "flashcard", question: "Q?", answer: "A" }),
+    ]);
+    // Neon ships a SANS body font and chalkboard a HAND one — both must be
+    // overridden, and classic (already the default font) must stay pinned.
+    for (const theme of ["neon", "chalkboard", "classic"] as const) {
+      const markup = renderToStaticMarkup(
+        <DeckFlashcardsPaper
+          deck={deck}
+          options={{ ...defaultDeckFlashcardsOptions, theme }}
+        />,
+      );
+      expect(markup).toContain("--document-body-font:var(--font-sans-family)");
+      expect(markup).toContain("--document-heading-font:var(--font-sans-family)");
+    }
   });
 });

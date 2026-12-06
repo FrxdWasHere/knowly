@@ -14,16 +14,22 @@ import rehypeKatex from "rehype-katex";
 import { MathText } from "@/components/math/math-text";
 import { createReadingHighlightPlugin } from "@/components/module-markdown";
 import {
-  LETTERS,
+  examOptionLabel,
+  examQuestionLabel,
   paperThemeVars,
   printableAnswer,
+  type ExamOptions,
   type ExamPaletteId,
   type ExamTheme,
 } from "@/lib/exam-print";
 import { courseStats, decksForCourse, lessonProgress, type CourseStats } from "@/lib/courses";
 import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-designs";
 import { readableAccent } from "@/lib/print-colors";
-import { documentThemeStyle, getDocumentThemeDesign } from "@/lib/document-themes";
+import {
+  DEFAULT_DOCUMENT_FONT,
+  documentThemeStyle,
+  getDocumentThemeDesign,
+} from "@/lib/document-themes";
 import { TYPE_LABELS } from "@/lib/answers";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import {
@@ -47,6 +53,42 @@ export type PaperFontScale = "small" | "normal" | "large";
 /** Every sheet keeps a fixed 0.5in content margin — 48px at 96dpi. The paper art
  *  runs to the sheet edge, so a no-margin PDF export comes out finished. */
 export const PRINT_MARGIN_PX = 48;
+
+/* --------------------------------------------------------------------- *
+ * Settable print margins (flashcards, cheat sheets) — millimetres.
+ * --------------------------------------------------------------------- */
+
+/** Margin presets: Small is the default — more words fit on each card. */
+export const PRINT_MARGIN_PRESETS: { id: PrintMarginPreset; label: string; mm: number }[] = [
+  { id: "small", label: "Small", mm: 6 },
+  { id: "normal", label: "Normal", mm: 12 },
+  { id: "large", label: "Large", mm: 19 },
+];
+export type PrintMarginPreset = "small" | "normal" | "large" | "custom";
+export const PRINT_MARGIN_DEFAULT_MM = 6;
+export const PRINT_MARGIN_MIN_MM = 0;
+export const PRINT_MARGIN_MAX_MM = 25;
+
+/** Millimetres → px at 96dpi, rounded; clamped to 0–25mm. */
+export function marginMmToPx(mm: number): number {
+  const clamped = Math.min(
+    PRINT_MARGIN_MAX_MM,
+    Math.max(PRINT_MARGIN_MIN_MM, Number.isFinite(mm) ? mm : PRINT_MARGIN_DEFAULT_MM),
+  );
+  return Math.round((clamped * 96) / 25.4);
+}
+
+/** Which preset a mm value matches, or "custom" when it matches none. */
+export function printMarginPresetId(mm: number): PrintMarginPreset {
+  const preset = PRINT_MARGIN_PRESETS.find((p) => p.mm === Math.round(mm));
+  return preset ? preset.id : "custom";
+}
+
+/** Old, missing or corrupt saved margins fall back to Small (6mm). */
+export function normalizePrintMarginMm(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return PRINT_MARGIN_DEFAULT_MM;
+  return Math.min(PRINT_MARGIN_MAX_MM, Math.max(PRINT_MARGIN_MIN_MM, Math.round(value)));
+}
 export type PaperTypeface = "theme" | "sans" | "serif";
 /**
  * Print density, as a percent of the normal rhythm: 100 is the old "normal",
@@ -107,6 +149,11 @@ export interface CoursePrintOptions {
   paper: PaperSizeId;
   orientation: PaperOrientation;
   fontScale: PaperFontScale;
+  /**
+   * Kept for saved-option compat and the Word export (which still honours
+   * it). The printed paper ignores it: every theme renders in the default
+   * font (see the --document-body-font override in CoursePaper).
+   */
   typeface: PaperTypeface;
   spacing: PaperSpacing;
   breaks: PaperBreaks;
@@ -126,6 +173,14 @@ export interface CoursePrintOptions {
   printStyle?: "design" | "friendly";
   /** Lesson-flow columns; the cover stays single-column either way. */
   columns?: PaperColumns;
+  /** Question numbering: "1." / "Q1." / "(1)" — same as exam print. */
+  numberStyle?: ExamOptions["numberStyle"];
+  /** MC/MS option letters: upper "A." or lower "a." — same as exam print. */
+  optionCase?: ExamOptions["optionCase"];
+  /** Ruled lines after open questions; exam print default is 2 (1–8). */
+  answerLines?: number;
+  /** Cover title alignment: left (default) or centred. */
+  headerAlign?: ExamOptions["headerAlign"];
 }
 
 export const defaultCoursePrintOptions: CoursePrintOptions = {
@@ -147,6 +202,10 @@ export const defaultCoursePrintOptions: CoursePrintOptions = {
   palette: "theme",
   printStyle: "design",
   columns: 1,
+  numberStyle: "dot",
+  optionCase: "upper",
+  answerLines: 2,
+  headerAlign: "left",
 };
 
 export const STORAGE_KEY_COURSE_PRINT = "knowly.course-print.v1";
@@ -209,6 +268,33 @@ export function normalizeSpacing(value: unknown): number {
   if (value === "relaxed") return 114;
   if (value === "normal") return 100;
   return SPACING_DEFAULT;
+}
+
+/**
+ * Ruled lines after an open question (fill-blank / short-answer /
+ * flashcard) — the exam print default is 2, on a 1–8 slider. Old or corrupt
+ * saves fall back to 2, like normalizePrintColumns does for columns.
+ */
+export function normalizeAnswerLines(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.min(8, Math.max(1, Math.round(value)));
+  }
+  return 2;
+}
+
+/**
+ * What a number chip shows for a question number: the bare number for the
+ * "1." style, "Q1" for the "Q1." style, "(1)" for the "(1)" style. The
+ * trailing dot lives in the text label (examQuestionLabel), never in the
+ * chip.
+ */
+export function questionChipLabel(
+  number: number,
+  numberStyle: ExamOptions["numberStyle"],
+): string {
+  if (numberStyle === "q") return `Q${number}`;
+  if (numberStyle === "paren") return `(${number})`;
+  return String(number);
 }
 
 export const FONT_SCALE_OPTIONS: { id: PaperFontScale; label: string }[] = [
@@ -773,7 +859,11 @@ export function CoursePaper({
   const spacing = normalizeSpacing(options.spacing);
   const spacingFactor = spacing / 100;
   const lineHeight = 1.55 * spacingFactor;
-  const fontFamily = TYPEFACE_OPTIONS.find((t) => t.id === options.typeface)?.stack;
+  // One font: the paper always renders in the default Knowly font, whatever
+  // theme is picked or typeface is saved — the theme still owns colours,
+  // accents and ornaments. options.typeface is ignored here (kept for
+  // saved-option compat and the Word export, which still honours it).
+  const fontFamily = DEFAULT_DOCUMENT_FONT;
   const skin = paperThemeVars(options.theme, options.palette, course.color || "#3b5bdb");
 
   /* The sheet is white paper, but a dark theme hands the identity colour over
@@ -913,6 +1003,10 @@ export function CoursePaper({
           "--exam-accent-print": paperAccent ?? skin.accent,
           "--exam-soft": skin.soft,
           "--exam-border": skin.border,
+          /* One font: pin the theme's body/heading fonts to the default, so
+             picking a theme never changes the typeface. */
+          "--document-body-font": DEFAULT_DOCUMENT_FONT,
+          "--document-heading-font": DEFAULT_DOCUMENT_FONT,
           /* Density slider: line and paragraph gaps below scale off this
              var, so the measure pane and the visible flow always agree. */
           "--paper-gap": spacingFactor,
@@ -946,6 +1040,10 @@ export function CoursePaper({
             coverStyle={coverStyle}
             spacingFactor={spacingFactor}
             friendly={options.printStyle === "friendly"}
+            numberStyle={options.numberStyle ?? "dot"}
+            optionCase={options.optionCase ?? "upper"}
+            answerLines={normalizeAnswerLines(options.answerLines)}
+            headerAlign={options.headerAlign ?? "left"}
           />
         ))}
       </div>
@@ -996,6 +1094,7 @@ export function CoursePaper({
                 padTop={padTop}
                 fontFamily={fontFamily}
                 theme={options.theme}
+                headerAlign={options.headerAlign ?? "left"}
               />
             ) : (
               <CoverBody
@@ -1006,6 +1105,7 @@ export function CoursePaper({
                 fontFamily={fontFamily}
                 theme={options.theme}
                 friendly={options.printStyle === "friendly"}
+                headerAlign={options.headerAlign ?? "left"}
               />
             )}
           </SheetShell>
@@ -1023,6 +1123,10 @@ export function CoursePaper({
               coverStyle={coverStyle}
               spacingFactor={spacingFactor}
               friendly={options.printStyle === "friendly"}
+              numberStyle={options.numberStyle ?? "dot"}
+              optionCase={options.optionCase ?? "upper"}
+              answerLines={normalizeAnswerLines(options.answerLines)}
+              headerAlign={options.headerAlign ?? "left"}
             />
           ));
           return (
@@ -1192,6 +1296,10 @@ function UnitSlot({
   coverStyle,
   spacingFactor,
   friendly,
+  numberStyle,
+  optionCase,
+  answerLines,
+  headerAlign,
 }: {
   unit: PaperUnit;
   course: Course;
@@ -1205,6 +1313,14 @@ function UnitSlot({
   spacingFactor?: number;
   /** friendly (ink-saving) mode: the compact hero resets like the cover */
   friendly?: boolean;
+  /** exam-style question numbering ("1." / "Q1." / "(1)") */
+  numberStyle: ExamOptions["numberStyle"];
+  /** exam-style option letters (upper "A." / lower "a.") */
+  optionCase: ExamOptions["optionCase"];
+  /** ruled lines after open questions */
+  answerLines: number;
+  /** cover title alignment (left / centred) */
+  headerAlign: ExamOptions["headerAlign"];
 }) {
   return (
     <div style={{ paddingTop: classicUnitSpace(unit.data.kind, theme) * (spacingFactor ?? 1) }}>
@@ -1216,6 +1332,10 @@ function UnitSlot({
         theme={theme}
         coverStyle={coverStyle}
         friendly={friendly}
+        numberStyle={numberStyle}
+        optionCase={optionCase}
+        answerLines={answerLines}
+        headerAlign={headerAlign}
       />
     </div>
   );
@@ -1229,6 +1349,10 @@ function UnitView({
   theme,
   coverStyle,
   friendly,
+  numberStyle,
+  optionCase,
+  answerLines,
+  headerAlign,
 }: {
   data: UnitData;
   course: Course;
@@ -1237,6 +1361,10 @@ function UnitView({
   theme?: ExamTheme;
   coverStyle?: PaperCoverStyle;
   friendly?: boolean;
+  numberStyle: ExamOptions["numberStyle"];
+  optionCase: ExamOptions["optionCase"];
+  answerLines: number;
+  headerAlign: ExamOptions["headerAlign"];
 }) {
   switch (data.kind) {
     case "hero":
@@ -1248,6 +1376,7 @@ function UnitView({
           theme={theme}
           coverStyle={coverStyle}
           friendly={friendly}
+          headerAlign={headerAlign}
         />
       );
     case "toc-header":
@@ -1437,6 +1566,9 @@ function UnitView({
           number={data.number}
           context={data.context}
           theme={theme}
+          numberStyle={numberStyle}
+          optionCase={optionCase}
+          answerLines={answerLines}
         />
       );
     case "assessment-header":
@@ -1484,17 +1616,22 @@ function UnitView({
           {data.label}
         </p>
       );
-    case "answer-item":
+    case "answer-item": {
+      // Labels are built as "N." everywhere; the number is re-derived here
+      // so the exam numbering style (1. / Q1. / (1)) applies to the key too.
+      const answerNumber = Number(data.label.replace(/[^0-9]/g, "")) || 1;
       return (
         <p className="flex gap-2 text-[0.95em]">
           {isClassicTheme(theme) ? (
             /* Classic revamp: the same number chip as the lesson flow, so
                the eye can scan the key. Labels are built as "N." everywhere. */
             <span className="mt-[0.1em] shrink-0">
-              <ClassicNumberChip number={data.label.replace(/[^0-9]/g, "")} />
+              <ClassicNumberChip number={questionChipLabel(answerNumber, numberStyle)} />
             </span>
           ) : (
-            <span className="font-semibold">{data.label}</span>
+            <span className="font-semibold">
+              {examQuestionLabel(answerNumber - 1, numberStyle)}
+            </span>
           )}
           <span className="min-w-0">
             {/* Answers and explanations go through MathText like the
@@ -1510,6 +1647,7 @@ function UnitView({
           </span>
         </p>
       );
+    }
     default:
       return null;
   }
@@ -1527,6 +1665,7 @@ function CoverBody({
   fontFamily,
   theme,
   friendly,
+  headerAlign,
 }: {
   course: Course;
   stats: CourseStats;
@@ -1537,6 +1676,8 @@ function CoverBody({
   theme?: string;
   /** friendly (ink-saving) mode: the cover resets to a white sheet */
   friendly?: boolean;
+  /** cover title alignment: left (default) or centred */
+  headerAlign?: ExamOptions["headerAlign"];
 }) {
   const statPairs: [string, string | number][] = [
     ["Modules", course.modules.length],
@@ -1547,6 +1688,7 @@ function CoverBody({
     ["Progress", `${stats.percent}%`],
   ];
   const design = coverDesign(theme ?? "classic", "var(--exam-accent)", friendly);
+  const centered = (headerAlign ?? "left") === "center";
   return (
     <div
       className="cover-art relative flex size-full flex-col overflow-hidden"
@@ -1565,7 +1707,7 @@ function CoverBody({
         }}
       >
         {/* head */}
-        <div className="flex items-center gap-3.5">
+        <div className={cn("flex items-center gap-3.5", centered && "justify-center")}>
           <span className="grid size-14 shrink-0 place-items-center rounded-xl border border-[color:var(--cover-line)] bg-[color:var(--cover-fill)] text-[1.9em]">
             {course.emoji || "📘"}
           </span>
@@ -1581,8 +1723,8 @@ function CoverBody({
         </div>
 
         {/* title block, vertically centered like a book cover */}
-        <div className="my-auto py-10">
-          <div aria-hidden className="flex items-center gap-3">
+        <div className={cn("my-auto py-10", centered && "text-center")}>
+          <div aria-hidden className={cn("flex items-center gap-3", centered && "justify-center")}>
             <span className="h-px w-10 bg-[color:var(--cover-line)]" />
             <span className="size-1.5 rounded-full bg-[color:var(--cover-ink)]" />
             <span className="h-px w-4 bg-[color:var(--cover-line)]" />
@@ -1594,7 +1736,12 @@ function CoverBody({
             {course.title}
           </h1>
           {course.description && (
-            <p className="mt-5 max-w-md text-[1.08em] italic text-[color:var(--cover-muted)]">
+            <p
+              className={cn(
+                "mt-5 max-w-md text-[1.08em] italic text-[color:var(--cover-muted)]",
+                centered && "mx-auto",
+              )}
+            >
               {course.description}
             </p>
           )}
@@ -1603,7 +1750,7 @@ function CoverBody({
         {/* Classic revamp: contents strip — the lessons, numbered in order.
             Cover only; no separate contents page. */}
         {isClassicTheme(theme) && (
-          <div className="mb-8">
+          <div className={cn("mb-8", centered && "mx-auto max-w-md")}>
             <CoverContentsStrip
               items={courseLessonList(course)}
               inkClass="text-[color:var(--cover-ink)]"
@@ -1615,10 +1762,21 @@ function CoverBody({
         {/* foot meta */}
         <div>
           <div aria-hidden className="h-px w-full bg-[color:var(--cover-line)]" />
-          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5">
+          <div
+            className={cn(
+              "mt-4 flex flex-wrap gap-x-5 gap-y-1.5",
+              centered && "justify-center",
+            )}
+          >
             {statPairs.map(([label, value]) => (
               <p key={label} className="flex items-baseline gap-1.5">
-                <span className="text-[1.05em] font-bold tabular-nums">{value}</span>
+                {/* the value pins the cover ink explicitly instead of
+                    inheriting it from the wrapper, like every other cover
+                    line — so the whole cover is white by default, not just
+                    the title */}
+                <span className="text-[1.05em] font-bold tabular-nums text-[color:var(--cover-ink)]">
+                  {value}
+                </span>
                 <span className="text-[0.78em] uppercase tracking-[0.18em] text-[color:var(--cover-muted)]">
                   {label}
                 </span>
@@ -1626,7 +1784,9 @@ function CoverBody({
             ))}
           </div>
           {course.tags.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
+            <div
+              className={cn("mt-3 flex flex-wrap gap-1.5", centered && "justify-center")}
+            >
               {course.tags.map((tag) => (
                 <span
                   key={tag}
@@ -1637,7 +1797,12 @@ function CoverBody({
               ))}
             </div>
           )}
-          <p className="mt-4 text-[0.78em] uppercase tracking-[0.2em] text-[color:var(--cover-muted)]">
+          <p
+            className={cn(
+              "mt-4 text-[0.78em] uppercase tracking-[0.2em] text-[color:var(--cover-muted)]",
+              centered && "text-center",
+            )}
+          >
             Printed study pack · generated with Knowly
           </p>
         </div>
@@ -1654,6 +1819,7 @@ function CoverBodyClassic({
   padTop,
   fontFamily,
   theme,
+  headerAlign,
 }: {
   course: Course;
   stats: CourseStats;
@@ -1662,7 +1828,10 @@ function CoverBodyClassic({
   fontFamily?: string;
   /** paper theme: the revamp's contents strip is classic-only */
   theme?: string;
+  /** cover title alignment: left (default) or centred */
+  headerAlign?: ExamOptions["headerAlign"];
 }) {
+  const centered = (headerAlign ?? "left") === "center";
   const statLine = [
     `${course.modules.length} modules`,
     `${stats.lessons} lessons`,
@@ -1692,15 +1861,25 @@ function CoverBodyClassic({
       </p>
 
       {/* centre title block */}
-      <div className="my-auto flex flex-col items-start py-12">
+      <div
+        className={cn(
+          "my-auto flex flex-col py-12",
+          centered ? "items-center text-center" : "items-start",
+        )}
+      >
         <h1 className="text-[2.7em] font-bold leading-[1.06] tracking-tight">{course.title}</h1>
         {course.description && (
-          <p className="mt-5 max-w-md text-[1.05em] leading-[1.6] text-foreground">
+          <p
+            className={cn(
+              "mt-5 max-w-md text-[1.05em] leading-[1.6] text-foreground",
+              centered && "mx-auto",
+            )}
+          >
             {course.description}
           </p>
         )}
         {course.objectives.length > 0 && (
-          <ul className="mt-6 max-w-md space-y-1.5">
+          <ul className={cn("mt-6 max-w-md space-y-1.5", centered && "mx-auto")}>
             {course.objectives.slice(0, 5).map((objective) => (
               <li key={objective} className="flex gap-2 text-[0.95em] text-foreground">
                 <span
@@ -1718,7 +1897,7 @@ function CoverBodyClassic({
       {/* Classic revamp: contents strip — the lessons, numbered in order.
           Cover only; no separate contents page. */}
       {isClassicTheme(theme) && (
-        <div className="mb-8 max-w-md">
+        <div className={cn("mb-8 max-w-md", centered && "mx-auto")}>
           <CoverContentsStrip
             items={courseLessonList(course)}
             inkClass="text-foreground"
@@ -1729,9 +1908,16 @@ function CoverBodyClassic({
 
       {/* bottom meta */}
       <div aria-hidden className="h-px w-full bg-border" />
-      <p className="mt-4 text-[0.85em] font-medium tabular-nums text-foreground">{statLine}</p>
+      <p
+        className={cn(
+          "mt-4 text-[0.85em] font-medium tabular-nums text-foreground",
+          centered && "text-center",
+        )}
+      >
+        {statLine}
+      </p>
       {course.tags.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className={cn("mt-3 flex flex-wrap gap-1.5", centered && "justify-center")}>
           {course.tags.map((tag) => (
             <span
               key={tag}
@@ -1742,7 +1928,12 @@ function CoverBodyClassic({
           ))}
         </div>
       )}
-      <p className="mt-4 text-[0.78em] uppercase tracking-[0.2em] text-muted-foreground">
+      <p
+        className={cn(
+          "mt-4 text-[0.78em] uppercase tracking-[0.2em] text-muted-foreground",
+          centered && "text-center",
+        )}
+      >
         Printed study pack · generated with Knowly
       </p>
     </div>
@@ -1760,6 +1951,7 @@ function CompactHero({
   theme,
   coverStyle,
   friendly,
+  headerAlign,
 }: {
   course: Course;
   stats: CourseStats;
@@ -1771,8 +1963,11 @@ function CompactHero({
   coverStyle?: PaperCoverStyle;
   /** friendly (ink-saving) mode: the hero resets to a white sheet */
   friendly?: boolean;
+  /** cover title alignment: left (default) or centred */
+  headerAlign?: ExamOptions["headerAlign"];
 }) {
   const plain = coverStyle === "classic";
+  const centered = (headerAlign ?? "left") === "center";
   const design = coverDesign(theme ?? "classic", "var(--exam-accent)", friendly);
   const statPairs: [string, string | number][] = [
     ["Modules", course.modules.length],
@@ -1802,18 +1997,33 @@ function CompactHero({
           </p>
         </div>
         <div>
-          <h1 className="line-clamp-3 text-[1.85em] font-bold leading-[1.1] tracking-tight">
+          <h1
+            className={cn(
+              "line-clamp-3 text-[1.85em] font-bold leading-[1.1] tracking-tight",
+              centered && "text-center",
+            )}
+          >
             {course.title}
           </h1>
           {course.description && (
-            <p className="mt-2 line-clamp-2 max-w-lg text-[0.9em] leading-snug text-foreground">
+            <p
+              className={cn(
+                "mt-2 line-clamp-2 max-w-lg text-[0.9em] leading-snug text-foreground",
+                centered && "mx-auto text-center",
+              )}
+            >
               {course.description}
             </p>
           )}
         </div>
         <div>
           <div aria-hidden className="h-px w-full bg-border" />
-          <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5">
+          <div
+            className={cn(
+              "mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5",
+              centered && "justify-center",
+            )}
+          >
             {statPairs.map(([label, value]) => (
               <p key={label} className="flex items-baseline gap-1.5">
                 <span className="text-[0.95em] font-bold tabular-nums">{value}</span>
@@ -1854,11 +2064,21 @@ function CompactHero({
       </div>
 
       <div className="relative py-1">
-        <h1 className="line-clamp-3 font-display text-[1.85em] font-bold leading-[1.1] tracking-tight text-[color:var(--cover-ink)]">
+        <h1
+          className={cn(
+            "line-clamp-3 font-display text-[1.85em] font-bold leading-[1.1] tracking-tight text-[color:var(--cover-ink)]",
+            centered && "text-center",
+          )}
+        >
           {course.title}
         </h1>
         {course.description && (
-          <p className="mt-2 line-clamp-2 max-w-lg text-[0.9em] italic leading-snug text-[color:var(--cover-muted)]">
+          <p
+            className={cn(
+              "mt-2 line-clamp-2 max-w-lg text-[0.9em] italic leading-snug text-[color:var(--cover-muted)]",
+              centered && "mx-auto text-center",
+            )}
+          >
             {course.description}
           </p>
         )}
@@ -1866,7 +2086,12 @@ function CompactHero({
 
       <div className="relative">
         <div aria-hidden className="h-px w-full bg-[color:var(--cover-line)]" />
-        <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5">
+        <div
+          className={cn(
+            "mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5",
+            centered && "justify-center",
+          )}
+        >
           {statPairs.map(([label, value]) => (
             <p key={label} className="flex items-baseline gap-1.5 text-[color:var(--cover-ink)]">
               <span className="text-[0.95em] font-bold tabular-nums">{value}</span>
@@ -1946,21 +2171,29 @@ function QuestionView({
   number,
   context,
   theme,
+  numberStyle,
+  optionCase,
+  answerLines,
 }: {
   question: Question;
   number: number;
   context?: string;
   theme?: ExamTheme;
+  numberStyle: ExamOptions["numberStyle"];
+  optionCase: ExamOptions["optionCase"];
+  answerLines: number;
 }) {
   return (
     <div className="break-inside-avoid">
       <div className="flex gap-3">
         {isClassicTheme(theme) ? (
           <span className="mt-0.5 shrink-0">
-            <ClassicNumberChip number={number} />
+            <ClassicNumberChip number={questionChipLabel(number, numberStyle)} />
           </span>
         ) : (
-          <span className="mt-0.5 min-w-0 shrink-0 font-bold">{number}.</span>
+          <span className="mt-0.5 min-w-0 shrink-0 font-bold">
+            {examQuestionLabel(number - 1, numberStyle)}
+          </span>
         )}
         <div className="min-w-0 flex-1">
           <p className="font-medium">
@@ -1976,14 +2209,22 @@ function QuestionView({
             )}
             {context && <span>{context}</span>}
           </p>
-          <QuestionBody question={question} />
+          <QuestionBody question={question} optionCase={optionCase} answerLines={answerLines} />
         </div>
       </div>
     </div>
   );
 }
 
-function QuestionBody({ question }: { question: Question }) {
+function QuestionBody({
+  question,
+  optionCase,
+  answerLines,
+}: {
+  question: Question;
+  optionCase: ExamOptions["optionCase"];
+  answerLines: number;
+}) {
   // MC/MS options print in a seeded shuffle (seed = question id) so a
   // re-print shows the same order. Every question on the paper — lesson
   // checks, quizzes, the final exam and linked decks — renders here.
@@ -2004,7 +2245,9 @@ function QuestionBody({ question }: { question: Question }) {
                   className="mt-0.5 inline-block size-3 shrink-0 border border-foreground/60"
                 />
               ) : (
-                <span className="font-semibold">{LETTERS[index] ?? index + 1}.</span>
+                <span className="font-semibold">
+                  {examOptionLabel(index, optionCase)}.
+                </span>
               )}
               <MathText text={option} className="min-w-0" />
             </li>
@@ -2044,7 +2287,7 @@ function QuestionBody({ question }: { question: Question }) {
           <div className="space-y-[calc(0.25rem*var(--paper-gap,1))]">
             {pairs.map((pair, index) => (
               <p key={`${pair.right}-${index}`}>
-                <span className="mr-2 font-semibold">{LETTERS[index] ?? index + 1}.</span>
+                <span className="mr-2 font-semibold">{examOptionLabel(index, optionCase)}.</span>
                 <MathText text={pair.right} className="min-w-0" />
               </p>
             ))}
@@ -2073,7 +2316,9 @@ function QuestionBody({ question }: { question: Question }) {
     case "short-answer":
     case "flashcard":
     default:
-      return <PaperLines count={question.type === "flashcard" ? 2 : 3} />;
+      // Exam print's answer-lines slider: the same count of ruled lines
+      // after every open question (word-bank above keeps its blank count).
+      return <PaperLines count={answerLines} />;
   }
 }
 
