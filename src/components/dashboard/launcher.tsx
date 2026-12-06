@@ -26,7 +26,7 @@ function TileBody({ icon, dueCount }: { icon: LauncherIconDef; dueCount?: number
         <Icon className="size-6 sm:size-7" aria-hidden />
         {icon.id === "review" && dueCount != null && dueCount > 0 && (
           <span
-            className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border border-border bg-primary px-1 text-[10px] font-bold tabular-nums text-white"
+            className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border border-border bg-primary px-1 text-[10px] font-bold tabular-nums text-primary-foreground"
             aria-label={`${dueCount} cards due`}
           >
             {dueCount > 99 ? "99+" : dueCount}
