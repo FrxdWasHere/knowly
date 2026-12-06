@@ -563,6 +563,7 @@ export function demoListThreadMembers(
 
 export function demoGetThreadMessages(
   threadId: string,
+  before?: string,
 ): SocialResult<ChatMessage[]> {
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
@@ -571,6 +572,7 @@ export function demoGetThreadMessages(
   }
   const latest = data.messages
     .filter((m) => m.thread_id === threadId)
+    .filter((m) => !before || m.created_at < before)
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
     .slice(0, CHAT_HISTORY_LIMIT);
   return { ok: true, data: sortMessagesForDisplay(latest) };
@@ -689,6 +691,40 @@ export function demoCreateGroup(
     );
   });
   return { ok: true, data: thread };
+}
+
+/**
+ * Demo group-icon change (Item 74): the demo has no Supabase session, so
+ * the real RPC would only fail with "Sign in". Store the icon URL in the
+ * demo blob instead, admin-only like the RPC, and return the thread.
+ */
+export function demoSetGroupIcon(
+  threadId: string,
+  iconImage: string | null,
+): SocialResult<ChatThread> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const thread = data.threads.find((t) => t.id === threadId) ?? null;
+  if (!thread) return socialError("not-found", "Thread not found.");
+  if (thread.kind !== "group") {
+    return socialError("unknown", "That is not a group chat.");
+  }
+  const mine = data.members.find(
+    (m) => m.thread_id === threadId && m.user_id === data.me.id,
+  );
+  if (!mine || mine.role !== "admin") {
+    return socialError("forbidden", "Only a group admin can change the group icon.");
+  }
+  const updated = updateDemoSocial((d) => {
+    const row = d.threads.find((t) => t.id === threadId);
+    if (row) {
+      row.icon_image = iconImage;
+      row.updated_at = nowIso();
+    }
+  });
+  if (!updated) return socialError("unavailable", "No demo data loaded.");
+  const row = updated.threads.find((t) => t.id === threadId) ?? thread;
+  return { ok: true, data: row };
 }
 
 export function demoAddGroupMember(

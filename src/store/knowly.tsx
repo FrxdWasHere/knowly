@@ -21,7 +21,7 @@ import {
   oceanDeckColor,
 } from "@/lib/defaults";
 import { DEFAULT_CUSTOM_THEME } from "@/lib/themes";
-import { evaluateAchievements, ACHIEVEMENTS } from "@/lib/gamification";
+import { evaluateAchievements, levelFromXp, ACHIEVEMENTS } from "@/lib/gamification";
 import { dayKey } from "@/lib/answers";
 import { applyThemeToRoot, isThemeMode } from "@/lib/theme-dom";
 import { loadWallpaper, saveWallpaper } from "@/lib/wallpaper-store";
@@ -1833,6 +1833,21 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         percentage: Math.round(accuracy),
         isDuelWinBonus: input.isDuelWinBonus,
       };
+      // Item 79: streak / level before and after, for the feed's
+      // milestone and level-up events. The streak formula mirrors the
+      // updater below exactly (same day -> same streak; yesterday ->
+      // +1; otherwise a fresh streak of 1).
+      const beforeProgress = stateRef.current.progress;
+      const todayKey = dayKey();
+      const yesterdayKey = dayKey(Date.now() - DAY_MS);
+      const streakAfter =
+        beforeProgress.lastStudyDay === todayKey
+          ? beforeProgress.streak
+          : beforeProgress.lastStudyDay === yesterdayKey
+            ? beforeProgress.streak + 1
+            : 1;
+      const levelBefore = levelFromXp(beforeProgress.xp).level;
+      const levelAfter = levelFromXp(beforeProgress.xp + input.xpEarned).level;
       setState((s) => {
         const today = dayKey();
         const p = s.progress;
@@ -1900,6 +1915,10 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         summary,
         history: [summary, ...stateRef.current.history],
         resultId: input.result?.id ?? null,
+        streakBefore: beforeProgress.streak,
+        streakAfter,
+        levelBefore,
+        levelAfter,
       });
     },
     [flushAchievements, setState],

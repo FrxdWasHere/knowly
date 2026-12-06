@@ -8,6 +8,7 @@ import {
   focusRemainingMs,
   formatFocusRemaining,
   isMemberAway,
+  pickNextStudyRoomHost,
   sortOpenRooms,
   sortRoomMembers,
   studyingLabel,
@@ -169,5 +170,33 @@ describe("studyingLabel", () => {
   it("falls back to 'Just studying' for blank text", () => {
     expect(studyingLabel(member({ studying: "   " }))).toBe("Just studying");
     expect(studyingLabel(member({ studying: "AP mock" }))).toBe("AP mock");
+  });
+});
+
+describe("pickNextStudyRoomHost (Item 75)", () => {
+  const now = Date.parse("2026-12-01T10:00:00Z");
+  const fresh = "2026-12-01T09:59:00Z";
+  const stale = "2026-12-01T09:00:00Z";
+  const members = [
+    member({ user_id: "host-1", joined_at: "2026-12-01T08:00:00Z", last_seen: stale }),
+    member({ user_id: "user-b", joined_at: "2026-12-01T08:30:00Z", last_seen: fresh }),
+    member({ user_id: "user-c", joined_at: "2026-12-01T08:15:00Z", last_seen: fresh }),
+  ];
+  it("picks the earliest-joined member who is still here", () => {
+    expect(pickNextStudyRoomHost(members, "host-1", now)).toBe("user-c");
+  });
+  it("never picks the host themself", () => {
+    expect(pickNextStudyRoomHost(members, "user-c", now)).toBe("user-b");
+  });
+  it("skips away members even when they joined first", () => {
+    const away = members.map((m) =>
+      m.user_id === "user-c" ? { ...m, last_seen: stale } : m,
+    );
+    expect(pickNextStudyRoomHost(away, "host-1", now)).toBe("user-b");
+  });
+  it("returns null when nobody here qualifies", () => {
+    expect(pickNextStudyRoomHost([members[0]], "host-1", now)).toBeNull();
+    const allAway = members.map((m) => ({ ...m, last_seen: stale }));
+    expect(pickNextStudyRoomHost(allAway, "host-1", now)).toBeNull();
   });
 });

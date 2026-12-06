@@ -209,6 +209,9 @@ describe("fallbackProfileForId", () => {
     expect(fallback.is_verified).toBe(false);
     expect(fallback.total_xp).toBe(0);
     expect(fallback.current_streak).toBe(0);
+    // Item 80: the zeroes are placeholders — the page hides the stats
+    // line instead of rendering them as a real record.
+    expect(fallback.statsUnknown).toBe(true);
     expect(displayHandle(fallback)).toBe("user-22222222");
   });
 });

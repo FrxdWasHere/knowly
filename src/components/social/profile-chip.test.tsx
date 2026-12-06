@@ -45,7 +45,7 @@ describe("ProfileChip verified badge", () => {
 
   it("shows no check while the profile row has not loaded", () => {
     const html = renderToStaticMarkup(<ProfileChip profiles={new Map()} userId="user-b" />);
-    expect(html).toContain("Unknown");
+    expect(html).toContain("Someone");
     expect(html).not.toContain("Verified account");
   });
 });

@@ -5,7 +5,8 @@
  * `study-rooms.$code` page — resolve + idempotent re-join by code,
  * members + Realtime presence, 60s heartbeat, 1s countdown tick,
  * focus timer (host start/restart), "what are you studying", leave
- * (host leaving closes the room) / close — moved into the chat shell's
+ * (host leaving passes hosting to the longest-present member — Item 75)
+ * / close — moved into the chat shell's
  * main pane so selecting a room no longer navigates away. The only
  * differences from the old page: the slim pane header replaces the
  * page header (the pane is narrower than a full page, so the timer and
@@ -21,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { describeSocialError } from "@/lib/friends-ui";
 import {
+  claimStudyRoomHost,
   closeStudyRoom,
   focusPhase,
   focusRemainingMs,
@@ -33,6 +35,7 @@ import {
   joinStudyRoomByCode,
   leaveStudyRoom,
   listStudyRoomMembers,
+  pickNextStudyRoomHost,
   sortRoomMembers,
   startFocus,
   studyingLabel,
@@ -173,6 +176,18 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
   const phase = room ? focusPhase(room, nowMs) : "idle";
   const remaining = room ? focusRemainingMs(room, nowMs) : null;
   const myRow = members.find((m) => m.user_id === userId);
+  // Item 75: a crashed host never leaves cleanly, so the room can sit
+  // hostless. The host counts as away when their heartbeat is stale (or
+  // they have no member row at all); hosting then passes to the
+  // longest-present member still here.
+  const hostRow = room ? members.find((m) => m.user_id === room.host_id) : undefined;
+  const hostAway = room !== null && !isHost && (!hostRow || isMemberAway(hostRow.last_seen, nowMs));
+  const nextHostId = room ? pickNextStudyRoomHost(members, room.host_id, nowMs) : null;
+  const nextHostName =
+    nextHostId === null
+      ? null
+      : (members.find((m) => m.user_id === nextHostId)?.display_name ??
+        (nextHostId === userId ? "you" : "Someone"));
 
   const handleSaveStudying = async () => {
     if (!room) return;
@@ -212,6 +227,20 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
     onExit();
   };
 
+  // Item 75: take over hosting from an away host.
+  const handleClaimHost = async () => {
+    if (!room) return;
+    setActionBusy(true);
+    setActionError(null);
+    const result = await claimStudyRoomHost(room.id);
+    setActionBusy(false);
+    if (!result.ok) {
+      setActionError(describeSocialError(result.error, result.message));
+      return;
+    }
+    setRoom(result.data);
+  };
+
   const handleClose = async () => {
     if (!room) return;
     setActionBusy(true);
@@ -248,8 +277,8 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
         <h2 className="text-2xl font-bold">This room is closed</h2>
         <p className="text-sm text-muted-foreground">
           {isHost
-            ? "You closed this room (or left as host, which closes it)."
-            : "The host left or closed the room."}{" "}
+            ? "You closed this room."
+            : "The host closed the room."}{" "}
           Create a new one to keep studying together.
         </p>
         <Button onClick={onExit}>Back to chat</Button>
@@ -278,8 +307,8 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
             Room code {formatInviteCode(room.code)} · {room.focus_minutes}-minute focus blocks ·
             up to 30 people ·{" "}
             {isHost
-              ? "you're the host — leaving closes the room for everyone"
-              : "the room closes if the host leaves"}
+              ? "you're the host — leaving passes hosting to the longest-present member"
+              : "hosting passes to the longest-present member if the host leaves"}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -303,6 +332,26 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
         )}
 
         <div className="space-y-4">
+          {/* Item 75: the host is away — say who hosting passes to, and
+              let that person claim it so the room never freezes. */}
+          {hostAway && nextHostId !== null && (
+            <div className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
+              <p className="text-sm leading-6">
+                The host is away — hosting passes to {nextHostName}.
+              </p>
+              {nextHostId === userId && (
+                <Button
+                  className="mt-3"
+                  size="sm"
+                  onClick={() => void handleClaimHost()}
+                  disabled={actionBusy}
+                >
+                  Become host
+                </Button>
+              )}
+            </div>
+          )}
+
           {/* Shared focus timer. */}
           <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
             <h3 className="flex items-center gap-2 text-lg font-semibold">
