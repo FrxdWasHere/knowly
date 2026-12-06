@@ -1129,6 +1129,21 @@ function SettingsPage() {
               onValueChange={([v]) => set("srs", { ...s.srs, maxIntervalDays: v })}
             />
           </SliderBlock>
+          <SliderBlock
+            icon={Sparkles}
+            tint="--chart-3"
+            label="New cards per review"
+            value={`${s.srs.dailyNewCardCap ?? 20} cards`}
+            hint="Daily Review does overdue reviews first, then at most this many brand-new cards — the rest wait for tomorrow."
+          >
+            <Slider
+              value={[s.srs.dailyNewCardCap ?? 20]}
+              min={0}
+              max={100}
+              step={5}
+              onValueChange={([v]) => set("srs", { ...s.srs, dailyNewCardCap: v })}
+            />
+          </SliderBlock>
         </Group>
 
         <Group title="Gamification">

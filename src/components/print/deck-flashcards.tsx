@@ -17,7 +17,7 @@ import { LETTERS, paperThemeVars, type ExamPaletteId, type ExamTheme } from "@/l
 import { documentThemeStyle } from "@/lib/document-themes";
 import { readableAccent } from "@/lib/print-colors";
 import { displayAnswerLetter, seededShuffle, shuffleQuestionChoices } from "@/lib/question-display";
-import { isCardActive } from "@/lib/srs";
+import { isCardActive, isDue } from "@/lib/srs";
 import {
   BLANK_TOKEN,
   countBlanks,
@@ -35,8 +35,13 @@ import {
   type PaperOrientation,
   type PaperSizeId,
 } from "@/components/print/course-paper";
-import type { Deck, Question } from "@/lib/types";
+import type { Deck, Question, QuestionType } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+/** Which cards print: everything, only what's due, only missed cards, only bookmarked ones. */
+export type FlashcardSubset = "all" | "due" | "missed" | "bookmarked";
+/** Which faces print: both, or just the fronts / backs. */
+export type FlashcardSidesOption = "both" | "front" | "back";
 
 export interface DeckFlashcardsOptions {
   paper: PaperSizeId;
@@ -45,6 +50,16 @@ export interface DeckFlashcardsOptions {
   palette?: ExamPaletteId | "theme";
   printStyle?: "design" | "friendly";
   fontScale?: PaperFontScale;
+  /** Feature 124 — print only a subset of the deck. */
+  subset?: FlashcardSubset;
+  /** Feature 124 — only one question type (or "all"). */
+  typeFilter?: QuestionType | "all";
+  /** Feature 124 — front-only or back-only printing. */
+  sides?: FlashcardSidesOption;
+  /** Feature 124 — dashed cut lines plus a scissors marker on card edges. */
+  cutGuides?: boolean;
+  /** Feature 124 — cards per sheet, A7/A6 only (larger paper stays 1). */
+  cardsPerSheet?: 1 | 2 | 4;
 }
 
 export const STORAGE_KEY_DECK_FLASHCARDS_PRINT = "knowly.deck-flashcards-print.v1";
@@ -56,6 +71,11 @@ export const defaultDeckFlashcardsOptions: DeckFlashcardsOptions = {
   palette: "theme",
   printStyle: "design",
   fontScale: "normal",
+  subset: "all",
+  typeFilter: "all",
+  sides: "both",
+  cutGuides: false,
+  cardsPerSheet: 1,
 };
 
 /** Known paper id passes through; anything else (old or corrupt saves) → A6. */
@@ -131,16 +151,73 @@ export function flashcardDisplay(question: Question): Question {
 }
 
 /** Two sides per question, front then back. An empty deck yields zero sides. Paused cards are not printed: the sides are built over the active questions only, so numbering ("Card N of M") counts printed cards. */
-export function buildFlashcardSides(deck: Deck): FlashcardSide[] {
+export function buildFlashcardSides(
+  deck: Deck,
+  subset: FlashcardSubset = "all",
+  typeFilter: QuestionType | "all" = "all",
+  now = Date.now(),
+): FlashcardSide[] {
   const sides: FlashcardSide[] = [];
   deck.questions
     .filter((question) => isCardActive(deck, question.id))
+    .filter((question) => (typeFilter === "all" ? true : question.type === typeFilter))
+    .filter((question) => {
+      if (subset === "all") return true;
+      if (subset === "bookmarked") return deck.bookmarks.includes(question.id);
+      const card = deck.srs?.[question.id];
+      if (subset === "due") return isDue(card, now);
+      if (subset === "missed") return (card?.lapses ?? 0) > 0;
+      return true;
+    })
     .forEach((question, questionIndex) => {
       const display = flashcardDisplay(question);
       sides.push({ kind: "front", questionIndex, question, display });
       sides.push({ kind: "back", questionIndex, question, display });
     });
   return sides;
+}
+
+/**
+ * Feature 124 — filter an already-built side list to one face kind
+ * ("front" / "back") or keep both. The studio and the DOCX export share
+ * this so print and Word agree on what "front-only" means.
+ */
+export function filterFlashcardFaces(
+  sides: FlashcardSide[],
+  faces: FlashcardSidesOption,
+): FlashcardSide[] {
+  if (faces === "both") return sides;
+  return sides.filter((side) => side.kind === faces);
+}
+
+/**
+ * Feature 124 — how many cards and sheets a set of options produces.
+ * Sheets respect the per-sheet cap (A7/A6 only); `cards` counts distinct
+ * questions, `sheets` counts printed faces after the face filter.
+ */
+export function flashcardSheetCount(
+  deck: Deck,
+  options: DeckFlashcardsOptions,
+  now = Date.now(),
+): { cards: number; sheets: number } {
+  const sides = filterFlashcardFaces(
+    buildFlashcardSides(deck, options.subset ?? "all", options.typeFilter ?? "all", now),
+    options.sides ?? "both",
+  );
+  const perSheet = effectiveCardsPerSheet(options);
+  return {
+    cards: new Set(sides.map((side) => side.question.id)).size,
+    sheets: Math.ceil(sides.length / perSheet),
+  };
+}
+
+/** Feature 124 — "N per sheet" only applies to A7/A6; larger paper stays 1-up. */
+export function effectiveCardsPerSheet(options: DeckFlashcardsOptions): 1 | 2 | 4 {
+  const paper = normalizeFlashcardsPaper(options.paper);
+  if (paper !== "a7" && paper !== "a6") return 1;
+  return options.cardsPerSheet === 2 || options.cardsPerSheet === 4
+    ? options.cardsPerSheet
+    : 1;
 }
 
 export interface CorrectLetter {
@@ -524,28 +601,97 @@ function BackBody({ side }: { side: FlashcardSide }) {
  * Sheet + paper
  * --------------------------------------------------------------------- */
 
-function FlashcardSheet({
+/** One card face: header, question, front/back body. With cut guides on,
+ * the face wears a dashed border and a scissors marker on its edge. */
+function FlashcardFace({
   deck,
   side,
+  totalCards,
+  fontPx,
+  cutGuides,
+}: {
+  deck: Deck;
+  side: FlashcardSide;
+  totalCards: number;
+  fontPx: number;
+  cutGuides: boolean;
+}) {
+  const isFront = side.kind === "front";
+  return (
+    <div
+      className={cn(
+        "relative h-full overflow-hidden",
+        cutGuides && "rounded-sm border border-dashed border-foreground/50 p-2",
+      )}
+      style={{
+        fontSize: fontPx,
+        fontFamily: "var(--document-body-font)",
+        lineHeight: 1.55,
+        color: "var(--document-ink, #1f2937)",
+      }}
+    >
+      {cutGuides && (
+        <span aria-hidden className="absolute right-1 top-0.5 text-[10px] text-muted-foreground">
+          ✂
+        </span>
+      )}
+      <div className="flex items-baseline justify-between gap-3">
+        <p
+          className="text-[10px] font-semibold uppercase tracking-[0.2em]"
+          style={{ color: "var(--exam-accent)" }}
+        >
+          Card {side.questionIndex + 1} of {totalCards} · {isFront ? "Front" : "Back"}
+        </p>
+        <p className="min-w-0 truncate text-[10px] text-muted-foreground">{deck.title}</p>
+      </div>
+      <div
+        className="mb-4 mt-2"
+        style={{ borderTop: "1px solid var(--exam-accent)" }}
+        aria-hidden
+      />
+      <span
+        className="paper-accent inline-block rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em]"
+        style={{ backgroundColor: "var(--exam-accent)", color: "#ffffff" }}
+      >
+        {isFront ? "Front" : "Answer"}
+      </span>
+      <p className="mt-3 text-[1.15em] font-medium leading-snug">
+        <MathText text={side.question.question} />
+      </p>
+      <MetaLine question={side.question} />
+      {isFront ? <FrontBody side={side} /> : <BackBody side={side} />}
+    </div>
+  );
+}
+
+function FlashcardSheet({
+  deck,
+  sides,
+  sheetNumber,
   totalCards,
   totalSheets,
   dims,
   fontPx,
   scale,
+  cutGuides,
 }: {
   deck: Deck;
-  side: FlashcardSide;
+  /** one face, or 2/4 faces when "N per sheet" is on (A7/A6 only) */
+  sides: FlashcardSide[];
+  sheetNumber: number;
   totalCards: number;
   totalSheets: number;
   dims: { width: number; height: number };
   fontPx: number;
   scale: number;
+  cutGuides: boolean;
 }) {
-  const isFront = side.kind === "front";
-  const sheetNumber = side.questionIndex * 2 + (isFront ? 1 : 2);
   const padX = PRINT_MARGIN_PX;
   const padTop = PRINT_MARGIN_PX;
   const padBottom = PRINT_MARGIN_PX;
+  const perSheet = sides.length;
+  // Smaller faces read smaller: a 2-up face at 85%, a 4-up face at 70%.
+  const faceFontPx = perSheet === 1 ? fontPx : perSheet === 2 ? fontPx * 0.85 : fontPx * 0.7;
   return (
     <div
       className="preview-scale-wrap"
@@ -564,41 +710,43 @@ function FlashcardSheet({
             border: "1px solid color-mix(in oklab, var(--foreground) 12%, transparent)",
           }}
         >
-          <div
-            style={{
-              padding: `${padTop}px ${padX}px ${padBottom}px`,
-              fontSize: fontPx,
-              fontFamily: "var(--document-body-font)",
-              lineHeight: 1.55,
-              color: "var(--document-ink, #1f2937)",
-            }}
-          >
-            <div className="flex items-baseline justify-between gap-3">
-              <p
-                className="text-[10px] font-semibold uppercase tracking-[0.2em]"
-                style={{ color: "var(--exam-accent)" }}
-              >
-                Card {side.questionIndex + 1} of {totalCards} · {isFront ? "Front" : "Back"}
-              </p>
-              <p className="min-w-0 truncate text-[10px] text-muted-foreground">{deck.title}</p>
-            </div>
+          {perSheet === 1 ? (
             <div
-              className="mb-4 mt-2"
-              style={{ borderTop: "1px solid var(--exam-accent)" }}
-              aria-hidden
-            />
-            <span
-              className="paper-accent inline-block rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em]"
-              style={{ backgroundColor: "var(--exam-accent)", color: "#ffffff" }}
+              style={{
+                padding: `${padTop}px ${padX}px ${padBottom}px`,
+                height: "100%",
+              }}
             >
-              {isFront ? "Front" : "Answer"}
-            </span>
-            <p className="mt-3 text-[1.15em] font-medium leading-snug">
-              <MathText text={side.question.question} />
-            </p>
-            <MetaLine question={side.question} />
-            {isFront ? <FrontBody side={side} /> : <BackBody side={side} />}
-          </div>
+              <FlashcardFace
+                deck={deck}
+                side={sides[0]!}
+                totalCards={totalCards}
+                fontPx={faceFontPx}
+                cutGuides={cutGuides}
+              />
+            </div>
+          ) : (
+            <div
+              className={cn(
+                "grid h-full gap-2",
+                perSheet === 2 ? "grid-cols-1 grid-rows-2" : "grid-cols-2 grid-rows-2",
+              )}
+              style={{
+                padding: `${padTop}px ${padX}px ${padBottom + 22}px`,
+              }}
+            >
+              {sides.map((side) => (
+                <FlashcardFace
+                  key={`${side.question.id}-${side.kind}`}
+                  deck={deck}
+                  side={side}
+                  totalCards={totalCards}
+                  fontPx={faceFontPx}
+                  cutGuides={cutGuides}
+                />
+              ))}
+            </div>
+          )}
           <footer
             className="absolute inset-x-0"
             style={{
@@ -650,8 +798,17 @@ export function DeckFlashcardsPaper({
     setPaperAccent(readableAccent(resolved));
   }, [skin.accent]);
 
-  const sides = buildFlashcardSides(deck);
-  const totalSheets = sides.length;
+  const sides = filterFlashcardFaces(
+    buildFlashcardSides(deck, options.subset ?? "all", options.typeFilter ?? "all"),
+    options.sides ?? "both",
+  );
+  // Feature 124 — 2 or 4 faces per sheet on A7/A6; fronts and backs stay
+  // in matching grid order so double-sided printing still lines up.
+  const perSheet = effectiveCardsPerSheet(options);
+  const chunks: FlashcardSide[][] = [];
+  for (let i = 0; i < sides.length; i += perSheet) chunks.push(sides.slice(i, i + perSheet));
+  const totalSheets = chunks.length;
+  const totalCards = new Set(sides.map((side) => side.question.id)).size;
   const documentStyle = documentThemeStyle(skin.theme.id, "paper", paperAccent ?? skin.accent);
 
   /* responsive preview scale */
@@ -688,16 +845,18 @@ export function DeckFlashcardsPaper({
     >
       <style>{printStylesheet(dims)}</style>
       <div ref={stageRef} className="paper-flow flex w-full flex-col items-center gap-7">
-        {sides.map((side) => (
+        {chunks.map((chunk, chunkIndex) => (
           <FlashcardSheet
-            key={`${side.question.id}-${side.kind}`}
+            key={`sheet-${chunkIndex}`}
             deck={deck}
-            side={side}
-            totalCards={deck.questions.length}
+            sides={chunk}
+            sheetNumber={chunkIndex + 1}
+            totalCards={totalCards}
             totalSheets={totalSheets}
             dims={dims}
             fontPx={fontPx}
             scale={scale}
+            cutGuides={options.cutGuides ?? false}
           />
         ))}
       </div>

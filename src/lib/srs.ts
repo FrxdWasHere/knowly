@@ -36,6 +36,12 @@ export interface SrsConfig {
   intervalModifier: number;
   /** hard ceiling so intervals never explode */
   maxIntervalDays: number;
+  /**
+   * Daily Review new-card cap (feature 121): how many brand-new cards one
+   * review session introduces. Overdue reviews always come first and are
+   * never capped; new cards past the cap wait for tomorrow's forecast.
+   */
+  dailyNewCardCap: number;
 }
 
 export const DEFAULT_SRS_CONFIG: SrsConfig = {
@@ -43,7 +49,18 @@ export const DEFAULT_SRS_CONFIG: SrsConfig = {
   easyBonus: 1.25,
   intervalModifier: 1,
   maxIntervalDays: 365,
+  dailyNewCardCap: 20,
 };
+
+/** Hard bounds for the daily new-card cap: 0 = reviews only, 100 = uncapped in practice. */
+export const DAILY_NEW_CARD_CAP_MIN = 0;
+export const DAILY_NEW_CARD_CAP_MAX = 100;
+
+export function clampDailyNewCardCap(value: unknown): number {
+  const n = typeof value === "number" && Number.isFinite(value) ? Math.floor(value) : NaN;
+  if (Number.isNaN(n)) return DEFAULT_SRS_CONFIG.dailyNewCardCap;
+  return Math.min(DAILY_NEW_CARD_CAP_MAX, Math.max(DAILY_NEW_CARD_CAP_MIN, n));
+}
 
 const resolveConfig = (config?: Partial<SrsConfig>): SrsConfig => ({
   ...DEFAULT_SRS_CONFIG,
@@ -289,6 +306,46 @@ export function collectDue(decks: Deck[], now = Date.now()): DueItem[] {
   return items.sort((a, b) => (a.card?.due ?? 0) - (b.card?.due ?? 0));
 }
 
+export interface DailyReviewQueue {
+  /** the session queue: overdue reviews first, then new cards up to the cap */
+  queue: DueItem[];
+  /** overdue reviews in the queue (never capped) */
+  overdueReviews: number;
+  /** brand-new cards admitted into the queue */
+  newIncluded: number;
+  /** brand-new cards held back for tomorrow because of the cap */
+  deferredNew: number;
+}
+
+/**
+ * Feature 121 — due-first Daily Review with a new-card cap.
+ *
+ * `collectDue` sorts by `due ?? 0`, which puts never-seen cards (no due
+ * timestamp) ahead of overdue reviews — a learner with 500 new cards never
+ * reaches the reviews that protect retention. This builder partitions
+ * instead: overdue reviews first (oldest due first, uncapped), then brand-new
+ * cards up to `cap` (default `DEFAULT_SRS_CONFIG.dailyNewCardCap`). The
+ * remainder is reported as `deferredNew` so the UI can say what tomorrow
+ * holds instead of silently dropping cards.
+ */
+export function buildDailyReviewQueue(
+  decks: Deck[],
+  now = Date.now(),
+  cap: number = DEFAULT_SRS_CONFIG.dailyNewCardCap,
+): DailyReviewQueue {
+  const due = collectDue(decks, now);
+  const reviews = due.filter((item) => item.card && item.card.reps > 0);
+  const fresh = due.filter((item) => !item.card || item.card.reps === 0);
+  const limit = clampDailyNewCardCap(cap);
+  const admitted = fresh.slice(0, limit);
+  return {
+    queue: [...reviews, ...admitted],
+    overdueReviews: reviews.length,
+    newIncluded: admitted.length,
+    deferredNew: fresh.length - admitted.length,
+  };
+}
+
 /** How shaky a seen card is: higher = weaker. */
 export function weakness(card: SrsCard): number {
   return card.lapses * 3 + Math.max(0, 2.5 - card.ease) * 4 - Math.min(card.streak, 5);
@@ -369,11 +426,23 @@ export interface ForecastDay {
 }
 
 /** Upcoming review load, starting today. */
-export function forecast(decks: Deck[], days = 7, now = Date.now()): ForecastDay[] {
+export function forecast(
+  decks: Deck[],
+  days = 7,
+  now = Date.now(),
+  newCardCap?: number,
+): ForecastDay[] {
   const buckets = new Map<string, number>();
   for (let i = 0; i < days; i++) buckets.set(dayKey(now + i * DAY_MS), 0);
   const todayKey = dayKey(now);
   const lastKey = dayKey(now + (days - 1) * DAY_MS);
+  const tomorrowKey = days > 1 ? dayKey(now + DAY_MS) : null;
+
+  // Feature 121: with a new-card cap, brand-new cards past the cap are
+  // carried to tomorrow's bucket instead of all piling into today — the
+  // forecast then tells the learner what tomorrow actually holds.
+  const cap = newCardCap == null ? null : clampDailyNewCardCap(newCardCap);
+  let newAdmittedToday = 0;
 
   for (const deck of decks) {
     const map = deck.srs ?? {};
@@ -381,7 +450,19 @@ export function forecast(decks: Deck[], days = 7, now = Date.now()): ForecastDay
     for (const q of deck.questions) {
       if (paused.has(q.id)) continue;
       const card = map[q.id];
-      const key = isDue(card, now) ? todayKey : dayKey(card!.due);
+      const isNew = !card || card.reps === 0;
+      let key = isDue(card, now) ? todayKey : dayKey(card!.due);
+      if (
+        cap !== null &&
+        isNew &&
+        isDue(card, now) &&
+        tomorrowKey !== null &&
+        newAdmittedToday >= cap
+      ) {
+        key = tomorrowKey;
+      } else if (cap !== null && isNew && isDue(card, now)) {
+        newAdmittedToday += 1;
+      }
       if (key > lastKey) continue;
       const bucketKey = key < todayKey ? todayKey : key;
       buckets.set(bucketKey, (buckets.get(bucketKey) ?? 0) + 1);
@@ -446,4 +527,168 @@ export function gradeFromOutcome(
  */
 export function capRetryGrade(grade: SrsGrade, gradedAgainThisRound: boolean): SrsGrade | null {
   return gradedAgainThisRound ? null : grade;
+}
+
+/**
+ * Feature 125 — amend, don't stack: recompute a card as if `previousGrade`
+ * had never been applied, then apply `newGrade` to that restored state.
+ *
+ * The card handed in is the one stored AFTER `previousGrade` was applied
+ * (for example the "again" from a missed quiz question). Undoing it means:
+ * one fewer rep, the lapse back when the previous grade was "again", the
+ * ease delta reversed, and the interval back to its learning value when the
+ * previous grade was "again" (a relearning card's interval is 0 by
+ * construction). The streak cannot be restored exactly — "again" zeroes it
+ * without recording what it was — so it stays at 0, which is the safe side:
+ * the card is treated as shaky until it proves otherwise.
+ *
+ * This is the shared amend-not-stack helper for the quiz "retry incorrect"
+ * flow (feature 125) and the "I was actually right" override (item 39):
+ * a corrected answer truly corrects the record instead of adding a second
+ * rep on top of the miss and leaving the lapse in place forever.
+ */
+export function amendSrsGrade(
+  card: SrsCard,
+  previousGrade: SrsGrade,
+  newGrade: SrsGrade,
+  now = Date.now(),
+  config?: Partial<SrsConfig>,
+): SrsCard {
+  const easeDelta =
+    previousGrade === "again"
+      ? -0.2
+      : previousGrade === "hard"
+        ? -0.15
+        : previousGrade === "easy"
+          ? 0.12
+          : 0;
+  const restored: SrsCard = {
+    ...card,
+    ease: clampEase(card.ease - easeDelta),
+    // "again" always sets interval 0, so the pre-miss interval is
+    // unrecoverable; 0 is the honest restoration (a learning card). Other
+    // grades keep the stored interval: the re-grade below recomputes it.
+    interval: previousGrade === "again" ? 0 : card.interval,
+    reps: Math.max(0, card.reps - 1),
+    lapses: Math.max(0, card.lapses - (previousGrade === "again" ? 1 : 0)),
+    streak: previousGrade === "again" ? 0 : Math.max(0, card.streak - 1),
+    lastReviewed: card.lastReviewed,
+  };
+  return schedule(restored, newGrade, now, config);
+}
+
+/**
+ * Feature 122 — the leech drill: the shakiest cards across the library,
+ * weakest first, capped to a short drill (default 5). Drawn from
+ * `collectWeak`, so the drill targets the same cards the Trouble Cards page
+ * lists — but drills them instead of just listing them.
+ */
+export function leechDrill(decks: Deck[], limit = 5): DueItem[] {
+  return collectWeak(decks, limit);
+}
+
+/* ------------------------------------------------------------------ *
+ * Feature 128 — exam-readiness forecast
+ * ------------------------------------------------------------------ */
+
+export interface ExamReadinessDeck {
+  deckId: string;
+  deckTitle: string;
+  /** cards that must be seen before the exam: due now + due before it */
+  workload: number;
+  /** cards per day needed, spread evenly over the days left */
+  cardsPerDay: number;
+  /** date the deck is cleared at the planned daily pace (epoch ms, day start) */
+  readyOn: number;
+  /** true when the planned pace clears the deck on or before exam day */
+  onTrack: boolean;
+  /** concepts dragging readiness: most weak cards first */
+  draggingConcepts: { concept: string; weakCards: number }[];
+}
+
+export interface ExamReadiness {
+  /** whole days left until the exam (0 = today) */
+  daysLeft: number;
+  /** total workload across the decks */
+  workload: number;
+  /** cards per day needed across all decks */
+  cardsPerDay: number;
+  /** latest ready-on date across the decks (epoch ms, day start) */
+  readyOn: number;
+  /** true when every deck is on track */
+  onTrack: boolean;
+  perDeck: ExamReadinessDeck[];
+}
+
+/**
+ * Feature 128 — "Am I ready for my exam on Friday, and what do I need to
+ * do each day to be ready?" A planning view over the existing forecast
+ * buckets, not a new scheduler: the workload is every active card due on or
+ * before the exam (new cards count — they are due now), spread over the
+ * days left at `dailyCapacity` cards a day. Concepts are ranked by how many
+ * weak cards they carry, so the learner sees what is dragging readiness.
+ * An exam date in the past behaves like today (everything is due now).
+ */
+export function examReadiness(
+  decks: Deck[],
+  examDate: number,
+  now = Date.now(),
+  dailyCapacity = 30,
+): ExamReadiness {
+  const dayStart = (t: number) => {
+    const d = new Date(t);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  };
+  const examDay = dayStart(examDate);
+  const today = dayStart(now);
+  const daysLeft = Math.max(0, Math.round((examDay - today) / DAY_MS));
+  const capacity = Math.max(1, Math.floor(dailyCapacity));
+  const span = daysLeft + 1; // today counts as a study day
+
+  const perDeck: ExamReadinessDeck[] = decks.map((deck) => {
+    const map = deck.srs ?? {};
+    const paused = suspendedSet(deck);
+    let workload = 0;
+    const weakByConcept = new Map<string, number>();
+    for (const q of deck.questions) {
+      if (paused.has(q.id)) continue;
+      const card = map[q.id];
+      // Due on or before exam day: new cards (no card / due now) count,
+      // future cards past the exam do not.
+      if (!card || card.due <= examDay + DAY_MS - 1) workload += 1;
+      if (isWeak(card)) {
+        const concept = q.concept?.trim() || "General";
+        weakByConcept.set(concept, (weakByConcept.get(concept) ?? 0) + 1);
+      }
+    }
+    const cardsPerDay = Math.ceil(workload / span);
+    const daysNeeded = Math.ceil(workload / capacity);
+    const readyOn = today + Math.max(0, daysNeeded - 1) * DAY_MS;
+    return {
+      deckId: deck.id,
+      deckTitle: deck.title,
+      workload,
+      cardsPerDay,
+      readyOn,
+      onTrack: readyOn <= examDay,
+      draggingConcepts: Array.from(weakByConcept.entries())
+        .map(([concept, weakCards]) => ({ concept, weakCards }))
+        .sort((a, b) => b.weakCards - a.weakCards)
+        .slice(0, 3),
+    };
+  });
+
+  const workload = perDeck.reduce((sum, d) => sum + d.workload, 0);
+  const readyOn = perDeck.length
+    ? Math.max(...perDeck.map((d) => d.readyOn))
+    : today;
+  return {
+    daysLeft,
+    workload,
+    cardsPerDay: Math.ceil(workload / span),
+    readyOn,
+    onTrack: perDeck.every((d) => d.onTrack),
+    perDeck: perDeck.sort((a, b) => b.workload - a.workload),
+  };
 }

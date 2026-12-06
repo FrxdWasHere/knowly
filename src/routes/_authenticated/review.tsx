@@ -18,7 +18,15 @@ import {
 } from "@/lib/review-navigation";
 import { TYPE_LABELS, formatDuration } from "@/lib/answers";
 import { xpForAnswer } from "@/lib/gamification";
-import { collectDue, collectWeak, formatInterval, type DueItem, type SrsGrade } from "@/lib/srs";
+import {
+  buildDailyReviewQueue,
+  capRetryGrade,
+  collectWeak,
+  formatInterval,
+  leechDrill,
+  type DueItem,
+  type SrsGrade,
+} from "@/lib/srs";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 import type { AnswerRecord } from "@/lib/types";
@@ -80,6 +88,18 @@ function ReviewSession() {
     easy: 0,
   });
   const [done, setDone] = useState(false);
+  // Feature 121 — new cards held back by the daily cap, for the "N new
+  // cards wait for tomorrow" note.
+  const [deferredNew, setDeferredNew] = useState(0);
+  // Feature 122 — relearning tray: cards graded "again" come back once at
+  // the end of the session for a second, deliberate encounter. `inTray`
+  // marks the tray phase, where grades must not touch SRS again (the card
+  // was already graded "again" this session — see capRetryGrade).
+  const [tray, setTray] = useState<DueItem[]>([]);
+  const [inTray, setInTray] = useState(false);
+  // Feature 122 — a card that just hit 3 lapses becomes a leech: offer a
+  // 5-card drill drawn from the weakest cards.
+  const [leechOffer, setLeechOffer] = useState(false);
   // Bumped on "Review again" so a restarted run reshuffles even if the
   // first due card is the same question.
   const [round, setRound] = useState(0);
@@ -89,15 +109,32 @@ function ReviewSession() {
   stateRef.current = state;
   const mathInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  // Feature 121 — due-first queue with a new-card cap: overdue reviews
+  // first (never capped), then new cards up to the cap. Weak mode keeps
+  // its own weakest-first order.
+  const buildQueue = useCallback(() => {
     const decks = deckFilter
       ? stateRef.current.decks.filter((d) => d.id === deckFilter)
       : stateRef.current.decks;
-    setQueue(weakMode ? collectWeak(decks) : collectDue(decks));
+    if (weakMode) {
+      setDeferredNew(0);
+      return collectWeak(decks);
+    }
+    const built = buildDailyReviewQueue(
+      decks,
+      Date.now(),
+      stateRef.current.settings.srs.dailyNewCardCap ?? 20,
+    );
+    setDeferredNew(built.deferredNew);
+    return built.queue;
+  }, [deckFilter, weakMode]);
+
+  useEffect(() => {
+    setQueue(buildQueue());
     setReady(true);
     started.current = Date.now();
     questionStart.current = Date.now();
-  }, [deckFilter, weakMode]);
+  }, [deckFilter, weakMode, buildQueue]);
 
   const item = queue[index];
   const total = queue.length;
@@ -167,10 +204,7 @@ function ReviewSession() {
   // Re-collect what's due now and start over in place (same as a reload
   // would, without dropping the SPA state or scrolling to the top).
   const restart = useCallback(() => {
-    const decks = deckFilter
-      ? stateRef.current.decks.filter((d) => d.id === deckFilter)
-      : stateRef.current.decks;
-    setQueue(weakMode ? collectWeak(decks) : collectDue(decks));
+    setQueue(buildQueue());
     setIndex(0);
     setAnswers([]);
     setXp(0);
@@ -178,15 +212,57 @@ function ReviewSession() {
     setRevealed(false);
     setInput("");
     setDone(false);
+    setTray([]);
+    setInTray(false);
+    setLeechOffer(false);
     setRound((r) => r + 1);
     started.current = Date.now();
     questionStart.current = Date.now();
-  }, [deckFilter, weakMode]);
+  }, [buildQueue]);
+
+  // Feature 122 — start the 5-card leech drill from the done screen.
+  const startLeechDrill = useCallback(() => {
+    const decks = deckFilter
+      ? stateRef.current.decks.filter((d) => d.id === deckFilter)
+      : stateRef.current.decks;
+    const drill = leechDrill(decks, 5);
+    if (!drill.length) return;
+    setQueue(drill);
+    setIndex(0);
+    setAnswers([]);
+    setXp(0);
+    setGradeCounts({ again: 0, hard: 0, good: 0, easy: 0 });
+    setRevealed(false);
+    setInput("");
+    setDone(false);
+    setTray([]);
+    setInTray(false);
+    setLeechOffer(false);
+    setRound((r) => r + 1);
+    started.current = Date.now();
+    questionStart.current = Date.now();
+  }, [deckFilter]);
 
   const grade = useCallback(
     (g: SrsGrade) => {
       if (!item) return;
-      reviewQuestion(item.deckId, item.question.id, g);
+      // Feature 122 — the relearning tray: a card graded "again" was
+      // already scheduled this session, so a tray re-grade must not stack
+      // (capRetryGrade returns null for it) — the retry counts for the
+      // session record but leaves the SRS card alone.
+      const capped = inTray ? capRetryGrade(g, true) : g;
+      if (capped) reviewQuestion(item.deckId, item.question.id, capped);
+      // Feature 122 — missed cards go into the visible relearning tray
+      // and come back at the end of the session; a card that just hit its
+      // third lapse earns a leech-drill offer on the done screen.
+      let nextTray = tray;
+      if (!inTray && g === "again") {
+        nextTray = tray.some((x) => x.question.id === item.question.id)
+          ? tray
+          : [...tray, item];
+        setTray(nextTray);
+        if ((item.card?.lapses ?? 0) >= 2) setLeechOffer(true);
+      }
       const record: AnswerRecord = {
         questionId: item.question.id,
         deckId: item.deckId,
@@ -205,10 +281,21 @@ function ReviewSession() {
       setRevealed(false);
       setInput("");
       questionStart.current = Date.now();
-      if (index + 1 >= total) finish(nextAnswers, nextXp);
-      else setIndex((i) => i + 1);
+      if (index + 1 >= total) {
+        if (!inTray && nextTray.length > 0) {
+          // Main queue done — re-present the missed cards once, as their
+          // own relearning round, before the session closes.
+          setQueue(nextTray);
+          setTray([]);
+          setIndex(0);
+          setInTray(true);
+          setRound((r) => r + 1);
+        } else {
+          finish(nextAnswers, nextXp);
+        }
+      } else setIndex((i) => i + 1);
     },
-    [answers, finish, index, item, reviewQuestion, total, xp],
+    [answers, finish, index, inTray, item, reviewQuestion, total, tray, xp],
   );
 
   useEffect(() => {
@@ -346,6 +433,29 @@ function ReviewSession() {
             {reviewReturnLabel(deckFilter)}
           </Button>
         </div>
+        {leechOffer && (
+          <div className="mt-6 rounded-xl border border-warning/40 bg-warning/8 p-4 text-left">
+            <p className="text-sm font-semibold">A card just became a leech</p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              One of the cards you missed has now lapsed 3 times. Drill the 5 weakest cards
+              right now instead of letting it keep coming back.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button size="sm" onClick={startLeechDrill}>
+                Start 5-card leech drill
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setLeechOffer(false)}>
+                Not now
+              </Button>
+            </div>
+          </div>
+        )}
+        {deferredNew > 0 && (
+          <p className="mt-4 text-xs text-muted-foreground">
+            {deferredNew} new card{deferredNew === 1 ? "" : "s"} held back by your daily
+            new-card cap — {deferredNew === 1 ? "it" : "they"} wait for tomorrow&apos;s review.
+          </p>
+        )}
       </div>
     );
   }
@@ -365,6 +475,19 @@ function ReviewSession() {
           <span className="inline-flex items-center gap-1.5 text-primary">
             <Brain className="size-3.5" /> {total - index} left
           </span>
+          {inTray && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-warning/50 bg-warning/10 px-2 py-0.5 font-medium text-warning">
+              Relearning · {total - index} to retry
+            </span>
+          )}
+          {!inTray && tray.length > 0 && (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5"
+              title="Cards you missed this session — they come back at the end for a second try"
+            >
+              Tray · {tray.length} to relearn
+            </span>
+          )}
           <span>
             {index + 1} / {total}
           </span>
