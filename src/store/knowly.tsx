@@ -1170,6 +1170,34 @@ export async function discardCorruptState(): Promise<void> {
 }
 
 /**
+ * Waits until the browser is idle before running hydration work (#120).
+ *
+ * The parse itself (`JSON.parse` + `normalizeState`) is still synchronous
+ * — it has to be, the state is one object — but it no longer runs in the
+ * first task after mount, competing with first paint and first input.
+ * `requestIdleCallback` fires when the main thread is idle; the 1s
+ * timeout guarantees hydration still happens promptly on a tab that
+ * never idles. Environments without it (older Safari, tests) yield one
+ * macrotask instead, so first paint still happens first.
+ */
+export function waitForHydrationIdle(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  const requestIdleCallback = (
+    window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+    }
+  ).requestIdleCallback;
+  if (typeof requestIdleCallback === "function") {
+    return new Promise((resolve) => {
+      requestIdleCallback(() => resolve(), { timeout: 1000 });
+    });
+  }
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+/**
  * Loads the persisted blob. On failure it returns an empty state *and*
  * quarantines the raw blob under `STORAGE_CORRUPT_KEY` — the caller must not
  * autosave over the original until the user confirms (see `loadFailed` in
@@ -1524,9 +1552,14 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Parse + swap the persisted blob as a transition so the first paint and
     // the first interactions stay responsive even with a large study history.
+    // The parse itself is deferred until the browser is idle (#120): the
+    // shell renders first, and the synchronous JSON.parse + normalizeState
+    // no longer runs in the first task after mount.
     let cancelled = false;
     void (async () => {
       try {
+        await waitForHydrationIdle();
+        if (cancelled) return;
         const persisted = await loadPersistedState();
         if (cancelled) return;
         setLoadFailedFlag(persisted.loadFailed);

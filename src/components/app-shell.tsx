@@ -614,6 +614,7 @@ export function AppShell({
                           type="button"
                           onClick={item.onClick}
                           title={title}
+                          aria-label={title}
                           className={cn(navLinkClass(active), "w-full justify-center px-2")}
                         >
                           {icon}
@@ -623,6 +624,7 @@ export function AppShell({
                           key={`${group.id}-${item.to}-${item.label}-${index}`}
                           to={item.to}
                           title={title}
+                          aria-label={title}
                           className={cn(navLinkClass(active), "justify-center px-2")}
                         >
                           {icon}
@@ -842,7 +844,11 @@ export function AppShell({
                       {user.email}
                     </span>
                     <Button asChild variant="outline" size="sm">
-                      <Link to="/account" title="Account and cloud sync">
+                      <Link
+                        to="/account"
+                        title="Account and cloud sync"
+                        aria-label="Account and cloud sync"
+                      >
                         <Cloud />
                         <span className="hidden sm:inline">Sync</span>
                       </Link>
