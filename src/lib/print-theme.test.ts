@@ -19,13 +19,16 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { EXAM_THEMES } from "./exam-print";
+import { EXAM_PALETTES, EXAM_THEMES, THEME_PALETTES } from "./exam-print";
 import {
   documentThemeContrast,
   documentThemeStyle,
 } from "./document-themes";
+import { resolveDocxExamAppearance } from "./docx-paper-design";
 import { resolveHex } from "./docx-utils";
 import { luminance } from "./themes";
+import { printStylesheet } from "../components/print/course-paper";
+import { modulePrintStylesheet } from "../components/print/module-paper";
 
 function read(rel: string): string {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
@@ -58,6 +61,14 @@ describe("print regression: document themes render in paper mode only", () => {
     expect(read("../components/print/module-paper.tsx")).toContain(
       'documentThemeStyle(skin.theme.id, "paper"',
     );
+    // The exam paper renders through the same path (paperThemeVars +
+    // documentThemeStyle in paper mode + .paper-skin), not just its old
+    // three --exam-* tokens.
+    const examPaper = read("../components/print/exam-paper.tsx");
+    expect(examPaper).toContain('documentThemeStyle(skin.theme.id, "paper"');
+    expect(examPaper).toContain("paperThemeVars(options.theme, options.palette)");
+    expect(examPaper).toContain("paper-skin");
+    expect(examPaper).toContain("paper-theme-${skin.theme.id}");
   });
 
   it("paper mode is a light page with dark ink for every document theme", () => {
@@ -83,6 +94,83 @@ describe("print regression: the stylesheet pins light ink on print sheets", () =
     const report = read("../routes/_authenticated/report.tsx");
     expect(report).toContain("light-sheet rounded-xl");
     expect(read("../styles.css")).toContain(".light-sheet {");
+  });
+});
+
+describe("print regression: exam DOCX honours every theme", () => {
+  it("resolveDocxExamAppearance resolves all 35 themes and gates palettes", () => {
+    const defaults = { theme: "classic" as const, palette: "theme" as const, printStyle: "design" as const };
+    for (const theme of EXAM_THEMES) {
+      const { design, fontFamily, fontSizeHalfPoints } = resolveDocxExamAppearance(
+        {
+          theme: theme.id,
+          palette: "theme",
+          printStyle: "design",
+          fontFamily: "default",
+          fontSize: "normal",
+        },
+        defaults,
+      );
+      expect(design.theme, theme.id).toBe(theme.id);
+      expect(design.accent, theme.id).toMatch(/^[0-9A-F]{6}$/);
+      expect(design.ink, theme.id).toMatch(/^[0-9A-F]{6}$/);
+      expect(fontFamily, theme.id).toBe("Calibri");
+      expect(fontSizeHalfPoints, theme.id).toBe(20);
+      // Palettes stay gated per theme: a palette the theme does not allow
+      // is dropped, never applied.
+      for (const palette of EXAM_PALETTES) {
+        const gated = resolveDocxExamAppearance(
+          {
+            theme: theme.id,
+            palette: palette.id,
+            printStyle: "design",
+            fontFamily: "default",
+            fontSize: "normal",
+          },
+          defaults,
+        ).design;
+        expect(gated.paletteId, `${theme.id}/${palette.id}`).toBe(
+          THEME_PALETTES[theme.id].includes(palette.id) ? palette.id : undefined,
+        );
+      }
+    }
+  });
+});
+
+describe("print regression: dark washes stay legible", () => {
+  it("the exam print sheet drops dark washes and pale ink in print", () => {
+    const css = read("../styles.css");
+    expect(css).toContain(".exam-paper.exam-theme-neon::before,");
+    expect(css).toContain(".exam-paper.exam-theme-sunset::before,");
+    expect(css).toContain(".exam-paper.exam-theme-chalkboard::before {");
+    expect(css).toContain(".exam-theme-sunset .exam-question,");
+    expect(css).toContain(".exam-theme-chalkboard .exam-question,");
+    expect(css).toContain("background-image: none;");
+  });
+
+  it("neon/sunset paper skins flip to light ink (design mode only)", () => {
+    const css = read("../styles.css");
+    expect(css).toContain(".paper-skin.paper-theme-neon:not(.print-friendly),");
+    expect(css).toContain(".paper-skin.paper-theme-sunset:not(.print-friendly) {");
+    const sheet = printStylesheet({ width: 794, height: 1123 });
+    expect(sheet).toContain(
+      ".paper-skin.paper-theme-neon:not(.print-friendly) .paper-flow .print-page,",
+    );
+    expect(sheet).toContain("--document-ink: #f1f5f9;");
+    const moduleSheet = modulePrintStylesheet({ width: 794, height: 1123 }, 900);
+    expect(moduleSheet).toContain(
+      ".paper-skin.paper-theme-sunset:not(.print-friendly) .paper-flow .print-page {",
+    );
+    expect(moduleSheet).toContain("--document-ink: #f1f5f9;");
+  });
+
+  it("flashcard sheets inject print-color-adjust so the wash prints", () => {
+    const sheet = printStylesheet({ width: 794, height: 1123 });
+    expect(sheet).toContain(".deck-flashcards {");
+    expect(sheet).toContain("print-color-adjust: exact !important;");
+    expect(read("../components/print/deck-flashcards.tsx")).toContain(
+      "print-page deck-flashcards",
+    );
   });
 });
 

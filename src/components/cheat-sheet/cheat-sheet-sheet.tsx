@@ -1,7 +1,13 @@
 import type { CSSProperties } from "react";
 import { MathText } from "@/components/math/math-text";
 import { documentThemeStyle, getDocumentThemeDesign } from "@/lib/document-themes";
-import { paperThemeVars, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
+import {
+  paperThemeVars,
+  EXAM_PALETTES,
+  EXAM_THEMES,
+  type ExamPaletteId,
+  type ExamTheme,
+} from "@/lib/exam-print";
 import { cheatSheetStats, type CheatSheet } from "@/lib/cheat-sheets";
 import { hasLatex } from "@/lib/math";
 import type { PrintStyle } from "@/components/print/print-style-menu";
@@ -53,6 +59,52 @@ export const DEFAULT_CHEAT_SHEET_PRINT_OPTIONS: Required<CheatSheetPrintOptions>
   printStyle: "design",
   margin: "standard",
 };
+
+/**
+ * Reads the per-visit print choices (theme, palette, style, margins)
+ * back from localStorage. Corrupt or unknown values fall back to the
+ * defaults; the theme falls back to the shared settings.documentTheme on
+ * a first visit. The list page's Word export reads the same stored
+ * choices so a card exports with the sheet's print options without
+ * opening the editor. The theme stays this sheet's own choice — it does
+ * NOT sync into settings.documentTheme.
+ */
+export function loadStoredCheatSheetPrint(
+  fallbackTheme: ExamTheme,
+): Required<CheatSheetPrintOptions> {
+  const fallback: Required<CheatSheetPrintOptions> = {
+    theme: fallbackTheme,
+    palette: "theme",
+    printStyle: "design",
+    margin: "standard",
+  };
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(CHEAT_SHEET_PRINT_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<Required<CheatSheetPrintOptions>>;
+    return {
+      theme:
+        typeof parsed.theme === "string" && EXAM_THEMES.some((item) => item.id === parsed.theme)
+          ? (parsed.theme as ExamTheme)
+          : fallbackTheme,
+      palette:
+        parsed.palette === "theme" ||
+        (typeof parsed.palette === "string" &&
+          EXAM_PALETTES.some((item) => item.id === parsed.palette))
+          ? (parsed.palette as ExamPaletteId | "theme")
+          : "theme",
+      printStyle: parsed.printStyle === "friendly" ? "friendly" : "design",
+      margin:
+        typeof parsed.margin === "string" &&
+        CHEAT_SHEET_MARGINS.some((item) => item.id === parsed.margin)
+          ? (parsed.margin as CheatSheetMargin)
+          : "standard",
+    };
+  } catch {
+    return fallback;
+  }
+}
 
 export interface CheatSheetPaperColors {
   page: string;

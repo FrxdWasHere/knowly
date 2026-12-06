@@ -1,13 +1,22 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { LayoutGrid, Plus, Printer, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { FileDown, LayoutGrid, Plus, Printer, Search, Trash2, Wand2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
+import { loadStoredCheatSheetPrint } from "@/components/cheat-sheet/cheat-sheet-sheet";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { MathText } from "@/components/math/math-text";
+import { defaultCoursePrintOptions } from "@/components/print/course-paper";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   cheatSheetStats,
   createCheatSheet,
@@ -23,12 +32,18 @@ export const Route = createFileRoute("/_authenticated/cheat-sheets/")({
   component: CheatSheetsPage,
 });
 
+type CheatSheetSort = "recent" | "title" | "sections" | "points";
+
 function CheatSheetsPage() {
   const { state, addCheatSheet, deleteCheatSheet } = useKnowly();
   const [title, setTitle] = useState("");
   const [subject, setSubject] = useState("");
   const [color, setColor] = useState(CHEAT_SHEET_COLORS[0] ?? "#6d8cff");
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState<CheatSheetSort>("recent");
   const [deleteTarget, setDeleteTarget] = useState<CheatSheet | null>(null);
+  const [docxWorkingId, setDocxWorkingId] = useState<string | null>(null);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   const create = () => {
     const sheet = createCheatSheet(title, subject, color);
@@ -38,6 +53,84 @@ function CheatSheetsPage() {
     toast.success("Cheat sheet created", {
       description: "Add sections and points, then print it.",
     });
+  };
+
+  const filtersActive = q !== "" || sort !== "recent";
+  const clearFilters = () => {
+    setQ("");
+    setSort("recent");
+  };
+
+  const sheets = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const list = state.cheatSheets.filter(
+      (sheet) =>
+        needle === "" ||
+        sheet.title.toLowerCase().includes(needle) ||
+        sheet.subject.toLowerCase().includes(needle),
+    );
+    return [...list].sort((a, b) => {
+      switch (sort) {
+        case "title":
+          return a.title.localeCompare(b.title);
+        case "sections":
+          return cheatSheetStats(b).sections - cheatSheetStats(a).sections;
+        case "points":
+          return cheatSheetStats(b).filledPoints - cheatSheetStats(a).filledPoints;
+        default:
+          return b.updatedAt - a.updatedAt;
+      }
+    });
+  }, [state.cheatSheets, q, sort]);
+
+  // Word export straight from the list, with the sheet's stored print
+  // options (theme, palette, print style) — the same call the editor
+  // makes, without opening the editor.
+  const exportDocx = async (sheet: CheatSheet) => {
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setDocxWorkingId(sheet.id);
+    try {
+      // docx is a ~1 MB library — keep it out of the route chunk and load it
+      // only when a Word export is actually requested.
+      const { cheatSheetDocxBlob, DocxExportWarnings, warningsToastDescription } =
+        await import("@/lib/docx-export");
+      const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
+      const stored = loadStoredCheatSheetPrint(state.settings.documentTheme ?? "classic");
+      const warnings = new DocxExportWarnings();
+      const blob = await cheatSheetDocxBlob(
+        sheet,
+        {
+          paper: defaultCoursePrintOptions.paper,
+          orientation: defaultCoursePrintOptions.orientation,
+          fontScale: defaultCoursePrintOptions.fontScale,
+          typeface: defaultCoursePrintOptions.typeface,
+          spacing: defaultCoursePrintOptions.spacing,
+          footerStyle: defaultCoursePrintOptions.footerStyle,
+          theme: stored.theme,
+          palette: stored.palette,
+          printStyle: stored.printStyle,
+        },
+        undefined,
+        warnings,
+        { signal: controller.signal },
+      );
+      downloadBlob(blob, `${sanitizeDocxFilename(sheet.title, "cheat sheet")} — cheat sheet.docx`);
+      toast.success("Word document downloaded", {
+        description: warningsToastDescription(warnings),
+      });
+    } catch (error) {
+      if (error instanceof Error && error.name === "DocxExportAbortedError") {
+        toast.info("Word export cancelled");
+        return;
+      }
+      console.error("DOCX export failed:", error);
+      const message = error instanceof Error ? error.message : String(error);
+      toast.error("The Word file didn't download", { description: message.slice(0, 200) });
+    } finally {
+      if (exportAbortRef.current === controller) exportAbortRef.current = null;
+      setDocxWorkingId((current) => (current === sheet.id ? null : current));
+    }
   };
 
   return (
@@ -94,11 +187,45 @@ function CheatSheetsPage() {
           <Button onClick={create}>
             <Plus /> Create
           </Button>
+          <Button variant="outline" asChild>
+            <Link to="/cheat-sheets/forge">
+              <Wand2 /> Forge
+            </Link>
+          </Button>
         </div>
       </div>
 
+      <div className="mb-6 mt-4 flex flex-wrap gap-3">
+        <div className="relative min-w-56 flex-1">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search cheat sheets, subjects…"
+            aria-label="Search cheat sheets, subjects"
+            className="pl-9"
+          />
+        </div>
+        <Select value={sort} onValueChange={(value) => setSort(value as CheatSheetSort)}>
+          <SelectTrigger className="w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="recent">Recently updated</SelectItem>
+            <SelectItem value="title">Title A–Z</SelectItem>
+            <SelectItem value="sections">Most sections</SelectItem>
+            <SelectItem value="points">Most key points</SelectItem>
+          </SelectContent>
+        </Select>
+        {filtersActive && (
+          <Button variant="outline" onClick={clearFilters}>
+            Clear search &amp; filters
+          </Button>
+        )}
+      </div>
+
       {state.cheatSheets.length === 0 ? (
-        <div className="panel mt-4 p-8 text-center">
+        <div className="panel p-8 text-center">
           <LayoutGrid className="mx-auto size-8 text-muted-foreground" />
           <h2 className="mt-4 font-display text-lg font-semibold">No cheat sheets yet</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
@@ -106,50 +233,77 @@ function CheatSheetsPage() {
             points each, printed on one page.
           </p>
         </div>
+      ) : sheets.length === 0 ? (
+        <div className="panel grid place-items-center p-16 text-center">
+          <LayoutGrid className="size-8 text-muted-foreground" />
+          <p className="mt-4 font-medium">No cheat sheets match those filters</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Try a different search term, or clear the filters to see the whole library.
+          </p>
+          <Button className="mt-5" variant="outline" onClick={clearFilters}>
+            Clear search &amp; filters
+          </Button>
+        </div>
       ) : (
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {state.cheatSheets.map((sheet) => {
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {sheets.map((sheet) => {
             const stats = cheatSheetStats(sheet);
             return (
-              <article key={sheet.id} className="panel flex flex-col p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="truncate font-display text-base font-semibold">
-                      {hasLatex(sheet.title) ? <MathText text={sheet.title} /> : sheet.title}
-                    </h2>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {[
-                        sheet.subject,
-                        `${stats.sections} sections`,
-                        `${stats.filledPoints} key points`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  </div>
-                  <span
-                    aria-hidden
-                    className="mt-1 size-3.5 shrink-0 rounded-full"
-                    style={{ background: sheet.color }}
-                  />
-                </div>
-                <p className="mt-2 text-[11px] text-muted-foreground">
-                  Updated {new Date(sheet.updatedAt).toLocaleDateString()}
-                </p>
-                <div className="mt-4 flex items-center gap-2">
-                  <Button asChild size="sm" className="flex-1">
-                    <Link to="/cheat-sheets/$cheatSheetId" params={{ cheatSheetId: sheet.id }}>
-                      <Printer /> Open & print
-                    </Link>
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setDeleteTarget(sheet)}
-                    aria-label={`Delete ${sheet.title}`}
+              <article key={sheet.id} className="panel group relative overflow-hidden p-0">
+                <div className="h-20 w-full" style={{ background: sheet.color, opacity: 0.85 }} />
+                <div className="p-5">
+                  <Link
+                    to="/cheat-sheets/$cheatSheetId"
+                    params={{ cheatSheetId: sheet.id }}
+                    className="font-display text-lg font-bold hover:text-primary"
                   >
-                    <Trash2 />
-                  </Button>
+                    {hasLatex(sheet.title) ? <MathText text={sheet.title} /> : sheet.title}
+                  </Link>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {[
+                      sheet.subject,
+                      `${stats.sections} sections`,
+                      `${stats.filledPoints} key points`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                  <p className="mt-2 text-[11px] text-muted-foreground">
+                    Updated {new Date(sheet.updatedAt).toLocaleDateString()}
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button size="sm" asChild className="flex-1">
+                      <Link to="/cheat-sheets/$cheatSheetId" params={{ cheatSheetId: sheet.id }}>
+                        Edit
+                      </Link>
+                    </Button>
+                    <Button size="sm" variant="outline" asChild>
+                      <Link
+                        to="/cheat-sheets/$cheatSheetId"
+                        params={{ cheatSheetId: sheet.id }}
+                        search={{ print: "1" }}
+                      >
+                        <Printer /> Print
+                      </Link>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => exportDocx(sheet)}
+                      disabled={docxWorkingId === sheet.id}
+                      aria-label={`Download ${sheet.title} as a Word file`}
+                    >
+                      <FileDown /> {docxWorkingId === sheet.id ? "Exporting…" : "Word"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setDeleteTarget(sheet)}
+                      aria-label={`Delete ${sheet.title}`}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
                 </div>
               </article>
             );

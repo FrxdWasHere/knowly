@@ -2025,6 +2025,19 @@ export function modulePrintStylesheet(dims: { width: number; height: number }, c
   }
   .print-page:last-of-type { break-after: auto; page-break-after: auto; }
   .module-paper { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  /* Dark washes (neon, sunset) print dark, so the ink flips light for
+     those themes — the default dark ink would vanish into the wash. The
+     vars are redefined on the sheet itself so they win over the values
+     inherited from the .paper-skin wrapper. Design mode only: friendly
+     strips the wash, so it keeps the dark ink. */
+  .paper-skin.paper-theme-neon:not(.print-friendly) .paper-flow .print-page,
+  .paper-skin.paper-theme-sunset:not(.print-friendly) .paper-flow .print-page {
+    --foreground: #f1f5f9;
+    --card-foreground: #f1f5f9;
+    --muted-foreground: #cbd5e1;
+    --document-ink: #f1f5f9;
+    --document-muted: #cbd5e1;
+  }
   /* Two-column flow: never strand a heading at the bottom of a column. */
   .paper-columns h1, .paper-columns h2, .paper-columns h3, .paper-columns h4 { break-after: avoid; }
   /* hard ceiling: content can never spill into the footer band, even if a

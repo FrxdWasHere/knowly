@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   Printer,
   Library,
@@ -9,6 +9,11 @@ import {
   FileText,
   Layers,
   Sparkles,
+  Search,
+  BookOpen,
+  GraduationCap,
+  LayoutGrid,
+  type LucideIcon,
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -19,6 +24,10 @@ import { ExamPaper } from "@/components/print/exam-paper";
 import { MultiPaperConfig } from "@/components/print/multi-paper-config";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
+import { CoursePrintStudio } from "@/components/print/course-print-studio";
+import { ModulePrintStudio } from "@/components/print/module-print-studio";
+import { DeckFlashcardsStudio } from "@/components/print/deck-flashcards-studio";
+import { CheatSheetPrintStudio } from "@/components/print/cheat-sheet-studio";
 import { ShareButton } from "@/components/share/share-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +43,8 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { createId } from "@/lib/id";
+import { decksForCourse } from "@/lib/courses";
+import { cheatSheetStats, type CheatSheet } from "@/lib/cheat-sheets";
 import {
   ALL_DIFFICULTIES,
   ALL_TYPES,
@@ -56,9 +67,20 @@ import { cn } from "@/lib/utils";
 import { useKnowly } from "@/store/knowly";
 
 export const Route = createFileRoute("/_authenticated/print")({
-  validateSearch: (search: Record<string, unknown>): { paper?: string; deckId?: string } => ({
+  validateSearch: (search: Record<string, unknown>): {
+    paper?: string;
+    deckId?: string;
+    type?: PrintType;
+    id?: string;
+  } => ({
     ...(typeof search["paper"] === "string" ? { paper: search["paper"] as string } : {}),
     ...(typeof search["deckId"] === "string" ? { deckId: search["deckId"] } : {}),
+    // Unknown types fall back to the exam builder (the default tab).
+    ...(typeof search["type"] === "string" &&
+    (PRINT_TYPES as readonly string[]).includes(search["type"])
+      ? { type: search["type"] as PrintType }
+      : {}),
+    ...(typeof search["id"] === "string" ? { id: search["id"] } : {}),
   }),
   head: () => ({
     meta: [
@@ -77,10 +99,234 @@ export const Route = createFileRoute("/_authenticated/print")({
   }),
   component: () => (
     <AppPage>
-      <PrintExamPage />
+      <PrintHubPage />
     </AppPage>
   ),
 });
+
+export const PRINT_TYPES = ["exam", "module", "course", "cheat-sheet", "flashcard"] as const;
+export type PrintType = (typeof PRINT_TYPES)[number];
+
+const PRINT_TABS: { id: PrintType; label: string; icon: LucideIcon; hint: string }[] = [
+  { id: "exam", label: "Exam print", icon: FileText, hint: "Paper exam + answer key" },
+  { id: "module", label: "Module print", icon: BookOpen, hint: "One module as a study sheet" },
+  { id: "course", label: "Course print", icon: GraduationCap, hint: "A whole course as a book set" },
+  { id: "cheat-sheet", label: "Cheat sheet print", icon: LayoutGrid, hint: "Dense one-page revision cards" },
+  { id: "flashcard", label: "Flashcard print", icon: Layers, hint: "Front and back cards, down to A7" },
+];
+
+/**
+ * The print hub: a type tab strip over the five print studios. The exam
+ * builder is the default tab, so /print with no query renders exactly what
+ * it rendered before the hub existed. The other four tabs show a picker
+ * first (search + one item per row); picking an item writes ?type=&id= to
+ * the URL and renders that item's studio below the picker, with the live
+ * preview on the right — the same skeleton the exam builder already used.
+ */
+function PrintHubPage() {
+  const search = Route.useSearch();
+  const activeType: PrintType = search.type ?? "exam";
+
+  return (
+    <div className="max-w-6xl">
+      <div className="print-hide mb-6 flex flex-wrap gap-1.5" role="tablist" aria-label="Print types">
+        {PRINT_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = tab.id === activeType;
+          return (
+            <Button
+              key={tab.id}
+              asChild
+              size="sm"
+              variant={active ? "default" : "outline"}
+              role="tab"
+              aria-selected={active}
+              title={tab.hint}
+            >
+              <Link to="/print" search={tab.id === "exam" ? {} : { type: tab.id }}>
+                <Icon /> {tab.label}
+              </Link>
+            </Button>
+          );
+        })}
+      </div>
+      {activeType === "exam" ? (
+        <PrintExamPage />
+      ) : (
+        <PrintHubContent type={activeType} />
+      )}
+    </div>
+  );
+}
+
+type HubRow = {
+  id: string;
+  title: string;
+  meta: string;
+  color?: string;
+  disabled?: boolean;
+  disabledNote?: string;
+};
+
+function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
+  const { state } = useKnowly();
+  const search = Route.useSearch();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+
+  const pickedId = search.id;
+  const tab = PRINT_TABS.find((t) => t.id === type)!;
+
+  const rows: HubRow[] = useMemo(() => {
+    if (type === "module") {
+      return state.modules.map((module) => ({
+        id: module.id,
+        title: module.title,
+        meta: `${module.subject} · ${module.blocks.length} block${module.blocks.length === 1 ? "" : "s"} · ${module.questions.length} question${module.questions.length === 1 ? "" : "s"}`,
+        color: module.color,
+      }));
+    }
+    if (type === "course") {
+      return state.courses.map((course) => ({
+        id: course.id,
+        title: course.title,
+        meta: `${course.modules.length} module${course.modules.length === 1 ? "" : "s"} · ${decksForCourse(course, state.decks).length} linked deck${decksForCourse(course, state.decks).length === 1 ? "" : "s"}`,
+        color: course.color,
+      }));
+    }
+    if (type === "cheat-sheet") {
+      return state.cheatSheets.map((sheet) => {
+        const stats = cheatSheetStats(sheet);
+        return {
+          id: sheet.id,
+          title: sheet.title,
+          meta: `${sheet.subject} · ${stats.sections} section${stats.sections === 1 ? "" : "s"} · ${stats.points} key point${stats.points === 1 ? "" : "s"} · Updated ${new Date(sheet.updatedAt).toLocaleDateString()}`,
+          color: sheet.color,
+        };
+      });
+    }
+    return state.decks.map((deck) => ({
+      id: deck.id,
+      title: deck.title,
+      meta: `${deck.subject} · ${deck.questions.length} question${deck.questions.length === 1 ? "" : "s"}`,
+      color: deck.color,
+      disabled: deck.questions.length === 0,
+      disabledNote: "No questions yet",
+    }));
+  }, [type, state.modules, state.courses, state.cheatSheets, state.decks]);
+
+  const pickedRow = pickedId ? rows.find((row) => row.id === pickedId) : undefined;
+  const pickedModule =
+    type === "module" ? state.modules.find((m) => m.id === pickedId) : undefined;
+  const pickedCourse =
+    type === "course" ? state.courses.find((c) => c.id === pickedId) : undefined;
+  const pickedDeck =
+    type === "flashcard" ? state.decks.find((d) => d.id === pickedId) : undefined;
+  const pickedSheet: CheatSheet | undefined =
+    type === "cheat-sheet" ? state.cheatSheets.find((s) => s.id === pickedId) : undefined;
+
+  const needle = query.trim().toLowerCase();
+  const visibleRows = needle
+    ? rows.filter(
+        (row) =>
+          row.title.toLowerCase().includes(needle) || row.meta.toLowerCase().includes(needle),
+      )
+    : rows;
+
+  const emptyText =
+    type === "module"
+      ? "No modules yet — forge one or import one first."
+      : type === "course"
+        ? "No courses yet."
+        : type === "cheat-sheet"
+          ? "No cheat sheets yet — make one from the Cheat Sheets page."
+          : "No decks yet — make one or bring one in first, or paste questions on the Exam print tab.";
+
+  const select = (id: string) => {
+    void navigate({ to: "/print", search: { type, id } });
+  };
+  const clearSelection = () => {
+    setQuery("");
+    void navigate({ to: "/print", search: { type } });
+  };
+
+  return (
+    <div>
+      {!pickedRow ? (
+        <section className="panel p-5">
+          <h2 className="text-sm font-semibold">Pick a {tab.label.toLowerCase().replace(" print", "")} to print</h2>
+          <p className="mt-1 text-xs text-muted-foreground">{tab.hint} — search, pick one, and the options appear below with a live preview.</p>
+          <div className="relative mt-4">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={`Search ${type === "flashcard" ? "decks" : type === "cheat-sheet" ? "cheat sheets" : `${type}s`}…`}
+              className="pl-9"
+              aria-label="Search"
+            />
+          </div>
+          <div className="mt-4 space-y-2">
+            {rows.length === 0 && (
+              <p className="text-xs text-muted-foreground">{emptyText}</p>
+            )}
+            {rows.length > 0 && visibleRows.length === 0 && (
+              <p className="text-xs text-muted-foreground">
+                Nothing matches “{query.trim()}” — try a different search.
+              </p>
+            )}
+            {visibleRows.map((row) => (
+              <button
+                key={row.id}
+                type="button"
+                disabled={row.disabled}
+                onClick={() => select(row.id)}
+                className={cn(
+                  "press flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                  row.disabled
+                    ? "cursor-not-allowed border-border opacity-60"
+                    : "border-border hover:border-primary/40",
+                )}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  {row.color && (
+                    <span
+                      aria-hidden
+                      className="size-3 shrink-0 rounded-full border border-border"
+                      style={{ backgroundColor: row.color }}
+                    />
+                  )}
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{row.title}</span>
+                    <span className="text-[11px] text-muted-foreground">{row.meta}</span>
+                  </span>
+                </span>
+                {row.disabled && row.disabledNote && (
+                  <span className="shrink-0 text-[11px] text-muted-foreground">{row.disabledNote}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <>
+          <div className="panel mb-4 flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <p className="text-sm">
+              Printing: <span className="font-semibold">{pickedRow.title}</span>
+            </p>
+            <Button variant="ghost" size="sm" onClick={clearSelection}>
+              Change
+            </Button>
+          </div>
+          {type === "module" && pickedModule && <ModulePrintStudio module={pickedModule} />}
+          {type === "course" && pickedCourse && <CoursePrintStudio course={pickedCourse} />}
+          {type === "flashcard" && pickedDeck && <DeckFlashcardsStudio deck={pickedDeck} />}
+          {type === "cheat-sheet" && pickedSheet && <CheatSheetPrintStudio sheet={pickedSheet} />}
+        </>
+      )}
+    </div>
+  );
+}
 
 function Chip({
   active,
@@ -118,6 +364,7 @@ function PrintExamPage() {
   const fromPaper = search.paper ? state.papers.find((p) => p.id === search.paper) : undefined;
 
   const [source, setSource] = useState<"decks" | "json">(fromPaper ? "json" : "decks");
+  const [deckSearch, setDeckSearch] = useState("");
   const [deckIds, setDeckIds] = useState<string[]>(() =>
     search.deckId ? [search.deckId] : decks[0] ? [decks[0].id] : [],
   );
@@ -506,8 +753,29 @@ function PrintExamPage() {
                     No decks yet — make one or bring one in first, or paste questions here.
                   </p>
                 )}
-                {(search.deckId ? decks.filter((deck) => deck.id === search.deckId) : decks).map(
-                  (d) => {
+                {!search.deckId && decks.length > 0 && (
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={deckSearch}
+                      onChange={(e) => setDeckSearch(e.target.value)}
+                      placeholder="Search decks…"
+                      className="pl-9"
+                      aria-label="Search decks"
+                    />
+                  </div>
+                )}
+                {(search.deckId ? decks.filter((deck) => deck.id === search.deckId) : decks)
+                  .filter((d) => {
+                    const needle = deckSearch.trim().toLowerCase();
+                    if (!needle) return true;
+                    return (
+                      d.title.toLowerCase().includes(needle) ||
+                      d.subject.toLowerCase().includes(needle) ||
+                      d.tags.some((tag) => tag.toLowerCase().includes(needle))
+                    );
+                  })
+                  .map((d) => {
                     const active = deckIds.includes(d.id);
                     return (
                       <button
@@ -538,8 +806,7 @@ function PrintExamPage() {
                         </span>
                       </button>
                     );
-                  },
-                )}
+                  })}
               </div>
             ) : (
               <div className="mt-4">
