@@ -1,5 +1,9 @@
 import { jsonFileRule, mathPromptSection, SAMPLE_NOTE, STRICT_FORMAT_RULES } from "./prompt";
 import type { Course, CourseBlock, Module } from "./types";
+import {
+  CHEAT_SHEET_MAX_POINTS_PER_SECTION,
+  CHEAT_SHEET_MAX_SECTIONS,
+} from "./cheat-sheets";
 
 /* ------------------------------------------------------------------ *
  * Cheat-sheet prompts — Prompt Forge output #4.
@@ -61,11 +65,13 @@ export const SAMPLE_CHEAT_SHEET_JSON = `{
 /** Density bounds for the forge sliders. The maxima are generous on
  * purpose: a long module can need twenty sections, and a dense topic
  * fifteen points — the prompt clamp, the sliders and the import
- * validation (which has no count cap) all agree on these numbers. */
+ * validation (which trims past these caps with a warning) all agree on
+ * these numbers. The caps live in `cheat-sheets.ts`; these names stay
+ * so existing imports keep working. */
 export const CHEAT_SHEET_SECTIONS_MIN = 3;
-export const CHEAT_SHEET_SECTIONS_MAX = 20;
+export const CHEAT_SHEET_SECTIONS_MAX = CHEAT_SHEET_MAX_SECTIONS;
 export const CHEAT_SHEET_POINTS_MIN = 2;
-export const CHEAT_SHEET_POINTS_MAX = 15;
+export const CHEAT_SHEET_POINTS_MAX = CHEAT_SHEET_MAX_POINTS_PER_SECTION;
 export const CHEAT_SHEET_DEFAULT_SECTIONS = 6;
 export const CHEAT_SHEET_DEFAULT_POINTS_PER_SECTION = 4;
 

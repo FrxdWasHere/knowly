@@ -1580,7 +1580,7 @@ function UnitView({
     }
     case "image":
       return (
-        <figure className="text-center">
+        <figure className="break-inside-avoid text-center">
           {data.block.url && (
             <img
               src={data.block.url}
@@ -1982,6 +1982,11 @@ function CoverBodyClassic({
                 <span className="min-w-0">{objective}</span>
               </li>
             ))}
+            {course.objectives.length > 5 && (
+              <li className="flex gap-2 text-[0.95em] italic text-muted-foreground">
+                <span className="min-w-0">+{course.objectives.length - 5} more objectives inside</span>
+              </li>
+            )}
           </ul>
         )}
       </div>
