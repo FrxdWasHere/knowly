@@ -25,6 +25,7 @@ import { SocialAvatar } from "@/components/social/social-avatar";
 import { Button } from "@/components/ui/button";
 import { describeSocialError } from "@/lib/friends-ui";
 import { createDM } from "@/lib/social/chat";
+import { getDemoMyId } from "@/lib/social/demo-social";
 import {
   acceptFriendRequest,
   declineFriendRequest,
@@ -59,9 +60,12 @@ export function anchorProfilePopover(clientX: number, clientY: number): ProfileP
 function PopoverCard({
   profile,
   fallbackName,
+  isSelf,
 }: {
   profile: SocialProfile | null;
   fallbackName: string;
+  /** The card belongs to the viewer: they are online by definition. */
+  isSelf: boolean;
 }) {
   const avatarUrl = useAvatarUrl(profile?.avatar_image);
   if (!profile) {
@@ -86,7 +90,7 @@ function PopoverCard({
       </article>
     );
   }
-  return <ProfileCard profile={profile} avatarUrl={avatarUrl} status="offline" />;
+  return <ProfileCard profile={profile} avatarUrl={avatarUrl} status={isSelf ? "online" : "offline"} />;
 }
 
 export function ProfilePopover({
@@ -105,7 +109,7 @@ export function ProfilePopover({
   onOpenThread: (threadId: string) => void;
 }) {
   const { user } = useAuth();
-  const myId = user?.id ?? null;
+  const myId = user?.id ?? getDemoMyId();
   const [profile, setProfile] = useState<SocialProfile | null>(null);
   const [friendship, setFriendship] = useState<Friendship | null>(null);
   const [loading, setLoading] = useState(true);
@@ -214,7 +218,7 @@ export function ProfilePopover({
           </div>
         ) : (
           <>
-            <PopoverCard profile={profile} fallbackName={fallbackName} />
+            <PopoverCard profile={profile} fallbackName={fallbackName} isSelf={isSelf} />
             <div className="mt-2 flex gap-2 rounded-2xl border border-border bg-card p-2">
               {isSelf ? (
                 <Button asChild className="flex-1">

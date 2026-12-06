@@ -208,7 +208,7 @@ export function AppShell({
   sharedView?: boolean | SharedViewOptions;
 }) {
   const { state, updateSettings } = useKnowly();
-  const { user, signOut } = useAuth();
+  const { user, signOut, isDemoSession, demoProfile } = useAuth();
   const [isOnline, setIsOnline] = useState(true);
   const avatarUrl = useAvatarUrl(state.settings.avatarImage);
   const palette = useCommandPalette();
@@ -445,10 +445,12 @@ export function AppShell({
   }, [sharedView, state.decks]);
   // Pending friend requests for the sidebar badge (5.2.3): the real
   // incoming-list length, loaded on sign-in and refreshed live when
-  // friendships change. 0 (or unconfigured / signed-out) hides it.
+  // friendships change. 0 (or unconfigured / signed-out) hides it. A demo
+  // session counts as signed in here — the demo incoming list (Noah Kim)
+  // is what the badge counts.
   const [pendingFriendRequests, setPendingFriendRequests] = useState(0);
   useEffect(() => {
-    if (!user || !isSocialConfigured()) {
+    if (!isDemoSession && (!user || !isSocialConfigured())) {
       setPendingFriendRequests(0);
       return;
     }
@@ -463,7 +465,7 @@ export function AppShell({
       cancelled = true;
       unsubscribe();
     };
-  }, [user]);
+  }, [user, isDemoSession]);
   const density = state.settings.density;
   const pad =
     density === "compact"
@@ -713,8 +715,8 @@ export function AppShell({
                       : "View and print this resource. Shared decks can also be added to your library."}
                   </p>
                   <Button asChild size="sm" className="mt-3 w-full">
-                    <Link to={user ? "/dashboard" : "/login"}>
-                      {user ? "Open workspace" : "Create free account"}
+                    <Link to={user || isDemoSession ? "/dashboard" : "/login"}>
+                      {user || isDemoSession ? "Open workspace" : "Create free account"}
                     </Link>
                   </Button>
                 </div>
@@ -799,9 +801,9 @@ export function AppShell({
           <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
             {sharedView ? (
               <Button asChild variant="outline" size="sm">
-                <Link to={user ? "/dashboard" : "/login"}>
-                  {user ? <LayoutDashboard /> : <LogIn />}
-                  <span>{user ? "Open workspace" : "Sign in"}</span>
+                <Link to={user || isDemoSession ? "/dashboard" : "/login"}>
+                  {user || isDemoSession ? <LayoutDashboard /> : <LogIn />}
+                  <span>{user || isDemoSession ? "Open workspace" : "Sign in"}</span>
                 </Link>
               </Button>
             ) : (
@@ -846,6 +848,36 @@ export function AppShell({
                       className="hidden md:inline-flex"
                       aria-label="Sign out"
                       title="Sign out"
+                      onClick={() => {
+                        void signOut().catch((error: unknown) => {
+                          console.error("[Auth] Sign-out failed:", error);
+                          toast.error("Could not sign out. Please try again.");
+                        });
+                      }}
+                    >
+                      <LogOut />
+                      <span className="hidden sm:inline">Sign out</span>
+                    </Button>
+                  </>
+                ) : isDemoSession && demoProfile ? (
+                  <>
+                    <span
+                      className="hidden max-w-36 truncate text-xs font-semibold text-muted-foreground lg:inline"
+                      title={`${demoProfile.display_name} (demo profile — local only, no account)`}
+                    >
+                      {demoProfile.display_name}
+                      {demoProfile.username ? ` @${demoProfile.username}` : ""}
+                    </span>
+                    <span className="hidden rounded-full border border-border bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary sm:inline">
+                      Demo
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="hidden md:inline-flex"
+                      aria-label="Sign out of the demo"
+                      title="Sign out of the demo"
                       onClick={() => {
                         void signOut().catch((error: unknown) => {
                           console.error("[Auth] Sign-out failed:", error);
