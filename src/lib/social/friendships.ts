@@ -39,6 +39,27 @@ export async function sendFriendRequest(addresseeId: string): Promise<SocialResu
   }
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  // A declined request used to brick the pair forever: the unique pair
+  // index rejects a second insert, and nothing ever freed the slot
+  // (Item 12). Revive a declined row back to pending instead of
+  // inserting — the same status-only update accept/decline already use,
+  // so no new RLS surface. The row keeps its original direction; either
+  // side can then accept it.
+  const existing = await getFriendshipWith(addresseeId);
+  if (!existing.ok) return existing;
+  if (existing.data?.status === "declined") {
+    const revived = await client
+      .from("friendships")
+      .update({ status: "pending" })
+      .eq("id", existing.data.id)
+      .eq("status", "declined")
+      .select("*")
+      .single();
+    return wrapQuery(revived, "Could not send the friend request.") as SocialResult<Friendship>;
+  }
+  if (existing.data?.status === "blocked") {
+    return socialError("conflict", "You can't send a friend request to this person.");
+  }
   const result = await client
     .from("friendships")
     .insert({ requester_id: auth.userId, addressee_id: addresseeId, status: "pending" })

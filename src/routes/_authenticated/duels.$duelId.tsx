@@ -52,7 +52,7 @@ type LoadState =
 function DuelDetailPage() {
   const { duelId } = Route.useParams();
   const navigate = useNavigate();
-  const { state, setState } = useKnowly();
+  const { state, recordSession } = useKnowly();
   const [load, setLoad] = useState<LoadState>({ status: "loading" });
   const [busy, setBusy] = useState(false);
   const [h2h, setH2h] = useState<{ wins: number; losses: number; draws: number; total: number } | null>(null);
@@ -80,9 +80,11 @@ function DuelDetailPage() {
     }
     setLoad({ status: "ready", myId, duel });
     // Win bonus: the first submitter's win is only payable when they next
-    // open the duel (see social-sync.ts) — pay it here if I won.
+    // open the duel (see social-sync.ts) — pay it here if I won. The
+    // bonus is recorded as a real session (Item 14), so it lands in
+    // history and the league instead of only the local XP total.
     if (duel.status === "completed" && duel.winner_id === myId) {
-      if (maybeAwardDuelWinBonus({ duel, myId, setState })) {
+      if (maybeAwardDuelWinBonus({ duel, myId, recordSession })) {
         toast.success("Duel win bonus: +25 XP.");
       }
     }

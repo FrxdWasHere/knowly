@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { useKnowly } from "@/store/knowly";
 import { isSocialConfigured } from "@/lib/social/social-client";
-import { listMyDuels, markDuelExpired } from "@/lib/social/duels";
+import { isStuckDuel, listMyDuels, markDuelExpired, repairStuckDuel } from "@/lib/social/duels";
 import { isDuelExpired } from "@/lib/social/duel-scoring";
 import type { Duel } from "@/lib/social/types";
 import { isMyTurnToPlay } from "@/lib/social-helpers";
@@ -72,13 +72,18 @@ function DuelsPage() {
       setLoad({ status: "error", message: listed.message });
       return;
     }
-    // Expire stale open duels (fire-and-forget), then show the fresh list.
+    // Expire stale open duels and repair race-wedged ones (Item 11:
+    // both scores posted but still "active"), then show the fresh list.
     const stale = listed.data.filter(
       (d) =>
         (d.status === "pending" || d.status === "active") && isDuelExpired(d.expires_at),
     );
-    if (stale.length) {
-      await Promise.all(stale.map((d) => markDuelExpired(d.id).catch(() => null)));
+    const stuck = listed.data.filter(isStuckDuel);
+    if (stale.length || stuck.length) {
+      await Promise.all([
+        ...stale.map((d) => markDuelExpired(d.id).catch(() => null)),
+        ...stuck.map((d) => repairStuckDuel(d).catch(() => null)),
+      ]);
       const refreshed = await listMyDuels();
       if (refreshed.ok) {
         setLoad({ status: "ready", myId: friends.myId, duels: refreshed.data, friends: friends.friends });

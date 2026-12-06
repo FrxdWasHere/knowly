@@ -36,4 +36,14 @@ describe("syncSocialAfterSession", () => {
     expect(result.status).toBe("skipped");
     expect(result).toEqual({ status: "skipped", reason: "nothing-answered" });
   });
+
+  it("lets a duel win bonus session past the nothing-answered gate (Item 14)", async () => {
+    __resetSocialSyncForTests();
+    const s = summary({ answered: 0, correct: 0, xpEarned: 25, isDuelWinBonus: true });
+    const result = await syncSocialAfterSession({ summary: s, history: [s] });
+    // Social is unconfigured in tests, so it stops at the config check —
+    // not at the nothing-answered gate: the bonus reached the sync path
+    // that upserts the weekly league total.
+    expect(result).toEqual({ status: "skipped", reason: "unconfigured" });
+  });
 });

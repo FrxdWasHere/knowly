@@ -151,6 +151,27 @@ export function LiveRoom({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room.id, userId, displayName]);
 
+  // Item 13: mySubmitted is page-local state, so a refresh mid-question
+  // would forget I already answered and let me answer again. Rebuild it
+  // from my stored player row whenever the player list loads — the
+  // server row is the record, and the server also rejects a second
+  // answer for the same question. A stored answer carries no `given`
+  // text, so a restored answer locks the question and shows
+  // correct/incorrect without highlighting a chosen option — and it
+  // never overwrites an answer submitted in this page load.
+  useEffect(() => {
+    if (!myPlayer) return;
+    setMySubmitted((prev) => {
+      let next = prev;
+      for (const a of myPlayer.answers ?? []) {
+        if (!(a.questionIndex in next)) {
+          next = { ...next, [a.questionIndex]: { given: "", correct: a.correct } };
+        }
+      }
+      return next;
+    });
+  }, [myPlayer]);
+
   // A new question starts a fresh 30-second window on this client.
   useEffect(() => {
     if (room.status === "active" && currentQuestion) {
