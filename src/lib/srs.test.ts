@@ -9,6 +9,7 @@ import {
   deckSrs,
   forecast,
   gradeFromOutcome,
+  isCardActive,
   isDue,
   newCard,
   previewInterval,
@@ -265,5 +266,25 @@ describe("bug bash 2", () => {
     });
     // (young 1 + mature 1) / total 4 = 50%
     expect(deckSrs(mixed, NOW).health).toBe(50);
+  });
+});
+
+describe("isCardActive (#8)", () => {
+  it("is true for a normal card and false for a paused one", () => {
+    const d = deck("d1", [q("a"), q("b")], { suspended: ["b"] });
+    expect(isCardActive(d, "a")).toBe(true);
+    expect(isCardActive(d, "b")).toBe(false);
+  });
+
+  it("is true for every card when nothing is suspended", () => {
+    const d = deck("d1", [q("a"), q("b")]);
+    expect(isCardActive(d, "a")).toBe(true);
+    expect(isCardActive(d, "b")).toBe(true);
+  });
+
+  it("is true when the suspended list is missing entirely", () => {
+    const d = deck("d1", [q("a")]);
+    delete (d as Partial<Deck>).suspended;
+    expect(isCardActive(d, "a")).toBe(true);
   });
 });

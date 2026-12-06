@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canAutosave, loadPersistedState, normalizeState, STORAGE_CORRUPT_KEY } from "./knowly";
 import { DECK_COLORS, DEFAULT_STATE, STATE_VERSION } from "@/lib/defaults";
+import { buildLearningPath, isWellFormedLearningPath, pathStats } from "@/lib/learning-paths";
 import { getItem, setItem } from "@/lib/storage";
+import type { Deck, LearningPath, LearningStage } from "@/lib/types";
 
 vi.mock("@/lib/storage", () => ({
   getItem: vi.fn(),
@@ -374,5 +376,250 @@ describe("normalizeState — saved quiz sessions (#3)", () => {
     const next = normalizeState(input as never);
     expect(next.savedQuizSessions).toHaveLength(1);
     expect(next.savedQuizSessions[0].id).toBe("sess-1");
+  });
+});
+
+describe("normalizeState — explicit-null settings fields (#19)", () => {
+  it("repairs null focusSubjects, hiddenWidgets and sidebarGroups to defaults", () => {
+    const next = normalizeState({
+      settings: {
+        ...DEFAULT_STATE.settings,
+        focusSubjects: null,
+        hiddenWidgets: null,
+        sidebarGroups: null,
+      },
+    } as never);
+    expect(next.settings.focusSubjects).toEqual([]);
+    expect(next.settings.hiddenWidgets).toEqual([]);
+    expect(next.settings.sidebarGroups).toEqual(DEFAULT_STATE.settings.sidebarGroups);
+    // The pages that crashed can now read .length / .slice safely.
+    expect(next.settings.focusSubjects.length).toBe(0);
+    expect(next.settings.focusSubjects.slice(0, 2)).toEqual([]);
+  });
+
+  it("repairs null dailyGoal and fontScale to defaults", () => {
+    const next = normalizeState({
+      settings: { ...DEFAULT_STATE.settings, dailyGoal: null, fontScale: null },
+    } as never);
+    expect(next.settings.dailyGoal).toBe(DEFAULT_STATE.settings.dailyGoal);
+    expect(next.settings.fontScale).toBe(DEFAULT_STATE.settings.fontScale);
+  });
+
+  it("repairs wrong-typed numbers and strings to defaults", () => {
+    const next = normalizeState({
+      settings: {
+        ...DEFAULT_STATE.settings,
+        dailyGoal: "20",
+        fontScale: "big",
+        displayName: 42,
+        radius: Number.NaN,
+      },
+    } as never);
+    expect(next.settings.dailyGoal).toBe(20);
+    expect(next.settings.fontScale).toBe(1);
+    expect(next.settings.displayName).toBe("Scholar");
+    expect(next.settings.radius).toBe(1);
+  });
+
+  it("drops non-string entries from focusSubjects and hiddenWidgets", () => {
+    const next = normalizeState({
+      settings: {
+        ...DEFAULT_STATE.settings,
+        focusSubjects: ["Math", 42, null],
+        hiddenWidgets: ["goals", {}],
+      },
+    } as never);
+    expect(next.settings.focusSubjects).toEqual(["Math"]);
+    expect(next.settings.hiddenWidgets).toEqual(["goals"]);
+  });
+
+  it("repairs a null quizWidgets object and null widget flags to defaults", () => {
+    const next = normalizeState({
+      settings: { ...DEFAULT_STATE.settings, quizWidgets: null },
+    } as never);
+    expect(next.settings.quizWidgets).toEqual(DEFAULT_STATE.settings.quizWidgets);
+
+    const partial = normalizeState({
+      settings: {
+        ...DEFAULT_STATE.settings,
+        quizWidgets: { ...DEFAULT_STATE.settings.quizWidgets, timer: null, xp: "yes" },
+      },
+    } as never);
+    expect(partial.settings.quizWidgets.timer).toBe(true);
+    expect(partial.settings.quizWidgets.xp).toBe(true);
+  });
+
+  it("repairs a null srs object and null srs fields to defaults", () => {
+    const next = normalizeState({
+      settings: { ...DEFAULT_STATE.settings, srs: null },
+    } as never);
+    expect(next.settings.srs).toEqual(DEFAULT_STATE.settings.srs);
+
+    const partial = normalizeState({
+      settings: {
+        ...DEFAULT_STATE.settings,
+        srs: { ...DEFAULT_STATE.settings.srs, easyBonus: null, maxIntervalDays: "365" },
+      },
+    } as never);
+    expect(partial.settings.srs.easyBonus).toBe(1.25);
+    expect(partial.settings.srs.maxIntervalDays).toBe(365);
+  });
+
+  it("repairs a null defaultQuizConfig and null config fields to defaults", () => {
+    const next = normalizeState({
+      settings: { ...DEFAULT_STATE.settings, defaultQuizConfig: null },
+    } as never);
+    expect(next.settings.defaultQuizConfig).toEqual(DEFAULT_STATE.settings.defaultQuizConfig);
+
+    const partial = normalizeState({
+      settings: {
+        ...DEFAULT_STATE.settings,
+        defaultQuizConfig: {
+          ...DEFAULT_STATE.settings.defaultQuizConfig,
+          questionCount: null,
+          types: ["multiple-choice", "not-a-type", null],
+          perQuestionSeconds: "30",
+        },
+      },
+    } as never);
+    expect(partial.settings.defaultQuizConfig.questionCount).toBe(10);
+    expect(partial.settings.defaultQuizConfig.types).toEqual(["multiple-choice"]);
+    expect(partial.settings.defaultQuizConfig.perQuestionSeconds).toBe(null);
+  });
+
+  it("repairs garbage enums, booleans and nullable strings", () => {
+    const next = normalizeState({
+      settings: {
+        ...DEFAULT_STATE.settings,
+        density: "huge",
+        buttonSize: "xl",
+        potatoMode: "yes",
+        avatarImage: 42,
+        wallpaper: {},
+        colorTheme: null,
+      },
+    } as never);
+    expect(next.settings.density).toBe("cozy");
+    expect(next.settings.buttonSize).toBe("default");
+    expect(next.settings.potatoMode).toBe(false);
+    expect(next.settings.avatarImage).toBe(null);
+    expect(next.settings.wallpaper).toBe(null);
+    expect(next.settings.colorTheme).toBe("default");
+  });
+
+  it("keeps valid non-default settings values intact", () => {
+    const next = normalizeState({
+      settings: {
+        ...DEFAULT_STATE.settings,
+        focusSubjects: ["Math", "Science"],
+        dailyGoal: 30,
+        fontScale: 1.2,
+        quizWidgets: { ...DEFAULT_STATE.settings.quizWidgets, timer: false },
+        srs: { ...DEFAULT_STATE.settings.srs, easyBonus: 1.5 },
+        displayName: "Fred",
+      },
+    } as never);
+    expect(next.settings.focusSubjects).toEqual(["Math", "Science"]);
+    expect(next.settings.dailyGoal).toBe(30);
+    expect(next.settings.fontScale).toBe(1.2);
+    expect(next.settings.quizWidgets.timer).toBe(false);
+    expect(next.settings.srs.easyBonus).toBe(1.5);
+    expect(next.settings.displayName).toBe("Fred");
+  });
+
+  it("never throws on a settings object that is null on every field", () => {
+    const allNull = Object.fromEntries(
+      Object.keys(DEFAULT_STATE.settings).map((key) => [key, null]),
+    );
+    let next;
+    expect(() => {
+      next = normalizeState({ settings: allNull } as never);
+    }).not.toThrow();
+    expect(next!.settings.focusSubjects).toEqual([]);
+    expect(next!.settings.dailyGoal).toBe(20);
+    expect(next!.settings.quizWidgets).toEqual(DEFAULT_STATE.settings.quizWidgets);
+    expect(next!.settings.srs).toEqual(DEFAULT_STATE.settings.srs);
+    expect(next!.settings.sidebarGroups).toEqual(DEFAULT_STATE.settings.sidebarGroups);
+  });
+});
+
+describe("normalizeState — malformed saved learning path (#6)", () => {
+  it("rebuilds a path whose stages are not an array instead of blanking the deck", () => {
+    const next = normalizeState({
+      decks: [goodDeck({ learningPath: { stages: "nope" } })],
+    } as never);
+    expect(next.decks).toHaveLength(1);
+    expect(next.decks[0].questions).toHaveLength(1);
+    const path = next.decks[0].learningPath;
+    expect(path).toBeDefined();
+    expect(isWellFormedLearningPath(path)).toBe(true);
+    expect(pathStats(path!).totalQuestions).toBe(1);
+  });
+
+  it("repairs a path with a stage missing progress, keeping the deck's cards", () => {
+    const broken = buildLearningPath(goodDeck() as unknown as Deck);
+    delete (broken.stages[0] as Partial<LearningStage>).progress;
+    const next = normalizeState({ decks: [goodDeck({ learningPath: broken })] } as never);
+    expect(next.decks).toHaveLength(1);
+    const path = next.decks[0].learningPath;
+    expect(path).toBeDefined();
+    expect(isWellFormedLearningPath(path)).toBe(true);
+    expect(pathStats(path!).totalQuestions).toBe(1);
+  });
+
+  it("repairs a path missing conceptsCovered", () => {
+    const broken = buildLearningPath(goodDeck() as unknown as Deck);
+    delete (broken as Partial<LearningPath>).conceptsCovered;
+    const next = normalizeState({ decks: [goodDeck({ learningPath: broken })] } as never);
+    const path = next.decks[0].learningPath;
+    expect(path).toBeDefined();
+    expect(isWellFormedLearningPath(path)).toBe(true);
+    expect(Array.isArray(path!.conceptsCovered)).toBe(true);
+  });
+
+  it("rebuilds a path that is a string, and keeps a deck with no path working", () => {
+    const next = normalizeState({
+      decks: [goodDeck({ learningPath: "garbage" }), goodDeck({ id: "deck-2" })],
+    } as never);
+    expect(next.decks).toHaveLength(2);
+    for (const d of next.decks) {
+      expect(isWellFormedLearningPath(d.learningPath)).toBe(true);
+    }
+  });
+
+  it("keeps a well-formed saved path untouched, including its recorded progress", () => {
+    const path = buildLearningPath(goodDeck() as unknown as Deck);
+    path.stages[0].progress = {
+      status: "in-progress",
+      startedAt: 5,
+      totalQuestionsAnswered: 1,
+      correctAnswers: 1,
+      questionsRequiringReinforcement: [],
+    };
+    const next = normalizeState({ decks: [goodDeck({ learningPath: path })] } as never);
+    const kept = next.decks[0].learningPath;
+    expect(kept?.id).toBe(path.id);
+    expect(kept?.stages[0].id).toBe(path.stages[0].id);
+    expect(kept?.stages[0].progress.status).toBe("in-progress");
+    expect(kept?.stages[0].progress.totalQuestionsAnswered).toBe(1);
+  });
+
+  it("never throws on a battery of malformed learning paths", () => {
+    const shapes: unknown[] = [
+      { stages: null },
+      { stages: [{ activities: null }] },
+      { stages: [{ progress: "done", activities: [] }] },
+      { stages: [null, "x", 42] },
+      { stages: [{ progress: {}, activities: [{ questions: "nope" }] }] },
+      { stages: [{ progress: { status: "halfway" }, activities: [{ questions: [] }] }] },
+    ];
+    for (const learningPath of shapes) {
+      let next;
+      expect(() => {
+        next = normalizeState({ decks: [goodDeck({ learningPath })] } as never);
+      }).not.toThrow();
+      expect(next!.decks).toHaveLength(1);
+      expect(next!.decks[0].questions).toHaveLength(1);
+    }
   });
 });

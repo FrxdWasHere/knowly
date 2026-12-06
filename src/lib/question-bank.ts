@@ -20,6 +20,7 @@
  *   picks them up.
  */
 import { seededShuffle } from "./question-display";
+import { isCardActive } from "./srs";
 import type { Deck, Difficulty, Question, QuestionType } from "./types";
 
 export interface BankEntry {
@@ -29,6 +30,8 @@ export interface BankEntry {
   deckTitle: string;
   deckColor: string;
   subject: string;
+  /** Paused in its source deck — filterBank drops these, so a paused card is never drawn or listed. */
+  suspended: boolean;
 }
 
 export function buildQuestionBank(decks: Deck[]): BankEntry[] {
@@ -41,6 +44,7 @@ export function buildQuestionBank(decks: Deck[]): BankEntry[] {
         deckTitle: deck.title,
         deckColor: deck.color,
         subject: deck.subject,
+        suspended: !isCardActive(deck, q.id),
       });
     }
   }
@@ -59,6 +63,9 @@ export interface BankFilters {
 export function filterBank(entries: BankEntry[], filters: BankFilters): BankEntry[] {
   const needle = filters.search?.trim().toLowerCase();
   return entries.filter((entry) => {
+    // Paused cards are out of the bank entirely — they are neither listed
+    // nor drawn (drawQuestions filters through here).
+    if (entry.suspended) return false;
     if (filters.subjects?.length && !filters.subjects.includes(entry.subject)) return false;
     if (filters.deckIds?.length && !filters.deckIds.includes(entry.deckId)) return false;
     if (filters.types?.length && !filters.types.includes(entry.question.type)) return false;

@@ -112,3 +112,78 @@ describe("decideInitialCloudLoad — empty-library guard (bug-bash-2 #2)", () =>
     ).toEqual({ kind: "download-cloud" });
   });
 });
+
+describe("decideInitialCloudLoad — empty-library guard, existing cloud copy (item #2)", () => {
+  // After "erase all data" the stale identity keys still claim this device
+  // owns the cloud copy (activeUserId === userId, lastSeen ===
+  // cloudUpdatedAt), which used to plan "upload-local" and wipe the good
+  // cloud copy with nothing. An empty local library must always adopt the
+  // cloud copy instead.
+  const cloudAt = "2026-11-21T00:00:00.000Z";
+  const base = {
+    userId: "user-b",
+    cloudUpdatedAt: cloudAt,
+    localMatchesCloud: false,
+    hasLocalSnapshot: false,
+  } as const;
+
+  it("plans download-cloud, never upload-local, when lastSeen equals cloudUpdatedAt", () => {
+    expect(
+      decideInitialCloudLoad({
+        ...base,
+        activeUserId: "user-b",
+        lastSeen: cloudAt,
+        localIsEmpty: true,
+      }),
+    ).toEqual({ kind: "download-cloud" });
+  });
+
+  it("plans download-cloud when lastSeen is older than the cloud copy", () => {
+    expect(
+      decideInitialCloudLoad({
+        ...base,
+        activeUserId: "user-b",
+        lastSeen: "2026-11-20T00:00:00.000Z",
+        localIsEmpty: true,
+      }),
+    ).toEqual({ kind: "download-cloud" });
+  });
+
+  it("plans download-cloud when the empty library matches the cloud copy", () => {
+    // Both sides empty: downloading the empty cloud copy is a no-op, and
+    // must still win over already-in-sync so no empty upload is ever
+    // planned from this state.
+    expect(
+      decideInitialCloudLoad({
+        ...base,
+        activeUserId: "user-b",
+        lastSeen: cloudAt,
+        localMatchesCloud: true,
+        localIsEmpty: true,
+      }),
+    ).toEqual({ kind: "download-cloud" });
+  });
+
+  it("still plans upload-local for a NON-empty library with lastSeen equal to cloudUpdatedAt", () => {
+    // The guard is scoped to effectively empty libraries: a device that
+    // owns the copy and holds real newer edits must keep uploading them.
+    expect(
+      decideInitialCloudLoad({
+        ...base,
+        activeUserId: "user-b",
+        lastSeen: cloudAt,
+        localIsEmpty: false,
+      }),
+    ).toEqual({ kind: "upload-local" });
+  });
+
+  it("preserves upload-local when the caller does not report emptiness", () => {
+    expect(
+      decideInitialCloudLoad({
+        ...base,
+        activeUserId: "user-b",
+        lastSeen: cloudAt,
+      }),
+    ).toEqual({ kind: "upload-local" });
+  });
+});

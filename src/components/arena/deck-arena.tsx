@@ -29,6 +29,7 @@ import {
   isInteractiveComplete,
 } from "@/components/questions/interactive-question";
 import { useKnowly } from "@/store/knowly";
+import { isCardActive } from "@/lib/srs";
 import { MathText, MathKeypad } from "@/components/math/math-text";
 import { useCoarsePointer } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
@@ -98,7 +99,11 @@ export function DeckArena({ deckId }: { deckId: string }) {
 
   const start = () => {
     if (!deck) return;
-    setQueue(shuffleArray(deck.questions));
+    // Paused cards never enter the arena. An all-paused deck stays on the
+    // intro screen instead of starting a round with an empty queue.
+    const active = deck.questions.filter((q) => isCardActive(deck, q.id));
+    if (!active.length) return;
+    setQueue(shuffleArray(active));
     setPhase("playing");
     setIndex(0);
     setInput("");
@@ -232,10 +237,19 @@ export function DeckArena({ deckId }: { deckId: string }) {
           <Stat icon={Flame} label="Combo" value="up to ×2.25" />
           <Stat icon={Heart} label="Lives" value={`${START_LIVES}`} />
           <Stat icon={Timer} label="Per question" value={`${ROUND_SECONDS}s`} />
-          <Stat icon={Trophy} label="Questions" value={`${deck.questions.length}`} />
+          <Stat
+            icon={Trophy}
+            label="Questions"
+            value={`${deck.questions.filter((q) => isCardActive(deck, q.id)).length}`}
+          />
         </div>
         <div className="flex flex-wrap gap-2 border-t border-border p-6">
-          <Button size="lg" className="press" onClick={start}>
+          <Button
+            size="lg"
+            className="press"
+            onClick={start}
+            disabled={!deck.questions.some((q) => isCardActive(deck, q.id))}
+          >
             <Swords /> Enter the arena
           </Button>
           <Button size="lg" variant="ghost" asChild>
