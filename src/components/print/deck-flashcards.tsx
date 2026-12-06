@@ -14,7 +14,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { MathText } from "@/components/math/math-text";
 import { LETTERS, paperThemeVars, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
-import { documentThemeStyle } from "@/lib/document-themes";
+import { DEFAULT_DOCUMENT_FONT, documentThemeStyle } from "@/lib/document-themes";
 import { readableAccent } from "@/lib/print-colors";
 import { displayAnswerLetter, seededShuffle, shuffleQuestionChoices } from "@/lib/question-display";
 import { isCardActive } from "@/lib/srs";
@@ -29,8 +29,9 @@ import { TYPE_LABELS } from "@/lib/answers";
 import {
   footerBottomOffset,
   getPaperDims,
+  marginMmToPx,
+  normalizePrintMarginMm,
   printStylesheet,
-  PRINT_MARGIN_PX,
   type PaperFontScale,
   type PaperOrientation,
   type PaperSizeId,
@@ -45,6 +46,8 @@ export interface DeckFlashcardsOptions {
   palette?: ExamPaletteId | "theme";
   printStyle?: "design" | "friendly";
   fontScale?: PaperFontScale;
+  /** Content margin inside each sheet, in millimetres (0–25, Small = 6). */
+  marginMm?: number;
 }
 
 export const STORAGE_KEY_DECK_FLASHCARDS_PRINT = "knowly.deck-flashcards-print.v1";
@@ -56,6 +59,7 @@ export const defaultDeckFlashcardsOptions: DeckFlashcardsOptions = {
   palette: "theme",
   printStyle: "design",
   fontScale: "normal",
+  marginMm: 6,
 };
 
 /** Known paper id passes through; anything else (old or corrupt saves) → A6. */
@@ -532,6 +536,7 @@ function FlashcardSheet({
   dims,
   fontPx,
   scale,
+  marginMm,
 }: {
   deck: Deck;
   side: FlashcardSide;
@@ -540,12 +545,14 @@ function FlashcardSheet({
   dims: { width: number; height: number };
   fontPx: number;
   scale: number;
+  marginMm?: number;
 }) {
   const isFront = side.kind === "front";
   const sheetNumber = side.questionIndex * 2 + (isFront ? 1 : 2);
-  const padX = PRINT_MARGIN_PX;
-  const padTop = PRINT_MARGIN_PX;
-  const padBottom = PRINT_MARGIN_PX;
+  const pad = marginMmToPx(normalizePrintMarginMm(marginMm));
+  const padX = pad;
+  const padTop = pad;
+  const padBottom = pad;
   return (
     <div
       className="preview-scale-wrap"
@@ -679,6 +686,10 @@ export function DeckFlashcardsPaper({
       style={
         {
           ...documentStyle,
+          /* Every theme prints flashcards in the default Knowly body font
+             (DM Sans) — the theme still supplies colours and accents. */
+          "--document-body-font": DEFAULT_DOCUMENT_FONT,
+          "--document-heading-font": DEFAULT_DOCUMENT_FONT,
           "--exam-accent": paperAccent ?? skin.accent,
           "--exam-accent-print": paperAccent ?? skin.accent,
           "--exam-soft": skin.soft,
@@ -698,6 +709,7 @@ export function DeckFlashcardsPaper({
             dims={dims}
             fontPx={fontPx}
             scale={scale}
+            marginMm={options.marginMm}
           />
         ))}
       </div>

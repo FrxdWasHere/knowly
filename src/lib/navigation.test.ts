@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_GROUPS } from "./navigation";
+import { isNavItemActive, NAV_GROUPS } from "./navigation";
 import { DEFAULT_SIDEBAR_GROUPS } from "./sidebar-preferences";
 
 const group = (id: string) => NAV_GROUPS.find((entry) => entry.id === id)!;
@@ -108,11 +108,42 @@ describe("sidebar navigation structure", () => {
       "/print?type=cheat-sheet",
       "/print?type=flashcard",
     ]);
-    // "Print Exam" moved out of Study (renamed "Exam print"); the shelf
+    // "Print Exam" moved out of Study (renamed "Exam Print"); the shelf
     // and the cheat-sheet library stay where they were.
     expect(tos("Study")).not.toContain("/print");
     expect(tos("Study")).toContain("/papers");
     expect(tos("Learning")).toContain("/cheat-sheets");
+  });
+
+  it("the Print entries read in Title Case", () => {
+    expect(group("Print").items.map((item) => item.label)).toEqual([
+      "Exam Print",
+      "Module Print",
+      "Course Print",
+      "Cheat Sheet Print",
+      "Flashcard Print",
+    ]);
+  });
+
+  it("the sidebar highlights the print type in the URL, not always Exam Print", () => {
+    const printItems = group("Print").items;
+    const activeLabels = (pathname: string, search = "") =>
+      printItems
+        .filter((item) => isNavItemActive(item, pathname, search, printItems))
+        .map((item) => item.label);
+    // Bare /print is the exam builder.
+    expect(activeLabels("/print")).toEqual(["Exam Print"]);
+    // Each type param highlights its own entry — and only that entry.
+    expect(activeLabels("/print", "?type=module")).toEqual(["Module Print"]);
+    expect(activeLabels("/print", "?type=course")).toEqual(["Course Print"]);
+    expect(activeLabels("/print", "?type=cheat-sheet")).toEqual(["Cheat Sheet Print"]);
+    expect(activeLabels("/print", "?type=flashcard")).toEqual(["Flashcard Print"]);
+    // An unknown type, or the reprint lock, falls back to Exam Print.
+    expect(activeLabels("/print", "?type=bogus")).toEqual(["Exam Print"]);
+    expect(activeLabels("/print", "?deckId=abc123")).toEqual(["Exam Print"]);
+    // Other pages never highlight a print entry.
+    expect(activeLabels("/decks")).toEqual([]);
+    expect(activeLabels("/decks", "?type=module")).toEqual([]);
   });
 
   it("default sidebar order is home, create, library, learning, study, print, progress, settings", () => {

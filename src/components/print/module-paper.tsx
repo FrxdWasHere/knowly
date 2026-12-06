@@ -11,15 +11,17 @@ import {
 import { MathText } from "@/components/math/math-text";
 import { ModuleMarkdownText } from "@/components/module-markdown";
 import {
-  LETTERS,
+  examOptionLabel,
+  examQuestionLabel,
   paperThemeVars,
   printableAnswer,
+  type ExamOptions,
   type ExamPaletteId,
   type ExamTheme,
 } from "@/lib/exam-print";
 import { TYPE_LABELS } from "@/lib/answers";
 import { shuffleQuestionChoices } from "@/lib/question-display";
-import { documentThemeStyle } from "@/lib/document-themes";
+import { DEFAULT_DOCUMENT_FONT, documentThemeStyle } from "@/lib/document-themes";
 import {
   MODULE_PRINT_PAGES_PREFIX,
   notifyCloudLocalContentChanged,
@@ -29,7 +31,6 @@ import {
   FONT_SCALE_OPTIONS,
   PAPER_SIZE_OPTIONS,
   PRINT_MARGIN_PX,
-  TYPEFACE_OPTIONS,
   PAPER_COLUMN_GAP_PX,
   SPACING_DEFAULT,
   ClassicNumberChip,
@@ -38,8 +39,10 @@ import {
   columnWidth,
   getPaperDims,
   isClassicTheme,
+  normalizeAnswerLines,
   normalizePrintColumns,
   normalizeSpacing,
+  questionChipLabel,
   type PaperColumns,
   type PaperFontScale,
   type PaperHeroLayout,
@@ -63,6 +66,11 @@ import { cn } from "@/lib/utils";
 export interface ModulePrintOptions {
   paper: PaperSizeId;
   orientation: PaperOrientation;
+  /**
+   * Kept for saved-option compat and the Word export (which still honours
+   * it). The printed paper ignores it: every theme renders in the default
+   * font (see the --document-body-font override in ModulePaper).
+   */
   typeface: PaperTypeface;
   fontScale: PaperFontScale;
   spacing: PaperSpacing;
@@ -95,6 +103,12 @@ export interface ModulePrintOptions {
   printStyle?: "design" | "friendly";
   /** Lesson-flow columns; the title page stays single-column either way. */
   columns?: PaperColumns;
+  /** Question numbering: "1." / "Q1." / "(1)" — same as exam print. */
+  numberStyle?: ExamOptions["numberStyle"];
+  /** MC/MS option letters: upper "A." or lower "a." — same as exam print. */
+  optionCase?: ExamOptions["optionCase"];
+  /** Ruled lines after open questions; exam print default is 2 (1–8). */
+  answerLines?: number;
   /** preview-only: shows the editor for extra pages. The pages themselves are
    *  always part of the printed flow once they contain text. */
   editMode?: boolean;
@@ -119,6 +133,9 @@ export const defaultModulePrintOptions: ModulePrintOptions = {
   palette: "theme",
   printStyle: "design",
   columns: 1,
+  numberStyle: "dot",
+  optionCase: "upper",
+  answerLines: 2,
 };
 
 export const STORAGE_KEY_MODULE_PRINT = "knowly.module-print.v1";
@@ -735,7 +752,11 @@ export function ModulePaper({
   const spacing = normalizeSpacing(options.spacing);
   const spacingFactor = spacing / 100;
   const lineHeight = 1.55 * spacingFactor;
-  const fontFamily = TYPEFACE_OPTIONS.find((t) => t.id === options.typeface)?.stack;
+  // One font: the paper always renders in the default Knowly font, whatever
+  // theme is picked or typeface is saved — the theme still owns colours,
+  // accents and ornaments. options.typeface is ignored here (kept for
+  // saved-option compat and the Word export, which still honours it).
+  const fontFamily = DEFAULT_DOCUMENT_FONT;
   const skin = paperThemeVars(options.theme, options.palette, module.color || DEFAULT_ACCENT);
 
   /* White paper, but the module colour may arrive as a pale theme token
@@ -940,6 +961,10 @@ export function ModulePaper({
           "--exam-accent-print": paperAccent ?? skin.accent,
           "--exam-soft": skin.soft,
           "--exam-border": skin.border,
+          /* One font: pin the theme's body/heading fonts to the default, so
+             picking a theme never changes the typeface. */
+          "--document-body-font": DEFAULT_DOCUMENT_FONT,
+          "--document-heading-font": DEFAULT_DOCUMENT_FONT,
           /* Density slider: line and paragraph gaps below scale off this
              var, so the measure pane and the visible flow always agree. */
           "--paper-gap": spacingFactor,
@@ -971,6 +996,9 @@ export function ModulePaper({
             theme={options.theme}
             spacingFactor={spacingFactor}
             friendly={options.printStyle === "friendly"}
+            numberStyle={options.numberStyle ?? "dot"}
+            optionCase={options.optionCase ?? "upper"}
+            answerLines={normalizeAnswerLines(options.answerLines)}
           />
         ))}
       </div>
@@ -1020,6 +1048,9 @@ export function ModulePaper({
               flush={unitIndex === 0}
               spacingFactor={spacingFactor}
               friendly={options.printStyle === "friendly"}
+              numberStyle={options.numberStyle ?? "dot"}
+              optionCase={options.optionCase ?? "upper"}
+              answerLines={normalizeAnswerLines(options.answerLines)}
             />
           ));
           return (
@@ -1163,6 +1194,9 @@ function UnitSpace({
   flush,
   spacingFactor,
   friendly,
+  numberStyle,
+  optionCase,
+  answerLines,
 }: {
   unit: ModuleUnit;
   module: Module;
@@ -1176,6 +1210,12 @@ function UnitSpace({
   spacingFactor?: number;
   /** friendly (ink-saving) mode: the in-flow hero resets like the cover */
   friendly?: boolean;
+  /** exam-style question numbering ("1." / "Q1." / "(1)") */
+  numberStyle: ExamOptions["numberStyle"];
+  /** exam-style option letters (upper "A." / lower "a.") */
+  optionCase: ExamOptions["optionCase"];
+  /** ruled lines after open questions */
+  answerLines: number;
 }) {
   // flow-root contains children's margins so the measured height is the real one
   return (
@@ -1189,6 +1229,9 @@ function UnitSpace({
         coverTheme={coverTheme}
         theme={theme}
         friendly={friendly}
+        numberStyle={numberStyle}
+        optionCase={optionCase}
+        answerLines={answerLines}
       />
     </div>
   );
@@ -1205,6 +1248,9 @@ function UnitView({
   coverTheme,
   theme,
   friendly,
+  numberStyle,
+  optionCase,
+  answerLines,
 }: {
   unit: ModuleUnit;
   module: Module;
@@ -1213,6 +1259,9 @@ function UnitView({
   theme?: ExamTheme;
   /** friendly (ink-saving) mode: the in-flow hero resets like the cover */
   friendly?: boolean;
+  numberStyle: ExamOptions["numberStyle"];
+  optionCase: ExamOptions["optionCase"];
+  answerLines: number;
 }) {
   const data = unit.data;
   const accent = "var(--exam-accent)";
@@ -1461,13 +1510,13 @@ function UnitView({
             {isClassicTheme(theme) ? (
               /* Classic revamp: the same restrained number chip as the
                  course paper, instead of the filled accent badge. */
-              <ClassicNumberChip number={data.number} />
+              <ClassicNumberChip number={questionChipLabel(data.number, numberStyle)} />
             ) : (
               <span
                 className="grid size-[1.5em] shrink-0 place-items-center rounded-full text-[0.82em] font-bold text-white"
                 style={{ background: accent }}
               >
-                {data.number}
+                {questionChipLabel(data.number, numberStyle)}
               </span>
             )}
             <span
@@ -1501,7 +1550,7 @@ function UnitView({
             )}
           </p>
           <div className="mt-1">
-            <QuestionBody question={question} />
+            <QuestionBody question={question} optionCase={optionCase} answerLines={answerLines} />
           </div>
         </div>
       );
@@ -1586,20 +1635,22 @@ function UnitView({
             /* Classic revamp: the same number chip as the lesson flow, so the
                eye can scan the key. */
             <span className="mt-[0.1em] shrink-0">
-              <ClassicNumberChip number={data.number} />
+              <ClassicNumberChip number={questionChipLabel(data.number, numberStyle)} />
             </span>
           ) : (
             <span
               className="mt-[0.1em] grid size-[1.2em] shrink-0 place-items-center rounded-full text-[0.7em] font-bold text-white"
               style={{ background: accent }}
             >
-              {data.number}
+              {questionChipLabel(data.number, numberStyle)}
             </span>
           )}
           {/* No fixed leading here either: the key line inherits the sheet's
               1.55 × density line height, like the course paper's answer key. */}
           <p className="min-w-0 text-[0.95em] text-pretty">
-            <span className="font-semibold">Q{data.number}.</span>{" "}
+            <span className="font-semibold">
+              {examQuestionLabel(data.number - 1, numberStyle)}
+            </span>{" "}
             <MathText text={question.question} /> <span className="text-muted-foreground">—</span>{" "}
             {/* The answer and its explanation go through MathText like the
                 question does, so LaTeX in an answer ($x^2$) typesets
@@ -1628,7 +1679,15 @@ function UnitView({
  * Question body: write-on invitations
  * --------------------------------------------------------------------- */
 
-function QuestionBody({ question }: { question: Question }) {
+function QuestionBody({
+  question,
+  optionCase,
+  answerLines,
+}: {
+  question: Question;
+  optionCase: ExamOptions["optionCase"];
+  answerLines: number;
+}) {
   // MC/MS options print in a seeded shuffle (seed = question id) so a
   // re-print shows the same order. The answer key renders the same answer
   // text (printableAnswer) through MathText, so LaTeX typesets there too.
@@ -1647,7 +1706,7 @@ function QuestionBody({ question }: { question: Question }) {
                   className="mt-0.5 inline-block size-3 shrink-0 border border-foreground/60"
                 />
               ) : (
-                <span className="font-semibold">{LETTERS[index] ?? index + 1}.</span>
+                <span className="font-semibold">{examOptionLabel(index, optionCase)}.</span>
               )}
               <MathText text={option} className="min-w-0" />
             </li>
@@ -1687,7 +1746,7 @@ function QuestionBody({ question }: { question: Question }) {
           <div className="space-y-[calc(0.25rem*var(--paper-gap,1))]">
             {pairs.map((pair, index) => (
               <p key={`${pair.right}-${index}`}>
-                <span className="mr-2 font-semibold">{LETTERS[index] ?? index + 1}.</span>
+                <span className="mr-2 font-semibold">{examOptionLabel(index, optionCase)}.</span>
                 <MathText text={pair.right} className="min-w-0" />
               </p>
             ))}
@@ -1716,7 +1775,9 @@ function QuestionBody({ question }: { question: Question }) {
     case "short-answer":
     case "flashcard":
     default:
-      return <PaperLines count={question.type === "flashcard" ? 2 : 3} />;
+      // Exam print's answer-lines slider: the same count of ruled lines
+      // after every open question (word-bank above keeps its blank count).
+      return <PaperLines count={answerLines} />;
   }
 }
 
@@ -2066,5 +2127,8 @@ export {
   FONT_SCALE_OPTIONS,
   FOOTER_OPTIONS,
   PAPER_SIZE_OPTIONS,
-  TYPEFACE_OPTIONS,
 };
+// Re-exported from course-paper: the module paper no longer reads the
+// saved typeface (it prints in the default font), but the constant stays
+// importable from here for saved-option / Word-export compat.
+export { TYPEFACE_OPTIONS } from "./course-paper";

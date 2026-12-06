@@ -3,6 +3,7 @@ import {
   BookOpenCheck,
   Columns2,
   Copy,
+  ListChecks,
   Loader2,
   Palette,
   Printer,
@@ -29,7 +30,6 @@ import {
   SPACING_MIN,
   SPACING_STEP,
   STORAGE_KEY_COURSE_PRINT,
-  TYPEFACE_OPTIONS,
   defaultCoursePrintOptions,
   getPaperDims,
   normalizeSpacing,
@@ -282,7 +282,7 @@ export function CoursePrintStudio({ course }: { course: Course }) {
       <div className="mx-auto w-full">
         <div className="print-hide">
           <PageHeader
-            title="Course publishing studio"
+            title="Course Publishing Studio"
             description="Assemble the whole course into a book set — cover, contents, lessons, assessments, practice and answers — then print it or export it as a Word document."
             action={
               <div className="flex flex-wrap items-center gap-2.5">
@@ -393,7 +393,7 @@ export function CoursePrintStudio({ course }: { course: Course }) {
           </div>
         )}
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
           <div className="panel print-hide space-y-5 self-start p-5">
             <OptionGroup icon={<Ruler className="size-4 text-primary" />} label="Paper">
               <div className="flex flex-wrap gap-1.5">
@@ -438,16 +438,10 @@ export function CoursePrintStudio({ course }: { course: Course }) {
             </OptionGroup>
 
             <OptionGroup icon={<Type className="size-4 text-primary" />} label="Typography">
+              {/* One font: the paper always prints in the default font, so
+                  there is no typeface picker here any more. The saved
+                  typeface field stays for old saves and the Word export. */}
               <div className="flex flex-wrap gap-1.5">
-                {TYPEFACE_OPTIONS.map((typeface) => (
-                  <Chip
-                    key={typeface.id}
-                    active={options.typeface === typeface.id}
-                    onClick={() => patch({ typeface: typeface.id })}
-                    label={typeface.label}
-                    sub={typeface.sub}
-                  />
-                ))}
                 {FONT_SCALE_OPTIONS.map((scale) => (
                   <Chip
                     key={scale.id}
@@ -476,6 +470,58 @@ export function CoursePrintStudio({ course }: { course: Course }) {
                 />
                 <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
                   Lower is denser — tightens line and paragraph gaps. 85% is the default.
+                </p>
+              </div>
+            </OptionGroup>
+
+            <OptionGroup icon={<ListChecks className="size-4 text-primary" />} label="Questions">
+              <p className="text-[11px] leading-4 text-muted-foreground">
+                The same question options as exam print — numbering, choice letters and
+                ruled lines for open questions.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                <Chip
+                  active={(options.numberStyle ?? "dot") === "dot"}
+                  onClick={() => patch({ numberStyle: "dot" })}
+                  label="1."
+                />
+                <Chip
+                  active={(options.numberStyle ?? "dot") === "q"}
+                  onClick={() => patch({ numberStyle: "q" })}
+                  label="Q1."
+                />
+                <Chip
+                  active={(options.numberStyle ?? "dot") === "paren"}
+                  onClick={() => patch({ numberStyle: "paren" })}
+                  label="(1)"
+                />
+                <Chip
+                  active={(options.optionCase ?? "upper") === "upper"}
+                  onClick={() => patch({ optionCase: "upper" })}
+                  label="A. B. C."
+                />
+                <Chip
+                  active={(options.optionCase ?? "upper") === "lower"}
+                  onClick={() => patch({ optionCase: "lower" })}
+                  label="a. b. c."
+                />
+              </div>
+              <div className="mt-3">
+                <div className="mb-1.5 flex items-baseline justify-between">
+                  <span className="text-[12px] font-medium">
+                    Answer lines: {options.answerLines ?? 2}
+                  </span>
+                </div>
+                <Slider
+                  value={[options.answerLines ?? 2]}
+                  min={1}
+                  max={8}
+                  step={1}
+                  onValueChange={([value]) => patch({ answerLines: value ?? 2 })}
+                  aria-label="Answer lines"
+                />
+                <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                  Ruled lines after fill-in-the-blank, short-answer and flashcard questions.
                 </p>
               </div>
             </OptionGroup>
@@ -515,6 +561,18 @@ export function CoursePrintStudio({ course }: { course: Course }) {
                     sub={hero.sub}
                   />
                 ))}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <Chip
+                  active={(options.headerAlign ?? "left") === "left"}
+                  onClick={() => patch({ headerAlign: "left" })}
+                  label="Title left"
+                />
+                <Chip
+                  active={(options.headerAlign ?? "left") === "center"}
+                  onClick={() => patch({ headerAlign: "center" })}
+                  label="Title centred"
+                />
               </div>
               <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                 {options.heroLayout === "compact"
@@ -620,13 +678,15 @@ export function CoursePrintStudio({ course }: { course: Course }) {
             </div>
           </div>
 
-          <div className="preview-stage min-w-0 rounded-3xl bg-surface-2/40 p-6 sm:p-8">
-            <CoursePaper
-              course={course}
-              progress={progress}
-              decks={linkedDecks}
-              options={options}
-            />
+          <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
+            <div className="preview-stage min-w-0 rounded-3xl bg-surface-2/40 p-6 sm:p-8">
+              <CoursePaper
+                course={course}
+                progress={progress}
+                decks={linkedDecks}
+                options={options}
+              />
+            </div>
           </div>
         </div>
       </div>

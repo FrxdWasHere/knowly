@@ -54,6 +54,13 @@ export interface NavItem {
   hint?: string;
   /** When set the row runs an action instead of navigating (e.g. open the import panel). */
   onClick?: () => void;
+  /**
+   * Query fragment this item claims, e.g. "type=module". When set, the item
+   * is active only when the live search string carries those params. Items
+   * without one are active on path match — unless a sibling with a matcher
+   * claims the URL (see `isNavItemActive`).
+   */
+  search?: string;
 }
 
 export interface NavGroup {
@@ -64,6 +71,49 @@ export interface NavGroup {
   /** One-liner shown next to the section heading. */
   hint?: string;
   items: NavItem[];
+}
+
+/**
+ * Whether every param in a `search` matcher (e.g. "type=module") is present
+ * with the same value in the live search string (with or without a leading
+ * "?"). A matcher with no params matches anything.
+ */
+function matchesSearch(matcher: string, search: string): boolean {
+  const live = new URLSearchParams(search);
+  const wanted = new URLSearchParams(matcher);
+  for (const [key, value] of wanted) {
+    if (live.get(key) !== value) return false;
+  }
+  return true;
+}
+
+/**
+ * Whether a sidebar item is active for this URL. The path part of `to`
+ * (before any "?") is matched against the pathname; items carrying a
+ * `search` matcher additionally need their query params present. A bare
+ * item loses to a sibling whose matcher claims the URL, so /print?type=module
+ * highlights "Module Print" while bare /print, an unknown type, or
+ * /print?deckId=… (the reprint lock) still highlight "Exam Print".
+ * `siblings` is the item's group — only needed for that bare-item case.
+ */
+export function isNavItemActive(
+  item: NavItem,
+  pathname: string,
+  search = "",
+  siblings: NavItem[] = [],
+): boolean {
+  if (item.active !== undefined) return item.active;
+  const itemPath = item.to.split("?")[0];
+  const pathMatches = item.exact ? pathname === itemPath : pathname.startsWith(itemPath);
+  if (!pathMatches) return false;
+  if (item.search) return matchesSearch(item.search, search);
+  return !siblings.some(
+    (sibling) =>
+      sibling !== item &&
+      sibling.search &&
+      matchesSearch(sibling.search, search) &&
+      pathname.startsWith(sibling.to.split("?")[0]),
+  );
 }
 
 /**
@@ -309,37 +359,41 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         to: "/print",
-        label: "Exam print",
+        label: "Exam Print",
         icon: FileText,
         exact: false,
         hint: "Paper exam + answer key, ready to print",
       },
       {
         to: "/print?type=module",
-        label: "Module print",
+        label: "Module Print",
         icon: BookOpen,
         exact: false,
+        search: "type=module",
         hint: "One module as a study sheet",
       },
       {
         to: "/print?type=course",
-        label: "Course print",
+        label: "Course Print",
         icon: GraduationCap,
         exact: false,
+        search: "type=course",
         hint: "A whole course as a book set",
       },
       {
         to: "/print?type=cheat-sheet",
-        label: "Cheat sheet print",
+        label: "Cheat Sheet Print",
         icon: LayoutGrid,
         exact: false,
+        search: "type=cheat-sheet",
         hint: "Dense one-page revision cards",
       },
       {
         to: "/print?type=flashcard",
-        label: "Flashcard print",
+        label: "Flashcard Print",
         icon: Layers,
         exact: false,
+        search: "type=flashcard",
         hint: "Front and back cards, down to A7",
       },
     ],
