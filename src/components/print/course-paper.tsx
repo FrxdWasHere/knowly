@@ -303,6 +303,48 @@ interface PaperUnit {
   tocKey?: string;
 }
 
+/** Cheap string hash (djb2) for cache keys — the fingerprint, not crypto. */
+export function hashString(value: string): number {
+  let hash = 5381;
+  for (let i = 0; i < value.length; i++) {
+    hash = ((hash << 5) + hash + value.charCodeAt(i)) | 0;
+  }
+  return hash;
+}
+
+/**
+ * Fingerprint of one unit's rendered content, for the measure cache
+ * (#116). Deck headers carry a whole Deck — fingerprint its id +
+ * question count instead of stringifying every question.
+ */
+export function unitContentFingerprint(unit: PaperUnit): string {
+  const data = unit.data;
+  if (data.kind === "deck-header") {
+    return `deck-header:${data.deck.id}:${data.deck.questions.length}:${data.index}`;
+  }
+  return `${data.kind}:${hashString(JSON.stringify(data))}`;
+}
+
+/** Two paginations are the same when every page holds the same units in order. */
+export function sameCoursePages(a: PaperUnit[][], b: PaperUnit[][]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((page, i) => page.length === b[i].length && page.every((unit, j) => unit === b[i][j]))
+  );
+}
+
+/** Same pages and same TOC — a re-measure that changes nothing. */
+export function sameCourseLayout(
+  a: { pages: PaperUnit[][]; toc: Record<string, number> } | null,
+  b: { pages: PaperUnit[][]; toc: Record<string, number> },
+): boolean {
+  if (!a) return false;
+  if (!sameCoursePages(a.pages, b.pages)) return false;
+  const aKeys = Object.keys(a.toc);
+  const bKeys = Object.keys(b.toc);
+  return aKeys.length === bKeys.length && aKeys.every((key) => a.toc[key] === b.toc[key]);
+}
+
 const UNIT_SPACE: Partial<Record<UnitData["kind"], number>> = {
   hero: 0,
   "toc-header": 0,
@@ -811,18 +853,63 @@ export function CoursePaper({
   } | null>(null);
   const [stageWidth, setStageWidth] = useState<number | null>(null);
 
+  /* Cache of measured unit heights, keyed by unit id + content
+     fingerprint under the current measure context (width, font,
+     spacing, theme). Unchanged units are not re-measured — reading
+     getBoundingClientRect forces layout, so skipping it is the whole
+     win on long courses (#116). */
+  const measureCacheRef = useRef<{
+    context: string;
+    heights: Map<string, number>;
+  }>({ context: "", heights: new Map() });
+
   /* paginate by measuring the hidden flow */
   useEffect(() => {
     let cancelled = false;
+    let rafId = 0;
+    let timerId: ReturnType<typeof setTimeout> | undefined;
+    // The measure context: everything that can change a unit's height.
+    // A new context drops the cache — heights from a different width,
+    // font or spacing are wrong, not just stale.
+    const measureContext = [
+      measureWidth,
+      fontPx,
+      lineHeight,
+      fontFamily,
+      spacingFactor,
+      options.theme,
+      options.palette,
+      coverStyle,
+      options.printStyle,
+    ].join("|");
     const run = () => {
       const host = measureRef.current;
       if (!host || cancelled) return;
       const slots = Array.from(host.children) as HTMLElement[];
       if (!slots.length) {
-        setLayout({ pages: [], toc: {} });
+        // Guard the empty layout too — don't re-render on every run.
+        setLayout((prev) =>
+          prev && prev.pages.length === 0 && Object.keys(prev.toc).length === 0
+            ? prev
+            : { pages: [], toc: {} },
+        );
         return;
       }
-      const heights = slots.map((slot) => slot.getBoundingClientRect().height);
+      const cache = measureCacheRef.current;
+      if (cache.context !== measureContext) {
+        cache.context = measureContext;
+        cache.heights.clear();
+      }
+      const heights = slots.map((slot, slotIndex) => {
+        const unit = units[slotIndex];
+        if (!unit) return slot.getBoundingClientRect().height;
+        const key = `${unit.id}:${unitContentFingerprint(unit)}`;
+        const cached = cache.heights.get(key);
+        if (cached !== undefined) return cached;
+        const height = slot.getBoundingClientRect().height;
+        cache.heights.set(key, height);
+        return height;
+      });
       const pages: PaperUnit[][] = [];
       const toc: Record<string, number> = {};
       let current: PaperUnit[] = [];
@@ -851,12 +938,29 @@ export function CoursePaper({
         cursor += height;
       }
       if (current.length > 0) pages.push(current);
-      setLayout({ pages, toc });
+      // No-op guard, copied from module-paper: an identical pagination
+      // must not re-render every page (#116).
+      const next = { pages, toc };
+      setLayout((prev) => (sameCourseLayout(prev, next) ? prev : next));
     };
-    run();
-    document.fonts?.ready.then(run).catch(() => undefined);
+    // Debounce (#116): the density slider fires this effect on every
+    // tick. Wait for a frame plus a short pause so a drag measures once,
+    // not once per tick — the skeleton covers the wait.
+    const schedule = () => {
+      if (typeof requestAnimationFrame === "function") {
+        rafId = requestAnimationFrame(() => {
+          timerId = setTimeout(run, 100);
+        });
+      } else {
+        timerId = setTimeout(run, 100);
+      }
+    };
+    schedule();
+    document.fonts?.ready.then(schedule).catch(() => undefined);
     return () => {
       cancelled = true;
+      cancelAnimationFrame(rafId);
+      if (timerId !== undefined) clearTimeout(timerId);
     };
   }, [
     units,
@@ -870,6 +974,11 @@ export function CoursePaper({
     options.paper,
     options.orientation,
     options.breaks,
+    options.theme,
+    options.palette,
+    options.printStyle,
+    coverStyle,
+    spacingFactor,
     coverOnOwnSheet,
   ]);
 
