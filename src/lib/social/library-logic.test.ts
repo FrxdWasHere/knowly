@@ -9,9 +9,13 @@ import { describe, expect, it } from "vitest";
 import { buildDeckShareSnapshot } from "../share-content";
 import type { Deck } from "../types";
 import {
+  buildLibrarySearchOr,
   buildRemixDescription,
   buildRemixTitle,
+  distinctLibrarySubjects,
+  escapeLibrarySearchTerm,
   libraryPageCount,
+  normalizeLibrarySearch,
   normalizeLibrarySubject,
   ownerDisplayLabel,
   ownerLabelForRemix,
@@ -229,5 +233,51 @@ describe("pagination + subject filter", () => {
   it("trims the subject filter; blank means all subjects", () => {
     expect(normalizeLibrarySubject("  Science ")).toBe("Science");
     expect(normalizeLibrarySubject("   ")).toBe("");
+  });
+});
+
+describe("library text search (item 94)", () => {
+  it("trims the search term; blank means no search", () => {
+    expect(normalizeLibrarySearch("  biology ")).toBe("biology");
+    expect(normalizeLibrarySearch("   ")).toBe("");
+    expect(buildLibrarySearchOr("   ")).toBeNull();
+  });
+
+  it("searches title and description with a substring ilike", () => {
+    expect(buildLibrarySearchOr("biology")).toBe(
+      'title.ilike."%biology%",description.ilike."%biology%"',
+    );
+  });
+
+  it("escapes LIKE wildcards so they match literally", () => {
+    expect(escapeLibrarySearchTerm("100%_sure")).toBe("100\\%\\_sure");
+    // The LIKE escapes are doubled again by the PostgREST quoting layer:
+    // PostgREST unescapes `\\` back to `\` before Postgres sees the pattern.
+    expect(buildLibrarySearchOr("100%_sure")).toBe(
+      'title.ilike."%100\\\\%\\\\_sure%",description.ilike."%100\\\\%\\\\_sure%"',
+    );
+  });
+
+  it("quotes the pattern so a comma in the term cannot split the .or() grammar", () => {
+    // The comma is PostgREST's .or() separator: unquoted, "Last, First"
+    // would split into extra conditions and silently match nothing.
+    expect(buildLibrarySearchOr("Last, First")).toBe(
+      'title.ilike."%Last, First%",description.ilike."%Last, First%"',
+    );
+  });
+
+  it("escapes quotes and backslashes inside the quoted pattern", () => {
+    expect(buildLibrarySearchOr('say "hi" \\ now')).toBe(
+      'title.ilike."%say \\"hi\\" \\\\\\\\ now%",description.ilike."%say \\"hi\\" \\\\\\\\ now%"',
+    );
+  });
+});
+
+describe("distinct library subjects (item 94)", () => {
+  it("dedupes, drops blanks and sorts", () => {
+    expect(
+      distinctLibrarySubjects(["Science", null, "Math", "Science", "  ", undefined, "Art"]),
+    ).toEqual(["Art", "Math", "Science"]);
+    expect(distinctLibrarySubjects([])).toEqual([]);
   });
 });

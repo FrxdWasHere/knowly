@@ -1,8 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
+import { CloudLoadErrorPanel } from "@/components/cloud-load-error-panel";
 import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
 
 export const Route = createFileRoute("/auth/callback")({
@@ -13,14 +14,19 @@ export const Route = createFileRoute("/auth/callback")({
 function AuthCallbackPage() {
   const { configured, loading, user } = useAuth();
   const { state, hydrated } = useKnowly();
-  const { status: cloudStatus } = useCloudSync();
+  const { status: cloudStatus, error: cloudError, retry: retryCloudLoad } = useCloudSync();
   const navigate = useNavigate();
   const isAuthenticated = Boolean(user);
-  const cloudSettled = isCloudOnboardingStateSettled({
-    configured,
-    userId: user?.id,
-    status: cloudStatus,
-  });
+  // Item 99: a failed cloud load is not settled — routing on the local
+  // flag would guess. "Continue offline" is the explicit opt-in to route
+  // on the local flag anyway.
+  const [continueOffline, setContinueOffline] = useState(false);
+  const cloudSettled =
+    isCloudOnboardingStateSettled({
+      configured,
+      userId: user?.id,
+      status: cloudStatus,
+    }) || continueOffline;
   // Where this account goes after sign-in. Null while the account's own
   // cloud state is still loading — routing on the local flag before then
   // would send a returning account to onboarding (or a new one past it).
@@ -54,6 +60,12 @@ function AuthCallbackPage() {
           <p role="alert" className="text-sm text-destructive">
             {callbackError}
           </p>
+        ) : user && cloudStatus === "error" && !continueOffline ? (
+          <CloudLoadErrorPanel
+            error={cloudError}
+            onRetry={retryCloudLoad}
+            onContinueOffline={() => setContinueOffline(true)}
+          />
         ) : user ? (
           <p className="text-sm text-muted-foreground">Redirecting to Knowly…</p>
         ) : (

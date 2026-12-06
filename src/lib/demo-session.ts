@@ -18,11 +18,7 @@
  * over the demo dataset (the social guards already enforce that), and
  * the demo blob is never uploaded anywhere.
  */
-import {
-  clearDemoSocial,
-  getDemoSocial,
-  hasDemoSocial,
-} from "./social/demo-social";
+import { clearDemoSocial, getDemoSocial, hasDemoSocial } from "./social/demo-social";
 import type { SocialProfile } from "./social/types";
 
 /** Fired on `window` whenever the demo session starts or ends in this tab. */
@@ -53,4 +49,28 @@ export function getDemoSessionProfile(): SocialProfile | null {
 export function exitDemoSession(): void {
   clearDemoSocial();
   notifyDemoSessionChanged();
+}
+
+/**
+ * Item 96: a demo dataset must never survive a real account event. The
+ * blob is only dormant while a Supabase session exists
+ * (`isDemoSocialActive()` is false then), so without this it comes back
+ * the moment the real account signs out — Alex's fake friends and chats
+ * reappearing after real use, and leaking across accounts on a shared
+ * device. Called from the AuthProvider's auth-state listener:
+ *
+ * - SIGNED_IN: a real session just appeared; any stored demo dataset
+ *   is stale demo data from before the sign-in — drop it.
+ * - SIGNED_OUT: the real session just ended; a dataset stored while
+ *   signed in (for example loaded from the dev hatch mid-session)
+ *   would otherwise resurrect the demo on the next load.
+ *
+ * Other events (INITIAL_SESSION, TOKEN_REFRESHED, PASSWORD_RECOVERY,
+ * USER_UPDATED) leave the dataset alone: a returning signed-out user
+ * with a demo dataset is still in their demo session, and a token
+ * refresh is not an account change.
+ */
+export function clearDemoSocialOnRealAuthEvent(event: "SIGNED_IN" | "SIGNED_OUT" | string): void {
+  if (event !== "SIGNED_IN" && event !== "SIGNED_OUT") return;
+  if (hasDemoSocial()) exitDemoSession();
 }

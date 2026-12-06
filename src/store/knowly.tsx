@@ -220,7 +220,12 @@ function normalizeQuizConfig(input: unknown): QuizConfig {
     };
   } catch (err) {
     console.warn("[Storage] Could not repair a quiz config, using defaults:", err);
-    return { ...d, deckIds: [...d.deckIds], types: [...d.types], difficulties: [...d.difficulties] };
+    return {
+      ...d,
+      deckIds: [...d.deckIds],
+      types: [...d.types],
+      difficulties: [...d.difficulties],
+    };
   }
 }
 
@@ -262,7 +267,14 @@ function normalizeSettings(input: unknown): Settings {
           if (typeof item.label !== "string") return null;
           if (item.mode !== "dark" && item.mode !== "light") return null;
           const colors = asRecord(item.colors);
-          const colorKeys = ["background", "surface", "surface2", "foreground", "primary", "accent"];
+          const colorKeys = [
+            "background",
+            "surface",
+            "surface2",
+            "foreground",
+            "primary",
+            "accent",
+          ];
           if (!colorKeys.every((key) => typeof colors[key] === "string")) return null;
           return {
             id: item.id,
@@ -317,6 +329,7 @@ function normalizeSettings(input: unknown): Settings {
     dailyGoal: asFiniteNumber(raw.dailyGoal, d.dailyGoal),
     confirmBeforeExit: asBoolean(raw.confirmBeforeExit, d.confirmBeforeExit),
     documentTheme: isDocumentTheme(raw.documentTheme) ? raw.documentTheme : undefined,
+    profileSyncPending: asBoolean(raw.profileSyncPending, false),
     colorTheme: asString(raw.colorTheme, d.colorTheme),
     customTheme,
     customThemes,
@@ -358,7 +371,6 @@ function normalizeSettings(input: unknown): Settings {
     hiddenWidgets: asStringArray(raw.hiddenWidgets),
   };
 }
-
 
 /**
  * Coerces an imported progress number: a real finite number stays, a numeric
@@ -640,6 +652,11 @@ function normalizeCourse(raw: unknown): Course | null {
       createdAt: asFiniteNumber(c.createdAt, Date.now()),
       updatedAt: asFiniteNumber(c.updatedAt, Date.now()),
       archived: Boolean(c.archived),
+      // Item 93: a missing favourite is false (old saves predate the
+      // flag) and a non-array label list is dropped, so the library
+      // sort/filter never reads an undefined favourite or garbage labels.
+      favorite: Boolean(c.favorite),
+      labelIds: Array.isArray(c.labelIds) ? [...c.labelIds] : undefined,
     };
   } catch (err) {
     console.warn("[Storage] Skipping a course that could not be repaired:", err);
@@ -679,6 +696,9 @@ function normalizeModule(raw: unknown): Module | null {
       createdAt: asFiniteNumber(m.createdAt, Date.now()),
       updatedAt: asFiniteNumber(m.updatedAt, Date.now()),
       archived: Boolean(m.archived),
+      // Item 93: same favourite/label normalisation as courses.
+      favorite: Boolean(m.favorite),
+      labelIds: Array.isArray(m.labelIds) ? [...m.labelIds] : undefined,
     };
   } catch (err) {
     console.warn("[Storage] Skipping a module that could not be repaired:", err);
@@ -2244,6 +2264,10 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         courses: s.courses.map((c) => ({
           ...c,
           labelIds: (c.labelIds ?? []).filter((x) => x !== id),
+        })),
+        modules: s.modules.map((m) => ({
+          ...m,
+          labelIds: (m.labelIds ?? []).filter((x) => x !== id),
         })),
         papers: s.papers.map((p) => ({
           ...p,
