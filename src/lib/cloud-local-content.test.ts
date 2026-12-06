@@ -3,8 +3,10 @@ import * as storage from "@/lib/storage";
 import { DEFAULT_STATE } from "@/lib/defaults";
 import {
   exportCloudLocalContent,
+  loadRestorePoints,
   MODULE_PRINT_PAGES_PREFIX,
   replaceCloudLocalContent,
+  saveRestorePoints,
   subscribeCloudLocalContent,
   type RestorePoint,
 } from "./cloud-local-content";
@@ -129,5 +131,36 @@ describe("cloud local content", () => {
 
     expect(content.restorePoints).toEqual([]);
     expect(content.skippedEntries).toBe(1);
+  });
+});
+
+describe("saveRestorePoints — quota failure (item #85)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", localStorageMock);
+    localValues.clear();
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("saves and returns true when storage works", () => {
+    expect(saveRestorePoints([restorePoint])).toBe(true);
+    expect(loadRestorePoints()).toHaveLength(1);
+  });
+
+  it("returns false instead of throwing when localStorage is full", () => {
+    vi.stubGlobal("localStorage", {
+      ...localStorageMock,
+      setItem: () => {
+        const err = new Error("QuotaExceededError");
+        err.name = "QuotaExceededError";
+        throw err;
+      },
+    });
+    expect(saveRestorePoints([restorePoint])).toBe(false);
+    // Nothing was saved, but the caller survived to offer the fallback.
+    expect(loadRestorePoints()).toHaveLength(0);
   });
 });

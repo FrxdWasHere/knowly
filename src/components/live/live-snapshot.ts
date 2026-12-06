@@ -72,11 +72,17 @@ export async function loadRoomQuestions(
   questionCount: number,
 ): Promise<LoadRoomQuestionsResult> {
   try {
-    const resource = await readSharedResource(snapshotId);
-    if (!resource) {
+    const result = await readSharedResource(snapshotId);
+    if (result.status === "unavailable" && result.reason === "unconfigured") {
+      return {
+        ok: false,
+        error: "Sharing isn't set up on this device, so this room's deck can't be loaded.",
+      };
+    }
+    if (result.status !== "ready") {
       return { ok: false, error: "This room's deck could not be loaded." };
     }
-    const copy = createViewerDeckCopy(resource, createId("live-room"));
+    const copy = createViewerDeckCopy(result.resource, createId("live-room"));
     if (!copy.ok) {
       return { ok: false, error: copy.error };
     }

@@ -44,7 +44,11 @@ vi.mock("@/lib/storage", () => ({
   keys: vi.fn(async () => [...store.keys()]),
 }));
 
-import { clearCloudSyncIdentity, clearSyncIdentityIfLibraryEmpty } from "./cloud-sync";
+import {
+  clearCloudSyncIdentity,
+  clearSyncIdentityIfLibraryEmpty,
+  isSyncIdentityUnchanged,
+} from "./cloud-sync";
 
 const ACTIVE_USER_KEY = "knowly.cloud-sync.active-user.v1";
 const LAST_SEEN_PREFIX = "knowly.cloud-sync.last-seen.v1";
@@ -157,5 +161,19 @@ describe("clearSyncIdentityIfLibraryEmpty (item #2)", () => {
     expect(localStore.get(ACTIVE_USER_KEY)).toBe("user-b");
     expect(localStore.get(`${LAST_SEEN_PREFIX}.user-b`)).toBe("2026-11-21T00:00:00.000Z");
     expect(store.get(`${LOCAL_SNAPSHOT_PREFIX}.user-b`)).toBeDefined();
+  });
+});
+
+describe("isSyncIdentityUnchanged (item #86)", () => {
+  it("is true when the account is unchanged", () => {
+    expect(isSyncIdentityUnchanged("user-a", "user-a")).toBe(true);
+  });
+
+  it("is false after a sign-out or an account switch", () => {
+    // Signed out mid-sync: there is no current user any more.
+    expect(isSyncIdentityUnchanged(null, "user-a")).toBe(false);
+    expect(isSyncIdentityUnchanged(undefined, "user-a")).toBe(false);
+    // Switched accounts mid-sync: a different user is current.
+    expect(isSyncIdentityUnchanged("user-b", "user-a")).toBe(false);
   });
 });

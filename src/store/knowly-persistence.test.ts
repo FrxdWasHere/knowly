@@ -1,8 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canAutosave, loadPersistedState, normalizeState, STORAGE_CORRUPT_KEY } from "./knowly";
+import {
+  canAutosave,
+  loadPersistedState,
+  normalizeState,
+  normalizeStateWithReport,
+  recoverCorruptState,
+  loadCorruptState,
+  discardCorruptState,
+  formatDroppedCounts,
+  STORAGE_CORRUPT_KEY,
+  STORAGE_CORRUPT_META_KEY,
+} from "./knowly";
 import { DECK_COLORS, DEFAULT_STATE, STATE_VERSION } from "@/lib/defaults";
 import { buildLearningPath, isWellFormedLearningPath, pathStats } from "@/lib/learning-paths";
-import { getItem, setItem } from "@/lib/storage";
+import { getItem, setItem, removeItem } from "@/lib/storage";
 import type { Deck, LearningPath, LearningStage } from "@/lib/types";
 
 vi.mock("@/lib/storage", () => ({
@@ -13,6 +24,7 @@ vi.mock("@/lib/storage", () => ({
 
 const mockedGetItem = vi.mocked(getItem);
 const mockedSetItem = vi.mocked(setItem);
+const mockedRemoveItem = vi.mocked(removeItem);
 
 function goodDeck(overrides: Record<string, unknown> = {}) {
   return {
@@ -757,5 +769,271 @@ describe("normalizeState — league XP accumulator (Item 66)", () => {
       },
     } as never);
     expect(next.leagueXpByWeek).toEqual({ "2026-11-30": 500 });
+  });
+});
+
+describe("normalizeState — per-item validation of every collection (#87)", () => {
+  const goodCourse = (overrides: Record<string, unknown> = {}) => ({
+    id: "course-1",
+    title: "Biology 101",
+    subject: "Biology",
+    color: "blue",
+    tags: [],
+    objectives: [],
+    sources: [],
+    modules: [],
+    linkedDeckIds: [],
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides,
+  });
+
+  it("drops a malformed course but keeps a good one, and counts it", () => {
+    const { state, dropped } = normalizeStateWithReport({
+      courses: [goodCourse(), "not-a-course", null],
+    } as never);
+    expect(state.courses).toHaveLength(1);
+    expect(state.courses[0].id).toBe("course-1");
+    expect(dropped.courses).toBe(2);
+  });
+
+  it("repairs a course with a numeric id instead of dropping it", () => {
+    const { state, dropped } = normalizeStateWithReport({
+      courses: [goodCourse({ id: 42 })],
+    } as never);
+    expect(state.courses).toHaveLength(1);
+    expect(typeof state.courses[0].id).toBe("string");
+    expect(dropped.courses).toBeUndefined();
+  });
+
+  it("repairs a course with a bad colour type instead of dropping it", () => {
+    const { state, dropped } = normalizeStateWithReport({
+      courses: [goodCourse({ color: 42 })],
+    } as never);
+    expect(state.courses).toHaveLength(1);
+    expect(state.courses[0].color).toBe("");
+    expect(dropped.courses).toBeUndefined();
+  });
+
+  it("drops a malformed module, timetable slot, label, paper and journal entry", () => {
+    const { state, dropped } = normalizeStateWithReport({
+      modules: [
+        { id: "m1", title: "M", subject: "S", color: "", emoji: "", tags: [], isSTEM: false, needsEquations: false, needsGraphs: false, objectives: [], blocks: [], questions: [], linkedDeckIds: [], estimatedMinutes: 10, difficulty: 2, createdAt: 1, updatedAt: 1 },
+        "not-a-module",
+        { title: "No id at all" },
+        { id: "m2" },
+      ],
+      timetable: [
+        { id: "t1", day: 1, start: "09:00", end: "10:00", title: "Class" },
+        { id: "t2", day: 9, start: "09:00", end: "10:00", title: "No such day" },
+      ],
+      labels: [{ id: "l1", name: "Exam", color: "blue" }, { id: "l2" }],
+      papers: [
+        { id: "p1", title: "Paper", createdAt: 1, options: {}, questions: [], sittings: [] },
+        { id: "p2", title: 42 },
+      ],
+      journal: [
+        { id: "j1", createdAt: 1, updatedAt: 1, title: "", body: "Studied.", mood: "great", tags: [] },
+        { id: "j2", createdAt: 1, updatedAt: 1, title: "", body: "Weird mood.", mood: "ecstatic", tags: [] },
+        { id: "j3" },
+      ],
+    } as never);
+    expect(state.modules).toHaveLength(3);
+    // A module with a title but no id gets one; a module with an id but
+    // no title is repaired to "Untitled module". Only non-objects drop.
+    expect(typeof state.modules[1].id).toBe("string");
+    expect(state.modules[2].title).toBe("Untitled module");
+    expect(state.timetable).toHaveLength(1);
+    expect(state.labels).toHaveLength(1);
+    expect(state.papers).toHaveLength(1);
+    expect(state.journal).toHaveLength(2);
+    expect(state.journal[1].mood).toBe("okay");
+    expect(dropped.modules).toBe(1);
+    expect(dropped.timetable).toBe(1);
+    expect(dropped.labels).toBe(1);
+    expect(dropped.papers).toBe(1);
+    expect(dropped.journal).toBe(1);
+  });
+
+  it("repairs a label with an unknown colour instead of dropping it", () => {
+    const { state } = normalizeStateWithReport({
+      labels: [{ id: "l1", name: "Exam", color: "hot-pink" }],
+    } as never);
+    expect(state.labels).toHaveLength(1);
+    expect(state.labels[0].color).toBe("blue");
+  });
+
+  it("drops a malformed question inside a deck, module and paper — and counts it", () => {
+    const badQuestion = { id: "bad", type: "telepathy", question: "?", answer: "!" };
+    const goodQuestion = {
+      id: "q1",
+      type: "flashcard",
+      question: "What is a cell?",
+      answer: "The basic unit of life",
+      difficulty: "easy",
+    };
+    const { state, dropped } = normalizeStateWithReport({
+      decks: [goodDeck({ questions: [goodQuestion, badQuestion] })],
+      modules: [
+        {
+          id: "m1",
+          title: "M",
+          subject: "S",
+          color: "",
+          emoji: "",
+          tags: [],
+          isSTEM: false,
+          needsEquations: false,
+          needsGraphs: false,
+          objectives: [],
+          blocks: [],
+          questions: [badQuestion],
+          linkedDeckIds: [],
+          estimatedMinutes: 10,
+          difficulty: 2,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      papers: [
+        {
+          id: "p1",
+          title: "Paper",
+          createdAt: 1,
+          options: {},
+          questions: [badQuestion, goodQuestion],
+          sittings: [],
+        },
+      ],
+    } as never);
+    expect(state.decks[0].questions).toHaveLength(1);
+    expect(state.modules[0].questions).toHaveLength(0);
+    expect(state.papers[0].questions).toHaveLength(1);
+    expect(dropped.questions).toBe(3);
+  });
+
+  it("repairs a question missing its difficulty instead of dropping it", () => {
+    const { state, dropped } = normalizeStateWithReport({
+      decks: [
+        goodDeck({
+          questions: [{ id: "q1", type: "flashcard", question: "Q?", answer: "A" }],
+        }),
+      ],
+    } as never);
+    expect(state.decks[0].questions).toHaveLength(1);
+    expect(state.decks[0].questions[0].difficulty).toBe("medium");
+    expect(dropped.questions).toBeUndefined();
+  });
+});
+
+describe("formatDroppedCounts (#87)", () => {
+  it("pluralises and joins per-collection counts", () => {
+    expect(formatDroppedCounts({})).toBe("");
+    expect(formatDroppedCounts({ courses: 1 })).toBe("1 course");
+    expect(formatDroppedCounts({ courses: 2, modules: 1, questions: 3 })).toBe(
+      "2 courses, 1 module, 3 questions",
+    );
+    expect(formatDroppedCounts({ courses: 0, labels: 1 })).toBe("1 label");
+  });
+});
+
+describe("normalizeState — progress numbers are coerced (#88)", () => {
+  it("turns string XP/streak into numbers so later gains add instead of concatenating", () => {
+    const next = normalizeState({
+      progress: {
+        xp: "10",
+        lifetimeXp: "10",
+        totalAnswered: "4",
+        totalCorrect: 3,
+        streak: "3",
+        bestAccuracy: "87.5",
+        studyDays: { "2026-12-01": "2", "2026-12-02": 1 },
+        conceptStats: { Biology: { correct: "4", total: 5 } },
+      },
+    } as never);
+    expect(next.progress.xp).toBe(10);
+    expect(typeof next.progress.xp).toBe("number");
+    expect(next.progress.lifetimeXp).toBe(10);
+    expect(next.progress.totalAnswered).toBe(4);
+    expect(next.progress.streak).toBe(3);
+    expect(next.progress.bestAccuracy).toBe(87.5);
+    expect(next.progress.studyDays).toEqual({ "2026-12-01": 2, "2026-12-02": 1 });
+    expect(next.progress.conceptStats).toEqual({ Biology: { correct: 4, total: 5 } });
+    // And the fixed-point check: adding XP now really adds.
+    expect(next.progress.xp + 5).toBe(15);
+  });
+
+  it("falls back to defaults for non-numeric progress values", () => {
+    const next = normalizeState({
+      progress: { xp: "ten", streak: null, totalAnswered: { nope: true } },
+    } as never);
+    expect(next.progress.xp).toBe(0);
+    expect(next.progress.streak).toBe(0);
+    expect(next.progress.totalAnswered).toBe(0);
+  });
+});
+
+describe("corrupt library recovery (#84)", () => {
+  it("recovers the parseable decks from a quarantined blob and reports the dropped ones", () => {
+    const raw = JSON.stringify({
+      version: STATE_VERSION,
+      decks: [goodDeck(), "not-a-deck", null],
+    });
+    const result = recoverCorruptState(raw);
+    expect(result.ok).toBe(true);
+    expect(result.state?.decks).toHaveLength(1);
+    expect(result.dropped?.decks).toBe(2);
+  });
+
+  it("refuses a blob that is not JSON at all", () => {
+    const result = recoverCorruptState("{not json");
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/could not be parsed/i);
+  });
+
+  it("refuses a blob that is valid JSON but not a library", () => {
+    const result = recoverCorruptState(JSON.stringify(["a", "list"]));
+    expect(result.ok).toBe(false);
+  });
+
+  it("reads the quarantined blob with its meta and deck count", async () => {
+    const raw = JSON.stringify({ version: STATE_VERSION, decks: [goodDeck(), goodDeck()] });
+    mockedGetItem.mockImplementation(async (key: string) => {
+      if (key === STORAGE_CORRUPT_KEY) return raw;
+      if (key === STORAGE_CORRUPT_META_KEY)
+        return JSON.stringify({ savedAt: 1_700_000_000_000, size: raw.length });
+      return null;
+    });
+    (globalThis as Record<string, unknown>).window = {};
+    try {
+      const info = await loadCorruptState();
+      expect(info).not.toBeNull();
+      expect(info?.size).toBe(raw.length);
+      expect(info?.savedAt).toBe(1_700_000_000_000);
+      expect(info?.deckCount).toBe(2);
+    } finally {
+      delete (globalThis as Record<string, unknown>).window;
+    }
+  });
+
+  it("returns null when nothing is quarantined", async () => {
+    mockedGetItem.mockResolvedValue(null);
+    (globalThis as Record<string, unknown>).window = {};
+    try {
+      expect(await loadCorruptState()).toBeNull();
+    } finally {
+      delete (globalThis as Record<string, unknown>).window;
+    }
+  });
+
+  it("discards the quarantined blob and its meta", async () => {
+    (globalThis as Record<string, unknown>).window = {};
+    try {
+      await discardCorruptState();
+      expect(mockedRemoveItem).toHaveBeenCalledWith(STORAGE_CORRUPT_KEY);
+      expect(mockedRemoveItem).toHaveBeenCalledWith(STORAGE_CORRUPT_META_KEY);
+    } finally {
+      delete (globalThis as Record<string, unknown>).window;
+    }
   });
 });

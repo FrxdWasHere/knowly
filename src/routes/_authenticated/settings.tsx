@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  AtSign,
   BarChart3,
   Bell,
   BookOpen,
@@ -71,6 +72,13 @@ import type { Settings } from "@/lib/types";
 import { DEFAULT_SIDEBAR_GROUPS } from "@/lib/sidebar-preferences";
 import { loadSampleNotebook } from "@/lib/sample-notes";
 import { loadDemoSocial } from "@/lib/social/demo-social";
+import {
+  getChatNotificationPermission,
+  isChatNotificationSupported,
+  requestChatNotificationPermission,
+  useChatNotificationPreferences,
+  type ChatNotificationPermission,
+} from "@/lib/social/chat-notifications";
 import { exitDemoSession, notifyDemoSessionChanged } from "@/lib/demo-session";
 import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { InstallAppButton } from "@/components/app-install";
@@ -348,6 +356,26 @@ function SettingsPage() {
   const avatarRef = useRef<HTMLInputElement>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [confirmResetSettings, setConfirmResetSettings] = useState(false);
+  // Chat notifications (item #82): opt-in OS notifications for DMs and
+  // @mentions, stored locally (not synced — they are per-device).
+  const [chatPrefs, setChatPrefs] = useChatNotificationPreferences();
+  const [chatPermission, setChatPermission] = useState<ChatNotificationPermission>(
+    getChatNotificationPermission,
+  );
+  const chatSupported = isChatNotificationSupported();
+  const toggleChatNotifications = async (on: boolean) => {
+    if (!on) {
+      setChatPrefs({ enabled: false });
+      return;
+    }
+    // Turning on asks the browser first: without permission the toggle
+    // would promise notifications it cannot deliver.
+    const permission = await requestChatNotificationPermission();
+    setChatPermission(permission);
+    if (permission === "granted") {
+      setChatPrefs({ enabled: true });
+    }
+  };
   const [usage, setUsage] = useState<StorageUsage | null>(null);
   const [cropDialogOpen, setCropDialogOpen] = useState(false);
   const [pendingCropImage, setPendingCropImage] = useState<string | null>(null);
@@ -745,6 +773,38 @@ function SettingsPage() {
             </div>
             <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" aria-hidden />
           </Link>
+        </Group>
+
+        <Group
+          title="Chat notifications"
+          footer={
+            !chatSupported
+              ? "This browser doesn't support notifications."
+              : chatPermission === "denied"
+                ? "Notifications are blocked for Knowly in this browser — allow them in your browser settings to turn them on."
+                : "Notifications only arrive while Knowly is open in the background. Mentions only, by default — turn that off to be notified for every message."
+          }
+        >
+          <ToggleRow
+            icon={Bell}
+            tint="--primary"
+            label="Notify me about chat messages"
+            hint={
+              chatPermission === "granted"
+                ? "On — new messages notify you while Knowly is in the background"
+                : "Asks the browser for permission first"
+            }
+            checked={chatPrefs.enabled}
+            onChange={(v) => void toggleChatNotifications(v)}
+          />
+          <ToggleRow
+            icon={AtSign}
+            tint="--accent"
+            label="Only @mentions"
+            hint="Off notifies you for every DM and group message"
+            checked={chatPrefs.mentionsOnly}
+            onChange={(v) => setChatPrefs({ mentionsOnly: v })}
+          />
         </Group>
 
         <Group
