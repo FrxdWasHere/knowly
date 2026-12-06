@@ -35,14 +35,18 @@ export function markModuleComplete(
     mode: "study",
     deckIds: module.linkedDeckIds,
     deckTitles: [module.title],
-    answered: module.questions.length,
-    correct: module.questions.length,
+    // XP-only award: completing a module answers nothing, so record no
+    // answered session at all — no fabricated perfect score, no fake
+    // study time, no history entry, no streak day (report item #15).
+    answered: 0,
+    correct: 0,
     skipped: 0,
-    durationMs: (module.estimatedMinutes ?? 15) * 60_000,
+    durationMs: 0,
     xpEarned: 25,
     bestCombo: 0,
     masteredIds: {},
     conceptStats: {},
+    xpOnly: true,
   });
   toast.success("Module complete — +25 XP");
 }

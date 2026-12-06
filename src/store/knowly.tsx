@@ -804,6 +804,13 @@ export interface RecordSessionInput {
   masteredIds: Record<string, string[]>;
   conceptStats: Record<string, { correct: number; total: number }>;
   result?: QuizResult;
+  /**
+   * XP-only award (module/lesson completion): grants `xpEarned` and
+   * nothing else — no history entry, no totals, no accuracy, no streak
+   * or study day, no deck touch, no social sync. Without this, a
+   * completion tap would fabricate a study session (report item #15).
+   */
+  xpOnly?: boolean;
   /** True when this session is only a duel win bonus (Item 14). */
   isDuelWinBonus?: boolean;
 }
@@ -1785,6 +1792,26 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
 
   const recordSession = useCallback(
     (input: RecordSessionInput) => {
+      // XP-only award (module/lesson completion): grant the XP and stop.
+      // Recording a session here would fabricate study that never
+      // happened — a perfect session for a module, a 0% empty session
+      // for a lesson — inflating totals, best accuracy and streaks
+      // (report item #15). Achievements still flush so XP milestones
+      // earned by the award can unlock.
+      if (input.xpOnly) {
+        setState((s) => ({
+          ...s,
+          progress: flushAchievements(
+            {
+              ...s.progress,
+              xp: s.progress.xp + input.xpEarned,
+              lifetimeXp: s.progress.lifetimeXp + input.xpEarned,
+            },
+            s.decks,
+          ),
+        }));
+        return;
+      }
       // The summary is built here (not inside the updater) so the same
       // object is both stored and handed to the social sync below — one
       // hook for every session the app records (quiz, study, review,

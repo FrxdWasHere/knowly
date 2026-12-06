@@ -155,7 +155,9 @@ function CourseLessonPage() {
       // Set synchronously, before the (async) state update, so a second
       // call in the same tick sees it.
       xpAwardedLessonRef.current = lesson.id;
-      // Award XP without fabricating a fake answered session
+      // Award XP without fabricating a fake answered session — xpOnly
+      // grants the +20 XP and records no history, totals or streak
+      // (report item #15).
       recordSession({
         mode: "study",
         deckIds: [],
@@ -168,6 +170,7 @@ function CourseLessonPage() {
         bestCombo: 0,
         masteredIds: {},
         conceptStats: {},
+        xpOnly: true,
       });
     }
     if (!alreadyComplete) {
