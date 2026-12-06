@@ -155,6 +155,7 @@ function CourseLessonPage() {
       // Set synchronously, before the (async) state update, so a second
       // call in the same tick sees it.
       xpAwardedLessonRef.current = lesson.id;
+      // Award XP without fabricating a fake answered session
       recordSession({
         mode: "study",
         deckIds: [],

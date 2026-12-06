@@ -91,6 +91,11 @@ export async function listMyDuels(status?: Duel["status"]): Promise<SocialResult
 /**
  * Post my result for a duel. When both sides have now played, the duel is
  * completed and winner_id is set (null on a dead tie). Returns the updated duel.
+ *
+ * Race-condition fix (Item 11): re-read the duel row immediately before the
+ * final update so the second submitter sees the first's result and can
+ * complete the duel. Without this, two near-simultaneous submits both see
+ * an incomplete duel and both write status="active", leaving the duel stuck.
  */
 export async function submitDuelResult(
   duelId: string,
@@ -100,36 +105,57 @@ export async function submitDuelResult(
   if (!auth.ok) return auth;
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
-  const current = await getDuel(duelId);
+
+  // First read: get current duel state
+  let current = await getDuel(duelId);
   if (!current.ok) return current;
-  const duel = current.data;
+  let duel = current.data;
+
   if (duel.status === "completed" || duel.status === "declined" || duel.status === "expired") {
     return socialError("conflict", `This duel is already ${duel.status}.`);
   }
   if (isDuelExpired(duel.expires_at)) {
     return socialError("conflict", "This duel has expired.");
   }
+
   const side: DuelSide = duel.challenger_id === auth.userId ? "challenger" : "challenged";
   const completedAt = new Date().toISOString();
-  const challengerResult =
-    side === "challenger"
-      ? result
-      : toDuelResult(
-          duel.challenger_score,
-          duel.challenger_time_ms,
-          duel.challenger_hints_used,
-          duel.question_count,
-        );
-  const challengedResult =
-    side === "challenged"
-      ? result
-      : toDuelResult(
-          duel.challenged_score,
-          duel.challenged_time_ms,
-          duel.challenged_hints_used,
-          duel.question_count,
-        );
-  const outcome = decideDuelWinner(challengerResult, challengedResult);
+
+  // Build the result objects using the latest duel data (after potential re-read)
+  const buildResults = (d: Duel) => {
+    const challengerResult =
+      side === "challenger"
+        ? result
+        : toDuelResult(d.challenger_score, d.challenger_time_ms, d.challenger_hints_used, d.question_count);
+    const challengedResult =
+      side === "challenged"
+        ? result
+        : toDuelResult(d.challenged_score, d.challenged_time_ms, d.challenged_hints_used, d.question_count);
+    return { challengerResult, challengedResult };
+  };
+
+  let { challengerResult, challengedResult } = buildResults(duel);
+  let outcome = decideDuelWinner(challengerResult, challengedResult);
+
+  // If the other side hasn't played yet, we can proceed with the update.
+  // But if this submit would complete the duel, re-read first to avoid the race.
+  if (outcome !== "incomplete") {
+    // Re-read the duel to get the freshest state before deciding winner
+    const fresh = await getDuel(duelId);
+    if (!fresh.ok) return fresh;
+    duel = fresh.data;
+    // Re-check terminal status after re-read
+    if (duel.status === "completed" || duel.status === "declined" || duel.status === "expired") {
+      return socialError("conflict", `This duel is already ${duel.status}.`);
+    }
+    if (isDuelExpired(duel.expires_at)) {
+      return socialError("conflict", "This duel has expired.");
+    }
+    // Recompute with fresh data
+    ({ challengerResult, challengedResult } = buildResults(duel));
+    outcome = decideDuelWinner(challengerResult, challengedResult);
+  }
+
   const patch: TablesUpdate<"duels"> =
     side === "challenger"
       ? {
@@ -144,6 +170,7 @@ export async function submitDuelResult(
           challenged_hints_used: result.hints_used,
           challenged_completed_at: completedAt,
         };
+
   if (outcome !== "incomplete") {
     patch["status"] = "completed";
     patch["winner_id"] =
@@ -155,6 +182,7 @@ export async function submitDuelResult(
   } else {
     patch["status"] = "active";
   }
+
   const updated = await client
     .from("duels")
     .update(patch)

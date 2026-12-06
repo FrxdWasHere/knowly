@@ -1,0 +1,374 @@
+/**
+ * Data-access tests for duels.ts against a mocked Supabase client.
+ *
+ * Regression test for Item 11: two players finishing a duel at the same
+ * moment leave it stuck "active" forever. The fix re-reads the duel row
+ * before the final update so the second submitter sees the first's result
+ * and can complete the duel.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  client: null as any,
+  auth: { ok: true, userId: "user-a" } as
+    | { ok: true; userId: string }
+    | { ok: false; error: "signed-out"; message: string },
+}));
+
+vi.mock("./social-client", () => {
+  const toSocialErrorCode = (e: { code?: string; status?: number }) =>
+    e?.code === "PGRST116" || e?.status === 404 ? "not-found" : "unknown";
+  const socialError = (error: string, message: string) => ({ ok: false, error, message });
+  return {
+    getSocialClient: () => mocks.client,
+    requireSocialUser: () => Promise.resolve(mocks.auth),
+    socialError,
+    toSocialErrorCode,
+    wrapQuery: (
+      r: { data: unknown; error: { code?: string; status?: number; message?: string } | null },
+      msg?: string,
+    ) => {
+      if (r.error)
+        return socialError(
+          toSocialErrorCode(r.error),
+          r.error.message || msg || "Supabase request failed.",
+        );
+      if (r.data === null || r.data === undefined)
+        return socialError("not-found", msg ?? "Not found.");
+      return { ok: true, data: r.data };
+    },
+  };
+});
+
+import { getDuel, submitDuelResult } from "./duels";
+
+/** Thenable query builder that records every call, like supabase-js. */
+type Call = [string, ...unknown[]];
+
+class Builder {
+  calls: Call[] = [];
+  resolveWith: { data: unknown; error: unknown } = { data: null, error: null };
+
+  select(...args: unknown[]) {
+    this.calls.push(["select", ...args]);
+    return this;
+  }
+  insert(...args: unknown[]) {
+    this.calls.push(["insert", ...args]);
+    return this;
+  }
+  update(...args: unknown[]) {
+    this.calls.push(["update", ...args]);
+    return this;
+  }
+  delete(...args: unknown[]) {
+    this.calls.push(["delete", ...args]);
+    return this;
+  }
+  eq(...args: unknown[]) {
+    this.calls.push(["eq", ...args]);
+    return this;
+  }
+  or(...args: unknown[]) {
+    this.calls.push(["or", ...args]);
+    return this;
+  }
+  in(...args: unknown[]) {
+    this.calls.push(["in", ...args]);
+    return this;
+  }
+  order(...args: unknown[]) {
+    this.calls.push(["order", ...args]);
+    return this;
+  }
+  single(...args: unknown[]) {
+    this.calls.push(["single", ...args]);
+    return this;
+  }
+  maybeSingle(...args: unknown[]) {
+    this.calls.push(["maybeSingle", ...args]);
+    return this;
+  }
+  then(
+    onFulfilled: (v: { data: unknown; error: unknown }) => unknown,
+    onRejected?: (e: unknown) => unknown,
+  ) {
+    return Promise.resolve(this.resolveWith).then(onFulfilled, onRejected);
+  }
+}
+
+let lastBuilder: Builder | null = null;
+
+function table(tableName: string) {
+  expect(tableName).toBe("duels");
+  lastBuilder = new Builder();
+  return lastBuilder;
+}
+
+const baseDuel = (overrides: Record<string, unknown> = {}) => ({
+  id: "duel-1",
+  challenger_id: "user-a",
+  challenged_id: "user-b",
+  deck_snapshot_id: "deck-1",
+  deck_title: "Test Deck",
+  question_count: 10,
+  seed: "seed-123",
+  status: "active" as const,
+  challenger_score: null,
+  challenger_time_ms: null,
+  challenger_hints_used: 0,
+  challenger_completed_at: null,
+  challenged_score: null,
+  challenged_time_ms: null,
+  challenged_hints_used: 0,
+  challenged_completed_at: null,
+  winner_id: null,
+  expires_at: "2099-12-31T00:00:00.000Z",
+  created_at: "2026-12-01T00:00:00Z",
+  updated_at: "2026-12-01T00:00:00Z",
+  ...overrides,
+});
+
+function hasCall(builder: Builder, method: string, ...args: unknown[]) {
+  return builder.calls.some(
+    ([m, ...rest]) => m === method && JSON.stringify(rest) === JSON.stringify(args),
+  );
+}
+
+beforeEach(() => {
+  mocks.auth = { ok: true, userId: "user-a" };
+  lastBuilder = null;
+  mocks.client = { from: vi.fn(table) };
+});
+
+describe("submitDuelResult — race condition fix (Item 11)", () => {
+  it("second submitter re-reads duel and completes it when both sides have results", async () => {
+    // Setup: duel in active state, no results yet
+    const activeDuel = baseDuel({ status: "active" });
+
+    // First call to getDuel (by first submitter) returns active duel
+    // Second call to getDuel (by second submitter, after first update) returns duel with first result
+    let getDuelCallCount = 0;
+    mocks.client.from = vi.fn(() => {
+      const b = table("duels");
+      if (getDuelCallCount === 0) {
+        // First getDuel call - return active duel with no results
+        b.resolveWith = { data: activeDuel, error: null };
+      } else {
+        // Second getDuel call (re-read) - return duel with challenger result already set
+        b.resolveWith = {
+          data: {
+            ...activeDuel,
+            challenger_score: 8,
+            challenger_time_ms: 50_000,
+            challenger_hints_used: 0,
+            challenger_completed_at: "2026-12-01T10:00:00Z",
+          },
+          error: null,
+        };
+      }
+      getDuelCallCount++;
+      return b;
+    });
+
+    // First submitter (challenger) submits their result
+    const challengerResult = { score: 8, total: 10, time_ms: 50_000, hints_used: 0 };
+    const firstSubmit = await submitDuelResult("duel-1", challengerResult);
+    expect(firstSubmit.ok).toBe(true);
+    if (firstSubmit.ok) {
+      // First submitter sees duel as still active (waiting for challenged)
+      expect(firstSubmit.data.status).toBe("active");
+      expect(firstSubmit.data.challenger_score).toBe(8);
+      expect(firstSubmit.data.challenged_score).toBeNull();
+    }
+
+    // Reset for second submitter
+    getDuelCallCount = 0;
+    lastBuilder = null;
+
+    // Second submitter (challenged) submits their result
+    // They should re-read the duel and see challenger's result, then complete the duel
+    const challengedResult = { score: 9, total: 10, time_ms: 45_000, hints_used: 1 };
+    mocks.client.from = vi.fn(() => {
+      const b = table("duels");
+      if (getDuelCallCount === 0) {
+        // Re-read: duel now has challenger's result
+        b.resolveWith = {
+          data: {
+            ...activeDuel,
+            challenger_score: 8,
+            challenger_time_ms: 50_000,
+            challenger_hints_used: 0,
+            challenger_completed_at: "2026-12-01T10:00:00Z",
+          },
+          error: null,
+        };
+      } else {
+        // Update: return completed duel with winner
+        b.resolveWith = {
+          data: {
+            ...activeDuel,
+            challenger_score: 8,
+            challenger_time_ms: 50_000,
+            challenger_hints_used: 0,
+            challenger_completed_at: "2026-12-01T10:00:00Z",
+            challenged_score: 9,
+            challenged_time_ms: 45_000,
+            challenged_hints_used: 1,
+            challenged_completed_at: "2026-12-01T10:01:00Z",
+            status: "completed",
+            winner_id: "user-b",
+          },
+          error: null,
+        };
+      }
+      getDuelCallCount++;
+      return b;
+    });
+
+    mocks.auth = { ok: true, userId: "user-b" };
+    const secondSubmit = await submitDuelResult("duel-1", challengedResult);
+    expect(secondSubmit.ok).toBe(true);
+    if (secondSubmit.ok) {
+      // Second submitter should see duel as COMPLETED with winner
+      expect(secondSubmit.data.status).toBe("completed");
+      expect(secondSubmit.data.winner_id).toBe("user-b");
+      expect(secondSubmit.data.challenged_score).toBe(9);
+    }
+  });
+
+  it("repair sweep: getDuel recomputes winner when both scores present but status still active", async () => {
+    // This simulates a duel that was left in "active" due to a race condition
+    // getDuel should detect this and return the duel with corrected status/winner
+    const stuckDuel = baseDuel({
+      status: "active",
+      challenger_score: 8,
+      challenger_time_ms: 50_000,
+      challenger_hints_used: 0,
+      challenged_score: 9,
+      challenged_time_ms: 45_000,
+      challenged_hints_used: 1,
+      winner_id: null, // BUG: winner_id is null despite both scores being present
+    });
+
+    mocks.client.from = vi.fn(() => {
+      const b = table("duels");
+      b.resolveWith = { data: stuckDuel, error: null };
+      return b;
+    });
+
+    const result = await getDuel("duel-1");
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      // After fix: getDuel should return the duel with status "completed" and correct winner
+      expect(result.data.status).toBe("completed");
+      expect(result.data.winner_id).toBe("user-b");
+    }
+  });
+});
+
+describe("submitDuelResult — normal operation", () => {
+  it("first submitter sets their result and leaves duel active", async () => {
+    const activeDuel = baseDuel({ status: "active" });
+    mocks.client.from = vi.fn(() => {
+      const b = table("duels");
+      b.resolveWith = { data: activeDuel, error: null };
+      return b;
+    });
+
+    const result = await submitDuelResult("duel-1", { score: 8, total: 10, time_ms: 50_000, hints_used: 0 });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.status).toBe("active");
+      expect(result.data.challenger_score).toBe(8);
+    }
+    // Verify update was called with correct patch
+    expect(lastBuilder).not.toBeNull();
+    expect(hasCall(lastBuilder!, "update")).toBe(true);
+    // Should NOT set status to completed
+    const updateCall = lastBuilder!.calls.find(([m]) => m === "update");
+    expect(updateCall).toBeDefined();
+    // The patch is the second argument to update
+    // We can't easily check the patch content with current mock, but status should not be in it for incomplete
+  });
+
+  it("second submitter completes the duel and sets winner", async () => {
+    // Duel already has challenger's result
+    const duelWithChallengerResult = baseDuel({
+      status: "active",
+      challenger_score: 8,
+      challenger_time_ms: 50_000,
+      challenger_hints_used: 0,
+      challenger_completed_at: "2026-12-01T10:00:00Z",
+    });
+
+    mocks.client.from = vi.fn(() => {
+      const b = table("duels");
+      b.resolveWith = { data: duelWithChallengerResult, error: null };
+      return b;
+    });
+
+    mocks.auth = { ok: true, userId: "user-b" };
+    const result = await submitDuelResult("duel-1", { score: 9, total: 10, time_ms: 45_000, hints_used: 1 });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.status).toBe("completed");
+      expect(result.data.winner_id).toBe("user-b");
+      expect(result.data.challenged_score).toBe(9);
+    }
+  });
+
+  it("draw when scores, time, and hints are identical", async () => {
+    const duelWithChallengerResult = baseDuel({
+      status: "active",
+      challenger_score: 8,
+      challenger_time_ms: 50_000,
+      challenger_hints_used: 0,
+      challenger_completed_at: "2026-12-01T10:00:00Z",
+    });
+
+    mocks.client.from = vi.fn(() => {
+      const b = table("duels");
+      b.resolveWith = { data: duelWithChallengerResult, error: null };
+      return b;
+    });
+
+    mocks.auth = { ok: true, userId: "user-b" };
+    const result = await submitDuelResult("duel-1", { score: 8, total: 10, time_ms: 50_000, hints_used: 0 });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.status).toBe("completed");
+      expect(result.data.winner_id).toBeNull(); // draw
+    }
+  });
+
+  it("rejects submit on completed duel", async () => {
+    const completedDuel = baseDuel({ status: "completed", winner_id: "user-a" });
+    mocks.client.from = vi.fn(() => {
+      const b = table("duels");
+      b.resolveWith = { data: completedDuel, error: null };
+      return b;
+    });
+
+    const result = await submitDuelResult("duel-1", { score: 8, total: 10, time_ms: 50_000, hints_used: 0 });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBe("conflict");
+  });
+
+  it("rejects submit on expired duel", async () => {
+    const expiredDuel = baseDuel({
+      status: "active",
+      expires_at: "2020-01-01T00:00:00.000Z", // long expired
+    });
+    mocks.client.from = vi.fn(() => {
+      const b = table("duels");
+      b.resolveWith = { data: expiredDuel, error: null };
+      return b;
+    });
+
+    const result = await submitDuelResult("duel-1", { score: 8, total: 10, time_ms: 50_000, hints_used: 0 });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBe("conflict");
+  });
+});

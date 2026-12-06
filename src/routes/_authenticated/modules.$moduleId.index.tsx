@@ -159,14 +159,15 @@ function ModuleEditor() {
     }
     if (!alreadyComplete && !alreadyAwarded && state.settings.xpEnabled) {
       moduleXpAwardedRef.current = module.id;
+      // Award XP without fabricating a fake answered session
       recordSession({
         mode: "study",
         deckIds: module.linkedDeckIds,
         deckTitles: [module.title],
-        answered: module.questions.length,
-        correct: module.questions.length,
+        answered: 0,
+        correct: 0,
         skipped: 0,
-        durationMs: (module.estimatedMinutes ?? 15) * 60_000,
+        durationMs: 0,
         xpEarned: 25,
         bestCombo: 0,
         masteredIds: {},

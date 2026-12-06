@@ -222,10 +222,12 @@ const MIGRATIONS: Partial<Record<number, Migration>> = {
         ...state.settings.defaultQuizConfig,
       },
     },
-    savedQuizSessions: (state.savedQuizSessions ?? []).map((session) => ({
-      ...session,
-      config: { ...DEFAULT_SETTINGS.defaultQuizConfig, ...session.config },
-    })),
+    savedQuizSessions: (state.savedQuizSessions ?? [])
+      .filter((session): session is NonNullable<typeof session> => session != null)
+      .map((session) => ({
+        ...session,
+        config: { ...DEFAULT_SETTINGS.defaultQuizConfig, ...(session.config ?? {}) },
+      })),
   }),
 };
 

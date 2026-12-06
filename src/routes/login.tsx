@@ -54,7 +54,7 @@ const MODE_COPY: Record<Mode, { title: string; subtitle: string; submit: string 
 
 // The demo account is local-only; its credentials are never sent to an auth provider.
 const DEMO_EMAIL = "alex.rivera@knowly.dev";
-const DEMO_PASSWORD = "WhyDoYouKnowThisPassword";
+const DEMO_PASSWORD = "Knowly";
 
 const HIGHLIGHTS = [
   {

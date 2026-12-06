@@ -311,3 +311,68 @@ describe("normalizeState — cheat sheets", () => {
     expect(next.cheatSheets[0].id).toBe("cs-1");
   });
 });
+
+describe("normalizeState — saved quiz sessions (#3)", () => {
+  const goodSession = {
+    id: "sess-1",
+    savedAt: Date.now(),
+    deckIds: ["deck-1"],
+    deckTitles: ["Biology"],
+    pool: [{ id: "q1", type: "flashcard" as const, question: "What is a cell?", answer: "The basic unit of life", difficulty: "easy" as const }],
+    config: { questionCount: 30, types: ["flashcard" as const], difficulties: ["easy" as const] },
+    answers: [],
+    currentIndex: 0,
+    hearts: 5,
+    totalElapsedMs: 0,
+    combo: 0,
+    bestCombo: 0,
+    xp: 0,
+  };
+
+  it("keeps a valid session through normalization", () => {
+    const next = normalizeState({ savedQuizSessions: [goodSession] } as never);
+    expect(next.savedQuizSessions).toHaveLength(1);
+    expect(next.savedQuizSessions[0].id).toBe("sess-1");
+    expect(next.savedQuizSessions[0].config).toBeDefined();
+  });
+
+  it("repairs a null savedQuizSessions collection to []", () => {
+    const next = normalizeState({ savedQuizSessions: null } as never);
+    expect(next.savedQuizSessions).toEqual([]);
+  });
+
+  it("drops null/undefined session entries but keeps valid ones", () => {
+    const next = normalizeState({ savedQuizSessions: [goodSession, null, undefined] } as never);
+    expect(next.savedQuizSessions).toHaveLength(1);
+    expect(next.savedQuizSessions[0].id).toBe("sess-1");
+  });
+
+  it("repairs a session with a missing config", () => {
+    const session = { ...goodSession, config: null };
+    const next = normalizeState({ savedQuizSessions: [session] } as never);
+    expect(next.savedQuizSessions).toHaveLength(1);
+    expect(next.savedQuizSessions[0].config).toBeDefined();
+  });
+
+  it("repairs a session with a non-object config", () => {
+    const session = { ...goodSession, config: "not-an-object" };
+    const next = normalizeState({ savedQuizSessions: [session] } as never);
+    expect(next.savedQuizSessions).toHaveLength(1);
+    expect(next.savedQuizSessions[0].config).toBeDefined();
+  });
+
+  it("migration v8→v9 tolerates null session entries", () => {
+    // This tests the migration step that runs before normalizeState
+    const input = {
+      version: 8,
+      savedQuizSessions: [goodSession, null, undefined],
+      settings: DEFAULT_STATE.settings,
+      decks: [],
+      progress: DEFAULT_STATE.progress,
+      history: [],
+    };
+    const next = normalizeState(input as never);
+    expect(next.savedQuizSessions).toHaveLength(1);
+    expect(next.savedQuizSessions[0].id).toBe("sess-1");
+  });
+});

@@ -1,10 +1,50 @@
 import type { NotePage } from "./types";
 
+/** Maximum file size for PDF import (50 MB). */
+export const PDF_MAX_FILE_SIZE = 50 * 1024 * 1024;
+/** Maximum number of pages to import from a single PDF. */
+export const PDF_MAX_PAGES = 100;
+/** Default render scale for PDF pages (1.5x for balance of quality/size). */
+export const PDF_RENDER_SCALE = 1.5;
+
+export interface ImportPdfProgress {
+  page: number;
+  total: number;
+}
+
+export type ImportPdfProgressCallback = (progress: ImportPdfProgress) => void;
+
 /**
  * Renders each PDF page to a high-resolution image and turns it into a
  * notebook page. Annotations are stored as normal note elements on top.
+ *
+ * @param file - The PDF file to import
+ * @param notebookId - ID of the notebook to import into
+ * @param options - Optional configuration
+ * @param options.maxPages - Maximum pages to import (default: 100)
+ * @param options.maxFileSize - Maximum file size in bytes (default: 50 MB)
+ * @param options.onProgress - Callback for progress updates
+ * @returns Array of imported NotePage objects
+ * @throws Error if file exceeds size limit
  */
-export async function importPdfPages(file: File, notebookId: string): Promise<NotePage[]> {
+export async function importPdfPages(
+  file: File,
+  notebookId: string,
+  options?: {
+    maxPages?: number;
+    maxFileSize?: number;
+    onProgress?: ImportPdfProgressCallback;
+  }
+): Promise<NotePage[]> {
+  const maxPages = options?.maxPages ?? PDF_MAX_PAGES;
+  const maxFileSize = options?.maxFileSize ?? PDF_MAX_FILE_SIZE;
+  const onProgress = options?.onProgress;
+
+  // Check file size before processing
+  if (file.size > maxFileSize) {
+    throw new Error(`PDF file exceeds ${maxFileSize / 1024 / 1024} MB limit`);
+  }
+
   const pdfjs = await import("pdfjs-dist");
   const worker = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
   pdfjs.GlobalWorkerOptions.workerSrc = worker;
@@ -15,11 +55,14 @@ export async function importPdfPages(file: File, notebookId: string): Promise<No
   const pages: NotePage[] = [];
   const now = Date.now();
 
+  const totalPages = Math.min(pdf.numPages, maxPages);
+  let importedCount = 0;
+
   try {
-    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+    for (let pageNumber = 1; pageNumber <= totalPages; pageNumber += 1) {
       const pdfPage = await pdf.getPage(pageNumber);
       const baseViewport = pdfPage.getViewport({ scale: 1 });
-      const renderViewport = pdfPage.getViewport({ scale: 2 });
+      const renderViewport = pdfPage.getViewport({ scale: PDF_RENDER_SCALE });
       const canvas = document.createElement("canvas");
       canvas.width = Math.ceil(renderViewport.width);
       canvas.height = Math.ceil(renderViewport.height);
@@ -56,6 +99,9 @@ export async function importPdfPages(file: File, notebookId: string): Promise<No
         createdAt: now + pageNumber,
         updatedAt: now + pageNumber,
       });
+
+      importedCount++;
+      onProgress?.({ page: importedCount, total: totalPages });
     }
   } finally {
     await loadingTask.destroy();
