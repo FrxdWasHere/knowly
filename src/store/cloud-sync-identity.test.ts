@@ -45,9 +45,12 @@ vi.mock("@/lib/storage", () => ({
 }));
 
 import {
+  clearAllLocalSnapshots,
   clearCloudSyncIdentity,
   clearSyncIdentityIfLibraryEmpty,
+  deleteLocalSnapshot,
   isSyncIdentityUnchanged,
+  listLocalSnapshots,
 } from "./cloud-sync";
 
 const ACTIVE_USER_KEY = "knowly.cloud-sync.active-user.v1";
@@ -175,5 +178,71 @@ describe("isSyncIdentityUnchanged (item #86)", () => {
     expect(isSyncIdentityUnchanged(undefined, "user-a")).toBe(false);
     // Switched accounts mid-sync: a different user is current.
     expect(isSyncIdentityUnchanged("user-b", "user-a")).toBe(false);
+  });
+});
+
+describe("local snapshot pruning (item 104)", () => {
+  beforeEach(() => {
+    localStore.clear();
+    store.clear();
+    vi.stubGlobal("localStorage", localStorageStub);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function seedSnapshot(userId: string, deckCount: number) {
+    store.set(
+      `${LOCAL_SNAPSHOT_PREFIX}.${userId}`,
+      JSON.stringify({
+        decks: Array.from({ length: deckCount }, (_, i) => ({ id: `d${i}` })),
+        courses: [{ id: "c1" }],
+      }),
+    );
+  }
+
+  it("lists every account's stashed copy with counts and size", async () => {
+    seedSnapshot("user-a", 2);
+    seedSnapshot("user-b", 0);
+    const listed = await listLocalSnapshots();
+    expect(listed).toHaveLength(2);
+    const a = listed.find((s) => s.userId === "user-a");
+    expect(a?.deckCount).toBe(2);
+    expect(a?.courseCount).toBe(1);
+    expect(a?.byteSize).toBeGreaterThan(0);
+    expect(listed.find((s) => s.userId === "user-b")?.deckCount).toBe(0);
+  });
+
+  it("lists a damaged copy so it can still be pruned", async () => {
+    store.set(`${LOCAL_SNAPSHOT_PREFIX}.user-a`, "{not json");
+    const listed = await listLocalSnapshots();
+    expect(listed).toHaveLength(1);
+    expect(listed[0].userId).toBe("user-a");
+    expect(listed[0].deckCount).toBeNull();
+    expect(listed[0].byteSize).toBeNull();
+  });
+
+  it("deletes one account's copy and leaves the others", async () => {
+    seedSnapshot("user-a", 1);
+    seedSnapshot("user-b", 1);
+    await deleteLocalSnapshot("user-a");
+    expect(store.get(`${LOCAL_SNAPSHOT_PREFIX}.user-a`)).toBeUndefined();
+    expect(store.get(`${LOCAL_SNAPSHOT_PREFIX}.user-b`)).toBeDefined();
+    expect(await listLocalSnapshots()).toHaveLength(1);
+  });
+
+  it("clearAllLocalSnapshots removes every stashed copy", async () => {
+    seedSnapshot("user-a", 1);
+    seedSnapshot("user-b", 3);
+    await clearAllLocalSnapshots();
+    expect(await listLocalSnapshots()).toHaveLength(0);
+  });
+
+  it("clearAllLocalSnapshots leaves non-snapshot keys alone", async () => {
+    seedSnapshot("user-a", 1);
+    store.set("knowly.cloud-sync.pre-download.v1.user-a.123", "{}");
+    await clearAllLocalSnapshots();
+    expect(store.get("knowly.cloud-sync.pre-download.v1.user-a.123")).toBe("{}");
   });
 });

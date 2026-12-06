@@ -24,12 +24,8 @@ import {
   normalizeFlashcardsPaper,
   splitFillBlankAnswer,
 } from "./deck-flashcards";
-import {
-  getPaperDims,
-  marginMmToPx,
-  normalizePrintMarginMm,
-  PAPER_SIZE_OPTIONS,
-} from "./course-paper";
+import { getPaperDims, PAPER_SIZE_OPTIONS } from "@/lib/print-options";
+import { marginMmToPx, normalizePrintMarginMm } from "./course-paper";
 import { displayAnswerLetter } from "@/lib/question-display";
 import type { Deck, Question, QuestionType } from "@/lib/types";
 

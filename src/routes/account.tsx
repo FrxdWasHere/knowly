@@ -27,7 +27,7 @@ import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
 import { syncProfileFromSettings } from "@/lib/social";
-import type { RecoveryBackupMeta } from "@/store/cloud-sync";
+import type { LocalSnapshotMeta, RecoveryBackupMeta } from "@/store/cloud-sync";
 import { resolveBackNavigation } from "@/lib/back-navigation";
 import { downloadOrShare } from "@/lib/download-or-share";
 
@@ -52,6 +52,8 @@ function AccountPage() {
     downloadCloudBackup,
     listRecoveryBackups,
     restoreRecoveryBackup,
+    listLocalSnapshots,
+    deleteLocalSnapshot,
     retry,
   } = useCloudSync();
   const { state, exportState, updateSettings } = useKnowly();
@@ -61,6 +63,8 @@ function AccountPage() {
   const [recoveryBackups, setRecoveryBackups] = useState<RecoveryBackupMeta[]>([]);
   const [recoveryLoading, setRecoveryLoading] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
+  const [localSnapshots, setLocalSnapshots] = useState<LocalSnapshotMeta[]>([]);
+  const [localSnapshotsLoading, setLocalSnapshotsLoading] = useState(false);
   const router = useRouter();
   const navigate = useNavigate();
 
@@ -82,6 +86,27 @@ function AccountPage() {
   useEffect(() => {
     void refreshRecoveryBackups();
   }, [refreshRecoveryBackups]);
+
+  // Item 104: stashed per-account copies on this device. They exist so
+  // switching accounts restores a library without re-downloading — but
+  // they used to accumulate forever, including other people's libraries
+  // on shared devices. List them here so each one can be deleted; the
+  // account's cloud copy is untouched, so deleting one only means that
+  // account re-downloads on its next sign-in.
+  const refreshLocalSnapshots = useCallback(async () => {
+    setLocalSnapshotsLoading(true);
+    try {
+      setLocalSnapshots(await listLocalSnapshots());
+    } catch {
+      setLocalSnapshots([]);
+    } finally {
+      setLocalSnapshotsLoading(false);
+    }
+  }, [listLocalSnapshots]);
+
+  useEffect(() => {
+    void refreshLocalSnapshots();
+  }, [refreshLocalSnapshots]);
 
   // Bug-bash-1 bug 7: return to the last page in router history instead of
   // a fixed location. canGoBack() is false when the user landed directly
@@ -326,6 +351,65 @@ function AccountPage() {
                         disabled={busy}
                       >
                         Restore
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="space-y-3 border-t border-border pt-4">
+              <div className="flex items-center gap-2">
+                <History className="size-4 text-muted-foreground" />
+                <h2 className="font-display text-base font-bold">Stored copies on this device</h2>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                When you switch accounts, the outgoing library is stashed here so switching back
+                restores it without re-downloading. A fully synced account&apos;s copy is removed
+                automatically when you sign out. Delete a copy to free this device — the
+                account&apos;s cloud copy is untouched, so it just re-downloads on its next sign-in.
+              </p>
+              {localSnapshotsLoading ? (
+                <p className="text-sm text-muted-foreground" role="status">
+                  Loading stored copies…
+                </p>
+              ) : localSnapshots.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No stored account copies on this device.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {localSnapshots.map((snapshot) => (
+                    <li
+                      key={snapshot.userId}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-border bg-surface-2/60 p-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold">
+                          Account {snapshot.userId.slice(0, 8)}
+                          {snapshot.userId === user?.id ? " (this account)" : ""}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {snapshot.deckCount === null
+                            ? "Library size unknown — this copy may be damaged"
+                            : `${snapshot.deckCount} decks · ${snapshot.courseCount ?? 0} courses` +
+                              (snapshot.byteSize === null
+                                ? ""
+                                : ` · ${(snapshot.byteSize / 1024).toFixed(0)} KB`)}
+                        </p>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          void run(async () => {
+                            await deleteLocalSnapshot(snapshot.userId);
+                            await refreshLocalSnapshots();
+                          })
+                        }
+                        disabled={busy}
+                      >
+                        Delete
                       </Button>
                     </li>
                   ))}

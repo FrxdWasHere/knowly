@@ -7,8 +7,12 @@ import {
   FONT_SCALE_OPTIONS,
   PAPER_SIZE_OPTIONS,
   getPaperDims,
-  normalizePrintMarginMm,
-} from "@/components/print/course-paper";
+import {
+  FONT_SCALE_OPTIONS,
+  PAPER_SIZE_OPTIONS,
+  getPaperDims,
+} from "@/lib/print-options";
+import { normalizePrintMarginMm } from "@/components/print/course-paper";
 import {
   DeckFlashcardsPaper,
   defaultDeckFlashcardsOptions,

@@ -9,7 +9,7 @@ still support it. **Linux and macOS are unaffected — this is Windows-only.**
 
 | Piece | Pinned version | Why |
 | --- | --- | --- |
-| Tauri | 2.11.x (repo is on 2.11.3) | Last Tauri with Windows 7 support; 2.12 dropped it (tauri RFC #15579) |
+| Tauri | 2.11.x (Cargo.toml pins 2.11.3; the lockfile resolves 2.11.5) | Last Tauri with Windows 7 support; 2.12 dropped it (tauri RFC #15579) |
 | Rust toolchain | 1.77.2 | Last Rust with built-in Windows 7 support |
 | WebView2 runtime | 109 (fixed version) | Last runtime for Windows 7/8/8.1; Chromium 109, no security updates since Jan 2023 |
 
@@ -29,6 +29,11 @@ Chrome 109 (see `KNOWLY_LEGACY_WIN7` in `vite.config.ts`).
   The `path` is a **placeholder**: the runtime folder is NOT in the repo
   (about 180 MB — far too large to commit) and must be placed in
   `src-tauri/` before building, as described below.
+- `win7-thunk-rs.patch` (this folder) — the WebView2 loader patch
+  (thunk-rs 0.3, `win7` feature; see below). It is NOT applied on main:
+  apply it by hand on the Windows build host before building the legacy
+  installer, and revert it afterwards. Do not ship a legacy installer
+  believing the loader fix is in the code when the patch was never applied.
 
 ## Getting the WebView2 109 fixed runtime (manual step)
 
@@ -56,6 +61,29 @@ normal evergreen build will find the installed runtime. That tests the app
 without the bundling step — but for distribution, bundle the fixed runtime
 with the overlay above.
 
+## The WebView2 loader patch (thunk-rs) — apply by hand, not on main
+
+The stock WebView2 loader statically links `WebView2LoaderStatic.lib`,
+which fails on Windows 7. The fix is a build-time patch — thunk-rs 0.3
+with the `win7` feature, adding a `thunk::thunk()` call at the top of
+`src-tauri/build.rs` — verified in Fred's local `knowly-legacy` folder,
+where the patched build runs, logs in and prints on Windows 7.
+
+The patch lives in this repo at `src-tauri/win7-thunk-rs.patch` (item 108)
+but is deliberately NOT applied on main: it would run on every build,
+including macOS/Linux CI, for a Windows-7-only loader fix. Apply it on the
+Windows host as part of the legacy build, and revert it when done:
+
+```powershell
+git apply src-tauri/win7-thunk-rs.patch
+# ... build the installer (below) ...
+git checkout -- src-tauri/Cargo.toml src-tauri/build.rs
+```
+
+Check it still applies cleanly before each legacy build
+(`git apply --check src-tauri/win7-thunk-rs.patch`); if `Cargo.toml` or
+`build.rs` drifted, the patch needs rebasing by hand.
+
 ## Building locally (on a Windows host)
 
 Prerequisites: Node 22+, Rust via rustup, Visual Studio Build Tools
@@ -70,15 +98,22 @@ npm install
 rustup toolchain install 1.77.2
 rustup override set 1.77.2
 
+# Apply the WebView2 loader patch (see above) — without it the
+# installer can fail on Windows 7:
+git apply src-tauri/win7-thunk-rs.patch
+
 # Build the Win7 installer (NSIS). The legacy flag switches the frontend
 # target to Chrome 109 + the CSS post-process; --config applies the
 # fixed-runtime overlay:
 $env:KNOWLY_LEGACY_WIN7 = "1"
 npm run desktop:build -- --bundles nsis --config src-tauri/tauri.windows.win7.conf.json
+
+# Revert the loader patch afterwards:
+git checkout -- src-tauri/Cargo.toml src-tauri/build.rs
 ```
 
 The installer lands at
-`src-tauri\target\release\bundle\nsis\Knowly_5.2.2_x64-setup.exe`
+`src-tauri\target\release\bundle\nsis\Knowly_5.2.4_x64-setup.exe`
 (version follows `package.json`).
 
 To build the normal Windows 10/11 installer instead, skip the toolchain
@@ -110,7 +145,7 @@ no GitHub Actions workflow for it.
 - **CSS post-process: measured, mostly effective.** The Lightning CSS
   pass converts all 122 literal `oklch()` values in the built CSS to hex
   (+ `lab()` fallbacks) — this is what makes the theme variables readable
-  in Chromium 109 at all. The resolver pass then resolves 244 of the 381
+  in Chromium 109 at all. The resolver pass then resolves 247 of the 384
   `color-mix()` declarations to plain `rgb()`/hex. What remains: 137
   declarations the resolver cannot fix — variables set at runtime via
   inline styles (the document/exam print themes: `--exam-accent`,
@@ -121,9 +156,12 @@ no GitHub Actions workflow for it.
   with correct colors — the accepted legacy trade-off is that **opacity
   effects are lost** (everything renders at full opacity). Exactly one
   declaration (a `currentcolor` placeholder mix) has no fallback and is
-  dropped in 109 — cosmetic. The ~196 runtime-generated `color-mix()`
-  strings and 10 inline `oklch()` uses in `.tsx` are likewise untouched
-  by any build-time tool and remain open work.
+  dropped in 109 — cosmetic. The 70 runtime-generated `color-mix()`
+  strings in `.ts`/`.tsx` source and 29 inline `oklch()` uses in
+  `.ts`/`.tsx` (10 in `.tsx`, in `module-paper.tsx`; 19 in `.ts`) are
+  likewise untouched by any build-time tool and remain open work.
+  (Counts re-measured 7 Dec 2026 on the real build output: the old
+  "244 of 381" and "~196 runtime strings" figures had drifted.)
 - **WebView2 109 is end-of-life.** No security updates since January 2023.
   Shipping it is a known, accepted trade-off for reaching Windows 7 —
   the app holds Supabase sessions in that engine. Do not present the

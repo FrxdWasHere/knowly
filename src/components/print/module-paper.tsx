@@ -33,8 +33,6 @@ import {
   PRINT_MARGIN_PX,
   PAPER_COLUMN_GAP_PX,
   SPACING_DEFAULT,
-  ClassicNumberChip,
-  CoverContentsStrip,
   columnFlowHeight,
   columnWidth,
   getPaperDims,
@@ -51,7 +49,8 @@ import {
   type PaperSizeId,
   type PaperSpacing,
   type PaperTypeface,
-} from "@/components/print/course-paper";
+} from "@/lib/print-options";
+import { ClassicNumberChip, CoverContentsStrip } from "@/components/print/course-paper";
 import { extractModuleHeadings } from "@/lib/module-headings";
 import type { CourseBlock, Deck, Module, Question } from "@/lib/types";
 import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-designs";

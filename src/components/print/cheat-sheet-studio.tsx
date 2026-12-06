@@ -16,7 +16,7 @@ import {
   getPaperDims,
   PAPER_COLUMN_OPTIONS,
   PAPER_SIZE_OPTIONS,
-} from "@/components/print/course-paper";
+} from "@/lib/print-options";
 import { MarginControl } from "@/components/print/print-margin-control";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
