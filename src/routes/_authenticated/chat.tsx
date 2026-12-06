@@ -19,11 +19,13 @@
  * padding was never cancelled and the footer sat below it, so the
  * page read as a framed box.)
  *
- * Notifications (5.2.3): a Realtime subscription on `chat_messages`
+ * Notifications (5.2.3, item #82): a Realtime subscription on `chat_messages`
  * toasts for real new messages in threads I am not currently reading
  * (never my own sends, never the open thread), @mentions get their own
  * "mentioned you" toast, and the thread list's "New" badge refreshes
- * with the thread list. In-app toasts only — no OS notifications.
+ * with the thread list. When the tab is in the background, the same
+ * message also fires an opt-in OS notification (see
+ * `lib/social/chat-notifications.ts`) — mentions-only by default.
  *
  * First-message race (5.2.3): opening a thread fires the initial
  * fetch and the Realtime subscription in parallel. Fetched lists now
@@ -116,6 +118,7 @@ import {
   type SocialProfile,
   type StudyRoom,
 } from "@/lib/social";
+import { notifyChatMessage } from "@/lib/social/chat-notifications";
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
@@ -460,11 +463,12 @@ function ChatPage() {
     return unsubscribe;
   }, [selectedId, refreshThreads, myId]);
 
-  // Chat notifications (5.2.3): toast for real new messages in threads
-  // I am not currently reading. In-app only — no OS notifications.
-  // Never my own sends, never the open thread, never a stranger's
-  // message (RLS only delivers my threads). @mentions get their own
-  // "mentioned you" toast.
+  // Chat notifications (5.2.3, item #82): toast for real new messages in threads
+  // I am not currently reading. In-app toast always; when the tab is in the
+  // background, an opt-in OS notification fires too (mentions-only by
+  // default — see `notifyChatMessage`). Never my own sends, never the open
+  // thread, never a stranger's message (RLS only delivers my threads).
+  // @mentions get their own "mentioned you" toast.
   //
   // Item 69: the thread list also refreshes when the notification
   // channel goes live (a message that arrived between the first load
@@ -509,6 +513,15 @@ function ChatPage() {
           label: "View",
           onClick: () => void openThread(message.thread_id),
         },
+      });
+      // Item #82: the OS side — only fires while the tab is hidden and
+      // the user opted in (mentions-only by default).
+      notifyChatMessage({
+        title: mentioned ? `${senderName} mentioned you` : `${senderName} · ${threadName}`,
+        body: preview,
+        threadId: message.thread_id,
+        mentioned,
+        onClick: () => void openThread(message.thread_id),
       });
       void refreshThreads();
     }, () => {

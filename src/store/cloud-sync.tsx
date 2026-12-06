@@ -234,6 +234,22 @@ export interface CloudPushDeps {
   setError: (error: string | null) => void;
 }
 
+/**
+ * Identity guard for manual sync actions (report item #86): the automatic
+ * push re-checks the account after every await, but the manual buttons
+ * didn't — a sync started before a sign-out or account switch could finish
+ * against the wrong account. Call after each await, before any cloud write
+ * or `markSynced`; returns true when the account is unchanged. Kept pure
+ * so the rule is unit-testable; the provider branches themselves are
+ * verified by typecheck (no DOM test env exists in this repo).
+ */
+export function isSyncIdentityUnchanged(
+  currentUserId: string | null | undefined,
+  startedUserId: string,
+): boolean {
+  return currentUserId === startedUserId;
+}
+
 export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
   const { userId } = deps;
   try {
@@ -600,6 +616,14 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     setNotice(null);
     try {
       const snapshot = await captureSnapshot(stateRef.current);
+      // Item #86: identity re-check after the await — signing out (or
+      // switching accounts) mid-upload must not write this library into
+      // another account's cloud copy.
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        setError("Your account changed while syncing, so the cloud copy was not updated.");
+        setStatus("error");
+        return;
+      }
       // Fix #1: the same empty-over-non-empty guard as the auto-push —
       // a manual "Sync this device up" after an erase must not destroy
       // the cloud copy either. The explicit wipe path is eraseCloudCopy.
@@ -616,6 +640,14 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         throw new Error(message);
       }
       const updatedAt = await overwriteCloudAppState(user.id, snapshot);
+      // Item #86: re-check again before marking synced — the write above
+      // went to the account this sync started with, and the new account
+      // must never be marked as owning that copy.
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        setError("Your account changed while syncing, so the cloud copy was not updated.");
+        setStatus("error");
+        return;
+      }
       markSynced(user.id, updatedAt, snapshot);
       setNotice("Cloud copy replaced with this device's library.");
       setStatus("synced");
@@ -679,8 +711,27 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     try {
       const latest = await loadCloudAppState(user.id);
       if (!latest) throw new Error("There is no cloud copy to load yet.");
+      // Item #86: identity re-check after every await — a sign-out or
+      // account switch mid-load must never mark the new account as synced
+      // with the old account's copy, or replace this device's library
+      // under the wrong account.
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        setError("Your account changed while loading the cloud copy, so nothing was replaced.");
+        setStatus("error");
+        return;
+      }
       await saveRecoveryBackup(user.id, await captureSnapshot(stateRef.current));
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        setError("Your account changed while loading the cloud copy, so nothing was replaced.");
+        setStatus("error");
+        return;
+      }
       await applySnapshot(latest.state, importState);
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        setError("Your account changed while loading the cloud copy, so it was not marked synced.");
+        setStatus("error");
+        return;
+      }
       markSynced(user.id, latest.updatedAt, latest.state);
       setNotice("Cloud copy loaded onto this device.");
       setStatus("synced");
@@ -728,6 +779,16 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         }
         const restored = await captureSnapshot(stateRef.current);
         const updatedAt = await overwriteCloudAppState(user.id, restored);
+        // Item #86: the existing check above guards `applySnapshot`; this
+        // one guards the upload — an account change during it must not
+        // mark the new account as synced with the restored copy.
+        if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+          setError(
+            "Your account changed while the backup was restoring, so it was not uploaded.",
+          );
+          setStatus("error");
+          return;
+        }
         markSynced(user.id, updatedAt, restored);
         setNotice("Recovery backup restored — this device and your cloud copy now match it.");
         setStatus("synced");
