@@ -31,7 +31,18 @@ export interface ExtractedContent {
     lastModified?: number;
   };
   sections?: Section[];
+  /**
+   * Sections dropped by the `MAX_DOCUMENT_SECTIONS` cap, if any — the
+   * tail of a long document keeps its text, but its headings are not
+   * available for topic analysis. Absent when nothing was dropped.
+   */
+  truncatedSections?: number;
 }
+
+/** Long documents keep their structure: forty sections was silently
+ * dropping the tail of anything chaptered. Two hundred covers a long
+ * textbook import; past that, `truncatedSections` says what was cut. */
+export const MAX_DOCUMENT_SECTIONS = 200;
 
 export interface Section {
   title: string;
@@ -115,7 +126,7 @@ function titleFromName(name: string): string {
   return name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim();
 }
 
-function buildSections(text: string): Section[] {
+function buildSectionsWithCount(text: string): { sections: Section[]; total: number } {
   const lines = text.split("\n");
   const sections: Section[] = [];
   let offset = 0;
@@ -168,7 +179,21 @@ function buildSections(text: string): Section[] {
   });
   push();
 
-  return sections.slice(0, 40);
+  const total = sections.length;
+  return { sections: sections.slice(0, MAX_DOCUMENT_SECTIONS), total };
+}
+
+function buildSections(text: string): Section[] {
+  return buildSectionsWithCount(text).sections;
+}
+
+/** Sections plus how many the cap dropped, so extractors can warn. */
+function extractSections(text: string): Pick<ExtractedContent, "sections" | "truncatedSections"> {
+  const { sections, total } = buildSectionsWithCount(text);
+  return {
+    sections,
+    ...(total > sections.length ? { truncatedSections: total - sections.length } : {}),
+  };
 }
 
 export async function extractFromText(file: File): Promise<ExtractedContent> {
@@ -180,7 +205,7 @@ export async function extractFromText(file: File): Promise<ExtractedContent> {
       wordCount: countWords(text),
       lastModified: file.lastModified,
     },
-    sections: buildSections(text),
+    ...extractSections(text),
   };
 }
 
@@ -206,7 +231,7 @@ export async function extractFromHTML(file: File): Promise<ExtractedContent> {
       wordCount: countWords(text),
       lastModified: file.lastModified,
     },
-    sections: buildSections(text),
+    ...extractSections(text),
   };
 }
 
@@ -1087,7 +1112,7 @@ export async function extractFromDOCX(file: File): Promise<ExtractedContent> {
       wordCount: countWords(text),
       lastModified: core.lastModified ?? file.lastModified,
     },
-    sections: buildSections(text),
+    ...extractSections(text),
   };
 }
 
@@ -1143,7 +1168,7 @@ export async function extractFromRTF(file: File): Promise<ExtractedContent> {
       wordCount: countWords(text),
       lastModified: file.lastModified,
     },
-    sections: buildSections(text),
+    ...extractSections(text),
   };
 }
 

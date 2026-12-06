@@ -434,3 +434,93 @@ describe("density slider — the revamp must not re-break it", () => {
     expect(module).not.toContain("leading-relaxed");
   });
 });
+
+describe("fixes 51–60 — print side", () => {
+  it("course figures do not split across pages (fix 53)", () => {
+    const imageCourse = testCourse({
+      modules: [
+        {
+          ...courseModuleOne,
+          lessons: [
+            {
+              ...courseModuleOne.lessons[0],
+              blocks: [
+                {
+                  id: "block-image",
+                  type: "image",
+                  url: "https://example.org/diagram.png",
+                  alt: "Diagram",
+                  caption: "A diagram",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const markup = renderToStaticMarkup(
+      <CoursePaper
+        course={imageCourse}
+        progress={undefined}
+        decks={[]}
+        options={defaultCoursePrintOptions}
+      />,
+    );
+    expect(markup).toContain("A diagram");
+    expect(markup).toContain('<figure class="break-inside-avoid text-center">');
+  });
+
+  it("module checkpoint pointing at a deleted question renders a marker (fix 55)", () => {
+    const markup = renderToStaticMarkup(
+      <ModulePaper
+        module={testModule({
+          blocks: [{ id: "block-checkpoint-gone", type: "checkpoint", questionId: "q-missing" }],
+          questions: [plainQuestion],
+        })}
+        decks={[]}
+        options={defaultModulePrintOptions}
+      />,
+    );
+    expect(markup).toContain("Checkpoint");
+    expect(markup).toContain("question not found in this lesson");
+    // The surviving checkpoint still renders its question.
+    const intact = renderToStaticMarkup(
+      <ModulePaper module={testModule()} decks={[]} options={defaultModulePrintOptions} />,
+    );
+    expect(intact).toContain("Paris");
+    expect(intact).not.toContain("question not found in this lesson");
+  });
+
+  it("course classic cover says how many objectives were cut (fix 58)", () => {
+    const markup = renderToStaticMarkup(
+      <CoursePaper
+        course={testCourse({
+          objectives: Array.from({ length: 8 }, (_, i) => `Objective ${i + 1}`),
+        })}
+        progress={undefined}
+        decks={[]}
+        options={{ ...defaultCoursePrintOptions, coverStyle: "classic" }}
+      />,
+    );
+    // The body lists all eight objectives; only the cover truncates, and
+    // it says so exactly once.
+    expect(markup).toContain("Objective 5");
+    expect(markup.split("+3 more objectives inside").length - 1).toBe(1);
+  });
+
+  it("module title page says how many objectives were cut (fix 58)", () => {
+    const markup = renderToStaticMarkup(
+      <ModulePaper
+        module={testModule({
+          objectives: Array.from({ length: 8 }, (_, i) => `Objective ${i + 1}`),
+        })}
+        decks={[]}
+        options={defaultModulePrintOptions}
+      />,
+    );
+    // The body lists all eight objectives; only the title page truncates,
+    // and it says so exactly once.
+    expect(markup).toContain("Objective 4");
+    expect(markup.split("+4 more objectives inside").length - 1).toBe(1);
+  });
+});
