@@ -45,7 +45,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
-import { extractModuleHeadings } from "@/lib/module-headings";
+import { computeHeadingFractions, extractModuleHeadings } from "@/lib/module-headings";
 import { READ_COMPLETE_THRESHOLD, SHORT_CONTENT_DWELL_MS, bucketReadFraction, contentFitsViewport, readFractionForScroll } from "@/lib/courses";
 import type { ExamTheme } from "@/lib/exam-print";
 import { serializeModuleJson } from "@/lib/module-schema";
@@ -112,6 +112,10 @@ function ModuleEditor() {
   const moduleDwellTimerRef = useRef<number | null>(null);
   const moduleLastWrittenFractionRef = useRef(0);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
+  // Feature 134: per-section read fractions for the outline — id -> 0–1,
+  // bucketed to 5% so the outline does not re-render on every pixel.
+  const [headingFractions, setHeadingFractions] = useState<Record<string, number>>({});
+  const headingFractionsRef = useRef<Record<string, number>>({});
   const showOutline =
     !editing && ((module?.objectives.length ?? 0) > 0 || moduleHeadings.length > 0);
 
@@ -243,6 +247,30 @@ function ModuleEditor() {
       ) {
         moduleAutoCompletedRef.current = moduleId;
         completeModule();
+      }
+      // Feature 134: per-section read fractions for the outline. A
+      // section runs from its heading to the next heading (the last one
+      // to the end of the document); the fractions are bucketed, and the
+      // outline only re-renders when one actually changes.
+      const viewportBottom = window.scrollY + window.innerHeight;
+      const tops = moduleHeadings.map((heading) => {
+        const el = document.getElementById(heading.id);
+        return el ? el.getBoundingClientRect().top + window.scrollY : null;
+      });
+      const rootBottom = rect.bottom + window.scrollY;
+      const spans = moduleHeadings.flatMap((heading, index) => {
+        const top = tops[index];
+        if (top === null) return [];
+        const nextTop =
+          tops.slice(index + 1).find((t): t is number => t !== null) ?? rootBottom;
+        return [{ id: heading.id, top, height: Math.max(0, nextTop - top) }];
+      });
+      const nextFractions = computeHeadingFractions(viewportBottom, spans);
+      if (
+        JSON.stringify(nextFractions) !== JSON.stringify(headingFractionsRef.current)
+      ) {
+        headingFractionsRef.current = nextFractions;
+        setHeadingFractions(nextFractions);
       }
     };
     const schedule = () => {
@@ -505,6 +533,7 @@ function ModuleEditor() {
                     headings={moduleHeadings}
                     showObjectives={module.objectives.length > 0}
                     activeId={activeHeadingId}
+                    fractions={headingFractions}
                     onNavigate={() => setContentsOpen(false)}
                   />
                 </nav>
@@ -519,6 +548,7 @@ function ModuleEditor() {
                 headings={moduleHeadings}
                 showObjectives={module.objectives.length > 0}
                 activeId={activeHeadingId}
+                fractions={headingFractions}
               />
             </nav>
           </aside>
@@ -711,11 +741,14 @@ function OutlineList({
   headings,
   showObjectives,
   activeId,
+  fractions = {},
   onNavigate,
 }: {
   headings: { id: string; level: number; text: string }[];
   showObjectives: boolean;
   activeId: string | null;
+  /** Feature 134: per-section read fractions (id -> 0–1) for the progress bars. */
+  fractions?: Record<string, number>;
   onNavigate?: () => void;
 }) {
   return (
@@ -736,38 +769,57 @@ function OutlineList({
           </a>
         </li>
       )}
-      {headings.map((heading) => (
-        <li
-          key={heading.id}
-          className={
-            heading.level === 2
-              ? "pl-3"
-              : heading.level === 3
-                ? "pl-6"
-                : heading.level === 4
-                  ? "pl-9"
-                  : heading.level === 5
-                    ? "pl-12"
-                    : heading.level === 6
-                      ? "pl-14"
-                      : undefined
-          }
-        >
-          <a
-            href={`#${heading.id}`}
-            onClick={onNavigate}
-            className={cn(
-              "block rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-foreground/5",
-              activeId === heading.id
-                ? "bg-primary/10 font-medium text-primary"
-                : "text-foreground/80",
-              heading.level === 1 && "font-medium",
-            )}
+      {headings.map((heading) => {
+        const fraction = fractions[heading.id] ?? 0;
+        return (
+          <li
+            key={heading.id}
+            className={
+              heading.level === 2
+                ? "pl-3"
+                : heading.level === 3
+                  ? "pl-6"
+                  : heading.level === 4
+                    ? "pl-9"
+                    : heading.level === 5
+                      ? "pl-12"
+                      : heading.level === 6
+                        ? "pl-14"
+                        : undefined
+            }
           >
-            {heading.text}
-          </a>
-        </li>
-      ))}
+            <a
+              href={`#${heading.id}`}
+              onClick={onNavigate}
+              className={cn(
+                "block rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-foreground/5",
+                activeId === heading.id
+                  ? "bg-primary/10 font-medium text-primary"
+                  : "text-foreground/80",
+                heading.level === 1 && "font-medium",
+              )}
+            >
+              {heading.text}
+              {/* Feature 134: per-section reading progress — a thin bar
+                  under the heading, filled by how far through that
+                  section the reader has got. */}
+              <span
+                className="mt-1 block h-0.5 overflow-hidden rounded-full bg-foreground/10"
+                role="progressbar"
+                aria-label={`Read ${Math.round(fraction * 100)}% of ${heading.text}`}
+                aria-valuenow={Math.round(fraction * 100)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <span
+                  className="block h-full rounded-full bg-primary"
+                  style={{ width: `${Math.round(fraction * 100)}%` }}
+                />
+              </span>
+            </a>
+          </li>
+        );
+      })}
     </ol>
   );
 }

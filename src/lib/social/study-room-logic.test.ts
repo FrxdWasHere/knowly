@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  FOCUS_BREAK_MINUTES,
   FOCUS_MINUTES_MAX,
   FOCUS_MINUTES_MIN,
   STUDY_AWAY_AFTER_MS,
   STUDY_ROOM_MEMBER_CAP,
+  buildRoomRecap,
+  buildRoomRecapEvent,
+  focusCycleState,
   focusPhase,
   focusRemainingMs,
   formatFocusRemaining,
   isMemberAway,
+  pickNextHost,
   pickNextStudyRoomHost,
   sortOpenRooms,
   sortRoomMembers,
@@ -200,3 +205,89 @@ describe("pickNextStudyRoomHost (Item 75)", () => {
     expect(pickNextStudyRoomHost(allAway, "host-1", now)).toBeNull();
   });
 });
+
+describe("focusCycleState — feature 140, Pomodoro cycles", () => {
+  const START = Date.parse("2026-12-01T09:00:00Z");
+  const started = room({ focus_minutes: 25, focus_started_at: "2026-12-01T09:00:00Z" });
+
+  it("is null when no block has started", () => {
+    expect(focusCycleState(room())).toBeNull();
+  });
+
+  it("breaks are a fixed 5 minutes", () => {
+    expect(FOCUS_BREAK_MINUTES).toBe(5);
+  });
+
+  it("is in focus for the first block, then break, then focus again", () => {
+    const first = focusCycleState(started, START + 10 * 60_000);
+    expect(first?.phase).toBe("focus");
+    expect(first?.cycleIndex).toBe(0);
+    expect(first?.remainingMs).toBe(15 * 60_000);
+
+    const brk = focusCycleState(started, START + 27 * 60_000);
+    expect(brk?.phase).toBe("break");
+    expect(brk?.cycleIndex).toBe(0);
+    expect(brk?.remainingMs).toBe(3 * 60_000);
+
+    const second = focusCycleState(started, START + 31 * 60_000);
+    expect(second?.phase).toBe("focus");
+    expect(second?.cycleIndex).toBe(1);
+    expect(second?.remainingMs).toBe(24 * 60_000);
+  });
+});
+
+describe("pickNextHost — feature 140, host handover", () => {
+  const now = Date.parse("2026-12-01T09:59:00Z");
+  const host = member({ user_id: "host-1", joined_at: "2026-12-01T08:00:00Z", last_seen: "2026-12-01T09:59:00Z" });
+  const early = member({ user_id: "early", display_name: "Early", joined_at: "2026-12-01T08:01:00Z", last_seen: "2026-12-01T09:59:00Z" });
+  const late = member({ user_id: "late", display_name: "Late", joined_at: "2026-12-01T08:05:00Z", last_seen: "2026-12-01T09:59:00Z" });
+  const awayEarly = member({ user_id: "away-early", joined_at: "2026-12-01T08:00:30Z", last_seen: "2026-12-01T09:00:00Z" });
+
+  it("hands over to the longest-present member still here", () => {
+    expect(pickNextHost([host, late, early], "host-1", now)?.user_id).toBe("early");
+  });
+
+  it("skips away members when someone present is available", () => {
+    expect(pickNextHost([host, awayEarly, late], "host-1", now)?.user_id).toBe("late");
+  });
+
+  it("falls back to the earliest joiner when everyone is away", () => {
+    const allAway = [host, awayEarly];
+    expect(pickNextHost(allAway, "host-1", now)?.user_id).toBe("away-early");
+  });
+
+  it("returns null when the host is the only member", () => {
+    expect(pickNextHost([host], "host-1", now)).toBeNull();
+  });
+});
+
+describe("buildRoomRecap — feature 140, room recap", () => {
+  const now = Date.parse("2026-12-01T09:45:00Z");
+  const started = room({
+    focus_minutes: 25,
+    focus_started_at: "2026-12-01T09:00:00Z",
+  });
+  const members = [
+    member({ user_id: "a", display_name: "Ana", last_seen: "2026-12-01T09:44:00Z" }),
+    member({ user_id: "b", display_name: "Ben", last_seen: "2026-12-01T09:44:00Z" }),
+    member({ user_id: "c", display_name: "Cid", last_seen: "2026-12-01T09:00:00Z" }),
+  ];
+
+  it("counts focus minutes (not breaks) and names who was still here", () => {
+    // 09:00–09:25 focus (25), 09:25–09:30 break, 09:30–09:45 focus (15) = 40.
+    const recap = buildRoomRecap(started, members, now);
+    expect(recap.totalFocusMinutes).toBe(40);
+    expect(recap.focusedNames).toEqual(["Ana", "Ben"]);
+    expect(recap.presentCount).toBe(2);
+    expect(recap.memberCount).toBe(3);
+  });
+
+  it("is zero minutes with no focus block, and builds the feed event", () => {
+    const recap = buildRoomRecap(room(), members, now);
+    expect(recap.totalFocusMinutes).toBe(0);
+    expect(buildRoomRecapEvent(recap)).toEqual({
+      action_type: "study_room_recap",
+      deck_title: "Night study",
+      score: 0,
+    });
+  });

@@ -1,11 +1,18 @@
 import type { DemoSocialData } from "./social/demo-social";
+import { weekStartKey } from "./social/league-logic";
 import type {
+  ActivityEvent,
   BulletinPost,
   ChatMessage,
   ChatThread,
   ChatThreadMember,
+  Duel,
   Friendship,
+  LeagueEntry,
   SocialProfile,
+  StreakRace,
+  StudyRoom,
+  StudyRoomMember,
 } from "./social/types";
 
 const DAY = 86_400_000;
@@ -231,6 +238,171 @@ export function buildSampleSocial(now = Date.now()): DemoSocialData {
     },
   ];
 
+  /* ---------------------------------------------------------------- */
+  /* Feature 139: duels, leagues, study rooms, streak races, feed.     */
+  /* ---------------------------------------------------------------- */
+
+  const duelRow = (
+    id: string,
+    challengerId: string,
+    challengedId: string,
+    status: Duel["status"],
+    challengerScore: number | null,
+    challengedScore: number | null,
+    winnerId: string | null,
+    createdAgoMs: number,
+  ): Duel => ({
+    id,
+    challenger_id: challengerId,
+    challenged_id: challengedId,
+    deck_snapshot_id: "deck-cell-biology",
+    deck_title: "Cell Biology Unit 2",
+    question_count: 10,
+    seed: `demo-${id}`,
+    status,
+    challenger_score: challengerScore,
+    challenger_time_ms: challengerScore === null ? null : 95_000,
+    challenger_hints_used: 1,
+    challenger_completed_at: challengerScore === null ? null : iso(now - createdAgoMs),
+    challenged_score: challengedScore,
+    challenged_time_ms: challengedScore === null ? null : 110_000,
+    challenged_hints_used: 0,
+    challenged_completed_at: challengedScore === null ? null : iso(now - createdAgoMs),
+    winner_id: winnerId,
+    expires_at: iso(now - createdAgoMs + 7 * DAY),
+    created_at: iso(now - createdAgoMs),
+    updated_at: iso(now - createdAgoMs),
+  });
+
+  const duels: Duel[] = [
+    duelRow("duel-demo-1", ALEX, MAYA, "completed", 9, 7, ALEX, 2 * DAY),
+    duelRow("duel-demo-2", JORDAN, ALEX, "completed", 6, 8, ALEX, 4 * DAY),
+    duelRow("duel-demo-3", ALEX, MAYA, "completed", 8, 8, null, 6 * DAY),
+    duelRow("duel-demo-4", ALEX, JORDAN, "active", 8, null, null, 1 * DAY),
+  ];
+
+  const weekStart = weekStartKey(new Date(now));
+  const leagueEntry = (id: string, userId: string, xp: number): LeagueEntry => ({
+    id,
+    user_id: userId,
+    week_start: weekStart,
+    xp,
+    created_at: iso(now - 2 * DAY),
+    updated_at: iso(now - HOUR),
+  });
+
+  const leagueEntries: LeagueEntry[] = [
+    leagueEntry("league-alex", ALEX, 1240),
+    leagueEntry("league-maya", MAYA, 1180),
+    leagueEntry("league-priya", PRIYA, 1020),
+    leagueEntry("league-jordan", JORDAN, 960),
+    leagueEntry("league-sofia", SOFIA, 870),
+    leagueEntry("league-liam", LIAM, 640),
+  ];
+
+  const roomRow = (
+    id: string,
+    code: string,
+    hostId: string,
+    title: string,
+    focusMinutes: number,
+    focusStartedAgoMs: number | null,
+    createdAgoMs: number,
+  ): StudyRoom => ({
+    id,
+    code,
+    host_id: hostId,
+    title,
+    focus_minutes: focusMinutes,
+    focus_started_at: focusStartedAgoMs === null ? null : iso(now - focusStartedAgoMs),
+    status: "open",
+    created_at: iso(now - createdAgoMs),
+    updated_at: iso(now - createdAgoMs),
+  });
+
+  const rooms: StudyRoom[] = [
+    roomRow("room-demo-1", "BIO7K2", ALEX, "Bio Unit 2 cram", 25, null, 3 * HOUR),
+    roomRow("room-demo-2", "STAT42", MAYA, "Stats study room", 25, 10 * 60_000, 5 * HOUR),
+  ];
+
+  const roomMember = (
+    roomId: string,
+    userId: string,
+    displayName: string,
+    studying: string,
+    joinedAgoMs: number,
+    lastSeenAgoMs: number,
+  ): StudyRoomMember => ({
+    room_id: roomId,
+    user_id: userId,
+    display_name: displayName,
+    studying,
+    joined_at: iso(now - joinedAgoMs),
+    last_seen: iso(now - lastSeenAgoMs),
+  });
+
+  const roomMembers: StudyRoomMember[] = [
+    roomMember("room-demo-1", ALEX, "Alex Rivera", "Cell Biology mock", 3 * HOUR, 1 * 60_000),
+    roomMember("room-demo-1", MAYA, "Maya Chen", "Osmosis notes", 2 * HOUR, 2 * 60_000),
+    roomMember("room-demo-1", SOFIA, "Sofia Delgado", "Stats formulas", 1 * HOUR, 1 * 60_000),
+    roomMember("room-demo-2", MAYA, "Maya Chen", "Standard deviation", 5 * HOUR, 1 * 60_000),
+    roomMember("room-demo-2", ALEX, "Alex Rivera", "Stats practice paper", 4 * HOUR, 2 * 60_000),
+    roomMember("room-demo-2", PRIYA, "Priya Nair", "Probability", 4 * HOUR, 3 * 60_000),
+  ];
+
+  const feedEvent = (
+    id: string,
+    userId: string,
+    actionType: ActivityEvent["action_type"],
+    deckTitle: string | null,
+    score: number | null,
+    percentage: number | null,
+    xp: number | null,
+    agoMs: number,
+    duelId: string | null = null,
+    resultRef: string | null = null,
+  ): ActivityEvent => ({
+    id,
+    user_id: userId,
+    action_type: actionType,
+    deck_title: deckTitle,
+    deck_snapshot_id: null,
+    duel_id: duelId,
+    result_ref: resultRef,
+    score,
+    percentage,
+    xp_earned: xp,
+    created_at: iso(now - agoMs),
+  });
+
+  // Last month's season key, for the season-end event.
+  const lastMonth = new Date(now);
+  lastMonth.setMonth(lastMonth.getMonth() - 1);
+  const lastSeasonKey = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, "0")}`;
+
+  const feed: ActivityEvent[] = [
+    feedEvent("act-demo-1", MAYA, "quiz_completed", "Cell Biology Unit 2", 17, 85, 40, 25 * 60_000),
+    feedEvent("act-demo-2", ALEX, "duel_won", "Cell Biology Unit 2", 9, 90, 25, 2 * DAY, "duel-demo-1"),
+    feedEvent("act-demo-3", PRIYA, "streak_milestone", null, 27, null, 0, 3 * DAY),
+    feedEvent("act-demo-4", JORDAN, "duel_completed", "Cell Biology Unit 2", 6, 60, 0, 4 * DAY, "duel-demo-2"),
+    feedEvent("act-demo-5", ALEX, "rivalry_season_ended", null, 14, 64, 0, 8 * DAY, null, lastSeasonKey),
+  ];
+
+  const streakRaces: StreakRace[] = [
+    {
+      id: "race-demo-1",
+      player_a_id: ALEX,
+      player_b_id: JORDAN,
+      duration_days: 7,
+      status: "active",
+      started_at: iso(now - 3 * DAY),
+      ends_at: iso(now + 4 * DAY),
+      winner_id: null,
+      created_at: iso(now - 3 * DAY),
+      updated_at: iso(now - 3 * DAY),
+    },
+  ];
+
   return {
     version: 1,
     me,
@@ -250,5 +422,11 @@ export function buildSampleSocial(now = Date.now()): DemoSocialData {
       [NOAH]: "NH3K7Q",
       [EMMA]: "EM8K4Z",
     },
+    duels,
+    leagueEntries,
+    rooms,
+    roomMembers,
+    feed,
+    streakRaces,
   };
 }
