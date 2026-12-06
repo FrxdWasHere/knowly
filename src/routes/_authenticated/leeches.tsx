@@ -24,7 +24,7 @@ import { Slider } from "@/components/ui/slider";
 import { useKnowly } from "@/store/knowly";
 import { collectLeeches, formatDue, LEECH_THRESHOLD, type LeechItem } from "@/lib/srs";
 import { TYPE_LABELS } from "@/lib/answers";
-import { displayAnswer } from "@/lib/interactive";
+import { displayAnswer, hasStructuredAnswer } from "@/lib/interactive";
 import { cn } from "@/lib/utils";
 import type { Deck } from "@/lib/types";
 
@@ -102,25 +102,53 @@ function LeechesPage() {
   function startEdit(item: LeechItem) {
     setEditing(item.question.id);
     setDraftQ(item.question.question);
-    setDraftA(item.question.answer);
+    // Structured answers show their human-readable form in the (disabled)
+    // answer field — the raw serialised string would be meaningless here.
+    setDraftA(
+      hasStructuredAnswer(item.question.type) ? displayAnswer(item.question) : item.question.answer,
+    );
   }
 
   function saveEdit(item: LeechItem) {
     const deck = deckOf(item.deckId);
     if (!deck) return;
     const q = draftQ.trim();
-    const a = draftA.trim();
-    if (!q || !a) {
+    if (!q) {
+      toast.error("Question cannot be empty");
+      return;
+    }
+    // A raw answer box corrupts a structured answer — JSON for
+    // multiple-select, serialised joins for ordering / matching /
+    // word-bank, one-of-the-options for multiple-choice — so for those
+    // types only the prompt text is editable here; the answer stays as it
+    // was. (The form disables the answer field for these types.)
+    const structuredAnswer = hasStructuredAnswer(item.question.type);
+    let a = draftA.trim();
+    if (structuredAnswer) {
+      a = item.question.answer;
+    } else if (item.question.type === "true-false") {
+      if (!["true", "false"].includes(a.toLowerCase())) {
+        toast.error('A true/false answer must be exactly "true" or "false"');
+        return;
+      }
+    } else if (!a) {
       toast.error("Question and answer cannot be empty");
       return;
     }
+    // A rewrite starts the card fresh: drop its SRS entry (and un-pause
+    // it, like resetCard does) so the old lapse history doesn't keep the
+    // rewritten card flagged as a leech.
+    const srs = { ...(deck.srs ?? {}) };
+    delete srs[item.question.id];
     updateDeck(deck.id, {
       questions: deck.questions.map((x) =>
         x.id === item.question.id ? { ...x, question: q, answer: a } : x,
       ),
+      srs,
+      suspended: (deck.suspended ?? []).filter((id) => id !== item.question.id),
     });
     setEditing(null);
-    toast.success("Card rewritten");
+    toast.success("Card rewritten — schedule reset, it starts fresh");
   }
 
   function suspendAll() {
@@ -223,8 +251,18 @@ function LeechesPage() {
                           value={draftA}
                           onChange={(e) => setDraftA(e.target.value)}
                           className="mt-1.5"
+                          disabled={hasStructuredAnswer(item.question.type)}
                         />
-                        <MathKeypad className="mt-2" target={answerField} onValue={setDraftA} />
+                        {hasStructuredAnswer(item.question.type) && (
+                          <p className="mt-1.5 text-xs text-muted-foreground">
+                            This card&apos;s answer is structured (options, order or pairs) —
+                            rewrite the question text only. Change the answer from the deck editor
+                            instead.
+                          </p>
+                        )}
+                        {!hasStructuredAnswer(item.question.type) && (
+                          <MathKeypad className="mt-2" target={answerField} onValue={setDraftA} />
+                        )}
                       </div>
                       <div className="flex gap-2">
                         <Button size="sm" onClick={() => saveEdit(item)}>

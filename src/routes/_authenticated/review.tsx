@@ -426,9 +426,9 @@ function ReviewSession() {
 
         {question.type === "multiple-choice" && displayQuestion?.options && (
           <ul className="mt-6 grid gap-2">
-            {displayQuestion.options.map((o) => (
+            {displayQuestion.options.map((o, optionIndex) => (
               <li
-                key={o}
+                key={`${o}-${optionIndex}`}
                 className={cn(
                   "rounded-lg border border-border break-words px-4 py-3 text-sm",
                   revealed &&

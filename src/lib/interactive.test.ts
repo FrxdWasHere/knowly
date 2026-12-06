@@ -4,6 +4,7 @@ import {
   checkInteractive,
   countBlanks,
   displayAnswer,
+  hasStructuredAnswer,
   isInteractive,
   parseOrdering,
   serializeMultipleSelect,
@@ -31,6 +32,18 @@ describe("isInteractive", () => {
     expect(isInteractive("word-bank")).toBe(true);
     expect(isInteractive("multiple-select")).toBe(true);
     expect(isInteractive("multiple-choice")).toBe(false);
+  });
+});
+
+describe("hasStructuredAnswer", () => {
+  it("covers the interactive types plus multiple-choice (#35)", () => {
+    for (const type of ["multiple-select", "ordering", "matching", "word-bank"] as const) {
+      expect(hasStructuredAnswer(type)).toBe(true);
+    }
+    expect(hasStructuredAnswer("multiple-choice")).toBe(true);
+    for (const type of ["flashcard", "true-false", "fill-blank", "short-answer"] as const) {
+      expect(hasStructuredAnswer(type)).toBe(false);
+    }
   });
 });
 

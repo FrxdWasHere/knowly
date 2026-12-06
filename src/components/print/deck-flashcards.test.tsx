@@ -3,22 +3,26 @@
  * determinism, LaTeX on both sides, edge cases.
  *
  * Node-env pattern (renderToStaticMarkup + pure-helper assertions, like
- * cover-title.test.tsx). The paper component renders its sheets without
- * measuring anything, so a static render is a faithful check of what the
- * printer gets.
+ * cover-title.test.tsx). A static render doesn't run the preview's
+ * overflow measurement (layout effects), so it checks what the printer
+ * gets at the starting font size; the auto-shrink math itself is tested
+ * through fitFlashcardFontPx.
  */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import {
+  backPrompt,
   buildFlashcardSides,
   DeckFlashcardsPaper,
   defaultDeckFlashcardsOptions,
   displayCorrectLetters,
+  fitFlashcardFontPx,
   flashcardDisplay,
   flashcardFontPx,
   matchingRightLetter,
   normalizeFlashcardsPaper,
+  splitFillBlankAnswer,
 } from "./deck-flashcards";
 import {
   getPaperDims,
@@ -352,6 +356,68 @@ describe("backs — the answer side", () => {
     expect(renderSide(allTypesDeck(), 3, "back")).toContain("Paris");
     expect(renderSide(allTypesDeck(), 5, "back")).toContain("Mars");
   });
+
+  it("fill-blank back fills every blank when the answer splits per blank (#37)", () => {
+    const deck = makeDeck([
+      makeQuestion({
+        id: "q-fb-multi",
+        type: "fill-blank",
+        question: "The ___ is the powerhouse of the ___.",
+        answer: "mitochondria | cell",
+      }),
+    ]);
+    const markup = renderSide(deck, 0, "back");
+    expect(markup).toContain("<strong><span>mitochondria</span></strong>");
+    expect(markup).toContain("<strong><span>cell</span></strong>");
+    expect(answerPart(markup)).not.toContain("___");
+  });
+
+  it("fill-blank back shows the whole answer on its own line when it cannot split per blank (#37)", () => {
+    const deck = makeDeck([
+      makeQuestion({
+        id: "q-fb-unsplit",
+        type: "fill-blank",
+        question: "The ___ is the powerhouse of the ___.",
+        answer: "mitochondria and the cell",
+      }),
+    ]);
+    const markup = renderSide(deck, 0, "back");
+    expect(markup).toContain("Answer:");
+    expect(markup).toContain("mitochondria and the cell");
+    // The prompt stays unfilled rather than stuffing the whole answer
+    // into the first blank and leaving the rest blank.
+    expect(answerPart(markup)).toContain("___");
+  });
+
+  it("true-false back never defaults an invalid answer to False (#37)", () => {
+    const deck = makeDeck([
+      makeQuestion({
+        id: "q-tf-bad",
+        type: "true-false",
+        question: "Is this data valid?",
+        answer: "maybe",
+      }),
+    ]);
+    const markup = renderSide(deck, 0, "back");
+    expect(markup).toContain("maybe");
+  });
+
+  it("backs show a short prompt, not the full question (#37)", () => {
+    const deck = makeDeck([
+      makeQuestion({
+        id: "q-long",
+        type: "short-answer",
+        question:
+          "Explain in detail the single most important factor that determines the rate at which a chemical reaction proceeds under standard conditions. ZEBRA TAIL",
+        answer: "Temperature",
+      }),
+    ]);
+    const markup = renderSide(deck, 0, "back");
+    expect(markup).toContain("…");
+    expect(markup).not.toContain("ZEBRA TAIL");
+    // The front still carries the whole question.
+    expect(renderSide(deck, 0, "front")).toContain("ZEBRA TAIL");
+  });
 });
 
 describe("determinism — a re-print is identical", () => {
@@ -501,5 +567,52 @@ describe("font — every theme prints flashcards in the default font", () => {
       expect(markup).toContain("--document-body-font:var(--font-sans-family)");
       expect(markup).toContain("--document-heading-font:var(--font-sans-family)");
     }
+  });
+});
+
+describe("overflow — auto-shrink math (#36)", () => {
+  it("fitFlashcardFontPx leaves a fitting sheet alone", () => {
+    expect(fitFlashcardFontPx(11, 300, 397)).toBe(11);
+    expect(fitFlashcardFontPx(11, 397, 397)).toBe(11);
+  });
+
+  it("fitFlashcardFontPx scales the font by the overflow ratio, to a half point", () => {
+    expect(fitFlashcardFontPx(12, 500, 400)).toBe(9.5);
+  });
+
+  it("fitFlashcardFontPx never shrinks below the floor", () => {
+    expect(fitFlashcardFontPx(12, 800, 400)).toBe(8);
+    expect(fitFlashcardFontPx(11, 2000, 397)).toBe(8);
+  });
+});
+
+describe("backPrompt — short prompt for the back (#37)", () => {
+  it("keeps a short question whole", () => {
+    expect(backPrompt("What is 2 + 2?")).toBe("What is 2 + 2?");
+  });
+
+  it("truncates a long question at a word boundary with an ellipsis", () => {
+    const long = "word ".repeat(50).trim();
+    const prompt = backPrompt(long);
+    expect(prompt.endsWith("…")).toBe(true);
+    // Cut at a word boundary, not mid-word.
+    expect(prompt.slice(0, -1).endsWith("word")).toBe(true);
+    expect(prompt.length).toBeLessThanOrEqual(141);
+  });
+});
+
+describe("splitFillBlankAnswer — one fill per blank (#37)", () => {
+  const fb = (question: string, answer: string) =>
+    makeQuestion({ id: "x", type: "fill-blank", question, answer });
+
+  it("splits a serialised multi-blank answer one fill per blank", () => {
+    expect(splitFillBlankAnswer(fb("The ___ and the ___.", "a | b"))).toEqual(["a", "b"]);
+    expect(splitFillBlankAnswer(fb("The ___ is here.", "a"))).toEqual(["a"]);
+  });
+
+  it("returns null when the answer cannot split one fill per blank", () => {
+    expect(splitFillBlankAnswer(fb("The ___ and the ___.", "a and b"))).toBeNull();
+    expect(splitFillBlankAnswer(fb("The ___ and the ___.", "a | b | c"))).toBeNull();
+    expect(splitFillBlankAnswer(fb("No blanks here.", "a"))).toBeNull();
   });
 });

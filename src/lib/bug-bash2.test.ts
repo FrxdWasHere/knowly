@@ -72,6 +72,25 @@ describe("bug bash 2 #7 — quiz outcomes map onto SRS grades", () => {
     expect(recalled.interval).toBeGreaterThanOrEqual(1);
     expect(recalled.due).toBeGreaterThan(Date.now());
   });
+
+  it("amending a miss from its pre-answer snapshot adds one rep and no lapse (#39)", () => {
+    // A card seen twice, never lapsed. The quiz grades the miss "again",
+    // then the learner overrides it to correct.
+    const preAnswer = schedule(schedule(undefined, "good"), "good");
+    expect(preAnswer.reps).toBe(2);
+    expect(preAnswer.lapses).toBe(0);
+    // Old behaviour — grade the corrected outcome on top of the "again":
+    // an extra rep and a lapse that never clears.
+    const stacked = schedule(schedule(preAnswer, "again"), gradeFromOutcome("correct", 20_000)!);
+    expect(stacked.reps).toBe(4);
+    expect(stacked.lapses).toBe(1);
+    // Fixed behaviour — restore the pre-answer snapshot, then grade the
+    // corrected outcome from there: one rep, no lapse.
+    const amended = schedule(preAnswer, gradeFromOutcome("correct", 20_000)!);
+    expect(amended.reps).toBe(3);
+    expect(amended.lapses).toBe(0);
+    expect(amended.interval).toBeGreaterThan(0);
+  });
 });
 
 describe("bug bash 2 #22 — quiz override recomputes the stored result", () => {
