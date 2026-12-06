@@ -34,8 +34,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { buildSampleProfile } from "@/lib/sample-profile";
+import { buildSampleProfile, buildSampleSocial } from "@/lib/sample-profile";
 import { loadSampleNotebook } from "@/lib/sample-notes";
+import { loadDemoSocial } from "@/lib/social/demo-social";
 import { isDeveloperModeUnlocked, lockDeveloperMode } from "@/lib/developer-mode";
 import { collectDue } from "@/lib/srs";
 import { estimateStorageUsage, formatBytes, type StorageUsage } from "@/lib/storage-usage";
@@ -237,7 +238,8 @@ export function DeveloperDashboard() {
       }
       try {
         await loadSampleNotebook();
-        toast.success("Demo profile and sample notebook loaded");
+        loadDemoSocial(buildSampleSocial());
+        toast.success("Demo profile, sample notebook and demo friends loaded");
       } catch (error) {
         toast.error("The profile loaded, but the sample notebook couldn't be created", {
           description:

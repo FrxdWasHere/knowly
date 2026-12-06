@@ -42,6 +42,7 @@ import {
   declineFriendRequest,
   ensureInviteCode,
   ensureMyProfileRow,
+  getDemoMyId,
   getMyProfile,
   getProfilesByIds,
   listFriends,
@@ -52,6 +53,7 @@ import {
   removeFriendship,
   sendFriendRequest,
   getFriendshipWith,
+  hasDemoSocial,
   isSocialConfigured,
   subscribeToFriendshipChanges,
 } from "@/lib/social";
@@ -174,8 +176,9 @@ function FriendsPage() {
   const { user } = useAuth();
   const { state } = useKnowly();
   const { invite: inviteParam } = Route.useSearch();
-  const configured = isSocialConfigured();
-  const myId = user?.id ?? null;
+  // Demo profile (offline): a stored demo dataset stands in for a signed-in user.
+  const configured = isSocialConfigured() || hasDemoSocial();
+  const myId = user?.id ?? getDemoMyId();
 
   const [loading, setLoading] = useState(true);
   const [myProfile, setMyProfile] = useState<SocialProfile | null>(null);

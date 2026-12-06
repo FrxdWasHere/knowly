@@ -26,6 +26,22 @@ import {
   type SocialResult,
 } from "./social-client";
 import {
+  demoAddGroupMember,
+  demoCreateDM,
+  demoCreateGroup,
+  demoDeleteBulletinPost,
+  demoDeleteMessage,
+  demoGetThread,
+  demoGetThreadMessages,
+  demoListBulletin,
+  demoListThreadMembers,
+  demoListThreads,
+  demoPostBulletin,
+  demoSendMessage,
+  hasDemoSocial,
+  isDemoSocialActive,
+} from "./demo-social";
+import {
   BULLETIN_HISTORY_LIMIT,
   CHAT_HISTORY_LIMIT,
   mergeMessagesById,
@@ -46,6 +62,7 @@ import type {
 
 /** My threads, newest message first, with member ids + latest message. */
 export async function listThreads(): Promise<SocialResult<ChatThreadSummary[]>> {
+  if (await isDemoSocialActive()) return demoListThreads();
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -100,6 +117,7 @@ export async function listThreads(): Promise<SocialResult<ChatThreadSummary[]>> 
 
 /** One thread by id (RLS: members only). */
 export async function getThread(threadId: string): Promise<SocialResult<ChatThread>> {
+  if (await isDemoSocialActive()) return demoGetThread(threadId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -112,6 +130,7 @@ export async function getThread(threadId: string): Promise<SocialResult<ChatThre
 export async function listThreadMembers(
   threadId: string,
 ): Promise<SocialResult<ChatThreadMember[]>> {
+  if (await isDemoSocialActive()) return demoListThreadMembers(threadId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -126,6 +145,7 @@ export async function listThreadMembers(
 
 /** Latest messages in a thread, oldest first for display. */
 export async function getThreadMessages(threadId: string): Promise<SocialResult<ChatMessage[]>> {
+  if (await isDemoSocialActive()) return demoGetThreadMessages(threadId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -147,6 +167,7 @@ export async function sendMessage(
 ): Promise<SocialResult<ChatMessage>> {
   const validated = validateMessageBody(rawBody);
   if (!validated.ok) return socialError("unknown", validated.error);
+  if (await isDemoSocialActive()) return demoSendMessage(threadId, rawBody);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -167,6 +188,7 @@ export async function sendMessage(
 
 /** Delete one of my own messages (RLS: own only). */
 export async function deleteMessage(messageId: string): Promise<SocialResult<null>> {
+  if (await isDemoSocialActive()) return demoDeleteMessage(messageId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -186,6 +208,7 @@ export async function deleteMessage(messageId: string): Promise<SocialResult<nul
  * already has one — DMs are unique per pair.
  */
 export async function createDM(friendId: string): Promise<SocialResult<ChatThread>> {
+  if (await isDemoSocialActive()) return demoCreateDM(friendId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   if (friendId === auth.userId) {
@@ -223,6 +246,7 @@ export async function createGroup(
 ): Promise<SocialResult<ChatThread>> {
   const title = validateGroupTitle(rawTitle);
   if (!title.ok) return socialError("unknown", title.error);
+  if (await isDemoSocialActive()) return demoCreateGroup(rawTitle, selectedIds);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const members = validateGroupMemberIds(selectedIds, auth.userId);
@@ -260,6 +284,7 @@ export async function addGroupMember(
   threadId: string,
   userId: string,
 ): Promise<SocialResult<null>> {
+  if (await isDemoSocialActive()) return demoAddGroupMember(threadId, userId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   if (userId === auth.userId) {
@@ -293,6 +318,7 @@ export async function addGroupMember(
 
 /** Latest bulletin posts from me and my friends, newest first. */
 export async function listBulletin(): Promise<SocialResult<BulletinPost[]>> {
+  if (await isDemoSocialActive()) return demoListBulletin();
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -309,6 +335,7 @@ export async function listBulletin(): Promise<SocialResult<BulletinPost[]>> {
 export async function postBulletin(rawBody: string): Promise<SocialResult<BulletinPost>> {
   const validated = validateBulletinBody(rawBody);
   if (!validated.ok) return socialError("unknown", validated.error);
+  if (await isDemoSocialActive()) return demoPostBulletin(rawBody);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -323,6 +350,7 @@ export async function postBulletin(rawBody: string): Promise<SocialResult<Bullet
 
 /** Delete one of my own bulletin posts. */
 export async function deleteBulletinPost(postId: string): Promise<SocialResult<null>> {
+  if (await isDemoSocialActive()) return demoDeleteBulletinPost(postId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -370,6 +398,7 @@ export function subscribeToThread(
   threadId: string,
   callbacks: ThreadSubscriptionCallbacks,
 ): () => void {
+  if (hasDemoSocial()) return () => {};
   const client = getSocialClient();
   if (!client) return () => {};
   const channel: RealtimeChannel = client.channel(`chat-thread:${threadId}`);
@@ -427,6 +456,7 @@ export function subscribeToThread(
 export function subscribeToNewMessages(
   onMessage: (message: ChatMessage) => void,
 ): () => void {
+  if (hasDemoSocial()) return () => {};
   const client = getSocialClient();
   if (!client) return () => {};
   const channel: RealtimeChannel = client.channel("chat-notifications");

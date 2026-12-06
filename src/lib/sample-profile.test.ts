@@ -10,7 +10,7 @@ describe("buildSampleProfile", () => {
     expect(profile.courses.length).toBeGreaterThanOrEqual(3);
     expect(profile.modules.length).toBeGreaterThanOrEqual(3);
     expect(Object.keys(profile.moduleProgress)).toHaveLength(profile.modules.length);
-    expect(profile.savedQuizSessions).toHaveLength(1);
+    expect(profile.savedQuizSessions).toHaveLength(6);
     expect(profile.history.length).toBeGreaterThanOrEqual(20);
     expect(profile.results.length).toBeGreaterThanOrEqual(5);
     expect(profile.journal.length).toBeGreaterThanOrEqual(5);
