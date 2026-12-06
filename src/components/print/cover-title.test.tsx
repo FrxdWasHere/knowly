@@ -10,10 +10,8 @@
 import { describe, expect, it } from "vitest";
 
 import { coverDesign, coverVars } from "./cover-designs";
-import {
-  defaultCoursePrintOptions,
-  printStylesheet,
-} from "./course-paper";
+import { printStylesheet } from "./course-paper";
+import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { defaultModulePrintOptions, modulePrintStylesheet } from "./module-paper";
 
 const A4 = { width: 794, height: 1123 };

@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MathText } from "@/components/math/math-text";
 import { QuestionPractice } from "@/components/questions/question-practice";
-import { ModuleMarkdownText } from "@/components/module-markdown";
+import { ModuleMarkdownText } from "@/components/module-markdown-lazy";
 import { DocumentThemePicker } from "@/components/reading/document-theme-picker";
 import { ShareButton } from "@/components/share/share-button";
 import {

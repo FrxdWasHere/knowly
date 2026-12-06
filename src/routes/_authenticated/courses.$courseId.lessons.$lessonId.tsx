@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ModuleMarkdownText } from "@/components/module-markdown";
+import { ModuleMarkdownText } from "@/components/module-markdown-lazy";
 import { DocumentThemePicker } from "@/components/reading/document-theme-picker";
 import {
   ArrowLeft,

@@ -11,14 +11,15 @@
  * deletions, field codes and hidden text all leaked through, and it could
  * not resolve relationships (footnotes, images, hyperlinks, numbering).
  * The hand-rolled extractor is kept as the fallback when mammoth throws.
- * Before mammoth runs, the package is pre-processed with JSZip: runs marked
+ * Mammoth is loaded on demand inside `mammothToHtml` (item 107), so the
+ * ~2 MB parser is not in the initial bundle for users who never upload a
+ * .docx. Before mammoth runs, the package is pre-processed with JSZip: runs marked
  * hidden/vanished are stripped (mammoth does not do this) and OMML equations
  * are linearised to plain text (mammoth drops them entirely). Headers and
  * footers are read directly from the package in both paths, since mammoth
  * drops them.
  */
 
-import * as mammoth from "mammoth";
 import type JSZip from "jszip";
 
 export interface ExtractedContent {
@@ -982,6 +983,10 @@ function mammothHtmlToText(html: string): string {
 }
 
 async function mammothToHtml(buffer: ArrayBuffer): Promise<string> {
+  // Item 107: mammoth is imported here, on first DOCX use, not at module
+  // top — the parser is ~2 MB and only Smart Mode .docx uploads need it.
+  // Same pattern as pdf.js in extractFromPDF below.
+  const mammoth = await import("mammoth");
   const options = {
     styleMap: ["comment-reference => sup"],
     // Images are placeholders in plain text: no need to read their bytes.

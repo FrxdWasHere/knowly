@@ -29,12 +29,12 @@ import { TYPE_LABELS } from "@/lib/answers";
 import {
   footerBottomOffset,
   getPaperDims,
-  printStylesheet,
   PRINT_MARGIN_PX,
   type PaperFontScale,
   type PaperOrientation,
   type PaperSizeId,
-} from "@/components/print/course-paper";
+} from "@/lib/print-options";
+import { printStylesheet } from "@/components/print/course-paper";
 import type { Deck, Question } from "@/lib/types";
 import { cn } from "@/lib/utils";
 

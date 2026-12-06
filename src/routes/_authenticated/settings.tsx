@@ -340,7 +340,7 @@ function SettingsPage() {
   const { canInstall, installed, isIos } = useAppInstall();
   const s = state.settings;
   const { user, loading: authLoading } = useAuth();
-  const { hasCloudCopy, eraseCloudCopy, pauseAutoPush } = useCloudSync();
+  const { hasCloudCopy, eraseCloudCopy, pauseAutoPush, clearAllLocalSnapshots } = useCloudSync();
   const wallpaperUrl = useWallpaperUrl(s.wallpaper);
   const avatarUrl = useAvatarUrl(s.avatarImage);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -376,6 +376,9 @@ function SettingsPage() {
   const eraseThisDeviceOnly = () => {
     pauseAutoPush();
     resetAll();
+    // Item 104: a device wipe must not leave other accounts' stashed
+    // libraries behind — clear every stashed local snapshot too.
+    void clearAllLocalSnapshots();
     // A wipe ends the demo session too: the demo dataset is device data,
     // and leaving it behind would show Alex as signed in with nothing left.
     exitDemoSession();
@@ -389,6 +392,7 @@ function SettingsPage() {
       return;
     }
     resetAll();
+    void clearAllLocalSnapshots();
     exitDemoSession();
     toast.success("All data erased, including your cloud copy");
   };
@@ -1415,6 +1419,7 @@ function SettingsPage() {
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 onClick={() => {
                   resetAll();
+                  void clearAllLocalSnapshots();
                   exitDemoSession();
                   toast.success("All data erased");
                 }}

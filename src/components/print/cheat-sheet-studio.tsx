@@ -9,7 +9,7 @@ import {
   loadStoredCheatSheetPrint,
   type CheatSheetPrintOptions,
 } from "@/components/cheat-sheet/cheat-sheet-sheet";
-import { defaultCoursePrintOptions } from "@/components/print/course-paper";
+import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu, type PrintStyle } from "@/components/print/print-style-menu";

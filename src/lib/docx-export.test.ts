@@ -1,5 +1,5 @@
 import { inflateRawSync } from "node:zlib";
-import { defaultCoursePrintOptions } from "@/components/print/course-paper";
+import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { defaultExamOptions } from "@/lib/exam-print";
 import type { Course, Module, Question } from "@/lib/types";
 import { describe, expect, it } from "vitest";

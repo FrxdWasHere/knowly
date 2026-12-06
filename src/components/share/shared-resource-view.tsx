@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { MathText } from "@/components/math/math-text";
 import { QuestionPractice } from "@/components/questions/question-practice";
-import { ModuleMarkdownText } from "@/components/module-markdown";
+import { ModuleMarkdownText } from "@/components/module-markdown-lazy";
 import { SharedThemeToggle } from "@/components/share/shared-theme-toggle";
 import { AppShell, PageHeader, type SharedDeckTool } from "@/components/app-shell";
 import type { SharedModuleTool } from "@/lib/shared-view-tools";

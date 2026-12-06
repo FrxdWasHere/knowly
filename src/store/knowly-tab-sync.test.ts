@@ -8,8 +8,8 @@ vi.mock("@/lib/storage", () => ({
   removeItem: vi.fn(),
 }));
 
-describe("buildAutosaveSnapshot (#20)", () => {
-  it("strips the wallpaper but keeps everything else, without mutating the input", () => {
+describe("buildAutosaveSnapshot (#20, item 102)", () => {
+  it("strips the wallpaper and the avatar but keeps everything else, without mutating the input", () => {
     const state = {
       ...DEFAULT_STATE,
       settings: {
@@ -20,10 +20,13 @@ describe("buildAutosaveSnapshot (#20)", () => {
     };
     const snapshot = buildAutosaveSnapshot(state);
     expect(snapshot.settings.wallpaper).toBeNull();
-    expect(snapshot.settings.avatarImage).toBe("data:image/png;base64,avatar");
+    // Item 102: the avatar lives in IndexedDB, like the wallpaper — a
+    // 2 MB photo must not ride along in every autosave write.
+    expect(snapshot.settings.avatarImage).toBeNull();
     expect(snapshot.decks).toEqual(state.decks);
     expect(snapshot).not.toBe(state);
     expect(state.settings.wallpaper).toBe("data:image/png;base64,abc");
+    expect(state.settings.avatarImage).toBe("data:image/png;base64,avatar");
   });
 });
 
