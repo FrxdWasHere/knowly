@@ -22,6 +22,7 @@ import {
   BLANK_TOKEN,
   countBlanks,
   displayAnswer,
+  ITEM_SEP,
   parseMultipleSelect,
   wordBankPool,
 } from "@/lib/interactive";
@@ -218,6 +219,58 @@ export function FilledBlanksText({ text, fills }: { text: string; fills: string[
   );
 }
 
+/**
+ * One fill per blank for a fill-blank back (#37). A multi-blank answer is
+ * stored as one string, so the fills are the answer split on the
+ * serialiser separator — but only when that yields exactly one fill per
+ * blank. Anything else returns null, and the back shows the prompt
+ * unfilled plus the whole answer on its own line instead of stuffing the
+ * whole answer into the first blank and leaving the rest blank.
+ */
+export function splitFillBlankAnswer(question: Question): string[] | null {
+  const blankCount = countBlanks(question.question);
+  if (blankCount === 0) return null;
+  const parts = question.answer
+    .split(ITEM_SEP)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return parts.length === blankCount ? parts : null;
+}
+
+/**
+ * Short prompt shown at the top of a card back instead of the full
+ * question (#37): the answer and explanation need the room, and the front
+ * already carries the whole question. Truncated at a word boundary.
+ */
+export function backPrompt(question: string, maxLength = 140): string {
+  const text = question.trim().replace(/\s+/g, " ");
+  if (text.length <= maxLength) return text;
+  const cut = text.slice(0, maxLength);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > 40 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
+/** Smallest a sheet's font auto-shrinks to before the card is flagged as
+    clipped instead (#36). */
+export const MIN_FLASHCARD_FONT_PX = 8;
+
+/**
+ * One auto-shrink step for a sheet whose content is taller than the sheet
+ * (#36): scale the font by the overflow ratio, floored at the minimum and
+ * rounded down to a half point. The caller re-measures after applying it.
+ */
+export function fitFlashcardFontPx(
+  fontPx: number,
+  contentHeight: number,
+  availableHeight: number,
+): number {
+  if (contentHeight <= availableHeight + 1) return fontPx;
+  return Math.max(
+    MIN_FLASHCARD_FONT_PX,
+    Math.floor(((fontPx * availableHeight) / contentHeight) * 2) / 2,
+  );
+}
+
 function FlashcardLines({ count }: { count: number }) {
   return (
     <div className="mt-3 space-y-4">
@@ -408,12 +461,25 @@ function BackBody({ side }: { side: FlashcardSide }) {
               </ol>
             );
           }
-          case "true-false":
+          case "true-false": {
+            // Never default an invalid stored answer to "False" — a typo
+            // would print as a confident wrong answer. Show the raw answer
+            // (or an em dash) so bad data is visible instead of wrong.
+            const raw = question.answer.trim();
+            const norm = raw.toLowerCase();
+            if (norm === "true" || norm === "false") {
+              return (
+                <p className="text-[1.1em] font-medium leading-snug">
+                  {norm === "true" ? "True" : "False"}
+                </p>
+              );
+            }
             return (
               <p className="text-[1.1em] font-medium leading-snug">
-                {question.answer.trim().toLowerCase() === "true" ? "True" : "False"}
+                <MathText text={raw || "—"} />
               </p>
             );
+          }
           case "ordering": {
             const items = question.items ?? [];
             if (!items.length) return <AnswerFallback question={question} />;
@@ -472,17 +538,28 @@ function BackBody({ side }: { side: FlashcardSide }) {
             );
           }
           case "fill-blank": {
-            if (!question.question.includes(BLANK_TOKEN)) {
+            const fills = splitFillBlankAnswer(question);
+            if (fills) {
               return (
-                <p className="text-[1.05em] font-medium leading-snug">
-                  <MathText text={answer} />
+                <p className="text-[1.05em] leading-snug">
+                  <FilledBlanksText text={question.question} fills={fills} />
                 </p>
               );
             }
+            // The stored answer can't be split one fill per blank: show
+            // the prompt unfilled plus the whole answer on its own line,
+            // instead of filling the first blank with the whole answer
+            // and leaving the rest as blank lines.
             return (
-              <p className="text-[1.05em] leading-snug">
-                <FilledBlanksText text={question.question} fills={[answer]} />
-              </p>
+              <div>
+                <p className="text-[1.05em] leading-snug">
+                  <FilledBlanksText text={question.question} fills={[]} />
+                </p>
+                <p className="mt-2 text-[1.05em] font-medium leading-snug">
+                  <span className="text-muted-foreground">Answer: </span>
+                  <MathText text={answer} />
+                </p>
+              </div>
             );
           }
           case "flashcard":
@@ -546,6 +623,36 @@ function FlashcardSheet({
   const padX = PRINT_MARGIN_PX;
   const padTop = PRINT_MARGIN_PX;
   const padBottom = PRINT_MARGIN_PX;
+  // Overflow detection (#36): the sheet is fixed-size with overflow-hidden,
+  // so long content used to be cut off silently — worst on A7. Measure the
+  // sheet in the preview and auto-shrink the font for this sheet until it
+  // fits; if it still overflows at the floor, flag it instead of printing
+  // a cut-off card. The sheet ref reads layout pixels, which the preview
+  // scale transform doesn't change.
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const [fontSize, setFontSize] = useState(fontPx);
+  const [clipped, setClipped] = useState(false);
+  useEffect(() => {
+    setFontSize(fontPx);
+    setClipped(false);
+  }, [fontPx]);
+  useLayoutEffect(() => {
+    const el = sheetRef.current;
+    if (!el) return;
+    if (el.scrollHeight <= el.clientHeight + 1) {
+      if (clipped) setClipped(false);
+      return;
+    }
+    if (fontSize > MIN_FLASHCARD_FONT_PX) {
+      const next = fitFlashcardFontPx(fontSize, el.scrollHeight, el.clientHeight);
+      if (next < fontSize) setFontSize(next);
+      else if (!clipped) setClipped(true);
+    } else if (!clipped) {
+      setClipped(true);
+    }
+    // Runs after every render of this sheet: the measured content is the
+    // side itself, and the font steps above re-render until it fits.
+  }, [fontSize, clipped, side]);
   return (
     <div
       className="preview-scale-wrap"
@@ -556,6 +663,8 @@ function FlashcardSheet({
         style={{ transform: `scale(${scale})`, transformOrigin: "top left" }}
       >
         <div
+          ref={sheetRef}
+          data-overflow={clipped ? "clipped" : undefined}
           className="print-page deck-flashcards relative overflow-hidden bg-card"
           style={{
             width: dims.width,
@@ -567,7 +676,7 @@ function FlashcardSheet({
           <div
             style={{
               padding: `${padTop}px ${padX}px ${padBottom}px`,
-              fontSize: fontPx,
+              fontSize,
               fontFamily: "var(--document-body-font)",
               lineHeight: 1.55,
               color: "var(--document-ink, #1f2937)",
@@ -593,12 +702,39 @@ function FlashcardSheet({
             >
               {isFront ? "Front" : "Answer"}
             </span>
-            <p className="mt-3 text-[1.15em] font-medium leading-snug">
-              <MathText text={side.question.question} />
-            </p>
+            {isFront ? (
+              <p className="mt-3 text-[1.15em] font-medium leading-snug">
+                <MathText text={side.question.question} />
+              </p>
+            ) : side.question.type === "fill-blank" || side.question.type === "word-bank" ? (
+              // The back body already renders the prompt with its blanks
+              // filled, so the full question above it would just duplicate
+              // it and squeeze the explanation.
+              <></>
+            ) : (
+              // Backs carry a short prompt line, not the full question —
+              // the answer and explanation need the room (#37).
+              <p className="mt-3 text-[0.95em] leading-snug text-muted-foreground">
+                <MathText text={backPrompt(side.question.question)} />
+              </p>
+            )}
             <MetaLine question={side.question} />
             {isFront ? <FrontBody side={side} /> : <BackBody side={side} />}
           </div>
+          {clipped && (
+            <div
+              className="absolute inset-x-0"
+              style={{
+                bottom: footerBottomOffset(padBottom) + 26,
+                paddingLeft: padX,
+                paddingRight: padX,
+              }}
+            >
+              <p className="rounded-md border border-warning/50 bg-warning/10 px-2.5 py-1 text-[10px] font-semibold text-warning">
+                Content clipped — use a larger paper size
+              </p>
+            </div>
+          )}
           <footer
             className="absolute inset-x-0"
             style={{
