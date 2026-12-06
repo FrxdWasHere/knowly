@@ -128,10 +128,14 @@ function PersonRow({
           {displayHandle(profile)}
           {subtitle ? ` · ${subtitle}` : ""}
         </p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-          <Stat icon={Zap} value={profile.total_xp} label="XP" />
-          <Stat icon={Flame} value={profile.current_streak} label="day streak" />
-        </p>
+        {/* Item 80: a fallback profile's stats are unknown, not zero —
+            hide the line instead of showing "0 XP · 0 day streak". */}
+        {profile.statsUnknown ? null : (
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            <Stat icon={Zap} value={profile.total_xp} label="XP" />
+            <Stat icon={Flame} value={profile.current_streak} label="day streak" />
+          </p>
+        )}
       </div>
       {children}
     </div>

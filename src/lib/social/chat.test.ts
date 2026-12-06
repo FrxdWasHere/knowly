@@ -30,7 +30,7 @@ vi.mock("./social-client", () => {
   };
 });
 
-import { addGroupMember, createDM, createGroup, sendMessage } from "./chat";
+import { addGroupMember, createDM, createGroup, getThreadMessages, sendMessage } from "./chat";
 
 const THREAD_ROW = {
   id: "thread-1",
@@ -187,5 +187,52 @@ describe("addGroupMember", () => {
       p_user_id: "user-b",
     });
     expect(result).toEqual({ ok: true, data: null });
+  });
+});
+
+describe("getThreadMessages (Item 71)", () => {
+  /** Thenable query builder that records every call, like supabase-js. */
+  class Builder {
+    calls: [string, ...unknown[]][] = [];
+    resolveWith: { data: unknown; error: unknown } = { data: [], error: null };
+    select(...args: unknown[]) { this.calls.push(["select", ...args]); return this; }
+    eq(...args: unknown[]) { this.calls.push(["eq", ...args]); return this; }
+    order(...args: unknown[]) { this.calls.push(["order", ...args]); return this; }
+    limit(...args: unknown[]) { this.calls.push(["limit", ...args]); return this; }
+    lt(...args: unknown[]) { this.calls.push(["lt", ...args]); return this; }
+    then(onF: (v: { data: unknown; error: unknown }) => unknown, onR?: (e: unknown) => unknown) {
+      return Promise.resolve(this.resolveWith).then(onF, onR);
+    }
+  }
+
+  const msg = (id: string, created_at: string) => ({
+    id, thread_id: "thread-1", sender_id: "user-a", body: id, created_at,
+  });
+
+  function mockMessages(rows: unknown[]) {
+    const builder = new Builder();
+    builder.resolveWith = { data: rows, error: null };
+    mocks.client.from = vi.fn(() => builder);
+    return builder;
+  }
+
+  it("loads the latest page newest-first, returned oldest-first", async () => {
+    const builder = mockMessages([
+      msg("m-2", "2026-12-01T10:01:00Z"),
+      msg("m-1", "2026-12-01T10:00:00Z"),
+    ]);
+    const result = await getThreadMessages("thread-1");
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data.map((m) => m.id)).toEqual(["m-1", "m-2"]);
+    expect(builder.calls).toContainEqual(["limit", 100]);
+    expect(builder.calls.some(([m]) => m === "lt")).toBe(false);
+  });
+
+  it("pages older with a before cursor on created_at", async () => {
+    const builder = mockMessages([msg("m-0", "2026-12-01T09:59:00Z")]);
+    const result = await getThreadMessages("thread-1", "2026-12-01T10:00:00Z");
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data.map((m) => m.id)).toEqual(["m-0"]);
+    expect(builder.calls).toContainEqual(["lt", "created_at", "2026-12-01T10:00:00Z"]);
   });
 });

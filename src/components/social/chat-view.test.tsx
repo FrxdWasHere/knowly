@@ -362,7 +362,7 @@ describe("ChatHeaderBar", () => {
     );
     expect(html).toContain("Jade");
     expect(html).toContain("Direct message");
-    expect(html).toContain('aria-label="Search messages in this conversation"');
+    expect(html).toContain('aria-label="Search loaded messages in this conversation"');
     expect(html).toContain('aria-label="Hide member list"');
   });
 
@@ -506,5 +506,57 @@ describe("NotificationBadge", () => {
       <NotificationBadge count={150} label="150 pending friend requests" />,
     );
     expect(html).toContain("99+");
+  });
+});
+
+describe("profilesByUsername (Item 72)", () => {
+  it("keys username-less members by their display-name token", () => {
+    const map = profilesByUsername([
+      profile({ id: "user-d", username: null, display_name: "Mary Jane" }),
+    ]);
+    expect(map.get("maryjane")?.id).toBe("user-d");
+  });
+  it("never lets a display token shadow a claimed username", () => {
+    const map = profilesByUsername([
+      profile({ id: "user-e", username: "maryjane", display_name: "Mary" }),
+      profile({ id: "user-d", username: null, display_name: "Mary Jane" }),
+    ]);
+    expect(map.get("maryjane")?.id).toBe("user-e");
+  });
+  it("renders a display-name mention as a chip", () => {
+    const map = profilesByUsername([
+      profile({ id: "user-d", username: null, display_name: "Mary Jane" }),
+    ]);
+    const html = renderToStaticMarkup(
+      <div>{renderMessageBody("hi @MaryJane", map)}</div>,
+    );
+    expect(html).toContain("@MaryJane");
+    expect(html).toContain("bg-primary/15");
+  });
+});
+
+describe("ChatMessageList load-older (Item 71)", () => {
+  const base = {
+    messages: [message({ id: "m-1", body: "latest", created_at: dayIso(0) })],
+    myId: "user-a",
+    profiles,
+    onDeleteMessage: noop,
+    endRef: { current: null },
+  };
+  it("shows a Load older messages button when older pages exist", () => {
+    const html = renderToStaticMarkup(
+      <ChatMessageList {...base} hasOlder onLoadOlder={noop} />,
+    );
+    expect(html).toContain("Load older messages");
+  });
+  it("shows a loading label while the older page loads", () => {
+    const html = renderToStaticMarkup(
+      <ChatMessageList {...base} hasOlder loadingOlder onLoadOlder={noop} />,
+    );
+    expect(html).toContain("Loading older messages");
+  });
+  it("shows no button when the whole thread is loaded", () => {
+    const html = renderToStaticMarkup(<ChatMessageList {...base} />);
+    expect(html).not.toContain("Load older messages");
   });
 });

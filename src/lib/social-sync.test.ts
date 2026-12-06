@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   __resetSocialSyncForTests,
+  streakMilestoneCrossed,
   syncSocialAfterSession,
 } from "./social-sync";
 import type { SessionSummary } from "./types";
@@ -45,5 +46,24 @@ describe("syncSocialAfterSession", () => {
     // not at the nothing-answered gate: the bonus reached the sync path
     // that upserts the weekly league total.
     expect(result).toEqual({ status: "skipped", reason: "unconfigured" });
+  });
+});
+
+describe("streakMilestoneCrossed (Item 79)", () => {
+  it("reports the milestone crossed between two streaks", () => {
+    expect(streakMilestoneCrossed(6, 7)).toBe(7);
+    expect(streakMilestoneCrossed(29, 30)).toBe(30);
+    expect(streakMilestoneCrossed(2, 3)).toBe(3);
+  });
+  it("reports the highest milestone when several are crossed", () => {
+    expect(streakMilestoneCrossed(6, 31)).toBe(30);
+  });
+  it("reports null when no milestone falls in the range", () => {
+    expect(streakMilestoneCrossed(7, 8)).toBeNull();
+    expect(streakMilestoneCrossed(7, 7)).toBeNull();
+    expect(streakMilestoneCrossed(0, 2)).toBeNull();
+  });
+  it("does not re-report a milestone already passed", () => {
+    expect(streakMilestoneCrossed(8, 10)).toBeNull();
   });
 });
