@@ -19,11 +19,13 @@ import {
   demoDeclineFriendRequest,
   demoGetFriendIds,
   demoGetFriendshipWith,
+  demoListBlocked,
   demoListFriends,
   demoListIncomingRequests,
   demoListOutgoingRequests,
   demoRemoveFriendship,
   demoSendFriendRequest,
+  demoUnblockUser,
   hasDemoSocial,
   isDemoSocialActive,
 } from "./demo-social";
@@ -214,6 +216,47 @@ export async function removeFriendship(friendshipId: string): Promise<SocialResu
   const result = await client.from("friendships").delete().eq("id", friendshipId);
   if (result.error) return wrapQuery(result);
   return { ok: true, data: null };
+}
+
+/**
+ * Blocked rows I am part of (Item 61) — the Friends page's Blocked
+ * section, so a block can be undone. Note the row carries no
+ * blocked-by marker: a row blocked by either side shows here, and
+ * unblocking deletes the row either way. Blocking is a mutual cutoff
+ * ("stops any future requests between you"), so either side lifting it
+ * restores the pair to strangers — a dedicated blocked_by column would
+ * be needed to show "blocked by you" vs "blocked you" separately.
+ */
+export async function listBlocked(): Promise<SocialResult<Friendship[]>> {
+  if (await isDemoSocialActive()) return demoListBlocked();
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("friendships")
+    .select("*")
+    .eq("status", "blocked")
+    .or(`requester_id.eq.${auth.userId},addressee_id.eq.${auth.userId}`)
+    .order("updated_at", { ascending: false });
+  return wrapQuery(result) as SocialResult<Friendship[]>;
+}
+
+/**
+ * Unblock someone (Item 61): delete the blocked row, reusing the
+ * remove-friendship delete — RLS (`friendships_delete_participant`)
+ * already lets either participant delete a row, so no new policy is
+ * needed. Refuses when the pair is not blocked, so unblocking a
+ * friend or a stranger is a clear error instead of a silent no-op.
+ */
+export async function unblockUser(otherUserId: string): Promise<SocialResult<null>> {
+  if (await isDemoSocialActive()) return demoUnblockUser(otherUserId);
+  const row = await getFriendshipWith(otherUserId);
+  if (!row.ok) return row;
+  if (!row.data || row.data.status !== "blocked") {
+    return socialError("unknown", "That person is not blocked.");
+  }
+  return removeFriendship(row.data.id);
 }
 
 /** The friendship row between me and another user, if one exists. */

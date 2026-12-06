@@ -120067,6 +120067,7 @@ quizResult(
     settings: settings as Settings,
     progress,
     history,
+    leagueXpByWeek: {},
     results,
     savedQuizSessions,
     templates,

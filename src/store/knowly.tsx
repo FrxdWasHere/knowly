@@ -22,6 +22,11 @@ import {
 } from "@/lib/defaults";
 import { DEFAULT_CUSTOM_THEME } from "@/lib/themes";
 import { evaluateAchievements, ACHIEVEMENTS } from "@/lib/gamification";
+import {
+  addLeagueWeekXp,
+  backfillLeagueXpWeek,
+  weekStartKey,
+} from "@/lib/social/league-logic";
 import { dayKey } from "@/lib/answers";
 import { applyThemeToRoot, isThemeMode } from "@/lib/theme-dom";
 import { loadWallpaper, saveWallpaper } from "@/lib/wallpaper-store";
@@ -101,6 +106,22 @@ function asRecord<T>(value: unknown): Record<string, T> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, T>)
     : {};
+}
+
+/**
+ * Per-week XP accumulator (Item 66): keep only YYYY-MM-DD keys with
+ * finite, non-negative numbers — anything else is dropped, never
+ * trusted, so a corrupt entry cannot inflate a league total.
+ */
+function asLeagueXpByWeek(value: unknown): Record<string, number> {
+  const raw = asRecord<unknown>(value);
+  const out: Record<string, number> = {};
+  for (const [key, entry] of Object.entries(raw)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
+    if (typeof entry !== "number" || !Number.isFinite(entry) || entry < 0) continue;
+    out[key] = entry;
+  }
+  return out;
 }
 
 /** Non-finite number (including explicit `null`) → fallback. */
@@ -612,6 +633,7 @@ export function normalizeState(parsed: Partial<AppState>): AppState {
     // Explicit `null`s survive a plain `??` spread via `...state`, so repair
     // them here — later code assumes arrays (state.history.length, .map).
     history: asArray(state.history),
+    leagueXpByWeek: asLeagueXpByWeek(state.leagueXpByWeek),
     results: asArray(state.results),
     templates: asArray(state.templates),
     journal: asArray(state.journal),
@@ -863,6 +885,8 @@ export interface RecordSessionInput {
   xpOnly?: boolean;
   /** True when this session is only a duel win bonus (Item 14). */
   isDuelWinBonus?: boolean;
+  /** True when this session is a live-room award (Item 65). */
+  isLiveRoom?: boolean;
 }
 
 // Keep one shared context even when this file hot-reloads, so the provider
@@ -1941,6 +1965,25 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         xpEarned: input.xpEarned,
         percentage: Math.round(accuracy),
         isDuelWinBonus: input.isDuelWinBonus,
+        isLiveRoom: input.isLiveRoom,
+      };
+      // Post-session values for the social sync below, computed from
+      // the state at call time (Items 66 + 68). The setState updater
+      // recomputes the same from `s` for the stored state.
+      const syncWeekStart = weekStartKey(new Date(now));
+      const syncHistory = [summary, ...stateRef.current.history].slice(0, HISTORY_LIMIT);
+      const syncPrevAccumulator = stateRef.current.leagueXpByWeek ?? {};
+      const nextAccumulatorForSync =
+        typeof syncPrevAccumulator[syncWeekStart] === "number"
+          ? addLeagueWeekXp(syncPrevAccumulator, syncWeekStart, summary.xpEarned)
+          : {
+              ...syncPrevAccumulator,
+              [syncWeekStart]: backfillLeagueXpWeek(syncHistory, syncWeekStart),
+            };
+      const syncToday = dayKey();
+      const nextStudyDaysForSync = {
+        ...stateRef.current.progress.studyDays,
+        [syncToday]: (stateRef.current.progress.studyDays[syncToday] ?? 0) + input.answered,
       };
       setState((s) => {
         const today = dayKey();
@@ -1997,11 +2040,28 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
 
         progress = flushAchievements(progress, decks);
 
+        // Item 66: keep the per-week league accumulator in step with
+        // every session. A week seen for the first time is seeded once
+        // from the history still held (backfill); later sessions add
+        // their XP, so the league total never shrinks when history is
+        // truncated at HISTORY_LIMIT.
+        const newHistory = [summary, ...s.history].slice(0, HISTORY_LIMIT);
+        const weekStart = weekStartKey(new Date(now));
+        const prevAccumulator = s.leagueXpByWeek ?? {};
+        const leagueXpByWeek =
+          typeof prevAccumulator[weekStart] === "number"
+            ? addLeagueWeekXp(prevAccumulator, weekStart, summary.xpEarned)
+            : {
+                ...prevAccumulator,
+                [weekStart]: backfillLeagueXpWeek(newHistory, weekStart),
+              };
+
         return {
           ...s,
           decks,
           progress,
-          history: [summary, ...s.history].slice(0, HISTORY_LIMIT),
+          leagueXpByWeek,
+          history: newHistory,
           results: input.result ? [input.result, ...s.results].slice(0, RESULTS_LIMIT) : s.results,
         };
       });
@@ -2009,6 +2069,12 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         summary,
         history: [summary, ...stateRef.current.history],
         resultId: input.result?.id ?? null,
+        // Post-update values, computed from the pre-update state the
+        // same way the updater does (stateRef is stale until the next
+        // render — same reason `history` above is built by hand).
+        // A racing second recordSession self-heals on its own sync.
+        leagueXpByWeek: nextAccumulatorForSync,
+        studyDays: nextStudyDaysForSync,
       });
     },
     [flushAchievements, setState],

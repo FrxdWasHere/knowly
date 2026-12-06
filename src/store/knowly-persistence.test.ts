@@ -732,3 +732,30 @@ describe("normalizeState — stale deck references are pruned (#38)", () => {
     expect(next.decks[0].questions).toHaveLength(1);
   });
 });
+
+describe("normalizeState — league XP accumulator (Item 66)", () => {
+  it("keeps a valid per-week accumulator", () => {
+    const next = normalizeState({
+      leagueXpByWeek: { "2026-11-30": 500, "2026-12-07": 120 },
+    } as never);
+    expect(next.leagueXpByWeek).toEqual({ "2026-11-30": 500, "2026-12-07": 120 });
+  });
+
+  it("defaults a missing accumulator to empty", () => {
+    const next = normalizeState({} as never);
+    expect(next.leagueXpByWeek).toEqual({});
+  });
+
+  it("drops corrupt entries instead of trusting them", () => {
+    const next = normalizeState({
+      leagueXpByWeek: {
+        "2026-11-30": 500,
+        garbage: 999,
+        "2026-12-07": -10,
+        "2026-12-14": "lots",
+        "2026-12-21": Number.NaN,
+      },
+    } as never);
+    expect(next.leagueXpByWeek).toEqual({ "2026-11-30": 500 });
+  });
+});

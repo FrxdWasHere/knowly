@@ -45,6 +45,7 @@ import {
   getDemoMyId,
   getMyProfile,
   getProfilesByIds,
+  listBlocked,
   listFriends,
   listIncomingRequests,
   listOutgoingRequests,
@@ -56,6 +57,7 @@ import {
   hasDemoSocial,
   isSocialConfigured,
   subscribeToFriendshipChanges,
+  unblockUser,
 } from "@/lib/social";
 import type { Friendship, PublicProfileSummary, SocialProfile } from "@/lib/social/types";
 import { useAuth } from "@/store/auth-context";
@@ -186,6 +188,7 @@ function FriendsPage() {
   const [friendRows, setFriendRows] = useState<Friendship[]>([]);
   const [incomingRows, setIncomingRows] = useState<Friendship[]>([]);
   const [outgoingRows, setOutgoingRows] = useState<Friendship[]>([]);
+  const [blockedRows, setBlockedRows] = useState<Friendship[]>([]);
   const [profiles, setProfiles] = useState<ProfileMap>(new Map());
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -201,6 +204,7 @@ function FriendsPage() {
   // Confirm dialogs: which friendship the pending action targets.
   const [removeTarget, setRemoveTarget] = useState<{ row: Friendship; name: string } | null>(null);
   const [blockTarget, setBlockTarget] = useState<{ id: string; name: string } | null>(null);
+  const [unblockTarget, setUnblockTarget] = useState<{ id: string; name: string } | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
 
   const [codeCopied, setCodeCopied] = useState(false);
@@ -223,12 +227,13 @@ function FriendsPage() {
       return;
     }
     setMyProfile(me.data);
-    const [friends, incoming, outgoing] = await Promise.all([
+    const [friends, incoming, outgoing, blocked] = await Promise.all([
       listFriends(),
       listIncomingRequests(),
       listOutgoingRequests(),
+      listBlocked(),
     ]);
-    const failed = [friends, incoming, outgoing].find((r) => !r.ok);
+    const failed = [friends, incoming, outgoing, blocked].find((r) => !r.ok);
     if (failed && !failed.ok) {
       setLoadError(describeSocialError(failed.error, failed.message));
       setLoading(false);
@@ -237,11 +242,13 @@ function FriendsPage() {
     const friendList = friends.ok ? friends.data : [];
     const incomingList = incoming.ok ? incoming.data : [];
     const outgoingList = outgoing.ok ? outgoing.data : [];
+    const blockedList = blocked.ok ? blocked.data : [];
     setFriendRows(friendList);
     setIncomingRows(incomingList);
     setOutgoingRows(outgoingList);
+    setBlockedRows(blockedList);
     const ids = new Set<string>();
-    for (const row of [...friendList, ...incomingList, ...outgoingList]) {
+    for (const row of [...friendList, ...incomingList, ...outgoingList, ...blockedList]) {
       const other = otherUserId(row, myId);
       if (other) ids.add(other);
     }
@@ -427,6 +434,20 @@ function FriendsPage() {
       return;
     }
     toast.success(`Blocked ${blockTarget.name}`);
+    void loadAll();
+  };
+
+  const confirmUnblock = async () => {
+    if (!unblockTarget) return;
+    setActionBusy(true);
+    const result = await unblockUser(unblockTarget.id);
+    setActionBusy(false);
+    setUnblockTarget(null);
+    if (!result.ok) {
+      toast.error(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success(`Unblocked ${unblockTarget.name} — you can add them again`);
     void loadAll();
   };
 
@@ -753,10 +774,40 @@ function FriendsPage() {
             })}
           </Section>
 
+          <Section
+            title="Blocked"
+            count={blockedRows.length}
+            isEmpty={blockedRows.length === 0}
+            empty="Nobody blocked. Blocking someone removes them from your friends and stops any future requests between you — and you can undo it here any time."
+          >
+            {blockedRows.map((row) => {
+              const otherId = otherUserId(row, myId ?? "");
+              const p = otherId
+                ? (profileById(profiles, otherId) ?? fallbackProfileForId(otherId))
+                : null;
+              if (!p) return null;
+              return (
+                <div key={row.id} className="border-t border-border first:border-t-0">
+                  <PersonRow profile={p} subtitle="blocked">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={actionBusy}
+                      onClick={() => setUnblockTarget({ id: p.id, name: p.display_name })}
+                    >
+                      Unblock
+                    </Button>
+                  </PersonRow>
+                </div>
+              );
+            })}
+          </Section>
+
           <p className="flex items-start gap-2 text-xs leading-5 text-muted-foreground">
             <Users className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             Only you and your friends can see each other&apos;s profiles. Blocking someone
-            removes them from your friends and stops any future requests between you.
+            removes them from your friends and stops any future requests between you — you can
+            unblock them from the Blocked section above if you change your mind.
           </p>
         </div>
       )}
@@ -778,10 +829,20 @@ function FriendsPage() {
           if (!open) setBlockTarget(null);
         }}
         title={`Block ${blockTarget?.name ?? "this person"}?`}
-        description="They won't be able to send you friend requests or see your profile, and they'll disappear from your friends list."
+        description="They won't be able to send you friend requests or see your profile, and they'll disappear from your friends list. You can unblock them later from the Blocked section."
         confirmLabel="Block"
         destructive
         onConfirm={() => void confirmBlock()}
+      />
+      <ConfirmDialog
+        open={unblockTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setUnblockTarget(null);
+        }}
+        title={`Unblock ${unblockTarget?.name ?? "this person"}?`}
+        description="They'll be able to send you a friend request again, and you'll be able to send them one."
+        confirmLabel="Unblock"
+        onConfirm={() => void confirmUnblock()}
       />
     </div>
   );

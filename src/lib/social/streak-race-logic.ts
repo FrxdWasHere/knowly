@@ -70,6 +70,28 @@ export function raceDayKeys(durationDays: 7 | 14 | 30, startKey: string): string
   return keys;
 }
 
+/**
+ * Which race days to backfill from local `studyDays` (Item 68): the
+ * days inside the race window that local study actually happened on,
+ * up to today. A day studied while offline — or before the race was
+ * ever synced — leaves no `streak_race_days` row, so the judge would
+ * wrongly count it as missed; backfilling these keys first makes the
+ * judge see the study that really happened. Future days are never
+ * backfilled, and days with no study are left absent (missing = not
+ * studied, which is what the judge expects).
+ */
+export function raceDaysToBackfill(
+  durationDays: 7 | 14 | 30,
+  startKey: string,
+  studyDays: Readonly<Record<string, number>>,
+  today: Date = new Date(),
+): string[] {
+  const todayKey = localDayKey(today);
+  return raceDayKeys(durationDays, startKey).filter(
+    (key) => key <= todayKey && (studyDays[key] ?? 0) > 0,
+  );
+}
+
 /** YYYY-MM-DD of the race's final day. */
 export function raceEndKey(durationDays: 7 | 14 | 30, startKey: string): string {
   const keys = raceDayKeys(durationDays, startKey);

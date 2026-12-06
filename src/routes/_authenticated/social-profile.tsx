@@ -146,6 +146,14 @@ function recentActivityFromEvent(event: ActivityEvent): ProfileActivity {
         title: event.deck_title ? `Published ${event.deck_title}` : "Published a deck",
         startedAt: event.created_at,
       };
+    case "live_room":
+      return {
+        kind: "recent",
+        title: event.deck_title
+          ? `Finished a live room on ${event.deck_title}`
+          : "Finished a live room",
+        startedAt: event.created_at,
+      };
   }
 }
 
