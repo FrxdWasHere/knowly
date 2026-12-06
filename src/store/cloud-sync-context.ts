@@ -15,6 +15,19 @@ export interface CloudSyncContextValue {
   uploadThisDevice: () => Promise<void>;
   /** Explicitly replace this device with the account copy. */
   restoreFromCloud: () => Promise<void>;
+  /**
+   * Fix #1: the explicit wipe path — back the cloud copy up as a recovery
+   * backup, then replace it with an empty library. Rejects when there is
+   * no cloud copy or another device wrote since this device last saw it;
+   * callers must only wipe the device after this resolves.
+   */
+  eraseCloudCopy: () => Promise<void>;
+  /**
+   * Fix #1: one-shot pause for the auto-push effect, set before an
+   * "erase this device only" wipe. The effect consumes it on its next
+   * firing; it is not sticky, so later edits still auto-sync.
+   */
+  pauseAutoPush: () => void;
   downloadCloudBackup: () => void;
   /** Newest-first recovery backups saved on this device before a replace. */
   listRecoveryBackups: () => Promise<RecoveryBackupMeta[]>;

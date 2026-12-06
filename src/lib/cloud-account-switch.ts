@@ -103,6 +103,37 @@ export function isEffectivelyEmptyLibrary(
   );
 }
 
+function countItems(value: unknown): number {
+  return Array.isArray(value) ? value.length : 0;
+}
+
+/**
+ * How many content items the library holds, counting the same pieces
+ * `isEffectivelyEmptyLibrary` checks. Used by the cloud-push guard: a push
+ * that would shrink the cloud copy to under half its size backs the old
+ * copy up first, so a mistaken bulk delete stays recoverable.
+ */
+export function countLibraryItems(contents: LocalLibraryContents | null | undefined): number {
+  if (!contents) return 0;
+  return (
+    countItems(contents.decks) +
+    countItems(contents.courses) +
+    countItems(contents.modules) +
+    countItems(contents.history) +
+    countItems(contents.results) +
+    countItems(contents.templates) +
+    countItems(contents.journal) +
+    countItems(contents.timetable) +
+    countItems(contents.labels) +
+    countItems(contents.papers) +
+    countItems(contents.readingHighlights) +
+    countItems(contents.savedQuizSessions) +
+    countItems(contents.notes?.notebooks) +
+    countItems(contents.notes?.pages) +
+    countItems(contents.restorePoints)
+  );
+}
+
 export function decideInitialCloudLoad(input: InitialCloudLoadInput): InitialCloudLoadPlan {
   if (input.cloudUpdatedAt === null) {
     // No cloud copy yet. When the library on this device belongs to a
