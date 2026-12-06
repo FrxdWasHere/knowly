@@ -10,7 +10,11 @@ export type OnboardingRoute = "/dashboard" | "/onboarding";
 export function resolveOnboardingRoute(input: {
   /** Local state has hydrated from this device's storage. */
   hydrated: boolean;
-  /** A Supabase session exists for the account. */
+  /**
+   * A Supabase session exists for the account — or a demo session is
+   * active (Alex's demo profile loaded; it counts as signed in, with no
+   * cloud copy to wait for).
+   */
   authenticated: boolean;
   /** Supabase is configured, so a cloud copy may exist for this account. */
   cloudConfigured: boolean;
@@ -42,7 +46,7 @@ export function resolveLandingRedirect(input: {
   authLoading: boolean;
   /** Local state has hydrated from this device's storage. */
   hydrated: boolean;
-  /** A Supabase session exists for the account. */
+  /** A Supabase session exists for the account, or a demo session is active. */
   authenticated: boolean;
   /** Supabase is configured, so a cloud copy may exist for this account. */
   cloudConfigured: boolean;

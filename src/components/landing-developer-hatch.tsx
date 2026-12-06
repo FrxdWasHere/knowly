@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { loadSampleNotebook } from "@/lib/sample-notes";
 import { loadDemoSocial } from "@/lib/social/demo-social";
+import { notifyDemoSessionChanged } from "@/lib/demo-session";
 import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
@@ -85,6 +86,9 @@ export function LandingDeveloperHatch({
     try {
       await loadSampleNotebook();
       loadDemoSocial(social);
+      // The demo session starts here: the auth layer re-reads the demo
+      // dataset and presents Alex as signed in (no login prompts).
+      notifyDemoSessionChanged();
     } catch (loadError) {
       setError(
         loadError instanceof Error

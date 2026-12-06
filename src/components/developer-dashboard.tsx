@@ -36,6 +36,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { loadSampleNotebook } from "@/lib/sample-notes";
 import { loadDemoSocial } from "@/lib/social/demo-social";
+import { notifyDemoSessionChanged } from "@/lib/demo-session";
 import { isDeveloperModeUnlocked, lockDeveloperMode } from "@/lib/developer-mode";
 import { collectDue } from "@/lib/srs";
 import { estimateStorageUsage, formatBytes, type StorageUsage } from "@/lib/storage-usage";
@@ -252,6 +253,9 @@ export function DeveloperDashboard() {
       try {
         await loadSampleNotebook();
         loadDemoSocial(social);
+        // The demo session starts here: the auth layer re-reads the demo
+        // dataset and presents Alex as signed in (no login prompts).
+        notifyDemoSessionChanged();
         toast.success("Demo profile, sample notebook and demo friends loaded");
       } catch (error) {
         toast.error("The profile loaded, but the sample notebook couldn't be created", {

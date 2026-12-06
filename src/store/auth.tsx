@@ -3,6 +3,11 @@ import type { Session } from "@supabase/supabase-js";
 import { useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { AuthContext, type AuthContextValue } from "./auth-context";
+import {
+  DEMO_SESSION_CHANGED_EVENT,
+  exitDemoSession,
+} from "@/lib/demo-session";
+import { getDemoSocial } from "@/lib/social/demo-social";
 
 const configured = Boolean(
   import.meta.env["VITE_SUPABASE_URL"] && import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"],
@@ -50,6 +55,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Demo signed-in mode: a stored demo dataset with nobody signed in.
+  // The dataset can appear/disappear in this tab (hatch load, demo
+  // sign-out) without a Supabase event, so the loaders dispatch
+  // DEMO_SESSION_CHANGED_EVENT and we re-read localStorage on it.
+  const [demoTick, setDemoTick] = useState(0);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const refresh = () => setDemoTick((tick) => tick + 1);
+    window.addEventListener(DEMO_SESSION_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(DEMO_SESSION_CHANGED_EVENT, refresh);
+  }, []);
+  const demoProfile = useMemo(
+    () => (session ? null : (getDemoSocial()?.me ?? null)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session, demoTick],
+  );
+  const isDemoSession = !loading && session === null && demoProfile !== null;
 
   useEffect(() => {
     if (!configured) {
@@ -123,11 +146,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // The session is still cleared first via supabase.auth.signOut() (and
   // the onAuthStateChange listener clears local session state); on a
   // sign-out error we throw and stay put so the caller can report it.
+  // Demo sessions have no Supabase session to sign out of: signing out
+  // ends the demo (clears the demo dataset) and returns to the plain
+  // signed-out landing page. The local library is untouched, exactly
+  // like signing out of a real account.
   const signOut = useCallback(async () => {
+    if (isDemoSession) {
+      exitDemoSession();
+      void navigate({ to: "/", replace: true });
+      return;
+    }
     const { error: authError } = await supabase.auth.signOut();
     if (authError) throw authError;
     void navigate({ to: "/", replace: true });
-  }, [navigate]);
+  }, [navigate, isDemoSession]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -135,6 +167,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       session,
       user: session?.user ?? null,
+      isDemoSession,
+      demoProfile,
       error,
       signInWithEmail,
       signUpWithEmail,
@@ -145,6 +179,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       loading,
       session,
+      isDemoSession,
+      demoProfile,
       error,
       signInWithEmail,
       signUpWithEmail,

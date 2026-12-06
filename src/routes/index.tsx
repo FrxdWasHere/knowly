@@ -93,7 +93,7 @@ function Landing() {
   // shadows read var(--shadow-ink), so they stay visible on a dark page.
   const navigate = useNavigate();
   const { state, hydrated } = useKnowly();
-  const { configured, loading: authLoading, user } = useAuth();
+  const { configured, loading: authLoading, user, isDemoSession } = useAuth();
   const { status: cloudStatus } = useCloudSync();
   const [hatchTaps, setHatchTaps] = useState(0);
   const [hatchOpen, setHatchOpen] = useState(false);
@@ -109,13 +109,13 @@ function Landing() {
 
   const openApp = () => {
     if (authLoading) return;
-    if (!hydrated || (!user && !state.onboardingComplete)) {
+    if (!hydrated || (!user && !isDemoSession && !state.onboardingComplete)) {
       void navigate({ to: "/login" });
       return;
     }
     const destination = resolveOnboardingRoute({
       hydrated,
-      authenticated: Boolean(user),
+      authenticated: Boolean(user) || isDemoSession,
       cloudConfigured: configured,
       cloudSettled: isCloudOnboardingStateSettled({
         configured,
@@ -131,13 +131,16 @@ function Landing() {
   };
 
   // Already signed in? Skip the landing page and go straight to the app —
-  // no click needed. Logged-out visitors stay here, including a user who
-  // just signed out (their local workspace is still complete, and bouncing
-  // them back into the dashboard would make sign-out look broken).
+  // no click needed. A demo session counts as signed in here, so loading
+  // Alex's demo bounces straight into the dashboard instead of leaving
+  // the landing page's sign-in buttons staring back. Logged-out visitors
+  // stay here, including a user who just signed out (their local workspace
+  // is still complete, and bouncing them back into the dashboard would
+  // make sign-out look broken).
   const landingRedirect = resolveLandingRedirect({
     authLoading,
     hydrated,
-    authenticated: Boolean(user),
+    authenticated: Boolean(user) || isDemoSession,
     cloudConfigured: configured,
     cloudSettled: isCloudOnboardingStateSettled({
       configured,
@@ -184,12 +187,21 @@ function Landing() {
 
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
             <InstallAppButton className="hidden lg:inline-flex" />
-            <Link
-              to="/login"
-              className="hidden rounded-lg px-3 py-2 text-sm font-semibold transition-colors hover:bg-[#FFE66D] hover:text-black md:inline-flex"
-            >
-              Sign in
-            </Link>
+            {isDemoSession ? (
+              <Link
+                to="/dashboard"
+                className="hidden rounded-lg px-3 py-2 text-sm font-semibold transition-colors hover:bg-[#FFE66D] hover:text-black md:inline-flex"
+              >
+                Open workspace
+              </Link>
+            ) : (
+              <Link
+                to="/login"
+                className="hidden rounded-lg px-3 py-2 text-sm font-semibold transition-colors hover:bg-[#FFE66D] hover:text-black md:inline-flex"
+              >
+                Sign in
+              </Link>
+            )}
             <button
               type="button"
               onClick={openApp}
@@ -226,12 +238,21 @@ function Landing() {
                     {label}
                   </a>
                 ))}
-                <Link
-                  to="/login"
-                  className="mt-1 block rounded-lg border-t border-black/15 px-3 py-2.5 text-sm font-semibold hover:bg-[#FFE66D] hover:text-black dark:border-border"
-                >
-                  Sign in
-                </Link>
+                {isDemoSession ? (
+                  <Link
+                    to="/dashboard"
+                    className="mt-1 block rounded-lg border-t border-black/15 px-3 py-2.5 text-sm font-semibold hover:bg-[#FFE66D] hover:text-black dark:border-border"
+                  >
+                    Open workspace
+                  </Link>
+                ) : (
+                  <Link
+                    to="/login"
+                    className="mt-1 block rounded-lg border-t border-black/15 px-3 py-2.5 text-sm font-semibold hover:bg-[#FFE66D] hover:text-black dark:border-border"
+                  >
+                    Sign in
+                  </Link>
+                )}
               </nav>
             </details>
           </div>

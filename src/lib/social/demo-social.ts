@@ -1,15 +1,22 @@
 /**
  * Demo social data — OFFLINE ONLY (Knowly 5.2.4, Dec 2026).
  *
- * The demo profile must never touch the network. The dev hatch loads a
- * fixed set of fake friends, threads and messages (built by
- * `buildSampleSocial()` in src/lib/sample-profile.ts) into localStorage
- * through `loadDemoSocial()`; the social data-access functions in
- * profiles.ts / friendships.ts / chat.ts serve this blob instead of
- * Supabase whenever it is present AND no user is signed in. A signed-in
- * user always takes the real Supabase path — `isDemoSocialActive()`
+ * The demo profile must never touch the network. The dev hatch (and the
+ * demo login) loads a fixed set of fake friends, threads and messages
+ * (built by `buildSampleSocial()` in src/lib/sample-profile.ts) into
+ * localStorage through `loadDemoSocial()`; the social data-access
+ * functions in profiles.ts / friendships.ts / chat.ts serve this blob
+ * instead of Supabase whenever it is present AND no user is signed in.
+ * A signed-in user always takes the real Supabase path — `isDemoSocialActive()`
  * checks for a session, so fake friends can never leak into a real
  * account. Nothing in this module makes a network call.
+ *
+ * A stored dataset is also the demo *session* (see src/lib/demo-session.ts):
+ * while it is present and nobody is signed in, the app presents Alex as
+ * the signed-in user — the header, landing page and friends/chat pages
+ * treat the demo as a signed-in account, and signing out of the demo
+ * clears the dataset. The guards below need no session concept of their
+ * own; "blob present + no session" already is the demo session.
  *
  * Writes work: sending a message, accepting a request, creating a DM or
  * group all update the localStorage blob, so the demo is interactive
@@ -254,6 +261,39 @@ export function demoEnsureInviteCode(generate: () => string): SocialResult<strin
 
 export function demoEnsureMyProfileRow(): SocialResult<SocialProfile | null> {
   return demoGetMyProfile();
+}
+
+/** Fields the demo profile page may edit on the demo user's own profile. */
+export interface DemoProfilePatch {
+  display_name?: string;
+  avatar_emoji?: string;
+  avatar_image?: string | null;
+  grade_level?: string;
+  school?: string;
+  bio?: string | null;
+  banner?: string | null;
+  theme_color?: string | null;
+  avatar_frame?: string | null;
+  nameplate?: string | null;
+  profile_effect?: string | null;
+}
+
+/**
+ * Patch the demo user's own profile in the stored dataset (what the
+ * social-profile page saves in a demo session, instead of the Supabase
+ * upsert). XP/streaks and verification are seed data and never edited
+ * here — only the fields the profile page actually edits.
+ */
+export function demoUpdateMyProfile(
+  patch: DemoProfilePatch,
+): SocialResult<SocialProfile> {
+  const data = readStorage();
+  if (!data) return socialError("unavailable", "No demo data loaded.");
+  const updated = updateDemoSocial((d) => {
+    Object.assign(d.me, patch, { updated_at: nowIso() });
+  });
+  if (!updated) return socialError("unavailable", "No demo data loaded.");
+  return { ok: true, data: updated.me };
 }
 
 export function demoClaimUsername(raw: string): SocialResult<SocialProfile> {
