@@ -17,9 +17,12 @@ import {
   DeckFlashcardsPaper,
   defaultDeckFlashcardsOptions,
   displayCorrectLetters,
+  effectiveCardsPerSheet,
+  filterFlashcardFaces,
   fitFlashcardFontPx,
   flashcardDisplay,
   flashcardFontPx,
+  flashcardSheetCount,
   matchingRightLetter,
   normalizeFlashcardsPaper,
   splitFillBlankAnswer,
@@ -545,5 +548,111 @@ describe("splitFillBlankAnswer — one fill per blank (#37)", () => {
     expect(splitFillBlankAnswer(fb("The ___ and the ___.", "a and b"))).toBeNull();
     expect(splitFillBlankAnswer(fb("The ___ and the ___.", "a | b | c"))).toBeNull();
     expect(splitFillBlankAnswer(fb("No blanks here.", "a"))).toBeNull();
+  });
+});
+
+describe("flashcard subsets and cut guides (#124)", () => {
+  // Dates relative to real time, so the static paper render (which uses
+  // Date.now()) agrees with the pure-helper assertions (which pass NOW).
+  const NOW = Date.now();
+  const DAY = 86_400_000;
+  function mixedDeck(): Deck {
+    const deck = makeDeck([
+      makeQuestion({ id: "q-new", type: "flashcard", question: "New card?", answer: "new" }),
+      makeQuestion({ id: "q-due", type: "flashcard", question: "Due card?", answer: "due" }),
+      makeQuestion({ id: "q-missed", type: "multiple-choice", question: "Missed card?", answer: "B", options: ["A", "B"] }),
+      makeQuestion({ id: "q-marked", type: "flashcard", question: "Marked card?", answer: "marked" }),
+    ]);
+    deck.srs = {
+      "q-due": { reps: 3, interval: 2, ease: 2.5, due: NOW - DAY, lapses: 0, streak: 3, lastReviewed: NOW - DAY },
+      "q-missed": { reps: 2, interval: 0, ease: 2.0, due: NOW + DAY, lapses: 2, streak: 0, lastReviewed: NOW - DAY },
+      "q-marked": { reps: 1, interval: 1, ease: 2.5, due: NOW + DAY, lapses: 0, streak: 1, lastReviewed: NOW - DAY },
+    };
+    deck.bookmarks = ["q-marked"];
+    return deck;
+  }
+
+  it("buildFlashcardSides filters by subset", () => {
+    const deck = mixedDeck();
+    const distinct = (sides: ReturnType<typeof buildFlashcardSides>) =>
+      [...new Set(sides.map((s) => s.question.id))];
+    // Two sides (front + back) per question.
+    expect(buildFlashcardSides(deck, "all", "all", NOW)).toHaveLength(8);
+    expect(distinct(buildFlashcardSides(deck, "all", "all", NOW))).toEqual([
+      "q-new", "q-due", "q-missed", "q-marked",
+    ]);
+    // A card with no SRS record is new, and new cards count as due.
+    expect(distinct(buildFlashcardSides(deck, "due", "all", NOW))).toEqual([
+      "q-new", "q-due",
+    ]);
+    expect(distinct(buildFlashcardSides(deck, "missed", "all", NOW))).toEqual([
+      "q-missed",
+    ]);
+    expect(distinct(buildFlashcardSides(deck, "bookmarked", "all", NOW))).toEqual([
+      "q-marked",
+    ]);
+  });
+
+  it("buildFlashcardSides filters by type and drops paused cards", () => {
+    const deck = mixedDeck();
+    deck.suspended = ["q-new"];
+    expect(
+      [...new Set(buildFlashcardSides(deck, "all", "multiple-choice", NOW).map((s) => s.question.id))],
+    ).toEqual(["q-missed"]);
+    expect(
+      buildFlashcardSides(deck, "all", "all", NOW).map((s) => s.question.id),
+    ).not.toContain("q-new");
+  });
+
+  it("filterFlashcardFaces keeps only the requested faces", () => {
+    const deck = mixedDeck();
+    const sides = buildFlashcardSides(deck, "all", "all", NOW);
+    const fronts = filterFlashcardFaces(sides, "front");
+    expect(fronts).toHaveLength(4);
+    expect(fronts.every((f) => f.kind === "front")).toBe(true);
+    expect(filterFlashcardFaces(sides, "back").every((f) => f.kind === "back")).toBe(true);
+    expect(filterFlashcardFaces(sides, "both")).toHaveLength(8);
+  });
+
+  it("flashcardSheetCount counts cards and sheets for the filter", () => {
+    const deck = mixedDeck();
+    const all = flashcardSheetCount(deck, { ...defaultDeckFlashcardsOptions, subset: "all" }, NOW);
+    // 4 cards x 2 faces, one face per sheet.
+    expect(all).toEqual({ cards: 4, sheets: 8 });
+    const due = flashcardSheetCount(deck, { ...defaultDeckFlashcardsOptions, subset: "due" }, NOW);
+    expect(due).toEqual({ cards: 2, sheets: 4 });
+    const twoUp = flashcardSheetCount(
+      deck,
+      { ...defaultDeckFlashcardsOptions, subset: "all", cardsPerSheet: 2, paper: "a6" },
+      NOW,
+    );
+    expect(twoUp).toEqual({ cards: 4, sheets: 4 });
+  });
+
+  it("effectiveCardsPerSheet forces 1 on large paper", () => {
+    expect(effectiveCardsPerSheet({ ...defaultDeckFlashcardsOptions, cardsPerSheet: 4, paper: "a4" })).toBe(1);
+    expect(effectiveCardsPerSheet({ ...defaultDeckFlashcardsOptions, cardsPerSheet: 4, paper: "a7" })).toBe(4);
+  });
+
+  it("DeckFlashcardsPaper renders cut guides and two-up sheets", () => {
+    const deck = mixedDeck();
+    const cut = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={{ ...defaultDeckFlashcardsOptions, cutGuides: true, subset: "due" }} />,
+    );
+    expect(cut).toContain("✂");
+    expect(cut).toContain("Due card?");
+    // New cards count as due, so the new card prints too.
+    expect(cut).toContain("New card?");
+    expect(cut).not.toContain("Missed card?");
+    expect(cut).not.toContain("Marked card?");
+    const twoUp = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={deck}
+        options={{ ...defaultDeckFlashcardsOptions, cardsPerSheet: 2, paper: "a6" }}
+      />,
+    );
+    expect(twoUp).toContain("Card 1 of 4");
+    expect(twoUp).toContain("Card 4 of 4");
+    expect(twoUp).toContain("Missed card?");
   });
 });

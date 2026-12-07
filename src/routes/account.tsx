@@ -7,9 +7,12 @@ import {
   CloudDownload,
   CloudUpload,
   FileDown,
+  HardDrive,
   History,
   LogOut,
   RefreshCw,
+  ShieldCheck,
+  Trash2,
   AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,6 +33,17 @@ import { syncProfileFromSettings } from "@/lib/social";
 import type { LocalSnapshotMeta, RecoveryBackupMeta } from "@/store/cloud-sync";
 import { resolveBackNavigation } from "@/lib/back-navigation";
 import { downloadOrShare } from "@/lib/download-or-share";
+import {
+  deleteStoredCopy,
+  listKnownAccounts,
+  listStoredCopies,
+  signOutEverywhere,
+  type KnownAccount,
+  type StoredCopy,
+} from "@/lib/account-devices";
+import { formatBytes } from "@/lib/storage-usage";
+import { hasPendingProfileSync, retryQueuedProfileSyncs } from "@/lib/profile-sync-queue";
+import { upsertMyProfile } from "@/lib/social";
 
 export const Route = createFileRoute("/account")({
   ssr: false,
@@ -37,7 +51,7 @@ export const Route = createFileRoute("/account")({
   component: AccountPage,
 });
 
-type Confirmation = "upload" | "restore" | "recovery" | null;
+type Confirmation = "upload" | "restore" | "recovery" | "sign-out-everywhere" | null;
 
 function AccountPage() {
   const { configured, loading: authLoading, user, signOut } = useAuth();
@@ -63,6 +77,13 @@ function AccountPage() {
   const [recoveryBackups, setRecoveryBackups] = useState<RecoveryBackupMeta[]>([]);
   const [recoveryLoading, setRecoveryLoading] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
+  // Item 143: what this device stores for the account, and which
+  // accounts it has seen. Item 144: whether a profile sync is queued.
+  const [storedCopies, setStoredCopies] = useState<StoredCopy[]>([]);
+  const [storedLoading, setStoredLoading] = useState(false);
+  const [knownAccounts, setKnownAccounts] = useState<KnownAccount[]>([]);
+  const [profileSyncPending, setProfileSyncPending] = useState(false);
+  const [profileSyncBusy, setProfileSyncBusy] = useState(false);
   const [localSnapshots, setLocalSnapshots] = useState<LocalSnapshotMeta[]>([]);
   const [localSnapshotsLoading, setLocalSnapshotsLoading] = useState(false);
   const router = useRouter();
@@ -86,6 +107,56 @@ function AccountPage() {
   useEffect(() => {
     void refreshRecoveryBackups();
   }, [refreshRecoveryBackups]);
+
+  const refreshStoredCopies = useCallback(async () => {
+    if (!user) {
+      setStoredCopies([]);
+      setKnownAccounts([]);
+      return;
+    }
+    setStoredLoading(true);
+    try {
+      setStoredCopies(await listStoredCopies(user.id));
+    } catch {
+      setStoredCopies([]);
+    } finally {
+      setStoredLoading(false);
+    }
+    setKnownAccounts(listKnownAccounts());
+  }, [user]);
+
+  useEffect(() => {
+    void refreshStoredCopies();
+  }, [refreshStoredCopies]);
+
+  // Item 144: a profile sync queued while offline retries when this
+  // page opens; while anything is queued the page says so.
+  useEffect(() => {
+    if (!user) return;
+    if (!hasPendingProfileSync()) {
+      setProfileSyncPending(false);
+      return;
+    }
+    setProfileSyncPending(true);
+    void (async () => {
+      const remaining = await retryQueuedProfileSyncs(
+        async (entry) => (await upsertMyProfile(entry.fields)).ok,
+      );
+      setProfileSyncPending(remaining > 0);
+    })();
+  }, [user]);
+
+  const retryProfileSync = async () => {
+    setProfileSyncBusy(true);
+    try {
+      const remaining = await retryQueuedProfileSyncs(
+        async (entry) => (await upsertMyProfile(entry.fields)).ok,
+      );
+      setProfileSyncPending(remaining > 0);
+    } finally {
+      setProfileSyncBusy(false);
+    }
+  };
 
   // Item 104: stashed per-account copies on this device. They exist so
   // switching accounts restores a library without re-downloading — but
@@ -240,7 +311,7 @@ function AccountPage() {
               </p>
             )}
 
-            {state.settings.profileSyncPending && (
+            {(profileSyncPending || state.settings.profileSyncPending) && (
               <div role="alert" className="rounded-xl border-2 border-warning/40 bg-warning/10 p-4">
                 <p className="text-sm font-bold">Your profile hasn&apos;t synced yet</p>
                 <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
@@ -252,9 +323,13 @@ function AccountPage() {
                   variant="outline"
                   size="sm"
                   className="mt-3"
-                  disabled={busy}
+                  disabled={busy || profileSyncBusy}
                   onClick={() =>
                     void run(async () => {
+                      // Item 144: retry the queued sync first; item 97:
+                      // then retry the flag-based sync and clear the flag
+                      // only once the profile actually lands.
+                      await retryProfileSync();
                       const result = await syncProfileFromSettings(
                         state.settings,
                         state.onboardingComplete,
@@ -360,61 +435,162 @@ function AccountPage() {
 
             <div className="space-y-3 border-t border-border pt-4">
               <div className="flex items-center gap-2">
-                <History className="size-4 text-muted-foreground" />
-                <h2 className="font-display text-base font-bold">Stored copies on this device</h2>
+                <HardDrive className="size-4 text-muted-foreground" />
+                <h2 className="font-display text-base font-bold">Devices &amp; stored copies</h2>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                When you switch accounts, the outgoing library is stashed here so switching back
-                restores it without re-downloading. A fully synced account&apos;s copy is removed
-                automatically when you sign out. Delete a copy to free this device — the
-                account&apos;s cloud copy is untouched, so it just re-downloads on its next sign-in.
+                What this device keeps for your account: the local snapshot (your library as this
+                device last saw it) and recovery backups. Delete a copy to free space — the cloud
+                copy is never touched by deleting here.
               </p>
-              {localSnapshotsLoading ? (
+              {knownAccounts.length > 0 && (
+                <ul className="space-y-2">
+                  {knownAccounts.map((account) => (
+                    <li
+                      key={account.userId}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-border bg-surface-2/60 p-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold">
+                          {account.userId === user?.id
+                            ? "This account"
+                            : `Account …${account.userId.slice(-8)}`}
+                          {account.isActive && (
+                            <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                              This device
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {account.lastSeenAt
+                            ? `Last seen ${new Date(account.lastSeenAt).toLocaleString()}`
+                            : "Never synced from this device"}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {storedLoading ? (
                 <p className="text-sm text-muted-foreground" role="status">
                   Loading stored copies…
                 </p>
-              ) : localSnapshots.length === 0 ? (
+              ) : storedCopies.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  No stored account copies on this device.
+                  Nothing stored for this account on this device yet.
                 </p>
               ) : (
                 <ul className="space-y-2">
-                  {localSnapshots.map((snapshot) => (
+                  {storedCopies.map((copy) => (
                     <li
-                      key={snapshot.userId}
+                      key={copy.key}
                       className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-border bg-surface-2/60 p-3"
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-bold">
-                          Account {snapshot.userId.slice(0, 8)}
-                          {snapshot.userId === user?.id ? " (this account)" : ""}
+                          {copy.kind === "local-snapshot" ? "Local snapshot" : "Recovery backup"}
+                          {copy.createdAt > 0 && (
+                            <span className="font-normal text-muted-foreground">
+                              {" "}
+                              · {new Date(copy.createdAt).toLocaleString()}
+                            </span>
+                          )}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {snapshot.deckCount === null
+                          {copy.deckCount === null
                             ? "Library size unknown — this copy may be damaged"
-                            : `${snapshot.deckCount} decks · ${snapshot.courseCount ?? 0} courses` +
-                              (snapshot.byteSize === null
-                                ? ""
-                                : ` · ${(snapshot.byteSize / 1024).toFixed(0)} KB`)}
+                            : `${copy.deckCount} decks · ${copy.courseCount ?? 0} courses · ${copy.sessionCount ?? 0} study sessions`}
+                          {copy.sizeBytes !== null && ` · ${formatBytes(copy.sizeBytes)}`}
                         </p>
                       </div>
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() =>
-                          void run(async () => {
-                            await deleteLocalSnapshot(snapshot.userId);
-                            await refreshLocalSnapshots();
-                          })
+                          void (async () => {
+                            await deleteStoredCopy(copy.key);
+                            await refreshStoredCopies();
+                            await refreshRecoveryBackups();
+                          })()
                         }
                         disabled={busy}
                       >
-                        Delete
+                        <Trash2 className="size-4" /> Delete
                       </Button>
                     </li>
                   ))}
                 </ul>
               )}
+              {/* Item 104: stashed copies from OTHER accounts on this
+                  device. The current account's snapshot is already listed
+                  above (item 143), so only other accounts show here —
+                  deleting one just means that account re-downloads on its
+                  next sign-in; its cloud copy is untouched. */}
+              {localSnapshotsLoading ? (
+                <p className="text-sm text-muted-foreground" role="status">
+                  Loading stored copies…
+                </p>
+              ) : (
+                localSnapshots.filter((snapshot) => snapshot.userId !== user?.id).length > 0 && (
+                  <div className="space-y-2 border-t border-border pt-3">
+                    <h3 className="text-sm font-bold">Other accounts on this device</h3>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      When you switch accounts, the outgoing library is stashed here so switching
+                      back restores it without re-downloading.
+                    </p>
+                    <ul className="space-y-2">
+                      {localSnapshots
+                        .filter((snapshot) => snapshot.userId !== user?.id)
+                        .map((snapshot) => (
+                          <li
+                            key={snapshot.userId}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-border bg-surface-2/60 p-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold">
+                                Account {snapshot.userId.slice(0, 8)}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {snapshot.deckCount === null
+                                  ? "Library size unknown — this copy may be damaged"
+                                  : `${snapshot.deckCount} decks · ${snapshot.courseCount ?? 0} courses` +
+                                    (snapshot.byteSize === null
+                                      ? ""
+                                      : ` · ${(snapshot.byteSize / 1024).toFixed(0)} KB`)}
+                              </p>
+                            </div>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                void run(async () => {
+                                  await deleteLocalSnapshot(snapshot.userId);
+                                  await refreshLocalSnapshots();
+                                })
+                              }
+                              disabled={busy}
+                            >
+                              Delete
+                            </Button>
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                )
+              )}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Button
+                  variant="outline"
+                  onClick={() => setConfirmation("sign-out-everywhere")}
+                  disabled={busy}
+                >
+                  <ShieldCheck className="size-4" /> Sign out everywhere
+                </Button>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Ends your session on every device, including this one. Use it when a device is
+                  lost or shared.
+                </p>
+              </div>
             </div>
 
             <div className="border-t border-border pt-4">
@@ -447,14 +623,18 @@ function AccountPage() {
                 ? "Replace the cloud copy?"
                 : confirmation === "recovery"
                   ? "Restore this recovery backup?"
-                  : "Load the cloud copy?"}
+                  : confirmation === "sign-out-everywhere"
+                    ? "Sign out everywhere?"
+                    : "Load the cloud copy?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirmation === "upload"
                 ? "Everything stored under your account will be replaced with the decks, courses, notes and settings from this device."
                 : confirmation === "recovery"
                   ? "Everything on this device and in your cloud copy will be replaced with the library saved in this backup."
-                  : "Everything on this device will be replaced with the copy stored under your account. Your current device data is saved as a recovery backup first."}
+                  : confirmation === "sign-out-everywhere"
+                    ? "Your session ends on every device, including this one. Your library stays saved on each device — signing back in restores the cloud copy."
+                    : "Everything on this device will be replaced with the copy stored under your account. Your current device data is saved as a recovery backup first."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -466,6 +646,10 @@ function AccountPage() {
                     await restoreRecoveryBackup(recoveryKey);
                     await refreshRecoveryBackups();
                   });
+                } else if (confirmation === "sign-out-everywhere") {
+                  void run(async () => {
+                    await signOutEverywhere();
+                  });
                 } else {
                   void run(confirmation === "upload" ? uploadThisDevice : restoreFromCloud);
                 }
@@ -475,7 +659,9 @@ function AccountPage() {
                 ? "Replace cloud copy"
                 : confirmation === "recovery"
                   ? "Restore backup"
-                  : "Load cloud copy"}
+                  : confirmation === "sign-out-everywhere"
+                    ? "Sign out everywhere"
+                    : "Load cloud copy"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

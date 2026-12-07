@@ -20,7 +20,14 @@ import {
   type ExamPaletteId,
   type ExamTheme,
 } from "@/lib/exam-print";
-import { courseStats, decksForCourse, lessonProgress, type CourseStats } from "@/lib/courses";
+import {
+  PrintMeasureCache,
+  hashContent,
+  measureCacheKey,
+  measureWithCache,
+  type MeasureParams,
+} from "@/lib/print-measure-cache";
+import { activityDeckId, courseStats, decksForCourse, lessonProgress, type CourseStats } from "@/lib/courses";
 import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-designs";
 import { readableAccent } from "@/lib/print-colors";
 import { documentThemeStyle, getDocumentThemeDesign } from "@/lib/document-themes";
@@ -262,17 +269,6 @@ function markdownChunks(text: string): string[] {
 const withAlpha = (color: string, alphaPct: number) =>
   `color-mix(in srgb, ${color} ${alphaPct}%, transparent)`;
 
-/**
- * Activity squares carry the deck id in `block.markdown` (module-schema).
- * Mirrors `activityDeckId` in docx-export.ts — kept local because that
- * module imports this one, so importing it back would be a cycle.
- */
-function activityDeckId(block: CourseBlock): string | undefined {
-  if (!block || block.type !== "activity") return undefined;
-  const id = typeof block.markdown === "string" ? block.markdown.trim() : "";
-  return id ? id : undefined;
-}
-
 function activityDeckIds(blocks: CourseBlock[]): string[] {
   return [...new Set(blocks.flatMap((b) => activityDeckId(b) ?? []))];
 }
@@ -442,6 +438,9 @@ function buildUnits(
   /* ---------------------------- modules ---------------------------- */
   // Classic revamp: lessons are numbered globally in paper order (01-based)
   // for the kicker and the cover contents strip, so both agree.
+  // Feature 130 — activity decks per module, so the answer key can carry
+  // the inline practice sections' answers under their own module.
+  const activityDecksByModule = new Map<string, string[]>();
   let lessonOrdinal = 0;
   course.modules.forEach((module, moduleIndex) => {
     const completed = module.lessons.filter(
@@ -471,8 +470,6 @@ function buildUnits(
         { kind: "lesson-header", lesson, index: lessonIndex, ordinal: ++lessonOrdinal },
         `lesson:${lesson.id}`,
       );
-      // Activity squares are numbered within their lesson.
-      let activityIndex = 0;
       for (const block of lesson.blocks) {
         if (block.type === "checkpoint") continue;
         if (block.type === "markdown") {
@@ -486,16 +483,20 @@ function buildUnits(
         } else if (block.type === "divider") {
           push({ kind: "divider" });
         } else if (block.type === "activity") {
-          // Activity squares used to vanish here — module print and the
-          // DOCX both render them, so course print does too, numbered
-          // within the lesson like module print numbers them per module.
-          activityIndex += 1;
-          push({
-            kind: "activity",
-            block,
-            index: activityIndex,
-            deck: deckById.get(activityDeckId(block) ?? ""),
-          });
+          // Feature 130 — a lesson's practice square no longer vanishes:
+          // the linked deck's questions print inline as a
+          // "Practice · {deck}" section, so the printed course is
+          // self-contained. The deck is marked printed so the linked-deck
+          // group below doesn't repeat it, and its answers join the key.
+          const activityId = activityDeckId(block);
+          const activityDeck = activityId ? deckById.get(activityId) : undefined;
+          if (activityDeck?.questions.length) {
+            pushQuestionSet(`Practice · ${activityDeck.title}`, activityDeck.questions);
+            printedDeckIds.add(activityDeck.id);
+            const list = activityDecksByModule.get(module.id) ?? [];
+            if (!list.includes(activityDeck.id)) list.push(activityDeck.id);
+            activityDecksByModule.set(module.id, list);
+          }
         }
       }
 
@@ -590,6 +591,9 @@ function buildUnits(
         );
       }
       pushAnswerDeck(module.linkedDeckIds);
+      // Feature 130 — answers for the inline practice sections, under
+      // their own module, next to the linked-deck answers.
+      pushAnswerDeck(activityDecksByModule.get(module.id) ?? []);
     });
 
     if (course.finalExam?.questions.length) {
@@ -680,21 +684,15 @@ export function CoursePaper({
 
   const measureRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  // Item 150: measured heights cached by unit id + content hash +
+  // measure params, so dragging density/paper options re-measures
+  // only units whose content actually changed.
+  const measureCacheRef = useRef<PrintMeasureCache | null>(null);
   const [layout, setLayout] = useState<{
     pages: PaperUnit[][];
     toc: Record<string, number>;
   } | null>(null);
   const [stageWidth, setStageWidth] = useState<number | null>(null);
-
-  /* Cache of measured unit heights, keyed by unit id + content
-     fingerprint under the current measure context (width, font,
-     spacing, theme). Unchanged units are not re-measured — reading
-     getBoundingClientRect forces layout, so skipping it is the whole
-     win on long courses (#116). */
-  const measureCacheRef = useRef<{
-    context: string;
-    heights: Map<string, number>;
-  }>({ context: "", heights: new Map() });
 
   /* paginate by measuring the hidden flow */
   useEffect(() => {
@@ -728,21 +726,32 @@ export function CoursePaper({
         );
         return;
       }
-      const cache = measureCacheRef.current;
-      if (cache.context !== measureContext) {
-        cache.context = measureContext;
-        cache.heights.clear();
+      // Item 150: only cache misses read the DOM. A density/paper
+      // change reuses heights for every unit whose content is
+      // unchanged; revisiting an earlier option set is a full hit.
+      // The measure context (spacing, theme, palette, cover, print
+      // style) is folded into the content hash — those change a
+      // unit's height too, so a density change must be a cache miss,
+      // not a stale hit (the #116 inline cache this replaces keyed
+      // on the same context).
+      if (measureCacheRef.current === null) {
+        measureCacheRef.current = new PrintMeasureCache();
       }
-      const heights = slots.map((slot, slotIndex) => {
-        const unit = units[slotIndex];
-        if (!unit) return slot.getBoundingClientRect().height;
-        const key = `${unit.id}:${unitContentFingerprint(unit)}`;
-        const cached = cache.heights.get(key);
-        if (cached !== undefined) return cached;
-        const height = slot.getBoundingClientRect().height;
-        cache.heights.set(key, height);
-        return height;
-      });
+      const cache = measureCacheRef.current;
+      const params: MeasureParams = {
+        measureWidth,
+        fontPx,
+        lineHeight,
+        fontFamily: fontFamily ?? "",
+      };
+      const heights = measureWithCache(
+        slots,
+        units.map((unit) =>
+          measureCacheKey(unit.id, hashContent(JSON.stringify(unit.data) + "|" + measureContext), params),
+        ),
+        cache,
+        (slot) => (slot as HTMLElement).getBoundingClientRect().height,
+      );
       const pages: PaperUnit[][] = [];
       const toc: Record<string, number> = {};
       let current: PaperUnit[] = [];

@@ -35,7 +35,7 @@ import { normalizeSidebarGroups } from "@/lib/sidebar-preferences";
 import { createId } from "@/lib/id";
 import { isDocumentTheme } from "@/lib/document-themes";
 import { syncSocialAfterSession } from "@/lib/social-sync";
-import { clampSrsConfig, schedule, DAY_MS, type SrsCard, type SrsConfig, type SrsGrade } from "@/lib/srs";
+import { amendSrsGrade, clampDailyNewCardCap, clampSrsConfig, schedule, DAY_MS, type SrsCard, type SrsConfig, type SrsGrade } from "@/lib/srs";
 import {
   applyLearningPathAnswer,
   buildLearningPath,
@@ -302,6 +302,9 @@ function normalizeSettings(input: unknown): Settings {
     easyBonus: asFiniteNumber(srsRaw.easyBonus, d.srs.easyBonus),
     intervalModifier: asFiniteNumber(srsRaw.intervalModifier, d.srs.intervalModifier),
     maxIntervalDays: asFiniteNumber(srsRaw.maxIntervalDays, d.srs.maxIntervalDays),
+    dailyNewCardCap: clampDailyNewCardCap(
+      srsRaw.dailyNewCardCap ?? d.srs.dailyNewCardCap,
+    ),
   });
   const quizWidgetsRaw = asRecord(raw.quizWidgets);
   const quizWidgets: QuizWidgets = {
@@ -1021,10 +1024,12 @@ export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeRe
       labels,
       papers,
       readingHighlights: asArray(state.readingHighlights),
-      savedQuizSessions: asArray<SavedQuizSession>(state.savedQuizSessions).map((session) => ({
-        ...session,
-        config: { ...DEFAULT_SETTINGS.defaultQuizConfig, ...(session?.config ?? {}) },
-      })),
+      savedQuizSessions: asArray<SavedQuizSession>(state.savedQuizSessions)
+        .filter((session): session is NonNullable<typeof session> => session != null)
+        .map((session) => ({
+          ...session,
+          config: { ...DEFAULT_SETTINGS.defaultQuizConfig, ...(session?.config ?? {}) },
+        })),
       // Explicit `null`s survive a plain `??` spread via `...state`, so repair
       // them here — later code assumes arrays (state.history.length, .map).
       history: asArray(state.history),
@@ -1412,8 +1417,15 @@ interface Ctx {
     grade: SrsGrade,
   ) => void;
   recordCourseAssessment: (courseId: string, result: CourseAssessmentResult) => void;
+  /**
+   * Feature 127 — course-level question stats for questions that belong to
+   * no lesson (module quiz / final exam): attempts + correct only, no
+   * lesson SRS. Lesson questions go through `recordCourseQuestion` instead.
+   */
+  recordCourseQuestionStats: (courseId: string, questionId: string, correct: boolean) => void;
   /** grade one question's spaced-repetition card */
   reviewQuestion: (deckId: string, questionId: string, grade: SrsGrade) => void;
+  /**
   /**
    * Restore a card's SRS entry to an earlier snapshot (or delete it when
    * the snapshot is undefined) — the "I was actually right" override
@@ -1426,9 +1438,27 @@ interface Ctx {
    * override still has to undo the lapse the miss added (#39).
    */
   clearSrsLapse: (deckId: string, questionId: string) => void;
+  /**
+   * Feature 125 — amend a previous SRS grade instead of stacking a new one:
+   * recompute the card as if `previousGrade` had never been applied, then
+   * apply `newGrade`. No-op when the card has no stored grade yet.
+   */
+  amendReviewQuestion: (
+    deckId: string,
+    questionId: string,
+    previousGrade: SrsGrade,
+    newGrade: SrsGrade,
+  ) => void;
   /** spend banked XP (heart refills). Returns false when there isn't enough. */
   spendXp: (amount: number) => boolean;
   recordSession: (input: RecordSessionInput) => void;
+  /**
+   * Feature 125 — amend a stored quiz session by the exact delta between
+   * the stored result and a corrected one (a retry-incorrect run), so
+   * history, totals, XP and mastered cards agree with the corrected
+   * answers instead of double-counting a second session.
+   */
+  amendQuizSession: (resultId: string, corrected: QuizResult) => void;
   saveQuizSession: (session: SavedQuizSession) => void;
   deleteSavedQuizSession: (id: string) => void;
   saveTemplate: (t: PromptTemplate) => void;
@@ -1982,6 +2012,28 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
             srs: {
               ...(d.srs ?? {}),
               [questionId]: { ...current, lapses: current.lapses - 1 },
+            },
+          };
+        }),
+      }));
+    },
+    [setState],
+  );
+
+  const amendReviewQuestion = useCallback(
+    (deckId: string, questionId: string, previousGrade: SrsGrade, newGrade: SrsGrade) => {
+      setState((s) => ({
+        ...s,
+        decks: s.decks.map((d) => {
+          if (d.id !== deckId) return d;
+          const card = d.srs?.[questionId];
+          if (!card) return d;
+          return {
+            ...d,
+            lastStudiedAt: Date.now(),
+            srs: {
+              ...(d.srs ?? {}),
+              [questionId]: amendSrsGrade(card, previousGrade, newGrade, Date.now(), s.settings.srs),
             },
           };
         }),
@@ -2571,6 +2623,39 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     [setState],
   );
 
+  const recordCourseQuestionStats = useCallback(
+    (courseId: string, questionId: string, correct: boolean) => {
+      setState((s) => {
+        const progress = ensureProgress(s, courseId);
+        const now = Date.now();
+        const stats = progress.questionStats[questionId] ?? {
+          attempts: 0,
+          correct: 0,
+          lastSeen: now,
+        };
+        return {
+          ...s,
+          courseProgress: {
+            ...s.courseProgress,
+            [courseId]: {
+              ...progress,
+              lastStudiedAt: now,
+              questionStats: {
+                ...progress.questionStats,
+                [questionId]: {
+                  attempts: stats.attempts + 1,
+                  correct: stats.correct + (correct ? 1 : 0),
+                  lastSeen: now,
+                },
+              },
+            },
+          },
+        };
+      });
+    },
+    [setState],
+  );
+
   const recordSession = useCallback(
     (input: RecordSessionInput) => {
       // XP-only award (module/lesson completion): grant the XP and stop.
@@ -2747,6 +2832,100 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     [flushAchievements, setState],
   );
 
+  /**
+   * Feature 125 — amend a stored quiz session by the exact delta between
+   * the stored result and a corrected one (a retry-incorrect run). The
+   * stored result is replaced; progress totals move by the delta only
+   * (correct/incorrect, XP, concept correct counts, perfect-quiz flag);
+   * the history summary is matched the same way the override handler
+   * matches it (mode + duration + answered + deck titles); newly-correct
+   * questions join `masteredIds`. A second recordSession call would
+   * double-count the whole quiz, so this deliberately never creates one.
+   */
+  const amendQuizSession = useCallback(
+    (resultId: string, corrected: QuizResult) => {
+      setState((s) => {
+        const stored = s.results.find((r) => r.id === resultId);
+        if (!stored) return s;
+        const correctDelta = corrected.score - stored.score;
+        const xpDelta = corrected.xpEarned - stored.xpEarned;
+        if (correctDelta === 0 && xpDelta === 0 && corrected.percentage === stored.percentage) {
+          return {
+            ...s,
+            results: s.results.map((r) => (r.id === resultId ? corrected : r)),
+          };
+        }
+        const conceptStats = { ...s.progress.conceptStats };
+        const newlyCorrect = new Map<string, string[]>();
+        corrected.answers.forEach((answer, i) => {
+          const before = stored.answers[i];
+          if (!before || before.correct === answer.correct) return;
+          if (answer.concept) {
+            const cs = conceptStats[answer.concept] ?? { correct: 0, total: 0 };
+            conceptStats[answer.concept] = {
+              correct: cs.correct + (answer.correct ? 1 : -1),
+              total: cs.total,
+            };
+          }
+          if (answer.correct && answer.deckId) {
+            newlyCorrect.set(answer.deckId, [
+              ...(newlyCorrect.get(answer.deckId) ?? []),
+              answer.questionId,
+            ]);
+          }
+        });
+        const answered = stored.answers.filter((a) => !a.skipped).length;
+        const historyIndex = s.history.findIndex(
+          (h) =>
+            h.mode === "quiz" &&
+            h.durationMs === stored.durationMs &&
+            h.answered === answered &&
+            h.deckTitles.join(" · ") === stored.deckTitles.join(" · "),
+        );
+        const progress: Progress = {
+          ...s.progress,
+          xp: s.progress.xp + xpDelta,
+          lifetimeXp: s.progress.lifetimeXp + xpDelta,
+          totalCorrect: s.progress.totalCorrect + correctDelta,
+          totalIncorrect: s.progress.totalIncorrect - correctDelta,
+          perfectQuizzes:
+            s.progress.perfectQuizzes +
+            (corrected.percentage === 100 && stored.percentage < 100 ? 1 : 0),
+          bestAccuracy: Math.max(s.progress.bestAccuracy, corrected.percentage),
+          conceptStats,
+        };
+        const decks = s.decks.map((d) => {
+          const mastered = newlyCorrect.get(d.id);
+          if (!mastered) return d;
+          return {
+            ...d,
+            masteredIds: Array.from(new Set([...d.masteredIds, ...mastered])),
+          };
+        });
+        return {
+          ...s,
+          progress: flushAchievements(progress, decks),
+          decks,
+          history:
+            historyIndex === -1
+              ? s.history
+              : s.history.map((h, i) =>
+                  i === historyIndex
+                    ? {
+                        ...h,
+                        correct: corrected.score,
+                        xpEarned: corrected.xpEarned,
+                        percentage: corrected.percentage,
+                      }
+                    : h,
+                ),
+          results: s.results.map((r) => (r.id === resultId ? corrected : r)),
+        };
+      });
+    },
+    [flushAchievements, setState],
+  );
+
   const saveQuizSession = useCallback(
     (session: SavedQuizSession) => {
       setState((s) => ({
@@ -2819,11 +2998,14 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       updateLessonReadFraction,
       recordCourseQuestion,
       recordCourseAssessment,
+      recordCourseQuestionStats,
       reviewQuestion,
       restoreSrsCard,
       clearSrsLapse,
+      amendReviewQuestion,
       spendXp,
       recordSession,
+      amendQuizSession,
       saveQuizSession,
       deleteSavedQuizSession,
       saveTemplate: (t) =>
@@ -2928,11 +3110,14 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       updateLessonReadFraction,
       recordCourseQuestion,
       recordCourseAssessment,
+      recordCourseQuestionStats,
       reviewQuestion,
       restoreSrsCard,
       clearSrsLapse,
+      amendReviewQuestion,
       spendXp,
       recordSession,
+      amendQuizSession,
       saveQuizSession,
       deleteSavedQuizSession,
       upsertSlot,

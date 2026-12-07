@@ -146,6 +146,10 @@ describe("Module Markdown: outline ids match rendered heading ids", () => {
       "ATX headings h4–h6",
       "# Title\n\n## Section\n\n### Detail\n\n#### Deep\n\n##### Deeper\n\n###### Deepest\n\nEnd.",
     ],
+    [
+      "h4–h6 headings (feature 134: full hierarchy)",
+      "# Title\n\nText.\n\n## Section one\n\n#### Deep detail\n\n##### Deeper\n\n###### Deepest\n\n## After",
+    ],
   ];
   for (const [name, markdown] of cases) {
     it(name, () => {

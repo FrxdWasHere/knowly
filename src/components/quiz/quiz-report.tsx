@@ -20,6 +20,7 @@ import { displayAnswer, parseMultipleSelect } from "@/lib/interactive";
 import { cn } from "@/lib/utils";
 import type { AnswerRecord, QuizResult } from "@/lib/types";
 import { useKnowly } from "@/store/knowly";
+import { PauseCardButton } from "@/components/srs/pause-card-button";
 import { ShareButton } from "@/components/share/share-button";
 import { buildPracticeQuizShareSnapshot } from "@/lib/share-content";
 import type { Question } from "@/lib/types";
@@ -488,6 +489,14 @@ function ReviewRow({
         <Button size="sm" variant="outline" className="mt-3" onClick={() => onOverride(index)}>
           <Check /> I was actually right
         </Button>
+      )}
+      {a.deckId && (
+        <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
+          <PauseCardButton deckId={a.deckId} questionId={a.questionId} />
+          <span className="text-[11px] text-muted-foreground">
+            Pause this card or flag it as broken
+          </span>
+        </div>
       )}
     </li>
   );
