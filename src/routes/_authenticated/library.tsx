@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Globe, Library } from "lucide-react";
+import { Globe, Library, Search } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { PublishedDeckCard, PublishedDeckPreview } from "@/components/social/public-library";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   getProfilesByIds,
   isSocialConfigured,
   listPublishedDecks,
+  listPublishedSubjects,
   remixDeck,
   unpublishDeck,
   type PublishedDeck,
@@ -57,13 +59,25 @@ function PublicLibraryPage() {
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<"recent" | "most-remixed">("recent");
   const [subject, setSubject] = useState("");
-  const [subjectsSeen, setSubjectsSeen] = useState<string[]>([]);
+  const [subjects, setSubjects] = useState<string[]>([]);
+  const [q, setQ] = useState("");
+  // The search query is debounced so typing doesn't fire a Supabase
+  // query per keystroke; the list only re-loads once typing pauses.
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [profiles, setProfiles] = useState<ProfileMap>(new Map());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [remixBusyId, setRemixBusyId] = useState<string | null>(null);
   const [unpublishBusy, setUnpublishBusy] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQ(q);
+      setPage(0);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [q]);
 
   const load = useCallback(async () => {
     if (!configured || !myId) {
@@ -72,7 +86,7 @@ function PublicLibraryPage() {
     }
     setLoading(true);
     setLoadError(null);
-    const result = await listPublishedDecks({ sort, subject, page });
+    const result = await listPublishedDecks({ sort, subject, q: debouncedQ, page });
     if (!result.ok) {
       setLoadError(result.message);
       setLoading(false);
@@ -81,29 +95,32 @@ function PublicLibraryPage() {
     setDecks(result.data.decks);
     setTotal(result.data.total);
     setTotalPages(result.data.totalPages);
-    setSubjectsSeen((seen) => {
-      const next = new Set(seen);
-      for (const deck of result.data.decks) {
-        if (deck.subject) next.add(deck.subject);
-      }
-      return [...next].sort((a, b) => a.localeCompare(b));
-    });
     // Best-effort owner names: profiles are only visible to self + friends
     // (RLS), so strangers stay "A Knowly student" — never an error.
     const ownerIds = [...new Set(result.data.decks.map((d) => d.owner_id))];
     const fetched = await getProfilesByIds(ownerIds);
     setProfiles(fetched.ok ? new Map(fetched.data.map((p) => [p.id, p])) : new Map());
     setLoading(false);
-  }, [configured, myId, sort, subject, page]);
+  }, [configured, myId, sort, subject, debouncedQ, page]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  // The Subject dropdown lists every subject in the library (item 94) —
+  // a distinct-subjects query, loaded once, instead of accumulating
+  // subjects from whichever page happens to be showing.
+  useEffect(() => {
+    if (!configured || !myId) return;
+    void listPublishedSubjects().then((result) => {
+      if (result.ok) setSubjects(result.data);
+    });
+  }, [configured, myId]);
+
   // A new filter / sort / page drops the preview — it may not be on this page.
   useEffect(() => {
     setSelectedId(null);
-  }, [sort, subject, page]);
+  }, [sort, subject, debouncedQ, page]);
 
   const selected = decks.find((d) => d.id === selectedId) ?? null;
 
@@ -183,6 +200,20 @@ function PublicLibraryPage() {
             </div>
           )}
 
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search published decks by title or description…"
+              aria-label="Search published decks"
+              className="pl-9"
+            />
+          </div>
+
           <section className="flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-card/80 px-4 py-3">
             <div>
               <label
@@ -201,7 +232,7 @@ function PublicLibraryPage() {
                 className="mt-1 block rounded-md border border-border bg-surface px-2 py-1.5 text-sm"
               >
                 <option value="">All subjects</option>
-                {subjectsSeen.map((s) => (
+                {subjects.map((s) => (
                   <option key={s} value={s}>
                     {s}
                   </option>
@@ -259,9 +290,11 @@ function PublicLibraryPage() {
                 <Globe className="size-5" aria-hidden /> Nothing here yet
               </h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                {subject
-                  ? `No published decks under “${subject}” — try another subject, or be the first to publish one.`
-                  : "No one has published a deck yet — be the first. Open one of your decks and hit “Publish to library”."}
+                {debouncedQ
+                  ? `No published decks match “${debouncedQ}” — try different words, or clear the search.`
+                  : subject
+                    ? `No published decks under “${subject}” — try another subject, or be the first to publish one.`
+                    : "No one has published a deck yet — be the first. Open one of your decks and hit “Publish to library”."}
               </p>
               <Link to="/decks" className="mt-4 inline-block">
                 <Button size="sm">Go to my decks</Button>

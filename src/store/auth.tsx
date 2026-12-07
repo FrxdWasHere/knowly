@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { AuthContext, type AuthContextValue } from "./auth-context";
 import {
   DEMO_SESSION_CHANGED_EVENT,
+  clearDemoSocialOnRealAuthEvent,
   exitDemoSession,
 } from "@/lib/demo-session";
 import { getDemoSocial } from "@/lib/social/demo-social";
@@ -88,6 +89,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(nextSession);
       setError(null);
       setLoading(false);
+      // Item 96: a real sign-in or sign-out ends any demo dataset on this
+      // device — otherwise Alex's fake friends and chats come back the
+      // next time nobody is signed in.
+      clearDemoSocialOnRealAuthEvent(_event);
     });
 
     void supabase.auth

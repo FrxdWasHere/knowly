@@ -300,6 +300,8 @@ export interface Course {
   needsGraphs?: boolean;
   /** binder labels stuck on this course */
   labelIds?: string[];
+  /** starred in the course library: favourites sort first (item 93) */
+  favorite?: boolean;
   objectives: string[];
   estimatedMinutes?: number;
   sources: CourseSource[];
@@ -347,6 +349,10 @@ export interface Module {
   notes?: string;
   /** home textbook notebook id, if this module lives inside one */
   notebookId?: string;
+  /** binder labels stuck on this module (item 93) */
+  labelIds?: string[];
+  /** starred in the module library: favourites sort first (item 93) */
+  favorite?: boolean;
   createdAt: number;
   updatedAt: number;
   archived?: boolean;
@@ -538,6 +544,12 @@ export interface Settings {
   // appearance — app theme (light/dark/system); reading themes are separate.
   /** Shared interior theme for Module and Course reading and print views. */
   documentTheme?: ExamTheme;
+  /**
+   * Item 97: the last onboarding profile sync failed (usually offline)
+   * and has not been retried yet. Set by onboarding, cleared by any
+   * later successful profile sync (Chat backfill, Account retry).
+   */
+  profileSyncPending?: boolean;
   /** legacy palette id; app theming now comes from the built-in light theme */
   colorTheme: string;
   /** legacy custom palette, kept so older backups still restore cleanly */

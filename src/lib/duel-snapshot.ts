@@ -68,21 +68,28 @@ async function resolveShareSnapshot(
   const viewerDeckId = viewerDeckIdForSnapshot(token);
   const existing = decks.find((d) => d.id === viewerDeckId);
   if (existing) return { ok: true, deck: existing, fromSnapshot: true };
-  let resource;
-  try {
-    resource = await readSharedResource(token);
-  } catch {
+  // Item #90: `readSharedResource` returns a typed result and never throws
+  // for an expected failure, so the unconfigured case gets its own message.
+  const result = await readSharedResource(token);
+  if (result.status === "unavailable" && result.reason === "unconfigured") {
+    return {
+      ok: false,
+      error: "Sharing isn't set up on this device, so the shared deck can't be loaded.",
+    };
+  }
+  if (result.status === "error") {
     return {
       ok: false,
       error: "Could not load the shared deck. Check your connection and try again.",
     };
   }
-  if (!resource) {
+  if (result.status !== "ready") {
     return {
       ok: false,
       error: "The shared deck for this duel is no longer available.",
     };
   }
+  const resource = result.resource;
   if (resource.resourceType !== "deck") {
     return { ok: false, error: "This duel's shared resource is not a deck." };
   }

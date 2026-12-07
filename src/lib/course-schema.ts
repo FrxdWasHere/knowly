@@ -239,6 +239,7 @@ export function validateCourseJson(raw: string): CourseValidationResult {
     modules,
     finalExam,
     linkedDeckIds: parsed.data.linkedDeckIds,
+    favorite: false,
     createdAt: now,
     updatedAt: now,
   };

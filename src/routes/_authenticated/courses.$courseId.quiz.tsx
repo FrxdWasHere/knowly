@@ -14,7 +14,9 @@ import { MathText } from "@/components/math/math-text";
 import { checkAnswer, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
-import { allCourseQuestions, allLessons, buildCourseQuizSession } from "@/lib/courses";
+import { allCourseQuestions, allLessons } from "@/lib/courses";
+import { xpForAnswer } from "@/lib/gamification";
+import { gradeFromOutcome } from "@/lib/srs";
 import { createId } from "@/lib/id";
 import { useKnowly } from "@/store/knowly";
 import type { CourseAssessmentResult, Question } from "@/lib/types";
@@ -31,7 +33,7 @@ export const Route = createFileRoute("/_authenticated/courses/$courseId/quiz")({
 function CourseQuizPage() {
   const { courseId } = Route.useParams();
   const { assessment } = Route.useSearch();
-  const { state, recordCourseAssessment, recordCourseQuestion, recordModuleQuestion, recordSession } =
+  const { state, recordCourseAssessment, recordCourseQuestion, recordCourseQuestionStats, recordSession } =
     useKnowly();
   const course = state.courses.find((item) => item.id === courseId);
   const assessmentList = useMemo(
@@ -170,17 +172,49 @@ function CourseQuizPage() {
     setAnswers(finalAnswers);
     setResult(final);
     recordCourseAssessment(course.id, final);
-    // A course quiz feeds the same progress systems as a deck quiz (#25):
-    // lesson questions update lesson stats + course SRS, module-quiz
-    // questions update module stats, and XP is replayed per answer so
-    // difficulty and combo count. Final-exam questions have no lesson or
-    // module to record into, so they feed XP and concept stats only.
-    const session = buildCourseQuizSession(course, finalAnswers);
-    for (const record of session.lessonRecords) {
-      recordCourseQuestion(course.id, record.lessonId, record.questionId, record.correct, record.grade);
+    // Feature 127 — unified course grading: a course quiz feeds the same
+    // per-question record as a checkpoint, so weak topics, lesson stats and
+    // XP all move together. Lesson questions go through
+    // `recordCourseQuestion` (lesson SRS + question stats); module-quiz and
+    // final-exam questions belong to no lesson, so they record course-level
+    // question stats instead. XP is per answer (like the quiz engine), not
+    // the old flat `score * 5` — a hard question pays more than an easy one.
+    const lessonByQuestion = new Map<string, string>();
+    for (const { lesson } of allLessons(course)) {
+      for (const question of lesson.questions) lessonByQuestion.set(question.id, lesson.id);
     }
-    for (const record of session.moduleRecords) {
-      recordModuleQuestion(record.moduleId, record.questionId, record.correct);
+    const conceptStats: Record<string, { correct: number; total: number }> = {};
+    let combo = 0;
+    let bestCombo = 0;
+    let xpEarned = 0;
+    for (const answer of finalAnswers) {
+      const grade = gradeFromOutcome(answer.correct ? "correct" : "incorrect");
+      const lessonId = lessonByQuestion.get(answer.question.id);
+      if (lessonId && grade) {
+        recordCourseQuestion(course.id, lessonId, answer.question.id, answer.correct, grade);
+      } else {
+        recordCourseQuestionStats(course.id, answer.question.id, answer.correct);
+      }
+      if (answer.question.concept) {
+        const prev = conceptStats[answer.question.concept] ?? { correct: 0, total: 0 };
+        conceptStats[answer.question.concept] = {
+          correct: prev.correct + (answer.correct ? 1 : 0),
+          total: prev.total + 1,
+        };
+      }
+      const record = {
+        questionId: answer.question.id,
+        deckId: course.id,
+        type: answer.question.type,
+        difficulty: answer.question.difficulty,
+        concept: answer.question.concept,
+        correct: answer.correct,
+        skipped: false,
+        timeMs: 0,
+      };
+      if (state.settings.xpEnabled) xpEarned += xpForAnswer(record, combo);
+      combo = answer.correct ? combo + 1 : 0;
+      bestCombo = Math.max(bestCombo, combo);
     }
     if (state.settings.xpEnabled) {
       recordSession({
@@ -191,10 +225,13 @@ function CourseQuizPage() {
         correct: score,
         skipped: 0,
         durationMs: final.durationMs,
-        xpEarned: session.xpEarned,
-        bestCombo: session.bestCombo,
+        xpEarned,
+        bestCombo,
+        // Course questions are owned by the course, not by a deck, so no
+        // deck card is mastered here — mastery lives in the per-question
+        // record above (lesson SRS + question stats).
         masteredIds: {},
-        conceptStats: session.conceptStats,
+        conceptStats,
       });
     }
     toast.success(

@@ -19,6 +19,13 @@ import {
   type ExamPaletteId,
   type ExamTheme,
 } from "@/lib/exam-print";
+import {
+  PrintMeasureCache,
+  hashContent,
+  measureCacheKey,
+  measureWithCache,
+  type MeasureParams,
+} from "@/lib/print-measure-cache";
 import { TYPE_LABELS } from "@/lib/answers";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import { DEFAULT_DOCUMENT_FONT, documentThemeStyle } from "@/lib/document-themes";
@@ -33,16 +40,12 @@ import {
   PRINT_MARGIN_PX,
   PAPER_COLUMN_GAP_PX,
   SPACING_DEFAULT,
-  ClassicNumberChip,
-  CoverContentsStrip,
   columnFlowHeight,
   columnWidth,
   getPaperDims,
   isClassicTheme,
-  normalizeAnswerLines,
   normalizePrintColumns,
   normalizeSpacing,
-  questionChipLabel,
   type PaperColumns,
   type PaperFontScale,
   type PaperHeroLayout,
@@ -51,6 +54,12 @@ import {
   type PaperSizeId,
   type PaperSpacing,
   type PaperTypeface,
+} from "@/lib/print-options";
+import {
+  ClassicNumberChip,
+  CoverContentsStrip,
+  normalizeAnswerLines,
+  questionChipLabel,
 } from "@/components/print/course-paper";
 import { extractModuleHeadings } from "@/lib/module-headings";
 import type { CourseBlock, Deck, Module, Question } from "@/lib/types";
@@ -814,6 +823,10 @@ export function ModulePaper({
 
   const measureRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  // Item 150: measured heights cached by unit id + content hash +
+  // measure params, so dragging density/paper options re-measures
+  // only units whose content actually changed.
+  const measureCacheRef = useRef<PrintMeasureCache | null>(null);
   const [pages, setPages] = useState<ModuleUnit[][] | null>(null);
   const [stageWidth, setStageWidth] = useState<number | null>(null);
 
@@ -828,7 +841,25 @@ export function ModulePaper({
         setPages((prev) => (prev && prev.length === 0 ? prev : []));
         return;
       }
-      const heights = slots.map((slot) => slot.getBoundingClientRect().height);
+      // Item 150: only cache misses read the DOM — see course-paper.
+      if (measureCacheRef.current === null) {
+        measureCacheRef.current = new PrintMeasureCache();
+      }
+      const cache = measureCacheRef.current;
+      const params: MeasureParams = {
+        measureWidth,
+        fontPx,
+        lineHeight,
+        fontFamily: fontFamily ?? "",
+      };
+      const heights = measureWithCache(
+        slots,
+        units.map((unit) =>
+          measureCacheKey(unit.id, hashContent(JSON.stringify(unit.data)), params),
+        ),
+        cache,
+        (slot) => (slot as HTMLElement).getBoundingClientRect().height,
+      );
       const built: ModuleUnit[][] = [];
       // when a blurb would sit tighter than this above the page floor, it
       // moves to the next page instead of being forced to fit
@@ -2170,4 +2201,4 @@ export {
 // Re-exported from course-paper: the module paper no longer reads the
 // saved typeface (it prints in the default font), but the constant stays
 // importable from here for saved-option / Word-export compat.
-export { TYPEFACE_OPTIONS } from "./course-paper";
+export { TYPEFACE_OPTIONS } from "@/lib/print-options";

@@ -296,7 +296,30 @@ const ACTION_VERBS: Record<ActivityEvent["action_type"], string> = {
   level_up: "levelled up",
   deck_published: "published a deck",
   live_room: "finished a live room",
+  rivalry_season_ended: "ended a rivalry season",
+  study_room_recap: "wrapped up a study room",
 };
+
+/** "YYYY-MM" season key for a date (feature 138: rivalry seasons are monthly). */
+export function rivalrySeasonKey(date: Date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** "December 2026" label for a "YYYY-MM" season key. */
+export function rivalrySeasonLabel(seasonKey: string): string {
+  const months = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+  ];
+  const [year, month] = seasonKey.split("-").map(Number);
+  const name = months[(month ?? 1) - 1] ?? "";
+  return name && year ? `${name} ${year}` : seasonKey;
+}
+
+/** The season key of the month before the given date. */
+export function previousRivalrySeasonKey(date: Date = new Date()): string {
+  return rivalrySeasonKey(new Date(date.getFullYear(), date.getMonth() - 1, 1));
+}
 
 /** One-line human sentence for a feed item (name is supplied by the caller). */
 export function feedText(event: ActivityEvent): string {
@@ -306,6 +329,18 @@ export function feedText(event: ActivityEvent): string {
     const score =
       event.score !== null && event.score !== undefined ? ` ${event.score}` : "";
     return `${verb}${deck}${score ? ` (${score} pts)` : ""}`;
+  }
+  // Feature 138: "ended the December 2026 rivalry season · 14 duels, 64% wins".
+  if (event.action_type === "rivalry_season_ended") {
+    const season = event.result_ref ? rivalrySeasonLabel(event.result_ref) : "the season";
+    const duels = event.score ?? 0;
+    const wins = event.percentage ?? 0;
+    return `ended the ${season} rivalry season · ${duels} ${duels === 1 ? "duel" : "duels"}, ${wins}% wins`;
+  }
+  // Feature 140: "wrapped up a study room — Stats cram · 85 min focused".
+  if (event.action_type === "study_room_recap") {
+    const minutes = event.score ?? 0;
+    return `wrapped up a study room${deck} · ${minutes} min focused`;
   }
   if (event.percentage !== null && event.percentage !== undefined) {
     return `${verb}${deck} · ${event.percentage}%`;

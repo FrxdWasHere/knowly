@@ -15,6 +15,7 @@ import {
   getPublishedBySourceDeck,
   getPublishedDeck,
   listPublishedDecks,
+  listPublishedSubjects,
   publishDeck,
   remixDeck,
   unpublishDeck,
@@ -58,6 +59,19 @@ describe("library data access without Supabase configured", () => {
     expect(recent).toEqual(expect.objectContaining({ ok: false, error: "unavailable" }));
     const remixed = await listPublishedDecks({ sort: "most-remixed", subject: "Science" });
     expect(remixed).toEqual(expect.objectContaining({ ok: false, error: "unavailable" }));
+  });
+
+  it("listPublishedDecks with a search term degrades to unavailable, never throws", async () => {
+    const searched = await listPublishedDecks({ sort: "recent", q: "biology", page: 0 });
+    expect(searched).toEqual(expect.objectContaining({ ok: false, error: "unavailable" }));
+    const quoted = await listPublishedDecks({ q: 'Last, First "quoted" 100%' });
+    expect(quoted).toEqual(expect.objectContaining({ ok: false, error: "unavailable" }));
+  });
+
+  it("listPublishedSubjects degrades to unavailable, never throws", async () => {
+    expect(await listPublishedSubjects()).toEqual(
+      expect.objectContaining({ ok: false, error: "unavailable" }),
+    );
   });
 
   it("getPublishedDeck / getPublishedBySourceDeck degrade to unavailable", async () => {

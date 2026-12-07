@@ -19,14 +19,12 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { CoursePaper, SheetShell, classicUnitSpace } from "./course-paper";
 import {
-  CoursePaper,
-  SheetShell,
-  classicUnitSpace,
   courseLessonList,
   defaultCoursePrintOptions,
   isClassicTheme,
-} from "./course-paper";
+} from "@/lib/print-options";
 import {
   ModulePaper,
   ModuleSheet,

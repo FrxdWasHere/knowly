@@ -1,22 +1,78 @@
 {
-  "id": "/",
-  "name": "Knowly — your study space",
-  "short_name": "Knowly",
-  "description": "A study workspace that keeps your library on your device and works offline.",
-  "start_url": "/dashboard",
-  "scope": "/",
-  "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
   "background_color": "#FFFBF5",
-  "theme_color": "#FF6B6B",
-  "orientation": "any",
-  "categories": ["education", "productivity"],
+  "categories": [
+    "education",
+    "productivity"
+  ],
+  "description": "A study workspace that keeps your library on your device and works offline.",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "icons": [
     {
-      "src": "/knowly-icon.png",
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "/knowly-icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
+      "src": "/knowly-icon.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "/knowly-icon-maskable-512.png",
+      "type": "image/png"
     }
-  ]
+  ],
+  "id": "/",
+  "name": "Knowly — your study space",
+  "orientation": "any",
+  "scope": "/",
+  "short_name": "Knowly",
+  "shortcuts": [
+    {
+      "description": "Open your Knowly dashboard",
+      "icons": [
+        {
+          "sizes": "192x192",
+          "src": "/knowly-icon-192.png"
+        }
+      ],
+      "name": "Dashboard",
+      "short_name": "Dashboard",
+      "url": "/dashboard"
+    },
+    {
+      "description": "Today's spaced-repetition review",
+      "icons": [
+        {
+          "sizes": "192x192",
+          "src": "/knowly-icon-192.png"
+        }
+      ],
+      "name": "Daily Review",
+      "short_name": "Review",
+      "url": "/review"
+    },
+    {
+      "description": "Jump into a cram session",
+      "icons": [
+        {
+          "sizes": "192x192",
+          "src": "/knowly-icon-192.png"
+        }
+      ],
+      "name": "Cram",
+      "short_name": "Cram",
+      "url": "/cram"
+    }
+  ],
+  "start_url": "/dashboard",
+  "theme_color": "#FF6B6B"
 }

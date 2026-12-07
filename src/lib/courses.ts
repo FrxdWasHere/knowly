@@ -3,6 +3,7 @@ import type { SrsGrade } from "./srs";
 import type {
   AnswerRecord,
   Course,
+  CourseBlock,
   CourseLesson,
   CourseLessonProgress,
   CourseModule,
@@ -304,6 +305,13 @@ export function courseQuestionCount(course: Course): number {
   return allCourseQuestions(course).length;
 }
 
+/** Activity squares carry the deck id in `block.markdown` (module-schema). */
+export function activityDeckId(block: CourseBlock): string | undefined {
+  if (!block || block.type !== "activity") return undefined;
+  const id = typeof block.markdown === "string" ? block.markdown.trim() : "";
+  return id ? id : undefined;
+}
+
 export function linkedDeckIdsForCourse(course: Course): string[] {
   return Array.from(
     new Set([
@@ -311,6 +319,13 @@ export function linkedDeckIdsForCourse(course: Course): string[] {
       ...course.modules.flatMap((module) => module.linkedDeckIds),
       ...course.modules.flatMap((module) =>
         module.lessons.flatMap((lesson) => lesson.linkedDeckIds),
+      ),
+      // Feature 130 — activity blocks link decks too: a lesson's practice
+      // square points at a deck, so it counts as linked to the course.
+      ...course.modules.flatMap((module) =>
+        module.lessons.flatMap((lesson) =>
+          lesson.blocks.flatMap((block) => activityDeckId(block) ?? []),
+        ),
       ),
     ]),
   );

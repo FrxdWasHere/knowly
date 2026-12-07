@@ -48,14 +48,29 @@ self.addEventListener("install", (event) => {
 
       const staticCache = await caches.open(STATIC_CACHE);
       const assetUrls = [...new Set([...CORE_ASSETS, ...manifest.assets])];
+      // Fault-tolerant precache (#113): one bad asset used to throw here
+      // and kill the whole install, so a single 404 meant zero offline
+      // support. Each asset is now attempted on its own — failures are
+      // logged and skipped, and only a failed CORE asset fails the
+      // install (the app cannot work offline without those).
+      const skipped = [];
       for (let index = 0; index < assetUrls.length; index += 20) {
         await Promise.all(
           assetUrls.slice(index, index + 20).map(async (url) => {
-            const response = await fetch(url, { cache: "reload" });
-            if (!response.ok) throw new Error(`Could not cache ${url}: ${response.status}`);
-            await staticCache.put(url, response);
+            try {
+              const response = await fetch(url, { cache: "reload" });
+              if (!response.ok) throw new Error(`Could not cache ${url}: ${response.status}`);
+              await staticCache.put(url, response);
+            } catch (error) {
+              if (CORE_ASSETS.includes(url)) throw error;
+              skipped.push(url);
+              console.warn(`[PWA] Skipping offline asset ${url}:`, error);
+            }
           }),
         );
+      }
+      if (skipped.length > 0) {
+        console.warn(`[PWA] ${skipped.length} offline asset(s) skipped:`, skipped);
       }
 
       const pageCache = await caches.open(PAGE_CACHE);

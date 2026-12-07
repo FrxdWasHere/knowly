@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { AUDIO_MAX_DURATION_MS, normalizeTranscript, normalizeWaveform } from "./audio";
 import {
   PAGE_SIZES,
   PAGE_TEMPLATES,
@@ -412,6 +413,13 @@ export function sanitizeNoteElement(raw: unknown): NoteElement | null {
         height: box!.height!,
         src,
         label: stringOr(element.label, "Recording"),
+        // Feature 132: duration + waveform + transcript survive a reload.
+        durationMs:
+          typeof element.durationMs === "number" && element.durationMs > 0
+            ? Math.min(element.durationMs, AUDIO_MAX_DURATION_MS)
+            : undefined,
+        waveform: normalizeWaveform(element.waveform),
+        transcript: normalizeTranscript(element.transcript),
       };
     }
     default:

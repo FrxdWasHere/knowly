@@ -2,12 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
 import { DEFAULT_STATE } from "@/lib/defaults";
-import { decideInitialCloudLoad, countLibraryItems, isEffectivelyEmptyLibrary } from "@/lib/cloud-account-switch";
+import {
+  decideInitialCloudLoad,
+  countLibraryItems,
+  isEffectivelyEmptyLibrary,
+} from "@/lib/cloud-account-switch";
 import {
   createCloudAppState,
+  describeSnapshotSize,
   loadCloudAppState,
+  MAX_CLOUD_SNAPSHOT_BYTES,
   overwriteCloudAppState,
   replaceCloudAppState,
+  snapshotByteSize,
   type CloudAppState,
   type CloudSnapshot,
 } from "@/lib/cloud-app-state";
@@ -21,6 +28,13 @@ import { saveAvatar } from "@/lib/avatar-store";
 import { downloadOrShare } from "@/lib/download-or-share";
 import * as storage from "@/lib/storage";
 import type { AppState } from "@/lib/types";
+import {
+  buildSyncConflict,
+  resolveSyncConflict,
+  type SyncConflict,
+  type SyncConflictChoice,
+} from "@/lib/sync-conflict";
+import { SyncConflictDialog } from "@/components/sync-conflict-dialog";
 import {
   CloudSyncContext,
   type CloudSyncContextValue,
@@ -84,8 +98,16 @@ function readActiveUser() {
   return readStorage(ACTIVE_USER_KEY);
 }
 
-function readLastSeen(userId: string) {
-  return readStorage(`${LAST_SEEN_PREFIX}.${userId}`);
+/**
+ * Item 100: the last-seen cloud timestamp, validated. A corrupted value
+ * ("garbage", "") reads as "unknown" (null) instead of a date — the
+ * caller treats unknown as "cloud changed elsewhere" and downloads,
+ * never uploads a stale library over a newer cloud copy.
+ */
+function readLastSeen(userId: string): string | null {
+  const raw = readStorage(`${LAST_SEEN_PREFIX}.${userId}`);
+  if (raw === null) return null;
+  return Number.isFinite(Date.parse(raw)) ? raw : null;
 }
 
 function removeStorage(key: string) {
@@ -111,11 +133,7 @@ export async function clearCloudSyncIdentity(userId: string): Promise<void> {
   // account's claim on the device library.
   if (readActiveUser() === userId) removeStorage(ACTIVE_USER_KEY);
   removeStorage(`${LAST_SEEN_PREFIX}.${userId}`);
-  try {
-    await storage.removeItem(localSnapshotKey(userId));
-  } catch {
-    /* best-effort; a snapshot that cannot be removed is left behind */
-  }
+  await deleteLocalSnapshot(userId);
 }
 
 /**
@@ -186,6 +204,72 @@ async function hasLocalSnapshot(userId: string) {
   }
 }
 
+/**
+ * Item 104: deletes one account's stashed local snapshot, if any.
+ * Best-effort — a snapshot that cannot be removed is left behind, and
+ * the account's cloud copy is unaffected (deleting the stash only means
+ * the next sign-in re-downloads instead of restoring locally).
+ */
+export async function deleteLocalSnapshot(userId: string): Promise<void> {
+  try {
+    await storage.removeItem(localSnapshotKey(userId));
+  } catch {
+    /* best-effort; a snapshot that cannot be removed is left behind */
+  }
+}
+
+export interface LocalSnapshotMeta {
+  /** The account the stashed copy belongs to (a user id). */
+  userId: string;
+  /** Serialised size in bytes; null when the stored copy is damaged. */
+  byteSize: number | null;
+  deckCount: number | null;
+  courseCount: number | null;
+}
+
+/**
+ * Item 104: every account that ever signed in on this device leaves a
+ * stashed copy behind. Lists them all so the Account page can show — and
+ * delete — each one; a damaged copy still lists (so it can be pruned),
+ * its size just unknown.
+ */
+export async function listLocalSnapshots(): Promise<LocalSnapshotMeta[]> {
+  const prefix = `${LOCAL_SNAPSHOT_PREFIX}.`;
+  const keys = (await storage.keys()).filter((key) => key.startsWith(prefix));
+  const metas = await Promise.all(
+    keys.map(async (key) => {
+      const userId = key.slice(prefix.length);
+      let byteSize: number | null = null;
+      let deckCount: number | null = null;
+      let courseCount: number | null = null;
+      try {
+        const raw = await storage.getItem(key);
+        if (raw) {
+          const snapshot = JSON.parse(raw) as Partial<CloudSnapshot>;
+          byteSize = new TextEncoder().encode(raw).length;
+          deckCount = Array.isArray(snapshot.decks) ? snapshot.decks.length : null;
+          courseCount = Array.isArray(snapshot.courses) ? snapshot.courses.length : null;
+        }
+      } catch {
+        // A damaged copy still lists (so it can be pruned); its size is
+        // just unknown.
+      }
+      return { userId, byteSize, deckCount, courseCount };
+    }),
+  );
+  return metas.sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));
+}
+
+/**
+ * Item 104: deletes every account's stashed local snapshot on this device.
+ * Used by "Erase all data" — a device wipe must not leave other people's
+ * libraries behind.
+ */
+export async function clearAllLocalSnapshots(): Promise<void> {
+  const snapshots = await listLocalSnapshots();
+  await Promise.all(snapshots.map((snapshot) => deleteLocalSnapshot(snapshot.userId)));
+}
+
 /** The device's whole library: app state plus every notebook page. */
 async function captureSnapshot(state: AppState): Promise<CloudSnapshot> {
   const [notes, localContent] = await Promise.all([exportAllNotes(), exportCloudLocalContent()]);
@@ -197,7 +281,19 @@ async function captureSnapshot(state: AppState): Promise<CloudSnapshot> {
       `[Cloud sync] Skipped ${skippedEntries} invalid saved ${skippedEntries === 1 ? "entry" : "entries"} while preparing the cloud copy.`,
     );
   }
-  return { ...state, ...content, notes };
+  const snapshot = { ...state, ...content, notes };
+  // Item 101: the upload itself refuses an over-limit snapshot (see
+  // checkSnapshotSize in cloud-app-state), but capture feeds the local
+  // snapshot too, which has no size ceiling — so warn here instead of
+  // throwing, or a large library could never save locally either.
+  const bytes = snapshotByteSize(snapshot);
+  if (bytes > MAX_CLOUD_SNAPSHOT_BYTES) {
+    console.warn(
+      `[Cloud sync] Library is too large to sync (${describeSnapshotSize(snapshot)}). ` +
+        `The next cloud upload will be refused until it shrinks — remove large notebook images or delete old restore points.`,
+    );
+  }
+  return snapshot;
 }
 
 function describeError(syncError: unknown) {
@@ -232,6 +328,30 @@ export interface CloudPushDeps {
   setStatus: (status: CloudSyncStatus) => void;
   setNotice: (notice: string | null) => void;
   setError: (error: string | null) => void;
+  /**
+   * Item 142: when another device won the race, the push asks the user
+   * instead of silently downloading their copy. The callback receives
+   * both sides and resolves with the user's choice. When omitted, the
+   * old behaviour is kept (download theirs) so headless callers and
+   * existing tests keep working.
+   */
+  onConflict?: (conflict: SyncConflict) => Promise<SyncConflictChoice>;
+}
+
+/**
+ * Identity guard for manual sync actions (report item #86): the automatic
+ * push re-checks the account after every await, but the manual buttons
+ * didn't — a sync started before a sign-out or account switch could finish
+ * against the wrong account. Call after each await, before any cloud write
+ * or `markSynced`; returns true when the account is unchanged. Kept pure
+ * so the rule is unit-testable; the provider branches themselves are
+ * verified by typecheck (no DOM test env exists in this repo).
+ */
+export function isSyncIdentityUnchanged(
+  currentUserId: string | null | undefined,
+  startedUserId: string,
+): boolean {
+  return currentUserId === startedUserId;
 }
 
 export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
@@ -287,6 +407,54 @@ export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
         deps.setStatus("synced");
         return;
       }
+      // Item 142: the user's own newer work is no longer discarded
+      // silently. When a conflict handler is wired in, the user picks:
+      // keep mine, take theirs, or keep both (their decks imported as
+      // "(from other device)" copies). The recovery backup is saved
+      // first in every case, so no choice is destructive.
+      if (deps.onConflict) {
+        const mineSnapshot = await deps.captureSnapshot();
+        if (!deps.isStillCurrent()) return;
+        await deps.saveRecoveryBackup(userId, mineSnapshot);
+        if (!deps.isStillCurrent()) return;
+        const conflict = buildSyncConflict(
+          mineSnapshot,
+          remoteUpdatedAt,
+          latest.state,
+          latest.updatedAt,
+        );
+        const choice = await deps.onConflict(conflict);
+        if (!deps.isStillCurrent()) return;
+        const resolved = resolveSyncConflict(choice, conflict);
+        if (choice === "theirs") {
+          await deps.applySnapshot(resolved);
+          if (!deps.isStillCurrent()) return;
+          deps.markSynced(userId, latest.updatedAt, resolved);
+          deps.setNotice("Cloud copy changed on another device — this device now matches it.");
+        } else {
+          // "mine" uploads my copy over theirs; "both" uploads the
+          // merged copy. Either way the guarded replace re-checks the
+          // timestamp, so a third device writing meanwhile is caught.
+          const resolvedAt = await deps.replaceCloudAppState(userId, resolved, latest.updatedAt);
+          if (!deps.isStillCurrent()) return;
+          if (!resolvedAt) {
+            deps.setError("The cloud copy changed again on another device — try syncing again.");
+            deps.setStatus("error");
+            return;
+          }
+          await deps.applySnapshot(resolved);
+          if (!deps.isStillCurrent()) return;
+          deps.markSynced(userId, resolvedAt, resolved);
+          deps.setNotice(
+            choice === "both"
+              ? "Sync conflict resolved — both libraries were kept."
+              : "Sync conflict resolved — this device's library was kept.",
+          );
+        }
+        deps.setError(null);
+        deps.setStatus("synced");
+        return;
+      }
       await deps.saveRecoveryBackup(userId, await deps.captureSnapshot());
       if (!deps.isStillCurrent()) return;
       await deps.applySnapshot(latest.state);
@@ -337,6 +505,10 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [notesRevision, setNotesRevision] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
+  // Item 142: a sync conflict waiting for the user's choice. While set,
+  // the auto-push effect must not fire another push (see below).
+  const [pendingConflict, setPendingConflict] = useState<SyncConflict | null>(null);
+  const conflictResolverRef = useRef<((choice: SyncConflictChoice) => void) | null>(null);
 
   const remoteAt = useRef<string | null>(null);
   const lastUploaded = useRef("");
@@ -399,7 +571,23 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         void (async () => {
           try {
             const snapshot = await captureSnapshot(stateRef.current);
-            await clearSyncIdentityIfLibraryEmpty(outgoingUserId, snapshot);
+            const identityCleared = await clearSyncIdentityIfLibraryEmpty(
+              outgoingUserId,
+              snapshot,
+            );
+            // Item 104: a fully synced library needs no stashed copy — the
+            // cloud already holds it, so the next sign-in re-downloads
+            // instead of restoring locally. Drop the stash so shared
+            // devices stop accumulating other people's libraries. An
+            // unsynced library keeps its stash: deleting it would lose
+            // edits that never reached the cloud.
+            if (
+              !identityCleared &&
+              lastUploaded.current &&
+              serializeSnapshot(snapshot) === lastUploaded.current
+            ) {
+              await deleteLocalSnapshot(outgoingUserId);
+            }
           } catch {
             /* best-effort; identity keys stay and the guard still applies */
           }
@@ -412,6 +600,10 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       activeUser.current = null;
       setError(null);
       setNotice(null);
+      // Item 142: a conflict dialog for the signed-out account must
+      // never resolve a later push — drop it and its resolver.
+      setPendingConflict(null);
+      conflictResolverRef.current = null;
       return;
     }
     if (initializedFor.current === userId) return;
@@ -558,6 +750,10 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
   /** Pushes local changes shortly after they happen. */
   useEffect(() => {
     if (status !== "synced" || !user || !remoteAt.current || activeUser.current !== user.id) return;
+    // Item 142: a conflict awaiting the user's choice pauses the
+    // auto-push — firing another push now would re-race the same
+    // conflict and silently pick a side.
+    if (pendingConflict) return;
 
     const timer = window.setTimeout(() => {
       // Fix #1: an "erase this device only" wipe set the one-shot pause —
@@ -587,11 +783,20 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         setStatus,
         setNotice,
         setError,
+        // Item 142: the push asks the user when another device won.
+        // The promise resolves from the dialog's buttons; the resolver
+        // is cleared on sign-out (below) so a stale dialog can never
+        // resolve a push for the wrong account.
+        onConflict: (conflict) =>
+          new Promise<SyncConflictChoice>((resolve) => {
+            conflictResolverRef.current = resolve;
+            setPendingConflict(conflict);
+          }),
       });
     }, 1200);
 
     return () => window.clearTimeout(timer);
-  }, [state, notesRevision, status, user, importState, markSynced]);
+  }, [state, notesRevision, status, user, importState, markSynced, pendingConflict]);
 
   const uploadThisDevice = useCallback(async () => {
     if (!user) throw new Error("Sign in before syncing your library.");
@@ -600,6 +805,14 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     setNotice(null);
     try {
       const snapshot = await captureSnapshot(stateRef.current);
+      // Item #86: identity re-check after the await — signing out (or
+      // switching accounts) mid-upload must not write this library into
+      // another account's cloud copy.
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        setError("Your account changed while syncing, so the cloud copy was not updated.");
+        setStatus("error");
+        return;
+      }
       // Fix #1: the same empty-over-non-empty guard as the auto-push —
       // a manual "Sync this device up" after an erase must not destroy
       // the cloud copy either. The explicit wipe path is eraseCloudCopy.
@@ -616,6 +829,14 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         throw new Error(message);
       }
       const updatedAt = await overwriteCloudAppState(user.id, snapshot);
+      // Item #86: re-check again before marking synced — the write above
+      // went to the account this sync started with, and the new account
+      // must never be marked as owning that copy.
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        setError("Your account changed while syncing, so the cloud copy was not updated.");
+        setStatus("error");
+        return;
+      }
       markSynced(user.id, updatedAt, snapshot);
       setNotice("Cloud copy replaced with this device's library.");
       setStatus("synced");
@@ -647,9 +868,7 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       const expectedUpdatedAt = remoteAt.current ?? latest.updatedAt;
       const updatedAt = await replaceCloudAppState(user.id, empty, expectedUpdatedAt);
       if (!updatedAt) {
-        throw new Error(
-          "The cloud copy changed on another device — try erasing it again.",
-        );
+        throw new Error("The cloud copy changed on another device — try erasing it again.");
       }
       markSynced(user.id, updatedAt, empty);
       setNotice("Cloud copy erased — a recovery backup was saved on this device first.");
@@ -679,8 +898,27 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     try {
       const latest = await loadCloudAppState(user.id);
       if (!latest) throw new Error("There is no cloud copy to load yet.");
+      // Item #86: identity re-check after every await — a sign-out or
+      // account switch mid-load must never mark the new account as synced
+      // with the old account's copy, or replace this device's library
+      // under the wrong account.
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        setError("Your account changed while loading the cloud copy, so nothing was replaced.");
+        setStatus("error");
+        return;
+      }
       await saveRecoveryBackup(user.id, await captureSnapshot(stateRef.current));
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        setError("Your account changed while loading the cloud copy, so nothing was replaced.");
+        setStatus("error");
+        return;
+      }
       await applySnapshot(latest.state, importState);
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        setError("Your account changed while loading the cloud copy, so it was not marked synced.");
+        setStatus("error");
+        return;
+      }
       markSynced(user.id, latest.updatedAt, latest.state);
       setNotice("Cloud copy loaded onto this device.");
       setStatus("synced");
@@ -701,6 +939,18 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     if (!user) return [];
     return listRecoveryBackups(user.id);
   }, [user]);
+
+  const listLocalSnapshotsForDevice = useCallback(async () => {
+    return listLocalSnapshots();
+  }, []);
+
+  const deleteLocalSnapshotForUser = useCallback(async (userId: string) => {
+    await deleteLocalSnapshot(userId);
+  }, []);
+
+  const clearAllLocalSnapshotsForDevice = useCallback(async () => {
+    await clearAllLocalSnapshots();
+  }, []);
 
   const restoreRecoveryBackup = useCallback(
     async (key: string) => {
@@ -728,6 +978,16 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         }
         const restored = await captureSnapshot(stateRef.current);
         const updatedAt = await overwriteCloudAppState(user.id, restored);
+        // Item #86: the existing check above guards `applySnapshot`; this
+        // one guards the upload — an account change during it must not
+        // mark the new account as synced with the restored copy.
+        if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+          setError(
+            "Your account changed while the backup was restoring, so it was not uploaded.",
+          );
+          setStatus("error");
+          return;
+        }
         markSynced(user.id, updatedAt, restored);
         setNotice("Recovery backup restored — this device and your cloud copy now match it.");
         setStatus("synced");
@@ -746,6 +1006,18 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     setRetryKey((count) => count + 1);
   }, []);
 
+  /**
+   * Item 142: resolves the pending conflict from the dialog. The
+   * resolver belongs to the in-flight push; clearing the dialog state
+   * first means a double-click cannot resolve it twice.
+   */
+  const resolveConflict = useCallback((choice: SyncConflictChoice) => {
+    const resolve = conflictResolverRef.current;
+    conflictResolverRef.current = null;
+    setPendingConflict(null);
+    resolve?.(choice);
+  }, []);
+
   const value = useMemo<CloudSyncContextValue>(
     () => ({
       status,
@@ -760,7 +1032,12 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       downloadCloudBackup,
       listRecoveryBackups: listRecoveryBackupsForUser,
       restoreRecoveryBackup,
+      listLocalSnapshots: listLocalSnapshotsForDevice,
+      deleteLocalSnapshot: deleteLocalSnapshotForUser,
+      clearAllLocalSnapshots: clearAllLocalSnapshotsForDevice,
       retry,
+      pendingConflict,
+      resolveConflict,
     }),
     [
       status,
@@ -774,11 +1051,21 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       downloadCloudBackup,
       listRecoveryBackupsForUser,
       restoreRecoveryBackup,
+      listLocalSnapshotsForDevice,
+      deleteLocalSnapshotForUser,
+      clearAllLocalSnapshotsForDevice,
       retry,
+      pendingConflict,
+      resolveConflict,
     ],
   );
 
-  return <CloudSyncContext.Provider value={value}>{children}</CloudSyncContext.Provider>;
+  return (
+    <CloudSyncContext.Provider value={value}>
+      {children}
+      <SyncConflictDialog conflict={pendingConflict} onResolve={resolveConflict} />
+    </CloudSyncContext.Provider>
+  );
 }
 
 function stamp() {

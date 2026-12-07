@@ -5,7 +5,7 @@ import {
   columnWidth,
   defaultCoursePrintOptions,
   normalizePrintColumns,
-} from "@/components/print/course-paper";
+} from "@/lib/print-options";
 import { defaultModulePrintOptions } from "@/components/print/module-paper";
 
 describe("two-column print option", () => {

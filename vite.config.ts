@@ -36,8 +36,8 @@ const tauriSpaBuild =
 //    opacity modifiers and the app's own theme mixes — by inlining the
 //    theme variables' hex values. What neither pass can fix: variables set
 //    at runtime via inline styles (the document/exam print themes),
-//    currentcolor mixes, and the ~196 runtime-generated color-mix() strings
-//    and 10 inline oklch() uses in .tsx — those remain open work for the
+//    currentcolor mixes, and the 70 runtime-generated color-mix() strings
+//    and 29 inline oklch() uses in .ts/.tsx — those remain open work for the
 //    legacy build (see src-tauri/win7-legacy-README.md). lightningcss is
 //    loaded lazily and only in legacy mode; it ships with Tailwind v4, so
 //    a plain `npm install` provides it. If it cannot be loaded the build

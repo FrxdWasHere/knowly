@@ -17,6 +17,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { createDuel } from "@/lib/social/duels";
+import {
+  currentRivalrySeasonBoard,
+  type RivalrySeasonEntry,
+} from "@/lib/social/rivalry-seasons";
 import { getCurrentUserId } from "@/lib/social/social-client";
 import { loadShareLink, saveShareLink } from "@/lib/share-links";
 import { buildDeckShareSnapshot } from "@/lib/share-content";
@@ -322,6 +326,82 @@ export function RivalryList({
 export interface FriendOption {
   id: string;
   displayName: string;
+}
+
+/**
+ * Feature 138: the monthly rivalry board. Pairs ranked by duels played
+ * this month, then by win streak — with a one-tap Rematch shortcut from
+ * each row (same deck, new seed, via `createRematch`). Renders nothing
+ * when nobody has finished a duel this month yet.
+ */
+export function RivalrySeasonBoard({
+  duels,
+  myId,
+  profiles,
+  onRematch,
+}: {
+  duels: AnyDuel[];
+  myId: string;
+  profiles: Map<string, SocialProfile>;
+  /** Called with the pair's latest finished duel; the caller creates the rematch. */
+  onRematch: (duel: AnyDuel) => void;
+}) {
+  const { seasonLabel, board } = currentRivalrySeasonBoard(duels, myId);
+  if (board.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        No finished duels in {seasonLabel} yet — the board fills up as you and your rivals play.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
+        {seasonLabel} season
+      </p>
+      <ol className="space-y-2">
+        {board.map((entry: RivalrySeasonEntry, index) => {
+          const friendName = profileName(profiles, entry.friendId, myId);
+          const lastDuel = entry.lastDuelId
+            ? duels.find((duel) => duel.id === entry.lastDuelId)
+            : undefined;
+          return (
+            <li
+              key={entry.friendId}
+              className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5"
+            >
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 font-display text-sm font-bold">
+                {index + 1}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 font-display font-bold">
+                  <span className="truncate">{friendName}</span>
+                  {profiles.get(entry.friendId)?.is_verified ? <VerifiedBadge /> : null}
+                  {entry.stats.isRivalry && (
+                    <Badge variant="default" className="gap-1">
+                      <Trophy className="size-3" /> Rivalry
+                    </Badge>
+                  )}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {entry.stats.wins}W · {entry.stats.losses}L · {entry.stats.draws}D across{" "}
+                  {entry.stats.total} {entry.stats.total === 1 ? "duel" : "duels"}
+                  {entry.stats.currentWinStreak > 1
+                    ? ` · ${entry.stats.currentWinStreak}-win streak`
+                    : ""}
+                </span>
+              </span>
+              {lastDuel && (
+                <Button size="sm" variant="outline" onClick={() => onRematch(lastDuel)}>
+                  <Swords className="size-3.5" /> Rematch
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
 }
 
 /**

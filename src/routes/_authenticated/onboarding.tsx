@@ -47,6 +47,7 @@ import {
   lookupByInviteCode,
   lookupByUsername,
   sendFriendRequest,
+  syncProfileFromSettings,
   upsertMyProfile,
   validateUsername,
   type PublicProfileSummary,
@@ -86,6 +87,12 @@ import { useKnowly } from "@/store/knowly";
 import { useAuth } from "@/store/auth-context";
 import { getAuthProfilePrefill } from "@/lib/auth-profile";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
+import {
+  clearOnboardingStep,
+  readOnboardingStep,
+  saveOnboardingStep,
+} from "@/lib/onboarding-resume";
+import { queueProfileSync } from "@/lib/profile-sync-queue";
 import { PromptForgeDemo } from "@/components/onboarding/prompt-forge-demo";
 import { SuperappTable } from "@/components/onboarding/superapp-table";
 
@@ -298,7 +305,13 @@ function previewBackup(
 
 function Onboarding() {
   const { returnTo } = Route.useSearch();
-  const [step, setStep] = useState(0);
+  // Item 144: resume where a refresh left off — the saved step is
+  // restored on mount (clamped to the real step list) and cleared by
+  // finish(). A fresh start still begins at step 0.
+  const [step, setStep] = useState(() => {
+    const saved = readOnboardingStep();
+    return saved !== null && saved < STEP_META.length ? saved : 0;
+  });
   const [dir, setDir] = useState(1);
   const { state, hydrated, completeOnboarding, updateSettings, addDeck, importState, setAvatar } =
     useKnowly();
@@ -398,9 +411,7 @@ function Onboarding() {
   const [duelSentTo, setDuelSentTo] = useState<string | null>(null);
   const [roomDeckId, setRoomDeckId] = useState("");
   const [roomBusy, setRoomBusy] = useState(false);
-  const [createdRoom, setCreatedRoom] = useState<{ code: string; deckTitle: string } | null>(
-    null,
-  );
+  const [createdRoom, setCreatedRoom] = useState<{ code: string; deckTitle: string } | null>(null);
   const [joinCode, setJoinCode] = useState("");
   const [joinBusy, setJoinBusy] = useState(false);
   const [joinMessage, setJoinMessage] = useState<string | null>(null);
@@ -438,17 +449,38 @@ function Onboarding() {
   /** Mirror local Settings into the server profile (username/claims excluded). */
   const syncSocialProfile = async (markComplete = false) => {
     if (!user || !socialAvailable) return false;
-    const result = await upsertMyProfile({
-      display_name: displayNameOrFallback,
-      avatar_emoji: settings.avatarEmoji,
-      avatar_image: settings.avatarImage,
-      grade_level: settings.gradeLevel,
-      school: settings.school,
-      study_reason: settings.studyReason,
-      focus_subjects: settings.focusSubjects,
-      daily_goal: settings.dailyGoal,
-      ...(markComplete ? { onboarding_complete: true } : {}),
-    });
+    // Item 97 + feature 144: one shared upsert (syncProfileFromSettings),
+    // and a failed sync is queued BOTH ways — the localStorage queue
+    // (feature 144, retried from the Account page) and the
+    // profileSyncPending flag (item 97, retried by Chat's backfill and
+    // the Account page). Either retry landing the profile clears the
+    // flag; the queue drops the entry on success.
+    const result = await syncProfileFromSettings(settings, markComplete);
+    if (!result.ok) {
+      // Finishing onboarding offline must not leave the account without
+      // a server profile and no retry — queue it for the Account page
+      // to retry when back online.
+      queueProfileSync({
+        userId: user.id,
+        queuedAt: Date.now(),
+        fields: {
+          display_name: displayNameOrFallback,
+          avatar_emoji: settings.avatarEmoji,
+          avatar_image: settings.avatarImage,
+          grade_level: settings.gradeLevel,
+          school: settings.school,
+          study_reason: settings.studyReason,
+          focus_subjects: settings.focusSubjects,
+          daily_goal: settings.dailyGoal,
+          ...(markComplete ? { onboarding_complete: true } : {}),
+        },
+      });
+    }
+    // Item 97: a failed sync used to vanish — the note below promised a
+    // retry "later" that nothing ever performed, so an offline onboarding
+    // left no server profile row. Queue it instead: Chat's backfill and
+    // the Account page retry it, and clear the flag when one succeeds.
+    updateSettings({ profileSyncPending: !result.ok });
     setProfileSyncNote(
       result.ok
         ? "Saved to your Knowly profile."
@@ -695,9 +727,7 @@ function Onboarding() {
     }
     setIncomingRequests((list) => list.filter((r) => r.friendshipId !== friendshipId));
     if (person) {
-      setAddedFriends((list) =>
-        list.some((f) => f.id === person.id) ? list : [...list, person],
-      );
+      setAddedFriends((list) => (list.some((f) => f.id === person.id) ? list : [...list, person]));
       toast.success(`${person.display_name} is now your friend`);
     } else {
       toast.success("Friend request accepted");
@@ -705,8 +735,7 @@ function Onboarding() {
   };
 
   const sendDuel = async () => {
-    const friendId =
-      duelFriendId || (firstMoment.kind === "duel" ? firstMoment.friendId : "");
+    const friendId = duelFriendId || (firstMoment.kind === "duel" ? firstMoment.friendId : "");
     const deckId = duelDeckId || (firstMoment.kind === "duel" ? firstMoment.deckId : "");
     const friend = addedFriends.find((f) => f.id === friendId);
     const deck = state.decks.find((d) => d.id === deckId);
@@ -814,10 +843,14 @@ function Onboarding() {
     if ((step === 1 || step === 3) && next !== step) void syncSocialProfile();
     setDir(next > step ? 1 : -1);
     setStep(next);
+    // Item 144: persist the step so a refresh resumes here.
+    saveOnboardingStep(next);
   };
 
   const finish = (to: OnboardingFinishFallback) => {
     completeOnboarding();
+    // Item 144: onboarding is done — the resume point goes away.
+    clearOnboardingStep();
     // Mark the server profile complete too; local completion is what gates
     // the route, so this never blocks the navigation.
     void syncSocialProfile(true);
@@ -1634,10 +1667,14 @@ function Onboarding() {
                                 <div className="min-w-0 flex-1">
                                   <p className="flex min-w-0 items-center gap-1 truncate text-sm font-semibold">
                                     <span className="truncate">{foundPerson.display_name}</span>
-                                    {foundPerson.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
+                                    {foundPerson.is_verified ? (
+                                      <VerifiedBadge className="size-3.5" />
+                                    ) : null}
                                   </p>
                                   <p className="truncate text-xs text-muted-foreground">
-                                    {foundPerson.username ? `@${foundPerson.username}` : "No handle yet"}
+                                    {foundPerson.username
+                                      ? `@${foundPerson.username}`
+                                      : "No handle yet"}
                                     {" · "}
                                     {foundPerson.current_streak}-day streak
                                     {" · "}
@@ -1678,7 +1715,9 @@ function Onboarding() {
                                         <span className="truncate">
                                           {person?.display_name ?? "A Knowly user"}
                                         </span>
-                                        {person?.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
+                                        {person?.is_verified ? (
+                                          <VerifiedBadge className="size-3.5" />
+                                        ) : null}
                                       </p>
                                       <p className="truncate text-xs text-muted-foreground">
                                         {person?.username
@@ -1873,8 +1912,7 @@ function Onboarding() {
                       <div className="rounded-xl border border-border bg-surface/60 p-5">
                         <Label className="text-xs">Theme</Label>
                         <p className="mt-1 text-[11px] text-muted-foreground">
-                          Light, dark, or follow your device. You can change this later in
-                          Settings.
+                          Light, dark, or follow your device. You can change this later in Settings.
                         </p>
                         <ThemePicker className="px-0 pb-0 pt-3" />
                       </div>
@@ -2185,77 +2223,80 @@ function Onboarding() {
                         </div>
                       )}
 
-                      {signedIn && socialAvailable && addedFriends.length > 0 && decksWithQuestions.length > 0 && (
-                        <div className="rounded-xl border border-primary/40 bg-primary/[0.06] p-5">
-                          <p className="flex items-center gap-2 text-sm font-semibold">
-                            <Swords className="size-4 text-primary" />
-                            {firstMoment.kind === "duel"
-                              ? "Your first duel — one tap"
-                              : "Challenge a friend to a duel"}
-                          </p>
-                          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                            Same deck, same questions, both sides play when they want. Score, then
-                            time, decides the winner — losing still counts as studying.
-                          </p>
-                          {duelSentTo ? (
-                            <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-primary">
-                              <CheckCircle2 className="size-4" />
-                              Duel sent to {duelSentTo} — they play their side when they&apos;re
-                              ready.
+                      {signedIn &&
+                        socialAvailable &&
+                        addedFriends.length > 0 &&
+                        decksWithQuestions.length > 0 && (
+                          <div className="rounded-xl border border-primary/40 bg-primary/[0.06] p-5">
+                            <p className="flex items-center gap-2 text-sm font-semibold">
+                              <Swords className="size-4 text-primary" />
+                              {firstMoment.kind === "duel"
+                                ? "Your first duel — one tap"
+                                : "Challenge a friend to a duel"}
                             </p>
-                          ) : (
-                            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                              <div className="space-y-1.5">
-                                <Label className="text-xs">Challenge</Label>
-                                <select
-                                  value={
-                                    duelFriendId ||
-                                    (firstMoment.kind === "duel"
-                                      ? firstMoment.friendId
-                                      : addedFriends[0]?.id ?? "")
-                                  }
-                                  onChange={(e) => setDuelFriendId(e.target.value)}
-                                  className="h-9 w-full rounded-md border border-border bg-surface/60 px-3 text-sm outline-none focus-visible:border-primary"
+                            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                              Same deck, same questions, both sides play when they want. Score, then
+                              time, decides the winner — losing still counts as studying.
+                            </p>
+                            {duelSentTo ? (
+                              <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-primary">
+                                <CheckCircle2 className="size-4" />
+                                Duel sent to {duelSentTo} — they play their side when they&apos;re
+                                ready.
+                              </p>
+                            ) : (
+                              <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                                <div className="space-y-1.5">
+                                  <Label className="text-xs">Challenge</Label>
+                                  <select
+                                    value={
+                                      duelFriendId ||
+                                      (firstMoment.kind === "duel"
+                                        ? firstMoment.friendId
+                                        : (addedFriends[0]?.id ?? ""))
+                                    }
+                                    onChange={(e) => setDuelFriendId(e.target.value)}
+                                    className="h-9 w-full rounded-md border border-border bg-surface/60 px-3 text-sm outline-none focus-visible:border-primary"
+                                  >
+                                    {addedFriends.map((f) => (
+                                      <option key={f.id} value={f.id}>
+                                        {f.display_name}
+                                        {f.username ? ` (@${f.username})` : ""}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div className="space-y-1.5">
+                                  <Label className="text-xs">On deck</Label>
+                                  <select
+                                    value={
+                                      duelDeckId ||
+                                      (firstMoment.kind === "duel"
+                                        ? firstMoment.deckId
+                                        : (suggestedDuelDeck?.id ?? ""))
+                                    }
+                                    onChange={(e) => setDuelDeckId(e.target.value)}
+                                    className="h-9 w-full rounded-md border border-border bg-surface/60 px-3 text-sm outline-none focus-visible:border-primary"
+                                  >
+                                    {decksWithQuestions.map((d) => (
+                                      <option key={d.id} value={d.id}>
+                                        {d.title} ({d.questions.length} questions)
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <Button
+                                  className="press"
+                                  disabled={duelBusy}
+                                  onClick={() => void sendDuel()}
                                 >
-                                  {addedFriends.map((f) => (
-                                    <option key={f.id} value={f.id}>
-                                      {f.display_name}
-                                      {f.username ? ` (@${f.username})` : ""}
-                                    </option>
-                                  ))}
-                                </select>
+                                  <Send className="size-4" />
+                                  {duelBusy ? "Sending…" : "Send duel"}
+                                </Button>
                               </div>
-                              <div className="space-y-1.5">
-                                <Label className="text-xs">On deck</Label>
-                                <select
-                                  value={
-                                    duelDeckId ||
-                                    (firstMoment.kind === "duel"
-                                      ? firstMoment.deckId
-                                      : suggestedDuelDeck?.id ?? "")
-                                  }
-                                  onChange={(e) => setDuelDeckId(e.target.value)}
-                                  className="h-9 w-full rounded-md border border-border bg-surface/60 px-3 text-sm outline-none focus-visible:border-primary"
-                                >
-                                  {decksWithQuestions.map((d) => (
-                                    <option key={d.id} value={d.id}>
-                                      {d.title} ({d.questions.length} questions)
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                              <Button
-                                className="press"
-                                disabled={duelBusy}
-                                onClick={() => void sendDuel()}
-                              >
-                                <Send className="size-4" />
-                                {duelBusy ? "Sending…" : "Send duel"}
-                              </Button>
-                            </div>
-                          )}
-                        </div>
-                      )}
+                            )}
+                          </div>
+                        )}
 
                       {signedIn && socialAvailable && decksWithQuestions.length > 0 && (
                         <div className="rounded-xl border border-border bg-surface/60 p-5">
@@ -2407,75 +2448,75 @@ function Onboarding() {
                         )}
 
                       <div className="text-center">
-                      <div className="anim-pop mx-auto grid size-20 place-items-center rounded-[28px] border-[3px] border-border bg-block-lemon text-ink shadow-[5px_5px_0_0_var(--shadow-ink)]">
-                        <Rocket className="size-9" />
-                      </div>
-                      <h1 className="mt-6 font-display text-3xl leading-tight tracking-tight sm:text-4xl">
-                        The forge is lit{settings.displayName ? `, ${settings.displayName}` : ""}.
-                      </h1>
-                      <p className="mx-auto mt-4 max-w-md text-muted-foreground">
-                        {backupRestored
-                          ? "Your backup is restored. Jump back into your dashboard and keep studying."
-                          : imported
-                            ? "Your first deck is in. Jump into your library and start a session."
-                            : "Head to Prompt Forge to build your first deck — it stays on this device, and you can save a backup any time."}
-                      </p>
-                      <div className="anim-fade-up mt-6 flex flex-wrap justify-center gap-2 text-xs">
-                        <span className="rounded-full border border-border bg-surface/60 px-3 py-1.5 text-muted-foreground">
-                          {settings.focusSubjects.length > 0
-                            ? `${settings.focusSubjects.length} subject${settings.focusSubjects.length === 1 ? "" : "s"}`
-                            : "No subjects picked"}
-                        </span>
-                        <span className="rounded-full border border-border bg-surface/60 px-3 py-1.5 text-muted-foreground">
-                          {settings.dailyGoal} questions / day
-                        </span>
-                        <span className="rounded-full border border-primary/40 bg-primary/10 px-3 py-1.5 text-primary">
-                          {librarySummary}
-                        </span>
-                      </div>
-                      <div className="anim-fade-up mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface/60 p-4 text-left [animation-delay:60ms]">
-                        <p className="flex items-center gap-2 text-sm font-semibold">
-                          <ShieldCheck className="size-4 text-primary" /> Your data is yours
-                        </p>
-                        <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                          Local-first. Offline by default. Portable — export everything as JSON
-                          whenever you want a backup. Optional cloud — sign in for free account sync
-                          across devices, or never sign in at all. Your call. No AI calls, no
-                          tracking, no nonsense.
-                        </p>
-                      </div>
-                      <p className="anim-fade-up mx-auto mt-6 max-w-md text-sm leading-6 text-muted-foreground [animation-delay:90ms]">
-                        Made with love by Frederic Liam De Guzman, for the kind students of the
-                        School of Our Lady of La Salette — and for anyone who studies anything.
-                      </p>
-                      <p className="anim-fade-up mt-2 text-sm font-semibold text-foreground [animation-delay:110ms]">
-                        To God be all the glory. 🙏
-                      </p>
-                      <div className="anim-fade-up mt-8 flex flex-wrap justify-center gap-3 [animation-delay:120ms]">
-                        <Button
-                          className="press"
-                          onClick={() =>
-                            finish(
-                              backupRestored ? "/dashboard" : imported ? "/decks" : "/generate",
-                            )
-                          }
-                        >
+                        <div className="anim-pop mx-auto grid size-20 place-items-center rounded-[28px] border-[3px] border-border bg-block-lemon text-ink shadow-[5px_5px_0_0_var(--shadow-ink)]">
+                          <Rocket className="size-9" />
+                        </div>
+                        <h1 className="mt-6 font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+                          The forge is lit{settings.displayName ? `, ${settings.displayName}` : ""}.
+                        </h1>
+                        <p className="mx-auto mt-4 max-w-md text-muted-foreground">
                           {backupRestored
-                            ? "Go to dashboard"
+                            ? "Your backup is restored. Jump back into your dashboard and keep studying."
                             : imported
-                              ? "Go to my library"
-                              : "Open Prompt Forge"}{" "}
-                          <ArrowRight />
-                        </Button>
-                        <Button
-                          variant="outline"
-                          className="press"
-                          onClick={() => finish(backupRestored ? "/decks" : "/dashboard")}
-                        >
-                          {backupRestored ? "Browse decks" : "Go to dashboard"}
-                        </Button>
+                              ? "Your first deck is in. Jump into your library and start a session."
+                              : "Head to Prompt Forge to build your first deck — it stays on this device, and you can save a backup any time."}
+                        </p>
+                        <div className="anim-fade-up mt-6 flex flex-wrap justify-center gap-2 text-xs">
+                          <span className="rounded-full border border-border bg-surface/60 px-3 py-1.5 text-muted-foreground">
+                            {settings.focusSubjects.length > 0
+                              ? `${settings.focusSubjects.length} subject${settings.focusSubjects.length === 1 ? "" : "s"}`
+                              : "No subjects picked"}
+                          </span>
+                          <span className="rounded-full border border-border bg-surface/60 px-3 py-1.5 text-muted-foreground">
+                            {settings.dailyGoal} questions / day
+                          </span>
+                          <span className="rounded-full border border-primary/40 bg-primary/10 px-3 py-1.5 text-primary">
+                            {librarySummary}
+                          </span>
+                        </div>
+                        <div className="anim-fade-up mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface/60 p-4 text-left [animation-delay:60ms]">
+                          <p className="flex items-center gap-2 text-sm font-semibold">
+                            <ShieldCheck className="size-4 text-primary" /> Your data is yours
+                          </p>
+                          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                            Local-first. Offline by default. Portable — export everything as JSON
+                            whenever you want a backup. Optional cloud — sign in for free account
+                            sync across devices, or never sign in at all. Your call. No AI calls, no
+                            tracking, no nonsense.
+                          </p>
+                        </div>
+                        <p className="anim-fade-up mx-auto mt-6 max-w-md text-sm leading-6 text-muted-foreground [animation-delay:90ms]">
+                          Made with love by Frederic Liam De Guzman, for the kind students of the
+                          School of Our Lady of La Salette — and for anyone who studies anything.
+                        </p>
+                        <p className="anim-fade-up mt-2 text-sm font-semibold text-foreground [animation-delay:110ms]">
+                          To God be all the glory. 🙏
+                        </p>
+                        <div className="anim-fade-up mt-8 flex flex-wrap justify-center gap-3 [animation-delay:120ms]">
+                          <Button
+                            className="press"
+                            onClick={() =>
+                              finish(
+                                backupRestored ? "/dashboard" : imported ? "/decks" : "/generate",
+                              )
+                            }
+                          >
+                            {backupRestored
+                              ? "Go to dashboard"
+                              : imported
+                                ? "Go to my library"
+                                : "Open Prompt Forge"}{" "}
+                            <ArrowRight />
+                          </Button>
+                          <Button
+                            variant="outline"
+                            className="press"
+                            onClick={() => finish(backupRestored ? "/decks" : "/dashboard")}
+                          >
+                            {backupRestored ? "Browse decks" : "Go to dashboard"}
+                          </Button>
+                        </div>
                       </div>
-                    </div>
                     </div>
                   )}
 

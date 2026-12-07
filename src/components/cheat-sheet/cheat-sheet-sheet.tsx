@@ -7,12 +7,14 @@ import {
 } from "@/lib/document-themes";
 import {
   getPaperDims,
-  marginMmToPx,
-  normalizePrintMarginMm,
   PAPER_SIZE_OPTIONS,
-  PRINT_MARGIN_DEFAULT_MM,
   type PaperOrientation,
   type PaperSizeId,
+} from "@/lib/print-options";
+import {
+  marginMmToPx,
+  normalizePrintMarginMm,
+  PRINT_MARGIN_DEFAULT_MM,
 } from "@/components/print/course-paper";
 import {
   paperThemeVars,
@@ -120,6 +122,8 @@ export interface CheatSheetPrintOptions {
   columns?: CheatSheetColumns;
   spacing?: CheatSheetSpacing;
   fontSize?: CheatSheetFontSize;
+  /** Feature 133: compact density — smaller type, tighter gaps. */
+  compact?: boolean;
 }
 
 export const DEFAULT_CHEAT_SHEET_PRINT_OPTIONS: Required<CheatSheetPrintOptions> = {
@@ -133,6 +137,7 @@ export const DEFAULT_CHEAT_SHEET_PRINT_OPTIONS: Required<CheatSheetPrintOptions>
   columns: 2,
   spacing: "roomy",
   fontSize: "normal",
+  compact: false,
 };
 
 /**
@@ -158,6 +163,7 @@ export function loadStoredCheatSheetPrint(
     columns: 2,
     spacing: "roomy",
     fontSize: "normal",
+    compact: false,
   };
   if (typeof window === "undefined") return fallback;
   try {
@@ -199,6 +205,7 @@ export function loadStoredCheatSheetPrint(
       spacing: parsed.spacing === "compact" ? "compact" : "roomy",
       fontSize:
         parsed.fontSize === "small" || parsed.fontSize === "large" ? parsed.fontSize : "normal",
+      compact: parsed.compact === true,
     };
   } catch {
     return fallback;
@@ -412,6 +419,7 @@ export function CheatSheetSheet({
   columns = 2,
   spacing = "roomy",
   fontSize = "normal",
+  compact = false,
 }: {
   sheet: CheatSheet;
   theme?: ExamTheme;
@@ -423,6 +431,8 @@ export function CheatSheetSheet({
   columns?: CheatSheetColumns;
   spacing?: CheatSheetSpacing;
   fontSize?: CheatSheetFontSize;
+  /** Feature 133: compact density — smaller type, tighter gaps. */
+  compact?: boolean;
 }) {
   const stats = cheatSheetStats(sheet);
   const colors = cheatSheetPaperColors(theme, palette, sheet.color, printStyle);
@@ -433,7 +443,7 @@ export function CheatSheetSheet({
   const dims = getPaperDims(paper, orientation);
   const pad = marginMmToPx(normalizePrintMarginMm(marginMm));
   const fontPx = cheatSheetFontPx(fontSize);
-  const compact = spacing === "compact";
+  const compactSpacing = spacing === "compact";
   const twoColumns = columns === 2;
 
   /* Responsive preview scale: measure the stage the paper sits in, and the
@@ -480,7 +490,10 @@ export function CheatSheetSheet({
         >
           <div
             ref={sheetRef}
-            className="cheat-sheet overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm"
+            className={cn(
+              "cheat-sheet overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm",
+              compact && "cheat-sheet-compact",
+            )}
             style={{
               ...cheatSheetRootStyle(colors, theme),
               width: dims.width,
@@ -490,10 +503,15 @@ export function CheatSheetSheet({
             }}
           >
             <style>{cheatSheetPrintStylesheet(colors, dims, columns)}</style>
+            {compact && (
+              <style>{`.cheat-sheet-compact .cheat-sheet-section-title { font-size: 11px !important; padding-top: 4px !important; padding-bottom: 4px !important; }
+.cheat-sheet-compact .cheat-sheet-point { font-size: 11px !important; line-height: 1.3 !important; }
+.cheat-sheet-compact .cheat-sheet-grid { gap: 8px !important; padding: 12px !important; }`}</style>
+            )}
             {/* Accent spine across the top of the card. */}
             <div className="cheat-sheet-accent h-1.5 w-full" style={{ background: accent }} />
             <div
-              className={cn("border-b border-border", compact ? "pb-3 pt-3" : "pb-4 pt-4")}
+              className={cn("border-b border-border", compactSpacing ? "pb-3 pt-3" : "pb-4 pt-4")}
               style={{ paddingLeft: pad, paddingRight: pad }}
             >
               <div className="flex flex-wrap items-center gap-2">
@@ -535,7 +553,7 @@ export function CheatSheetSheet({
             <div
               className={cn(
                 "cheat-sheet-grid grid",
-                compact ? "gap-2" : "gap-3",
+                compactSpacing ? "gap-2" : "gap-3",
                 twoColumns ? "sm:grid-cols-2" : "grid-cols-1",
               )}
               style={{ padding: pad }}
@@ -558,7 +576,7 @@ export function CheatSheetSheet({
                   >
                     <h3
                       className="cheat-sheet-section-title flex items-baseline gap-2 border-b border-border bg-surface-2/60 px-3 text-[1em] font-semibold leading-snug"
-                      style={{ paddingTop: compact ? 6 : 8, paddingBottom: compact ? 6 : 8 }}
+                      style={{ paddingTop: compactSpacing ? 6 : 8, paddingBottom: compactSpacing ? 6 : 8 }}
                     >
                       <span
                         aria-hidden
@@ -575,7 +593,7 @@ export function CheatSheetSheet({
                         )}
                       </span>
                     </h3>
-                    <ul className={cn("px-3", compact ? "space-y-1 py-2" : "space-y-1.5 py-2.5")}>
+                    <ul className={cn("px-3", compactSpacing ? "space-y-1 py-2" : "space-y-1.5 py-2.5")}>
                       {section.points.map((point) => (
                         <li
                           key={point.id}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  AtSign,
   BarChart3,
   Bell,
   BookOpen,
@@ -56,11 +57,30 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { DocumentThemePicker } from "@/components/reading/document-theme-picker";
 import { AvatarCropDialog } from "@/components/avatar-crop-dialog";
 import { AVATAR_EMOJIS, GRADE_LEVELS, STUDY_REASONS, SUBJECT_SUGGESTIONS } from "@/lib/defaults";
 import { fileToWallpaperDataUrl } from "@/lib/wallpaper";
-import { fileToAvatarDataUrl } from "@/lib/avatar-store";
-import { estimateStorageUsage, formatBytes, type StorageUsage } from "@/lib/storage-usage";
+import { fileToAvatarDataUrl, saveAvatar } from "@/lib/avatar-store";
+import { saveWallpaper } from "@/lib/wallpaper-store";
+import {
+  estimateStorageUsage,
+  formatBytes,
+  getStorageBreakdown,
+  type StorageBreakdown,
+  type StorageUsage,
+} from "@/lib/storage-usage";
+import {
+  applyBackupBundle,
+  assembleBackupBundle,
+  describeBackupPreview,
+  parseBackupBundle,
+  type BackupBundle,
+  type BackupPreview,
+} from "@/lib/backup-v2";
+import { replaceCloudLocalContent } from "@/lib/cloud-local-content";
+import { replaceAllNotes } from "@/lib/notes/db";
+import { pruneStoredCopies } from "@/lib/account-devices";
 import { useWallpaperUrl } from "@/hooks/use-wallpaper-url";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { useKnowly } from "@/store/knowly";
@@ -70,7 +90,14 @@ import { cn } from "@/lib/utils";
 import type { Settings } from "@/lib/types";
 import { DEFAULT_SIDEBAR_GROUPS } from "@/lib/sidebar-preferences";
 import { loadSampleNotebook } from "@/lib/sample-notes";
-import { loadDemoSocial } from "@/lib/social/demo-social";
+import { hasDemoSocial, loadDemoSocial } from "@/lib/social/demo-social";
+import {
+  getChatNotificationPermission,
+  isChatNotificationSupported,
+  requestChatNotificationPermission,
+  useChatNotificationPreferences,
+  type ChatNotificationPermission,
+} from "@/lib/social/chat-notifications";
 import { exitDemoSession, notifyDemoSessionChanged } from "@/lib/demo-session";
 import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { InstallAppButton } from "@/components/app-install";
@@ -327,20 +354,12 @@ function Chip({
 /* ------------------------------------------------------------------ */
 
 function SettingsPage() {
-  const {
-    state,
-    updateSettings,
-    setWallpaper,
-    setAvatar,
-    resetSettings,
-    resetAll,
-    exportState,
-    importState,
-  } = useKnowly();
+  const { state, updateSettings, setWallpaper, setAvatar, resetSettings, resetAll, importState } =
+    useKnowly();
   const { canInstall, installed, isIos } = useAppInstall();
   const s = state.settings;
   const { user, loading: authLoading } = useAuth();
-  const { hasCloudCopy, eraseCloudCopy, pauseAutoPush } = useCloudSync();
+  const { hasCloudCopy, eraseCloudCopy, pauseAutoPush, clearAllLocalSnapshots } = useCloudSync();
   const wallpaperUrl = useWallpaperUrl(s.wallpaper);
   const avatarUrl = useAvatarUrl(s.avatarImage);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -348,7 +367,42 @@ function SettingsPage() {
   const avatarRef = useRef<HTMLInputElement>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [confirmResetSettings, setConfirmResetSettings] = useState(false);
+  // Chat notifications (item #82): opt-in OS notifications for DMs and
+  // @mentions, stored locally (not synced — they are per-device).
+  const [chatPrefs, setChatPrefs] = useChatNotificationPreferences();
+  const [chatPermission, setChatPermission] = useState<ChatNotificationPermission>(
+    getChatNotificationPermission,
+  );
+  const chatSupported = isChatNotificationSupported();
+  const toggleChatNotifications = async (on: boolean) => {
+    if (!on) {
+      setChatPrefs({ enabled: false });
+      return;
+    }
+    // Turning on asks the browser first: without permission the toggle
+    // would promise notifications it cannot deliver.
+    const permission = await requestChatNotificationPermission();
+    setChatPermission(permission);
+    if (permission === "granted") {
+      setChatPrefs({ enabled: true });
+    }
+  };
+  // Item 96: a demo dataset can sit on this device with nobody signed in
+  // (the demo session). Re-checked when the page opens; clearing it ends
+  // the demo and removes Alex's fake friends and chats for good.
+  const [demoDataPresent, setDemoDataPresent] = useState(() => hasDemoSocial());
   const [usage, setUsage] = useState<StorageUsage | null>(null);
+  // Item 145: the health breakdown (state / notebooks / avatar /
+  // wallpaper / snapshots / recovery backups) behind the meter.
+  const [breakdown, setBreakdown] = useState<StorageBreakdown | null>(null);
+  const [pruning, setPruning] = useState(false);
+  // Item 141: a parsed v2 bundle awaiting the user's confirm, so an
+  // import shows what it will replace before it applies.
+  const [backupPreview, setBackupPreview] = useState<{
+    preview: BackupPreview;
+    bundle: BackupBundle;
+  } | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
   const [cropDialogOpen, setCropDialogOpen] = useState(false);
   const [pendingCropImage, setPendingCropImage] = useState<string | null>(null);
   const [versionTaps, setVersionTaps] = useState(0);
@@ -376,6 +430,9 @@ function SettingsPage() {
   const eraseThisDeviceOnly = () => {
     pauseAutoPush();
     resetAll();
+    // Item 104: a device wipe must not leave other accounts' stashed
+    // libraries behind — clear every stashed local snapshot too.
+    void clearAllLocalSnapshots();
     // A wipe ends the demo session too: the demo dataset is device data,
     // and leaving it behind would show Alex as signed in with nothing left.
     exitDemoSession();
@@ -389,6 +446,7 @@ function SettingsPage() {
       return;
     }
     resetAll();
+    void clearAllLocalSnapshots();
     exitDemoSession();
     toast.success("All data erased, including your cloud copy");
   };
@@ -398,6 +456,9 @@ function SettingsPage() {
     let alive = true;
     void estimateStorageUsage().then((next) => {
       if (alive) setUsage(next);
+    });
+    void getStorageBreakdown().then((next) => {
+      if (alive) setBreakdown(next);
     });
     return () => {
       alive = false;
@@ -410,20 +471,92 @@ function SettingsPage() {
     s.wallpaper,
   ]);
 
+  const refreshStorage = () => {
+    void estimateStorageUsage().then(setUsage);
+    void getStorageBreakdown().then(setBreakdown);
+  };
+
+  const pruneStorage = async () => {
+    setPruning(true);
+    try {
+      const removed = await pruneStoredCopies(user?.id ?? null);
+      toast.success(
+        removed > 0
+          ? `Cleaned up ${removed} old ${removed === 1 ? "copy" : "copies"}`
+          : "Nothing old to clean up — your stored copies are already tidy",
+      );
+      refreshStorage();
+    } catch {
+      toast.error("Couldn't clean up old copies — try again");
+    } finally {
+      setPruning(false);
+    }
+  };
+
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     updateSettings({ [key]: value } as Partial<Settings>);
 
   const download = async () => {
+    // Item 141: a full backup v2 — one file with everything (state,
+    // notebooks, restore points, avatar, wallpaper) and a manifest.
+    setBackupBusy(true);
     try {
-      const blob = new Blob([exportState()], { type: "application/json" });
+      const bundle = await assembleBackupBundle(state, __KNOWLY_VERSION__);
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
       const result = await downloadOrShare(
         blob,
-        `knowly-backup-${new Date().toISOString().slice(0, 10)}.json`,
+        `knowly-full-backup-${new Date().toISOString().slice(0, 10)}.json`,
       );
       if (result === "cancelled") return;
-      toast.success(result === "shared" ? "Backup shared" : "Backup downloaded");
+      toast.success(result === "shared" ? "Full backup shared" : "Full backup downloaded");
     } catch {
       toast.error("Couldn't create the backup file");
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  /** Parses a chosen backup file: v2 shows a preview first, v1 imports directly. */
+  const handleBackupFile = async (text: string) => {
+    const parsed = parseBackupBundle(text);
+    if (parsed.ok) {
+      setBackupPreview({ preview: parsed.preview, bundle: parsed.bundle });
+      return;
+    }
+    if (parsed.error.includes("older (v1) backup")) {
+      const ok = importState(text);
+      toast[ok ? "success" : "error"](
+        ok ? "Backup restored" : "That file isn't a valid Knowly backup",
+      );
+      return;
+    }
+    toast.error(parsed.error);
+  };
+
+  const restorePreviewedBackup = async () => {
+    if (!backupPreview) return;
+    setBackupBusy(true);
+    try {
+      const ok = await applyBackupBundle(backupPreview.bundle, {
+        importState,
+        replaceNotes: replaceAllNotes,
+        replaceLocalContent: replaceCloudLocalContent,
+        saveAvatar,
+        saveWallpaper,
+      });
+      if (ok) {
+        toast.success(
+          `Backup restored — ${backupPreview.preview.counts.decks} decks, ${backupPreview.preview.counts.notebooks} notebooks`,
+        );
+        setBackupPreview(null);
+        refreshStorage();
+      } else {
+        toast.error("That backup's library couldn't be imported");
+      }
+    } catch {
+      toast.error("That backup couldn't be restored");
+    } finally {
+      setBackupBusy(false);
     }
   };
 
@@ -569,6 +702,26 @@ function SettingsPage() {
             </div>
             <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" aria-hidden />
           </Link>
+          {!user && demoDataPresent && (
+            <button
+              type="button"
+              className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
+              onClick={() => {
+                exitDemoSession();
+                setDemoDataPresent(false);
+                toast.success("Demo data cleared — Alex's friends and chats are gone");
+              }}
+            >
+              <Tile icon={Trash2} tint="--warning" />
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">Clear demo data</p>
+                <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">
+                  Removes the stored demo friends, chats and profile so they can&apos;t come back
+                  after a real sign-in. Your local library is untouched.
+                </p>
+              </div>
+            </button>
+          )}
         </Group>
 
         <Group title="Profile" footer="Used across the dashboard, arena and reports.">
@@ -748,6 +901,38 @@ function SettingsPage() {
         </Group>
 
         <Group
+          title="Chat notifications"
+          footer={
+            !chatSupported
+              ? "This browser doesn't support notifications."
+              : chatPermission === "denied"
+                ? "Notifications are blocked for Knowly in this browser — allow them in your browser settings to turn them on."
+                : "Notifications only arrive while Knowly is open in the background. Mentions only, by default — turn that off to be notified for every message."
+          }
+        >
+          <ToggleRow
+            icon={Bell}
+            tint="--primary"
+            label="Notify me about chat messages"
+            hint={
+              chatPermission === "granted"
+                ? "On — new messages notify you while Knowly is in the background"
+                : "Asks the browser for permission first"
+            }
+            checked={chatPrefs.enabled}
+            onChange={(v) => void toggleChatNotifications(v)}
+          />
+          <ToggleRow
+            icon={AtSign}
+            tint="--accent"
+            label="Only @mentions"
+            hint="Off notifies you for every DM and group message"
+            checked={chatPrefs.mentionsOnly}
+            onChange={(v) => setChatPrefs({ mentionsOnly: v })}
+          />
+        </Group>
+
+        <Group
           title="Wallpaper"
           footer="Upload any image from this device. It is stored locally in this browser, kept separate from your study data."
         >
@@ -908,6 +1093,17 @@ function SettingsPage() {
 
         <Group title="Appearance" footer="Density, type size and control size are yours to tune.">
           <ThemePicker />
+          <div className="px-4 py-3">
+            <p className="mb-2 text-[15px]">Document theme</p>
+            <DocumentThemePicker
+              value={s.documentTheme ?? "classic"}
+              onChange={(theme) => set("documentTheme", theme)}
+            />
+            <p className="mt-2 text-[12px] leading-5 text-muted-foreground">
+              The shared interior theme for module and course reading — the same picker that lives
+              on each module and lesson page, here for the whole app.
+            </p>
+          </div>
           <ToggleRow
             icon={Zap}
             tint="--chart-4"
@@ -1129,6 +1325,21 @@ function SettingsPage() {
               onValueChange={([v]) => set("srs", { ...s.srs, maxIntervalDays: v })}
             />
           </SliderBlock>
+          <SliderBlock
+            icon={Sparkles}
+            tint="--chart-3"
+            label="New cards per review"
+            value={`${s.srs.dailyNewCardCap ?? 20} cards`}
+            hint="Daily Review does overdue reviews first, then at most this many brand-new cards — the rest wait for tomorrow."
+          >
+            <Slider
+              value={[s.srs.dailyNewCardCap ?? 20]}
+              min={0}
+              max={100}
+              step={5}
+              onValueChange={([v]) => set("srs", { ...s.srs, dailyNewCardCap: v })}
+            />
+          </SliderBlock>
         </Group>
 
         <Group title="Gamification">
@@ -1174,20 +1385,20 @@ function SettingsPage() {
 
         <Group
           title="Data & Storage"
-          footer={`${state.decks.length} decks · ${state.courses.length} courses · ${state.history.length} sessions saved on this device. Save a backup file to keep a copy or move your library. Notebooks are exported one at a time from the Notebooks page.`}
+          footer={`${state.decks.length} decks · ${state.courses.length} courses · ${state.history.length} sessions saved on this device. The full backup holds everything — notebooks, restore points, avatar and wallpaper — in one file.`}
         >
           <ActionRow
             icon={Download}
             tint="--success"
-            label="Export backup"
-            hint="Decks, courses, progress and settings"
-            onClick={download}
+            label="Export full backup"
+            hint="Everything in one file — decks, courses, progress, notebooks, restore points, avatar and wallpaper"
+            onClick={() => void download()}
           />
           <ActionRow
             icon={Upload}
             tint="--primary"
             label="Import backup"
-            hint="Bring back everything from a saved backup file"
+            hint="Bring back everything from a saved backup file — you'll see what's inside before it replaces your library"
             onClick={() => fileRef.current?.click()}
           />
           <input
@@ -1199,16 +1410,44 @@ function SettingsPage() {
               const file = e.target.files?.[0];
               if (!file) return;
               try {
-                const ok = importState(await file.text());
-                toast[ok ? "success" : "error"](
-                  ok ? "Backup restored" : "That file isn't a valid Knowly backup",
-                );
+                await handleBackupFile(await file.text());
               } catch {
                 toast.error("That backup file couldn't be read");
               }
               e.target.value = "";
             }}
           />
+          {backupPreview && (
+            <div className="space-y-2 px-4 py-3">
+              <p className="text-[15px] font-medium">Restore this backup?</p>
+              <p className="text-[13px] leading-5 text-muted-foreground">
+                {describeBackupPreview(backupPreview.preview)}
+              </p>
+              <p className="text-[13px] leading-5 text-muted-foreground">
+                Made{" "}
+                {backupPreview.preview.createdAt
+                  ? new Date(backupPreview.preview.createdAt).toLocaleString()
+                  : "at an unknown time"}{" "}
+                by Knowly {backupPreview.preview.appVersion}
+                {backupPreview.preview.owner ? ` · ${backupPreview.preview.owner}` : ""} ·{" "}
+                {backupPreview.preview.counts.courses} courses,{" "}
+                {backupPreview.preview.counts.sessions} sessions,{" "}
+                {backupPreview.preview.counts.restorePoints} restore points.
+              </p>
+              <div className="flex gap-2 pt-1">
+                <Button
+                  size="sm"
+                  disabled={backupBusy}
+                  onClick={() => void restorePreviewedBackup()}
+                >
+                  Replace my library
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setBackupPreview(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
           <div className="flex items-center gap-3 px-4 py-2.5">
             <Tile icon={Trash2} tint="--destructive" />
             <button
@@ -1247,10 +1486,45 @@ function SettingsPage() {
                 }}
               />
             </div>
-            <p className="text-[13px] leading-5 text-muted-foreground">
-              When Knowly runs out of room, it can't save new work — save a backup now and then to
-              be safe. Notebooks are stored separately; export each one from the Notebooks page.
-            </p>
+            {(usage?.percent ?? 0) >= 80 && (
+              <p className="text-[13px] font-medium leading-5 text-destructive">
+                Storage is over 80% full — save a backup, then prune old copies below.
+              </p>
+            )}
+            {breakdown && (
+              <dl className="space-y-1 pt-1 text-[13px]">
+                {(
+                  [
+                    ["Library (decks, courses, progress)", breakdown.stateBytes],
+                    ["Notebooks", breakdown.notebooksBytes],
+                    ["Avatar", breakdown.avatarBytes],
+                    ["Wallpaper", breakdown.wallpaperBytes],
+                    ["Account snapshots", breakdown.snapshotBytes],
+                    ["Recovery backups", breakdown.recoveryBackupBytes],
+                    ["Everything else", breakdown.otherBytes],
+                  ] as const
+                ).map(([label, bytes]) => (
+                  <div key={label} className="flex items-center justify-between gap-2">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="font-medium tabular-nums">{formatBytes(bytes)}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <p className="text-[13px] leading-5 text-muted-foreground">
+                When Knowly runs out of room, it can&apos;t save new work — save a backup now and
+                then to be safe.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pruning}
+                onClick={() => void pruneStorage()}
+              >
+                {pruning ? "Pruning…" : "Prune old copies"}
+              </Button>
+            </div>
           </div>
         </Group>
 
@@ -1415,6 +1689,7 @@ function SettingsPage() {
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 onClick={() => {
                   resetAll();
+                  void clearAllLocalSnapshots();
                   exitDemoSession();
                   toast.success("All data erased");
                 }}
