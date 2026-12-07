@@ -1129,15 +1129,18 @@ body {
 
   /* The paper prints full bleed: `@page` margins are removed by the exam
      studio's own stylesheet, so this padding is what keeps the printed words
-     0.5in in from every sheet edge. `box-decoration-break: clone` repeats that
+     in from every sheet edge. `box-decoration-break: clone` repeats that
      padding on each printed page instead of only the first and last one, so no
      page ever loses its margin. Nothing here depends on the print dialog's
-     margin setting, which is what makes "Margins: None" come out finished. */
+     margin setting, which is what makes "Margins: None" come out finished.
+     The padding is the paper's saved per-side margins (--exam-pad-*, set by
+     ExamPaper; 0.5in on every side when unset, the old fixed margin). */
   .exam-paper {
     position: relative;
     z-index: 0;
     width: 100% !important;
-    padding: 0.5in !important;
+    padding: var(--exam-pad-top, 0.5in) var(--exam-pad-right, 0.5in)
+      var(--exam-pad-bottom, 0.5in) var(--exam-pad-left, 0.5in) !important;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
     /* The full document design reaches the sheet as --document-* tokens

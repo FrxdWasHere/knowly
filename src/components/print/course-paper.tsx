@@ -54,16 +54,19 @@ import { cn } from "@/lib/utils";
  * from here would drag react-markdown into every eager route that only
  * needs a paper size. */
 import {
-  PRINT_MARGIN_PX,
   PAPER_COLUMN_GAP_PX,
+  PRINT_MARGIN_HALF_INCH_MM,
   columnWidth,
   columnFlowHeight,
+  cssPadding,
   normalizePrintColumns,
   getPaperDims,
   footerBottomOffset,
   footerFloor,
   FOOTER_HEIGHT,
   normalizeSpacing,
+  printMarginsToPx,
+  resolvePrintMargins,
   TYPEFACE_OPTIONS,
   isClassicTheme,
   courseLessonList,
@@ -699,13 +702,20 @@ export function CoursePaper({
   options: CoursePrintOptions;
 }) {
   const dims = useMemo(
-    () => getPaperDims(options.paper, options.orientation),
-    [options.paper, options.orientation],
+    () => getPaperDims(options.paper, options.orientation, options.customPaper),
+    [options.paper, options.orientation, options.customPaper],
   );
-  const padX = PRINT_MARGIN_PX;
-  const padTop = PRINT_MARGIN_PX;
-  const padBottom = PRINT_MARGIN_PX;
-  const contentWidth = Math.max(200, dims.width - padX * 2);
+  // Item 2 — the margins used to be a hardcoded 0.5in on every side; they
+  // are now the saved per-side setting (12.7mm each side is the old fixed
+  // margin, so a course printed before this change prints identically).
+  const pads = printMarginsToPx(
+    resolvePrintMargins(options.margins, undefined, PRINT_MARGIN_HALF_INCH_MM),
+  );
+  const padLeft = pads.left;
+  const padRight = pads.right;
+  const padTop = pads.top;
+  const padBottom = pads.bottom;
+  const contentWidth = Math.max(200, dims.width - padLeft - padRight);
   const contentHeight = Math.max(
     200,
     dims.height - padTop - Math.max(padBottom, footerFloor(padBottom)),
@@ -988,7 +998,7 @@ export function CoursePaper({
               key={`skeleton-${skeletonIndex}`}
               dims={coverDims}
               scale={scale}
-              padding={{ padX, padTop, padBottom }}
+              padding={{ padLeft, padRight, padTop, padBottom }}
               fontSize={fontPx}
               fontFamily={fontFamily}
               lineHeight={lineHeight}
@@ -1003,7 +1013,7 @@ export function CoursePaper({
           <SheetShell
             dims={coverDims}
             scale={scale}
-            padding={{ padX, padTop, padBottom }}
+            padding={{ padLeft, padRight, padTop, padBottom }}
             footer={{
               left: course.title,
               text: options.footerStyle === "none" ? null : footerPageText(1),
@@ -1022,7 +1032,8 @@ export function CoursePaper({
               <CoverBodyClassic
                 course={course}
                 stats={courseStats(course, progress)}
-                padX={padX}
+                padLeft={padLeft}
+                padRight={padRight}
                 padTop={padTop}
                 fontFamily={fontFamily}
                 theme={options.theme}
@@ -1032,7 +1043,8 @@ export function CoursePaper({
               <CoverBody
                 course={course}
                 stats={courseStats(course, progress)}
-                padX={padX}
+                padLeft={padLeft}
+                padRight={padRight}
                 padTop={padTop}
                 fontFamily={fontFamily}
                 theme={options.theme}
@@ -1066,7 +1078,7 @@ export function CoursePaper({
               key={`page-${pageIndex}`}
               dims={coverDims}
               scale={scale}
-              padding={{ padX, padTop, padBottom }}
+              padding={{ padLeft, padRight, padTop, padBottom }}
               fontSize={fontPx}
               fontFamily={fontFamily}
               lineHeight={lineHeight}
@@ -1117,7 +1129,7 @@ export function SheetShell({
 }: {
   dims: { width: number; height: number };
   scale: number;
-  padding: { padX: number; padTop: number; padBottom: number };
+  padding: { padLeft: number; padRight: number; padTop: number; padBottom: number };
   fontSize?: number;
   fontFamily?: string;
   lineHeight?: number;
@@ -1160,7 +1172,7 @@ export function SheetShell({
           ) : (
             <div
               style={{
-                padding: `${padding.padTop}px ${padding.padX}px ${padding.padBottom}px`,
+                padding: cssPadding(padding.padTop, padding.padRight, padding.padBottom, padding.padLeft),
                 fontSize,
                 fontFamily,
                 lineHeight,
@@ -1181,8 +1193,8 @@ export function SheetShell({
               className="absolute inset-x-0 flex items-center justify-center gap-2 text-[9px] font-semibold uppercase tracking-[0.28em] text-muted-foreground"
               style={{
                 top: Math.round(padding.padTop * 0.24),
-                paddingLeft: padding.padX,
-                paddingRight: padding.padX,
+                paddingLeft: padding.padLeft,
+                paddingRight: padding.padRight,
                 paddingTop: 25,
                 paddingBottom: 25,
               }}
@@ -1200,8 +1212,8 @@ export function SheetShell({
                   aria-hidden
                   className="classic-footer-rule absolute h-px"
                   style={{
-                    left: padding.padX,
-                    right: padding.padX,
+                    left: padding.padLeft,
+                    right: padding.padRight,
                     bottom: footerBottomOffset(padding.padBottom) + FOOTER_HEIGHT + 5,
                     background: "var(--exam-border)",
                   }}
@@ -1211,8 +1223,8 @@ export function SheetShell({
                 className="absolute inset-x-0 flex items-center justify-between gap-5"
                 style={{
                   bottom: fullBleed ? 40 : footerBottomOffset(padding.padBottom),
-                  paddingLeft: padding.padX,
-                  paddingRight: padding.padX,
+                  paddingLeft: padding.padLeft,
+                  paddingRight: padding.padRight,
                   paddingTop: 3,
                   paddingBottom: 3,
                 }}
@@ -1646,7 +1658,8 @@ function UnitView({
 function CoverBody({
   course,
   stats,
-  padX,
+  padLeft,
+  padRight,
   padTop,
   fontFamily,
   theme,
@@ -1655,7 +1668,8 @@ function CoverBody({
 }: {
   course: Course;
   stats: CourseStats;
-  padX: number;
+  padLeft: number;
+  padRight: number;
   padTop: number;
   fontFamily?: string;
   /** paper theme: it owns the cover's design, surface and ink */
@@ -1680,15 +1694,17 @@ function CoverBody({
       className="cover-art relative flex size-full flex-col overflow-hidden"
       style={coverVars(design)}
     >
-      <CoverOrnament theme={theme} padX={padX} accent="var(--exam-accent)" design={design} />
+      <CoverOrnament theme={theme} padX={Math.min(padLeft, padRight)} accent="var(--exam-accent)" design={design} />
 
       <div
         className="relative flex size-full flex-col"
         style={{
-          padding: `${padTop}px ${padX}px ${Math.max(
-            Math.round(padTop * 0.95),
-            footerFloor(40),
-          )}px`,
+          padding: cssPadding(
+            padTop,
+            padRight,
+            Math.max(Math.round(padTop * 0.95), footerFloor(40)),
+            padLeft,
+          ),
           fontFamily,
         }}
       >
@@ -1801,7 +1817,8 @@ function CoverBody({
 function CoverBodyClassic({
   course,
   stats,
-  padX,
+  padLeft,
+  padRight,
   padTop,
   fontFamily,
   theme,
@@ -1809,7 +1826,8 @@ function CoverBodyClassic({
 }: {
   course: Course;
   stats: CourseStats;
-  padX: number;
+  padLeft: number;
+  padRight: number;
   padTop: number;
   fontFamily?: string;
   /** paper theme: the revamp's contents strip is classic-only */
@@ -1831,7 +1849,12 @@ function CoverBodyClassic({
     <div
       className="relative flex size-full flex-col"
       style={{
-        padding: `${padTop * 1.1}px ${padX}px ${Math.max(padTop * 0.95, footerFloor(40))}px`,
+        padding: cssPadding(
+          Math.round(padTop * 1.1),
+          padRight,
+          Math.max(padTop * 0.95, footerFloor(40)),
+          padLeft,
+        ),
         color: INK,
         fontFamily,
       }}
@@ -2408,7 +2431,7 @@ export function printStylesheet(
     --document-muted: #cbd5e1;
   }
   /* The sheet itself is white under the theme's paper wash, so the art reaches
-     the sheet edge while the words keep their 0.5in margin. */
+     the sheet edge while the words keep their chosen margin. */
   .paper-flow .print-page { background-color: var(--document-page, #ffffff) !important; color: var(--document-ink, #1f2937) !important; }
   /* Theme ink classes are pinned as well as the variables, so a utility class
      can never hand the printer a pale colour. */

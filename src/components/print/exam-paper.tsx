@@ -6,6 +6,11 @@ import {
   type ExamOptions,
   type QuestionEdit,
 } from "@/lib/exam-print";
+import {
+  getPaperDims,
+  PRINT_MARGIN_HALF_INCH_MM,
+  resolvePrintMargins,
+} from "@/lib/print-options";
 import { DEFAULT_DOCUMENT_FONT, documentThemeStyle } from "@/lib/document-themes";
 import { X } from "lucide-react";
 import { useMemo } from "react";
@@ -15,19 +20,25 @@ import { MathText } from "@/components/math/math-text";
 import { cn } from "@/lib/utils";
 
 /**
- * The exam sheet prints as a full-bleed A4 design. Stylesheets can't scope an
- * `@page` rule to one element, so the studio removes the page margin here and
- * lets `.exam-paper` carry the 0.5in content margin itself (see styles.css).
- * Rendering it with the paper keeps the rule out of every other print route.
+ * The exam sheet prints as a full-bleed design at the chosen paper size.
+ * Stylesheets can't scope an `@page` rule to one element, so the studio
+ * removes the page margin here and lets `.exam-paper` carry the content
+ * margin itself (see styles.css) — per side, from the saved margins, via
+ * --exam-pad-* vars on the paper. Rendering it with the paper keeps the
+ * rule out of every other print route. Item 2/4: the size used to be a
+ * hardcoded A4 and the margin a hardcoded 0.5in; both now follow the
+ * paper choices, custom sizes included.
  */
-const FULL_BLEED_SHEET = `@media print {
-  @page { size: A4; margin: 0; }
+function examPrintStylesheet(dims: { width: number; height: number }): string {
+  return `@media print {
+  @page { size: ${dims.width}px ${dims.height}px; margin: 0; }
   /* Footer clearance: the exam paper flows across pages with its footer
      in-flow at the end, so the footer itself must never split across a
      page boundary — and the answer-key heading stays with its first line. */
   .exam-footer { break-inside: avoid; page-break-inside: avoid; }
   .exam-answer-key h3 { break-after: avoid; page-break-after: avoid; }
 }`;
+}
 
 function Lines({ count }: { count: number }) {
   return (
@@ -224,6 +235,20 @@ export function ExamPaper({
   onChange?: (patch: Partial<ExamOptions>) => void;
   onEditQuestion?: (id: string, edit: QuestionEdit) => void;
 }) {
+  // Item 2/4 — paper size and per-side margins from the saved options
+  // (0.5in on every side is the old fixed margin, kept as the default).
+  // The @page rule below takes the size; the --exam-pad-* vars take the
+  // margins, which the print stylesheet reads (see styles.css).
+  const dims = getPaperDims(
+    options.paper ?? "a4",
+    options.orientation ?? "portrait",
+    options.customPaper,
+  );
+  const margins = resolvePrintMargins(
+    options.margins,
+    undefined,
+    PRINT_MARGIN_HALF_INCH_MM,
+  );
   const totalMarks = questions.length * Math.max(0, options.pointsPerQuestion);
   const gap = options.spacing === "compact" ? "space-y-4" : "space-y-7";
   const size =
@@ -259,6 +284,10 @@ export function ExamPaper({
     "--exam-accent": skin.accent,
     "--exam-soft": skin.soft,
     "--exam-border": skin.border,
+    "--exam-pad-top": `${margins.top}mm`,
+    "--exam-pad-right": `${margins.right}mm`,
+    "--exam-pad-bottom": `${margins.bottom}mm`,
+    "--exam-pad-left": `${margins.left}mm`,
   } as React.CSSProperties;
   const commit = (key: keyof ExamOptions) =>
     onChange ? (v: string) => onChange({ [key]: v } as Partial<ExamOptions>) : undefined;
@@ -293,7 +322,7 @@ export function ExamPaper({
       data-document-theme={skin.theme.id}
       style={themeStyle}
     >
-      <style>{FULL_BLEED_SHEET}</style>
+      <style>{examPrintStylesheet(dims)}</style>
       {options.headerText?.trim() && (
         <div
           className={cn(

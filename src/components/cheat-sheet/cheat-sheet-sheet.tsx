@@ -6,13 +6,19 @@ import {
   getDocumentThemeDesign,
 } from "@/lib/document-themes";
 import {
+  CUSTOM_PAPER_DEFAULT,
   getPaperDims,
+  normalizeCustomPaperSize,
+  normalizePrintMargins,
   PAPER_SIZE_OPTIONS,
+  printMarginsToPx,
+  resolvePrintMargins,
+  type CustomPaperSize,
   type PaperOrientation,
   type PaperSizeId,
+  type PrintMarginsMm,
 } from "@/lib/print-options";
 import {
-  marginMmToPx,
   normalizePrintMarginMm,
   PRINT_MARGIN_DEFAULT_MM,
 } from "@/components/print/course-paper";
@@ -115,8 +121,13 @@ export interface CheatSheetPrintOptions {
   printStyle?: PrintStyle;
   /** Legacy margin id — kept for old saves, mapped to `marginMm` on load. */
   margin?: CheatSheetMargin;
-  /** Content margin inside the sheet, in millimetres (0–25, Small = 6). */
+  /** Content margin inside the sheet, in millimetres (0–25, Small = 6).
+   *  Legacy uniform margin — kept for old saves; `margins` wins when set. */
   marginMm?: number;
+  /** Per-side content margins in mm (6 on every side is the old default). */
+  margins?: PrintMarginsMm;
+  /** User-defined sheet, used when `paper` is "custom". */
+  customPaper?: CustomPaperSize;
   paper?: PaperSizeId;
   orientation?: PaperOrientation;
   columns?: CheatSheetColumns;
@@ -132,6 +143,13 @@ export const DEFAULT_CHEAT_SHEET_PRINT_OPTIONS: Required<CheatSheetPrintOptions>
   printStyle: "design",
   margin: "standard",
   marginMm: PRINT_MARGIN_DEFAULT_MM,
+  margins: {
+    top: PRINT_MARGIN_DEFAULT_MM,
+    right: PRINT_MARGIN_DEFAULT_MM,
+    bottom: PRINT_MARGIN_DEFAULT_MM,
+    left: PRINT_MARGIN_DEFAULT_MM,
+  },
+  customPaper: { ...CUSTOM_PAPER_DEFAULT },
   paper: "a4",
   orientation: "portrait",
   columns: 2,
@@ -158,6 +176,13 @@ export function loadStoredCheatSheetPrint(
     printStyle: "design",
     margin: "standard",
     marginMm: PRINT_MARGIN_DEFAULT_MM,
+    margins: {
+      top: PRINT_MARGIN_DEFAULT_MM,
+      right: PRINT_MARGIN_DEFAULT_MM,
+      bottom: PRINT_MARGIN_DEFAULT_MM,
+      left: PRINT_MARGIN_DEFAULT_MM,
+    },
+    customPaper: { ...CUSTOM_PAPER_DEFAULT },
     paper: "a4",
     orientation: "portrait",
     columns: 2,
@@ -175,6 +200,12 @@ export function loadStoredCheatSheetPrint(
       CHEAT_SHEET_MARGINS.some((item) => item.id === parsed.margin)
         ? (parsed.margin as CheatSheetMargin)
         : undefined;
+    const marginMm =
+      typeof parsed.marginMm === "number"
+        ? normalizePrintMarginMm(parsed.marginMm)
+        : legacyMargin
+          ? legacyCheatSheetMarginMm(legacyMargin)
+          : PRINT_MARGIN_DEFAULT_MM;
     return {
       theme:
         typeof parsed.theme === "string" && EXAM_THEMES.some((item) => item.id === parsed.theme)
@@ -188,12 +219,23 @@ export function loadStoredCheatSheetPrint(
           : "theme",
       printStyle: parsed.printStyle === "friendly" ? "friendly" : "design",
       margin: legacyMargin ?? "standard",
-      marginMm:
-        typeof parsed.marginMm === "number"
-          ? normalizePrintMarginMm(parsed.marginMm)
-          : legacyMargin
-            ? legacyCheatSheetMarginMm(legacyMargin)
-            : PRINT_MARGIN_DEFAULT_MM,
+      marginMm,
+      // A saved per-side setting wins; otherwise the uniform margin (or
+      // the legacy id above) applies to all four sides. Without either,
+      // the Small default — a reload never silently resets the margins.
+      margins:
+        parsed.margins !== undefined
+          ? normalizePrintMargins(parsed.margins, PRINT_MARGIN_DEFAULT_MM)
+          : {
+              top: marginMm,
+              right: marginMm,
+              bottom: marginMm,
+              left: marginMm,
+            },
+      customPaper:
+        parsed.customPaper !== undefined
+          ? normalizeCustomPaperSize(parsed.customPaper)
+          : { ...CUSTOM_PAPER_DEFAULT },
       paper:
         typeof parsed.paper === "string" &&
         PAPER_SIZE_OPTIONS.some((item) => item.id === parsed.paper)
@@ -414,6 +456,8 @@ export function CheatSheetSheet({
   palette = "theme",
   printStyle = "design",
   marginMm = PRINT_MARGIN_DEFAULT_MM,
+  margins,
+  customPaper,
   paper = "a4",
   orientation = "portrait",
   columns = 2,
@@ -426,6 +470,8 @@ export function CheatSheetSheet({
   palette?: ExamPaletteId | "theme";
   printStyle?: PrintStyle;
   marginMm?: number;
+  margins?: PrintMarginsMm;
+  customPaper?: CustomPaperSize;
   paper?: PaperSizeId;
   orientation?: PaperOrientation;
   columns?: CheatSheetColumns;
@@ -440,8 +486,12 @@ export function CheatSheetSheet({
   // every accent on the card — a picked palette really shows, it doesn't
   // just sit in the picker.
   const accent = colors.accent;
-  const dims = getPaperDims(paper, orientation);
-  const pad = marginMmToPx(normalizePrintMarginMm(marginMm));
+  const dims = getPaperDims(paper, orientation, customPaper);
+  // Item 2 — the margin used to be one uniform number; it is now the
+  // saved per-side setting (6mm each side is the old default).
+  const pads = printMarginsToPx(
+    resolvePrintMargins(margins, marginMm, PRINT_MARGIN_DEFAULT_MM),
+  );
   const fontPx = cheatSheetFontPx(fontSize);
   const compactSpacing = spacing === "compact";
   const twoColumns = columns === 2;
@@ -512,7 +562,7 @@ export function CheatSheetSheet({
             <div className="cheat-sheet-accent h-1.5 w-full" style={{ background: accent }} />
             <div
               className={cn("border-b border-border", compactSpacing ? "pb-3 pt-3" : "pb-4 pt-4")}
-              style={{ paddingLeft: pad, paddingRight: pad }}
+              style={{ paddingLeft: pads.left, paddingRight: pads.right }}
             >
               <div className="flex flex-wrap items-center gap-2">
                 {sheet.subject ? (
@@ -556,7 +606,12 @@ export function CheatSheetSheet({
                 compactSpacing ? "gap-2" : "gap-3",
                 twoColumns ? "sm:grid-cols-2" : "grid-cols-1",
               )}
-              style={{ padding: pad }}
+              style={{
+                paddingTop: pads.top,
+                paddingRight: pads.right,
+                paddingBottom: pads.bottom,
+                paddingLeft: pads.left,
+              }}
             >
               {sheet.sections.map((section, sectionIndex) => {
                 // Alternate sections carry a whisper of the accent so the grid
@@ -633,7 +688,7 @@ export function CheatSheetSheet({
             </div>
             <div
               className="cheat-sheet-footer flex items-center gap-2 border-t border-border py-2.5 text-[0.85em] text-muted-foreground"
-              style={{ paddingLeft: pad, paddingRight: pad }}
+              style={{ paddingLeft: pads.left, paddingRight: pads.right }}
             >
               <span
                 aria-hidden

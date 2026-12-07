@@ -29,15 +29,23 @@ import {
 } from "@/lib/interactive";
 import { TYPE_LABELS } from "@/lib/answers";
 import {
+  CUSTOM_PAPER_DEFAULT,
+  cssPadding,
   footerBottomOffset,
   footerFloor,
   getPaperDims,
-  PRINT_MARGIN_PX,
+  printMarginsToPx,
+  resolvePrintMargins,
+  type CustomPaperSize,
   type PaperFontScale,
   type PaperOrientation,
   type PaperSizeId,
+  type PrintMarginsMm,
 } from "@/lib/print-options";
-import { marginMmToPx, normalizePrintMarginMm, printStylesheet } from "@/components/print/course-paper";
+import {
+  PRINT_MARGIN_DEFAULT_MM,
+  printStylesheet,
+} from "@/components/print/course-paper";
 import type { Deck, Question, QuestionType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -63,8 +71,13 @@ export interface DeckFlashcardsOptions {
   cutGuides?: boolean;
   /** Feature 124 — cards per sheet, A7/A6 only (larger paper stays 1). */
   cardsPerSheet?: 1 | 2 | 4;
-  /** Content margin inside each sheet, in millimetres (0–25, Small = 6). */
+  /** Content margin inside each sheet, in millimetres (0–25, Small = 6).
+   *  Legacy uniform margin — kept for old saves; `margins` wins when set. */
   marginMm?: number;
+  /** Per-side content margins in mm (6 on every side is the old default). */
+  margins?: PrintMarginsMm;
+  /** User-defined sheet, used when `paper` is "custom". */
+  customPaper?: CustomPaperSize;
 }
 
 export const STORAGE_KEY_DECK_FLASHCARDS_PRINT = "knowly.deck-flashcards-print.v1";
@@ -82,11 +95,18 @@ export const defaultDeckFlashcardsOptions: DeckFlashcardsOptions = {
   cutGuides: false,
   cardsPerSheet: 1,
   marginMm: 6,
+  // No `margins` here on purpose: the studio loads saved options by
+  // spreading them over these defaults, and a per-side setting in the
+  // defaults would outrank an old save's `marginMm` — the exact
+  // margin-dropped-on-reload bug item 2 is about. With `margins`
+  // absent, the resolver falls through to `marginMm` (6mm); once the
+  // user picks margins in the studio, `margins` is set and wins.
+  customPaper: { ...CUSTOM_PAPER_DEFAULT },
 };
 
 /** Known paper id passes through; anything else (old or corrupt saves) → A6. */
 export function normalizeFlashcardsPaper(value: unknown): PaperSizeId {
-  const known: PaperSizeId[] = ["a7", "a6", "a5", "a4", "a3", "letter", "legal", "b5"];
+  const known: PaperSizeId[] = ["a7", "a6", "a5", "a4", "a3", "letter", "legal", "b5", "custom"];
   return typeof value === "string" && (known as string[]).includes(value)
     ? (value as PaperSizeId)
     : "a6";
@@ -800,7 +820,7 @@ function FlashcardSheet({
   fontPx,
   scale,
   cutGuides,
-  marginMm,
+  margins,
 }: {
   deck: Deck;
   /** one face, or 2/4 faces when "N per sheet" is on (A7/A6 only) */
@@ -812,18 +832,22 @@ function FlashcardSheet({
   fontPx: number;
   scale: number;
   cutGuides: boolean;
-  marginMm?: number;
+  /** Per-side content margins, already resolved to four sides in mm. */
+  margins: PrintMarginsMm;
 }) {
-  const pad = marginMmToPx(normalizePrintMarginMm(marginMm));
-  const padX = pad;
-  const padTop = pad;
+  // Item 2 — the margin used to be one uniform number; it is now the
+  // saved per-side setting (6mm each side is the old default).
+  const pads = printMarginsToPx(margins);
+  const padLeft = pads.left;
+  const padRight = pads.right;
+  const padTop = pads.top;
   // Footer clearance: the sheet's footer band sits footerFloor(pad) above
   // the sheet edge, so the card faces end there — the old bottom padding
   // was just `pad` (23px at the default 6mm margin), while the footer band
   // reaches 45px up the sheet, so long card content painted 22px into the
   // footer. The faces are overflow-hidden, so anything past this line is
   // clipped at the footer floor, never overprinted.
-  const padBottom = Math.max(pad, footerFloor(pad));
+  const padBottom = Math.max(pads.bottom, footerFloor(pads.bottom));
   // Overflow detection (#36): the sheet is fixed-size with overflow-hidden,
   // so long content used to be cut off silently — worst on A7. Measure the
   // sheet in the preview and auto-shrink the font for this sheet until it
@@ -896,7 +920,7 @@ function FlashcardSheet({
           {perSheet === 1 ? (
             <div
               style={{
-                padding: `${padTop}px ${padX}px ${padBottom}px`,
+                padding: cssPadding(padTop, padRight, padBottom, padLeft),
                 height: "100%",
               }}
             >
@@ -918,7 +942,7 @@ function FlashcardSheet({
                 // padBottom already reserves the footer floor (see above);
                 // the old extra 22px here was a partial allowance for the
                 // same band, now subsumed.
-                padding: `${padTop}px ${padX}px ${padBottom}px`,
+                padding: cssPadding(padTop, padRight, padBottom, padLeft),
               }}
             >
               {sides.map((side) => (
@@ -938,8 +962,8 @@ function FlashcardSheet({
               className="absolute inset-x-0"
               style={{
                 bottom: footerBottomOffset(padBottom) + 26,
-                paddingLeft: padX,
-                paddingRight: padX,
+                paddingLeft: padLeft,
+                paddingRight: padRight,
               }}
             >
               <p className="rounded-md border border-warning/50 bg-warning/10 px-2.5 py-1 text-[10px] font-semibold text-warning">
@@ -951,8 +975,8 @@ function FlashcardSheet({
             className="absolute inset-x-0"
             style={{
               bottom: footerBottomOffset(padBottom),
-              paddingLeft: padX,
-              paddingRight: padX,
+              paddingLeft: padLeft,
+              paddingRight: padRight,
             }}
           >
             <div
@@ -981,7 +1005,7 @@ export function DeckFlashcardsPaper({
   options: DeckFlashcardsOptions;
 }) {
   const paper = normalizeFlashcardsPaper(options.paper);
-  const dims = getPaperDims(paper, options.orientation);
+  const dims = getPaperDims(paper, options.orientation, options.customPaper);
   const fontPx = flashcardFontPx(paper, options.fontScale);
   const skin = paperThemeVars(options.theme, options.palette, deck.color);
 
@@ -1060,7 +1084,11 @@ export function DeckFlashcardsPaper({
             dims={dims}
             fontPx={fontPx}
             scale={scale}
-            marginMm={options.marginMm}
+            margins={resolvePrintMargins(
+              options.margins,
+              options.marginMm,
+              PRINT_MARGIN_DEFAULT_MM,
+            )}
             cutGuides={options.cutGuides ?? false}
           />
         ))}

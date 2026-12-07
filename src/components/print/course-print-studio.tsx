@@ -20,11 +20,13 @@ import { PageHeader } from "@/components/app-shell";
 import {
   BREAK_OPTIONS,
   COVER_OPTIONS,
+  CUSTOM_PAPER_DEFAULT,
   FONT_SCALE_OPTIONS,
   FOOTER_OPTIONS,
   HERO_LAYOUT_OPTIONS,
   PAPER_COLUMN_OPTIONS,
   PAPER_SIZE_OPTIONS,
+  PRINT_MARGIN_HALF_INCH_MM,
   SPACING_MAX,
   SPACING_MIN,
   SPACING_STEP,
@@ -32,9 +34,12 @@ import {
   defaultCoursePrintOptions,
   getPaperDims,
   normalizeSpacing,
+  resolvePrintMargins,
   type CoursePrintOptions,
 } from "@/lib/print-options";
 import { CoursePaper } from "@/components/print/course-paper";
+import { CustomPaperControl } from "@/components/print/custom-paper-control";
+import { MarginControl } from "@/components/print/print-margin-control";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
@@ -151,7 +156,7 @@ export function CoursePrintStudio({ course }: { course: Course }) {
   const exportAbortRef = useRef<AbortController | null>(null);
   const cancelExport = () => exportAbortRef.current?.abort();
   const docxWorking = exportState.kind === "working";
-  const dims = getPaperDims(options.paper, options.orientation);
+  const dims = getPaperDims(options.paper, options.orientation, options.customPaper);
 
   useEffect(() => {
     void (async () => {
@@ -430,8 +435,26 @@ export function CoursePrintStudio({ course }: { course: Course }) {
                   />
                 ))}
               </div>
+              {options.paper === "custom" && (
+                <div className="mt-3">
+                  <CustomPaperControl
+                    value={options.customPaper ?? CUSTOM_PAPER_DEFAULT}
+                    onChange={(customPaper) => patch({ customPaper })}
+                  />
+                </div>
+              )}
+              <div className="mt-3">
+                <MarginControl
+                  value={resolvePrintMargins(
+                    options.margins,
+                    undefined,
+                    PRINT_MARGIN_HALF_INCH_MM,
+                  )}
+                  onChange={(margins) => patch({ margins })}
+                />
+              </div>
               <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                Every sheet keeps a 0.5in margin around the words — pick “Margins: None” when
+                The margins above are the margins that print — pick “Margins: None” when
                 printing and the paper art still runs edge to edge. Two columns flows the
                 lessons into a dense newspaper-style layout; Word export stays single-column.
               </p>

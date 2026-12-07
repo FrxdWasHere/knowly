@@ -15,12 +15,14 @@ import {
   LayoutGrid,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDownToLine } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { ExamPaper } from "@/components/print/exam-paper";
+import { CustomPaperControl } from "@/components/print/custom-paper-control";
+import { MarginControl } from "@/components/print/print-margin-control";
 import { MultiPaperConfig } from "@/components/print/multi-paper-config";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
@@ -58,6 +60,14 @@ import {
   type QuestionEdit,
 } from "@/lib/exam-print";
 import { TYPE_LABELS } from "@/lib/answers";
+import {
+  CUSTOM_PAPER_DEFAULT,
+  loadExamPrintPrefs,
+  PAPER_SIZE_OPTIONS,
+  PRINT_MARGIN_HALF_INCH_MM,
+  resolvePrintMargins,
+  saveExamPrintPrefs,
+} from "@/lib/print-options";
 import type { GeneratedBulkPaper } from "@/lib/exam-bulk";
 import { validateDeckJson, validateQuestionsJson } from "@/lib/schema";
 import { buildPrintExamShareSnapshot } from "@/lib/share-content";
@@ -394,12 +404,25 @@ function PrintExamPage() {
   const [nonce, setNonce] = useState(0);
   const [options, setOptions] = useState<ExamOptions>(() => ({
     ...defaultExamOptions(),
+    ...loadExamPrintPrefs(),
     studentName: state.settings.displayName,
     studentClass: [state.settings.gradeLevel, state.settings.school].filter(Boolean).join(" · "),
     ...(fromPaper ? fromPaper.options : {}),
   }));
 
   const set = (patch: Partial<ExamOptions>) => setOptions((o) => ({ ...o, ...patch }));
+
+  // The builder keeps nothing in localStorage except these paper choices:
+  // a reload restores the paper size and margins, while titles and
+  // subjects still start fresh.
+  useEffect(() => {
+    saveExamPrintPrefs({
+      paper: options.paper,
+      orientation: options.orientation,
+      margins: options.margins,
+      customPaper: options.customPaper,
+    });
+  }, [options.paper, options.orientation, options.margins, options.customPaper]);
 
   const [mode, setMode] = useState<"single" | "bulk">("single");
   const [bulkPapers, setBulkPapers] = useState<GeneratedBulkPaper[] | null>(null);
@@ -954,6 +977,57 @@ function PrintExamPage() {
 
           <section className="panel space-y-4 p-5">
             <h2 className="text-sm font-semibold">Look & style</h2>
+            <div className="space-y-2">
+              <Label className="text-xs">Paper</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {PAPER_SIZE_OPTIONS.map((size) => (
+                  <Chip
+                    key={size.id}
+                    active={(options.paper ?? "a4") === size.id}
+                    onClick={() => set({ paper: size.id })}
+                  >
+                    {size.label}
+                    <span className="ml-1.5 text-[10px] text-muted-foreground">{size.sub}</span>
+                  </Chip>
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <Chip
+                  active={(options.orientation ?? "portrait") === "portrait"}
+                  onClick={() => set({ orientation: "portrait" })}
+                >
+                  Portrait
+                </Chip>
+                <Chip
+                  active={(options.orientation ?? "portrait") === "landscape"}
+                  onClick={() => set({ orientation: "landscape" })}
+                >
+                  Landscape
+                </Chip>
+              </div>
+              {options.paper === "custom" && (
+                <div className="mt-3">
+                  <CustomPaperControl
+                    value={options.customPaper ?? CUSTOM_PAPER_DEFAULT}
+                    onChange={(customPaper) => set({ customPaper })}
+                  />
+                </div>
+              )}
+              <div className="mt-3">
+                <MarginControl
+                  value={resolvePrintMargins(
+                    options.margins,
+                    undefined,
+                    PRINT_MARGIN_HALF_INCH_MM,
+                  )}
+                  onChange={(margins) => set({ margins })}
+                />
+              </div>
+              <p className="text-[11px] leading-4 text-muted-foreground">
+                The margins above are the margins that print — pick “Margins:
+                None” when printing and the paper still sits inside them.
+              </p>
+            </div>
             <div className="space-y-2">
               <Label className="text-xs">Print style</Label>
               <PrintStyleMenu

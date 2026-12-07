@@ -4,11 +4,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
 import {
+  CUSTOM_PAPER_DEFAULT,
   FONT_SCALE_OPTIONS,
   PAPER_SIZE_OPTIONS,
   getPaperDims,
+  marginsAreUniform,
+  resolvePrintMargins,
 } from "@/lib/print-options";
-import { normalizePrintMarginMm } from "@/components/print/course-paper";
+import { PRINT_MARGIN_DEFAULT_MM } from "@/components/print/course-paper";
+import { CustomPaperControl } from "@/components/print/custom-paper-control";
 import {
   DeckFlashcardsPaper,
   defaultDeckFlashcardsOptions,
@@ -109,7 +113,7 @@ export function DeckFlashcardsStudio({ deck }: { deck: Deck }) {
   const exportAbortRef = useRef<AbortController | null>(null);
   // Normalise at use, so an old or corrupt saved paper still prints.
   const paper = normalizeFlashcardsPaper(options.paper);
-  const dims = getPaperDims(paper, options.orientation);
+  const dims = getPaperDims(paper, options.orientation, options.customPaper);
 
   // Feature 129 — editable Word cards: same subset / face filter as the
   // print preview, front and back as table columns with dashed cut borders.
@@ -249,20 +253,42 @@ export function DeckFlashcardsStudio({ deck }: { deck: Deck }) {
                     label="Landscape"
                   />
                 </div>
+                {paper === "custom" && (
+                  <div className="mt-3">
+                    <CustomPaperControl
+                      value={options.customPaper ?? CUSTOM_PAPER_DEFAULT}
+                      onChange={(customPaper) => patch({ customPaper })}
+                    />
+                  </div>
+                )}
                 <div className="mt-3">
                   <MarginControl
-                    value={normalizePrintMarginMm(options.marginMm)}
-                    onChange={(marginMm) => patch({ marginMm })}
+                    value={resolvePrintMargins(
+                      options.margins,
+                      options.marginMm,
+                      PRINT_MARGIN_DEFAULT_MM,
+                    )}
+                    onChange={(margins) => {
+                      // Keep the legacy uniform field in step while the
+                      // sides agree, so old saves and the Word export
+                      // still see the same margin.
+                      const uniform = marginsAreUniform(margins);
+                      patch(
+                        uniform === null
+                          ? { margins }
+                          : { margins, marginMm: uniform },
+                      );
+                    }}
                   />
                 </div>
                 <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                  Margins are settable above — Small (6 mm) is the default, so
-                  more fits on each card. Pick “Margins: None” when printing
-                  and the card still sits centred. For double-sided printing,
-                  flip on the short edge in portrait and the long edge in
-                  landscape, so each back lands behind its front. Pick the
-                  matching paper size in the print dialog, or the printer
-                  will scale the cards.
+                  Margins are settable above, per side — Small (6 mm) is the
+                  default, so more fits on each card. Pick “Margins: None”
+                  when printing and the card still sits centred. For
+                  double-sided printing, flip on the short edge in portrait
+                  and the long edge in landscape, so each back lands behind
+                  its front. Pick the matching paper size in the print
+                  dialog, or the printer will scale the cards.
                 </p>
               </OptionGroup>
 

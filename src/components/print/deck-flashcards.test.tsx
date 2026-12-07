@@ -158,12 +158,13 @@ describe("paper sizes — A7 is the smallest, A3 the largest", () => {
     expect(getPaperDims("a3", "portrait")).toEqual({ width: 1123, height: 1587 });
   });
 
-  it("the size picker offers A7, A6 and A3", () => {
+  it("the size picker offers A7, A6 and A3 — plus Custom", () => {
     const ids = PAPER_SIZE_OPTIONS.map((size) => size.id);
     expect(ids).toContain("a7");
     expect(ids).toContain("a6");
     expect(ids).toContain("a3");
-    expect(ids).toHaveLength(8);
+    expect(ids).toContain("custom");
+    expect(ids).toHaveLength(9);
   });
 
   it("normalizeFlashcardsPaper falls back to A6", () => {
