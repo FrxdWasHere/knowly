@@ -1,11 +1,11 @@
-import katex from "katex";
-
 /**
- * Math & LaTeX support.
+ * Math & LaTeX support — the KaTeX-free half.
  *
- * Knowly never calls out to the network — KaTeX renders equations entirely
- * locally, and these helpers just split a piece of text into plain-language
- * and math segments so the UI can show real typeset equations.
+ * These helpers just split a piece of text into plain-language and math
+ * segments (and carry the symbol palette for typed answers), so any screen
+ * can detect maths without paying for the renderer. The actual typesetting
+ * lives in `./latex` and is loaded on demand by `MathText` (item 106) —
+ * KaTeX must not ride along in the initial bundle.
  *
  * Supported delimiters (matching what Prompt Forge asks the user's AI for):
  * - display math:  $$…$$  or  \[…]\
@@ -95,32 +95,6 @@ export function splitMath(text: string): MathSegment[] {
   }
   flush();
   return segments;
-}
-
-/** Render a LaTeX snippet to self-contained HTML (KaTeX, no external requests).
- * Results are cached: study screens typeset the same questions over and over
- * during store-driven re-renders. */
-const latexCache = new Map<string, string>();
-
-export function latexHtml(source: string, display: boolean): string {
-  const key = (display ? "d:" : "i:") + source;
-  let html = latexCache.get(key);
-  if (html === undefined) {
-    try {
-      html = katex.renderToString(source, {
-        displayMode: display,
-        throwOnError: false,
-        strict: "ignore",
-        trust: false,
-        output: "html",
-      });
-    } catch {
-      html = source.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    }
-    if (latexCache.size > 4000) latexCache.clear();
-    latexCache.set(key, html);
-  }
-  return html;
 }
 
 /* ------------------------------------------------------------------ *

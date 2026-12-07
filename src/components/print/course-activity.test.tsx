@@ -8,7 +8,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { CoursePaper, defaultCoursePrintOptions } from "./course-paper";
+import { CoursePaper } from "./course-paper";
+import { defaultCoursePrintOptions } from "@/lib/print-options";
 import type { Course, Deck, Question } from "@/lib/types";
 
 function q(id: string, question: string, answer: string): Question {

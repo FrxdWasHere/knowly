@@ -15,10 +15,15 @@
  * every member sees the same countdown without a broadcast. When the
  * host leaves, hosting passes to the earliest-joined member who is still
  * here (Item 75 — host migration, mirroring live rooms); the room only
- * closes when the last member leaves or the host closes it.
+ * closes when the last member leaves or the host closes it. Feature 140:
+ * focus blocks run in Pomodoro-style cycles (focus, then a 5-minute
+ * break, then focus again) from the same single timestamp, and when the
+ * host leaves the room hands over to the longest-present member instead
+ * of closing.
  */
 
 import type { StudyRoom, StudyRoomMember } from "./types";
+import type { NewActivityEvent } from "./activity";
 
 /** Heartbeat interval while the room page is open. */
 export const STUDY_HEARTBEAT_INTERVAL_MS = 60_000;
@@ -147,4 +152,129 @@ export function sortRoomMembers(
 /** What a member row shows for "what are you studying". */
 export function studyingLabel(member: StudyRoomMember): string {
   return member.studying.trim() || "Just studying";
+}
+
+/* ------------------------------------------------------------------ */
+/* Focus sessions with breaks, recaps and host handover (feature 140) */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Break length between focus blocks, in minutes. Fixed at 5 — the
+ * `study_rooms` row has no break column, and a fixed break needs no
+ * migration. A room's cycles are focus (room.focus_minutes), break (5),
+ * focus, break… from the same `focus_started_at` timestamp, so every
+ * member still computes the same countdown without a broadcast.
+ */
+export const FOCUS_BREAK_MINUTES = 5;
+
+export type FocusCyclePhase = "focus" | "break";
+
+/** Where a room is in its focus/break cycle, or null when no block runs. */
+export interface FocusCycleState {
+  phase: FocusCyclePhase;
+  /** 0-based: how many focus blocks have already finished. */
+  cycleIndex: number;
+  /** When the current phase ends (ms since epoch). */
+  endsAtMs: number;
+  /** Milliseconds left in the current phase. */
+  remainingMs: number;
+}
+
+/**
+ * Pomodoro-style cycle state from the room row. The first cycle starts
+ * at `focus_started_at`; each cycle is one focus block plus one break.
+ * Null when the host has not started a block yet.
+ */
+export function focusCycleState(
+  room: StudyRoom,
+  nowMs: number = Date.now(),
+): FocusCycleState | null {
+  if (!room.focus_started_at) return null;
+  const startedMs = Date.parse(room.focus_started_at);
+  if (Number.isNaN(startedMs)) return null;
+  const focusMs = room.focus_minutes * 60_000;
+  const breakMs = FOCUS_BREAK_MINUTES * 60_000;
+  const cycleMs = focusMs + breakMs;
+  if (cycleMs <= 0) return null;
+  const elapsed = Math.max(0, nowMs - startedMs);
+  const cycleIndex = Math.floor(elapsed / cycleMs);
+  const within = elapsed % cycleMs;
+  if (within < focusMs) {
+    const endsAtMs = startedMs + cycleIndex * cycleMs + focusMs;
+    return { phase: "focus", cycleIndex, endsAtMs, remainingMs: endsAtMs - nowMs };
+  }
+  const endsAtMs = startedMs + (cycleIndex + 1) * cycleMs;
+  return { phase: "break", cycleIndex, endsAtMs, remainingMs: endsAtMs - nowMs };
+}
+
+/**
+ * Host handover: when the host leaves, the room passes to the
+ * longest-present member — earliest `joined_at` among the members who
+ * are still here (not away), falling back to the earliest joiner of
+ * all when everyone is away. Null when nobody is left to hand to.
+ */
+export function pickNextHost(
+  members: StudyRoomMember[],
+  currentHostId: string,
+  nowMs: number = Date.now(),
+): StudyRoomMember | null {
+  const candidates = members.filter((member) => member.user_id !== currentHostId);
+  if (candidates.length === 0) return null;
+  const present = candidates.filter((member) => !isMemberAway(member.last_seen, nowMs));
+  const pool = present.length > 0 ? present : candidates;
+  return [...pool].sort((a, b) => a.joined_at.localeCompare(b.joined_at))[0] ?? null;
+}
+
+/** What a room's close posts to the activity feed. */
+export interface RoomRecap {
+  roomTitle: string;
+  /** Whole focus minutes the room ran (completed blocks + partial block). */
+  totalFocusMinutes: number;
+  /** Display names of the members still present at close. */
+  focusedNames: string[];
+  presentCount: number;
+  memberCount: number;
+}
+
+/**
+ * Build the recap for a closing room: who was still here, and how many
+ * focus minutes the room ran. Focus minutes count completed cycles'
+ * focus blocks plus the partial block in progress; breaks never count.
+ */
+export function buildRoomRecap(
+  room: StudyRoom,
+  members: StudyRoomMember[],
+  nowMs: number = Date.now(),
+): RoomRecap {
+  let totalFocusMinutes = 0;
+  if (room.focus_started_at) {
+    const startedMs = Date.parse(room.focus_started_at);
+    if (!Number.isNaN(startedMs)) {
+      const focusMs = room.focus_minutes * 60_000;
+      const cycleMs = focusMs + FOCUS_BREAK_MINUTES * 60_000;
+      const elapsed = Math.max(0, nowMs - startedMs);
+      const fullCycles = Math.floor(elapsed / cycleMs);
+      const within = elapsed % cycleMs;
+      totalFocusMinutes = Math.floor(
+        (fullCycles * focusMs + Math.min(within, focusMs)) / 60_000,
+      );
+    }
+  }
+  const present = members.filter((member) => !isMemberAway(member.last_seen, nowMs));
+  return {
+    roomTitle: room.title,
+    totalFocusMinutes,
+    focusedNames: present.map((member) => member.display_name),
+    presentCount: present.length,
+    memberCount: members.length,
+  };
+}
+
+/** The activity-feed event a room close logs (best-effort — never blocks the close). */
+export function buildRoomRecapEvent(recap: RoomRecap): NewActivityEvent {
+  return {
+    action_type: "study_room_recap",
+    deck_title: recap.roomTitle,
+    score: recap.totalFocusMinutes,
+  };
 }

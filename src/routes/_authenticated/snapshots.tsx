@@ -13,6 +13,8 @@ import {
   discardCorruptState,
   type CorruptStateInfo,
 } from "@/store/knowly";
+import { saveAvatar } from "@/lib/avatar-store";
+import { saveWallpaper } from "@/lib/wallpaper-store";
 import { createId } from "@/lib/id";
 import { loadRestorePoints, saveRestorePoints, type RestorePoint } from "@/lib/cloud-local-content";
 import { downloadOrShare } from "@/lib/download-or-share";
@@ -110,13 +112,17 @@ function SnapshotsPage() {
     // Route through the same normalization/migration as import — a restore
     // point taken on an old version must not land verbatim and crash pages
     // that expect newer collections.
-    setState((current) => {
-      const next = normalizeState(snap.data);
-      return {
-        ...next,
-        settings: { ...next.settings, developerMode: current.settings.developerMode },
-      };
-    });
+    const next = normalizeState(snap.data);
+    setState((current) => ({
+      ...next,
+      settings: { ...next.settings, developerMode: current.settings.developerMode },
+    }));
+    // Item 103: the avatar and wallpaper live in IndexedDB, not the state
+    // blob — sync them to the restored values (or clear them when the
+    // snapshot has none), exactly as importState does, or the old ones
+    // resurrect on the next reload.
+    void saveWallpaper(next.settings.wallpaper ?? null);
+    void saveAvatar(next.settings.avatarImage ?? null);
     // Restoring is the user's confirmation to replace the (possibly
     // quarantined) blob — re-enable the autosave.
     acknowledgeLoadFailure();

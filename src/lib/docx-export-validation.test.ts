@@ -8,7 +8,7 @@
  * code first (see the coordinator's report for the fail-before list).
  */
 import { inflateRawSync } from "node:zlib";
-import { defaultCoursePrintOptions } from "@/components/print/course-paper";
+import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { defaultExamOptions, type ExamOptions } from "@/lib/exam-print";
 import type { Course, CourseBlock, Module, Question } from "@/lib/types";
 import {

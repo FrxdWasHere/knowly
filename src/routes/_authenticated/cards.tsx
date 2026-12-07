@@ -5,6 +5,7 @@ import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { MathText } from "@/components/math/math-text";
 import { QuestionRationales } from "@/components/questions/question-rationales";
+import { PauseCardButton } from "@/components/srs/pause-card-button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -363,7 +364,7 @@ function CardBrowserPage() {
                       <MathText text={displayAnswer(q)} />
                     </p>
                     <QuestionRationales question={q} />
-                    <div className="mt-4 flex gap-2">
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
                       <Link
                         to="/decks/$deckId"
                         params={{ deckId }}
@@ -371,6 +372,10 @@ function CardBrowserPage() {
                       >
                         Open deck
                       </Link>
+                      <PauseCardButton deckId={deckId} questionId={q.id} />
+                      <span className="text-[11px] text-muted-foreground">
+                        Pause hides the card from study · flag marks it broken
+                      </span>
                     </div>
                   </div>
                 )}

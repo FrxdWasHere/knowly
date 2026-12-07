@@ -5,8 +5,10 @@ import {
   cheatSheetIsEmpty,
   cheatSheetStats,
   createCheatSheet,
+  estimateCheatSheetFit,
   normalizeCheatSheet,
   validateCheatSheetJson,
+  type CheatSheet,
 } from "./cheat-sheets";
 
 describe("createCheatSheet", () => {
@@ -243,5 +245,72 @@ describe("blankCheatSheetSection", () => {
     expect(section.title).toBe("Topic");
     expect(section.points).toHaveLength(1);
     expect(section.points[0].text).toBe("");
+  });
+});
+
+describe("estimateCheatSheetFit — feature 133, fits on one page", () => {
+  const sheetWithSections = (sectionCount: number, pointsPerSection: number): CheatSheet => {
+    const sheet = createCheatSheet("Big sheet");
+    sheet.sections = Array.from({ length: sectionCount }, (_, s) => ({
+      id: `sec-${s}`,
+      title: `Section ${s + 1}`,
+      points: Array.from({ length: pointsPerSection }, (_, p) => ({
+        id: `pt-${s}-${p}`,
+        text: `Key point ${p + 1} with a short bit of text.`,
+      })),
+    }));
+    return sheet;
+  };
+
+  it("a small sheet fits on one page", () => {
+    const fit = estimateCheatSheetFit(sheetWithSections(3, 3));
+    expect(fit.fitsOnePage).toBe(true);
+    expect(fit.estimatedPages).toBe(1);
+    expect(fit.sectionsOver).toEqual([]);
+  });
+
+  it("an 80-section sheet spills over and names the sections", () => {
+    const fit = estimateCheatSheetFit(sheetWithSections(80, 5));
+    expect(fit.fitsOnePage).toBe(false);
+    expect(fit.estimatedPages).toBeGreaterThan(1);
+    expect(fit.sectionsOver.length).toBeGreaterThan(0);
+    // The first sections fit; the spill starts later in the sheet.
+    expect(fit.sectionsOver[0]).toMatch(/^Section /);
+    expect(fit.sectionsOver).not.toContain("Section 1");
+  });
+
+  it("compact mode pulls a borderline sheet back onto one page", () => {
+    // Find a sheet size that overflows normal but fits compact.
+    let found: CheatSheet | null = null;
+    for (let sections = 6; sections <= 12; sections++) {
+      const candidate = sheetWithSections(sections, 8);
+      if (
+        !estimateCheatSheetFit(candidate).fitsOnePage &&
+        estimateCheatSheetFit(candidate, { compact: true }).fitsOnePage
+      ) {
+        found = candidate;
+        break;
+      }
+    }
+    expect(found).not.toBeNull();
+    const normal = estimateCheatSheetFit(found!);
+    const compact = estimateCheatSheetFit(found!, { compact: true });
+    expect(normal.fitsOnePage).toBe(false);
+    expect(compact.fitsOnePage).toBe(true);
+    expect(compact.estimatedHeightMm).toBeLessThan(normal.estimatedHeightMm);
+  });
+
+  it("narrow margins give more room than wide ones", () => {
+    const sheet = sheetWithSections(10, 6);
+    const narrow = estimateCheatSheetFit(sheet, { margin: "narrow" });
+    const wide = estimateCheatSheetFit(sheet, { margin: "wide" });
+    expect(narrow.pageHeightMm).toBeGreaterThan(wide.pageHeightMm);
+    expect(narrow.sectionsOver.length).toBeLessThanOrEqual(wide.sectionsOver.length);
+  });
+
+  it("an empty sheet fits", () => {
+    const sheet = createCheatSheet("Empty");
+    sheet.sections = [];
+    expect(estimateCheatSheetFit(sheet).fitsOnePage).toBe(true);
   });
 });

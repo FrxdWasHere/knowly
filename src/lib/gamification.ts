@@ -138,6 +138,51 @@ export function overrideQuizAnswer(
   };
 }
 
+/**
+ * Feature 125 — fold a "retry incorrect" run back into the original quiz
+ * result. Each retried answer replaces its original (by question id); score,
+ * percentage, pass state and XP are recomputed from the corrected answers
+ * with the same combo replay `overrideQuizAnswer` uses, so a successful
+ * retry truly corrects the record instead of stacking a second session on
+ * top of the first. Returns null when no answer changed correctness — the
+ * caller then leaves the stored session alone.
+ */
+export function mergeRetryAnswers(
+  result: QuizResult,
+  retryAnswers: AnswerRecord[],
+  xpEnabled: boolean,
+): QuizResult | null {
+  const byId = new Map<string, AnswerRecord>();
+  for (const a of retryAnswers) byId.set(a.questionId, a);
+  let changed = false;
+  const answers = result.answers.map((a) => {
+    const retry = byId.get(a.questionId);
+    if (!retry || retry.correct === a.correct) return a;
+    changed = true;
+    return { ...retry };
+  });
+  if (!changed) return null;
+  const answered = answers.filter((a) => !a.skipped).length;
+  const score = answers.filter((a) => a.correct).length;
+  const percentage = answered ? Math.round((score / answered) * 100) : 0;
+  let xpEarned = 0;
+  if (xpEnabled) {
+    let combo = 0;
+    for (const a of answers) {
+      xpEarned += xpForAnswer(a, combo);
+      combo = a.correct && !a.skipped ? combo + 1 : 0;
+    }
+  }
+  return {
+    ...result,
+    answers,
+    score,
+    percentage,
+    passed: percentage >= result.config.passingScore,
+    xpEarned,
+  };
+}
+
 export interface Achievement {
   id: string;
   name: string;
