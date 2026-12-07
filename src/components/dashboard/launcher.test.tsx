@@ -89,4 +89,13 @@ describe("LauncherGrid", () => {
     const html = await renderGrid(ICONS, 120);
     expect(html).toContain("99+");
   });
+
+  it("renders the due-count badge with the primary-foreground token, not white", async () => {
+    // White 10px text on the dark-mode primary (lightened coral) measures
+    // 3.04:1; text-primary-foreground measures 6.09:1. In light mode both
+    // pass, so the token is the only correct choice in both themes.
+    const html = await renderGrid(ICONS, 5);
+    expect(html).toContain("text-primary-foreground");
+    expect(html).not.toContain("text-white");
+  });
 });

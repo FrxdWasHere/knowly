@@ -278,6 +278,43 @@ describe("theme resolution", () => {
   });
 });
 
+describe("applyThemeToRoot persists the choice", () => {
+  it("toggling light -> dark writes the cache with the dark choice", async () => {
+    const { root, storage } = installFakeDom("/", false);
+    applyThemeToRoot(lightSettings());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const lightCache = JSON.parse(
+      storage.store.get(THEME_CACHE_KEY) ?? "null",
+    ) as { theme?: unknown; mode?: unknown } | null;
+    expect(lightCache?.theme).toBe("light");
+    expect(lightCache?.mode).toBe("light");
+    expect(root.classList.contains("dark")).toBe(false);
+    applyThemeToRoot(darkSettings());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const darkCache = JSON.parse(
+      storage.store.get(THEME_CACHE_KEY) ?? "null",
+    ) as { theme?: unknown; mode?: unknown } | null;
+    expect(darkCache?.theme).toBe("dark");
+    expect(darkCache?.mode).toBe("dark");
+    expect(root.classList.contains("dark")).toBe(true);
+  });
+
+  it("a system choice persists as system, not as the resolved value", async () => {
+    const { root, storage } = installFakeDom("/", true);
+    applyThemeToRoot(systemSettings());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const cache = JSON.parse(storage.store.get(THEME_CACHE_KEY) ?? "null") as {
+      theme?: unknown;
+      mode?: unknown;
+    } | null;
+    // The bootstrap re-resolves "system" against the OS on every load
+    // instead of freezing the last resolved value.
+    expect(cache?.theme).toBe("system");
+    expect(cache?.mode).toBe("dark");
+    expect(root.classList.contains("dark")).toBe(true);
+  });
+});
+
 describe("shared views follow the shared-view rule, not the app setting", () => {
   afterEach(() => {
     restoreDom();

@@ -2305,14 +2305,30 @@ body {
 .document-reading .document-reading-muted {
   color: var(--document-muted);
 }
-/* Screen readers: Tailwind's `text-muted-foreground` is a light-theme grey
-   that goes unreadable on dark document themes (roughly 2–2.5:1 on
-   chalkboard/charcoal). Remap it to the theme's own muted ink, exactly as
-   the print papers already do (`.paper-flow .print-page
-   .text-muted-foreground`). Covers the lesson page, module page and shared
-   view — all three wrap their article in `.document-reading`. */
+/* Screen reading pages: app text tokens inside a document article resolve
+   to the document theme's ink/muted. The app tokens are unreadable
+   whenever the app theme and the document theme disagree — measured:
+   light-app muted on terminal paper 2.40:1, dark-app muted on classic
+   paper 2.31:1, full-strength app foreground ~1:1 either way (essentially
+   invisible); the document vars measure 7.68:1 / 5.22:1. This is the same
+   remap the print side already does for .print-page
+   (course-paper.tsx / module-paper.tsx). Unlayered author CSS, so it
+   beats the Tailwind utilities like the print rule does. The [class*=]
+   form covers the opacity variants (text-foreground/80, /70, hover:,
+   dark:) — the 100% rule first, then the known opacities override it;
+   an unknown future opacity degrades to full-strength ink, which is
+   readable, never to the app token. */
 .document-reading .text-muted-foreground {
   color: var(--document-muted) !important;
+}
+.document-reading [class*="text-foreground"] {
+  color: var(--document-ink) !important;
+}
+.document-reading [class*="text-foreground/80"] {
+  color: color-mix(in srgb, var(--document-ink) 80%, transparent) !important;
+}
+.document-reading [class*="text-foreground/70"] {
+  color: color-mix(in srgb, var(--document-ink) 70%, transparent) !important;
 }
 /* Density slider: paragraph leading and gaps scale with --paper-gap (the
    print density factor, 0.6–1.5, set on the paper root). These rules are
