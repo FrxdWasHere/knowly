@@ -48,6 +48,7 @@ import { TYPE_LABELS } from "@/lib/answers";
 import { courseStats, decksForCourse } from "@/lib/courses";
 import {
   buildDocxPaperArt,
+  DOCX_DOCUMENT_FONT,
   DOCX_FONT_SIZE_HALF_POINTS,
   resolveDocxExamAppearance,
   resolveDocxDesign,
@@ -1485,6 +1486,8 @@ interface BlockContext {
   imageBudget?: DocxImageBudget;
   /** Per-image byte cap (default DOCX_MAX_IMAGE_BYTES). */
   maxImageBytes?: number;
+  /** Body size in half-points: block titles are sized relative to it. */
+  bodyFontSizeHalfPoints?: number;
 }
 
 /**
@@ -1521,6 +1524,12 @@ async function blockChildren(
 ): Promise<(Paragraph | Table)[]> {
   const out: (Paragraph | Table)[] = [];
   const { decksById, questions, warnings, signal, imageBudget, maxImageBytes } = context;
+  // Block titles are small labels, like the print preview's 0.74em
+  // small-caps callout titles — never larger than the body text, and
+  // certainly never larger than the H1 (body × 1.8). They used to be a
+  // flat 22pt, bigger than every heading in the document.
+  const bodyFontSizeHalfPoints =
+    context.bodyFontSizeHalfPoints ?? DOCX_FONT_SIZE_HALF_POINTS.normal;
   const list = blocks ?? [];
   for (const [blockIndex, block] of list.entries()) {
     if (blockIndex > 0 && blockIndex % 16 === 0) {
@@ -1581,7 +1590,12 @@ async function blockChildren(
           indent: { left: 60 },
           spacing: { before: 160, after: 40, line: 300, lineRule: "auto" },
           children: [
-            new TextRun({ text: `Practice · ${label}`, bold: true, size: 22 * 2, color: design.accent }),
+            new TextRun({
+              text: `Practice · ${label}`,
+              bold: true,
+              size: bodyFontSizeHalfPoints,
+              color: design.accent,
+            }),
           ],
         }),
       );
@@ -1631,7 +1645,10 @@ async function blockChildren(
             new TextRun({
               text: block.title || (block.type === "example" ? "Example" : "Note"),
               bold: true,
-              size: 22 * 2, // Slightly larger title
+              // A small bold label, like the preview's small-caps callout
+              // title — the same 0.8× treatment as the header/footer text.
+              size: Math.round(bodyFontSizeHalfPoints * 0.8),
+              allCaps: true,
               color: label,
             }),
           ],
@@ -2099,6 +2116,7 @@ export async function courseDocxBlob(
           signal,
           imageBudget,
           maxImageBytes,
+          bodyFontSizeHalfPoints: DOCX_FONT_SIZE_HALF_POINTS[options.fontScale],
         }),
       );
       renderedQuestions += lesson.questions?.length ?? 0;
@@ -2508,6 +2526,7 @@ export async function moduleDocxBlob(
       signal,
       imageBudget,
       maxImageBytes,
+      bodyFontSizeHalfPoints: DOCX_FONT_SIZE_HALF_POINTS[options.fontScale],
     }),
   );
   await yieldToEventLoop();
@@ -3331,7 +3350,6 @@ export async function examDocxBlob(
     art,
     footerLeft: options.footerText?.trim() || title,
     runningHeader: options.headerText?.trim() || null,
-    fontFamilyOverride: appearance.fontFamily,
     headerAlignment: titleAlignment,
     coverDark: false,
     onStatus,
@@ -3805,7 +3823,6 @@ async function assembleDocx({
   art,
   footerLeft,
   runningHeader,
-  fontFamilyOverride,
   headerAlignment = AlignmentType.CENTER,
   coverDark,
   onStatus,
@@ -3827,7 +3844,6 @@ async function assembleDocx({
   art: { cover?: Uint8Array; wash?: Uint8Array };
   footerLeft: string;
   runningHeader: string | null;
-  fontFamilyOverride?: string;
   headerAlignment?: (typeof AlignmentType)[keyof typeof AlignmentType];
   /** true when page one carries the dark/light themed cover art */
   coverDark: boolean;
@@ -3838,13 +3854,11 @@ async function assembleDocx({
   const dims = getPaperDims(options.paper, options.orientation);
   const contentWidth = px(dims.width - PRINT_MARGIN_PX * 2);
   const bodyFontSizeHalfPoints = DOCX_FONT_SIZE_HALF_POINTS[options.fontScale];
-  const fontFamily =
-    fontFamilyOverride ??
-    (options.typeface === "serif"
-      ? "Georgia"
-      : options.typeface === "theme"
-        ? design.bodyFont
-        : "Calibri");
+  // One document font for every export (see DOCX_DOCUMENT_FONT): the
+  // saved typeface and the theme's body/heading fonts never reach the
+  // .docx — the classic theme's body font is even the literal CSS var
+  // "var(--font-sans-family)", which Word would print as a font name.
+  const fontFamily = DOCX_DOCUMENT_FONT;
   // The slider's percent scales the design's line spacing proportionally:
   // 85% of the rhythm is 85% of the line spacing, so the Word export
   // matches the density the slider shows on screen.
@@ -3863,7 +3877,7 @@ async function assembleDocx({
     next: "Normal",
     quickFormat: true,
     run: {
-      font: design.headingFont,
+      font: fontFamily,
       size: headingSizes[level],
       bold: true,
       color: design.accent,
@@ -3910,7 +3924,7 @@ async function assembleDocx({
     runningHeader,
     design.muted,
     bodyFontSizeHalfPoints,
-    design.headingFont,
+    fontFamily,
     headerAlignment,
     warnings,
   );
@@ -3920,7 +3934,7 @@ async function assembleDocx({
     design.muted,
     contentWidth,
     bodyFontSizeHalfPoints,
-    design.headingFont,
+    fontFamily,
     warnings,
   );
   const coverHeader = coverDark
@@ -3930,7 +3944,7 @@ async function assembleDocx({
         null,
         design.cover.muted,
         bodyFontSizeHalfPoints,
-        design.headingFont,
+        fontFamily,
         headerAlignment,
         warnings,
       )
@@ -3942,7 +3956,7 @@ async function assembleDocx({
         design.cover.muted,
         contentWidth,
         bodyFontSizeHalfPoints,
-        design.headingFont,
+        fontFamily,
         warnings,
       )
     : undefined;

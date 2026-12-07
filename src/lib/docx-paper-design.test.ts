@@ -16,7 +16,7 @@ describe("resolveDocxExamAppearance", () => {
     expect(new Set(designs.map((design) => design.headingRule)).size).toBeGreaterThan(2);
   });
 
-  it("uses the quiz theme, palette, print style, font and font size", () => {
+  it("uses the quiz theme, palette and print style, but always Calibri for the font", () => {
     const appearance = resolveDocxExamAppearance(
       {
         theme: "blueprint",
@@ -31,7 +31,9 @@ describe("resolveDocxExamAppearance", () => {
     expect(appearance.design.theme).toBe("blueprint");
     expect(appearance.design.paletteId).toBe("sky");
     expect(appearance.design.style).toBe("design");
-    expect(appearance.fontFamily).toBe("Georgia");
+    // The saved serif choice never reaches the .docx: Word files carry
+    // no embedded fonts, so every export defaults to Calibri.
+    expect(appearance.fontFamily).toBe("Calibri");
     expect(appearance.fontSizeHalfPoints).toBe(22);
   });
 
@@ -87,13 +89,14 @@ describe("resolveDocxExamAppearance", () => {
   });
 
   it.each([
-    ["classic", "Times New Roman"],
-    ["serif", "Georgia"],
-    ["sans", "Arial"],
-    ["rounded", "Trebuchet MS"],
-    ["mono", "Courier New"],
-    ["handwritten", "Comic Sans MS"],
-  ] as const)("maps the %s font selection to a Word font", (fontFamily, wordFont) => {
+    "default",
+    "classic",
+    "serif",
+    "sans",
+    "rounded",
+    "mono",
+    "handwritten",
+  ] as const)("maps the %s font selection to Calibri — the only Word font", (fontFamily) => {
     const appearance = resolveDocxExamAppearance(
       {
         fontFamily,
@@ -102,7 +105,7 @@ describe("resolveDocxExamAppearance", () => {
       defaultCoursePrintOptions,
     );
 
-    expect(appearance.fontFamily).toBe(wordFont);
+    expect(appearance.fontFamily).toBe("Calibri");
   });
 
   it("uses the same number and option label formats as the paper preview", () => {

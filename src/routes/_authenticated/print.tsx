@@ -127,10 +127,12 @@ const PRINT_TABS: { id: PrintType; label: string; icon: LucideIcon; hint: string
 /**
  * The print hub: a type tab strip over the five print studios. The exam
  * builder is the default tab, so /print with no query renders exactly what
- * it rendered before the hub existed. The other four tabs show a picker
- * first (search + one item per row); picking an item writes ?type=&id= to
- * the URL and renders that item's studio below the picker, with the live
- * preview on the right — the same skeleton the exam builder already used.
+ * it rendered before the hub existed. The other four tabs preselect their
+ * first item (like the exam builder preselects its first deck) and render
+ * that item's studio at once, with the live preview on the right — the
+ * same skeleton the exam builder already used. Change opens the picker
+ * (search + one item per row); picking an item writes ?type=&id= to the
+ * URL and renders that item's studio.
  */
 function PrintHubPage() {
   const search = Route.useSearch();
@@ -177,11 +179,35 @@ type HubRow = {
   disabledNote?: string;
 };
 
+/**
+ * The exam builder preselects the first deck, so every other print menu
+ * does the same: landing on a tab with no ?id= opens its first item
+ * straight away instead of an empty picker. The picker only takes over
+ * once the user hits Change (pickerOpen), and an explicit ?id= always
+ * wins. Empty decks are disabled rows, so they are never preselected.
+ */
+export function resolvePreselectedRowId(
+  rows: readonly { id: string; disabled?: boolean }[],
+  pickedId: string | undefined,
+  pickerOpen: boolean,
+): string | undefined {
+  if (pickedId) return pickedId;
+  if (pickerOpen) return undefined;
+  return rows.find((row) => !row.disabled)?.id;
+}
+
 function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
   const { state } = useKnowly();
   const search = Route.useSearch();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
+  // The picker is closed until the user hits Change: a fresh tab
+  // preselects its first item, like the exam tab preselects its deck.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  useEffect(() => {
+    setPickerOpen(false);
+    setQuery("");
+  }, [type]);
 
   const pickedId = search.id;
   const tab = PRINT_TABS.find((t) => t.id === type)!;
@@ -224,15 +250,21 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
     }));
   }, [type, state.modules, state.courses, state.cheatSheets, state.decks]);
 
-  const pickedRow = pickedId ? rows.find((row) => row.id === pickedId) : undefined;
+  // First content preselected, like the exam tab's first deck: no ?id=
+  // opens the first item's studio, with Change to pick another.
+  const effectivePickedId = resolvePreselectedRowId(rows, pickedId, pickerOpen);
+
+  const pickedRow = effectivePickedId
+    ? rows.find((row) => row.id === effectivePickedId)
+    : undefined;
   const pickedModule =
-    type === "module" ? state.modules.find((m) => m.id === pickedId) : undefined;
+    type === "module" ? state.modules.find((m) => m.id === effectivePickedId) : undefined;
   const pickedCourse =
-    type === "course" ? state.courses.find((c) => c.id === pickedId) : undefined;
+    type === "course" ? state.courses.find((c) => c.id === effectivePickedId) : undefined;
   const pickedDeck =
-    type === "flashcard" ? state.decks.find((d) => d.id === pickedId) : undefined;
+    type === "flashcard" ? state.decks.find((d) => d.id === effectivePickedId) : undefined;
   const pickedSheet: CheatSheet | undefined =
-    type === "cheat-sheet" ? state.cheatSheets.find((s) => s.id === pickedId) : undefined;
+    type === "cheat-sheet" ? state.cheatSheets.find((s) => s.id === effectivePickedId) : undefined;
 
   const needle = query.trim().toLowerCase();
   const visibleRows = needle
@@ -252,10 +284,12 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
           : "No decks yet — make one or bring one in first, or paste questions on the Exam Print tab.";
 
   const select = (id: string) => {
+    setPickerOpen(false);
     void navigate({ to: "/print", search: { type, id } });
   };
   const clearSelection = () => {
     setQuery("");
+    setPickerOpen(true);
     void navigate({ to: "/print", search: { type } });
   };
 

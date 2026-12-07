@@ -1,7 +1,6 @@
 import type { CoursePrintOptions } from "@/lib/print-options";
 import {
   resolveThemePalette,
-  type ExamFont,
   type ExamOptions,
   type ExamPaletteId,
   type ExamTheme,
@@ -296,15 +295,13 @@ export function resolveDocxDesign(input: {
   };
 }
 
-const DOCX_EXAM_FONTS: Record<ExamFont, string> = {
-  default: "Calibri",
-  classic: "Times New Roman",
-  serif: "Georgia",
-  sans: "Arial",
-  rounded: "Trebuchet MS",
-  mono: "Courier New",
-  handwritten: "Comic Sans MS",
-};
+/**
+ * Word files carry no embedded fonts, so every export uses Calibri — the
+ * safe default on any machine that opens the file — whatever typeface the
+ * paper preview used. The saved font choice stays on the paper options
+ * for old saves, but it no longer reaches the .docx.
+ */
+export const DOCX_DOCUMENT_FONT = "Calibri";
 
 /** Resolve the quiz's visible paper settings into Word-compatible values. */
 export function resolveDocxExamAppearance(
@@ -322,7 +319,8 @@ export function resolveDocxExamAppearance(
 
   return {
     design,
-    fontFamily: DOCX_EXAM_FONTS[exam.fontFamily],
+    // exam.fontFamily is deliberately ignored here: see DOCX_DOCUMENT_FONT.
+    fontFamily: DOCX_DOCUMENT_FONT,
     fontSizeHalfPoints,
   };
 }
