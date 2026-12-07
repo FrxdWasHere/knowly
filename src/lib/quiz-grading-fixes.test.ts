@@ -122,7 +122,10 @@ describe("fix #9 — study retry must not flip the path to mastered or double-co
   it("study commit caps the learning-path update and XP on a retry", () => {
     const source = readSource("../routes/_authenticated/study.$deckId.tsx");
     // The path update is skipped for a retry of an again-graded card…
-    expect(source).toContain("if (selectedStage && selectedActivity && !isRetry)");
+    // (#23 also skips it for a skip: a skip is "not now", not an answer.)
+    expect(source).toContain(
+      'if (outcome !== "skip" && selectedStage && selectedActivity && !isRetry)',
+    );
     // …and the retry earns no XP, so the card counts once for XP too.
     expect(source).toContain('isRetry || outcome === "skip"');
     // Session totals are counted from the first attempt per question.
