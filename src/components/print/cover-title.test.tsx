@@ -112,3 +112,24 @@ describe("print stylesheets — cover/hero titles keep the cover ink", () => {
     expect(moduleCss).not.toContain(".module-hero h1 { color: #ffffff");
   });
 });
+
+describe("print stylesheets — content never crosses the footer", () => {
+  it("course: the sheet content is capped at the footer floor when the content height is passed", () => {
+    // A4 with the default 48px margins: 1123 - 48 - max(48, 70) = 1005.
+    const css = printStylesheet(A4, 1005);
+    expect(css).toContain(".course-paper .paper-content {");
+    expect(css).toContain("max-height: 1005px !important;");
+    expect(css).toContain("overflow: hidden !important;");
+  });
+
+  it("course: without a content height (flashcards) no content ceiling is emitted", () => {
+    expect(printStylesheet(A4)).not.toContain(".paper-content");
+  });
+
+  it("module: the sheet content is capped at the passed content height", () => {
+    const css = modulePrintStylesheet(A4, 900);
+    expect(css).toContain(".print-page .paper-content {");
+    expect(css).toContain("max-height: 900px !important;");
+    expect(css).toContain("overflow: hidden !important;");
+  });
+});

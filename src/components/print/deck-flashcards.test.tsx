@@ -456,6 +456,26 @@ describe("LaTeX — typeset on both sides", () => {
     expect(markup).toContain("katex");
     expect(markup).not.toContain("$");
   });
+
+  it("a long question whose equation straddles the back-prompt cut still shows no literal $ on the back", () => {
+    const deck = makeDeck([
+      makeQuestion({
+        id: "q-straddle",
+        type: "short-answer",
+        // The equation opens before the 140-char prompt limit, has spaces
+        // past it and closes after it — the old cut sliced it in half and
+        // the back showed a literal `$a + b + …` while the front typeset it.
+        question: "A ".repeat(60) + "$a + b + c + d + e + f + g = h$ and more words.",
+        answer: "done",
+      }),
+    ]);
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={defaultDeckFlashcardsOptions} />,
+    );
+    expect(markup).not.toContain("$");
+    // The front still carries the whole question, equation typeset.
+    expect(markup).toContain("katex");
+  });
 });
 
 describe("edge cases — degrade, never crash", () => {
@@ -523,7 +543,7 @@ describe("margins — settable, smaller means more room", () => {
     expect(marginMmToPx(0)).toBe(0);
   });
 
-  it("the margin reaches the sheet: 6mm pads 23px, 19mm pads 72px", () => {
+  it("the margin reaches the sheet — and the bottom reserves the footer floor", () => {
     const deck = makeDeck([
       makeQuestion({ id: "q-1", type: "flashcard", question: "Q?", answer: "A" }),
     ]);
@@ -539,13 +559,42 @@ describe("margins — settable, smaller means more room", () => {
         options={{ ...defaultDeckFlashcardsOptions, marginMm: 19 }}
       />,
     );
-    expect(small).toContain("padding:23px 23px 23px");
+    // 6mm is 23px of margin, but the face's bottom padding is the footer
+    // floor (70px: 25px keep-clear + 20px footer + 25px keep-clear), so
+    // card content ends above the footer band instead of painting over it.
+    expect(small).toContain("padding:23px 23px 70px");
+    // 19mm (72px) already clears the 70px floor, so it is unchanged.
     expect(large).toContain("padding:72px 72px 72px");
     expect(small).not.toContain("padding:72px 72px 72px");
   });
 
   it("the default options carry the Small margin (6mm)", () => {
     expect(defaultDeckFlashcardsOptions.marginMm).toBe(6);
+  });
+
+  it("every face carries the data hook the overflow shrink measures", () => {
+    const deck = makeDeck([
+      makeQuestion({ id: "q-1", type: "flashcard", question: "Q?", answer: "A" }),
+    ]);
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={defaultDeckFlashcardsOptions} />,
+    );
+    // Front + back: two faces, each measurable by the #36 shrink loop.
+    expect(markup.split("data-flashcard-face").length - 1).toBe(2);
+  });
+
+  it("two-up sheets reserve the footer floor too, not just the margin", () => {
+    const deck = makeDeck([
+      makeQuestion({ id: "q-1", type: "flashcard", question: "Q?", answer: "A" }),
+      makeQuestion({ id: "q-2", type: "flashcard", question: "Q?", answer: "B" }),
+    ]);
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={deck}
+        options={{ ...defaultDeckFlashcardsOptions, cardsPerSheet: 2, paper: "a6" }}
+      />,
+    );
+    expect(markup).toContain("padding:23px 23px 70px");
   });
 });
 
@@ -597,6 +646,37 @@ describe("backPrompt — short prompt for the back (#37)", () => {
     // Cut at a word boundary, not mid-word.
     expect(prompt.slice(0, -1).endsWith("word")).toBe(true);
     expect(prompt.length).toBeLessThanOrEqual(141);
+  });
+
+  it("never cuts inside a math span — a straddling equation is dropped whole", () => {
+    // Equation opens before the 140-char limit, has spaces past it and
+    // closes after it: the old word-boundary cut landed inside the span
+    // and the back showed a literal `$…` with no KaTeX.
+    const straddle = "A ".repeat(60) + "$a + b + c + d + e + f + g = h$ and more words.";
+    const prompt = backPrompt(straddle);
+    expect(prompt).not.toContain("$");
+    expect(prompt.endsWith("…")).toBe(true);
+    expect(prompt).toBe(`${"A ".repeat(60).trimEnd()}…`);
+  });
+
+  it("keeps an equation that ends before the cut whole, so it still typesets", () => {
+    const kept =
+      "Consider the equation $x^2 + y^2 = z^2$ and then some more words to push this prompt past the limit so it truncates after the equation closes.";
+    const prompt = backPrompt(kept);
+    expect(prompt).toContain("$x^2 + y^2 = z^2$");
+    expect(prompt.endsWith("…")).toBe(true);
+  });
+
+  it("drops a straddling display-math span whole too", () => {
+    const straddle = "B ".repeat(60) + "$$\\int_0^1 x^2 dx + y^2 dy$$ and more words after.";
+    expect(backPrompt(straddle)).not.toContain("$");
+  });
+
+  it("drops a straddling \\(…\\) span whole too", () => {
+    const straddle = "C ".repeat(60) + "\\(a + b + c + d + e\\) and more words after.";
+    const prompt = backPrompt(straddle);
+    expect(prompt).not.toContain("\\(");
+    expect(prompt).not.toContain("\\)");
   });
 });
 

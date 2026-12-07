@@ -22,6 +22,11 @@ import { cn } from "@/lib/utils";
  */
 const FULL_BLEED_SHEET = `@media print {
   @page { size: A4; margin: 0; }
+  /* Footer clearance: the exam paper flows across pages with its footer
+     in-flow at the end, so the footer itself must never split across a
+     page boundary — and the answer-key heading stays with its first line. */
+  .exam-footer { break-inside: avoid; page-break-inside: avoid; }
+  .exam-answer-key h3 { break-after: avoid; page-break-after: avoid; }
 }`;
 
 function Lines({ count }: { count: number }) {

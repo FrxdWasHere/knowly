@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasLatex, splitMath } from "./math";
+import { hasLatex, mathRanges, splitMath } from "./math";
 import { latexHtml } from "./latex";
 
 describe("splitMath", () => {
@@ -56,6 +56,35 @@ describe("hasLatex", () => {
   it("detects math", () => {
     expect(hasLatex("with $x^2$ inside")).toBe(true);
     expect(hasLatex("nothing here")).toBe(false);
+  });
+});
+
+describe("mathRanges", () => {
+  it("returns the delimiter-inclusive spans of complete math segments", () => {
+    const text = "a $x + 1$ b $$y^2$$ c \\(z\\) d \\[w\\] e";
+    const ranges = mathRanges(text);
+    expect(ranges).toHaveLength(4);
+    expect(ranges.map((r) => text.slice(r.start, r.end))).toEqual([
+      "$x + 1$",
+      "$$y^2$$",
+      "\\(z\\)",
+      "\\[w\\]",
+    ]);
+    expect(ranges[0]?.display).toBe(false);
+    expect(ranges[1]?.display).toBe(true);
+    expect(ranges[2]?.display).toBe(false);
+    expect(ranges[3]?.display).toBe(true);
+  });
+
+  it("skips unterminated openers and escaped dollars", () => {
+    expect(mathRanges("that costs $5 total")).toEqual([]);
+    expect(mathRanges("earned \\$5 and \\$10")).toEqual([]);
+    expect(mathRanges("open $x + 1 and closed $y$ here")).toHaveLength(1);
+  });
+
+  it("returns no spans for plain text", () => {
+    expect(mathRanges("just words, no equations")).toEqual([]);
+    expect(mathRanges("")).toEqual([]);
   });
 });
 

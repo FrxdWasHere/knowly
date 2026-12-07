@@ -663,3 +663,17 @@ describe("covers all-white by default, classic cover stays dark", () => {
     expect(markup).toContain("leading-snug text-foreground");
   });
 });
+
+describe("exam footer — never split across pages in print", () => {
+  it("the exam print CSS keeps the footer (and the answer-key heading) intact", () => {
+    const markup = renderToStaticMarkup(
+      <ExamPaper
+        questions={[shortQuestion]}
+        options={{ ...defaultExamOptions(), includeAnswerKey: true }}
+      />,
+    );
+    expect(markup).toContain(".exam-footer { break-inside: avoid;");
+    expect(markup).toContain(".exam-answer-key h3 { break-after: avoid;");
+    expect(markup).toContain("exam-footer");
+  });
+});

@@ -945,7 +945,7 @@ export function CoursePaper({
         } as CSSProperties
       }
     >
-      <style>{printStylesheet(dims)}</style>
+      <style>{printStylesheet(dims, contentHeight)}</style>
 
       {/* hidden measuring flow; hidden from screen + print. In two-column
           mode it is one column wide, so measured heights match the columns. */}
@@ -1127,6 +1127,16 @@ export function SheetShell({
   children: ReactNode;
 }) {
   const tone = footer?.light ? "text-white/70" : "text-muted-foreground";
+  // Footer clearance: the sheet's footer band sits
+  // footerFloor(padding.padBottom) above the sheet edge, so the content
+  // box ends there — content taller than the measured flow (a unit that
+  // grew after measuring, KaTeX reflow, images) is clipped at this line
+  // instead of painting over the footer. The measure pane already sizes
+  // units to this same height; this is the backstop when it is wrong.
+  const contentHeight =
+    dims.height -
+    padding.padTop -
+    Math.max(padding.padBottom, footerFloor(padding.padBottom));
   return (
     <div
       className="preview-scale-wrap"
@@ -1157,7 +1167,12 @@ export function SheetShell({
                 color: INK,
               }}
             >
-              {children}
+              <div
+                className="paper-content"
+                style={{ maxHeight: contentHeight, overflow: "hidden" }}
+              >
+                {children}
+              </div>
             </div>
           )}
           {headerText && (
@@ -2312,7 +2327,10 @@ function PaperLines({ count }: { count: number }) {
  * Print stylesheet injected per paper (overrides the app's default @page)
  * --------------------------------------------------------------------- */
 
-export function printStylesheet(dims: { width: number; height: number }) {
+export function printStylesheet(
+  dims: { width: number; height: number },
+  contentHeight?: number,
+) {
   return `@media print {
   @page { size: ${dims.width}px ${dims.height}px; margin: 0; }
   html, body { overflow: visible !important; height: auto !important; }
@@ -2322,7 +2340,22 @@ export function printStylesheet(dims: { width: number; height: number }) {
   .paper-flow > * { margin: 0 !important; }
   .preview-scale-wrap { width: auto !important; height: auto !important; }
   .preview-scale { transform: none !important; }
-  .print-page {
+  ${
+    /* Hard ceiling, same as module-paper: sheet content can never spill
+       into the footer band, even if a unit grew after measuring (KaTeX
+       reflow, images) — it is clipped at the footer floor, never
+       overprinted. The SheetShell already caps the same box inline; this
+       is the print backstop. Only emitted when the caller passes the
+       measured content height (course paper); flashcards use their own
+       face boxes and call without it. */
+    contentHeight === undefined
+      ? ""
+      : `.course-paper .paper-content {
+    max-height: ${contentHeight}px !important;
+    overflow: hidden !important;
+  }
+  `
+  }.print-page {
     display: block !important;
     width: ${dims.width}px !important;
     /* half a pixel under the @page height avoids subpixel spill-over pages */
