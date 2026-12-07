@@ -29,7 +29,6 @@ import {
   Cloud,
   Download,
   Swords,
-  WifiOff,
 } from "lucide-react";
 import { useKnowly } from "@/store/knowly";
 import { isDeveloperModeUnlocked } from "@/lib/developer-mode";
@@ -207,7 +206,6 @@ export function AppShell({
 }) {
   const { state, updateSettings } = useKnowly();
   const { user, signOut, isDemoSession, demoProfile } = useAuth();
-  const [isOnline, setIsOnline] = useState(true);
   const avatarUrl = useAvatarUrl(state.settings.avatarImage);
   const palette = useCommandPalette();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
@@ -217,16 +215,6 @@ export function AppShell({
   // the edges and left the page framed).
   const fullBleed = isFullBleedRoute(pathname);
   const search = useRouterState({ select: (r) => r.location.searchStr });
-  useEffect(() => {
-    const updateOnlineStatus = () => setIsOnline(navigator.onLine);
-    updateOnlineStatus();
-    window.addEventListener("online", updateOnlineStatus);
-    window.addEventListener("offline", updateOnlineStatus);
-    return () => {
-      window.removeEventListener("online", updateOnlineStatus);
-      window.removeEventListener("offline", updateOnlineStatus);
-    };
-  }, []);
   const collapsed = sharedView ? false : state.settings.sidebarCollapsed;
   const activeSharedTool =
     typeof sharedView === "object"
@@ -793,17 +781,6 @@ export function AppShell({
                 Everything saved on this device · export a copy to move it
               </span>
             </div>
-          )}
-          {!isOnline && (
-            <span
-              role="status"
-              aria-live="polite"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-[2px] border-warning/40 bg-warning/10 px-2.5 py-1.5 text-xs font-bold text-foreground sm:px-3"
-            >
-              <WifiOff className="size-3.5 text-warning" />
-              <span className="hidden sm:inline">Offline · changes stay on this device</span>
-              <span className="sm:hidden">Offline</span>
-            </span>
           )}
           <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
             {sharedView ? (
