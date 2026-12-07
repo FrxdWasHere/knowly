@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Knowly macOS entitlements (report item 147).
+  What the app actually needs, and nothing else:
+  - Network (client): optional Supabase sync + the fonts CDN. Without
+    this the app is offline-only even when the user signs in.
+  Deliberately NOT included:
+  - App Sandbox / hardened runtime: those only take effect with a
+    signing identity, and the .dmg ships unsigned (GitHub Releases
+    only, no App Store). Add them when Fred wants signing/notarization.
+  - File access: Knowly saves/downloads through the webview's own
+    download/share flow, not through the filesystem.
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.network.client</key>
+	<true/>
+</dict>
+</plist>

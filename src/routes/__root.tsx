@@ -16,6 +16,8 @@ import { KnowlyProvider } from "@/store/knowly";
 import { AuthProvider } from "@/store/auth";
 import { CloudSyncProvider } from "@/store/cloud-sync";
 import { Toaster } from "../components/ui/sonner";
+import { AppStatusBanners } from "@/components/app-status-banners";
+import { IosInstallSheet } from "@/components/ios-install-sheet";
 import { AppInstallProvider } from "@/components/app-install";
 import { Button } from "@/components/ui/button";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme-dom";
@@ -183,6 +185,12 @@ function RootComponent() {
       .catch((error: unknown) => {
         console.error("[PWA] Could not register offline support:", error);
       });
+    // Item 149: ask the browser to keep Knowly's stored library from
+    // being evicted under disk pressure. Best-effort — the call can be
+    // denied, and the app works either way.
+    if (navigator.storage?.persist) {
+      void navigator.storage.persist().catch(() => undefined);
+    }
     // Check for an update whenever the tab comes back into use — a tab
     // left open for hours should not wait for the browser's own
     // (up to 24h) update check.
@@ -215,6 +223,9 @@ function RootComponent() {
               {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
               <Outlet />
               <Toaster position="top-right" />
+              {/* Item 146: update prompt + offline banner. Item 149: iOS install sheet. */}
+              <AppStatusBanners />
+              <IosInstallSheet />
             </CloudSyncProvider>
           </KnowlyProvider>
         </AuthProvider>
