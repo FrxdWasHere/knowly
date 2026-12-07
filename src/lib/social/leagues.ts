@@ -56,10 +56,10 @@ export async function syncWeeklyXp(
   if (!auth.ok) return auth;
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const xp = resolveWeeklyXp(accumulator, history, weekStart);
+  const existing = await getMyWeeklyEntry(weekStart);
   if (!existing.ok) return existing;
   const best = Math.max(existing.data?.xp ?? 0, xp);
-  const result = await client
-    .from("league_entries")
   const result = await client
     .from("league_entries")
     .upsert({ user_id: auth.userId, week_start: weekStart, xp: best }, { onConflict: "user_id,week_start" })
