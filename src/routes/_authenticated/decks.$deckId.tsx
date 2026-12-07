@@ -16,6 +16,9 @@ import {
   Check,
   Globe,
   Layers,
+  Wrench,
+  ShieldCheck,
+  ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
@@ -24,6 +27,7 @@ import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SrsRing } from "@/components/srs/srs-ring";
+import { PauseCardButton } from "@/components/srs/pause-card-button";
 import { MathText } from "@/components/math/math-text";
 import { QuestionRationales } from "@/components/questions/question-rationales";
 import { displayAnswer } from "@/lib/interactive";
@@ -33,7 +37,7 @@ import { TYPE_LABELS } from "@/lib/answers";
 import { buildDeckShareSnapshot } from "@/lib/share-content";
 import { cardStage, deckSrs, formatDue, formatInterval, STAGE_META } from "@/lib/srs";
 import { fragmentDeck, partCleared } from "@/lib/rounds";
-import { activityLabel, isStageUnlocked, pathStats, purposeLabel } from "@/lib/learning-paths";
+import { activityLabel, auditLearningPath, isStageUnlocked, pathStats, purposeLabel, repairLearningPath } from "@/lib/learning-paths";
 import { openImportPanel } from "@/lib/import-panel";
 import { deckExportFilename } from "@/lib/deck-export";
 import { downloadOrShare } from "@/lib/download-or-share";
@@ -129,6 +133,21 @@ function DeckDetail() {
   const parts = fragmentDeck(deck);
   const learningPath = deck.learningPath;
   const learningPathStats = learningPath ? pathStats(learningPath) : undefined;
+  // Feature 123 — path health: a stale path (uncovered questions, dangling
+  // or duplicate refs, wrong time estimates) gets a badge and a one-tap
+  // repair that rebuilds the plan without losing progress.
+  const pathAudit = learningPath ? auditLearningPath(learningPath, deck) : undefined;
+  const repairPath = () => {
+    if (!learningPath || !pathAudit || pathAudit.healthy) return;
+    const { path: repaired, fixed } = repairLearningPath(learningPath, deck);
+    updateDeck(deck.id, { learningPath: repaired });
+    toast.success("Learning path repaired", {
+      description:
+        fixed.length > 0
+          ? `Fixed ${fixed.length} issue${fixed.length === 1 ? "" : "s"} — your progress is untouched.`
+          : "Your progress is untouched.",
+    });
+  };
 
   const exportDeck = async () => {
     const payload = {
@@ -349,6 +368,17 @@ function DeckDetail() {
                 <Badge variant="secondary">
                   {learningPathStats.completedStages}/{learningPathStats.totalStages} stages
                 </Badge>
+                {pathAudit &&
+                  (pathAudit.healthy ? (
+                    <Badge variant="outline" className="gap-1 text-success">
+                      <ShieldCheck className="size-3" /> Path healthy
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="gap-1 border-warning/50 text-warning">
+                      <ShieldAlert className="size-3" /> Path needs repair ·{" "}
+                      {pathAudit.issues.length} issue{pathAudit.issues.length === 1 ? "" : "s"}
+                    </Badge>
+                  ))}
               </div>
               {learningPath.description && (
                 <p className="mt-1 text-sm text-muted-foreground">{learningPath.description}</p>
@@ -376,6 +406,38 @@ function DeckDetail() {
             <span>{learningPath.estimatedMinutes} min estimated</span>
             <span>{learningPathStats.masteryPct}% questions mastered</span>
           </div>
+
+          {pathAudit && !pathAudit.healthy && (
+            <div className="mt-4 rounded-xl border border-warning/40 bg-warning/8 p-4">
+              <p className="text-sm font-medium">This path has gone stale</p>
+              <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                {pathAudit.uncovered > 0 && (
+                  <li>
+                    · {pathAudit.uncovered} question{pathAudit.uncovered === 1 ? "" : "s"} not
+                    on the path
+                  </li>
+                )}
+                {pathAudit.dangling > 0 && (
+                  <li>
+                    · {pathAudit.dangling} reference{pathAudit.dangling === 1 ? "" : "s"} to
+                    missing or paused cards
+                  </li>
+                )}
+                {pathAudit.duplicates > 0 && (
+                  <li>
+                    · {pathAudit.duplicates} duplicate reference
+                    {pathAudit.duplicates === 1 ? "" : "s"}
+                  </li>
+                )}
+                {pathAudit.staleMinutes > 0 && (
+                  <li>· {pathAudit.staleMinutes} wrong time estimate(s)</li>
+                )}
+              </ul>
+              <Button variant="outline" size="sm" className="mt-3" onClick={repairPath}>
+                <Wrench className="size-4" /> Repair path — keep my progress
+              </Button>
+            </div>
+          )}
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
             <div
               className="h-full rounded-full bg-primary transition-all"
@@ -639,8 +701,13 @@ function DeckDetail() {
                   {STAGE_META[stage].label}
                   {card ? ` · ${formatDue(card.due)}` : ""}
                 </span>
+                <PauseCardButton
+                  deckId={deck.id}
+                  questionId={q.id}
+                  className="ml-auto"
+                />
                 <button
-                  className="ml-auto grid min-h-[44px] min-w-[44px] place-items-center"
+                  className="grid min-h-[44px] min-w-[44px] place-items-center"
                   aria-label="Toggle bookmark"
                   onClick={() =>
                     updateDeck(deck.id, {

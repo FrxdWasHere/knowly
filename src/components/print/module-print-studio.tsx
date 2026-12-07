@@ -34,7 +34,7 @@ import {
   SPACING_STEP,
   getPaperDims,
   normalizeSpacing,
-} from "@/components/print/course-paper";
+} from "@/lib/print-options";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";

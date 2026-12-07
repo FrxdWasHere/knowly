@@ -1,0 +1,289 @@
+# macOS + Android release builds for Knowly (report items 147 + 148).
+#
+# What it builds:
+#   macOS   -> unsigned .dmg (Apple Silicon only, first)  (macos-latest)
+#   Android -> .apk (aarch64) — signed release APK on tags when the
+#              keystore secrets exist, debug APK otherwise (ubuntu-24.04)
+#
+# Distribution is GitHub Releases only (no app stores). Binaries are
+# built ONLY on version tags (`v*`) and on manual dispatch — Fred's
+# call (1 Dec 2026): no per-commit builds; he doesn't need binaries
+# right after a commit and can build locally if urgent.
+#
+# macOS (item 147): Apple-Silicon-only first — universal only on
+# evidence someone needs Intel. The bundle block in
+# src-tauri/tauri.conf.json sets category "Education" and
+# minimumSystemVersion "11.0" (macOS 11 Big Sur in practice); the
+# .dmg is UNSIGNED, so other Macs show a Gatekeeper warning
+# (right-click -> Open). Signing/notarization needs an Apple Developer
+# account ($99/yr) and is deliberately not in this file.
+#
+# Android (item 148): the scaffold is committed (src-tauri/gen/android,
+# created once with `tauri android init`). The versionCode/versionName
+# are stamped from package.json by scripts/stamp-android-version.mjs
+# before the build — without it the APK defaults to versionCode 1 /
+# versionName "1.0" and updates would not install over the old version.
+# The keystore secrets (1 Dec 2026 decision — Fred creates the keystore
+# once on his machine, never shared):
+#     ANDROID_KEYSTORE_BASE64
+#     ANDROID_KEYSTORE_PASSWORD
+#     ANDROID_KEY_ALIAS
+#     ANDROID_KEY_PASSWORD
+# A self-signed keystore is fine for sideloading from GitHub Releases —
+# it only has to stay the SAME keystore so updates install over the old
+# version; lose it and the app can never be updated in place.
+#
+# KNOWN LIMITATIONS:
+# - The macOS and Android jobs have never been run anywhere. The first
+#   runs are the real test; the best-effort launch smoke steps are the
+#   most likely things to need adjustment. The .dmg / .apk existing at
+#   all is the hard check.
+# - No Supabase secrets are needed: the app builds and runs without keys
+#   (the Account screen shows "not configured" at runtime instead).
+
+name: Release builds (macOS + Android)
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: release-builds-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_TOOLCHAIN: "1.100.1"
+  ANDROID_API: "34"
+  ANDROID_BUILD_TOOLS: "34.0.0"
+  ANDROID_NDK_VERSION: "26.3.11579264"
+
+jobs:
+  macos:
+    name: macOS (.dmg, Apple Silicon)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Rust ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Tauri build (macOS, Apple Silicon)
+        run: npm run desktop:build
+        # Apple-Silicon-only first (report item 147): the runner is
+        # Apple Silicon, so the default target is aarch64-apple-darwin.
+        # No sidecar: the 5.2 static build needs none — beforeBuildCommand
+        # runs `npm run build` with TAURI_ENV_PLATFORM set, so the SPA
+        # lands in dist/client. Bundle targets "all": macOS -> .dmg.
+
+      - name: List bundles
+        shell: bash
+        run: |
+          ls -la src-tauri/target/release/bundle/dmg/ 2>/dev/null || true
+
+      - name: Smoke test — mount DMG + launch (best-effort)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          dmg=$(ls src-tauri/target/release/bundle/dmg/*.dmg | head -n 1)
+          echo "Mounting $dmg"
+          hdiutil attach "$dmg" -nobrowse -quiet
+          trap 'hdiutil detach /Volumes/Knowly -quiet 2>/dev/null || true; pkill -f "Knowly.app" 2>/dev/null || true' EXIT
+          app=$(find /Volumes -maxdepth 2 -name "*.app" -print -quit)
+          if [ -z "$app" ]; then echo "No .app found in mounted DMG"; exit 1; fi
+          echo "Launching $app"
+          open "$app"
+          # Static desktop (5.2): no Node server to curl. The check is
+          # that the app process stays alive for 20s after launch.
+          sleep 20
+          if ! pgrep -f "Knowly.app" >/dev/null; then
+            echo "SMOKE FAILED — app did not stay alive after launch"
+            exit 1
+          fi
+          echo "SMOKE OK — app launched and stayed alive for 20s"
+        # Headless GUI launch on a macOS runner is best-effort: if it
+        # proves flaky, drop it — the .dmg existing at all is the hard
+        # check.
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: knowly-macos-${{ github.sha }}
+          path: |
+            src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+  android:
+    name: Android (release APK)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Rust ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: Add Rust Android targets
+        run: |
+          rustup target add \
+            aarch64-linux-android \
+            armv7-linux-androideabi \
+            i686-linux-android \
+            x86_64-linux-android
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages + NDK
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-${ANDROID_API}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${ANDROID_NDK_VERSION}"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Static web build (SPA mode)
+        env:
+          KNOWLY_TAURI_SPA: "1"
+        run: npm run build
+
+      - name: Verify static build
+        run: |
+          if [ ! -f dist/client/index.html ]; then
+            echo "STATIC BUILD MISSING — dist/client/index.html not found."
+            exit 1
+          fi
+          echo "Static build OK: dist/client/index.html present"
+
+      - name: Initialise Android project (if missing or incomplete)
+        run: |
+          if [ ! -d src-tauri/gen/android ] || [ ! -f src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "gen/android missing or wrapper jar missing — running tauri android init"
+            npx tauri android init
+            echo "Commit the generated src-tauri/gen/android/ afterwards."
+          else
+            echo "gen/android present and complete — skipping init"
+          fi
+
+      # Item 148: stamp the real versionCode/versionName from
+      # package.json (5.2.4 -> 50204 / "5.2.4"). Without this the APK
+      # builds as versionCode 1 and can never update over the old one.
+      - name: Stamp Android versionCode / versionName
+        run: npm run android:stamp-version
+
+      - name: Restore release keystore (tags only)
+        if: startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE_BASE64 != ''
+        run: |
+          set -euo pipefail
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/knowly-release.keystore
+          cat > src-tauri/gen/android/keystore.properties <<EOF
+          storeFile=/tmp/knowly-release.keystore
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+          echo "Keystore restored — release APK will be signed"
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Build debug APK
+        if: ${{ !(startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE_BASE64 != '') }}
+        run: npx tauri android build --debug --apk --target aarch64
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          NDK_HOME: ${{ env.NDK_HOME }}
+          JAVA_HOME: ${{ env.JAVA_HOME }}
+
+      - name: Build signed release APK (tags with keystore)
+        if: startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE_BASE64 != ''
+        run: npx tauri android build --apk --target aarch64
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          NDK_HOME: ${{ env.NDK_HOME }}
+          JAVA_HOME: ${{ env.JAVA_HOME }}
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: knowly-android-${{ github.sha }}
+          path: |
+            src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: release
+    needs: [macos, android]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: knowly-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/*.dmg
+            release-assets/*.apk

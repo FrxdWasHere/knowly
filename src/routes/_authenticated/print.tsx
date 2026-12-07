@@ -522,7 +522,7 @@ function PrintExamPage() {
         DocxExportWarnings,
         warningsToastDescription,
       } = await import("@/lib/docx-export");
-      const { defaultCoursePrintOptions } = await import("@/components/print/course-paper");
+      const { defaultCoursePrintOptions } = await import("@/lib/print-options");
       const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
       const warnings = new DocxExportWarnings();
       const blob = await examDocxBlob(

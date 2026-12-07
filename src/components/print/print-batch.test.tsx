@@ -15,15 +15,15 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 
+import { CoursePaper } from "./course-paper";
 import {
-  CoursePaper,
   SPACING_DEFAULT,
   SPACING_MAX,
   SPACING_MIN,
   SPACING_STEP,
   defaultCoursePrintOptions,
   normalizeSpacing,
-} from "./course-paper";
+} from "@/lib/print-options";
 import { ModulePaper, defaultModulePrintOptions } from "./module-paper";
 import type { Course, CourseModule, Module, Question } from "@/lib/types";
 

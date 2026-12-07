@@ -93,10 +93,11 @@ export function extractModuleHeadings(markdown: string, prefix: string) {
       continue;
     }
 
-    // ATX heading. The text is optional: a bare `#` (or `# `) is an empty
-    // h1 in CommonMark and the renderer still assigns it an id. Levels 4–6
-    // count too — the outline and contents strips render them, and the
-    // renderer assigns them ids, so deep subheadings are linkable.
+    // ATX heading, levels 1–6 (feature 134: the outline covers the full
+    // hierarchy, not just ###). The text is optional: a bare `#` (or `# `)
+    // is an empty h1 in CommonMark and the renderer still assigns it an id.
+    // Levels 4–6 count too — the outline and contents strips render them,
+    // and the renderer assigns them ids, so deep subheadings are linkable.
     const match = /^(#{1,6})(?:\s+(.+?))?\s*#*\s*$/.exec(content);
     if (match) {
       push(match[1].length, cleanHeadingText(match[2] ?? ""));
@@ -111,4 +112,46 @@ export function extractModuleHeadings(markdown: string, prefix: string) {
   }
 
   return headings;
+}
+
+/* ------------------------------------------------------------------ */
+/* Per-section reading progress (feature 134)                          */
+/* ------------------------------------------------------------------ */
+
+/** One heading's document geometry, as the module page measures it. */
+export interface HeadingSpan {
+  id: string;
+  /** Document offsetTop of the heading element, in px. */
+  top: number;
+  /** Height of the heading's section (to the next heading), in px. */
+  height: number;
+}
+
+/**
+ * Per-heading read fractions for the outline: how far the reader has
+ * got through each section, from the viewport's bottom edge. A section
+ * counts from its heading to the next heading (the last section runs to
+ * the end of the document), so the outline's "you are here" bar moves
+ * section by section instead of only tracking the whole page. Pure
+ * geometry — the page measures the DOM and passes the spans in; the
+ * fractions come out bucketed to 5% steps so the outline does not
+ * re-render on every pixel.
+ *
+ * @param viewportBottom - window.scrollY + window.innerHeight
+ * @param spans - headings in document order, each with its section height
+ * @returns id -> fraction read (0–1, bucketed to 0.05)
+ */
+export function computeHeadingFractions(
+  viewportBottom: number,
+  spans: HeadingSpan[],
+): Record<string, number> {
+  const fractions: Record<string, number> = {};
+  for (const span of spans) {
+    const raw =
+      span.height <= 0
+        ? 0
+        : Math.min(1, Math.max(0, (viewportBottom - span.top) / span.height));
+    fractions[span.id] = Math.floor(raw * 20) / 20;
+  }
+  return fractions;
 }

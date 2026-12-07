@@ -654,6 +654,7 @@ describe("normalizeState — SRS settings range clamp (#27)", () => {
       easyBonus: 1.6,
       intervalModifier: 0.5,
       maxIntervalDays: 30,
+      dailyNewCardCap: 20,
     });
   });
 
@@ -674,6 +675,7 @@ describe("normalizeState — SRS settings range clamp (#27)", () => {
       easyBonus: 1.25,
       intervalModifier: 1,
       maxIntervalDays: 365,
+      dailyNewCardCap: 20,
     });
   });
 
@@ -683,6 +685,7 @@ describe("normalizeState — SRS settings range clamp (#27)", () => {
       easyBonus: 1.4,
       intervalModifier: 1.5,
       maxIntervalDays: 180,
+      dailyNewCardCap: 20,
     };
     const next = normalizeState({
       settings: { ...DEFAULT_STATE.settings, srs },

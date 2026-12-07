@@ -1,12 +1,13 @@
 /**
- * Deck flashcards DOCX export (item 43): every card becomes a bordered
- * two-cell table — front on the left, back on the right — in the same
- * seeded display order as print, with the math fallback and per-card
- * hardening the other exports have.
+ * Deck flashcards DOCX export (item 43, updated for feature 129): each
+ * card is one row of a two-column table — front on the left, back on the
+ * right — in the same seeded display order as print, with the math
+ * fallback and per-card hardening the other exports have.
  */
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { deckFlashcardsDocxBlob } from "./docx-export";
+import { defaultDeckFlashcardsOptions } from "@/components/print/deck-flashcards";
 import type { Deck, Question, QuestionType } from "./types";
 
 function makeQuestion(
@@ -114,20 +115,21 @@ async function documentXml(blob: Blob): Promise<string> {
 }
 
 describe("deckFlashcardsDocxBlob", () => {
-  it("builds a Word document with one front/back table per card", async () => {
-    const blob = await deckFlashcardsDocxBlob(allTypesDeck());
+  it("builds a Word document with one front/back table for the cards", async () => {
+    const blob = await deckFlashcardsDocxBlob(allTypesDeck(), defaultDeckFlashcardsOptions);
     expect(blob.size).toBeGreaterThan(0);
     const xml = await documentXml(blob);
-    // 9 cards → 9 tables, each with a front and a back label.
-    expect(xml.match(/<w:tbl>/g)).toHaveLength(9);
-    expect(xml.match(/Front · Card/g)).toHaveLength(9);
-    expect(xml.match(/Back · Card/g)).toHaveLength(9);
+    // 9 cards → one table (header row + one row per card), Front/Back headers.
+    expect(xml.match(/<w:tbl>/g)).toHaveLength(1);
+    expect(xml).toContain("FRONT");
+    expect(xml).toContain("BACK");
     expect(xml).toContain("Test Deck — Flashcards");
     expect(xml).toContain("9 cards");
+    expect(xml).toContain("Cut along the dashed lines");
   });
 
   it("puts the question on the front and the answer on the back", async () => {
-    const blob = await deckFlashcardsDocxBlob(allTypesDeck());
+    const blob = await deckFlashcardsDocxBlob(allTypesDeck(), defaultDeckFlashcardsOptions);
     const xml = await documentXml(blob);
     // Fronts carry the prompts; backs carry the answers + explanations.
     expect(xml).toContain("Capital of France?");
@@ -145,19 +147,20 @@ describe("deckFlashcardsDocxBlob", () => {
     const deck = allTypesDeck();
     const blob = await deckFlashcardsDocxBlob(
       makeDeck(deck.questions, { suspended: ["q-fc-1", "q-sa-1"] }),
+      defaultDeckFlashcardsOptions,
     );
     const xml = await documentXml(blob);
-    expect(xml.match(/<w:tbl>/g)).toHaveLength(7);
+    expect(xml.match(/<w:tbl>/g)).toHaveLength(1);
     expect(xml).not.toContain("Capital of France?");
     expect(xml).not.toContain("Name a planet.");
     expect(xml).toContain("7 cards");
   });
 
   it("exports an empty deck without throwing", async () => {
-    const blob = await deckFlashcardsDocxBlob(makeDeck([]));
+    const blob = await deckFlashcardsDocxBlob(makeDeck([]), defaultDeckFlashcardsOptions);
     const xml = await documentXml(blob);
     expect(xml).not.toContain("<w:tbl>");
-    expect(xml).toContain("No cards yet");
+    expect(xml).toContain("No cards match the selected filter");
   });
 
   it("does not abort the whole export on bad math", async () => {
@@ -170,16 +173,18 @@ describe("deckFlashcardsDocxBlob", () => {
       }),
       makeQuestion({ id: "q-ok", type: "flashcard", question: "Still here?", answer: "Yes" }),
     ]);
-    const blob = await deckFlashcardsDocxBlob(deck);
+    const blob = await deckFlashcardsDocxBlob(deck, defaultDeckFlashcardsOptions);
     const xml = await documentXml(blob);
-    expect(xml.match(/<w:tbl>/g)).toHaveLength(2);
+    expect(xml.match(/<w:tbl>/g)).toHaveLength(1);
     expect(xml).toContain("Still here?");
   });
 
   it("reports progress through onStatus", async () => {
     const messages: string[] = [];
-    await deckFlashcardsDocxBlob(allTypesDeck(), {}, (message) => messages.push(message));
+    await deckFlashcardsDocxBlob(allTypesDeck(), defaultDeckFlashcardsOptions, (message) =>
+      messages.push(message),
+    );
     expect(messages.length).toBeGreaterThan(0);
-    expect(messages.some((m) => m.includes("Gathering flashcards"))).toBe(true);
+    expect(messages.some((m) => m.includes("Building flashcards"))).toBe(true);
   });
 });

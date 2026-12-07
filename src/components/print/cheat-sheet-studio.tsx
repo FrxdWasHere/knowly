@@ -1,5 +1,5 @@
 import { FileDown, Printer } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
 import {
@@ -9,13 +9,13 @@ import {
   loadStoredCheatSheetPrint,
   type CheatSheetPrintOptions,
 } from "@/components/cheat-sheet/cheat-sheet-sheet";
-import { defaultCoursePrintOptions } from "@/components/print/course-paper";
+import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu, type PrintStyle } from "@/components/print/print-style-menu";
 import { Button } from "@/components/ui/button";
 import type { CheatSheet } from "@/lib/cheat-sheets";
-import { cheatSheetExceedsPageBudget, cheatSheetStats } from "@/lib/cheat-sheets";
+import { cheatSheetExceedsPageBudget, cheatSheetStats, estimateCheatSheetFit } from "@/lib/cheat-sheets";
 import type { ExamTheme } from "@/lib/exam-print";
 import { cn } from "@/lib/utils";
 import { useKnowly } from "@/store/knowly";
@@ -76,6 +76,17 @@ export function CheatSheetPrintStudio({
   const pickPrintTheme = (next: ExamTheme) => {
     setPrintOptions((current) => ({ ...current, theme: next }));
   };
+
+  // Feature 133: fits-on-one-page check — an estimate (not a measurement)
+  // of the rendered sheet against one A4 page at the chosen margin.
+  const fit = useMemo(
+    () =>
+      estimateCheatSheetFit(sheet, {
+        compact: printOptions.compact,
+        margin: printOptions.margin,
+      }),
+    [sheet, printOptions.compact, printOptions.margin],
+  );
 
   const handlePrint = () => {
     const previousTitle = document.title;
@@ -235,6 +246,55 @@ export function CheatSheetPrintStudio({
                 too — the sheet is paper, not app chrome.
               </p>
             </div>
+
+            {/* Feature 133: fits-on-one-page mode — warn before printing,
+                one-click Compact to pull an overflowing sheet back. */}
+            <div className="space-y-2">
+              <span className="text-xs font-medium">Fits on one page</span>
+              {fit.fitsOnePage ? (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Fits on one page
+                  {printOptions.compact ? " in Compact mode" : ""} — about{" "}
+                  {Math.round(fit.estimatedHeightMm)}mm of {Math.round(fit.pageHeightMm)}mm.
+                </p>
+              ) : (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  <span className="font-semibold text-foreground">
+                    {fit.sectionsOver.length}{" "}
+                    {fit.sectionsOver.length === 1 ? "section" : "sections"} over one page
+                  </span>{" "}
+                  — {fit.sectionsOver.join(", ")} would spill onto page {fit.estimatedPages}.
+                  Compact shrinks the type and gaps to pull it back.
+                </p>
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPrintOptions((current) => ({ ...current, compact: true }))}
+                  aria-pressed={printOptions.compact}
+                  className={cn(
+                    "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+                    printOptions.compact
+                      ? "border-primary bg-primary/15 text-primary"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Compact
+                </button>
+                {printOptions.compact && (
+                  <button
+                    type="button"
+                    onClick={() => setPrintOptions((current) => ({ ...current, compact: false }))}
+                    className="rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    Normal size
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] leading-4 text-muted-foreground">
+                An estimate from the sheet&apos;s text — the printer is the final judge.
+              </p>
+            </div>
           </div>
 
           {editSections && (
@@ -249,6 +309,7 @@ export function CheatSheetPrintStudio({
             palette={printOptions.palette}
             printStyle={printOptions.printStyle}
             margin={printOptions.margin}
+            compact={printOptions.compact}
           />
         </div>
       </div>
