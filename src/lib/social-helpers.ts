@@ -27,7 +27,7 @@
  * encoding existed.
  */
 import { seededShuffle } from "./question-display";
-import { decideDuelWinner } from "./social/duel-scoring";
+import { decideDuelWinner, isDuelExpired } from "./social/duel-scoring";
 import { evaluateStreakRace, raceDayKeys } from "./social/streak-race-logic";
 import { localDayKey } from "./social/league-logic";
 import type { Deck, Question } from "./types";
@@ -154,10 +154,17 @@ export function hasPlayedDuel(duel: AnyDuel, userId: string): boolean {
   return myDuelResult(duel, userId) !== null;
 }
 
-/** True when it is my turn to play (duel open and I have not played). */
+/**
+ * True when it is my turn to play (duel open and I have not played).
+ * An expired duel is never anyone's turn (Item 63) — the play page
+ * and every "your turn" list share this one gate, so an expired duel
+ * stops looking playable everywhere at once.
+ */
 export function isMyTurnToPlay(duel: AnyDuel, userId: string): boolean {
   return (
-    (duel.status === "pending" || duel.status === "active") && !hasPlayedDuel(duel, userId)
+    (duel.status === "pending" || duel.status === "active") &&
+    !hasPlayedDuel(duel, userId) &&
+    !isDuelExpired(duel.expires_at)
   );
 }
 
@@ -288,6 +295,7 @@ const ACTION_VERBS: Record<ActivityEvent["action_type"], string> = {
   duel_won: "won a duel",
   level_up: "levelled up",
   deck_published: "published a deck",
+  live_room: "finished a live room",
 };
 
 /** One-line human sentence for a feed item (name is supplied by the caller). */

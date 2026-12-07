@@ -374,6 +374,7 @@ type UnitData =
   | { kind: "callout"; block: CourseBlock }
   | { kind: "image"; block: CourseBlock }
   | { kind: "divider" }
+  | { kind: "activity"; block: CourseBlock; index: number; deck?: Deck }
   | { kind: "notes"; text: string }
   | { kind: "section-header"; label: string }
   | { kind: "question"; question: Question; number: number; context?: string }
@@ -401,6 +402,7 @@ const UNIT_SPACE: Partial<Record<UnitData["kind"], number>> = {
   callout: 10,
   image: 10,
   divider: 14,
+  activity: 10,
   notes: 18,
   "section-header": 24,
   question: 14,
@@ -520,6 +522,25 @@ function markdownChunks(text: string): string[] {
     .filter(Boolean);
 }
 
+/** Works for any CSS color (hex of any length, rgb(), hsl(), names). */
+const withAlpha = (color: string, alphaPct: number) =>
+  `color-mix(in srgb, ${color} ${alphaPct}%, transparent)`;
+
+/**
+ * Activity squares carry the deck id in `block.markdown` (module-schema).
+ * Mirrors `activityDeckId` in docx-export.ts — kept local because that
+ * module imports this one, so importing it back would be a cycle.
+ */
+function activityDeckId(block: CourseBlock): string | undefined {
+  if (!block || block.type !== "activity") return undefined;
+  const id = typeof block.markdown === "string" ? block.markdown.trim() : "";
+  return id ? id : undefined;
+}
+
+function activityDeckIds(blocks: CourseBlock[]): string[] {
+  return [...new Set(blocks.flatMap((b) => activityDeckId(b) ?? []))];
+}
+
 function buildUnits(
   course: Course,
   progress: CourseProgress | undefined,
@@ -591,8 +612,17 @@ function buildUnits(
         },
       });
     }
-    const practiceDeckCount = decksForCourse(course, decks).filter(
-      (deck) => deck.questions.length > 0,
+    // Practice decks are the linked decks plus any deck an activity
+    // square points at — an activity-only deck still prints, so the
+    // contents must count it too.
+    const practiceDeckIds = new Set([
+      ...decksForCourse(course, decks).map((deck) => deck.id),
+      ...course.modules.flatMap((module) =>
+        module.lessons.flatMap((lesson) => activityDeckIds(lesson.blocks ?? [])),
+      ),
+    ]);
+    const practiceDeckCount = decks.filter(
+      (deck) => practiceDeckIds.has(deck.id) && deck.questions.length > 0,
     ).length;
     if (practiceDeckCount > 0) {
       push({
@@ -655,10 +685,11 @@ function buildUnits(
 
   const answerDeckIds = new Set<string>();
   const pushAnswerDeck = (ids: string[]) => {
-    const fresh = ids
-      .map((id) => deckById.get(id))
-      .filter((deck): deck is Deck => Boolean(deck) && !answerDeckIds.has(deck!.id));
-    for (const deck of fresh) {
+    // Check-and-add per id, not filter-then-add: a deck referenced twice
+    // in one call (linked AND an activity square) must print once.
+    for (const id of ids) {
+      const deck = deckById.get(id);
+      if (!deck || answerDeckIds.has(deck.id)) continue;
       answerDeckIds.add(deck.id);
       push({ kind: "answer-sub", label: deck.title, tone: "two" });
       deck.questions.forEach((question, questionIndex) =>
@@ -704,6 +735,8 @@ function buildUnits(
         { kind: "lesson-header", lesson, index: lessonIndex, ordinal: ++lessonOrdinal },
         `lesson:${lesson.id}`,
       );
+      // Activity squares are numbered within their lesson.
+      let activityIndex = 0;
       for (const block of lesson.blocks) {
         if (block.type === "checkpoint") continue;
         if (block.type === "markdown") {
@@ -716,6 +749,17 @@ function buildUnits(
           push({ kind: "callout", block });
         } else if (block.type === "divider") {
           push({ kind: "divider" });
+        } else if (block.type === "activity") {
+          // Activity squares used to vanish here — module print and the
+          // DOCX both render them, so course print does too, numbered
+          // within the lesson like module print numbers them per module.
+          activityIndex += 1;
+          push({
+            kind: "activity",
+            block,
+            index: activityIndex,
+            deck: deckById.get(activityDeckId(block) ?? ""),
+          });
         }
       }
 
@@ -723,7 +767,10 @@ function buildUnits(
       if (lessonState.notes && options.includeNotes)
         push({ kind: "notes", text: lessonState.notes });
       pushQuestionSet("Check your understanding", lesson.questions);
-      pushDeckGroup(lesson.linkedDeckIds);
+      // The lesson's practice decks: its linked decks plus any deck an
+      // activity square points at, so their questions reach the practice
+      // section instead of disappearing with the square.
+      pushDeckGroup([...lesson.linkedDeckIds, ...activityDeckIds(lesson.blocks)]);
     });
 
     if (module.quiz?.questions.length) {
@@ -778,16 +825,22 @@ function buildUnits(
         tone: "one",
       });
       module.lessons.forEach((lesson) => {
-        if (!lesson.questions.length) return;
-        push({ kind: "answer-sub", label: `Lesson · ${lesson.title}`, tone: "two" });
-        lesson.questions.forEach((question, questionIndex) =>
-          push({
-            kind: "answer-item",
-            label: `${questionIndex + 1}.`,
-            value: printableAnswer(question),
-            explanation: question.explanation,
-          }),
-        );
+        if (lesson.questions.length) {
+          push({ kind: "answer-sub", label: `Lesson · ${lesson.title}`, tone: "two" });
+          lesson.questions.forEach((question, questionIndex) =>
+            push({
+              kind: "answer-item",
+              label: `${questionIndex + 1}.`,
+              value: printableAnswer(question),
+              explanation: question.explanation,
+            }),
+          );
+        }
+        // The lesson's practice decks — linked decks and activity decks
+        // alike — print their answers here too. (Lesson linked decks were
+        // missing from the key entirely: their questions print in the
+        // body but their answers never reached the key.)
+        pushAnswerDeck([...lesson.linkedDeckIds, ...activityDeckIds(lesson.blocks)]);
       });
       if (module.quiz?.questions.length) {
         push({ kind: "answer-sub", label: `Module quiz · ${module.quiz.title}`, tone: "two" });
@@ -1527,7 +1580,7 @@ function UnitView({
     }
     case "image":
       return (
-        <figure className="text-center">
+        <figure className="break-inside-avoid text-center">
           {data.block.url && (
             <img
               src={data.block.url}
@@ -1544,6 +1597,45 @@ function UnitView({
       );
     case "divider":
       return <hr className="border-border" />;
+    case "activity": {
+      const deck = data.deck;
+      const accent = "var(--exam-accent)";
+      const accentInk = `color-mix(in oklab, ${accent} 78%, #171c26 22%)`;
+      return (
+        <div
+          className="rounded-xl border border-dashed px-4 py-3.5"
+          style={{ borderColor: withAlpha(accent, 53), background: withAlpha(accent, 3) }}
+        >
+          <p className="flex items-center gap-2.5">
+            <span
+              className="grid size-[1.35em] shrink-0 place-items-center rounded-md text-[0.78em] font-bold text-white"
+              style={{ background: accent }}
+            >
+              {data.index}
+            </span>
+            <span
+              className="text-[0.72em] font-bold uppercase tracking-[0.22em]"
+              style={{ color: accentInk }}
+            >
+              Practice · on this device
+            </span>
+          </p>
+          <p className="mt-[calc(0.5rem*var(--paper-gap,1))] font-semibold">
+            {data.block.title || deck?.title || "Linked deck"}
+          </p>
+          {deck && (
+            <p className="mt-0.5 text-[0.88em] text-muted-foreground">
+              {deck.subject} · {deck.questions.length} cards ready to study
+            </p>
+          )}
+          {!deck && (
+            <p className="mt-0.5 text-[0.88em] text-muted-foreground">
+              Relink this activity to a deck in the module editor.
+            </p>
+          )}
+        </div>
+      );
+    }
     case "notes":
       return (
         <div className="border-l-4 border-border pl-3">
@@ -1890,6 +1982,11 @@ function CoverBodyClassic({
                 <span className="min-w-0">{objective}</span>
               </li>
             ))}
+            {course.objectives.length > 5 && (
+              <li className="flex gap-2 text-[0.95em] italic text-muted-foreground">
+                <span className="min-w-0">+{course.objectives.length - 5} more objectives inside</span>
+              </li>
+            )}
           </ul>
         )}
       </div>

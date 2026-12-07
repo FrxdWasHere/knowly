@@ -145,6 +145,110 @@ describe("validateDeckJson", () => {
     const result = validateDeckJson(JSON.stringify({ title: "Empty", questions: [] }));
     expect(result.ok).toBe(false);
   });
+
+  it("rejects duplicate multiple-choice options (#31)", () => {
+    const result = validateDeckJson(
+      JSON.stringify({
+        title: "T",
+        questions: [
+          {
+            type: "multiple-choice",
+            question: "Q",
+            options: ["A", "a ", "B"],
+            answer: "A",
+          },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toMatch(/multiple-choice options must be unique/);
+  });
+
+  it("rejects a blank multiple-choice option (#31)", () => {
+    const result = validateDeckJson(
+      JSON.stringify({
+        title: "T",
+        questions: [
+          { type: "multiple-choice", question: "Q", options: ["A", "  ", "B"], answer: "A" },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toMatch(/multiple-choice options cannot be blank/);
+  });
+
+  it("rejects duplicate ordering items (#32)", () => {
+    const result = validateDeckJson(
+      JSON.stringify({
+        title: "T",
+        questions: [{ type: "ordering", question: "Q", items: ["First", "first", "Third"] }],
+      }),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toMatch(/ordering items must be unique/);
+  });
+
+  it("rejects duplicate matching sides (#32)", () => {
+    const dupLeft = validateDeckJson(
+      JSON.stringify({
+        title: "T",
+        questions: [
+          {
+            type: "matching",
+            question: "Q",
+            pairs: [
+              { left: "A", right: "1" },
+              { left: " a ", right: "2" },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(dupLeft.ok).toBe(false);
+    expect(dupLeft.errors.join(" ")).toMatch(/unique question sides/);
+    const dupRight = validateDeckJson(
+      JSON.stringify({
+        title: "T",
+        questions: [
+          {
+            type: "matching",
+            question: "Q",
+            pairs: [
+              { left: "A", right: "1" },
+              { left: "B", right: " 1" },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(dupRight.ok).toBe(false);
+    expect(dupRight.errors.join(" ")).toMatch(/unique answer sides/);
+  });
+
+  it("rejects duplicate word-bank blanks (#32)", () => {
+    const result = validateDeckJson(
+      JSON.stringify({
+        title: "T",
+        questions: [{ type: "word-bank", question: "one ___ two ___", blanks: ["a", " A "] }],
+      }),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toMatch(/word-bank blanks must be unique/);
+  });
+
+  it("rejects a repeated question inside one deck (#33)", () => {
+    const result = validateDeckJson(
+      JSON.stringify({
+        title: "T",
+        questions: [
+          { type: "flashcard", question: "Same question?", answer: "A" },
+          { type: "flashcard", question: "  same QUESTION? ", answer: "B" },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toMatch(/duplicate of an earlier question/);
+  });
 });
 
 describe("validateQuestionsJson", () => {
@@ -167,5 +271,21 @@ describe("validateQuestionsJson", () => {
     const result = validateQuestionsJson(SAMPLE_QUESTIONS_JSON, existing);
     expect(result.ok).toBe(true);
     expect(result.warnings.join(" ")).toMatch(/duplicate/i);
+  });
+
+  it("warns about and drops a question repeated inside the paste (#33)", () => {
+    const result = validateQuestionsJson(
+      JSON.stringify({
+        questions: [
+          { type: "flashcard", question: "Same question?", answer: "A" },
+          { type: "flashcard", question: "  SAME question? ", answer: "B" },
+          { type: "flashcard", question: "A different one", answer: "C" },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(true);
+    expect(result.questions).toHaveLength(2);
+    expect(result.questions?.map((q) => q.answer)).toEqual(["A", "C"]);
+    expect(result.warnings.join(" ")).toMatch(/more than once in the paste/);
   });
 });

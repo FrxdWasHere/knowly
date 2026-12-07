@@ -31,7 +31,18 @@ export interface ExtractedContent {
     lastModified?: number;
   };
   sections?: Section[];
+  /**
+   * Sections dropped by the `MAX_DOCUMENT_SECTIONS` cap, if any — the
+   * tail of a long document keeps its text, but its headings are not
+   * available for topic analysis. Absent when nothing was dropped.
+   */
+  truncatedSections?: number;
 }
+
+/** Long documents keep their structure: forty sections was silently
+ * dropping the tail of anything chaptered. Two hundred covers a long
+ * textbook import; past that, `truncatedSections` says what was cut. */
+export const MAX_DOCUMENT_SECTIONS = 200;
 
 export interface Section {
   title: string;
@@ -102,12 +113,36 @@ const decodeEntities = (text: string) =>
 const escapeXml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/**
+ * Normalise the WordprocessingML namespace prefix to `w:` once up front.
+ * Most producers bind it to `w`, but any prefix is legal XML — a file that
+ * binds it to e.g. `x:` (`xmlns:x="…/wordprocessingml/2006/main"`) used to
+ * silently lose paragraph breaks and structure on the fallback path, where
+ * every pattern is written as `w:…`. Tags (`<x:p>`) and namespaced
+ * attributes (`x:val="…"`) are rewritten; the `xmlns:x` declaration itself
+ * is left alone (harmless once nothing references the prefix). Files that
+ * already use `w:` pass through untouched, and a part with no `w:`
+ * namespace declaration is returned as-is.
+ */
+const W_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+function normalizeWPrefix(xml: string): string {
+  const declared = new RegExp(
+    `xmlns:([A-Za-z_][\\w.-]*)=["']${W_NAMESPACE.replace(/\//g, "\\/")}["']`,
+  ).exec(xml);
+  const prefix = declared?.[1];
+  if (!prefix || prefix === "w") return xml;
+  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return xml
+    .replace(new RegExp(`<(/?)${escaped}:`, "g"), "<$1w:")
+    .replace(new RegExp(`(\\s)${escaped}:([A-Za-z][\\w.-]*)=`, "g"), "$1w:$2=");
+}
+
 function tidy(text: string): string {
   return decodeEntities(text)
     .replace(/\r\n?/g, "\n")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
-    .replace(/[ \t]{2,}/g, " ")
     .trim();
 }
 
@@ -115,7 +150,7 @@ function titleFromName(name: string): string {
   return name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim();
 }
 
-function buildSections(text: string): Section[] {
+function buildSectionsWithCount(text: string): { sections: Section[]; total: number } {
   const lines = text.split("\n");
   const sections: Section[] = [];
   let offset = 0;
@@ -168,7 +203,21 @@ function buildSections(text: string): Section[] {
   });
   push();
 
-  return sections.slice(0, 40);
+  const total = sections.length;
+  return { sections: sections.slice(0, MAX_DOCUMENT_SECTIONS), total };
+}
+
+function buildSections(text: string): Section[] {
+  return buildSectionsWithCount(text).sections;
+}
+
+/** Sections plus how many the cap dropped, so extractors can warn. */
+function extractSections(text: string): Pick<ExtractedContent, "sections" | "truncatedSections"> {
+  const { sections, total } = buildSectionsWithCount(text);
+  return {
+    sections,
+    ...(total > sections.length ? { truncatedSections: total - sections.length } : {}),
+  };
 }
 
 export async function extractFromText(file: File): Promise<ExtractedContent> {
@@ -180,7 +229,7 @@ export async function extractFromText(file: File): Promise<ExtractedContent> {
       wordCount: countWords(text),
       lastModified: file.lastModified,
     },
-    sections: buildSections(text),
+    ...extractSections(text),
   };
 }
 
@@ -206,7 +255,7 @@ export async function extractFromHTML(file: File): Promise<ExtractedContent> {
       wordCount: countWords(text),
       lastModified: file.lastModified,
     },
-    sections: buildSections(text),
+    ...extractSections(text),
   };
 }
 
@@ -362,7 +411,10 @@ function lineariseMath(xml: string): string {
  * mammoth drop the whole block — the fallback path strips it separately.
  */
 function preprocessDocxXml(xml: string): string {
-  let out = xml;
+  // Normalise the namespace prefix first: every pattern below is written
+  // as `w:…`, so a producer that binds WordprocessingML to another prefix
+  // would otherwise slip past all of them.
+  let out = normalizeWPrefix(xml);
   for (const tag of ["w:del", "w:moveFrom", "w:delText", "w:instrText", "w:delInstrText"]) {
     out = stripElement(out, tag);
   }
@@ -753,13 +805,25 @@ function bodyLines(
  * and the empty check live in `extractFromDOCX`.
  */
 async function extractFromDOCXLegacy(zip: JSZip): Promise<string> {
-  const docXml = await zip.file("word/document.xml")?.async("string");
-  if (!docXml) throw new Error("This Word file has no readable document body.");
+  const docXmlRaw = await zip.file("word/document.xml")?.async("string");
+  if (!docXmlRaw) throw new Error("This Word file has no readable document body.");
+  // Every pattern below is written as `w:…` — normalise each part's
+  // namespace prefix up front so a non-`w:` producer keeps its paragraph
+  // breaks, lists, notes and comments.
+  const docXml = normalizeWPrefix(docXmlRaw);
   const relsXml = (await zip.file("word/_rels/document.xml.rels")?.async("string")) ?? "";
-  const numberingXml = await zip.file("word/numbering.xml")?.async("string");
-  const footnotesXml = await zip.file("word/footnotes.xml")?.async("string");
-  const endnotesXml = await zip.file("word/endnotes.xml")?.async("string");
-  const commentsXml = await zip.file("word/comments.xml")?.async("string");
+  const numberingXml = normalizeWPrefix(
+    (await zip.file("word/numbering.xml")?.async("string")) ?? "",
+  );
+  const footnotesXml = normalizeWPrefix(
+    (await zip.file("word/footnotes.xml")?.async("string")) ?? "",
+  );
+  const endnotesXml = normalizeWPrefix(
+    (await zip.file("word/endnotes.xml")?.async("string")) ?? "",
+  );
+  const commentsXml = normalizeWPrefix(
+    (await zip.file("word/comments.xml")?.async("string")) ?? "",
+  );
 
   const ctx: DocxContext = {
     rels: parseRels(relsXml),
@@ -1036,7 +1100,11 @@ async function extractFromDOCXMammoth(buffer: ArrayBuffer): Promise<string> {
  */
 function numberingNeedsLegacy(xml: string | null): boolean {
   if (!xml) return false;
-  for (const match of xml.matchAll(/<w:numFmt\b[^>]*w:val="([^"]*)"/g)) {
+  // The numbering part may bind WordprocessingML to a non-`w:` prefix too;
+  // normalise before matching, or letter/roman numbering slips through to
+  // mammoth and gets flattened to decimal.
+  const normalised = normalizeWPrefix(xml);
+  for (const match of normalised.matchAll(/<w:numFmt\b[^>]*w:val="([^"]*)"/g)) {
     if (match[1] !== "decimal" && match[1] !== "bullet") return true;
   }
   return false;
@@ -1087,7 +1155,7 @@ export async function extractFromDOCX(file: File): Promise<ExtractedContent> {
       wordCount: countWords(text),
       lastModified: core.lastModified ?? file.lastModified,
     },
-    sections: buildSections(text),
+    ...extractSections(text),
   };
 }
 
@@ -1143,7 +1211,7 @@ export async function extractFromRTF(file: File): Promise<ExtractedContent> {
       wordCount: countWords(text),
       lastModified: file.lastModified,
     },
-    sections: buildSections(text),
+    ...extractSections(text),
   };
 }
 

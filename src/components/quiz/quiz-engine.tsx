@@ -49,7 +49,7 @@ import {
   bestComboOfAnswers,
   completeTimedOutAttempt,
 } from "@/lib/gamification";
-import { gradeFromOutcome, isCardActive, type SrsGrade } from "@/lib/srs";
+import { gradeFromOutcome, isCardActive, type SrsCard, type SrsGrade } from "@/lib/srs";
 import { questionTypes } from "@/lib/schema";
 import { cn } from "@/lib/utils";
 import { createId } from "@/lib/id";
@@ -151,6 +151,8 @@ export function QuizEngine({
     updateSettings,
     recordSession,
     reviewQuestion,
+    restoreSrsCard,
+    clearSrsLapse,
     saveQuizSession,
     deleteSavedQuizSession,
     spendXp,
@@ -249,6 +251,18 @@ export function QuizEngine({
     xpEarned: number;
     percentage: number;
   } | null>(null);
+  // Each card's SRS entry as it was before the quiz graded it, keyed by
+  // deck + question (#39). The override restores this snapshot and grades
+  // the corrected outcome from it, instead of stacking a second grade on
+  // top of the "again" the miss earned. Absent means the snapshot was
+  // never captured (a resumed session predates this mount).
+  const preAnswerSrsRef = useRef(new Map<string, SrsCard | undefined>());
+  const handlePreAnswerCard = useCallback(
+    (deckId: string, questionId: string, card: SrsCard | undefined) => {
+      preAnswerSrsRef.current.set(`${deckId}:${questionId}`, card);
+    },
+    [],
+  );
 
   const decks = state.decks;
   const widgets = state.settings.quizWidgets;
@@ -324,11 +338,29 @@ export function QuizEngine({
           setResult(corrected);
           if (!prev || prev.resultId !== result.id) return;
           const answer = corrected.answers[index];
-          // The card was graded "again" when it was first answered wrong
-          // (#7); grade the corrected outcome on top of that so SRS
-          // reflects the override. This adds one extra rep to the card.
-          const grade = gradeFromOutcome("correct", answer.timeMs);
-          if (grade && answer.deckId) reviewQuestion(answer.deckId, answer.questionId, grade);
+          // Amend the original grade instead of stacking a second one
+          // (#39): the card was graded "again" when it was first answered
+          // wrong, so restore its pre-answer schedule and grade the
+          // corrected outcome from there — one rep, no phantom lapse.
+          // Without a snapshot (resumed session), at least clear the lapse
+          // the overridden miss added before grading on top.
+          // The override happens after the fact, so no hint was involved
+          // in the correction itself; the question type still decides
+          // whether a fast answer may count as "easy" (#28).
+          const grade = gradeFromOutcome("correct", answer.timeMs, { type: answer.type });
+          if (grade && answer.deckId) {
+            const snapshotKey = `${answer.deckId}:${answer.questionId}`;
+            if (preAnswerSrsRef.current.has(snapshotKey)) {
+              restoreSrsCard(
+                answer.deckId,
+                answer.questionId,
+                preAnswerSrsRef.current.get(snapshotKey),
+              );
+            } else {
+              clearSrsLapse(answer.deckId, answer.questionId);
+            }
+            reviewQuestion(answer.deckId, answer.questionId, grade);
+          }
           const correctDelta = corrected.score - prev.correct;
           const xpDelta = corrected.xpEarned - prev.xpEarned;
           const answered = result.answers.filter((a) => !a.skipped).length;
@@ -447,6 +479,7 @@ export function QuizEngine({
         decks={decks}
         updateDeck={updateDeck}
         reviewQuestion={reviewQuestion}
+        onPreAnswerCard={handlePreAnswerCard}
         config={config}
         initialSession={resumeSession}
         widgets={widgets}
@@ -1087,6 +1120,7 @@ function QuizRun({
   decks,
   updateDeck,
   reviewQuestion,
+  onPreAnswerCard,
   config,
   initialSession,
   widgets,
@@ -1104,6 +1138,10 @@ function QuizRun({
   updateDeck: (id: string, patch: Partial<Deck>) => void;
   /** grade one question's spaced-repetition card (same as study does) */
   reviewQuestion: (deckId: string, questionId: string, grade: SrsGrade) => void;
+  /** snapshot a card's SRS entry before it is graded, so an "I was
+      actually right" override can amend the grade instead of stacking a
+      second one on top (#39) */
+  onPreAnswerCard?: (deckId: string, questionId: string, card: SrsCard | undefined) => void;
   config: QuizConfig;
   initialSession: SavedQuizSession | null;
   widgets: QuizWidgets;
@@ -1183,6 +1221,11 @@ function QuizRun({
   const advanceTimer = useRef<number | null>(null);
   const answerInput = useRef<HTMLInputElement>(null);
   const committedIndex = useRef<number | null>(null);
+  // Always-current decks for the commit closure below, which is recreated
+  // only when its deps change — the pre-answer snapshot must come from the
+  // deck state at answer time, not a stale render (#39).
+  const decksRef = useRef(decks);
+  decksRef.current = decks;
 
   const question = pool[index];
   // One shuffled display copy per question per attempt: multiple-choice
@@ -1260,11 +1303,23 @@ function QuizRun({
       };
       // Grade the answer into SRS, as study does, so a due card answered in
       // a quiz/exam stops being due. Skips leave the card untouched.
+      // Speed only counts as "easy" for recall types without a hint (#28).
       const grade = gradeFromOutcome(
         skipped ? "skip" : correct ? "correct" : "incorrect",
         record.timeMs,
+        { type: question.type, hintUsed: eliminated.length > 0 || showHintText },
       );
-      if (grade && record.deckId) reviewQuestion(record.deckId, question.id, grade);
+      if (grade && record.deckId) {
+        // Snapshot the card before grading, so an "I was actually right"
+        // override can restore it and grade the corrected outcome from
+        // there instead of stacking a second grade (#39).
+        onPreAnswerCard?.(
+          record.deckId,
+          question.id,
+          decksRef.current.find((d) => d.id === record.deckId)?.srs?.[question.id],
+        );
+        reviewQuestion(record.deckId, question.id, grade);
+      }
       const gained = config.xpEnabled ? xpForAnswer(record, combo) : 0;
       const nextCombo = correct ? combo + 1 : 0;
       const nextAnswers = [...answers, record];
@@ -1356,13 +1411,16 @@ function QuizRun({
       config.roundPauses,
       deckSubjects,
       config.xpEnabled,
+      eliminated,
       exam,
       hearts,
       index,
       onFinish,
+      onPreAnswerCard,
       pool,
       question,
       reviewQuestion,
+      showHintText,
       total,
       xp,
     ],
@@ -1824,8 +1882,8 @@ function QuizRun({
 
         {isChoice && displayQuestion?.options && showOptions && (
           <ul className="mt-6 grid gap-2">
-            {displayQuestion.options.map((o) => (
-              <li key={o}>
+            {displayQuestion.options.map((o, optionIndex) => (
+              <li key={`${o}-${optionIndex}`}>
                 <button
                   disabled={!!feedback || eliminated.includes(o)}
                   onClick={() => {

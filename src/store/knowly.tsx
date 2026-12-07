@@ -21,7 +21,12 @@ import {
   oceanDeckColor,
 } from "@/lib/defaults";
 import { DEFAULT_CUSTOM_THEME } from "@/lib/themes";
-import { evaluateAchievements, ACHIEVEMENTS } from "@/lib/gamification";
+import { evaluateAchievements, levelFromXp, ACHIEVEMENTS } from "@/lib/gamification";
+import {
+  addLeagueWeekXp,
+  backfillLeagueXpWeek,
+  weekStartKey,
+} from "@/lib/social/league-logic";
 import { dayKey } from "@/lib/answers";
 import { applyThemeToRoot, isThemeMode } from "@/lib/theme-dom";
 import { loadWallpaper, saveWallpaper } from "@/lib/wallpaper-store";
@@ -30,7 +35,7 @@ import { normalizeSidebarGroups } from "@/lib/sidebar-preferences";
 import { createId } from "@/lib/id";
 import { isDocumentTheme } from "@/lib/document-themes";
 import { syncSocialAfterSession } from "@/lib/social-sync";
-import { schedule, DAY_MS, type SrsConfig, type SrsGrade } from "@/lib/srs";
+import { clampSrsConfig, schedule, DAY_MS, type SrsCard, type SrsConfig, type SrsGrade } from "@/lib/srs";
 import {
   applyLearningPathAnswer,
   buildLearningPath,
@@ -101,6 +106,22 @@ function asRecord<T>(value: unknown): Record<string, T> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, T>)
     : {};
+}
+
+/**
+ * Per-week XP accumulator (Item 66): keep only YYYY-MM-DD keys with
+ * finite, non-negative numbers — anything else is dropped, never
+ * trusted, so a corrupt entry cannot inflate a league total.
+ */
+function asLeagueXpByWeek(value: unknown): Record<string, number> {
+  const raw = asRecord<unknown>(value);
+  const out: Record<string, number> = {};
+  for (const [key, entry] of Object.entries(raw)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
+    if (typeof entry !== "number" || !Number.isFinite(entry) || entry < 0) continue;
+    out[key] = entry;
+  }
+  return out;
 }
 
 /** Non-finite number (including explicit `null`) → fallback. */
@@ -258,12 +279,16 @@ function normalizeSettings(input: unknown): Settings {
         .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
     : undefined;
   const srsRaw = asRecord(raw.srs);
-  const srs: SrsConfig = {
+  // Range-clamp, not just fall back: an imported backup can carry
+  // maxIntervalDays 0 or a negative learning step, which would silently
+  // break all scheduling (#27). clampSrsConfig falls back to the default
+  // for non-finite values and clamps the rest to the slider ranges.
+  const srs: SrsConfig = clampSrsConfig({
     learningStepMinutes: asFiniteNumber(srsRaw.learningStepMinutes, d.srs.learningStepMinutes),
     easyBonus: asFiniteNumber(srsRaw.easyBonus, d.srs.easyBonus),
     intervalModifier: asFiniteNumber(srsRaw.intervalModifier, d.srs.intervalModifier),
     maxIntervalDays: asFiniteNumber(srsRaw.maxIntervalDays, d.srs.maxIntervalDays),
-  };
+  });
   const quizWidgetsRaw = asRecord(raw.quizWidgets);
   const quizWidgets: QuizWidgets = {
     progress: asBoolean(quizWidgetsRaw.progress, d.quizWidgets.progress),
@@ -411,6 +436,40 @@ function ensureDeckLearningPath(deck: Deck): Deck {
  * so the caller drops it. Never throws — one bad deck must never wipe the
  * whole library.
  */
+/**
+ * Drops references to questions the deck no longer contains (#38): a stale
+ * mastered id inflates "percent mastered" past 100% and can trigger the
+ * Deck Master achievement for cards that aren't there, and stale SRS,
+ * bookmark, suspended and note entries describe cards the deck doesn't have.
+ */
+function pruneDeckReferences(deck: Deck): Deck {
+  const ids = new Set(
+    deck.questions
+      .filter(
+        (q): q is Question =>
+          Boolean(q) && typeof q === "object" && typeof (q as Question).id === "string",
+      )
+      .map((q) => q.id),
+  );
+  const keepIds = (list: unknown) =>
+    asArray(list).filter((id): id is string => typeof id === "string" && ids.has(id));
+  const keepKeys = <T,>(record: unknown) => {
+    const kept: Record<string, T> = {};
+    for (const [key, value] of Object.entries(asRecord<T>(record))) {
+      if (ids.has(key)) kept[key] = value;
+    }
+    return kept;
+  };
+  return {
+    ...deck,
+    masteredIds: keepIds(deck.masteredIds),
+    bookmarks: keepIds(deck.bookmarks),
+    suspended: keepIds(deck.suspended),
+    srs: keepKeys(deck.srs),
+    notes: keepKeys<string>(deck.notes),
+  };
+}
+
 function normalizeDeck(raw: unknown): Deck | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   try {
@@ -429,7 +488,7 @@ function normalizeDeck(raw: unknown): Deck | null {
       bookmarks: asArray(deck.bookmarks),
       notes: asRecord(deck.notes),
     };
-    return ensureDeckLearningPath(repaired);
+    return ensureDeckLearningPath(pruneDeckReferences(repaired));
   } catch (err) {
     console.warn("[Storage] Skipping a deck that could not be repaired:", err);
     return null;
@@ -581,6 +640,7 @@ export function normalizeState(parsed: Partial<AppState>): AppState {
     // Explicit `null`s survive a plain `??` spread via `...state`, so repair
     // them here — later code assumes arrays (state.history.length, .map).
     history: asArray(state.history),
+    leagueXpByWeek: asLeagueXpByWeek(state.leagueXpByWeek),
     results: asArray(state.results),
     templates: asArray(state.templates),
     journal: asArray(state.journal),
@@ -768,6 +828,18 @@ interface Ctx {
   recordCourseAssessment: (courseId: string, result: CourseAssessmentResult) => void;
   /** grade one question's spaced-repetition card */
   reviewQuestion: (deckId: string, questionId: string, grade: SrsGrade) => void;
+  /**
+   * Restore a card's SRS entry to an earlier snapshot (or delete it when
+   * the snapshot is undefined) — the "I was actually right" override
+   * amends a grade instead of stacking a second one on top (#39).
+   */
+  restoreSrsCard: (deckId: string, questionId: string, card: SrsCard | undefined) => void;
+  /**
+   * Clear one lapse from a card, floored at zero — the fallback when the
+   * pre-answer snapshot wasn't captured (e.g. a resumed session) and the
+   * override still has to undo the lapse the miss added (#39).
+   */
+  clearSrsLapse: (deckId: string, questionId: string) => void;
   /** spend banked XP (heart refills). Returns false when there isn't enough. */
   spendXp: (amount: number) => boolean;
   recordSession: (input: RecordSessionInput) => void;
@@ -820,6 +892,8 @@ export interface RecordSessionInput {
   xpOnly?: boolean;
   /** True when this session is only a duel win bonus (Item 14). */
   isDuelWinBonus?: boolean;
+  /** True when this session is a live-room award (Item 65). */
+  isLiveRoom?: boolean;
 }
 
 // Keep one shared context even when this file hot-reloads, so the provider
@@ -1135,7 +1209,17 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         const decks = s.decks.map((d) => {
           if (d.id !== deckId) return d;
           const existing = new Set(d.questions.map((q) => q.id));
-          const fresh = questions.filter((q) => !existing.has(q.id));
+          // Same question text, new id, still lands twice without this —
+          // dedupe by normalised text as well as by id, including within
+          // the incoming batch itself (#33).
+          const existingText = new Set(d.questions.map((q) => q.question.trim().toLowerCase()));
+          const fresh = questions.filter((q) => {
+            if (existing.has(q.id)) return false;
+            const text = q.question.trim().toLowerCase();
+            if (existingText.has(text)) return false;
+            existingText.add(text);
+            return true;
+          });
           if (!fresh.length) return d;
           const updated: Deck = { ...d, questions: [...d.questions, ...fresh] };
           if (updated.learningPath) {
@@ -1190,6 +1274,18 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
                 ? rebuildLearningPath(next, d.learningPath)
                 : undefined;
             }
+            if (questionsChanged) {
+              // The question set changed: drop mastered, bookmark,
+              // suspended, SRS and note entries for cards that are gone,
+              // so mastery and due counts describe the deck as it is now
+              // (#38).
+              const pruned = pruneDeckReferences(next);
+              next.masteredIds = pruned.masteredIds;
+              next.bookmarks = pruned.bookmarks;
+              next.suspended = pruned.suspended;
+              next.srs = pruned.srs;
+              next.notes = pruned.notes;
+            }
           }
 
           return ensureDeckLearningPath(next);
@@ -1215,6 +1311,43 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
               }
             : d,
         ),
+      }));
+    },
+    [setState],
+  );
+
+  const restoreSrsCard = useCallback(
+    (deckId: string, questionId: string, card: SrsCard | undefined) => {
+      setState((s) => ({
+        ...s,
+        decks: s.decks.map((d) => {
+          if (d.id !== deckId) return d;
+          const srs = { ...(d.srs ?? {}) };
+          if (card === undefined) delete srs[questionId];
+          else srs[questionId] = card;
+          return { ...d, srs };
+        }),
+      }));
+    },
+    [setState],
+  );
+
+  const clearSrsLapse = useCallback(
+    (deckId: string, questionId: string) => {
+      setState((s) => ({
+        ...s,
+        decks: s.decks.map((d) => {
+          if (d.id !== deckId) return d;
+          const current = d.srs?.[questionId];
+          if (!current || current.lapses <= 0) return d;
+          return {
+            ...d,
+            srs: {
+              ...(d.srs ?? {}),
+              [questionId]: { ...current, lapses: current.lapses - 1 },
+            },
+          };
+        }),
       }));
     },
     [setState],
@@ -1839,7 +1972,41 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         xpEarned: input.xpEarned,
         percentage: Math.round(accuracy),
         isDuelWinBonus: input.isDuelWinBonus,
+        isLiveRoom: input.isLiveRoom,
       };
+      // Post-session values for the social sync below, computed from
+      // the state at call time (Items 66 + 68). The setState updater
+      // recomputes the same from `s` for the stored state.
+      const syncWeekStart = weekStartKey(new Date(now));
+      const syncHistory = [summary, ...stateRef.current.history].slice(0, HISTORY_LIMIT);
+      const syncPrevAccumulator = stateRef.current.leagueXpByWeek ?? {};
+      const nextAccumulatorForSync =
+        typeof syncPrevAccumulator[syncWeekStart] === "number"
+          ? addLeagueWeekXp(syncPrevAccumulator, syncWeekStart, summary.xpEarned)
+          : {
+              ...syncPrevAccumulator,
+              [syncWeekStart]: backfillLeagueXpWeek(syncHistory, syncWeekStart),
+            };
+      const syncToday = dayKey();
+      const nextStudyDaysForSync = {
+        ...stateRef.current.progress.studyDays,
+        [syncToday]: (stateRef.current.progress.studyDays[syncToday] ?? 0) + input.answered,
+      };
+      // Item 79: streak / level before and after, for the feed's
+      // milestone and level-up events. The streak formula mirrors the
+      // updater below exactly (same day -> same streak; yesterday ->
+      // +1; otherwise a fresh streak of 1).
+      const beforeProgress = stateRef.current.progress;
+      const todayKey = dayKey();
+      const yesterdayKey = dayKey(Date.now() - DAY_MS);
+      const streakAfter =
+        beforeProgress.lastStudyDay === todayKey
+          ? beforeProgress.streak
+          : beforeProgress.lastStudyDay === yesterdayKey
+            ? beforeProgress.streak + 1
+            : 1;
+      const levelBefore = levelFromXp(beforeProgress.xp).level;
+      const levelAfter = levelFromXp(beforeProgress.xp + input.xpEarned).level;
       setState((s) => {
         const today = dayKey();
         const p = s.progress;
@@ -1895,11 +2062,28 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
 
         progress = flushAchievements(progress, decks);
 
+        // Item 66: keep the per-week league accumulator in step with
+        // every session. A week seen for the first time is seeded once
+        // from the history still held (backfill); later sessions add
+        // their XP, so the league total never shrinks when history is
+        // truncated at HISTORY_LIMIT.
+        const newHistory = [summary, ...s.history].slice(0, HISTORY_LIMIT);
+        const weekStart = weekStartKey(new Date(now));
+        const prevAccumulator = s.leagueXpByWeek ?? {};
+        const leagueXpByWeek =
+          typeof prevAccumulator[weekStart] === "number"
+            ? addLeagueWeekXp(prevAccumulator, weekStart, summary.xpEarned)
+            : {
+                ...prevAccumulator,
+                [weekStart]: backfillLeagueXpWeek(newHistory, weekStart),
+              };
+
         return {
           ...s,
           decks,
           progress,
-          history: [summary, ...s.history].slice(0, HISTORY_LIMIT),
+          leagueXpByWeek,
+          history: newHistory,
           results: input.result ? [input.result, ...s.results].slice(0, RESULTS_LIMIT) : s.results,
         };
       });
@@ -1907,6 +2091,16 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         summary,
         history: [summary, ...stateRef.current.history],
         resultId: input.result?.id ?? null,
+        // Post-update values, computed from the pre-update state the
+        // same way the updater does (stateRef is stale until the next
+        // render — same reason `history` above is built by hand).
+        // A racing second recordSession self-heals on its own sync.
+        leagueXpByWeek: nextAccumulatorForSync,
+        studyDays: nextStudyDaysForSync,
+        streakBefore: beforeProgress.streak,
+        streakAfter,
+        levelBefore,
+        levelAfter,
       });
     },
     [flushAchievements, setState],
@@ -1985,6 +2179,8 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       recordCourseQuestion,
       recordCourseAssessment,
       reviewQuestion,
+      restoreSrsCard,
+      clearSrsLapse,
       spendXp,
       recordSession,
       saveQuizSession,
@@ -2082,6 +2278,8 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       recordCourseQuestion,
       recordCourseAssessment,
       reviewQuestion,
+      restoreSrsCard,
+      clearSrsLapse,
       spendXp,
       recordSession,
       saveQuizSession,

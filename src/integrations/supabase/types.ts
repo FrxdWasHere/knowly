@@ -1098,6 +1098,48 @@ export type Database = {
         }
         Returns: undefined
       }
+      // Items 67 + 70 — hand-added RPCs (migration
+      // knowly-fixes-61-70-migration.sql). Group management: leave /
+      // remove / rename / delete, enforced server-side. Latest-message
+      // lookup: one row per thread, members only.
+      leave_group_thread: {
+        Args: {
+          p_thread_id: string
+        }
+        Returns: undefined
+      }
+      remove_group_member: {
+        Args: {
+          p_thread_id: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      rename_group_thread: {
+        Args: {
+          p_thread_id: string
+          p_title: string
+        }
+        Returns: undefined
+      }
+      delete_group_thread: {
+        Args: {
+          p_thread_id: string
+        }
+        Returns: undefined
+      }
+      latest_chat_messages_for_threads: {
+        Args: {
+          p_thread_ids: string[]
+        }
+        Returns: {
+          id: string
+          thread_id: string
+          sender_id: string
+          body: string
+          created_at: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

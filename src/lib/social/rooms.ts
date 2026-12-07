@@ -401,6 +401,12 @@ export function subscribeToRoom(
     .subscribe((status) => {
       if (status === "SUBSCRIBED") {
         void channel.track({ user_id: userId, display_name: displayName });
+        // Join-gap fix (Item 76, same as chat's 5.2.3 fix): a player
+        // joining or a score changing between the initial fetch and the
+        // subscription going live produced no event. Refetch once the
+        // subscription is live so the gap is closed for good.
+        void refetchRoom();
+        void refetchPlayers();
       }
     });
 

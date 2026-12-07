@@ -94,8 +94,10 @@ export function extractModuleHeadings(markdown: string, prefix: string) {
     }
 
     // ATX heading. The text is optional: a bare `#` (or `# `) is an empty
-    // h1 in CommonMark and the renderer still assigns it an id.
-    const match = /^(#{1,3})(?:\s+(.+?))?\s*#*\s*$/.exec(content);
+    // h1 in CommonMark and the renderer still assigns it an id. Levels 4–6
+    // count too — the outline and contents strips render them, and the
+    // renderer assigns them ids, so deep subheadings are linkable.
+    const match = /^(#{1,6})(?:\s+(.+?))?\s*#*\s*$/.exec(content);
     if (match) {
       push(match[1].length, cleanHeadingText(match[2] ?? ""));
       prevText = null;

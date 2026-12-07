@@ -7,6 +7,7 @@ import {
   ITEM_SEP,
   PAIR_SEP,
   parseMultipleSelect,
+  parseOrdering,
   serializeMatching,
   serializeMultipleSelect,
   serializeOrdering,
@@ -57,12 +58,12 @@ function MultipleSelectQuestion({
     <div className="mt-6 space-y-3">
       <p className="text-xs text-muted-foreground">Select every correct answer.</p>
       <div className="grid gap-2">
-        {options.map((option) => {
+        {options.map((option, optionIndex) => {
           const isSelected = selected.includes(option);
           const isCorrect = correct.includes(option);
           return (
             <button
-              key={option}
+              key={`${option}-${optionIndex}`}
               type="button"
               role="checkbox"
               aria-checked={isSelected}
@@ -135,9 +136,19 @@ function OrderingQuestion({ question, value, onChange, disabled, revealed }: Int
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [question.id]);
 
-  // Keep in sync if the parent clears the response (e.g. next question).
+  // The parent owns the response, so the rows follow `value` (#30): when
+  // the parent clears it (next question, retry, reset) the rows reshuffle
+  // instead of re-emitting the stale order, and a value that parses as a
+  // full ordering of these items is adopted as-is. The old effect did the
+  // opposite — it re-emitted the previous order when the value was cleared,
+  // handing a retried question its last answer pre-filled.
   useEffect(() => {
-    if (!value && order.length) onChange(serializeOrdering(order));
+    if (!value) {
+      reset();
+      return;
+    }
+    const parsed = parseOrdering(value, correct);
+    if (parsed && parsed.some((item, i) => item !== order[i])) setOrder(parsed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 

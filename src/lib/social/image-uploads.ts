@@ -20,6 +20,7 @@ import {
   socialError,
   type SocialResult,
 } from "./social-client";
+import { isDemoSocialActive } from "./demo-social";
 
 export const IMAGE_UPLOAD_BUCKET = "knowly-images";
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -103,6 +104,45 @@ export async function uploadBannerImage(file: File): Promise<SocialResult<string
 export async function uploadGroupIcon(file: File, threadId: string): Promise<SocialResult<string>> {
   const valid = validateImageFile(file);
   if (!valid.ok) return socialError("unknown", valid.error);
+  // Demo guard (Item 74): no Supabase session, so the upload would only
+  // fail with "Sign in" — and a data-URL workaround would bloat the demo
+  // blob past localStorage quota. Say so honestly; the UI hides the
+  // pencil in the demo, so this is defence-in-depth.
+  if (await isDemoSocialActive()) {
+    return socialError("unavailable", "Group icons aren't available in the demo.");
+  }
   const path = `group-icons/${threadId}/${randomId()}.${fileExtension(file)}`;
   return uploadToBucket(file, path);
+}
+
+/**
+ * The storage path inside a public `knowly-images` URL, or null when the
+ * URL is not one of our bucket objects. Pure, so the parsing is
+ * unit-tested: only paths under `group-icons/` are ever deleted.
+ */
+export function storagePathFromPublicUrl(url: string): string | null {
+  const marker = `/storage/v1/object/public/${IMAGE_UPLOAD_BUCKET}/`;
+  const at = url.indexOf(marker);
+  if (at === -1) return null;
+  const path = url.slice(at + marker.length).split("?")[0];
+  if (!path || !path.startsWith("group-icons/")) return null;
+  return path;
+}
+
+/**
+ * Delete a replaced group icon from storage (Item 74): every icon change
+ * used to orphan the old file forever. Best-effort — a missing file, a
+ * non-bucket URL, or a storage error never fails the icon change itself.
+ */
+export async function deleteGroupIconFile(previousUrl: string | null | undefined): Promise<void> {
+  if (!previousUrl) return;
+  const path = storagePathFromPublicUrl(previousUrl);
+  if (!path) return;
+  try {
+    const client = getSocialClient();
+    if (!client) return;
+    await client.storage.from(IMAGE_UPLOAD_BUCKET).remove([path]);
+  } catch {
+    // Orphan cleanup must never break the UI flow.
+  }
 }

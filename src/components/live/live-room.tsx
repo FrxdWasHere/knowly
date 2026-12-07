@@ -28,6 +28,8 @@ import { PageHeader } from "@/components/app-shell";
 import { checkAnswer } from "@/lib/answers";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import { createId } from "@/lib/id";
+import { logActivityEvent } from "@/lib/social/activity";
+import { useKnowly } from "@/store/knowly";
 import {
   advanceRoomQuestion,
   broadcastQuestion,
@@ -53,6 +55,8 @@ import {
   computeRoomResults,
   formatLiveDuration,
   hasAnsweredQuestion,
+  liveRoomXp,
+  liveRoomXpAwardKey,
   LIVE_HEARTBEAT_INTERVAL_MS,
   LIVE_QUESTION_TIME_LIMIT_MS,
 } from "./live-room-logic";
@@ -76,6 +80,7 @@ export function LiveRoom({
   const [room, setRoom] = useState<LiveRoom>(initialRoom);
   const [players, setPlayers] = useState<LiveRoomPlayer[]>([]);
   const [presentUserIds, setPresentUserIds] = useState<ReadonlySet<string>>(new Set());
+  const { recordSession } = useKnowly();
 
   // Verified badges for the roster. Profiles are visible for self + friends
   // only (RLS), so a stranger in the room simply shows no badge.
@@ -299,6 +304,66 @@ export function LiveRoom({
   const leaderboardRows = buildLeaderboard(players, presentUserIds);
   const results = room.status === "finished" ? computeRoomResults(players) : [];
   const myResult = results.find((r) => r.userId === userId);
+  const myRoomXp = myResult ? liveRoomXp(myResult.correctCount) : 0;
+
+  // Item 65: a finished room pays XP like every other study mode.
+  // Each client awards its OWN player once (guarded by a per-room
+  // localStorage key, same pattern as the duel win bonus): a real
+  // quiz session, so it lands in history and the league, plus one
+  // `live_room` feed event. The sync layer skips the generic
+  // quiz-completed entry for live-room sessions, so the feed gets
+  // exactly one event. Players who answered nothing earn nothing
+  // and record nothing.
+  const roomXpAwardedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (room.status !== "finished" || !myResult || myResult.answeredCount <= 0) return;
+    const key = liveRoomXpAwardKey(room.id, userId);
+    if (roomXpAwardedRef.current === key) return;
+    roomXpAwardedRef.current = key;
+    let alreadyAwarded = false;
+    try {
+      alreadyAwarded = globalThis.localStorage?.getItem(key) !== null;
+    } catch {
+      return;
+    }
+    if (alreadyAwarded) return;
+    try {
+      globalThis.localStorage?.setItem(key, "awarded");
+    } catch {
+      // If the guard cannot be stored, do not award — never pay twice.
+      return;
+    }
+    const xp = liveRoomXp(myResult.correctCount);
+    recordSession({
+      mode: "quiz",
+      deckIds: [],
+      deckTitles: [room.deck_title],
+      answered: myResult.answeredCount,
+      correct: myResult.correctCount,
+      skipped: Math.max(0, room.question_count - myResult.answeredCount),
+      durationMs: myResult.totalTimeMs,
+      xpEarned: xp,
+      bestCombo: 0,
+      masteredIds: {},
+      conceptStats: {},
+      isLiveRoom: true,
+    });
+    void logActivityEvent({
+      action_type: "live_room",
+      deck_title: room.deck_title,
+      score: myResult.score,
+      percentage:
+        myResult.answeredCount > 0
+          ? Math.round((myResult.correctCount / myResult.answeredCount) * 100)
+          : 0,
+      xp_earned: xp,
+    }).catch(() => {
+      // Feed logging must never break the room — the XP is already recorded.
+    });
+    // Runs once per finished room; myResult is re-derived from the
+    // player list, which only changes on finish.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.status, room.id, myResult?.userId, myResult?.answeredCount]);
 
   return (
     <div>
@@ -409,6 +474,12 @@ export function LiveRoom({
               <p className="mt-1 text-sm text-muted-foreground">
                 You placed #{myResult.rank} with {myResult.score} points · {myResult.correctCount}{" "}
                 correct in {formatLiveDuration(myResult.totalTimeMs)}.
+                {myResult.answeredCount > 0 && (
+                  <>
+                    {" "}
+                    Room XP: <span className="font-semibold text-foreground">+{myRoomXp} XP</span>
+                  </>
+                )}
               </p>
             )}
             <ol className="mt-4 space-y-2">

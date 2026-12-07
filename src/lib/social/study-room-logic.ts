@@ -13,8 +13,9 @@
  * Focus timer: the host starts a block of `focus_minutes` (5–120); the
  * remaining time is computed from `focus_started_at` on the client, so
  * every member sees the same countdown without a broadcast. When the
- * host leaves, the room closes (no host migration in v1) — say so in UI
- * copy.
+ * host leaves, hosting passes to the earliest-joined member who is still
+ * here (Item 75 — host migration, mirroring live rooms); the room only
+ * closes when the last member leaves or the host closes it.
  */
 
 import type { StudyRoom, StudyRoomMember } from "./types";
@@ -73,6 +74,24 @@ export function isMemberAway(lastSeen: string, nowMs: number = Date.now()): bool
   const seenMs = Date.parse(lastSeen);
   if (Number.isNaN(seenMs)) return true;
   return nowMs - seenMs > STUDY_AWAY_AFTER_MS;
+}
+
+/**
+ * Who hosts next when the current host is gone (Item 75): the
+ * earliest-joined member who is still here (heartbeat fresh), excluding
+ * the host. Mirrors live rooms (`reduceRoomState`'s leave rule). Null
+ * when nobody qualifies — then the room has no host to pass to and the
+ * caller closes it instead.
+ */
+export function pickNextStudyRoomHost(
+  members: StudyRoomMember[],
+  hostId: string,
+  nowMs: number = Date.now(),
+): string | null {
+  const candidates = members
+    .filter((m) => m.user_id !== hostId && !isMemberAway(m.last_seen, nowMs))
+    .sort((a, b) => a.joined_at.localeCompare(b.joined_at));
+  return candidates[0]?.user_id ?? null;
 }
 
 export type FocusPhase = "idle" | "focusing" | "done";

@@ -1,4 +1,4 @@
-import type { NotePage } from "./types";
+import type { NotePage, NotebookMeta } from "./types";
 
 /** Maximum file size for PDF import (50 MB). */
 export const PDF_MAX_FILE_SIZE = 50 * 1024 * 1024;
@@ -6,6 +6,41 @@ export const PDF_MAX_FILE_SIZE = 50 * 1024 * 1024;
 export const PDF_MAX_PAGES = 100;
 /** Default render scale for PDF pages (1.5x for balance of quality/size). */
 export const PDF_RENDER_SCALE = 1.5;
+
+/**
+ * Persist an imported PDF's pages plus its notebook record. Pages are
+ * written first, then the notebook that lists them — but if a `putPage`
+ * fails halfway (quota), the pages already written would sit in IndexedDB
+ * with no notebook pointing at them: invisible, un-deletable, wasting
+ * quota. So on any failure the pages written so far are deleted again
+ * (best-effort — a failing delete must not mask the original error) and
+ * the error carries the counts, so the caller can say how many pages
+ * landed and how many could not be saved.
+ */
+export async function saveImportedPdfNotebook(
+  pages: NotePage[],
+  notebook: NotebookMeta,
+  deps: {
+    putPage: (page: NotePage) => Promise<void>;
+    putNotebook: (notebook: NotebookMeta) => Promise<void>;
+    deletePage: (id: string) => Promise<void>;
+  },
+): Promise<void> {
+  const savedIds: string[] = [];
+  try {
+    for (const page of pages) {
+      await deps.putPage(page);
+      savedIds.push(page.id);
+    }
+    await deps.putNotebook(notebook);
+  } catch (error) {
+    await Promise.allSettled(savedIds.map((id) => deps.deletePage(id)));
+    throw new Error(
+      `Imported ${savedIds.length} of ${pages.length} pages — ${pages.length - savedIds.length} page(s) could not be saved.`,
+      { cause: error },
+    );
+  }
+}
 
 export interface ImportPdfProgress {
   page: number;

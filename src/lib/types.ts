@@ -472,6 +472,15 @@ export interface SessionSummary {
    * (no activity-feed entry, no race day — it reports no study).
    */
   isDuelWinBonus?: boolean;
+  /**
+   * True for a live-room session (Item 65): the room's own XP award,
+   * recorded once per player on their own client when the room
+   * finishes. `syncSocialAfterSession` routes it to league XP (and
+   * race days, since it is real study) but logs no generic
+   * quiz-completed feed entry — the room logs its own `live_room`
+   * event instead.
+   */
+  isLiveRoom?: boolean;
 }
 
 export interface Progress {
@@ -651,6 +660,16 @@ export interface AppState {
   settings: Settings;
   progress: Progress;
   history: SessionSummary[];
+  /**
+   * Per-week XP accumulator (Item 66): week-start key (Monday, local)
+   * → XP earned that week. History only keeps the last 200 sessions,
+   * so re-aggregating it silently dropped a heavy studier's earliest
+   * sessions from the league total; the accumulator is incremented in
+   * `recordSession` and never truncated, and `syncWeeklyXp` prefers it
+   * over the truncated history. Seeded once from whatever history is
+   * still held when a week is first seen.
+   */
+  leagueXpByWeek: Record<string, number>;
   results: QuizResult[];
   savedQuizSessions: SavedQuizSession[];
   templates: PromptTemplate[];

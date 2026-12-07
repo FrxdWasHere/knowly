@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   capRetryGrade,
   cardStage,
+  clampSrsConfig,
   collectDue,
   collectLeeches,
   collectWeak,
@@ -179,13 +180,15 @@ describe("srs config", () => {
 
   it("applies the easy bonus", () => {
     const card = { ...newCard(), reps: 3, interval: 10, ease: 2 };
-    expect(previewInterval(card, "easy", { easyBonus: 2 })).toBe(40);
+    // 1.6 is the slider max (#27 clamps anything above it).
+    expect(previewInterval(card, "easy", { easyBonus: 1.6 })).toBe(32);
     expect(previewInterval(card, "easy")).toBe(25); // default 1.25
   });
 
   it("caps intervals at maxIntervalDays", () => {
     const card = { ...newCard(), reps: 3, interval: 100, ease: 2.5 };
-    expect(previewInterval(card, "good", { maxIntervalDays: 10 })).toBe(10);
+    // 30 is the slider min (#27 clamps anything below it); 250 still caps.
+    expect(previewInterval(card, "good", { maxIntervalDays: 30 })).toBe(30);
   });
 
   it("keeps the defaults when no config is supplied", () => {
@@ -198,8 +201,87 @@ describe("gradeFromOutcome", () => {
   it("maps outcomes to grades", () => {
     expect(gradeFromOutcome("skip")).toBeNull();
     expect(gradeFromOutcome("incorrect")).toBe("again");
-    expect(gradeFromOutcome("correct", 3000)).toBe("easy");
     expect(gradeFromOutcome("correct", 20_000)).toBe("good");
+  });
+
+  it("only treats fast recall as easy (#28)", () => {
+    // Speed signals recall only where the learner produced the answer
+    // from memory: a recalled flashcard or a typed short answer.
+    expect(gradeFromOutcome("correct", 3000, { type: "flashcard" })).toBe("easy");
+    expect(gradeFromOutcome("correct", 3000, { type: "short-answer" })).toBe("easy");
+    expect(gradeFromOutcome("correct", 20_000, { type: "flashcard" })).toBe("good");
+    // A fast multiple-choice pick is as likely a lucky guess.
+    expect(gradeFromOutcome("correct", 3000, { type: "multiple-choice" })).toBe("good");
+    expect(gradeFromOutcome("correct", 3000, { type: "multiple-select" })).toBe("good");
+    expect(gradeFromOutcome("correct", 3000, { type: "ordering" })).toBe("good");
+    // No type given: conservative "good", never "easy".
+    expect(gradeFromOutcome("correct", 3000)).toBe("good");
+  });
+
+  it("never grades a hinted answer as easy (#28)", () => {
+    expect(gradeFromOutcome("correct", 3000, { type: "flashcard", hintUsed: true })).toBe("good");
+    expect(gradeFromOutcome("correct", 3000, { type: "short-answer", hintUsed: true })).toBe(
+      "good",
+    );
+  });
+});
+
+describe("clampSrsConfig (#27)", () => {
+  it("clamps out-of-range knobs to the slider ranges", () => {
+    const clamped = clampSrsConfig({
+      learningStepMinutes: 0,
+      easyBonus: 5,
+      intervalModifier: 0,
+      maxIntervalDays: 0,
+    });
+    expect(clamped).toEqual({
+      learningStepMinutes: 1,
+      easyBonus: 1.6,
+      intervalModifier: 0.5,
+      maxIntervalDays: 30,
+    });
+    expect(
+      clampSrsConfig({
+        learningStepMinutes: 999,
+        easyBonus: 0.1,
+        intervalModifier: 99,
+        maxIntervalDays: 9999,
+      }),
+    ).toEqual({
+      learningStepMinutes: 60,
+      easyBonus: 1,
+      intervalModifier: 2,
+      maxIntervalDays: 730,
+    });
+  });
+
+  it("falls back to the default for non-finite values and keeps valid ones", () => {
+    const clamped = clampSrsConfig({
+      learningStepMinutes: Number.NaN,
+      easyBonus: 1.25,
+      intervalModifier: Number.POSITIVE_INFINITY,
+      maxIntervalDays: undefined,
+    });
+    expect(clamped.learningStepMinutes).toBe(10);
+    expect(clamped.easyBonus).toBe(1.25);
+    expect(clamped.intervalModifier).toBe(1);
+    expect(clamped.maxIntervalDays).toBe(365);
+    expect(clampSrsConfig()).toEqual({
+      learningStepMinutes: 10,
+      easyBonus: 1.25,
+      intervalModifier: 1,
+      maxIntervalDays: 365,
+    });
+  });
+
+  it("a corrupt config can no longer collapse every interval (#27)", () => {
+    const card = { ...newCard(NOW), reps: 2, interval: 10, ease: 2.5 };
+    // maxIntervalDays 0 used to clamp every interval to 0 (every card
+    // always due); intervalModifier 0 used to collapse them to 1 day.
+    // Clamped to the slider floors (30 days, 0.5×) the intervals stay sane.
+    expect(previewInterval(card, "good", { maxIntervalDays: 0 })).toBe(25);
+    expect(previewInterval(card, "good", { intervalModifier: 0 })).toBe(13);
+    expect(previewInterval(card, "easy", { maxIntervalDays: 0 })).toBe(30);
   });
 });
 

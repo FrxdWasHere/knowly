@@ -5,11 +5,12 @@ import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { isSocialConfigured } from "@/lib/social/social-client";
-import { listMyStreakRaces } from "@/lib/social/streak-races";
+import { backfillRaceDays, evaluateRace, listMyStreakRaces } from "@/lib/social/streak-races";
 import type { StreakRace } from "@/lib/social/types";
 import { CreateRaceForm, RaceCard } from "@/components/social/streak-races";
 import { useProfiles } from "@/components/social/profile-chip";
 import { loadFriendOptions, type FriendOption } from "@/components/social/social-data";
+import { useKnowly } from "@/store/knowly";
 
 export const Route = createFileRoute("/_authenticated/streak-races")({
   head: () => ({
@@ -38,6 +39,7 @@ type LoadState =
   | { status: "ready"; myId: string; races: StreakRace[]; friends: FriendOption[] };
 
 function StreakRacesPage() {
+  const { state } = useKnowly();
   const [load, setLoad] = useState<LoadState>({ status: "loading" });
 
   const loadRaces = async () => {
@@ -59,7 +61,31 @@ function StreakRacesPage() {
       setLoad({ status: "error", message: listed.message });
       return;
     }
-    setLoad({ status: "ready", myId: friends.myId, races: listed.data, friends: friends.friends });
+    // Item 68: viewing the page judges races too — not only finishing
+    // a session. Backfill offline-studied days from local studyDays
+    // first (a day studied while offline counts), then evaluate, so a
+    // race whose end date passed closes even when nobody studies any
+    // more. Re-list once if any race flipped to completed.
+    let races = listed.data;
+    const active = races.filter((r) => r.status === "active" && r.started_at);
+    if (active.length) {
+      const studyDays = state.progress.studyDays;
+      let changed = false;
+      for (const race of active) {
+        try {
+          await backfillRaceDays(race.id, studyDays);
+          const judged = await evaluateRace(race.id);
+          if (judged.ok && judged.data.status !== race.status) changed = true;
+        } catch {
+          // One race failing must not block the page.
+        }
+      }
+      if (changed) {
+        const refreshed = await listMyStreakRaces();
+        if (refreshed.ok) races = refreshed.data;
+      }
+    }
+    setLoad({ status: "ready", myId: friends.myId, races, friends: friends.friends });
   };
 
   useEffect(() => {

@@ -17,7 +17,7 @@ import {
   reviewReturnLabel,
 } from "@/lib/review-navigation";
 import { TYPE_LABELS, formatDuration } from "@/lib/answers";
-import { xpForAnswer } from "@/lib/gamification";
+import { xpForReviewGrade } from "@/lib/gamification";
 import { collectDue, collectWeak, formatInterval, type DueItem, type SrsGrade } from "@/lib/srs";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
@@ -72,6 +72,10 @@ function ReviewSession() {
   const [revealed, setRevealed] = useState(false);
   const [input, setInput] = useState("");
   const [answers, setAnswers] = useState<AnswerRecord[]>([]);
+  // Grades parallel to `answers`: `finish` needs the grade per card, not
+  // just correct/incorrect, because "hard" counts as answered-correct for
+  // accuracy but must NOT count as mastered (#29).
+  const [answerGrades, setAnswerGrades] = useState<SrsGrade[]>([]);
   const [xp, setXp] = useState(0);
   const [gradeCounts, setGradeCounts] = useState<Record<SrsGrade, number>>({
     again: 0,
@@ -126,7 +130,7 @@ function ReviewSession() {
   }, [item, state.decks]);
 
   const finish = useCallback(
-    (final: AnswerRecord[], finalXp: number) => {
+    (final: AnswerRecord[], finalXp: number, grades: SrsGrade[] = []) => {
       const deckIds = Array.from(new Set(final.map((a) => a.deckId)));
       const deckTitles = deckIds.map(
         (id) => stateRef.current.decks.find((d) => d.id === id)?.title ?? "Deck",
@@ -141,8 +145,11 @@ function ReviewSession() {
         };
       });
       const masteredIds: Record<string, string[]> = {};
+      // Only "good" and "easy" count as mastered (#29). A "hard" card was
+      // barely recalled: it still counts as answered-correct above, but it
+      // must keep coming back as unmastered instead of vanishing.
       final
-        .filter((a) => a.correct)
+        .filter((a, i) => a.correct && (grades[i] === "good" || grades[i] === "easy"))
         .forEach((a) => {
           masteredIds[a.deckId] = [...(masteredIds[a.deckId] ?? []), a.questionId];
         });
@@ -173,6 +180,7 @@ function ReviewSession() {
     setQueue(weakMode ? collectWeak(decks) : collectDue(decks));
     setIndex(0);
     setAnswers([]);
+    setAnswerGrades([]);
     setXp(0);
     setGradeCounts({ again: 0, hard: 0, good: 0, easy: 0 });
     setRevealed(false);
@@ -198,17 +206,19 @@ function ReviewSession() {
         timeMs: Date.now() - questionStart.current,
       };
       const nextAnswers = [...answers, record];
-      const nextXp = xp + xpForAnswer(record, 0) + (g === "easy" ? 2 : 0);
+      const nextGrades = [...answerGrades, g];
+      const nextXp = xp + xpForReviewGrade(g, record);
       setAnswers(nextAnswers);
+      setAnswerGrades(nextGrades);
       setXp(nextXp);
       setGradeCounts((c) => ({ ...c, [g]: c[g] + 1 }));
       setRevealed(false);
       setInput("");
       questionStart.current = Date.now();
-      if (index + 1 >= total) finish(nextAnswers, nextXp);
+      if (index + 1 >= total) finish(nextAnswers, nextXp, nextGrades);
       else setIndex((i) => i + 1);
     },
-    [answers, finish, index, item, reviewQuestion, total, xp],
+    [answerGrades, answers, finish, index, item, reviewQuestion, total, xp],
   );
 
   useEffect(() => {
@@ -416,9 +426,9 @@ function ReviewSession() {
 
         {question.type === "multiple-choice" && displayQuestion?.options && (
           <ul className="mt-6 grid gap-2">
-            {displayQuestion.options.map((o) => (
+            {displayQuestion.options.map((o, optionIndex) => (
               <li
-                key={o}
+                key={`${o}-${optionIndex}`}
                 className={cn(
                   "rounded-lg border border-border break-words px-4 py-3 text-sm",
                   revealed &&

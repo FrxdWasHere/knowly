@@ -47,6 +47,7 @@ import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { SocialAvatar } from "@/components/social/social-avatar";
 import { VerifiedBadge } from "@/components/social/profile-chip";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   ChatComposer,
   ChatHeaderBar,
@@ -73,9 +74,12 @@ import {
   addGroupMember,
   createDM,
   createGroup,
+  deleteGroupIconFile,
+  deleteGroupThread,
   deleteMessage,
   ensureMyProfileRow,
   extractMentionedUsernames,
+  fallbackMentionProfile,
   getDemoMyId,
   getFriendIds,
   getProfilesByIds,
@@ -83,15 +87,20 @@ import {
   hasDemoSocial,
   isSocialConfigured,
   isThreadUnread,
+  leaveThread,
   listMyStudyRooms,
   listThreadMembers,
   listThreads,
   markThreadRead,
+  mentionTokenFor,
   mergeMessagesById,
   readLastReadAt,
+  removeGroupMember,
+  renameGroup,
   sendMessage,
   setGroupIcon,
   shouldNotifyForMessage,
+  sortMessagesForDisplay,
   subscribeToNewMessages,
   subscribeToThread,
   threadDisplayName,
@@ -99,6 +108,7 @@ import {
   uploadGroupIcon,
   validateGroupMemberIds,
   validateImageFile,
+  CHAT_HISTORY_LIMIT,
   type ChatMessage,
   type ChatThreadMember,
   type ChatThreadSummary,
@@ -165,6 +175,10 @@ function ChatPage() {
   const [members, setMembers] = useState<string[]>([]);
   const [memberRows, setMemberRows] = useState<ChatThreadMember[]>([]);
   const [threadBusy, setThreadBusy] = useState(false);
+  // Item 71: the thread view loads the latest 100 messages; older pages
+  // load on demand. True while the last fetch returned a full page.
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [draft, setDraft] = useState("");
   const [sendBusy, setSendBusy] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
@@ -191,6 +205,15 @@ function ChatPage() {
   // Add-to-group picker (inside the member sidebar of a group thread).
   const [addPick, setAddPick] = useState("");
   const [addBusy, setAddBusy] = useState(false);
+
+  // Group management (Item 67): rename / leave / delete, admin-only
+  // Remove per member. The rename box is uncontrolled and keyed by
+  // thread so it resets to the group's current name on switch.
+  const groupRenameInputRef = useRef<HTMLInputElement>(null);
+  const [groupManageBusy, setGroupManageBusy] = useState(false);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<{ id: string; name: string } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const groupIconInputRef = useRef<HTMLInputElement>(null);
@@ -369,6 +392,8 @@ function ChatPage() {
     setMessages([]);
     setMembers([]);
     setMemberRows([]);
+    setHasOlderMessages(false);
+    setLoadingOlder(false);
     setThreadBusy(true);
     markThreadRead(threadId);
     const [messagesResult, membersResult] = await Promise.all([
@@ -380,6 +405,8 @@ function ChatPage() {
       setThreadError(describeSocialError(messagesResult.error, messagesResult.message));
       return;
     }
+    // A full page means older messages may exist (Item 71).
+    setHasOlderMessages(messagesResult.data.length >= CHAT_HISTORY_LIMIT);
     // MERGE, never replace (5.2.3 first-message race): a send that
     // landed while this fetch was in flight must survive it.
     setMessages((prev) => mergeMessagesById(prev, messagesResult.data));
@@ -399,10 +426,31 @@ function ChatPage() {
     }
   }, []);
 
+  // Item 71: page one step older than the oldest loaded message. The
+  // merge re-sorts oldest-first so the new page lands above the current
+  // list instead of appending after it.
+  const loadOlderMessages = useCallback(async () => {
+    if (!selectedId || loadingOlder || !hasOlderMessages) return;
+    const oldest = messagesRef.current[0]?.created_at;
+    if (!oldest) return;
+    setLoadingOlder(true);
+    const result = await getThreadMessages(selectedId, oldest);
+    setLoadingOlder(false);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    if (result.data.length < CHAT_HISTORY_LIMIT) setHasOlderMessages(false);
+    setMessages((prev) =>
+      sortMessagesForDisplay(mergeMessagesById(result.data, prev)),
+    );
+  }, [selectedId, loadingOlder, hasOlderMessages]);
+
   // Realtime: one channel per open thread; refetch on any message change.
   useEffect(() => {
     if (!selectedId) return;
     const unsubscribe = subscribeToThread(selectedId, {
+      myId: myId ?? undefined,
       getCurrentMessages: () => messagesRef.current,
       onMessagesChange: (next) => {
         setMessages(next);
@@ -410,13 +458,19 @@ function ChatPage() {
       },
     });
     return unsubscribe;
-  }, [selectedId, refreshThreads]);
+  }, [selectedId, refreshThreads, myId]);
 
   // Chat notifications (5.2.3): toast for real new messages in threads
   // I am not currently reading. In-app only — no OS notifications.
   // Never my own sends, never the open thread, never a stranger's
   // message (RLS only delivers my threads). @mentions get their own
   // "mentioned you" toast.
+  //
+  // Item 69: the thread list also refreshes when the notification
+  // channel goes live (a message that arrived between the first load
+  // and the subscription produced no event) and whenever the tab
+  // regains focus or becomes visible, so the list never sits stale
+  // while the page is open.
   useEffect(() => {
     if (!configured || !myId) return;
     const unsubscribe = subscribeToNewMessages((message) => {
@@ -437,9 +491,16 @@ function ChatPage() {
         : "Chat";
       const senderName = sender?.display_name ?? "Someone";
       const myUsername = myUsernameRef.current;
-      const mentioned =
-        myUsername !== null &&
-        extractMentionedUsernames(message.body).includes(myUsername.toLowerCase());
+      // Item 72: a null username used to silently disable mention
+      // notifications. Match my display-name token too, so members who
+      // never claimed a username still get "mentioned you" toasts.
+      const myProfile = myId ? profilesRef.current.get(myId) : undefined;
+      const myTokens = new Set<string>();
+      if (myUsername) myTokens.add(myUsername.toLowerCase());
+      if (myProfile) myTokens.add(mentionTokenFor(myProfile).toLowerCase());
+      const mentioned = extractMentionedUsernames(message.body).some((token) =>
+        myTokens.has(token),
+      );
       const preview =
         message.body.length > 80 ? `${message.body.slice(0, 80)}…` : message.body;
       toast(mentioned ? `${senderName} mentioned you` : `${senderName} · ${threadName}`, {
@@ -450,9 +511,29 @@ function ChatPage() {
         },
       });
       void refreshThreads();
+    }, () => {
+      // Item 69: the channel just went live — close the gap between
+      // the first thread-list load and the subscription.
+      void refreshThreads();
     });
     return unsubscribe;
   }, [configured, myId, openThread, refreshThreads]);
+
+  // Item 69: refresh the thread list when the tab regains focus or
+  // becomes visible — a conversation that moved while the tab sat in
+  // the background shows up without a reload.
+  useEffect(() => {
+    if (!configured || !myId) return;
+    const onVisible = () => {
+      if (!document.hidden) void refreshThreads();
+    };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [configured, myId, refreshThreads]);
 
   // Keep the message list pinned to the latest message.
   useEffect(() => {
@@ -532,6 +613,67 @@ function ChatPage() {
     void refreshThreads();
   };
 
+  // Group management (Item 67).
+  const handleLeaveGroup = async () => {
+    if (!selectedId) return;
+    setGroupManageBusy(true);
+    const result = await leaveThread(selectedId);
+    setGroupManageBusy(false);
+    setLeaveConfirmOpen(false);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success("You left the group");
+    clearSelection();
+    void refreshThreads();
+  };
+
+  const handleRemoveMember = async () => {
+    if (!selectedId || !removeTarget) return;
+    setGroupManageBusy(true);
+    const result = await removeGroupMember(selectedId, removeTarget.id);
+    setGroupManageBusy(false);
+    const name = removeTarget.name;
+    setRemoveTarget(null);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success(`Removed ${name} from the group`);
+    void openThread(selectedId);
+    void refreshThreads();
+  };
+
+  const handleRenameGroup = async () => {
+    if (!selectedId) return;
+    const title = groupRenameInputRef.current?.value ?? "";
+    setGroupManageBusy(true);
+    const result = await renameGroup(selectedId, title);
+    setGroupManageBusy(false);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success("Group renamed");
+    void refreshThreads();
+  };
+
+  const handleDeleteGroup = async () => {
+    if (!selectedId) return;
+    setGroupManageBusy(true);
+    const result = await deleteGroupThread(selectedId);
+    setGroupManageBusy(false);
+    setDeleteConfirmOpen(false);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success("Group deleted");
+    clearSelection();
+    void refreshThreads();
+  };
+
   const handleGroupIconFile = async (file: File | undefined) => {
     if (!file || !selectedId) return;
     const valid = validateImageFile(file);
@@ -539,6 +681,9 @@ function ChatPage() {
       setThreadError(valid.error);
       return;
     }
+    // Item 74: remember the old icon so it can be deleted from storage
+    // once the new one is stored — replaced icons used to orphan forever.
+    const previousIcon = selected?.thread.icon_image ?? null;
     const uploaded = await uploadGroupIcon(file, selectedId);
     if (!uploaded.ok) {
       setThreadError(describeSocialError(uploaded.error, uploaded.message));
@@ -549,6 +694,7 @@ function ChatPage() {
       setThreadError(describeSocialError(updated.error, updated.message));
       return;
     }
+    void deleteGroupIconFile(previousIcon);
     toast.success("Group icon updated");
     void refreshThreads();
   };
@@ -578,10 +724,12 @@ function ChatPage() {
   const myThreadRole = myId
     ? (memberRows.find((m) => m.user_id === myId)?.role ?? null)
     : null;
+  // Item 73: built from thread member ids, not from the profiles map —
+  // a member with no profile row is still mentionable (as "Someone"),
+  // instead of being silently dropped from the popup.
   const mentionable = members
     .filter((id) => id !== myId)
-    .map((id) => profiles.get(id))
-    .filter((p): p is SocialProfile => Boolean(p));
+    .map((id) => profiles.get(id) ?? fallbackMentionProfile(id));
 
   const isUnread = useCallback(
     (summary: ChatThreadSummary) =>
@@ -606,7 +754,7 @@ function ChatPage() {
   }, [messages, messageQuery]);
   const searchResultCount =
     messageQuery.trim() && messages.length > 0
-      ? `${visibleMessages.length} of ${messages.length}`
+      ? `${visibleMessages.length} of ${messages.length} loaded`
       : null;
 
   const headerAvatar = selected ? (
@@ -995,7 +1143,13 @@ function ChatPage() {
                   searchResultCount={searchResultCount}
                   membersOpen={membersOpen}
                   onToggleMembers={() => setMembersOpen((v) => !v)}
-                  canEditGroupIcon={selectedIsGroup === true && myThreadRole === "admin"}
+                  canEditGroupIcon={
+                    selectedIsGroup === true &&
+                    myThreadRole === "admin" &&
+                    // Item 74: icons aren't available in the demo — hide
+                    // the pencil instead of offering a button that fails.
+                    !hasDemoSocial()
+                  }
                   onEditGroupIcon={() => groupIconInputRef.current?.click()}
                 />
 
@@ -1011,6 +1165,9 @@ function ChatPage() {
                     onDeleteMessage={(messageId) => void handleDeleteMessage(messageId)}
                     endRef={messagesEndRef}
                     onAvatarClick={openProfile}
+                    hasOlder={hasOlderMessages}
+                    loadingOlder={loadingOlder}
+                    onLoadOlder={() => void loadOlderMessages()}
                   />
                 )}
 
@@ -1035,6 +1192,61 @@ function ChatPage() {
           {/* Right sidebar: member list for the active conversation. */}
           {selected && membersOpen && (
             <aside className="hidden w-60 shrink-0 flex-col border-l border-border bg-surface-2/60 lg:flex">
+              {selectedIsGroup && (
+                <div className="space-y-2 border-b border-border px-3 py-3">
+                  <h3 className="px-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                    Group settings
+                  </h3>
+                  {myThreadRole === "admin" ? (
+                    <div className="flex gap-2">
+                      <Input
+                        key={selected.thread.id}
+                        ref={groupRenameInputRef}
+                        defaultValue={selected.thread.title ?? ""}
+                        maxLength={100}
+                        disabled={!configured || groupManageBusy}
+                        aria-label="Group name"
+                        className="h-8 min-w-0 flex-1"
+                      />
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void handleRenameGroup()}
+                        disabled={!configured || groupManageBusy}
+                        className="h-8 shrink-0"
+                      >
+                        Rename
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="px-1 text-xs leading-5 text-muted-foreground">
+                      Only the group admin can rename it, remove members or delete it.
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setLeaveConfirmOpen(true)}
+                      disabled={!configured || groupManageBusy}
+                      className="flex-1"
+                    >
+                      Leave group
+                    </Button>
+                    {myThreadRole === "admin" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setDeleteConfirmOpen(true)}
+                        disabled={!configured || groupManageBusy}
+                        className="flex-1 text-destructive hover:text-destructive"
+                      >
+                        Delete group
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
               <ChatMemberList
                 memberIds={members}
                 myId={myId ?? ""}
@@ -1043,6 +1255,14 @@ function ChatPage() {
                 onMessage={(userId) => void handleCreateDM(userId)}
                 friendIds={friendIdSet}
                 onAvatarClick={openProfile}
+                isAdmin={selectedIsGroup === true && myThreadRole === "admin"}
+                onRemoveMember={(userId) => {
+                  const profile = profiles.get(userId);
+                  setRemoveTarget({
+                    id: userId,
+                    name: profile?.display_name ?? "this member",
+                  });
+                }}
                 addMember={
                   selectedIsGroup && addableFriends.length > 0 ? (
                     <div className="mb-3 space-y-2 border-b border-border pb-3">
@@ -1109,6 +1329,40 @@ function ChatPage() {
           onOpenThread={(threadId) => void openThread(threadId)}
         />
       )}
+
+      <ConfirmDialog
+        open={leaveConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open) setLeaveConfirmOpen(false);
+        }}
+        title={`Leave “${selectedName}”?`}
+        description="You'll stop seeing this group's messages. If you're the admin, the earliest-joined member left becomes the admin instead. If you're the last one here, the group is deleted."
+        confirmLabel="Leave group"
+        destructive
+        onConfirm={() => void handleLeaveGroup()}
+      />
+      <ConfirmDialog
+        open={removeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoveTarget(null);
+        }}
+        title={`Remove ${removeTarget?.name ?? "this member"}?`}
+        description="They'll stop seeing this group's messages. They can be added back later."
+        confirmLabel="Remove from group"
+        destructive
+        onConfirm={() => void handleRemoveMember()}
+      />
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open) setDeleteConfirmOpen(false);
+        }}
+        title={`Delete “${selectedName}”?`}
+        description="The group, its members and all its messages are deleted for everyone. This can't be undone."
+        confirmLabel="Delete group"
+        destructive
+        onConfirm={() => void handleDeleteGroup()}
+      />
     </div>
   );
 }

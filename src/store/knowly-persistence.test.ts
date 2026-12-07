@@ -623,3 +623,139 @@ describe("normalizeState — malformed saved learning path (#6)", () => {
     }
   });
 });
+
+describe("normalizeState — SRS settings range clamp (#27)", () => {
+  it("clamps an imported backup's SRS knobs to the slider ranges", () => {
+    const next = normalizeState({
+      settings: {
+        ...DEFAULT_STATE.settings,
+        srs: {
+          learningStepMinutes: 0,
+          easyBonus: 5,
+          intervalModifier: 0,
+          maxIntervalDays: 0,
+        },
+      },
+    } as never);
+    expect(next.settings.srs).toEqual({
+      learningStepMinutes: 1,
+      easyBonus: 1.6,
+      intervalModifier: 0.5,
+      maxIntervalDays: 30,
+    });
+  });
+
+  it("falls back to the default for non-finite SRS knobs", () => {
+    const next = normalizeState({
+      settings: {
+        ...DEFAULT_STATE.settings,
+        srs: {
+          learningStepMinutes: Number.NaN,
+          easyBonus: "lots",
+          intervalModifier: null,
+          maxIntervalDays: Number.POSITIVE_INFINITY,
+        },
+      },
+    } as never);
+    expect(next.settings.srs).toEqual({
+      learningStepMinutes: 10,
+      easyBonus: 1.25,
+      intervalModifier: 1,
+      maxIntervalDays: 365,
+    });
+  });
+
+  it("keeps valid in-range SRS settings untouched", () => {
+    const srs = {
+      learningStepMinutes: 20,
+      easyBonus: 1.4,
+      intervalModifier: 1.5,
+      maxIntervalDays: 180,
+    };
+    const next = normalizeState({
+      settings: { ...DEFAULT_STATE.settings, srs },
+    } as never);
+    expect(next.settings.srs).toEqual(srs);
+  });
+});
+
+describe("normalizeState — stale deck references are pruned (#38)", () => {
+  it("drops mastered, bookmark, suspended, SRS and note ids for questions that are gone", () => {
+    const deck = goodDeck({
+      masteredIds: ["q1", "q-gone"],
+      bookmarks: ["q1", "q-gone"],
+      suspended: ["q-gone"],
+      srs: {
+        q1: { ease: 2.5, interval: 3, due: 1, reps: 2, lapses: 0, lastReviewed: 1, streak: 2 },
+        "q-gone": {
+          ease: 2.5,
+          interval: 1,
+          due: 1,
+          reps: 1,
+          lapses: 0,
+          lastReviewed: 1,
+          streak: 0,
+        },
+      },
+      notes: { q1: "keep me", "q-gone": "stale" },
+    });
+    const next = normalizeState({ decks: [deck] } as never);
+    const kept = next.decks[0];
+    expect(kept.masteredIds).toEqual(["q1"]);
+    expect(kept.bookmarks).toEqual(["q1"]);
+    expect(kept.suspended).toEqual([]);
+    expect(Object.keys(kept.srs ?? {})).toEqual(["q1"]);
+    expect(kept.notes).toEqual({ q1: "keep me" });
+  });
+
+  it("keeps the deck usable when every reference is stale", () => {
+    const deck = goodDeck({
+      masteredIds: ["q-gone"],
+      bookmarks: ["q-gone"],
+      suspended: ["q-gone"],
+      srs: {
+        "q-gone": {
+          ease: 2.5,
+          interval: 1,
+          due: 1,
+          reps: 1,
+          lapses: 0,
+          lastReviewed: 1,
+          streak: 0,
+        },
+      },
+      notes: { "q-gone": "stale" },
+    });
+    const next = normalizeState({ decks: [deck] } as never);
+    expect(next.decks).toHaveLength(1);
+    expect(next.decks[0].masteredIds).toEqual([]);
+    expect(next.decks[0].questions).toHaveLength(1);
+  });
+});
+
+describe("normalizeState — league XP accumulator (Item 66)", () => {
+  it("keeps a valid per-week accumulator", () => {
+    const next = normalizeState({
+      leagueXpByWeek: { "2026-11-30": 500, "2026-12-07": 120 },
+    } as never);
+    expect(next.leagueXpByWeek).toEqual({ "2026-11-30": 500, "2026-12-07": 120 });
+  });
+
+  it("defaults a missing accumulator to empty", () => {
+    const next = normalizeState({} as never);
+    expect(next.leagueXpByWeek).toEqual({});
+  });
+
+  it("drops corrupt entries instead of trusting them", () => {
+    const next = normalizeState({
+      leagueXpByWeek: {
+        "2026-11-30": 500,
+        garbage: 999,
+        "2026-12-07": -10,
+        "2026-12-14": "lots",
+        "2026-12-21": Number.NaN,
+      },
+    } as never);
+    expect(next.leagueXpByWeek).toEqual({ "2026-11-30": 500 });
+  });
+});

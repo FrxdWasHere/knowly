@@ -2351,6 +2351,8 @@ body {
 .document-markdown h2,
 .document-markdown h3,
 .document-markdown h4,
+.document-markdown h5,
+.document-markdown h6,
 .paper-skin .print-page h1,
 .paper-skin .print-page h2,
 .paper-skin .print-page h3,

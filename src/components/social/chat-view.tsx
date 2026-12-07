@@ -61,6 +61,7 @@ import {
   Search,
   Send,
   Trash2,
+  UserMinus,
   Users,
 } from "lucide-react";
 import { SocialAvatar } from "@/components/social/social-avatar";
@@ -71,6 +72,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   dmOtherMemberId,
   insertMention,
+  mentionTokenFor,
   parseMentionQuery,
   threadDisplayName,
   threadPreview,
@@ -208,6 +210,15 @@ export function profilesByUsername(
   const map = new Map<string, PublicProfileSummary | SocialProfile>();
   for (const profile of profiles) {
     if (profile.username) map.set(profile.username.toLowerCase(), profile);
+  }
+  // Username-less members are mentionable by display-name token too
+  // (Item 72) — key them as well, but a display token never shadows a
+  // real claimed username.
+  for (const profile of profiles) {
+    if (!profile.username) {
+      const token = mentionTokenFor(profile).toLowerCase();
+      if (!map.has(token)) map.set(token, profile);
+    }
   }
   return map;
 }
@@ -721,8 +732,8 @@ export function ChatHeaderBar({
             type="search"
             value={searchQuery}
             onChange={(event) => onSearchQuery(event.target.value)}
-            placeholder="Search messages"
-            aria-label="Search messages in this conversation"
+            placeholder="Search loaded messages"
+            aria-label="Search loaded messages in this conversation"
             className="w-44 pr-7 lg:w-56"
           />
           <span
@@ -874,6 +885,9 @@ export function ChatMessageList({
   onDeleteMessage,
   endRef,
   onAvatarClick,
+  hasOlder = false,
+  loadingOlder = false,
+  onLoadOlder,
 }: {
   messages: ChatMessage[];
   myId: string;
@@ -882,6 +896,12 @@ export function ChatMessageList({
   endRef: React.RefObject<HTMLDivElement | null>;
   /** Clicking a sender's avatar (or a mention chip) opens their profile. */
   onAvatarClick?: (userId: string, event: React.MouseEvent) => void;
+  /** True when the thread holds messages older than the loaded page (Item 71). */
+  hasOlder?: boolean;
+  /** A load-older fetch is in flight. */
+  loadingOlder?: boolean;
+  /** Load the next older page of messages. */
+  onLoadOlder?: () => void;
 }) {
   const byUsername = profilesByUsername(profiles.values());
   return (
@@ -891,6 +911,19 @@ export function ChatMessageList({
       aria-label="Messages"
       aria-live="polite"
     >
+      {hasOlder && (
+        <div className="flex justify-center pb-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onLoadOlder}
+            disabled={loadingOlder}
+          >
+            {loadingOlder ? "Loading older messages…" : "Load older messages"}
+          </Button>
+        </div>
+      )}
       {messages.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">No messages yet — say hi.</p>
       ) : (
@@ -954,6 +987,8 @@ export function ChatMemberList({
   addMember,
   friendIds,
   onAvatarClick,
+  isAdmin,
+  onRemoveMember,
 }: {
   memberIds: string[];
   myId: string;
@@ -966,6 +1001,10 @@ export function ChatMemberList({
   friendIds?: ReadonlySet<string>;
   /** Clicking a member's avatar opens their profile card. */
   onAvatarClick?: (userId: string, event: React.MouseEvent) => void;
+  /** True when I admin this group — enables the per-member Remove button. */
+  isAdmin?: boolean;
+  /** Admin-only: remove this member from the group. */
+  onRemoveMember?: (userId: string) => void;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3">
@@ -1024,6 +1063,18 @@ export function ChatMemberList({
                       <MessageCircle className="size-4" aria-hidden />
                     </Button>
                   )}
+                  {isGroup && isAdmin && !mine && onRemoveMember && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => onRemoveMember(id)}
+                      aria-label={`Remove ${name} from the group`}
+                      className="h-7 shrink-0 px-2 text-destructive hover:text-destructive"
+                    >
+                      <UserMinus className="size-4" aria-hidden />
+                    </Button>
+                  )}
                 </div>
               </li>
             );
@@ -1051,8 +1102,9 @@ export function ChatMemberList({
  * @mentions (5.2.3): typing "@" opens an autocomplete popup over the
  * thread's members (`mentionable` — the route passes the other members,
  * never yourself). Arrow keys move, Enter/Tab picks, Esc dismisses,
- * click picks. Picking inserts "@username " at the caret. The popup is
- * local typing state; the pure query/insert rules live in chat-logic
+ * click picks. Picking inserts "@username " at the caret — or the
+ * display-name token for a member who never claimed a username (Item 72).
+ * The popup is local typing state; the pure query/insert rules live in chat-logic
  * and are unit-tested there.
  */
 export function ChatComposer({
@@ -1069,7 +1121,7 @@ export function ChatComposer({
   disabled: boolean;
   sending: boolean;
   /** Members that can be @mentioned (display name + @username + avatar). */
-  mentionable?: SocialProfile[];
+  mentionable?: (SocialProfile | PublicProfileSummary)[];
 }) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [mention, setMention] = useState<MentionQuery | null>(null);
@@ -1095,9 +1147,11 @@ export function ChatComposer({
           .slice(0, 8);
   const popupOpen = mention !== null && matches.length > 0;
 
-  const pickMention = (profile: SocialProfile) => {
-    if (!mention || !profile.username) return;
-    const { text, caret } = insertMention(value, mention, profile.username);
+  const pickMention = (profile: SocialProfile | PublicProfileSummary) => {
+    if (!mention) return;
+    // Username-less members are mentioned by display-name token
+    // (Item 72) — never an early return that makes them unpickable.
+    const { text, caret } = insertMention(value, mention, mentionTokenFor(profile));
     onChange(text);
     setMention(null);
     setTimeout(() => {
@@ -1148,7 +1202,7 @@ export function ChatComposer({
                   {profile.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
                 </span>
                 <span className="block truncate text-xs text-muted-foreground">
-                  @{profile.username ?? "no-username"}
+                  @{mentionTokenFor(profile)}
                 </span>
               </span>
             </button>

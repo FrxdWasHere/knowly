@@ -6,6 +6,7 @@ import {
   gradeFor,
   levelFromXp,
   xpForAnswer,
+  xpForReviewGrade,
 } from "./gamification";
 import { DEFAULT_PROGRESS } from "./defaults";
 import type { AnswerRecord, Deck, Progress } from "./types";
@@ -60,6 +61,22 @@ describe("xpForAnswer", () => {
   it("applies the combo multiplier", () => {
     const base = xpForAnswer(record(), 0);
     expect(xpForAnswer(record(), 15)).toBe(base * 3);
+  });
+});
+
+describe("xpForReviewGrade (#29)", () => {
+  it("scales Daily Review XP by recall strength", () => {
+    // Medium-difficulty correct answer: base XP is 12.
+    expect(xpForReviewGrade("again", record())).toBe(0);
+    expect(xpForReviewGrade("hard", record())).toBe(6);
+    expect(xpForReviewGrade("good", record())).toBe(12);
+    expect(xpForReviewGrade("easy", record())).toBe(14);
+  });
+
+  it("halves the base for hard even when the base is odd", () => {
+    // Easy-difficulty correct answer: base XP is 10, half is 5.
+    expect(xpForReviewGrade("hard", record({ difficulty: "easy" }))).toBe(5);
+    expect(xpForReviewGrade("easy", record({ difficulty: "easy" }))).toBe(12);
   });
 });
 

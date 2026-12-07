@@ -24,6 +24,7 @@ import {
   type SocialResult,
 } from "./social-client";
 import { decideDuelWinner, isDuelExpired, rematchSeed, type DuelSide } from "./duel-scoring";
+import { areFriends } from "./friendships";
 import type { Duel, DuelResult } from "./types";
 import type { TablesUpdate } from "@/integrations/supabase/types";
 
@@ -52,6 +53,19 @@ export async function createDuel(input: {
   }
   if (input.question_count <= 0) {
     return socialError("unknown", "A duel needs at least one question.");
+  }
+  // Item 78: the "challenge a friend" picker is not the enforcement —
+  // the data layer checks friendship itself, mirroring the RPC-level
+  // checks `create_dm_thread` / `create_group_thread` do for chat. (The
+  // `duels` RLS policies were not verified to enforce this, so the check
+  // lives here rather than being assumed of the DB.)
+  const friends = await areFriends(input.challenged_id);
+  if (!friends.ok) return friends;
+  if (!friends.data) {
+    return socialError(
+      "forbidden",
+      "You can only duel your friends — send a friend request first.",
+    );
   }
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");

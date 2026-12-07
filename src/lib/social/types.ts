@@ -58,6 +58,12 @@ export interface PublicProfileSummary {
   longest_streak: number;
   grade_level: string;
   school: string;
+  /**
+   * True when this is the stand-in for a missing profile row (Item 80):
+   * the stats are unknown, not zero — the Friends page hides the XP /
+   * streak line instead of smearing a real friend with fake zeroes.
+   */
+  statsUnknown?: boolean;
   /** 5.2.1 customization — same columns as SocialProfile; the lookup RPCs only return these once the 5.2.1 migration updates them. */
   bio?: string | null;
   banner?: string | null;
@@ -182,7 +188,8 @@ export type ActivityActionType =
   | "duel_completed"
   | "duel_won"
   | "level_up"
-  | "deck_published";
+  | "deck_published"
+  | "live_room";
 
 export interface ActivityEvent {
   id: string;
