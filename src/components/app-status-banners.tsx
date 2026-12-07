@@ -1,28 +1,28 @@
 /**
- * In-app update prompt + offline banner (report item 146).
+ * In-app update prompt (report item 146).
  *
  * Mounted once in the root component. A new service worker taking
  * over (`controllerchange`, only when a worker was already controlling
  * the page — a first install must not prompt) shows a Sonner toast
- * with a Reload action; the browser's `online`/`offline` events drive
- * the slim banner. The state machine lives in `src/lib/app-status.ts`
- * so the transitions are unit-testable without a browser.
+ * with a Reload action. The state machine lives in
+ * `src/lib/app-status.ts` so the transitions are unit-testable
+ * without a browser.
+ *
+ * There used to be an offline banner here too, driven by the
+ * browser's `online`/`offline` events. It was removed: the browser
+ * flag sticks on "offline" after a brief wifi drop or waking the
+ * laptop even while the user is online, so the banner cried wolf.
  */
 import { useEffect, useReducer } from "react";
-import { WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import {
   INITIAL_APP_STATUS,
   appStatusReducer,
-  offlineBannerText,
   shouldShowUpdateToast,
 } from "@/lib/app-status";
 
 export function AppStatusBanners() {
-  const [state, dispatch] = useReducer(appStatusReducer, {
-    ...INITIAL_APP_STATUS,
-    offline: typeof navigator !== "undefined" ? !navigator.onLine : false,
-  });
+  const [state, dispatch] = useReducer(appStatusReducer, INITIAL_APP_STATUS);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -34,15 +34,9 @@ export function AppStatusBanners() {
       if (hadController) dispatch({ type: "update-ready" });
       hadController = true;
     };
-    const onOffline = () => dispatch({ type: "went-offline" });
-    const onOnline = () => dispatch({ type: "went-online" });
     navigator.serviceWorker?.addEventListener("controllerchange", onControllerChange);
-    window.addEventListener("offline", onOffline);
-    window.addEventListener("online", onOnline);
     return () => {
       navigator.serviceWorker?.removeEventListener("controllerchange", onControllerChange);
-      window.removeEventListener("offline", onOffline);
-      window.removeEventListener("online", onOnline);
     };
   }, []);
 
@@ -63,15 +57,5 @@ export function AppStatusBanners() {
     };
   }, [state.updateReady, state.updateDismissed]);
 
-  const banner = offlineBannerText(state);
-  if (!banner) return null;
-  return (
-    <div
-      role="status"
-      className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 bg-foreground px-4 py-2 text-center text-xs font-semibold text-background"
-    >
-      <WifiOff className="size-3.5 shrink-0" aria-hidden />
-      {banner}
-    </div>
-  );
+  return null;
 }

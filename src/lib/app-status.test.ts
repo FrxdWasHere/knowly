@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  INITIAL_APP_STATUS,
-  appStatusReducer,
-  offlineBannerText,
-  shouldShowUpdateToast,
-} from "./app-status";
+import { INITIAL_APP_STATUS, appStatusReducer, shouldShowUpdateToast } from "./app-status";
 import {
   IOS_INSTALL_STEPS,
   dismissIosInstallSheet,
@@ -14,18 +9,9 @@ import {
 } from "./ios-install";
 import { installFakeLocalStorage } from "./test-helpers";
 
-describe("app status (update prompt + offline banner)", () => {
-  it("starts online with no update ready", () => {
-    expect(INITIAL_APP_STATUS.offline).toBe(false);
+describe("app status (update prompt)", () => {
+  it("starts with no update ready", () => {
     expect(shouldShowUpdateToast(INITIAL_APP_STATUS)).toBe(false);
-    expect(offlineBannerText(INITIAL_APP_STATUS)).toBeNull();
-  });
-
-  it("going offline shows the banner; coming back clears it", () => {
-    const offline = appStatusReducer(INITIAL_APP_STATUS, { type: "went-offline" });
-    expect(offlineBannerText(offline)).toBe("You're offline — changes will sync when you're back.");
-    const online = appStatusReducer(offline, { type: "went-online" });
-    expect(offlineBannerText(online)).toBeNull();
   });
 
   it("an update shows the toast until dismissed", () => {
