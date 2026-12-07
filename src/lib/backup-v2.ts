@@ -1,0 +1,287 @@
+/**
+ * Full backup v2 (report item 141) — one file, everything, with a restore
+ * preview.
+ *
+ * v1 backups were the raw app-state JSON: notebooks and restore points
+ * lived elsewhere, avatar and wallpaper were separate, and importing
+ * applied without showing what was about to be replaced. A v2 bundle is
+ * a versioned envelope around all of it, with a manifest (counts, byte
+ * size, created date) so the import UI can preview before applying — and
+ * a bundle whose version is newer than this app is refused, never
+ * silently half-applied.
+ *
+ * The bundle is deliberately plain JSON so it stays portable (the same
+ * file a user can move between devices). `buildBackupBundle` assembles
+ * it from the pieces the caller gathered; `parseBackupBundle` validates
+ * and previews it; `applyBackupBundle` writes it back through the
+ * caller's own import functions, so this module never touches storage
+ * itself and stays unit-testable.
+ */
+import type { AppState } from "@/lib/types";
+import type { NotesBackup } from "@/lib/notes/db";
+import type { CloudLocalContent } from "@/lib/cloud-local-content";
+import { exportAllNotes } from "@/lib/notes/db";
+import { exportCloudLocalContent } from "@/lib/cloud-local-content";
+import { loadAvatar } from "@/lib/avatar-store";
+import { loadWallpaper } from "@/lib/wallpaper-store";
+
+/** The bundle format this build of the app writes. */
+export const BACKUP_BUNDLE_VERSION = 2;
+
+export interface BackupManifest {
+  /** Bundle format version. Bundles newer than the app are refused. */
+  version: number;
+  /** The app version that wrote the bundle (package.json version). */
+  appVersion: string;
+  createdAt: string;
+  /** Display name of the account/library owner, when known. */
+  owner: string;
+  counts: {
+    decks: number;
+    cards: number;
+    courses: number;
+    modules: number;
+    sessions: number;
+    notebooks: number;
+    notebookPages: number;
+    restorePoints: number;
+    modulePrintPages: number;
+  };
+  /** Byte size of the whole bundle JSON, as written. */
+  byteSize: number;
+}
+
+export interface BackupBundle {
+  kind: "knowly-backup";
+  version: number;
+  manifest: BackupManifest;
+  /** The app state blob (what v1 backups contained on their own). */
+  state: AppState;
+  notes: NotesBackup;
+  /** Restore points + saved module print pages (the cloud local content). */
+  localContent: CloudLocalContent;
+  /** Avatar image data URL, or null. */
+  avatar: string | null;
+  /** Wallpaper image data URL, or null. */
+  wallpaper: string | null;
+}
+
+export interface BackupPreview {
+  version: number;
+  appVersion: string;
+  createdAt: string;
+  owner: string;
+  counts: BackupManifest["counts"];
+  byteSize: number;
+  /** True when the bundle is newer than this app and must be refused. */
+  tooNew: boolean;
+}
+
+function countCards(state: AppState): number {
+  return state.decks.reduce(
+    (total, deck) => total + (Array.isArray(deck.questions) ? deck.questions.length : 0),
+    0,
+  );
+}
+
+export interface BackupBundleParts {
+  state: AppState;
+  notes: NotesBackup;
+  localContent: CloudLocalContent;
+  avatar: string | null;
+  wallpaper: string | null;
+  appVersion: string;
+}
+
+/** Gathers every piece of a full backup from where it actually lives. */
+export async function assembleBackupBundle(
+  state: AppState,
+  appVersion: string,
+): Promise<BackupBundle> {
+  const [notes, localContent, avatar, wallpaper] = await Promise.all([
+    exportAllNotes(),
+    exportCloudLocalContent(),
+    loadAvatar(),
+    loadWallpaper(),
+  ]);
+  // The skip count is diagnostic, not library data: keep it out of the
+  // bundle, but say so in the log when anything was dropped.
+  const { skippedEntries, ...content } = localContent;
+  if (skippedEntries) {
+    console.warn(
+      `[Backup] Skipped ${skippedEntries} invalid saved ${skippedEntries === 1 ? "entry" : "entries"} while building the full backup.`,
+    );
+  }
+  return buildBackupBundle({ state, notes, localContent: content, avatar, wallpaper, appVersion });
+}
+/** Assembles a versioned bundle from the pieces the caller gathered. */
+export function buildBackupBundle(parts: BackupBundleParts): BackupBundle {
+  const { state, notes, localContent } = parts;
+  const manifest: BackupManifest = {
+    version: BACKUP_BUNDLE_VERSION,
+    appVersion: parts.appVersion,
+    createdAt: new Date().toISOString(),
+    owner: state.settings?.displayName ?? "",
+    counts: {
+      decks: state.decks.length,
+      cards: countCards(state),
+      courses: state.courses.length,
+      modules: state.modules.length,
+      sessions: state.history.length,
+      notebooks: notes.notebooks.length,
+      notebookPages: notes.pages.length,
+      restorePoints: localContent.restorePoints.length,
+      modulePrintPages: Object.keys(localContent.modulePrintPages).length,
+    },
+    byteSize: 0,
+  };
+  const bundle: BackupBundle = {
+    kind: "knowly-backup",
+    version: BACKUP_BUNDLE_VERSION,
+    manifest,
+    state,
+    notes,
+    localContent,
+    avatar: parts.avatar,
+    wallpaper: parts.wallpaper,
+  };
+  // The manifest reports the size of the file the user actually gets.
+  manifest.byteSize = new TextEncoder().encode(JSON.stringify(bundle)).length;
+  return bundle;
+}
+
+/** One-line preview for the import dialog, e.g. "12 decks, 3 notebooks, 214 cards". */
+export function describeBackupPreview(preview: BackupPreview): string {
+  const parts = [
+    `${preview.counts.decks} ${preview.counts.decks === 1 ? "deck" : "decks"}`,
+    `${preview.counts.cards} ${preview.counts.cards === 1 ? "card" : "cards"}`,
+    `${preview.counts.notebooks} ${preview.counts.notebooks === 1 ? "notebook" : "notebooks"}`,
+    `${preview.counts.restorePoints} restore ${preview.counts.restorePoints === 1 ? "point" : "points"}`,
+  ];
+  return `${parts.join(", ")} — replaces your current library?`;
+}
+
+export type ParseBackupResult =
+  { ok: true; bundle: BackupBundle; preview: BackupPreview } | { ok: false; error: string };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * Parses and previews a backup file without applying it. A v1 (raw
+ * state) file is recognised and reported as a legacy backup, not
+ * silently treated as v2. A bundle newer than this app is refused.
+ */
+export function parseBackupBundle(text: string): ParseBackupResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { ok: false, error: "We can't read that file — is it the right backup file?" };
+  }
+  if (!isRecord(parsed)) {
+    return { ok: false, error: "That file doesn't look like a Knowly backup." };
+  }
+  // v1: raw app-state JSON (no envelope). Callers can still import it
+  // through the old path; v2 preview refuses to guess at it.
+  if (parsed.kind !== "knowly-backup") {
+    if (Array.isArray(parsed.decks)) {
+      return {
+        ok: false,
+        error:
+          "That's an older (v1) backup — it holds decks only, not notebooks or restore points. Import it from Snapshots & Backup, which still reads v1 files.",
+      };
+    }
+    return { ok: false, error: "That file doesn't look like a Knowly backup." };
+  }
+  const version = parsed.version;
+  if (typeof version !== "number" || !Number.isFinite(version)) {
+    return { ok: false, error: "That backup file is missing its version — it may be damaged." };
+  }
+  if (version > BACKUP_BUNDLE_VERSION) {
+    return {
+      ok: false,
+      error: `That backup was made by a newer Knowly (v${version}) — update the app before restoring it.`,
+    };
+  }
+  if (!isRecord(parsed.state) || !Array.isArray(parsed.state.decks)) {
+    return { ok: false, error: "That backup file is missing its library — it may be damaged." };
+  }
+  if (
+    !isRecord(parsed.notes) ||
+    !Array.isArray(parsed.notes.notebooks) ||
+    !Array.isArray(parsed.notes.pages)
+  ) {
+    return { ok: false, error: "That backup file is missing its notebooks — it may be damaged." };
+  }
+  if (
+    !isRecord(parsed.localContent) ||
+    !Array.isArray(parsed.localContent.restorePoints) ||
+    !isRecord(parsed.localContent.modulePrintPages)
+  ) {
+    return {
+      ok: false,
+      error: "That backup file is missing its restore points — it may be damaged.",
+    };
+  }
+  const bundle = parsed as unknown as BackupBundle;
+  const manifest = isRecord(parsed.manifest) ? (parsed.manifest as Partial<BackupManifest>) : {};
+  const counts = isRecord(manifest.counts)
+    ? (manifest.counts as BackupPreview["counts"])
+    : {
+        decks: bundle.state.decks.length,
+        cards: countCards(bundle.state),
+        courses: bundle.state.courses.length,
+        modules: bundle.state.modules.length,
+        sessions: bundle.state.history.length,
+        notebooks: bundle.notes.notebooks.length,
+        notebookPages: bundle.notes.pages.length,
+        restorePoints: bundle.localContent.restorePoints.length,
+        modulePrintPages: Object.keys(bundle.localContent.modulePrintPages).length,
+      };
+  return {
+    ok: true,
+    bundle,
+    preview: {
+      version,
+      appVersion: typeof manifest.appVersion === "string" ? manifest.appVersion : "unknown",
+      createdAt: typeof manifest.createdAt === "string" ? manifest.createdAt : "",
+      owner: typeof manifest.owner === "string" ? manifest.owner : "",
+      counts,
+      byteSize:
+        typeof manifest.byteSize === "number"
+          ? manifest.byteSize
+          : new TextEncoder().encode(text).length,
+      tooNew: false,
+    },
+  };
+}
+
+export interface BackupApplyDeps {
+  /** The store's importState: normalises and applies the state blob. */
+  importState: (json: string) => boolean;
+  replaceNotes: (backup: NotesBackup) => Promise<void>;
+  replaceLocalContent: (content: CloudLocalContent) => Promise<void>;
+  saveAvatar: (dataUrl: string | null) => Promise<void>;
+  saveWallpaper: (dataUrl: string | null) => Promise<void>;
+}
+
+/**
+ * Applies a parsed bundle through the caller's import functions.
+ * The state blob goes through `importState` (which normalises it), so
+ * a damaged state still fails cleanly instead of half-applying. Returns
+ * false when the state itself would not import — nothing is written
+ * in that case.
+ */
+export async function applyBackupBundle(
+  bundle: BackupBundle,
+  deps: BackupApplyDeps,
+): Promise<boolean> {
+  if (!deps.importState(JSON.stringify(bundle.state))) return false;
+  await deps.replaceLocalContent(bundle.localContent);
+  await deps.replaceNotes(bundle.notes);
+  await deps.saveAvatar(bundle.avatar);
+  await deps.saveWallpaper(bundle.wallpaper);
+  return true;
+}

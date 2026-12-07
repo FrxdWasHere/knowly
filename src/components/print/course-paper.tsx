@@ -20,6 +20,13 @@ import {
   type ExamPaletteId,
   type ExamTheme,
 } from "@/lib/exam-print";
+import {
+  PrintMeasureCache,
+  hashContent,
+  measureCacheKey,
+  measureWithCache,
+  type MeasureParams,
+} from "@/lib/print-measure-cache";
 import { activityDeckId, courseStats, decksForCourse, lessonProgress, type CourseStats } from "@/lib/courses";
 import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-designs";
 import { readableAccent } from "@/lib/print-colors";
@@ -677,21 +684,15 @@ export function CoursePaper({
 
   const measureRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  // Item 150: measured heights cached by unit id + content hash +
+  // measure params, so dragging density/paper options re-measures
+  // only units whose content actually changed.
+  const measureCacheRef = useRef<PrintMeasureCache | null>(null);
   const [layout, setLayout] = useState<{
     pages: PaperUnit[][];
     toc: Record<string, number>;
   } | null>(null);
   const [stageWidth, setStageWidth] = useState<number | null>(null);
-
-  /* Cache of measured unit heights, keyed by unit id + content
-     fingerprint under the current measure context (width, font,
-     spacing, theme). Unchanged units are not re-measured — reading
-     getBoundingClientRect forces layout, so skipping it is the whole
-     win on long courses (#116). */
-  const measureCacheRef = useRef<{
-    context: string;
-    heights: Map<string, number>;
-  }>({ context: "", heights: new Map() });
 
   /* paginate by measuring the hidden flow */
   useEffect(() => {
@@ -725,21 +726,32 @@ export function CoursePaper({
         );
         return;
       }
-      const cache = measureCacheRef.current;
-      if (cache.context !== measureContext) {
-        cache.context = measureContext;
-        cache.heights.clear();
+      // Item 150: only cache misses read the DOM. A density/paper
+      // change reuses heights for every unit whose content is
+      // unchanged; revisiting an earlier option set is a full hit.
+      // The measure context (spacing, theme, palette, cover, print
+      // style) is folded into the content hash — those change a
+      // unit's height too, so a density change must be a cache miss,
+      // not a stale hit (the #116 inline cache this replaces keyed
+      // on the same context).
+      if (measureCacheRef.current === null) {
+        measureCacheRef.current = new PrintMeasureCache();
       }
-      const heights = slots.map((slot, slotIndex) => {
-        const unit = units[slotIndex];
-        if (!unit) return slot.getBoundingClientRect().height;
-        const key = `${unit.id}:${unitContentFingerprint(unit)}`;
-        const cached = cache.heights.get(key);
-        if (cached !== undefined) return cached;
-        const height = slot.getBoundingClientRect().height;
-        cache.heights.set(key, height);
-        return height;
-      });
+      const cache = measureCacheRef.current;
+      const params: MeasureParams = {
+        measureWidth,
+        fontPx,
+        lineHeight,
+        fontFamily: fontFamily ?? "",
+      };
+      const heights = measureWithCache(
+        slots,
+        units.map((unit) =>
+          measureCacheKey(unit.id, hashContent(JSON.stringify(unit.data) + "|" + measureContext), params),
+        ),
+        cache,
+        (slot) => (slot as HTMLElement).getBoundingClientRect().height,
+      );
       const pages: PaperUnit[][] = [];
       const toc: Record<string, number> = {};
       let current: PaperUnit[] = [];

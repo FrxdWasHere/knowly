@@ -29,6 +29,13 @@ import { downloadOrShare } from "@/lib/download-or-share";
 import * as storage from "@/lib/storage";
 import type { AppState } from "@/lib/types";
 import {
+  buildSyncConflict,
+  resolveSyncConflict,
+  type SyncConflict,
+  type SyncConflictChoice,
+} from "@/lib/sync-conflict";
+import { SyncConflictDialog } from "@/components/sync-conflict-dialog";
+import {
   CloudSyncContext,
   type CloudSyncContextValue,
   type CloudSyncStatus,
@@ -321,6 +328,14 @@ export interface CloudPushDeps {
   setStatus: (status: CloudSyncStatus) => void;
   setNotice: (notice: string | null) => void;
   setError: (error: string | null) => void;
+  /**
+   * Item 142: when another device won the race, the push asks the user
+   * instead of silently downloading their copy. The callback receives
+   * both sides and resolves with the user's choice. When omitted, the
+   * old behaviour is kept (download theirs) so headless callers and
+   * existing tests keep working.
+   */
+  onConflict?: (conflict: SyncConflict) => Promise<SyncConflictChoice>;
 }
 
 /**
@@ -393,6 +408,54 @@ export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
         deps.setStatus("synced");
         return;
       }
+      // Item 142: the user's own newer work is no longer discarded
+      // silently. When a conflict handler is wired in, the user picks:
+      // keep mine, take theirs, or keep both (their decks imported as
+      // "(from other device)" copies). The recovery backup is saved
+      // first in every case, so no choice is destructive.
+      if (deps.onConflict) {
+        const mineSnapshot = await deps.captureSnapshot();
+        if (!deps.isStillCurrent()) return;
+        await deps.saveRecoveryBackup(userId, mineSnapshot);
+        if (!deps.isStillCurrent()) return;
+        const conflict = buildSyncConflict(
+          mineSnapshot,
+          remoteUpdatedAt,
+          latest.state,
+          latest.updatedAt,
+        );
+        const choice = await deps.onConflict(conflict);
+        if (!deps.isStillCurrent()) return;
+        const resolved = resolveSyncConflict(choice, conflict);
+        if (choice === "theirs") {
+          await deps.applySnapshot(resolved);
+          if (!deps.isStillCurrent()) return;
+          deps.markSynced(userId, latest.updatedAt, resolved);
+          deps.setNotice("Cloud copy changed on another device — this device now matches it.");
+        } else {
+          // "mine" uploads my copy over theirs; "both" uploads the
+          // merged copy. Either way the guarded replace re-checks the
+          // timestamp, so a third device writing meanwhile is caught.
+          const resolvedAt = await deps.replaceCloudAppState(userId, resolved, latest.updatedAt);
+          if (!deps.isStillCurrent()) return;
+          if (!resolvedAt) {
+            deps.setError("The cloud copy changed again on another device — try syncing again.");
+            deps.setStatus("error");
+            return;
+          }
+          await deps.applySnapshot(resolved);
+          if (!deps.isStillCurrent()) return;
+          deps.markSynced(userId, resolvedAt, resolved);
+          deps.setNotice(
+            choice === "both"
+              ? "Sync conflict resolved — both libraries were kept."
+              : "Sync conflict resolved — this device's library was kept.",
+          );
+        }
+        deps.setError(null);
+        deps.setStatus("synced");
+        return;
+      }
       await deps.saveRecoveryBackup(userId, await deps.captureSnapshot());
       if (!deps.isStillCurrent()) return;
       await deps.applySnapshot(latest.state);
@@ -443,6 +506,10 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [notesRevision, setNotesRevision] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
+  // Item 142: a sync conflict waiting for the user's choice. While set,
+  // the auto-push effect must not fire another push (see below).
+  const [pendingConflict, setPendingConflict] = useState<SyncConflict | null>(null);
+  const conflictResolverRef = useRef<((choice: SyncConflictChoice) => void) | null>(null);
 
   const remoteAt = useRef<string | null>(null);
   const lastUploaded = useRef("");
@@ -534,6 +601,10 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       activeUser.current = null;
       setError(null);
       setNotice(null);
+      // Item 142: a conflict dialog for the signed-out account must
+      // never resolve a later push — drop it and its resolver.
+      setPendingConflict(null);
+      conflictResolverRef.current = null;
       return;
     }
     if (initializedFor.current === userId) return;
@@ -680,6 +751,10 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
   /** Pushes local changes shortly after they happen. */
   useEffect(() => {
     if (status !== "synced" || !user || !remoteAt.current || activeUser.current !== user.id) return;
+    // Item 142: a conflict awaiting the user's choice pauses the
+    // auto-push — firing another push now would re-race the same
+    // conflict and silently pick a side.
+    if (pendingConflict) return;
 
     const timer = window.setTimeout(() => {
       // Fix #1: an "erase this device only" wipe set the one-shot pause —
@@ -709,11 +784,20 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         setStatus,
         setNotice,
         setError,
+        // Item 142: the push asks the user when another device won.
+        // The promise resolves from the dialog's buttons; the resolver
+        // is cleared on sign-out (below) so a stale dialog can never
+        // resolve a push for the wrong account.
+        onConflict: (conflict) =>
+          new Promise<SyncConflictChoice>((resolve) => {
+            conflictResolverRef.current = resolve;
+            setPendingConflict(conflict);
+          }),
       });
     }, 1200);
 
     return () => window.clearTimeout(timer);
-  }, [state, notesRevision, status, user, importState, markSynced]);
+  }, [state, notesRevision, status, user, importState, markSynced, pendingConflict]);
 
   const uploadThisDevice = useCallback(async () => {
     if (!user) throw new Error("Sign in before syncing your library.");
@@ -923,6 +1007,18 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     setRetryKey((count) => count + 1);
   }, []);
 
+  /**
+   * Item 142: resolves the pending conflict from the dialog. The
+   * resolver belongs to the in-flight push; clearing the dialog state
+   * first means a double-click cannot resolve it twice.
+   */
+  const resolveConflict = useCallback((choice: SyncConflictChoice) => {
+    const resolve = conflictResolverRef.current;
+    conflictResolverRef.current = null;
+    setPendingConflict(null);
+    resolve?.(choice);
+  }, []);
+
   const value = useMemo<CloudSyncContextValue>(
     () => ({
       status,
@@ -941,6 +1037,8 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       deleteLocalSnapshot: deleteLocalSnapshotForUser,
       clearAllLocalSnapshots: clearAllLocalSnapshotsForDevice,
       retry,
+      pendingConflict,
+      resolveConflict,
     }),
     [
       status,
@@ -958,10 +1056,17 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       deleteLocalSnapshotForUser,
       clearAllLocalSnapshotsForDevice,
       retry,
+      pendingConflict,
+      resolveConflict,
     ],
   );
 
-  return <CloudSyncContext.Provider value={value}>{children}</CloudSyncContext.Provider>;
+  return (
+    <CloudSyncContext.Provider value={value}>
+      {children}
+      <SyncConflictDialog conflict={pendingConflict} onResolve={resolveConflict} />
+    </CloudSyncContext.Provider>
+  );
 }
 
 function stamp() {
