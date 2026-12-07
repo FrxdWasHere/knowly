@@ -1,16 +1,34 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Plus, Swords } from "lucide-react";
+import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { useKnowly } from "@/store/knowly";
 import { isSocialConfigured } from "@/lib/social/social-client";
-import { isStuckDuel, listMyDuels, markDuelExpired, repairStuckDuel } from "@/lib/social/duels";
+import {
+  createRematch,
+  isStuckDuel,
+  listMyDuels,
+  markDuelExpired,
+  repairStuckDuel,
+} from "@/lib/social/duels";
 import { isDuelExpired } from "@/lib/social/duel-scoring";
+import {
+  hasLoggedRivalrySeasonEnd,
+  logRivalrySeasonEnd,
+  rivalrySeasonBoard,
+} from "@/lib/social/rivalry-seasons";
+import { previousRivalrySeasonKey } from "@/lib/social-helpers";
 import type { Duel } from "@/lib/social/types";
 import { isMyTurnToPlay } from "@/lib/social-helpers";
-import { CreateDuelForm, DuelCard, RivalryList } from "@/components/social/duel-views";
+import {
+  CreateDuelForm,
+  DuelCard,
+  RivalryList,
+  RivalrySeasonBoard,
+} from "@/components/social/duel-views";
 import { useProfiles } from "@/components/social/profile-chip";
 import { duelUserIds, loadFriendOptions, type FriendOption } from "@/components/social/social-data";
 
@@ -97,6 +115,28 @@ function DuelsPage() {
     void loadDuels();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Feature 138: close out last month's rivalry season once — the app
+  // has no cron, so the first Duels visit in a new month posts the
+  // season-end feed event (guarded by localStorage so it fires once).
+  useEffect(() => {
+    if (load.status !== "ready") return;
+    const seasonKey = previousRivalrySeasonKey();
+    if (hasLoggedRivalrySeasonEnd(seasonKey)) return;
+    const board = rivalrySeasonBoard(load.duels, load.myId, seasonKey);
+    if (board.reduce((sum, entry) => sum + entry.stats.total, 0) === 0) return;
+    void logRivalrySeasonEnd(load.duels, load.myId);
+  }, [load]);
+
+  const handleRematch = async (duel: Duel) => {
+    const created = await createRematch(duel);
+    if (!created.ok) {
+      toast.error("Couldn't start the rematch", { description: created.message });
+      return;
+    }
+    toast.success("Rematch created — same deck, fresh questions");
+    navigate({ to: "/duels/$duelId", params: { duelId: created.data.id } });
+  };
 
   const duels = load.status === "ready" ? load.duels : [];
   const { profiles } = useProfiles(duelUserIds(duels));
@@ -240,6 +280,16 @@ function DuelsPage() {
             ))}
           </div>
         )}
+      </section>
+
+      <section className="mb-6">
+        <h2 className="mb-3 text-sm font-semibold">This month&apos;s rivalry board</h2>
+        <RivalrySeasonBoard
+          duels={duels}
+          myId={myId}
+          profiles={profiles}
+          onRematch={(duel) => void handleRematch(duel)}
+        />
       </section>
 
       <section className="mb-6">

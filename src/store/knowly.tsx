@@ -35,7 +35,7 @@ import { normalizeSidebarGroups } from "@/lib/sidebar-preferences";
 import { createId } from "@/lib/id";
 import { isDocumentTheme } from "@/lib/document-themes";
 import { syncSocialAfterSession } from "@/lib/social-sync";
-import { clampSrsConfig, schedule, DAY_MS, type SrsCard, type SrsConfig, type SrsGrade } from "@/lib/srs";
+import { amendSrsGrade, clampDailyNewCardCap, clampSrsConfig, schedule, DAY_MS, type SrsCard, type SrsConfig, type SrsGrade } from "@/lib/srs";
 import {
   applyLearningPathAnswer,
   buildLearningPath,
@@ -62,8 +62,10 @@ import type {
   AppState,
   Course,
   CourseAssessmentResult,
+  CourseModule,
   CourseProgress,
   Deck,
+  JournalEntry,
   LearningPath,
   LearningStage,
   Module,
@@ -79,7 +81,7 @@ import type {
   PromptTemplate,
   TimetableSlot,
 } from "@/lib/types";
-import type { BinderLabel } from "@/lib/labels";
+import { LABEL_COLORS, type BinderLabel } from "@/lib/labels";
 import type { PaperRecord } from "@/lib/papers";
 import type { CheatSheet } from "@/lib/cheat-sheets";
 import { normalizeCheatSheet } from "@/lib/cheat-sheets";
@@ -218,7 +220,12 @@ function normalizeQuizConfig(input: unknown): QuizConfig {
     };
   } catch (err) {
     console.warn("[Storage] Could not repair a quiz config, using defaults:", err);
-    return { ...d, deckIds: [...d.deckIds], types: [...d.types], difficulties: [...d.difficulties] };
+    return {
+      ...d,
+      deckIds: [...d.deckIds],
+      types: [...d.types],
+      difficulties: [...d.difficulties],
+    };
   }
 }
 
@@ -260,7 +267,14 @@ function normalizeSettings(input: unknown): Settings {
           if (typeof item.label !== "string") return null;
           if (item.mode !== "dark" && item.mode !== "light") return null;
           const colors = asRecord(item.colors);
-          const colorKeys = ["background", "surface", "surface2", "foreground", "primary", "accent"];
+          const colorKeys = [
+            "background",
+            "surface",
+            "surface2",
+            "foreground",
+            "primary",
+            "accent",
+          ];
           if (!colorKeys.every((key) => typeof colors[key] === "string")) return null;
           return {
             id: item.id,
@@ -288,6 +302,9 @@ function normalizeSettings(input: unknown): Settings {
     easyBonus: asFiniteNumber(srsRaw.easyBonus, d.srs.easyBonus),
     intervalModifier: asFiniteNumber(srsRaw.intervalModifier, d.srs.intervalModifier),
     maxIntervalDays: asFiniteNumber(srsRaw.maxIntervalDays, d.srs.maxIntervalDays),
+    dailyNewCardCap: clampDailyNewCardCap(
+      srsRaw.dailyNewCardCap ?? d.srs.dailyNewCardCap,
+    ),
   });
   const quizWidgetsRaw = asRecord(raw.quizWidgets);
   const quizWidgets: QuizWidgets = {
@@ -315,6 +332,7 @@ function normalizeSettings(input: unknown): Settings {
     dailyGoal: asFiniteNumber(raw.dailyGoal, d.dailyGoal),
     confirmBeforeExit: asBoolean(raw.confirmBeforeExit, d.confirmBeforeExit),
     documentTheme: isDocumentTheme(raw.documentTheme) ? raw.documentTheme : undefined,
+    profileSyncPending: asBoolean(raw.profileSyncPending, false),
     colorTheme: asString(raw.colorTheme, d.colorTheme),
     customTheme,
     customThemes,
@@ -357,6 +375,22 @@ function normalizeSettings(input: unknown): Settings {
   };
 }
 
+/**
+ * Coerces an imported progress number: a real finite number stays, a numeric
+ * string ("10") becomes its number, anything else falls back. Without this,
+ * a backup with `"xp": "10"` turns every later gain into string
+ * concatenation (`"10" + 5 === "105"`), quietly corrupting XP, streaks and
+ * league maths (report item #88). Never throws.
+ */
+function coerceProgressNumber(value: unknown, fallback: number): number {
+  const num =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : NaN;
+  return Number.isFinite(num) ? num : fallback;
+}
 
 /**
  * Repairs older persisted progress: earlier versions stored the night-owl and
@@ -365,22 +399,48 @@ function normalizeSettings(input: unknown): Settings {
  * Idempotent — safe to run on any state. Defensive: a `null` / non-object
  * progress (or a `null` `unlockedAchievements` / `studyDays`) repairs to
  * defaults instead of throwing, so one bad field never wipes the library.
+ * Every numeric field is coerced (item #88): a string XP from a hand-edited
+ * or old backup must never reach `recordSession` as a string.
  */
 function normalizeProgress(input: unknown): Progress {
   const safe = asRecord<unknown>(input);
-  const rawDays = asRecord<number>(safe.studyDays);
+  const d = DEFAULT_PROGRESS;
+  const rawDays = asRecord<unknown>(safe.studyDays);
   const days: Record<string, number> = {};
   for (const [key, value] of Object.entries(rawDays)) {
-    if (!key.startsWith("__")) days[key] = value;
+    if (!key.startsWith("__")) days[key] = coerceProgressNumber(value, 0);
+  }
+  const rawStats = asRecord<unknown>(safe.conceptStats);
+  const conceptStats: Record<string, { correct: number; total: number }> = {};
+  for (const [key, value] of Object.entries(rawStats)) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    const entry = value as Record<string, unknown>;
+    conceptStats[key] = {
+      correct: coerceProgressNumber(entry.correct, 0),
+      total: coerceProgressNumber(entry.total, 0),
+    };
   }
   return {
     ...DEFAULT_PROGRESS,
-    ...(safe as Partial<Progress>),
+    xp: coerceProgressNumber(safe.xp, d.xp),
+    lifetimeXp: coerceProgressNumber(safe.lifetimeXp, d.lifetimeXp),
+    totalAnswered: coerceProgressNumber(safe.totalAnswered, d.totalAnswered),
+    totalCorrect: coerceProgressNumber(safe.totalCorrect, d.totalCorrect),
+    totalIncorrect: coerceProgressNumber(safe.totalIncorrect, d.totalIncorrect),
+    totalSkipped: coerceProgressNumber(safe.totalSkipped, d.totalSkipped),
+    studyTimeMs: coerceProgressNumber(safe.studyTimeMs, d.studyTimeMs),
+    streak: coerceProgressNumber(safe.streak, d.streak),
+    longestStreak: coerceProgressNumber(safe.longestStreak, d.longestStreak),
+    lastStudyDay: typeof safe.lastStudyDay === "string" ? safe.lastStudyDay : null,
     studyDays: days,
     nightOwl: Boolean(safe.nightOwl) || Boolean(rawDays["__nightowl"]),
     earlyBird: Boolean(safe.earlyBird) || Boolean(rawDays["__earlybird"]),
     unlockedAchievements: asArray<string>(safe.unlockedAchievements),
-    conceptStats: asRecord<{ correct: number; total: number }>(safe.conceptStats),
+    perfectQuizzes: coerceProgressNumber(safe.perfectQuizzes, d.perfectQuizzes),
+    quizzesCompleted: coerceProgressNumber(safe.quizzesCompleted, d.quizzesCompleted),
+    bestAccuracy: coerceProgressNumber(safe.bestAccuracy, d.bestAccuracy),
+    bestCombo: coerceProgressNumber(safe.bestCombo, d.bestCombo),
+    conceptStats,
   };
 }
 
@@ -483,7 +543,12 @@ function normalizeDeck(raw: unknown): Deck | null {
       tags: asArray(deck.tags),
       createdAt: typeof deck.createdAt === "number" ? deck.createdAt : Date.now(),
       favorite: Boolean(deck.favorite),
-      questions: asArray(deck.questions),
+      // One malformed question must not crash the deck page: repair or
+      // drop each question the same way the deck itself is repaired
+      // (report item #87).
+      questions: asArray(deck.questions)
+        .map((question) => normalizeQuestion(question))
+        .filter((question): question is Question => question !== null),
       masteredIds: asArray(deck.masteredIds),
       bookmarks: asArray(deck.bookmarks),
       notes: asRecord(deck.notes),
@@ -493,6 +558,267 @@ function normalizeDeck(raw: unknown): Deck | null {
     console.warn("[Storage] Skipping a deck that could not be repaired:", err);
     return null;
   }
+}
+
+/**
+ * Repairs one question from a persisted/imported blob. A question needs a
+ * known `type` and string `question` + `answer`; anything else is dropped
+ * (returns `null`) so one malformed question can't crash its page. Missing
+ * ids and difficulties are repaired, not dropped. Never throws.
+ * (Report item #87 — the same normalizeDeck pattern, for questions.)
+ */
+function normalizeQuestion(raw: unknown): Question | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  try {
+    const q = raw as Partial<Question>;
+    if (!(QUESTION_TYPES as readonly string[]).includes(q.type ?? "")) return null;
+    if (typeof q.question !== "string" || typeof q.answer !== "string") return null;
+    const optionalStringArray = (value: unknown): string[] | undefined =>
+      Array.isArray(value)
+        ? value.filter((item): item is string => typeof item === "string")
+        : undefined;
+    return {
+      ...(q as Question),
+      id: typeof q.id === "string" && q.id ? q.id : createId("q"),
+      type: q.type as Question["type"],
+      question: q.question,
+      answer: q.answer,
+      difficulty: (DIFFICULTIES as readonly string[]).includes(q.difficulty ?? "")
+        ? (q.difficulty as Question["difficulty"])
+        : "medium",
+      options: optionalStringArray(q.options),
+      correctOptions: optionalStringArray(q.correctOptions),
+      items: optionalStringArray(q.items),
+      blanks: optionalStringArray(q.blanks),
+      wordBank: optionalStringArray(q.wordBank),
+      tags: optionalStringArray(q.tags),
+      pairs: Array.isArray(q.pairs)
+        ? q.pairs.filter(
+            (pair): pair is { left: string; right: string } =>
+              Boolean(pair) &&
+              typeof pair === "object" &&
+              typeof (pair as { left?: unknown }).left === "string" &&
+              typeof (pair as { right?: unknown }).right === "string",
+          )
+        : undefined,
+    };
+  } catch (err) {
+    console.warn("[Storage] Skipping a question that could not be repaired:", err);
+    return null;
+  }
+}
+
+/**
+ * Repairs one course module inside a course. Lessons are kept as-is (their
+ * blocks are validated where they render); the module shell — id, title,
+ * objectives, linked decks — is repaired. Returns `null` when the entry
+ * isn't a usable module at all. Never throws.
+ */
+function normalizeCourseModule(raw: unknown): CourseModule | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const m = raw as Partial<CourseModule>;
+  if (typeof m.id !== "string" || !m.id) return null;
+  if (typeof m.title !== "string") return null;
+  return {
+    ...(m as CourseModule),
+    id: m.id,
+    title: m.title,
+    objectives: asStringArray(m.objectives),
+    lessons: asArray(m.lessons),
+    linkedDeckIds: asStringArray(m.linkedDeckIds),
+  };
+}
+
+/**
+ * Repairs one course from a persisted/imported blob, mirroring
+ * `normalizeDeck`: an entry that isn't a usable course at all returns `null`
+ * so the caller drops it. Never throws — one bad course must never wipe the
+ * whole library (report item #87).
+ */
+function normalizeCourse(raw: unknown): Course | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  try {
+    const c = raw as Partial<Course>;
+    return {
+      ...(c as Course),
+      id: typeof c.id === "string" && c.id ? c.id : createId("course"),
+      title: typeof c.title === "string" ? c.title : "Untitled course",
+      subject: typeof c.subject === "string" ? c.subject : "",
+      color: typeof c.color === "string" ? c.color : "",
+      tags: asStringArray(c.tags),
+      objectives: asStringArray(c.objectives),
+      sources: asArray(c.sources),
+      modules: asArray(c.modules)
+        .map((module) => normalizeCourseModule(module))
+        .filter((module): module is CourseModule => module !== null),
+      linkedDeckIds: asStringArray(c.linkedDeckIds),
+      createdAt: asFiniteNumber(c.createdAt, Date.now()),
+      updatedAt: asFiniteNumber(c.updatedAt, Date.now()),
+      archived: Boolean(c.archived),
+      // Item 93: a missing favourite is false (old saves predate the
+      // flag) and a non-array label list is dropped, so the library
+      // sort/filter never reads an undefined favourite or garbage labels.
+      favorite: Boolean(c.favorite),
+      labelIds: Array.isArray(c.labelIds) ? [...c.labelIds] : undefined,
+    };
+  } catch (err) {
+    console.warn("[Storage] Skipping a course that could not be repaired:", err);
+    return null;
+  }
+}
+
+/**
+ * Repairs one standalone module, mirroring `normalizeDeck`. Questions are
+ * repaired or dropped per item via `normalizeQuestion`. Never throws
+ * (report item #87).
+ */
+function normalizeModule(raw: unknown): Module | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  try {
+    const m = raw as Partial<Module>;
+    return {
+      ...(m as Module),
+      id: typeof m.id === "string" && m.id ? m.id : createId("module"),
+      title: typeof m.title === "string" ? m.title : "Untitled module",
+      subject: typeof m.subject === "string" ? m.subject : "",
+      color: typeof m.color === "string" ? m.color : "",
+      emoji: typeof m.emoji === "string" ? m.emoji : "",
+      tags: asStringArray(m.tags),
+      isSTEM: Boolean(m.isSTEM),
+      needsEquations: Boolean(m.needsEquations),
+      needsGraphs: Boolean(m.needsGraphs),
+      objectives: asStringArray(m.objectives),
+      blocks: asArray(m.blocks),
+      questions: asArray(m.questions)
+        .map((question) => normalizeQuestion(question))
+        .filter((question): question is Question => question !== null),
+      linkedDeckIds: asStringArray(m.linkedDeckIds),
+      estimatedMinutes: asFiniteNumber(m.estimatedMinutes, 0),
+      difficulty:
+        m.difficulty === 1 || m.difficulty === 2 || m.difficulty === 3 ? m.difficulty : 2,
+      createdAt: asFiniteNumber(m.createdAt, Date.now()),
+      updatedAt: asFiniteNumber(m.updatedAt, Date.now()),
+      archived: Boolean(m.archived),
+      // Item 93: same favourite/label normalisation as courses.
+      favorite: Boolean(m.favorite),
+      labelIds: Array.isArray(m.labelIds) ? [...m.labelIds] : undefined,
+    };
+  } catch (err) {
+    console.warn("[Storage] Skipping a module that could not be repaired:", err);
+    return null;
+  }
+}
+
+/**
+ * Repairs one timetable slot. The day must be 0–6 (Monday–Sunday) and the
+ * start/end/title must be strings; anything else is dropped. Never throws
+ * (report item #87).
+ */
+function normalizeTimetableSlot(raw: unknown): TimetableSlot | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const s = raw as Partial<TimetableSlot>;
+  if (typeof s.id !== "string" || !s.id) return null;
+  if (typeof s.day !== "number" || !Number.isFinite(s.day) || s.day < 0 || s.day > 6)
+    return null;
+  if (typeof s.start !== "string" || typeof s.end !== "string") return null;
+  if (typeof s.title !== "string") return null;
+  return {
+    ...(s as TimetableSlot),
+    id: s.id,
+    day: s.day,
+    start: s.start,
+    end: s.end,
+    title: s.title,
+  };
+}
+
+/**
+ * Repairs one binder label. An unknown colour falls back to blue; an entry
+ * without an id or name is dropped. Never throws (report item #87).
+ */
+function normalizeLabel(raw: unknown): BinderLabel | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const l = raw as Partial<BinderLabel>;
+  if (typeof l.id !== "string" || !l.id) return null;
+  if (typeof l.name !== "string") return null;
+  return {
+    ...(l as BinderLabel),
+    id: l.id,
+    name: l.name,
+    color: (LABEL_COLORS as readonly string[]).includes(l.color ?? "")
+      ? (l.color as BinderLabel["color"])
+      : "blue",
+  };
+}
+
+/**
+ * Repairs one past-paper record. Its snapshotted questions are repaired or
+ * dropped per item via `normalizeQuestion`; sittings keep only entries with
+ * numeric scores. Never throws (report item #87).
+ */
+function normalizePaper(raw: unknown): PaperRecord | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  try {
+    const p = raw as Partial<PaperRecord>;
+    if (typeof p.id !== "string" || !p.id) return null;
+    if (typeof p.title !== "string") return null;
+    return {
+      ...(p as PaperRecord),
+      id: p.id,
+      title: p.title,
+      createdAt: asFiniteNumber(p.createdAt, Date.now()),
+      options:
+        p.options && typeof p.options === "object" && !Array.isArray(p.options)
+          ? p.options
+          : ({} as PaperRecord["options"]),
+      questions: asArray(p.questions)
+        .map((question) => normalizeQuestion(question))
+        .filter((question): question is Question => question !== null),
+      deckIds: asStringArray(p.deckIds),
+      labelIds: asStringArray(p.labelIds),
+      sittings: asArray(p.sittings).filter(
+        (sitting): sitting is PaperRecord["sittings"][number] => {
+          if (!sitting || typeof sitting !== "object" || Array.isArray(sitting)) return false;
+          const s = sitting as Partial<PaperRecord["sittings"][number]>;
+          return (
+            typeof s.id === "string" &&
+            typeof s.takenAt === "number" &&
+            typeof s.score === "number" &&
+            typeof s.total === "number" &&
+            typeof s.percentage === "number"
+          );
+        },
+      ),
+    };
+  } catch (err) {
+    console.warn("[Storage] Skipping a paper that could not be repaired:", err);
+    return null;
+  }
+}
+
+const JOURNAL_MOODS = ["great", "good", "okay", "rough"] as const;
+
+/**
+ * Repairs one journal entry. An unknown mood falls back to "okay"; an entry
+ * without an id or body is dropped. Never throws (report item #87).
+ */
+function normalizeJournalEntry(raw: unknown): JournalEntry | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const j = raw as Partial<JournalEntry>;
+  if (typeof j.id !== "string" || !j.id) return null;
+  if (typeof j.body !== "string") return null;
+  return {
+    ...(j as JournalEntry),
+    id: j.id,
+    createdAt: asFiniteNumber(j.createdAt, Date.now()),
+    updatedAt: asFiniteNumber(j.updatedAt, Date.now()),
+    title: typeof j.title === "string" ? j.title : "",
+    body: j.body,
+    mood: (JOURNAL_MOODS as readonly string[]).includes(j.mood ?? "")
+      ? (j.mood as JournalEntry["mood"])
+      : "okay",
+    tags: asStringArray(j.tags),
+  };
 }
 
 /** Upgrades a state snapshot by exactly one version. */
@@ -599,6 +925,128 @@ function migrate(parsed: Partial<AppState>): AppState {
 }
 
 /**
+ * What `normalizeState` dropped while repairing a blob: per-collection
+ * counts of items too malformed to repair, so the load path can tell the
+ * user what was skipped instead of silently losing it (report item #87).
+ */
+export interface NormalizeReport {
+  state: AppState;
+  /** Items dropped per collection (`decks`, `courses`, `questions`, …). */
+  dropped: Record<string, number>;
+}
+
+/**
+ * Normalizes a persisted/imported blob AND reports what was dropped.
+ * Every collection gets the `normalizeDeck` treatment: repair what can be
+ * repaired, drop the rest, warn in the console and count it. Previously
+ * only decks and cheat sheets were per-item validated — a single malformed
+ * course, module, timetable slot, label, paper, journal entry or question
+ * passed through as-is and could crash its page. `normalizeState` is the
+ * same call without the report, for import/restore paths that don't need
+ * the counts. Never throws.
+ */
+export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeReport {
+  const state = migrate(parsed);
+  const settings = normalizeSettings(state.settings);
+  const dropped: Record<string, number> = {};
+  const countDropped = (key: string, before: number, after: number) => {
+    const n = before - after;
+    if (n > 0) {
+      dropped[key] = (dropped[key] ?? 0) + n;
+      console.warn(`[Storage] Skipped ${n} malformed ${key} while loading the library.`);
+    }
+  };
+  const decks = state.decks
+    .map((deck) => normalizeDeck(deck))
+    .filter((deck): deck is Deck => deck !== null);
+  countDropped("decks", state.decks.length, decks.length);
+  const courses = asArray(state.courses)
+    .map((course) => normalizeCourse(course))
+    .filter((course): course is Course => course !== null);
+  countDropped("courses", asArray(state.courses).length, courses.length);
+  const modules = asArray(state.modules)
+    .map((module) => normalizeModule(module))
+    .filter((module): module is Module => module !== null);
+  countDropped("modules", asArray(state.modules).length, modules.length);
+  const cheatSheets = asArray(state.cheatSheets)
+    .map((raw) => normalizeCheatSheet(raw))
+    .filter((sheet): sheet is CheatSheet => sheet !== null);
+  countDropped("cheatSheets", asArray(state.cheatSheets).length, cheatSheets.length);
+  const timetable = asArray(state.timetable)
+    .map((slot) => normalizeTimetableSlot(slot))
+    .filter((slot): slot is TimetableSlot => slot !== null);
+  countDropped("timetable", asArray(state.timetable).length, timetable.length);
+  const labels = asArray(state.labels)
+    .map((label) => normalizeLabel(label))
+    .filter((label): label is BinderLabel => label !== null);
+  countDropped("labels", asArray(state.labels).length, labels.length);
+  const papers = asArray(state.papers)
+    .map((paper) => normalizePaper(paper))
+    .filter((paper): paper is PaperRecord => paper !== null);
+  countDropped("papers", asArray(state.papers).length, papers.length);
+  const journal = asArray(state.journal)
+    .map((entry) => normalizeJournalEntry(entry))
+    .filter((entry): entry is JournalEntry => entry !== null);
+  countDropped("journal", asArray(state.journal).length, journal.length);
+  // Questions live nested inside decks, modules and papers: count them
+  // across all three, so a dropped question is reported too.
+  const questionInputs = [
+    ...asArray(state.decks).map((deck) => asArray((deck as Partial<Deck> | null)?.questions)),
+    ...asArray(state.modules).map((module) =>
+      asArray((module as Partial<Module> | null)?.questions),
+    ),
+    ...asArray(state.papers).map((paper) =>
+      asArray((paper as Partial<PaperRecord> | null)?.questions),
+    ),
+  ];
+  const questionOutputs = [
+    ...decks.map((deck) => deck.questions),
+    ...modules.map((module) => module.questions),
+    ...papers.map((paper) => paper.questions),
+  ];
+  countDropped(
+    "questions",
+    questionInputs.reduce((n, list) => n + list.length, 0),
+    questionOutputs.reduce((n, list) => n + list.length, 0),
+  );
+  // Preset palettes are gone: whatever this save was last using — a dark
+  // preset or a dark custom palette — it comes up on the built-in theme
+  // now. The palette id is retired below.
+  return {
+    state: {
+      ...state,
+      settings: {
+        ...settings,
+        colorTheme: "default",
+      },
+      decks,
+      courses,
+      courseProgress: asRecord(state.courseProgress),
+      modules,
+      moduleProgress: asRecord(state.moduleProgress),
+      cheatSheets,
+      timetable,
+      labels,
+      papers,
+      readingHighlights: asArray(state.readingHighlights),
+      savedQuizSessions: asArray<SavedQuizSession>(state.savedQuizSessions).map((session) => ({
+        ...session,
+        config: { ...DEFAULT_SETTINGS.defaultQuizConfig, ...(session?.config ?? {}) },
+      })),
+      // Explicit `null`s survive a plain `??` spread via `...state`, so repair
+      // them here — later code assumes arrays (state.history.length, .map).
+      history: asArray(state.history),
+      leagueXpByWeek: asLeagueXpByWeek(state.leagueXpByWeek),
+      results: asArray(state.results),
+      templates: asArray(state.templates),
+      journal,
+      progress: normalizeProgress(state.progress),
+    },
+    dropped,
+  };
+}
+
+/**
  * Merges defaults, applies migrations, and repairs known field shapes.
  * Defensive by design: it must not throw on any JSON-shaped input — a bad
  * deck is repaired or dropped, an explicit `null` collection becomes `[]`,
@@ -606,46 +1054,7 @@ function migrate(parsed: Partial<AppState>): AppState {
  * restore (and any other load path) runs the same normalization as import.
  */
 export function normalizeState(parsed: Partial<AppState>): AppState {
-  const state = migrate(parsed);
-  const settings = normalizeSettings(state.settings);
-  // Preset palettes are gone: whatever this save was last using — a dark
-  // preset or a dark custom palette — it comes up on the built-in theme
-  // now. The palette id is retired below.
-  return {
-    ...state,
-    settings: {
-      ...settings,
-      colorTheme: "default",
-    },
-    decks: state.decks
-      .map((deck) => normalizeDeck(deck))
-      .filter((deck): deck is Deck => deck !== null),
-    courses: asArray(state.courses),
-    courseProgress: asRecord(state.courseProgress),
-    modules: asArray(state.modules),
-    moduleProgress: asRecord(state.moduleProgress),
-    cheatSheets: asArray(state.cheatSheets)
-      .map((raw) => normalizeCheatSheet(raw))
-      .filter((sheet): sheet is CheatSheet => sheet !== null),
-    timetable: asArray(state.timetable),
-    labels: asArray(state.labels),
-    papers: asArray(state.papers),
-    readingHighlights: asArray(state.readingHighlights),
-    savedQuizSessions: asArray<SavedQuizSession>(state.savedQuizSessions)
-      .filter((session): session is SavedQuizSession => session != null)
-      .map((session) => ({
-        ...session,
-        config: { ...DEFAULT_SETTINGS.defaultQuizConfig, ...(session?.config ?? {}) },
-      })),
-    // Explicit `null`s survive a plain `??` spread via `...state`, so repair
-    // them here — later code assumes arrays (state.history.length, .map).
-    history: asArray(state.history),
-    leagueXpByWeek: asLeagueXpByWeek(state.leagueXpByWeek),
-    results: asArray(state.results),
-    templates: asArray(state.templates),
-    journal: asArray(state.journal),
-    progress: normalizeProgress(state.progress),
-  };
+  return normalizeStateWithReport(parsed).state;
 }
 
 export interface LoadPersistedResult {
@@ -656,29 +1065,183 @@ export interface LoadPersistedResult {
    * it never overwrites the quarantined original.
    */
   loadFailed: boolean;
+  /**
+   * Items dropped while repairing the blob (report item #87): per-collection
+   * counts, so the load path can tell the user what was skipped.
+   */
+  dropped: Record<string, number>;
+}
+
+/**
+ * Companion to `STORAGE_CORRUPT_KEY`: when a blob is quarantined, its size
+ * and quarantine time are recorded here so the Snapshots page can describe
+ * the preserved copy (report item #84) — the raw blob itself carries no
+ * timestamp.
+ */
+export const STORAGE_CORRUPT_META_KEY = `${STORAGE_CORRUPT_KEY}.meta`;
+
+/** A quarantined corrupt library, as the Snapshots page shows it. */
+export interface CorruptStateInfo {
+  /** The raw preserved blob. */
+  raw: string;
+  /** Blob size in bytes. */
+  size: number;
+  /** When the blob was quarantined, or null when unknown (older saves). */
+  savedAt: number | null;
+  /** Deck count when the blob parses far enough to count, else null. */
+  deckCount: number | null;
+}
+
+/**
+ * Reads the quarantined corrupt blob, if one exists. Returns null when
+ * there is nothing preserved. Never throws (report item #84).
+ */
+export async function loadCorruptState(): Promise<CorruptStateInfo | null> {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = await storage.getItem(STORAGE_CORRUPT_KEY);
+    if (!raw) return null;
+    let savedAt: number | null = null;
+    try {
+      const metaRaw = await storage.getItem(STORAGE_CORRUPT_META_KEY);
+      if (metaRaw) {
+        const meta = JSON.parse(metaRaw) as { savedAt?: unknown; size?: unknown };
+        if (typeof meta.savedAt === "number" && Number.isFinite(meta.savedAt)) {
+          savedAt = meta.savedAt;
+        }
+      }
+    } catch {
+      // No usable meta — the blob itself is still describable.
+    }
+    let deckCount: number | null = null;
+    try {
+      const parsed = JSON.parse(raw) as { decks?: unknown };
+      if (Array.isArray(parsed.decks)) deckCount = parsed.decks.length;
+    } catch {
+      // Unparseable blob: no deck count, but recovery can still be attempted
+      // (it will fail with a clear message) and discard stays available.
+    }
+    return { raw, size: raw.length, savedAt, deckCount };
+  } catch (err) {
+    console.error("[Storage] Could not read the quarantined state blob:", err);
+    return null;
+  }
+}
+
+/**
+ * Tries to recover a quarantined corrupt blob: parses it and runs the same
+ * per-item repair as a normal load, reporting how many items were dropped.
+ * Returns the recovered state (the caller applies it and clears the
+ * quarantine) or a reason it could not be recovered. Never throws
+ * (report item #84).
+ */
+export function recoverCorruptState(raw: string): {
+  ok: boolean;
+  state?: AppState;
+  dropped?: Record<string, number>;
+  reason?: string;
+} {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, reason: "The preserved copy could not be parsed at all." };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, reason: "The preserved copy is not a library." };
+  }
+  try {
+    const { state, dropped } = normalizeStateWithReport(parsed as Partial<AppState>);
+    return { ok: true, state, dropped };
+  } catch (err) {
+    console.error("[Storage] Could not recover the quarantined state blob:", err);
+    return { ok: false, reason: "The preserved copy could not be repaired." };
+  }
+}
+
+/**
+ * Discards the quarantined corrupt blob (and its meta) after the user
+ * chooses to let it go. Never throws (report item #84).
+ */
+export async function discardCorruptState(): Promise<void> {
+  if (typeof window === "undefined") return;
+  try {
+    await storage.removeItem(STORAGE_CORRUPT_KEY);
+  } catch (err) {
+    console.error("[Storage] Could not discard the quarantined state blob:", err);
+  }
+  try {
+    await storage.removeItem(STORAGE_CORRUPT_META_KEY);
+  } catch {
+    // Meta is best-effort; the blob itself is gone.
+  }
+}
+
+/**
+ * Waits until the browser is idle before running hydration work (#120).
+ *
+ * The parse itself (`JSON.parse` + `normalizeState`) is still synchronous
+ * — it has to be, the state is one object — but it no longer runs in the
+ * first task after mount, competing with first paint and first input.
+ * `requestIdleCallback` fires when the main thread is idle; the 1s
+ * timeout guarantees hydration still happens promptly on a tab that
+ * never idles. Environments without it (older Safari, tests) yield one
+ * macrotask instead, so first paint still happens first.
+ */
+export function waitForHydrationIdle(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  const requestIdleCallback = (
+    window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+    }
+  ).requestIdleCallback;
+  if (typeof requestIdleCallback === "function") {
+    return new Promise((resolve) => {
+      requestIdleCallback(() => resolve(), { timeout: 1000 });
+    });
+  }
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
 }
 
 /**
  * Loads the persisted blob. On failure it returns an empty state *and*
  * quarantines the raw blob under `STORAGE_CORRUPT_KEY` — the caller must not
  * autosave over the original until the user confirms (see `loadFailed` in
- * the provider context).
+ * the provider context). The quarantine time and size are recorded under
+ * `STORAGE_CORRUPT_META_KEY` so the Snapshots page can describe the
+ * preserved copy (report item #84).
  */
 export async function loadPersistedState(): Promise<LoadPersistedResult> {
-  if (typeof window === "undefined") return { state: DEFAULT_STATE, loadFailed: false };
+  if (typeof window === "undefined")
+    return { state: DEFAULT_STATE, loadFailed: false, dropped: {} };
   try {
     const raw = await storage.getItem(STORAGE_KEY);
-    if (!raw) return { state: DEFAULT_STATE, loadFailed: false };
-    return { state: normalizeState(JSON.parse(raw) as Partial<AppState>), loadFailed: false };
+    if (!raw) return { state: DEFAULT_STATE, loadFailed: false, dropped: {} };
+    const { state, dropped } = normalizeStateWithReport(
+      JSON.parse(raw) as Partial<AppState>,
+    );
+    return { state, loadFailed: false, dropped };
   } catch (err) {
     console.error("[Storage] Error loading persisted state:", err);
     try {
       const raw = await storage.getItem(STORAGE_KEY);
-      if (raw) await storage.setItem(STORAGE_CORRUPT_KEY, raw);
+      if (raw) {
+        await storage.setItem(STORAGE_CORRUPT_KEY, raw);
+        try {
+          await storage.setItem(
+            STORAGE_CORRUPT_META_KEY,
+            JSON.stringify({ savedAt: Date.now(), size: raw.length }),
+          );
+        } catch (metaErr) {
+          console.warn("[Storage] Could not record quarantine meta:", metaErr);
+        }
+      }
     } catch (quarantineErr) {
       console.error("[Storage] Could not quarantine the corrupt state blob:", quarantineErr);
     }
-    return { state: DEFAULT_STATE, loadFailed: true };
+    return { state: DEFAULT_STATE, loadFailed: true, dropped: {} };
   }
 }
 
@@ -692,16 +1255,47 @@ export function canAutosave(hydrated: boolean, loadFailed: boolean): boolean {
 }
 
 /**
+ * Human-readable summary of dropped items for the load toast, e.g.
+ * "2 courses, 1 module". Exported so the wording is unit-testable
+ * (report item #87).
+ */
+export function formatDroppedCounts(dropped: Record<string, number>): string {
+  const labels: Record<string, [string, string]> = {
+    decks: ["deck", "decks"],
+    courses: ["course", "courses"],
+    modules: ["module", "modules"],
+    cheatSheets: ["cheat sheet", "cheat sheets"],
+    timetable: ["timetable slot", "timetable slots"],
+    labels: ["label", "labels"],
+    papers: ["paper", "papers"],
+    journal: ["journal entry", "journal entries"],
+    questions: ["question", "questions"],
+  };
+  return Object.entries(dropped)
+    .filter(([, n]) => n > 0)
+    .map(([key, n]) => {
+      const [one, many] = labels[key] ?? [key, key];
+      return `${n} ${n === 1 ? one : many}`;
+    })
+    .join(", ");
+}
+
+/**
  * The exact shape the autosave writes to storage: the in-memory state with
- * the wallpaper stripped out (it lives in IndexedDB separately, and a large
- * image must never exhaust the state blob's quota). One definition, used by
- * the autosave, the hydration seed and the cross-tab reload, so the
- * no-op-save check always compares like with like.
+ * the wallpaper and the avatar stripped out (both live in IndexedDB
+ * separately, and a large image must never exhaust the state blob's quota).
+ * One definition, used by the autosave, the hydration seed and the
+ * cross-tab reload, so the no-op-save check always compares like with like.
+ *
+ * Item 102: the avatar used to ride along here — a 2 MB photo copied into
+ * every autosave write — while the wallpaper was already stripped for
+ * exactly this reason. Hydration re-applies the avatar from IndexedDB
+ * (see below), so stripping it here loses nothing.
  */
 export function buildAutosaveSnapshot(state: AppState): AppState {
   return {
     ...state,
-    settings: { ...state.settings, wallpaper: null },
+    settings: { ...state.settings, wallpaper: null, avatarImage: null },
   };
 }
 
@@ -826,8 +1420,15 @@ interface Ctx {
     grade: SrsGrade,
   ) => void;
   recordCourseAssessment: (courseId: string, result: CourseAssessmentResult) => void;
+  /**
+   * Feature 127 — course-level question stats for questions that belong to
+   * no lesson (module quiz / final exam): attempts + correct only, no
+   * lesson SRS. Lesson questions go through `recordCourseQuestion` instead.
+   */
+  recordCourseQuestionStats: (courseId: string, questionId: string, correct: boolean) => void;
   /** grade one question's spaced-repetition card */
   reviewQuestion: (deckId: string, questionId: string, grade: SrsGrade) => void;
+  /**
   /**
    * Restore a card's SRS entry to an earlier snapshot (or delete it when
    * the snapshot is undefined) — the "I was actually right" override
@@ -840,9 +1441,27 @@ interface Ctx {
    * override still has to undo the lapse the miss added (#39).
    */
   clearSrsLapse: (deckId: string, questionId: string) => void;
+  /**
+   * Feature 125 — amend a previous SRS grade instead of stacking a new one:
+   * recompute the card as if `previousGrade` had never been applied, then
+   * apply `newGrade`. No-op when the card has no stored grade yet.
+   */
+  amendReviewQuestion: (
+    deckId: string,
+    questionId: string,
+    previousGrade: SrsGrade,
+    newGrade: SrsGrade,
+  ) => void;
   /** spend banked XP (heart refills). Returns false when there isn't enough. */
   spendXp: (amount: number) => boolean;
   recordSession: (input: RecordSessionInput) => void;
+  /**
+   * Feature 125 — amend a stored quiz session by the exact delta between
+   * the stored result and a corrected one (a retry-incorrect run), so
+   * history, totals, XP and mastered cards agree with the corrected
+   * answers instead of double-counting a second session.
+   */
+  amendQuizSession: (resultId: string, corrected: QuizResult) => void;
   saveQuizSession: (session: SavedQuizSession) => void;
   deleteSavedQuizSession: (id: string) => void;
   saveTemplate: (t: PromptTemplate) => void;
@@ -966,9 +1585,14 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Parse + swap the persisted blob as a transition so the first paint and
     // the first interactions stay responsive even with a large study history.
+    // The parse itself is deferred until the browser is idle (#120): the
+    // shell renders first, and the synchronous JSON.parse + normalizeState
+    // no longer runs in the first task after mount.
     let cancelled = false;
     void (async () => {
       try {
+        await waitForHydrationIdle();
+        if (cancelled) return;
         const persisted = await loadPersistedState();
         if (cancelled) return;
         setLoadFailedFlag(persisted.loadFailed);
@@ -1000,10 +1624,18 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           }
         }
 
-        // Load avatar image from IndexedDB
+        // Load avatar image from IndexedDB. A blob written before item
+        // 102 may still carry an inline avatar: migrate it into IndexedDB
+        // only when IndexedDB has none, so a stale tab's autosave can
+        // never overwrite a newer avatar already stored there.
+        const legacyAvatar = persisted.state.settings.avatarImage;
         const avatar = await loadAvatar();
-        if (!cancelled && avatar) {
-          setInternal((s) => ({ ...s, settings: { ...s.settings, avatarImage: avatar } }));
+        if (!cancelled) {
+          if (avatar) {
+            setInternal((s) => ({ ...s, settings: { ...s.settings, avatarImage: avatar } }));
+          } else if (legacyAvatar) {
+            await saveAvatar(legacyAvatar);
+          }
         }
 
         if (persisted.loadFailed && !cancelled) {
@@ -1011,6 +1643,16 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
             id: "storage-load-failed",
             description:
               "Your saved data couldn't be read, so Knowly started empty. A copy was preserved — restore a backup from Snapshots to recover it.",
+          });
+        }
+
+        // Report item #87: say plainly when repair dropped items, so a
+        // skipped course or module is visible instead of silently gone.
+        const droppedSummary = formatDroppedCounts(persisted.dropped);
+        if (droppedSummary && !cancelled) {
+          toast.warning("Some saved items couldn't be read and were skipped", {
+            id: "storage-items-skipped",
+            description: `${droppedSummary} — the rest of your library loaded normally.`,
           });
         }
 
@@ -1059,6 +1701,34 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     }, 400);
     return () => window.clearTimeout(timer);
   }, [state, hydrated, loadFailed, persistSnapshot]);
+
+  useEffect(() => {
+    // Report item #89: the autosave above is a single 400 ms timer, so an
+    // edit made just before the tab closes can be lost. Flush the pending
+    // save when the tab goes away: `pagehide` fires on unload, and
+    // `visibilitychange` to hidden fires on a mobile tab/app switch. The
+    // write is still async IndexedDB, but starting it immediately instead
+    // of waiting out the debounce is what gives it a chance to land. The
+    // flush is NOT forced: `persistSnapshot(false)` no-ops when nothing
+    // changed since the last save, so closing an untouched tab writes
+    // nothing and broadcasts nothing to other tabs.
+    if (typeof window === "undefined") return;
+    const flush = () => {
+      if (!canAutosave(hydrated, loadFailed)) return;
+      void persistSnapshot(false).catch((err) => {
+        console.error("[Storage] Error flushing state on close:", err);
+      });
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [hydrated, loadFailed, persistSnapshot]);
 
   useEffect(() => {
     // Listen for other tabs' saves for the whole life of the tab. The
@@ -1345,6 +2015,28 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
             srs: {
               ...(d.srs ?? {}),
               [questionId]: { ...current, lapses: current.lapses - 1 },
+            },
+          };
+        }),
+      }));
+    },
+    [setState],
+  );
+
+  const amendReviewQuestion = useCallback(
+    (deckId: string, questionId: string, previousGrade: SrsGrade, newGrade: SrsGrade) => {
+      setState((s) => ({
+        ...s,
+        decks: s.decks.map((d) => {
+          if (d.id !== deckId) return d;
+          const card = d.srs?.[questionId];
+          if (!card) return d;
+          return {
+            ...d,
+            lastStudiedAt: Date.now(),
+            srs: {
+              ...(d.srs ?? {}),
+              [questionId]: amendSrsGrade(card, previousGrade, newGrade, Date.now(), s.settings.srs),
             },
           };
         }),
@@ -1670,6 +2362,10 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           ...c,
           labelIds: (c.labelIds ?? []).filter((x) => x !== id),
         })),
+        modules: s.modules.map((m) => ({
+          ...m,
+          labelIds: (m.labelIds ?? []).filter((x) => x !== id),
+        })),
         papers: s.papers.map((p) => ({
           ...p,
           labelIds: (p.labelIds ?? []).filter((x) => x !== id),
@@ -1930,6 +2626,39 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     [setState],
   );
 
+  const recordCourseQuestionStats = useCallback(
+    (courseId: string, questionId: string, correct: boolean) => {
+      setState((s) => {
+        const progress = ensureProgress(s, courseId);
+        const now = Date.now();
+        const stats = progress.questionStats[questionId] ?? {
+          attempts: 0,
+          correct: 0,
+          lastSeen: now,
+        };
+        return {
+          ...s,
+          courseProgress: {
+            ...s.courseProgress,
+            [courseId]: {
+              ...progress,
+              lastStudiedAt: now,
+              questionStats: {
+                ...progress.questionStats,
+                [questionId]: {
+                  attempts: stats.attempts + 1,
+                  correct: stats.correct + (correct ? 1 : 0),
+                  lastSeen: now,
+                },
+              },
+            },
+          },
+        };
+      });
+    },
+    [setState],
+  );
+
   const recordSession = useCallback(
     (input: RecordSessionInput) => {
       // XP-only award (module/lesson completion): grant the XP and stop.
@@ -2106,6 +2835,100 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     [flushAchievements, setState],
   );
 
+  /**
+   * Feature 125 — amend a stored quiz session by the exact delta between
+   * the stored result and a corrected one (a retry-incorrect run). The
+   * stored result is replaced; progress totals move by the delta only
+   * (correct/incorrect, XP, concept correct counts, perfect-quiz flag);
+   * the history summary is matched the same way the override handler
+   * matches it (mode + duration + answered + deck titles); newly-correct
+   * questions join `masteredIds`. A second recordSession call would
+   * double-count the whole quiz, so this deliberately never creates one.
+   */
+  const amendQuizSession = useCallback(
+    (resultId: string, corrected: QuizResult) => {
+      setState((s) => {
+        const stored = s.results.find((r) => r.id === resultId);
+        if (!stored) return s;
+        const correctDelta = corrected.score - stored.score;
+        const xpDelta = corrected.xpEarned - stored.xpEarned;
+        if (correctDelta === 0 && xpDelta === 0 && corrected.percentage === stored.percentage) {
+          return {
+            ...s,
+            results: s.results.map((r) => (r.id === resultId ? corrected : r)),
+          };
+        }
+        const conceptStats = { ...s.progress.conceptStats };
+        const newlyCorrect = new Map<string, string[]>();
+        corrected.answers.forEach((answer, i) => {
+          const before = stored.answers[i];
+          if (!before || before.correct === answer.correct) return;
+          if (answer.concept) {
+            const cs = conceptStats[answer.concept] ?? { correct: 0, total: 0 };
+            conceptStats[answer.concept] = {
+              correct: cs.correct + (answer.correct ? 1 : -1),
+              total: cs.total,
+            };
+          }
+          if (answer.correct && answer.deckId) {
+            newlyCorrect.set(answer.deckId, [
+              ...(newlyCorrect.get(answer.deckId) ?? []),
+              answer.questionId,
+            ]);
+          }
+        });
+        const answered = stored.answers.filter((a) => !a.skipped).length;
+        const historyIndex = s.history.findIndex(
+          (h) =>
+            h.mode === "quiz" &&
+            h.durationMs === stored.durationMs &&
+            h.answered === answered &&
+            h.deckTitles.join(" · ") === stored.deckTitles.join(" · "),
+        );
+        const progress: Progress = {
+          ...s.progress,
+          xp: s.progress.xp + xpDelta,
+          lifetimeXp: s.progress.lifetimeXp + xpDelta,
+          totalCorrect: s.progress.totalCorrect + correctDelta,
+          totalIncorrect: s.progress.totalIncorrect - correctDelta,
+          perfectQuizzes:
+            s.progress.perfectQuizzes +
+            (corrected.percentage === 100 && stored.percentage < 100 ? 1 : 0),
+          bestAccuracy: Math.max(s.progress.bestAccuracy, corrected.percentage),
+          conceptStats,
+        };
+        const decks = s.decks.map((d) => {
+          const mastered = newlyCorrect.get(d.id);
+          if (!mastered) return d;
+          return {
+            ...d,
+            masteredIds: Array.from(new Set([...d.masteredIds, ...mastered])),
+          };
+        });
+        return {
+          ...s,
+          progress: flushAchievements(progress, decks),
+          decks,
+          history:
+            historyIndex === -1
+              ? s.history
+              : s.history.map((h, i) =>
+                  i === historyIndex
+                    ? {
+                        ...h,
+                        correct: corrected.score,
+                        xpEarned: corrected.xpEarned,
+                        percentage: corrected.percentage,
+                      }
+                    : h,
+                ),
+          results: s.results.map((r) => (r.id === resultId ? corrected : r)),
+        };
+      });
+    },
+    [flushAchievements, setState],
+  );
+
   const saveQuizSession = useCallback(
     (session: SavedQuizSession) => {
       setState((s) => ({
@@ -2178,11 +3001,14 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       updateLessonReadFraction,
       recordCourseQuestion,
       recordCourseAssessment,
+      recordCourseQuestionStats,
       reviewQuestion,
       restoreSrsCard,
       clearSrsLapse,
+      amendReviewQuestion,
       spendXp,
       recordSession,
+      amendQuizSession,
       saveQuizSession,
       deleteSavedQuizSession,
       saveTemplate: (t) =>
@@ -2219,7 +3045,17 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         setLoadFailedFlag(false);
         void storage.removeItem(STORAGE_CORRUPT_KEY);
       },
-      exportState: () => JSON.stringify(state, null, 2),
+      // Item 102: a backup file must not carry the avatar either — it
+      // lives in IndexedDB, and a 2 MB data URL in every export is the
+      // same waste as in the autosave. (Importing such a backup clears
+      // the avatar via importState, exactly as a backup taken with no
+      // avatar would; the avatar itself stays in this device's IndexedDB.)
+      exportState: () =>
+        JSON.stringify(
+          { ...state, settings: { ...state.settings, avatarImage: null } },
+          null,
+          2,
+        ),
       importState: (json) => {
         try {
           const parsed = JSON.parse(json) as Partial<AppState> | null;
@@ -2277,11 +3113,14 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       updateLessonReadFraction,
       recordCourseQuestion,
       recordCourseAssessment,
+      recordCourseQuestionStats,
       reviewQuestion,
       restoreSrsCard,
       clearSrsLapse,
+      amendReviewQuestion,
       spendXp,
       recordSession,
+      amendQuizSession,
       saveQuizSession,
       deleteSavedQuizSession,
       upsertSlot,

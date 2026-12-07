@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultCoursePrintOptions } from "@/components/print/course-paper";
+import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { resolveDocxDesign, resolveDocxExamAppearance } from "./docx-paper-design";
 import { examOptionLabel, examQuestionLabel, EXAM_THEMES, THEME_PALETTES } from "./exam-print";
 

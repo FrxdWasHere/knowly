@@ -43,6 +43,7 @@ import {
   WidthType,
 } from "docx";
 import { LETTERS, examOptionLabel, examQuestionLabel, printableAnswer } from "@/lib/exam-print";
+import { displayAnswerLetter } from "@/lib/question-display";
 import { TYPE_LABELS } from "@/lib/answers";
 import { courseStats, decksForCourse } from "@/lib/courses";
 import {
@@ -56,6 +57,7 @@ import {
 import {
   PRINT_MARGIN_PX,
   SPACING_DEFAULT,
+  defaultCoursePrintOptions,
   getPaperDims,
   normalizeSpacing,
   type CoursePrintOptions,
@@ -65,7 +67,16 @@ import {
   type PaperSizeId,
   type PaperSpacing,
   type PaperTypeface,
-} from "@/components/print/course-paper";
+} from "@/lib/print-options";
+import {
+  buildFlashcardSides,
+  displayCorrectLetters,
+  fillBlankSegments,
+  filterFlashcardFaces,
+  matchingRightLetter,
+  type DeckFlashcardsOptions,
+  type FlashcardSide,
+} from "@/components/print/deck-flashcards";
 import {
   type Course,
   type CourseBlock,
@@ -103,15 +114,7 @@ import {
   type BorderLeft,
 } from "@/lib/docx-utils";
 import { type ExamOptions, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
-import {
-  buildFlashcardSides,
-  displayCorrectLetters,
-  fillBlankSegments,
-  matchingRightLetter,
-  type FlashcardSide,
-} from "@/components/print/deck-flashcards";
 import { BLANK_TOKEN, countBlanks, displayAnswer } from "@/lib/interactive";
-import { displayAnswerLetter } from "@/lib/question-display";
 import { splitMath } from "@/lib/math";
 import { latexToDocxMath } from "@/lib/docx-math";
 
@@ -2808,482 +2811,6 @@ export async function cheatSheetDocxBlob(
   });
 }
 
-/* ================================================================== *
- * DECK FLASHCARDS EXPORT
- * ================================================================== */
-
-/**
- * Options for the flashcards Word export: the paper design only. Paper
- * size is always A4 portrait — the cards are a two-column table, not
- * fixed print sheets, so they reflow in Word.
- */
-export interface DeckFlashcardsDocxOptions {
-  theme?: ExamTheme;
-  palette?: ExamPaletteId | "theme";
-  printStyle?: "design" | "friendly";
-}
-
-/** One side of one card, as Word paragraphs (front) or answer paragraphs (back). */
-function flashcardFrontParagraphs(
-  side: FlashcardSide,
-  design: DocxPaperDesign,
-  warnings?: DocxExportWarnings,
-): Paragraph[] {
-  const { question, display } = side;
-  const out: Paragraph[] = [];
-  const field = `Flashcard ${side.questionIndex + 1} front`;
-  const body = (text: string, style: InlineRunStyle = {}) =>
-    new Paragraph({
-      spacing: { after: 60 },
-      children: inlineRuns(text, style, [], undefined, warnings, field),
-      ...rtlProps(text),
-    });
-  const blankLines = (count: number) => {
-    for (let i = 0; i < Math.max(1, count); i += 1) {
-      out.push(
-        new Paragraph({
-          spacing: { after: 60 },
-          children: [new TextRun({ text: "________________________________", color: design.muted })],
-        }),
-      );
-    }
-  };
-  switch (display.type) {
-    case "multiple-choice":
-    case "multiple-select": {
-      const options = display.options ?? [];
-      if (!options.length) {
-        out.push(body("No options provided", { italics: true, color: design.muted }));
-        break;
-      }
-      for (const [index, option] of options.entries()) {
-        out.push(
-          new Paragraph({
-            spacing: { after: 40 },
-            children: [
-              new TextRun({
-                text: display.type === "multiple-select" ? "☐  " : `${LETTERS[index] ?? index + 1}. `,
-                bold: true,
-              }),
-              ...inlineRuns(option, {}, [], undefined, warnings, field),
-            ],
-          }),
-        );
-      }
-      break;
-    }
-    case "true-false":
-      out.push(body("☐  True        ☐  False"));
-      break;
-    case "ordering": {
-      const items = display.items ?? [];
-      if (!items.length) {
-        out.push(body(displayAnswer(question) || "—", { bold: true }));
-        break;
-      }
-      out.push(body("Put these in the correct order.", { italics: true, color: design.muted }));
-      for (const [index, item] of items.entries()) {
-        out.push(
-          new Paragraph({
-            spacing: { after: 40 },
-            children: [
-              new TextRun({ text: `${index + 1}. `, bold: true }),
-              ...inlineRuns(item, {}, [], undefined, warnings, field),
-            ],
-          }),
-        );
-      }
-      break;
-    }
-    case "matching": {
-      const pairs = display.pairs ?? [];
-      if (!pairs.length) {
-        out.push(body(displayAnswer(question) || "—", { bold: true }));
-        break;
-      }
-      for (const [index, pair] of pairs.entries()) {
-        out.push(
-          new Paragraph({
-            spacing: { after: 40 },
-            children: [
-              new TextRun({ text: `${index + 1}. `, bold: true }),
-              ...inlineRuns(pair.left, {}, [], undefined, warnings, field),
-            ],
-          }),
-        );
-      }
-      for (const [index, pair] of pairs.entries()) {
-        out.push(
-          new Paragraph({
-            spacing: { after: 40 },
-            children: [
-              new TextRun({ text: `${LETTERS[index] ?? index + 1}. `, bold: true }),
-              ...inlineRuns(pair.right, {}, [], undefined, warnings, field),
-            ],
-          }),
-        );
-      }
-      break;
-    }
-    case "word-bank": {
-      const pool = display.wordBank ?? [];
-      const blankCount =
-        (question.blanks?.length ?? 0) || countBlanks(question.question) || 1;
-      out.push(
-        body(
-          pool.length ? `Word bank: ${pool.join("  ·  ")}` : "No options provided",
-          pool.length ? {} : { italics: true, color: design.muted },
-        ),
-      );
-      blankLines(blankCount);
-      break;
-    }
-    case "fill-blank":
-    case "short-answer":
-      blankLines(3);
-      break;
-    case "flashcard":
-    default:
-      blankLines(2);
-      break;
-  }
-  return out;
-}
-
-function flashcardBackParagraphs(
-  side: FlashcardSide,
-  design: DocxPaperDesign,
-  warnings?: DocxExportWarnings,
-): Paragraph[] {
-  const { question, display } = side;
-  const out: Paragraph[] = [];
-  const field = `Flashcard ${side.questionIndex + 1} back`;
-  const answer = question.answer?.trim() ? question.answer : "—";
-  const body = (text: string, style: InlineRunStyle = {}) =>
-    new Paragraph({
-      spacing: { after: 60 },
-      children: inlineRuns(text, style, [], undefined, warnings, field),
-      ...rtlProps(text),
-    });
-  const line = (runs: ParagraphChild[]) =>
-    new Paragraph({ spacing: { after: 40 }, children: runs });
-  switch (question.type) {
-    case "multiple-choice": {
-      const letter = displayAnswerLetter(question, display);
-      out.push(
-        line([
-          ...(letter ? [new TextRun({ text: `${letter}. `, bold: true, color: design.accent })] : []),
-          ...inlineRuns(answer, { bold: true }, [], undefined, warnings, field),
-        ]),
-      );
-      break;
-    }
-    case "multiple-select": {
-      const correct = displayCorrectLetters(question, display);
-      if (!correct.length) {
-        out.push(body(answer, { bold: true }));
-        break;
-      }
-      for (const entry of correct) {
-        out.push(
-          line([
-            ...(entry.letter
-              ? [new TextRun({ text: `${entry.letter}. `, bold: true, color: design.accent })]
-              : []),
-            ...inlineRuns(entry.text, { bold: true }, [], undefined, warnings, field),
-          ]),
-        );
-      }
-      break;
-    }
-    case "true-false":
-      out.push(body(question.answer.trim().toLowerCase() === "true" ? "True" : "False", { bold: true }));
-      break;
-    case "ordering": {
-      const items = question.items ?? [];
-      if (!items.length) {
-        out.push(body(answer, { bold: true }));
-        break;
-      }
-      for (const [index, item] of items.entries()) {
-        out.push(
-          line([
-            new TextRun({ text: `${index + 1}. `, bold: true }),
-            ...inlineRuns(item, { bold: true }, [], undefined, warnings, field),
-          ]),
-        );
-      }
-      break;
-    }
-    case "matching": {
-      const pairs = question.pairs ?? [];
-      if (!pairs.length) {
-        out.push(body(answer, { bold: true }));
-        break;
-      }
-      for (const [index, pair] of pairs.entries()) {
-        const letter = matchingRightLetter(pair.right, display);
-        out.push(
-          line([
-            new TextRun({ text: `${index + 1}. `, bold: true }),
-            ...inlineRuns(pair.left, {}, [], undefined, warnings, field),
-            new TextRun({ text: "  →  ", bold: true }),
-            new TextRun({ text: `${letter}. `, bold: true, color: design.accent }),
-            ...inlineRuns(pair.right, { bold: true }, [], undefined, warnings, field),
-          ]),
-        );
-      }
-      break;
-    }
-    case "word-bank": {
-      const blanks = question.blanks ?? [];
-      if (!question.question.includes(BLANK_TOKEN)) {
-        out.push(body(question.question, { bold: true }));
-        out.push(body(blanks.length ? blanks.join(", ") : answer));
-        break;
-      }
-      const runs: ParagraphChild[] = [];
-      for (const segment of fillBlankSegments(question.question, blanks)) {
-        runs.push(...inlineRuns(segment.text, { bold: segment.bold }, [], undefined, warnings, field));
-      }
-      out.push(line(runs));
-      break;
-    }
-    case "fill-blank": {
-      if (!question.question.includes(BLANK_TOKEN)) {
-        out.push(body(answer, { bold: true }));
-        break;
-      }
-      const runs: ParagraphChild[] = [];
-      for (const segment of fillBlankSegments(question.question, [answer])) {
-        runs.push(...inlineRuns(segment.text, { bold: segment.bold }, [], undefined, warnings, field));
-      }
-      out.push(line(runs));
-      break;
-    }
-    case "flashcard":
-    case "short-answer":
-    default:
-      out.push(body(answer, { bold: true }));
-      break;
-  }
-  if (question.explanation) {
-    out.push(
-      new Paragraph({
-        spacing: { before: 120, after: 40 },
-        children: [
-          new TextRun({ text: "Explanation  ", bold: true, color: design.muted, allCaps: true, size: 16 }),
-        ],
-      }),
-    );
-    out.push(body(question.explanation, { color: design.muted }));
-  }
-  if (question.tutor?.whyCorrect) {
-    out.push(
-      new Paragraph({
-        spacing: { before: 120, after: 40 },
-        children: [
-          new TextRun({ text: "Why this is right  ", bold: true, color: design.muted, allCaps: true, size: 16 }),
-        ],
-      }),
-    );
-    out.push(body(question.tutor.whyCorrect, { color: design.muted }));
-  }
-  return out;
-}
-
-/** One card as a bordered two-cell table: front on the left, back on the right. */
-function flashcardTable(
-  front: FlashcardSide,
-  back: FlashcardSide,
-  totalCards: number,
-  design: DocxPaperDesign,
-  warnings?: DocxExportWarnings,
-): Table {
-  const cellBorders = {
-    top: { style: BorderStyle.SINGLE, size: 6, color: design.border },
-    bottom: { style: BorderStyle.SINGLE, size: 6, color: design.border },
-    left: { style: BorderStyle.SINGLE, size: 6, color: design.border },
-    right: { style: BorderStyle.SINGLE, size: 6, color: design.border },
-  };
-  const label = (text: string) =>
-    new Paragraph({
-      spacing: { after: 80 },
-      children: [
-        new TextRun({ text, bold: true, color: design.accent, allCaps: true, size: 16 }),
-      ],
-    });
-  const meta = (question: Question) =>
-    new Paragraph({
-      spacing: { after: 80 },
-      children: [
-        new TextRun({
-          text: [
-            TYPE_LABELS[question.type],
-            question.difficulty,
-            question.concept,
-          ]
-            .filter(Boolean)
-            .join("  ·  "),
-          color: design.muted,
-          size: 16,
-          allCaps: true,
-        }),
-      ],
-    });
-  const cell = (side: FlashcardSide, kind: "front" | "back"): TableCell => {
-    let children: Paragraph[];
-    try {
-      children =
-        kind === "front"
-          ? flashcardFrontParagraphs(side, design, warnings)
-          : flashcardBackParagraphs(side, design, warnings);
-    } catch {
-      warnings?.add(
-        `Flashcard ${side.questionIndex + 1}`,
-        `Card ${side.questionIndex + 1} (${kind}) could not be rendered`,
-      );
-      children = [placeholderParagraph(`[Card ${side.questionIndex + 1} could not be rendered]`, design)];
-    }
-    return new TableCell({
-      borders: cellBorders,
-      margins: { top: 100, bottom: 100, left: 140, right: 140 },
-      width: { size: 50, type: WidthType.PERCENTAGE },
-      verticalAlign: VerticalAlign.TOP,
-      children: [
-        label(
-          kind === "front"
-            ? `Front · Card ${side.questionIndex + 1} of ${totalCards}`
-            : `Back · Card ${side.questionIndex + 1} of ${totalCards}`,
-        ),
-        new Paragraph({
-          spacing: { after: 80 },
-          children: inlineRuns(
-            side.question.question,
-            { bold: true, size: 24 },
-            [],
-            undefined,
-            warnings,
-            `Flashcard ${side.questionIndex + 1}`,
-          ),
-          ...rtlProps(side.question.question),
-        }),
-        meta(side.question),
-        ...children,
-      ],
-    });
-  };
-  return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    rows: [new TableRow({ children: [cell(front, "front"), cell(back, "back")] })],
-  });
-}
-
-/**
- * Deck flashcards as an editable Word document — the one export the
- * flashcards studio was missing (courses, modules, exams and cheat sheets
- * all had one). Each card becomes a bordered two-cell table, front on the
- * left and back on the right, in the same seeded display order as print
- * (`buildFlashcardSides`: paused cards excluded, MC/MS options shuffled
- * with the question id as seed), with the same math fallback
- * (`inlineRuns`) and per-card hardening as the other exports.
- */
-export async function deckFlashcardsDocxBlob(
-  deck: Deck,
-  options: DeckFlashcardsDocxOptions = {},
-  onStatus?: (message: string) => void,
-  warnings?: DocxExportWarnings,
-  runOpts?: DocxExportRunOptions,
-): Promise<Blob> {
-  const signal = runOpts?.signal;
-  throwIfAborted(signal);
-  const design = resolveDocxDesign({
-    theme: options.theme,
-    palette: options.palette,
-    fallbackAccent: resolveHex(deck.color),
-    style: options.printStyle,
-  });
-  const sides = buildFlashcardSides(deck);
-  const totalCards = sides.length / 2;
-
-  onStatus?.("Gathering flashcards…");
-  const children: (Paragraph | Table)[] = [];
-  children.push(
-    new Paragraph({
-      spacing: { after: 60 },
-      border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: design.accent, space: 1 } },
-      children: [],
-    }),
-    new Paragraph({
-      heading: HeadingLevel.HEADING_1,
-      spacing: { before: 120, after: 60 },
-      children: inlineRuns(`${deck.title} — Flashcards`, { bold: true, color: design.ink }, [], undefined, warnings, "Deck title"),
-      ...rtlProps(deck.title),
-    }),
-    new Paragraph({
-      spacing: { after: 160 },
-      children: inlineRuns(
-        `${totalCards} card${totalCards === 1 ? "" : "s"} · front and back`,
-        { color: design.muted, size: 16, allCaps: true },
-      ),
-    }),
-  );
-  if (sides.length === 0) {
-    children.push(
-      new Paragraph({
-        spacing: { before: 120 },
-        children: [
-          new TextRun({
-            text: "No cards yet — add questions to the deck first.",
-            italics: true,
-            color: design.muted,
-          }),
-        ],
-      }),
-    );
-  }
-  for (let index = 0; index + 1 < sides.length; index += 2) {
-    if (index > 0 && index % 32 === 0) {
-      throwIfAborted(signal);
-      await yieldToEventLoop();
-    }
-    const front = sides[index]!;
-    const back = sides[index + 1]!;
-    children.push(
-      flashcardTable(front, back, totalCards, design, warnings),
-      new Paragraph({ spacing: { after: 120 }, children: [] }),
-    );
-  }
-  await yieldToEventLoop();
-  throwIfAborted(signal);
-
-  onStatus?.("Rendering the paper design…");
-  const paperOptions = {
-    paper: "a4" as PaperSizeId,
-    orientation: "portrait" as PaperOrientation,
-    fontScale: "normal" as PaperFontScale,
-    typeface: "theme" as PaperTypeface,
-    spacing: SPACING_DEFAULT,
-    footerStyle: "count" as PaperFooterStyle,
-  };
-  const dims = getPaperDims(paperOptions.paper, paperOptions.orientation);
-  const art = await buildDocxPaperArt(design, dims, { cover: false, wash: true });
-
-  onStatus?.("Assembling the Word document…");
-  return assembleDocx({
-    title: `${deck.title} — Flashcards`,
-    children,
-    options: paperOptions,
-    design,
-    art,
-    footerLeft: deck.title,
-    runningHeader: null,
-    coverDark: false,
-    onStatus,
-    warnings,
-    signal,
-  });
-}
 
 /* ================================================================== *
  * EXAM EXPORTS
@@ -3806,6 +3333,346 @@ export async function examDocxBlob(
     runningHeader: options.headerText?.trim() || null,
     fontFamilyOverride: appearance.fontFamily,
     headerAlignment: titleAlignment,
+    coverDark: false,
+    onStatus,
+    warnings,
+    signal,
+  });
+}
+
+/* ================================================================== *
+ * Feature 129 — deck flashcards DOCX export
+ * ================================================================== */
+
+/** Preflight estimate for a flashcards DOCX export. */
+export function estimateDeckFlashcardsDocx(deck: Deck): DocxExportEstimate {
+  let textChars = deck.title.length;
+  for (const q of deck.questions ?? []) {
+    textChars += (q.question?.length ?? 0) + (q.answer?.length ?? 0);
+    for (const option of asArray<string>(q.options)) textChars += option?.length ?? 0;
+  }
+  return estimateDocxExport({ questionCount: deck.questions?.length ?? 0, textChars });
+}
+
+function flashcardCellParagraphs(
+  lines: { text: string; bold?: boolean; italic?: boolean; size?: number }[],
+  design: DocxPaperDesign,
+  field: string,
+  warnings?: DocxExportWarnings,
+): Paragraph[] {
+  return lines.map(
+    (line) =>
+      new Paragraph({
+        spacing: { after: 40, line: 300, lineRule: "auto" },
+        children: inlineRuns(
+          line.text,
+          {
+            bold: line.bold,
+            italics: line.italic,
+            size: line.size,
+            color: line.bold ? design.ink : undefined,
+          },
+          [],
+          undefined,
+          warnings,
+          field,
+        ),
+        ...rtlProps(line.text),
+      }),
+  );
+}
+
+/** Front-face lines for one card, from its seeded display copy. */
+function flashcardFrontLines(display: Question): { text: string; bold?: boolean }[] {
+  const lines: { text: string; bold?: boolean }[] = [{ text: display.question, bold: true }];
+  switch (display.type) {
+    case "multiple-choice":
+    case "multiple-select":
+      (display.options ?? []).forEach((option, i) =>
+        lines.push({ text: `${LETTERS[i] ?? i + 1}. ${option}` }),
+      );
+      break;
+    case "true-false":
+      lines.push({ text: "☐ True    ☐ False" });
+      break;
+    case "ordering":
+      (display.items ?? []).forEach((item, i) => lines.push({ text: `${i + 1}. ${item}` }));
+      break;
+    case "matching":
+      (display.pairs ?? []).forEach((pair, i) =>
+        lines.push({ text: `${i + 1}. ${pair.left}        ${LETTERS[i] ?? i + 1}. ${pair.right}` }),
+      );
+      break;
+    case "word-bank":
+      if ((display.wordBank ?? []).length) {
+        lines.push({ text: `Word bank: ${(display.wordBank ?? []).join(" · ")}` });
+      }
+      lines.push({ text: "Write the answers on the lines below." });
+      break;
+    case "fill-blank":
+    case "short-answer":
+    case "flashcard":
+    default:
+      break;
+  }
+  return lines;
+}
+
+/** Back-face lines for one card: the answer, then the explanation. */
+function flashcardBackLines(
+  question: Question,
+  display: Question,
+): { text: string; bold?: boolean; italic?: boolean }[] {
+  const lines: { text: string; bold?: boolean; italic?: boolean }[] = [];
+  switch (question.type) {
+    case "multiple-choice": {
+      const letter = displayAnswerLetter(question, display);
+      lines.push({
+        text: letter ? `${letter}. ${printableAnswer(question)}` : printableAnswer(question),
+        bold: true,
+      });
+      break;
+    }
+    case "multiple-select": {
+      const correct = displayCorrectLetters(question, display);
+      if (correct.length) {
+        correct.forEach((entry) =>
+          lines.push({ text: entry.letter ? `${entry.letter}. ${entry.text}` : entry.text, bold: true }),
+        );
+      } else {
+        lines.push({ text: printableAnswer(question), bold: true });
+      }
+      break;
+    }
+    case "ordering":
+      (question.items ?? []).forEach((item, i) =>
+        lines.push({ text: `${i + 1}. ${item}`, bold: true }),
+      );
+      break;
+    case "matching":
+      (question.pairs ?? []).forEach((pair, i) =>
+        lines.push({
+          text: `${i + 1}. ${pair.left} → ${matchingRightLetter(pair.right, display)}. ${pair.right}`,
+          bold: true,
+        }),
+      );
+      break;
+    default:
+      lines.push({ text: printableAnswer(question), bold: true });
+      break;
+  }
+  if (question.explanation?.trim()) {
+    lines.push({ text: `Why: ${question.explanation}`, italic: true });
+  }
+  return lines;
+}
+
+/**
+ * Feature 129 — flashcards as editable Word cards. Each card is one row
+ * of a two-column table (Front | Back) in the same seeded display order
+ * as print (`buildFlashcardSides`), with the same subset / face filter the
+ * studio offers, dashed cut borders on every cell, and a "cut along the
+ * lines" header. Text goes through `inlineRuns`, so LaTeX stays math-safe
+ * like every other export. One poisoned card becomes a placeholder row
+ * plus a warning, never a dead export.
+ */
+export async function deckFlashcardsDocxBlob(
+  deck: Deck,
+  options: DeckFlashcardsOptions,
+  onStatus?: (message: string) => void,
+  warnings?: DocxExportWarnings,
+  runOpts?: DocxExportRunOptions,
+): Promise<Blob> {
+  const signal = runOpts?.signal;
+  throwIfAborted(signal);
+  const design = resolveDocxDesign({
+    theme: options.theme,
+    palette: options.palette,
+    fallbackAccent: resolveHex(deck.color),
+    style: options.printStyle,
+  });
+  const dims = getPaperDims(options.paper, options.orientation);
+  const sides = filterFlashcardFaces(
+    buildFlashcardSides(deck, options.subset ?? "all", options.typeFilter ?? "all"),
+    options.sides ?? "both",
+  );
+  // Pair fronts with backs by question; a front-only / back-only export
+  // leaves the other cell as an empty cut-ready box.
+  const byId = new Map<string, { front?: FlashcardSide; back?: FlashcardSide }>();
+  for (const side of sides) {
+    const entry = byId.get(side.question.id) ?? {};
+    if (side.kind === "front") entry.front = side;
+    else entry.back = side;
+    byId.set(side.question.id, entry);
+  }
+  const pairs = Array.from(byId.values());
+
+  onStatus?.("Building flashcards…");
+  reportPreflight(estimateDeckFlashcardsDocx(deck), onStatus);
+  const children: (Paragraph | Table)[] = [];
+
+  children.push(
+    new Paragraph({
+      heading: HeadingLevel.HEADING_1,
+      spacing: { after: 60 },
+      children: inlineRuns(
+        `${deck.title} — Flashcards`,
+        { bold: true, color: design.ink },
+        [],
+        undefined,
+        warnings,
+        "Flashcards title",
+      ),
+      ...rtlProps(deck.title),
+    }),
+    new Paragraph({
+      spacing: { after: 40 },
+      children: inlineRuns(
+        `${pairs.length} card${pairs.length === 1 ? "" : "s"} · ${deck.subject}`,
+        { italics: true, color: design.muted },
+        [],
+        undefined,
+        warnings,
+        "Flashcards meta",
+      ),
+    }),
+    new Paragraph({
+      spacing: { after: 160 },
+      children: inlineRuns(
+        "✂ Cut along the dashed lines. Fronts are on the left, answers on the right — fold or cut apart to study.",
+        { bold: true, color: design.ink },
+        [],
+        undefined,
+        warnings,
+        "Flashcards cut note",
+      ),
+    }),
+  );
+
+  if (!pairs.length) {
+    children.push(
+      new Paragraph({
+        spacing: { before: 120 },
+        children: [
+          new TextRun({
+            text: "No cards match the selected filter — widen the subset and try again.",
+            italics: true,
+            color: design.muted,
+          }),
+        ],
+      }),
+    );
+  } else {
+    const cutBorders = {
+      top: { style: BorderStyle.DASHED, size: 6, color: design.border },
+      bottom: { style: BorderStyle.DASHED, size: 6, color: design.border },
+      left: { style: BorderStyle.DASHED, size: 6, color: design.border },
+      right: { style: BorderStyle.DASHED, size: 6, color: design.border },
+    };
+    const cellOf = (lines: Paragraph[], header: string) =>
+      new TableCell({
+        borders: cutBorders,
+        margins: { top: 80, bottom: 80, left: 100, right: 100 },
+        verticalAlign: VerticalAlign.TOP,
+        children: [
+          new Paragraph({
+            spacing: { after: 60 },
+            children: [
+              new TextRun({
+                text: header.toUpperCase(),
+                bold: true,
+                size: 16,
+                color: design.accent,
+                allCaps: true,
+              }),
+            ],
+          }),
+          ...lines,
+        ],
+      });
+    const headerRow = new TableRow({
+      tableHeader: true,
+      children: (["Front", "Back"] as const).map(
+        (header) =>
+          new TableCell({
+            borders: cutBorders,
+            shading: { type: ShadingType.CLEAR, fill: tint(design.accent, 0.84) },
+            margins: { top: 40, bottom: 40, left: 100, right: 100 },
+            children: [
+              new Paragraph({
+                children: [new TextRun({ text: header, bold: true, color: design.ink })],
+              }),
+            ],
+          }),
+      ),
+    });
+    const rows: TableRow[] = [headerRow];
+    for (const [index, pair] of pairs.entries()) {
+      if (index > 0 && index % 25 === 0) {
+        onStatus?.(`Formatting cards: ${index} of ${pairs.length}`);
+        await yieldToEventLoop();
+        throwIfAborted(signal);
+      }
+      try {
+        const question = pair.front?.question ?? pair.back!.question;
+        const display = pair.front?.display ?? pair.back!.display;
+        const frontLines = pair.front
+          ? flashcardCellParagraphs(flashcardFrontLines(display), design, `Card ${index + 1} front`, warnings)
+          : [new Paragraph({ children: [new TextRun({ text: "—", color: design.muted })] })];
+        const backLines = pair.back
+          ? flashcardCellParagraphs(flashcardBackLines(question, display), design, `Card ${index + 1} back`, warnings)
+          : [new Paragraph({ children: [new TextRun({ text: "—", color: design.muted })] })];
+        rows.push(
+          new TableRow({
+            cantSplit: true,
+            children: [cellOf(frontLines, "Front"), cellOf(backLines, "Back")],
+          }),
+        );
+      } catch (error) {
+        warnings?.add(`Card ${index + 1}`, "Could not be rendered");
+        rows.push(
+          new TableRow({
+            children: [
+              cellOf(
+                [new Paragraph({ children: [new TextRun({ text: "[Card could not be rendered]", italics: true })] })],
+                "Front",
+              ),
+              cellOf(
+                [new Paragraph({ children: [new TextRun({ text: "[Card could not be rendered]", italics: true })] })],
+                "Back",
+              ),
+            ],
+          }),
+        );
+        void error;
+      }
+    }
+    children.push(
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows,
+      }),
+    );
+  }
+
+  onStatus?.("Rendering the paper design (20%)…");
+  throwIfAborted(signal);
+  const art = await buildDocxPaperArt(design, dims, { cover: false, wash: true });
+
+  onStatus?.("Assembling the Word document (80%)…");
+  return assembleDocx({
+    title: `${deck.title} — Flashcards`,
+    children,
+    options: {
+      ...defaultCoursePrintOptions,
+      paper: options.paper,
+      orientation: options.orientation,
+      fontScale: options.fontScale ?? "normal",
+    },
+    design,
+    art,
+    footerLeft: `${deck.title} — Flashcards`,
+    runningHeader: null,
     coverDark: false,
     onStatus,
     warnings,

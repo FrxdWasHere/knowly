@@ -10,7 +10,7 @@ import { useAuth } from "@/store/auth-context";
 type LoadState =
   | { status: "loading" }
   | { status: "ready"; resource: SharedResource }
-  | { status: "unavailable" }
+  | { status: "unavailable"; reason: "unconfigured" | "not-found" }
   | { status: "error" };
 
 export const Route = createFileRoute("/share/$token")({
@@ -34,7 +34,7 @@ function SharedResourcePage() {
   useEffect(() => {
     let active = true;
     if (!isValidShareIdentifier(token)) {
-      setState({ status: "unavailable" });
+      setState({ status: "unavailable", reason: "not-found" });
       return () => {
         active = false;
       };
@@ -43,9 +43,15 @@ function SharedResourcePage() {
 
     setState({ status: "loading" });
     void readSharedResource(token)
-      .then((resource) => {
+      .then((result) => {
         if (!active) return;
-        setState(resource ? { status: "ready", resource } : { status: "unavailable" });
+        if (result.status === "ready") {
+          setState({ status: "ready", resource: result.resource });
+        } else if (result.status === "unavailable") {
+          setState({ status: "unavailable", reason: result.reason });
+        } else {
+          setState({ status: "error" });
+        }
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -77,20 +83,27 @@ function SharedResourcePage() {
             ? "Opening shared resource…"
             : state.status === "error"
               ? "Could not open this resource"
-              : "This link isn’t available"}
+              : state.status === "unavailable" && state.reason === "unconfigured"
+                ? "Sharing isn’t set up here"
+                : "This link isn’t available"}
         </h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
           {state.status === "loading"
             ? "Checking the link and its access settings."
             : state.status === "error"
               ? "There was a problem connecting to Knowly. Check your connection and try again."
-              : "The link may have been removed, or access may be restricted to invited Knowly accounts. If you were invited, use the confirmed email address on your Knowly account."}
+              : state.status === "unavailable" && state.reason === "unconfigured"
+                ? "This copy of Knowly doesn’t have sharing configured, so shared links can’t be opened. Ask the person who shared it to open it in a Knowly install with sharing set up."
+                : "The link may have been removed, or access may be restricted to invited Knowly accounts. If you were invited, use the confirmed email address on your Knowly account."}
         </p>
-        {state.status === "unavailable" && configured && !user && (
-          <Button asChild className="mt-5">
-            <Link to="/login">Sign in to check access</Link>
-          </Button>
-        )}
+        {state.status === "unavailable" &&
+          state.reason !== "unconfigured" &&
+          configured &&
+          !user && (
+            <Button asChild className="mt-5">
+              <Link to="/login">Sign in to check access</Link>
+            </Button>
+          )}
         {state.status === "error" && (
           <Button className="mt-5" variant="outline" onClick={() => window.location.reload()}>
             Try again

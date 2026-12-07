@@ -18,7 +18,7 @@ export function resolveOnboardingRoute(input: {
   authenticated: boolean;
   /** Supabase is configured, so a cloud copy may exist for this account. */
   cloudConfigured: boolean;
-  /** The initial cloud load for this account has finished (synced or failed). */
+  /** The initial cloud load for this account has synced. */
   cloudSettled: boolean;
   /** The local onboarding flag — only trustworthy once the cloud load settled. */
   onboardingComplete: boolean;
@@ -50,7 +50,7 @@ export function resolveLandingRedirect(input: {
   authenticated: boolean;
   /** Supabase is configured, so a cloud copy may exist for this account. */
   cloudConfigured: boolean;
-  /** The initial cloud load for this account has finished (synced or failed). */
+  /** The initial cloud load for this account has synced. */
   cloudSettled: boolean;
   /** The local onboarding flag — only trustworthy once the cloud load settled. */
   onboardingComplete: boolean;
@@ -68,9 +68,16 @@ export function resolveLandingRedirect(input: {
 /**
  * Whether the signing-in account's onboarding state may be read from local
  * state yet. While Supabase is configured and a user is signed in, local
- * state is only trustworthy after the initial cloud load for that user has
- * settled (synced, or failed and fallen back to local). Local-only users and
- * unconfigured builds have no cloud copy to wait for.
+ * state is only trustworthy after the initial cloud load for that user
+ * has synced. Local-only users and unconfigured builds have no cloud copy
+ * to wait for.
+ *
+ * Item 99: a FAILED load is NOT settled. The old code counted `error` as
+ * settled, so routing fell back to the local onboarding flag — which is
+ * the previous account's flag (or the default) on this device — and sent
+ * a returning user into onboarding or a new user past it. On error the
+ * callers wait and show a Retry / Continue-offline panel instead; only
+ * an explicit "continue offline" choice routes on the local flag.
  */
 export function isCloudOnboardingStateSettled(input: {
   configured: boolean;
@@ -78,5 +85,5 @@ export function isCloudOnboardingStateSettled(input: {
   status: CloudSyncStatus;
 }): boolean {
   if (!input.configured || !input.userId) return true;
-  return input.status === "synced" || input.status === "error";
+  return input.status === "synced";
 }

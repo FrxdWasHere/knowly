@@ -19,11 +19,13 @@
  * padding was never cancelled and the footer sat below it, so the
  * page read as a framed box.)
  *
- * Notifications (5.2.3): a Realtime subscription on `chat_messages`
+ * Notifications (5.2.3, item #82): a Realtime subscription on `chat_messages`
  * toasts for real new messages in threads I am not currently reading
  * (never my own sends, never the open thread), @mentions get their own
  * "mentioned you" toast, and the thread list's "New" badge refreshes
- * with the thread list. In-app toasts only — no OS notifications.
+ * with the thread list. When the tab is in the background, the same
+ * message also fires an opt-in OS notification (see
+ * `lib/social/chat-notifications.ts`) — mentions-only by default.
  *
  * First-message race (5.2.3): opening a thread fires the initial
  * fetch and the Realtime subscription in parallel. Fetched lists now
@@ -34,15 +36,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import {
-  MessageCircle,
-  Plus,
-  Search,
-  Settings,
-  UserPlus,
-  Users,
-  X,
-} from "lucide-react";
+import { MessageCircle, Plus, Search, Settings, UserPlus, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { SocialAvatar } from "@/components/social/social-avatar";
@@ -103,6 +97,7 @@ import {
   sortMessagesForDisplay,
   subscribeToNewMessages,
   subscribeToThread,
+  syncProfileFromSettings,
   threadDisplayName,
   threadPreview,
   uploadGroupIcon,
@@ -116,6 +111,7 @@ import {
   type SocialProfile,
   type StudyRoom,
 } from "@/lib/social";
+import { notifyChatMessage } from "@/lib/social/chat-notifications";
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
@@ -152,7 +148,7 @@ export const Route = createFileRoute("/_authenticated/chat")({
 
 function ChatPage() {
   const { user } = useAuth();
-  const { state } = useKnowly();
+  const { state, updateSettings } = useKnowly();
   const navigate = useNavigate();
   const search = Route.useSearch();
   // Demo profile (offline): a stored demo dataset stands in for a signed-in user.
@@ -170,7 +166,9 @@ function ChatPage() {
     () => search.room ?? null,
   );
   const [roomHubOpen, setRoomHubOpen] = useState(() => search.rooms === true);
-  const [myRooms, setMyRooms] = useState<{ room: StudyRoom; member: import("@/lib/social").StudyRoomMember }[]>([]);
+  const [myRooms, setMyRooms] = useState<
+    { room: StudyRoom; member: import("@/lib/social").StudyRoomMember }[]
+  >([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [members, setMembers] = useState<string[]>([]);
   const [memberRows, setMemberRows] = useState<ChatThreadMember[]>([]);
@@ -297,6 +295,17 @@ function ChatPage() {
     if (!configured || !myId || ensuredProfileRef.current) return;
     ensuredProfileRef.current = true;
     const settings = state.settings;
+    // Item 97: when an onboarding profile sync failed (usually offline),
+    // this mount IS the retry — push the fields with an upsert, not just
+    // ensure the row exists, and clear the queued flag on success. The
+    // server onboarding flag follows the local one, so a mid-onboarding
+    // failure never marks the server profile complete early.
+    if (settings.profileSyncPending) {
+      void syncProfileFromSettings(settings, state.onboardingComplete).then((result) => {
+        if (result.ok) updateSettings({ profileSyncPending: false });
+      });
+      return;
+    }
     void ensureMyProfileRow({
       display_name: settings.displayName?.trim() || "Scholar",
       avatar_emoji: settings.avatarEmoji,
@@ -460,11 +469,12 @@ function ChatPage() {
     return unsubscribe;
   }, [selectedId, refreshThreads, myId]);
 
-  // Chat notifications (5.2.3): toast for real new messages in threads
-  // I am not currently reading. In-app only — no OS notifications.
-  // Never my own sends, never the open thread, never a stranger's
-  // message (RLS only delivers my threads). @mentions get their own
-  // "mentioned you" toast.
+  // Chat notifications (5.2.3, item #82): toast for real new messages in threads
+  // I am not currently reading. In-app toast always; when the tab is in the
+  // background, an opt-in OS notification fires too (mentions-only by
+  // default — see `notifyChatMessage`). Never my own sends, never the open
+  // thread, never a stranger's message (RLS only delivers my threads).
+  // @mentions get their own "mentioned you" toast.
   //
   // Item 69: the thread list also refreshes when the notification
   // channel goes live (a message that arrived between the first load
@@ -486,9 +496,7 @@ function ChatPage() {
       }
       const sender = profilesRef.current.get(message.sender_id);
       const thread = threadsRef.current.find((t) => t.thread.id === message.thread_id);
-      const threadName = thread
-        ? threadDisplayName(thread, myId, profilesRef.current)
-        : "Chat";
+      const threadName = thread ? threadDisplayName(thread, myId, profilesRef.current) : "Chat";
       const senderName = sender?.display_name ?? "Someone";
       const myUsername = myUsernameRef.current;
       // Item 72: a null username used to silently disable mention
@@ -509,6 +517,15 @@ function ChatPage() {
           label: "View",
           onClick: () => void openThread(message.thread_id),
         },
+      });
+      // Item #82: the OS side — only fires while the tab is hidden and
+      // the user opted in (mentions-only by default).
+      notifyChatMessage({
+        title: mentioned ? `${senderName} mentioned you` : `${senderName} · ${threadName}`,
+        body: preview,
+        threadId: message.thread_id,
+        mentioned,
+        onClick: () => void openThread(message.thread_id),
       });
       void refreshThreads();
     }, () => {
@@ -813,9 +830,7 @@ function ChatPage() {
       )}
 
       {loading ? (
-        <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-          Loading your chats…
-        </p>
+        <p className="px-4 py-10 text-center text-sm text-muted-foreground">Loading your chats…</p>
       ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* Far-left rail: DM home, conversations, study rooms, create. */}

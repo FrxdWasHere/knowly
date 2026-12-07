@@ -4,6 +4,13 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   AppInstallContext,
   useAppInstall,
   type AppInstallContextValue,
@@ -74,10 +81,91 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
   return <AppInstallContext.Provider value={value}>{children}</AppInstallContext.Provider>;
 }
 
-export function InstallAppButton({ className }: { className?: string }) {
-  const { canInstall, install } = useAppInstall();
+/**
+ * The instruction copy itself, without the Dialog wrapper: Radix
+ * portals render nothing under renderToStaticMarkup (they wait for
+ * mount), so the copy lives here to stay render-testable.
+ */
+export function IosInstallInstructions() {
+  return (
+    <>
+      <ol className="list-decimal space-y-2 pl-5 text-sm">
+        <li>
+          Tap the <strong>Share</strong> button in Safari&apos;s toolbar (the square with an arrow
+          pointing up).
+        </li>
+        <li>
+          Scroll down and tap <strong>Add to Home Screen</strong>.
+        </li>
+        <li>
+          Tap <strong>Add</strong>. Knowly then opens like an app, full screen and offline.
+        </li>
+      </ol>
+      <p className="text-sm text-muted-foreground">
+        Tip: open Knowly in Safari first — the Share button is not available from in-app browsers
+        (for example links opened inside another app).
+      </p>
+    </>
+  );
+}
 
-  if (!canInstall) return null;
+/**
+ * iOS install instructions (#112): iOS has no beforeinstallprompt, so
+ * the only install path is Safari's Share → Add to Home Screen. Kept
+ * as its own component so the copy is render-testable without the
+ * provider.
+ */
+export function IosInstallDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add Knowly to your Home Screen</DialogTitle>
+          <DialogDescription>
+            iPhones install web apps from Safari — there is no install prompt, so it takes three
+            taps:
+          </DialogDescription>
+        </DialogHeader>
+        <IosInstallInstructions />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function InstallAppButton({ className }: { className?: string }) {
+  const { canInstall, installed, isIos, install } = useAppInstall();
+  // iOS has no beforeinstallprompt, so the button below opens a
+  // "Share → Add to Home Screen" sheet instead (#112).
+  const [iosHelpOpen, setIosHelpOpen] = useState(false);
+
+  if (installed) return null;
+
+  if (!canInstall) {
+    // iOS never fires beforeinstallprompt — without this branch the
+    // button silently never appears on iPhones/iPads (#112).
+    if (!isIos) return null;
+    return (
+      <>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className={className}
+          onClick={() => setIosHelpOpen(true)}
+        >
+          <Download className="size-4" />
+          Install app
+        </Button>
+        <IosInstallDialog open={iosHelpOpen} onOpenChange={setIosHelpOpen} />
+      </>
+    );
+  }
 
   const handleInstall = () => {
     void install().catch((error: unknown) => {

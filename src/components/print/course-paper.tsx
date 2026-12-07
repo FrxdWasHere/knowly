@@ -22,7 +22,14 @@ import {
   type ExamPaletteId,
   type ExamTheme,
 } from "@/lib/exam-print";
-import { courseStats, decksForCourse, lessonProgress, type CourseStats } from "@/lib/courses";
+import {
+  PrintMeasureCache,
+  hashContent,
+  measureCacheKey,
+  measureWithCache,
+  type MeasureParams,
+} from "@/lib/print-measure-cache";
+import { activityDeckId, courseStats, decksForCourse, lessonProgress, type CourseStats } from "@/lib/courses";
 import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-designs";
 import { readableAccent } from "@/lib/print-colors";
 import {
@@ -43,16 +50,27 @@ import {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/* --------------------------------------------------------------------- *
- * Print options + paper sizes
- * --------------------------------------------------------------------- */
+/* Print options live in @/lib/print-options (item 106): importing them
+ * from here would drag react-markdown into every eager route that only
+ * needs a paper size. */
+import {
+  PRINT_MARGIN_PX,
+  PAPER_COLUMN_GAP_PX,
+  columnWidth,
+  columnFlowHeight,
+  normalizePrintColumns,
+  getPaperDims,
+  footerBottomOffset,
+  footerFloor,
+  FOOTER_HEIGHT,
+  normalizeSpacing,
+  TYPEFACE_OPTIONS,
+  isClassicTheme,
+  courseLessonList,
+  type PaperCoverStyle,
+  type CoursePrintOptions,
+} from "@/lib/print-options";
 
-export type PaperSizeId = "a7" | "a6" | "a5" | "a4" | "a3" | "letter" | "legal" | "b5";
-export type PaperOrientation = "portrait" | "landscape";
-export type PaperFontScale = "small" | "normal" | "large";
-/** Every sheet keeps a fixed 0.5in content margin — 48px at 96dpi. The paper art
- *  runs to the sheet edge, so a no-margin PDF export comes out finished. */
-export const PRINT_MARGIN_PX = 48;
 
 /* --------------------------------------------------------------------- *
  * Settable print margins (flashcards, cheat sheets) — millimetres.
@@ -89,192 +107,8 @@ export function normalizePrintMarginMm(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return PRINT_MARGIN_DEFAULT_MM;
   return Math.min(PRINT_MARGIN_MAX_MM, Math.max(PRINT_MARGIN_MIN_MM, Math.round(value)));
 }
-export type PaperTypeface = "theme" | "sans" | "serif";
-/**
- * Print density, as a percent of the normal rhythm: 100 is the old "normal",
- * lower is denser. The slider runs 60–150 (step 5); 85 is the new default,
- * tighter than the old normal because dense print is the point.
- */
-export type PaperSpacing = number;
 
-export const SPACING_MIN = 60;
-export const SPACING_MAX = 150;
-export const SPACING_STEP = 5;
-export const SPACING_DEFAULT = 85;
-export type PaperBreaks = "flow" | "modules" | "lessons";
-export type PaperFooterStyle = "count" | "of" | "plain" | "none";
-export type PaperCoverStyle = "book" | "classic";
-/**
- * How much room the hero takes: `page` prints it as a dedicated cover sheet,
- * `compact` keeps it in the flow at the top of page one, about a third of the
- * page area.
- */
-export type PaperHeroLayout = "page" | "compact";
-
-/**
- * Column layout of the lesson flow. `1` is the classic single column; `2`
- * flows the same content into two balanced columns per sheet, newspaper-style.
- * The cover / title page always stays single-column, and the Word export
- * ignores this — it stays single-column (a two-column DOCX section would
- * squeeze its cover and wide tables into one column).
- */
-export type PaperColumns = 1 | 2;
-
-export const PAPER_COLUMN_OPTIONS: { id: PaperColumns; label: string; sub: string }[] = [
-  { id: 1, label: "Single column", sub: "Classic flow" },
-  { id: 2, label: "Two columns", sub: "Dense, newspaper-style" },
-];
-
-/** Gap between the two columns, in px at 96dpi. */
-export const PAPER_COLUMN_GAP_PX = 24;
-
-/** Width of one column inside a sheet whose content area is `contentWidth`. */
-export function columnWidth(contentWidth: number, columns: PaperColumns): number {
-  return columns === 2
-    ? Math.max(100, (contentWidth - PAPER_COLUMN_GAP_PX) / 2)
-    : contentWidth;
-}
-
-/** How much flow height one sheet holds: two columns hold twice the flow. */
-export function columnFlowHeight(contentHeight: number, columns: PaperColumns): number {
-  return columns === 2 ? contentHeight * 2 : contentHeight;
-}
-
-/** Anything that isn't an explicit `2` prints single-column (old saves, bad values). */
-export function normalizePrintColumns(value: unknown): PaperColumns {
-  return value === 2 ? 2 : 1;
-}
-
-export interface CoursePrintOptions {
-  paper: PaperSizeId;
-  orientation: PaperOrientation;
-  fontScale: PaperFontScale;
-  /**
-   * Kept for saved-option compat and the Word export (which still honours
-   * it). The printed paper ignores it: every theme renders in the default
-   * font (see the --document-body-font override in CoursePaper).
-   */
-  typeface: PaperTypeface;
-  spacing: PaperSpacing;
-  breaks: PaperBreaks;
-  footerStyle: PaperFooterStyle;
-  includeCover: boolean;
-  coverStyle: PaperCoverStyle;
-  heroLayout: PaperHeroLayout;
-  includeToc: boolean;
-  includeAnswerKey: boolean;
-  includeNotes: boolean;
-  runningHeader: boolean;
-  /** Paper personality, shared with the exam builder themes. */
-  theme?: ExamTheme;
-  /** Ink palette curated per theme; "theme" keeps the course colour. */
-  palette?: ExamPaletteId | "theme";
-  /** "design" keeps the full covers and washes; "friendly" saves ink. */
-  printStyle?: "design" | "friendly";
-  /** Lesson-flow columns; the cover stays single-column either way. */
-  columns?: PaperColumns;
-  /** Question numbering: "1." / "Q1." / "(1)" — same as exam print. */
-  numberStyle?: ExamOptions["numberStyle"];
-  /** MC/MS option letters: upper "A." or lower "a." — same as exam print. */
-  optionCase?: ExamOptions["optionCase"];
-  /** Ruled lines after open questions; exam print default is 2 (1–8). */
-  answerLines?: number;
-  /** Cover title alignment: left (default) or centred. */
-  headerAlign?: ExamOptions["headerAlign"];
-}
-
-export const defaultCoursePrintOptions: CoursePrintOptions = {
-  paper: "a4",
-  orientation: "portrait",
-  fontScale: "normal",
-  typeface: "theme",
-  spacing: SPACING_DEFAULT,
-  breaks: "modules",
-  footerStyle: "count",
-  includeCover: true,
-  coverStyle: "book",
-  heroLayout: "page",
-  includeToc: true,
-  includeAnswerKey: true,
-  includeNotes: true,
-  runningHeader: true,
-  theme: "classic",
-  palette: "theme",
-  printStyle: "design",
-  columns: 1,
-  numberStyle: "dot",
-  optionCase: "upper",
-  answerLines: 2,
-  headerAlign: "left",
-};
-
-export const STORAGE_KEY_COURSE_PRINT = "knowly.course-print.v1";
-
-export const PAPER_SIZE_OPTIONS: { id: PaperSizeId; label: string; sub: string }[] = [
-  { id: "a7", label: "A7", sub: "74 × 105 mm" },
-  { id: "a6", label: "A6", sub: "105 × 148 mm" },
-  { id: "a5", label: "A5", sub: "148 × 210 mm" },
-  { id: "a4", label: "A4", sub: "210 × 297 mm" },
-  { id: "a3", label: "A3", sub: "297 × 420 mm" },
-  { id: "letter", label: "US Letter", sub: "8.5 × 11 in" },
-  { id: "legal", label: "Legal", sub: "8.5 × 13 in" },
-  { id: "b5", label: "B5", sub: "176 × 250 mm" },
-];
-
-/** Sheet size in CSS px at 96dpi — matches the injected @page rules exactly. */
-const PAPER_DIMS: Record<PaperSizeId, { w: number; h: number }> = {
-  a7: { w: 280, h: 397 },
-  a6: { w: 397, h: 559 },
-  a5: { w: 559, h: 794 },
-  a4: { w: 794, h: 1123 },
-  a3: { w: 1123, h: 1587 },
-  letter: { w: 816, h: 1056 },
-  legal: { w: 816, h: 1248 },
-  b5: { w: 665, h: 945 },
-};
-
-export function getPaperDims(paper: PaperSizeId, orientation: PaperOrientation) {
-  const size = PAPER_DIMS[paper];
-  return orientation === "landscape"
-    ? { width: size.h, height: size.w }
-    : { width: size.w, height: size.h };
-}
-
-/** Nothing may sit this close to the bottom footer: 25px above it, the footer's own band, and 25px below it down to the sheet edge. */
-export const FOOTER_KEEPCLEAR = 25;
-/** Height of the footer line itself — 10px text plus its 3px padding each side. */
-const FOOTER_HEIGHT = 20;
-/** Where the footer's bottom edge sits above the sheet edge. */
-export function footerBottomOffset(padBottom: number): number {
-  return Math.max(FOOTER_KEEPCLEAR, Math.round(padBottom * 0.32));
-}
-/** Distance from the sheet bottom to the lowest point content may reach, so the footer band keeps a 25px gap on both sides. */
-export function footerFloor(padBottom: number): number {
-  return footerBottomOffset(padBottom) + FOOTER_HEIGHT + FOOTER_KEEPCLEAR;
-}
-
-/**
- * Map a saved spacing value onto the numeric slider scale. Old string saves
- * keep their exact behaviour (compact 90 / normal 100 / relaxed 114);
- * numbers pass through clamped to the slider range; anything else (old or
- * corrupt saves) falls back to the default. Apply at USE, like
- * normalizePrintColumns, so old saves keep working.
- */
-export function normalizeSpacing(value: unknown): number {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return Math.min(SPACING_MAX, Math.max(SPACING_MIN, Math.round(value)));
-  }
-  if (value === "compact") return 90;
-  if (value === "relaxed") return 114;
-  if (value === "normal") return 100;
-  return SPACING_DEFAULT;
-}
-
-/**
- * Ruled lines after an open question (fill-blank / short-answer /
- * flashcard) — the exam print default is 2, on a 1–8 slider. Old or corrupt
- * saves fall back to 2, like normalizePrintColumns does for columns.
- */
+/** Ruled lines after open questions: exam print default is 2 (1–8). */
 export function normalizeAnswerLines(value: unknown): number {
   if (typeof value === "number" && Number.isFinite(value)) {
     return Math.min(8, Math.max(1, Math.round(value)));
@@ -283,9 +117,8 @@ export function normalizeAnswerLines(value: unknown): number {
 }
 
 /**
- * What a number chip shows for a question number: the bare number for the
- * "1." style, "Q1" for the "Q1." style, "(1)" for the "(1)" style. The
- * trailing dot lives in the text label (examQuestionLabel), never in the
+ * Question number as it appears in a classic number chip: "1." stays
+ * "1", "Q1." becomes "Q1", "(1)" becomes "(1)" — the dot is the
  * chip.
  */
 export function questionChipLabel(
@@ -296,57 +129,6 @@ export function questionChipLabel(
   if (numberStyle === "paren") return `(${number})`;
   return String(number);
 }
-
-export const FONT_SCALE_OPTIONS: { id: PaperFontScale; label: string }[] = [
-  { id: "small", label: "Small" },
-  { id: "normal", label: "Normal" },
-  { id: "large", label: "Large" },
-];
-
-export const TYPEFACE_OPTIONS: { id: PaperTypeface; label: string; sub: string; stack: string }[] =
-  [
-    {
-      id: "theme",
-      label: "Theme",
-      sub: "Distinctive document type",
-      stack: "var(--document-body-font)",
-    },
-    {
-      id: "sans",
-      label: "Modern",
-      sub: "Clean sans",
-      stack: 'var(--font-sans, "Segoe UI"), Arial, sans-serif',
-    },
-    {
-      id: "serif",
-      label: "Classic",
-      sub: "Book serif",
-      stack: 'Georgia, Cambria, "Palatino Linotype", "Times New Roman", serif',
-    },
-  ];
-
-export const BREAK_OPTIONS: { id: PaperBreaks; label: string; sub: string }[] = [
-  { id: "flow", label: "Flow", sub: "Fill every page" },
-  { id: "modules", label: "New page · modules", sub: "Each module starts fresh" },
-  { id: "lessons", label: "New page · lessons", sub: "Each lesson starts fresh" },
-];
-
-export const FOOTER_OPTIONS: { id: PaperFooterStyle; label: string; sub: string }[] = [
-  { id: "count", label: "3 / 9", sub: "page · count" },
-  { id: "of", label: "Page 3 of 9", sub: "formal" },
-  { id: "plain", label: "3", sub: "minimal" },
-  { id: "none", label: "None", sub: "no footer" },
-];
-
-export const COVER_OPTIONS: { id: PaperCoverStyle; label: string; sub: string }[] = [
-  { id: "book", label: "Themed", sub: "Designed by the paper theme" },
-  { id: "classic", label: "Plain", sub: "White title page" },
-];
-
-export const HERO_LAYOUT_OPTIONS: { id: PaperHeroLayout; label: string; sub: string }[] = [
-  { id: "page", label: "Full cover page", sub: "Hero gets sheet 1 to itself" },
-  { id: "compact", label: "Compact hero", sub: "Fits its copy, up to a third of p1" },
-];
 
 const SERIF_HEADINGS_STACK = '"Book Antiqua", "Palatino Linotype", Georgia, serif';
 
@@ -390,6 +172,48 @@ interface PaperUnit {
   tocKey?: string;
 }
 
+/** Cheap string hash (djb2) for cache keys — the fingerprint, not crypto. */
+export function hashString(value: string): number {
+  let hash = 5381;
+  for (let i = 0; i < value.length; i++) {
+    hash = ((hash << 5) + hash + value.charCodeAt(i)) | 0;
+  }
+  return hash;
+}
+
+/**
+ * Fingerprint of one unit's rendered content, for the measure cache
+ * (#116). Deck headers carry a whole Deck — fingerprint its id +
+ * question count instead of stringifying every question.
+ */
+export function unitContentFingerprint(unit: PaperUnit): string {
+  const data = unit.data;
+  if (data.kind === "deck-header") {
+    return `deck-header:${data.deck.id}:${data.deck.questions.length}:${data.index}`;
+  }
+  return `${data.kind}:${hashString(JSON.stringify(data))}`;
+}
+
+/** Two paginations are the same when every page holds the same units in order. */
+export function sameCoursePages(a: PaperUnit[][], b: PaperUnit[][]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((page, i) => page.length === b[i].length && page.every((unit, j) => unit === b[i][j]))
+  );
+}
+
+/** Same pages and same TOC — a re-measure that changes nothing. */
+export function sameCourseLayout(
+  a: { pages: PaperUnit[][]; toc: Record<string, number> } | null,
+  b: { pages: PaperUnit[][]; toc: Record<string, number> },
+): boolean {
+  if (!a) return false;
+  if (!sameCoursePages(a.pages, b.pages)) return false;
+  const aKeys = Object.keys(a.toc);
+  const bKeys = Object.keys(b.toc);
+  return aKeys.length === bKeys.length && aKeys.every((key) => a.toc[key] === b.toc[key]);
+}
+
 const UNIT_SPACE: Partial<Record<UnitData["kind"], number>> = {
   hero: 0,
   "toc-header": 0,
@@ -421,11 +245,6 @@ const UNIT_SPACE: Partial<Record<UnitData["kind"], number>> = {
  * palette is untouched; structure and typography do the work.
  * --------------------------------------------------------------------- */
 
-/** Classic is the default theme, so an unset theme is classic too. */
-export function isClassicTheme(theme?: string): boolean {
-  return (theme ?? "classic") === "classic";
-}
-
 /**
  * Small textbook number chip: soft fill, accent number, hairline border.
  * Used for question numbers in the lesson flow and the answer key, classic
@@ -445,17 +264,6 @@ export function ClassicNumberChip({ number }: { number: number | string }) {
       {number}
     </span>
   );
-}
-
-/** The course's lessons in order, numbered 01-based regardless of ids. */
-export function courseLessonList(course: Course): { number: number; title: string }[] {
-  const list: { number: number; title: string }[] = [];
-  course.modules.forEach((module) => {
-    module.lessons.forEach((lesson) => {
-      list.push({ number: list.length + 1, title: lesson.title });
-    });
-  });
-  return list;
 }
 
 /**
@@ -525,17 +333,6 @@ function markdownChunks(text: string): string[] {
 /** Works for any CSS color (hex of any length, rgb(), hsl(), names). */
 const withAlpha = (color: string, alphaPct: number) =>
   `color-mix(in srgb, ${color} ${alphaPct}%, transparent)`;
-
-/**
- * Activity squares carry the deck id in `block.markdown` (module-schema).
- * Mirrors `activityDeckId` in docx-export.ts — kept local because that
- * module imports this one, so importing it back would be a cycle.
- */
-function activityDeckId(block: CourseBlock): string | undefined {
-  if (!block || block.type !== "activity") return undefined;
-  const id = typeof block.markdown === "string" ? block.markdown.trim() : "";
-  return id ? id : undefined;
-}
 
 function activityDeckIds(blocks: CourseBlock[]): string[] {
   return [...new Set(blocks.flatMap((b) => activityDeckId(b) ?? []))];
@@ -706,6 +503,9 @@ function buildUnits(
   /* ---------------------------- modules ---------------------------- */
   // Classic revamp: lessons are numbered globally in paper order (01-based)
   // for the kicker and the cover contents strip, so both agree.
+  // Feature 130 — activity decks per module, so the answer key can carry
+  // the inline practice sections' answers under their own module.
+  const activityDecksByModule = new Map<string, string[]>();
   let lessonOrdinal = 0;
   course.modules.forEach((module, moduleIndex) => {
     const completed = module.lessons.filter(
@@ -750,16 +550,20 @@ function buildUnits(
         } else if (block.type === "divider") {
           push({ kind: "divider" });
         } else if (block.type === "activity") {
-          // Activity squares used to vanish here — module print and the
-          // DOCX both render them, so course print does too, numbered
-          // within the lesson like module print numbers them per module.
-          activityIndex += 1;
-          push({
-            kind: "activity",
-            block,
-            index: activityIndex,
-            deck: deckById.get(activityDeckId(block) ?? ""),
-          });
+          // Feature 130 — a lesson's practice square no longer vanishes:
+          // the linked deck's questions print inline as a
+          // "Practice · {deck}" section, so the printed course is
+          // self-contained. The deck is marked printed so the linked-deck
+          // group below doesn't repeat it, and its answers join the key.
+          const activityId = activityDeckId(block);
+          const activityDeck = activityId ? deckById.get(activityId) : undefined;
+          if (activityDeck?.questions.length) {
+            pushQuestionSet(`Practice · ${activityDeck.title}`, activityDeck.questions);
+            printedDeckIds.add(activityDeck.id);
+            const list = activityDecksByModule.get(module.id) ?? [];
+            if (!list.includes(activityDeck.id)) list.push(activityDeck.id);
+            activityDecksByModule.set(module.id, list);
+          }
         }
       }
 
@@ -854,6 +658,9 @@ function buildUnits(
         );
       }
       pushAnswerDeck(module.linkedDeckIds);
+      // Feature 130 — answers for the inline practice sections, under
+      // their own module, next to the linked-deck answers.
+      pushAnswerDeck(activityDecksByModule.get(module.id) ?? []);
     });
 
     if (course.finalExam?.questions.length) {
@@ -948,6 +755,10 @@ export function CoursePaper({
 
   const measureRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  // Item 150: measured heights cached by unit id + content hash +
+  // measure params, so dragging density/paper options re-measures
+  // only units whose content actually changed.
+  const measureCacheRef = useRef<PrintMeasureCache | null>(null);
   const [layout, setLayout] = useState<{
     pages: PaperUnit[][];
     toc: Record<string, number>;
@@ -957,15 +768,61 @@ export function CoursePaper({
   /* paginate by measuring the hidden flow */
   useEffect(() => {
     let cancelled = false;
+    let rafId = 0;
+    let timerId: ReturnType<typeof setTimeout> | undefined;
+    // The measure context: everything that can change a unit's height.
+    // A new context drops the cache — heights from a different width,
+    // font or spacing are wrong, not just stale.
+    const measureContext = [
+      measureWidth,
+      fontPx,
+      lineHeight,
+      fontFamily,
+      spacingFactor,
+      options.theme,
+      options.palette,
+      coverStyle,
+      options.printStyle,
+    ].join("|");
     const run = () => {
       const host = measureRef.current;
       if (!host || cancelled) return;
       const slots = Array.from(host.children) as HTMLElement[];
       if (!slots.length) {
-        setLayout({ pages: [], toc: {} });
+        // Guard the empty layout too — don't re-render on every run.
+        setLayout((prev) =>
+          prev && prev.pages.length === 0 && Object.keys(prev.toc).length === 0
+            ? prev
+            : { pages: [], toc: {} },
+        );
         return;
       }
-      const heights = slots.map((slot) => slot.getBoundingClientRect().height);
+      // Item 150: only cache misses read the DOM. A density/paper
+      // change reuses heights for every unit whose content is
+      // unchanged; revisiting an earlier option set is a full hit.
+      // The measure context (spacing, theme, palette, cover, print
+      // style) is folded into the content hash — those change a
+      // unit's height too, so a density change must be a cache miss,
+      // not a stale hit (the #116 inline cache this replaces keyed
+      // on the same context).
+      if (measureCacheRef.current === null) {
+        measureCacheRef.current = new PrintMeasureCache();
+      }
+      const cache = measureCacheRef.current;
+      const params: MeasureParams = {
+        measureWidth,
+        fontPx,
+        lineHeight,
+        fontFamily: fontFamily ?? "",
+      };
+      const heights = measureWithCache(
+        slots,
+        units.map((unit) =>
+          measureCacheKey(unit.id, hashContent(JSON.stringify(unit.data) + "|" + measureContext), params),
+        ),
+        cache,
+        (slot) => (slot as HTMLElement).getBoundingClientRect().height,
+      );
       const pages: PaperUnit[][] = [];
       const toc: Record<string, number> = {};
       let current: PaperUnit[] = [];
@@ -994,12 +851,29 @@ export function CoursePaper({
         cursor += height;
       }
       if (current.length > 0) pages.push(current);
-      setLayout({ pages, toc });
+      // No-op guard, copied from module-paper: an identical pagination
+      // must not re-render every page (#116).
+      const next = { pages, toc };
+      setLayout((prev) => (sameCourseLayout(prev, next) ? prev : next));
     };
-    run();
-    document.fonts?.ready.then(run).catch(() => undefined);
+    // Debounce (#116): the density slider fires this effect on every
+    // tick. Wait for a frame plus a short pause so a drag measures once,
+    // not once per tick — the skeleton covers the wait.
+    const schedule = () => {
+      if (typeof requestAnimationFrame === "function") {
+        rafId = requestAnimationFrame(() => {
+          timerId = setTimeout(run, 100);
+        });
+      } else {
+        timerId = setTimeout(run, 100);
+      }
+    };
+    schedule();
+    document.fonts?.ready.then(schedule).catch(() => undefined);
     return () => {
       cancelled = true;
+      cancelAnimationFrame(rafId);
+      if (timerId !== undefined) clearTimeout(timerId);
     };
   }, [
     units,
@@ -1013,6 +887,11 @@ export function CoursePaper({
     options.paper,
     options.orientation,
     options.breaks,
+    options.theme,
+    options.palette,
+    options.printStyle,
+    coverStyle,
+    spacingFactor,
     coverOnOwnSheet,
   ]);
 

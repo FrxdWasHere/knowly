@@ -3,9 +3,13 @@
  *
  * The library is the one social surface that is public by design: any
  * signed-in user can browse published decks (RLS SELECT to `authenticated`),
- * but INSERT / UPDATE / DELETE are owner-only. No open search — browsing
- * is a paged list with a subject filter and two orderings, never a
- * substring search over strangers.
+ * but INSERT / UPDATE / DELETE are owner-only. Search is a substring
+ * match over the published decks' own title and description (see
+ * `buildLibrarySearchOr` in library-logic.ts for the escaping — raw
+ * interpolation into PostgREST `.or()` breaks on reserved characters).
+ * There is no author search: published_decks carries only an owner_id,
+ * and profiles are RLS-hidden for strangers, so no client query can
+ * match an author name without a server-side change.
  *
  * Every function returns a SocialResult and never throws for an expected
  * failure (see social-client.ts): `{ ok: false, error: "unavailable" }`
@@ -32,8 +36,10 @@ import { buildDeckShareSnapshot, createViewerDeckCopy } from "@/lib/share-conten
 import type { Deck } from "@/lib/types";
 import { logActivityEvent } from "./activity";
 import {
+  buildLibrarySearchOr,
   buildRemixDescription,
   buildRemixTitle,
+  distinctLibrarySubjects,
   LIBRARY_PAGE_SIZE,
   libraryPageCount,
   normalizeLibrarySubject,
@@ -46,7 +52,8 @@ import type { ListPublishedDecksOptions, PublishedDeck, PublishedDeckPage } from
 
 /**
  * Browse the library: newest first, or most-remixed first. Subject is an
- * exact match; page is 0-based; 20 decks per page. Signed-in users only —
+ * exact match; `q` is a substring search over title and description;
+ * page is 0-based; 20 decks per page. Signed-in users only —
  * the table's SELECT policy is `authenticated`.
  */
 export async function listPublishedDecks(
@@ -62,6 +69,8 @@ export async function listPublishedDecks(
   const subject = normalizeLibrarySubject(options.subject ?? "");
   let query = client.from("published_decks").select("*", { count: "exact" });
   if (subject) query = query.eq("subject", subject);
+  const searchOr = buildLibrarySearchOr(options.q ?? "");
+  if (searchOr) query = query.or(searchOr);
   query =
     sort === "most-remixed"
       ? query.order("remix_count", { ascending: false }).order("created_at", { ascending: false })
@@ -80,6 +89,28 @@ export async function listPublishedDecks(
       totalPages: libraryPageCount(total, pageSize),
     },
   };
+}
+
+/**
+ * Every subject with at least one published deck, sorted. PostgREST has
+ * no DISTINCT select, so the subject column is fetched (up to 1000 rows
+ * of a single short column) and deduped — the Subject dropdown must list
+ * subjects from the whole library, not just the current page (item 94).
+ */
+export async function listPublishedSubjects(): Promise<SocialResult<string[]>> {
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const client = getSocialClient();
+  if (!client) return socialError("unavailable", "Social features need Supabase configured.");
+  const result = await client
+    .from("published_decks")
+    .select("subject")
+    .not("subject", "is", null)
+    .order("subject", { ascending: true })
+    .limit(1000);
+  if (result.error) return wrapQuery(result) as SocialResult<string[]>;
+  const rows = (result.data ?? []) as { subject: string | null }[];
+  return { ok: true, data: distinctLibrarySubjects(rows.map((row) => row.subject)) };
 }
 
 /** One published deck by id, or a not-found error. */

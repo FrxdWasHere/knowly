@@ -165,8 +165,19 @@ export function decideInitialCloudLoad(input: InitialCloudLoadInput): InitialClo
     return { kind: "create-from-local" };
   }
   const ownsCopy = input.activeUserId === input.userId;
+  // Item 100: the sync decision must never trust a raw localStorage
+  // string as a date. Date.parse of garbage is NaN, and NaN comparisons
+  // are false — so a corrupted lastSeen used to read as "cloud hasn't
+  // changed", and a stale local library uploaded over a newer cloud copy.
+  // An unparseable timestamp means "we don't know what the cloud holds":
+  // treat the cloud as changed elsewhere (download-cloud), never in sync.
+  const lastSeenMs = input.lastSeen === null ? null : Date.parse(input.lastSeen);
+  const cloudUpdatedMs = Date.parse(input.cloudUpdatedAt);
   const cloudChangedElsewhere =
-    !input.lastSeen || Date.parse(input.cloudUpdatedAt) > Date.parse(input.lastSeen);
+    lastSeenMs === null ||
+    !Number.isFinite(lastSeenMs) ||
+    !Number.isFinite(cloudUpdatedMs) ||
+    cloudUpdatedMs > lastSeenMs;
   // Item #2: an effectively empty local library must never upload over a
   // cloud copy. After "erase all data" the stale identity keys still claim
   // this device owns the copy and lastSeen equals cloudUpdatedAt, which

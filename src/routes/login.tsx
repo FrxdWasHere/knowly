@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
+import { CloudLoadErrorPanel } from "@/components/cloud-load-error-panel";
 import { CopyrightNotice } from "@/components/copyright-notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -93,16 +94,21 @@ function LoginPage() {
     signOut,
   } = useAuth();
   const { state, hydrated, importState, updateSettings, completeOnboarding } = useKnowly();
-  const { status: cloudStatus } = useCloudSync();
+  const { status: cloudStatus, error: cloudError, retry: retryCloudLoad } = useCloudSync();
   const navigate = useNavigate();
   // A demo session counts as signed in here: visiting /login while Alex's
   // demo is loaded bounces straight back into the app.
   const isAuthenticated = Boolean(user) || isDemoSession;
-  const cloudSettled = isCloudOnboardingStateSettled({
-    configured,
-    userId: user?.id,
-    status: cloudStatus,
-  });
+  // Item 99: a failed cloud load is not settled — routing on the local
+  // flag would guess. "Continue offline" is the explicit opt-in to route
+  // on the local flag anyway.
+  const [continueOffline, setContinueOffline] = useState(false);
+  const cloudSettled =
+    isCloudOnboardingStateSettled({
+      configured,
+      userId: user?.id,
+      status: cloudStatus,
+    }) || continueOffline;
   // Where this account goes after sign-in. Null while the account's own
   // cloud state is still loading — routing on the local flag before then
   // would send a returning account to onboarding (or a new one past it).
@@ -411,37 +417,59 @@ function LoginPage() {
                 </div>
               ) : user ? (
                 <div className="space-y-4">
-                  <div className="flex items-center gap-3 rounded-xl border-2 border-border bg-surface-2/60 p-3">
-                    {avatarUrl ? (
-                      <img
-                        src={avatarUrl}
-                        alt=""
-                        className="size-11 shrink-0 rounded-lg border-2 border-border object-cover"
-                      />
-                    ) : (
-                      <span className="grid size-11 shrink-0 place-items-center rounded-lg border-2 border-border bg-block-lemon text-xl text-ink">
-                        {state.settings.avatarEmoji || "🌊"}
-                      </span>
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold">
-                        {state.settings.displayName || "Signed in"}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {user.email ?? "Email account"}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="grid gap-2">
-                    <Button asChild size="lg" className="w-full">
-                      <Link to={postSignInDestination ?? "/login"}>
-                        Continue to Knowly <ArrowRight />
-                      </Link>
-                    </Button>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button asChild variant="outline" className="w-full">
-                        <Link to="/account">Account & sync</Link>
-                      </Button>
+                  {cloudStatus === "error" && !continueOffline ? (
+                    <CloudLoadErrorPanel
+                      error={cloudError}
+                      onRetry={retryCloudLoad}
+                      onContinueOffline={() => setContinueOffline(true)}
+                    />
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-3 rounded-xl border-2 border-border bg-surface-2/60 p-3">
+                        {avatarUrl ? (
+                          <img
+                            src={avatarUrl}
+                            alt=""
+                            className="size-11 shrink-0 rounded-lg border-2 border-border object-cover"
+                          />
+                        ) : (
+                          <span className="grid size-11 shrink-0 place-items-center rounded-lg border-2 border-border bg-block-lemon text-xl text-ink">
+                            {state.settings.avatarEmoji || "🌊"}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold">
+                            {state.settings.displayName || "Signed in"}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {user.email ?? "Email account"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="grid gap-2">
+                        <Button asChild size="lg" className="w-full">
+                          <Link to={postSignInDestination ?? "/login"}>
+                            Continue to Knowly <ArrowRight />
+                          </Link>
+                        </Button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <Button asChild variant="outline" className="w-full">
+                            <Link to="/account">Account & sync</Link>
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            className="w-full"
+                            onClick={() => void signOutHere()}
+                            disabled={busy}
+                          >
+                            Sign out
+                          </Button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  {cloudStatus === "error" && !continueOffline ? (
+                    <div className="grid gap-2">
                       <Button
                         variant="ghost"
                         className="w-full"
@@ -451,7 +479,7 @@ function LoginPage() {
                         Sign out
                       </Button>
                     </div>
-                  </div>
+                  ) : null}
                 </div>
               ) : (
                 <>
