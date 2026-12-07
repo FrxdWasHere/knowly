@@ -96,6 +96,20 @@ export function addFriendBlockReason(
   }
 }
 
+/**
+ * True when a failed social call means "the backend is unreachable" —
+ * the device is offline or Supabase cannot be reached — as opposed to a
+ * real failure (signed out, forbidden, a missing row). Callers use this
+ * to degrade to an offline state instead of a hard load error: the
+ * Friends page renders its empty sections with an offline notice, never
+ * a "failed to load" panel, when the backend genuinely is not there.
+ * `unavailable` (Supabase not configured) counts too: with no backend
+ * configured there is nothing to fail against, only nothing to load.
+ */
+export function isOfflineSocialError(error: SocialErrorCode): boolean {
+  return error === "network" || error === "unavailable";
+}
+
 /** Plain-language message for a failed social call, for inline UI errors. */
 export function describeSocialError(error: SocialErrorCode, fallback: string): string {
   switch (error) {

@@ -29,6 +29,7 @@ import {
   describeSocialError,
   displayHandle,
   fallbackProfileForId,
+  isOfflineSocialError,
   otherUserId,
   parseInviteCodeInput,
   parseUsernameInput,
@@ -195,6 +196,11 @@ function FriendsPage() {
   const [blockedRows, setBlockedRows] = useState<Friendship[]>([]);
   const [profiles, setProfiles] = useState<ProfileMap>(new Map());
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Offline, not failed: the backend is unreachable (local build offline,
+  // Supabase down), so the page renders its empty sections with a notice
+  // instead of a hard "failed to load" panel. Kept separate from
+  // loadError — a real failure (signed out, forbidden) still shows that.
+  const [offline, setOffline] = useState(false);
 
   // Add-friend form state.
   const [addTab, setAddTab] = useState<"username" | "code">("username");
@@ -224,8 +230,18 @@ function FriendsPage() {
     }
     if (!quiet) setLoading(true);
     setLoadError(null);
+    setOffline(false);
     const me = await getMyProfile();
     if (!me.ok) {
+      // A network failure means the backend is unreachable, not that the
+      // page failed: render the offline state (empty lists + notice) and
+      // keep any previously loaded data, instead of a hard error panel.
+      // Anything else is a real failure — keep the error panel.
+      if (isOfflineSocialError(me.error)) {
+        setOffline(true);
+        setLoading(false);
+        return;
+      }
       setLoadError(describeSocialError(me.error, me.message));
       setLoading(false);
       return;
@@ -239,6 +255,13 @@ function FriendsPage() {
     ]);
     const failed = [friends, incoming, outgoing, blocked].find((r) => !r.ok);
     if (failed && !failed.ok) {
+      // Same as above: an unreachable backend degrades to the offline
+      // state with whatever already loaded, never a hard failure.
+      if (isOfflineSocialError(failed.error)) {
+        setOffline(true);
+        setLoading(false);
+        return;
+      }
       setLoadError(describeSocialError(failed.error, failed.message));
       setLoading(false);
       return;
@@ -513,7 +536,20 @@ function FriendsPage() {
             </div>
           )}
 
-          {!myProfile && !loadError && (
+          {offline && (
+            <div className="rounded-2xl border border-border bg-card/80 p-4">
+              <p className="text-sm leading-6 text-muted-foreground">
+                You&apos;re offline — friends need a connection to load. Your friends, requests
+                and invite code will show up when you&apos;re back online; everything else in
+                the app still works.
+              </p>
+              <Button variant="outline" size="sm" className="mt-3" onClick={() => void loadAll()}>
+                Try again
+              </Button>
+            </div>
+          )}
+
+          {!myProfile && !loadError && !offline && (
             <div className="rounded-2xl border border-border bg-card/80 p-5">
               <h2 className="font-display text-lg font-bold">Set up your social profile first</h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">
