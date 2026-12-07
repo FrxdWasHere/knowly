@@ -3,7 +3,8 @@ import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { defaultExamOptions } from "@/lib/exam-print";
 import type { Course, Module, Question } from "@/lib/types";
 import { describe, expect, it } from "vitest";
-import { courseDocxBlob, DocxExportWarnings, examDocxBlob, moduleDocxBlob } from "./docx-export";
+import { courseDocxBlob, deckFlashcardsDocxBlob, DocxExportWarnings, examDocxBlob, moduleDocxBlob } from "./docx-export";
+import { defaultDeckFlashcardsOptions } from "@/components/print/deck-flashcards";
 
 function readZipText(buffer: ArrayBuffer, target: string): string {
   const bytes = new Uint8Array(buffer);
@@ -357,5 +358,82 @@ describe("TIFF images in DOCX export (fix 60)", () => {
       source: "TIFF images can't be embedded — convert to PNG and try again",
     });
     expect(documentXml).toContain("TIFF, convert to PNG to embed");
+  });
+});
+
+describe("deck flashcards DOCX export (#129)", () => {
+  it("lays cards out as a front/back table with cut guides", async () => {
+    const deck = {
+      id: "deck-flash",
+      title: "Cells",
+      subject: "Biology",
+      color: "#3b5bdb",
+      tags: [],
+      createdAt: 0,
+      favorite: false,
+      questions: [
+        {
+          id: "q1",
+          type: "flashcard",
+          question: "What organelle makes energy?",
+          answer: "Mitochondrion",
+          difficulty: "easy",
+          concept: "Cells",
+          explanation: "It produces ATP.",
+        },
+        {
+          id: "q2",
+          type: "multiple-choice",
+          question: "Which is the powerhouse?",
+          answer: "Mitochondrion",
+          options: ["Nucleus", "Mitochondrion", "Ribosome"],
+          difficulty: "medium",
+          concept: "Cells",
+        },
+      ],
+      masteredIds: [],
+      bookmarks: [],
+      notes: {},
+    } satisfies Parameters<typeof deckFlashcardsDocxBlob>[0];
+    const blob = await deckFlashcardsDocxBlob(deck, defaultDeckFlashcardsOptions);
+    const xml = readZipText(await blob.arrayBuffer(), "word/document.xml");
+    expect(xml).toContain("What organelle makes energy?");
+    expect(xml).toContain("Mitochondrion");
+    expect(xml).toContain("Cut along the dashed lines");
+    expect(xml).toContain("Which is the powerhouse?");
+    // The back of the MC card names the correct letter.
+    expect(xml).toContain("B");
+  });
+
+  it("front-only export leaves the back cell empty", async () => {
+    const deck = {
+      id: "deck-flash",
+      title: "Cells",
+      subject: "Biology",
+      color: "#3b5bdb",
+      tags: [],
+      createdAt: 0,
+      favorite: false,
+      questions: [
+        {
+          id: "q1",
+          type: "flashcard",
+          question: "Front only question?",
+          answer: "Hidden answer",
+          difficulty: "easy",
+        },
+      ],
+      masteredIds: [],
+      bookmarks: [],
+      notes: {},
+    } satisfies Parameters<typeof deckFlashcardsDocxBlob>[0];
+    const blob = await deckFlashcardsDocxBlob(deck, {
+      ...defaultDeckFlashcardsOptions,
+      sides: "front",
+    });
+    const xml = readZipText(await blob.arrayBuffer(), "word/document.xml");
+    expect(xml).toContain("Front only question?");
+    expect(xml).not.toContain("Hidden answer");
+  });
   });
 });

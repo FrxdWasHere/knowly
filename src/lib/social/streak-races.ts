@@ -18,6 +18,11 @@ import {
 import { evaluateStreakRace, raceDayKeys, raceDaysToBackfill, raceEndKey } from "./streak-race-logic";
 import { localDayKey } from "./league-logic";
 import { areFriends } from "./friendships";
+import {
+  demoGetStreakRace,
+  demoListMyStreakRaces,
+  isDemoSocialActive,
+} from "./demo-social";
 import type { StreakRace, StreakRaceDay } from "./types";
 
 /** Challenge a friend to a streak race (7 | 14 | 30 days). */
@@ -53,6 +58,8 @@ export async function createStreakRace(input: {
 
 /** One race by id (RLS: players only). */
 export async function getStreakRace(raceId: string): Promise<SocialResult<StreakRace>> {
+  // Feature 139: the signed-out demo serves its seeded races.
+  if (await isDemoSocialActive()) return demoGetStreakRace(raceId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
@@ -65,6 +72,8 @@ export async function getStreakRace(raceId: string): Promise<SocialResult<Streak
 export async function listMyStreakRaces(
   status?: StreakRace["status"],
 ): Promise<SocialResult<StreakRace[]>> {
+  // Feature 139: the signed-out demo serves its seeded races.
+  if (await isDemoSocialActive()) return demoListMyStreakRaces(status);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();

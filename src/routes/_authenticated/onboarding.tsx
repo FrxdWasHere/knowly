@@ -87,6 +87,12 @@ import { useKnowly } from "@/store/knowly";
 import { useAuth } from "@/store/auth-context";
 import { getAuthProfilePrefill } from "@/lib/auth-profile";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
+import {
+  clearOnboardingStep,
+  readOnboardingStep,
+  saveOnboardingStep,
+} from "@/lib/onboarding-resume";
+import { queueProfileSync } from "@/lib/profile-sync-queue";
 import { PromptForgeDemo } from "@/components/onboarding/prompt-forge-demo";
 import { SuperappTable } from "@/components/onboarding/superapp-table";
 
@@ -299,7 +305,13 @@ function previewBackup(
 
 function Onboarding() {
   const { returnTo } = Route.useSearch();
-  const [step, setStep] = useState(0);
+  // Item 144: resume where a refresh left off — the saved step is
+  // restored on mount (clamped to the real step list) and cleared by
+  // finish(). A fresh start still begins at step 0.
+  const [step, setStep] = useState(() => {
+    const saved = readOnboardingStep();
+    return saved !== null && saved < STEP_META.length ? saved : 0;
+  });
   const [dir, setDir] = useState(1);
   const { state, hydrated, completeOnboarding, updateSettings, addDeck, importState, setAvatar } =
     useKnowly();
@@ -437,7 +449,33 @@ function Onboarding() {
   /** Mirror local Settings into the server profile (username/claims excluded). */
   const syncSocialProfile = async (markComplete = false) => {
     if (!user || !socialAvailable) return false;
+    // Item 97 + feature 144: one shared upsert (syncProfileFromSettings),
+    // and a failed sync is queued BOTH ways — the localStorage queue
+    // (feature 144, retried from the Account page) and the
+    // profileSyncPending flag (item 97, retried by Chat's backfill and
+    // the Account page). Either retry landing the profile clears the
+    // flag; the queue drops the entry on success.
     const result = await syncProfileFromSettings(settings, markComplete);
+    if (!result.ok) {
+      // Finishing onboarding offline must not leave the account without
+      // a server profile and no retry — queue it for the Account page
+      // to retry when back online.
+      queueProfileSync({
+        userId: user.id,
+        queuedAt: Date.now(),
+        fields: {
+          display_name: displayNameOrFallback,
+          avatar_emoji: settings.avatarEmoji,
+          avatar_image: settings.avatarImage,
+          grade_level: settings.gradeLevel,
+          school: settings.school,
+          study_reason: settings.studyReason,
+          focus_subjects: settings.focusSubjects,
+          daily_goal: settings.dailyGoal,
+          ...(markComplete ? { onboarding_complete: true } : {}),
+        },
+      });
+    }
     // Item 97: a failed sync used to vanish — the note below promised a
     // retry "later" that nothing ever performed, so an offline onboarding
     // left no server profile row. Queue it instead: Chat's backfill and
@@ -805,10 +843,14 @@ function Onboarding() {
     if ((step === 1 || step === 3) && next !== step) void syncSocialProfile();
     setDir(next > step ? 1 : -1);
     setStep(next);
+    // Item 144: persist the step so a refresh resumes here.
+    saveOnboardingStep(next);
   };
 
   const finish = (to: OnboardingFinishFallback) => {
     completeOnboarding();
+    // Item 144: onboarding is done — the resume point goes away.
+    clearOnboardingStep();
     // Mark the server profile complete too; local completion is what gates
     // the route, so this never blocks the navigation.
     void syncSocialProfile(true);

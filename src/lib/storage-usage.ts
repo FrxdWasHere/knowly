@@ -2,6 +2,10 @@
  * Best-effort, read-only view of how much local storage the app is using.
  * Used by Settings to warn before a full browser quota silently stops saves.
  */
+import * as storage from "@/lib/storage";
+import { loadAvatar } from "@/lib/avatar-store";
+import { loadWallpaper } from "@/lib/wallpaper-store";
+import { exportAllNotes } from "@/lib/notes/db";
 
 export interface StorageUsage {
   /** approximate bytes used by this origin (localStorage + IndexedDB) */
@@ -65,4 +69,82 @@ export function formatBytes(bytes: number): string {
   const mb = kb / 1024;
   if (mb < 1024) return `${mb.toFixed(1)} MB`;
   return `${(mb / 1024).toFixed(2)} GB`;
+}
+
+/**
+ * Storage health breakdown (report item 145).
+ *
+ * The old meter only counted localStorage — not the IndexedDB where the
+ * library actually lives — so it lied about the real pressure. The
+ * breakdown reads each bucket where it actually lives: the state blob,
+ * notebooks (IndexedDB), avatar/wallpaper (IndexedDB asset store),
+ * per-account snapshots and recovery backups. `otherBytes` is the
+ * remainder of the browser's reported usage, so the rows always add up
+ * to the total the meter shows.
+ */
+export interface StorageBreakdown {
+  stateBytes: number;
+  notebooksBytes: number;
+  avatarBytes: number;
+  wallpaperBytes: number;
+  snapshotBytes: number;
+  recoveryBackupBytes: number;
+  otherBytes: number;
+  totalBytes: number;
+  quotaBytes: number | null;
+  percent: number | null;
+}
+
+const STATE_KEY = "studyforge.state.v1";
+const LOCAL_SNAPSHOT_PREFIX = "knowly.cloud-sync.local-snapshot.v1.";
+const RECOVERY_BACKUP_PREFIX = "knowly.cloud-sync.pre-download.v1.";
+
+function byteLength(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+export async function getStorageBreakdown(): Promise<StorageBreakdown> {
+  const [stateRaw, keys, avatar, wallpaper, notes, estimate] = await Promise.all([
+    storage.getItem(STATE_KEY).catch(() => null),
+    storage.keys().catch(() => [] as string[]),
+    loadAvatar().catch(() => null),
+    loadWallpaper().catch(() => null),
+    exportAllNotes().catch(() => null),
+    estimateStorageUsage(),
+  ]);
+  let snapshotBytes = 0;
+  let recoveryBackupBytes = 0;
+  for (const key of keys) {
+    if (key.startsWith(LOCAL_SNAPSHOT_PREFIX) || key.startsWith(RECOVERY_BACKUP_PREFIX)) {
+      const raw = await storage.getItem(key).catch(() => null);
+      if (!raw) continue;
+      const size = byteLength(raw);
+      if (key.startsWith(LOCAL_SNAPSHOT_PREFIX)) snapshotBytes += size;
+      else recoveryBackupBytes += size;
+    }
+  }
+  const stateBytes = stateRaw ? byteLength(stateRaw) : 0;
+  const notebooksBytes = notes ? byteLength(JSON.stringify(notes)) : 0;
+  const avatarBytes = avatar ? byteLength(avatar) : 0;
+  const wallpaperBytes = wallpaper ? byteLength(wallpaper) : 0;
+  const known =
+    stateBytes +
+    notebooksBytes +
+    avatarBytes +
+    wallpaperBytes +
+    snapshotBytes +
+    recoveryBackupBytes;
+  const totalBytes = Math.max(estimate.usedBytes, known);
+  return {
+    stateBytes,
+    notebooksBytes,
+    avatarBytes,
+    wallpaperBytes,
+    snapshotBytes,
+    recoveryBackupBytes,
+    otherBytes: Math.max(0, totalBytes - known),
+    totalBytes,
+    quotaBytes: estimate.quotaBytes,
+    percent: estimate.percent,
+  };
 }

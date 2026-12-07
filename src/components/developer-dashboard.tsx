@@ -36,6 +36,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { loadSampleNotebook } from "@/lib/sample-notes";
 import { loadDemoSocial } from "@/lib/social/demo-social";
+import { PrintParityDashboard } from "@/components/print-parity-dashboard";
 import { notifyDemoSessionChanged } from "@/lib/demo-session";
 import { isDeveloperModeUnlocked, lockDeveloperMode } from "@/lib/developer-mode";
 import { collectDue } from "@/lib/srs";
@@ -474,6 +475,8 @@ export function DeveloperDashboard() {
                 </Button>
               </div>
             </section>
+
+            <PrintParityDashboard />
 
             <section aria-labelledby="dev-routes-heading">
               <div className="mb-2 flex items-center gap-2">
