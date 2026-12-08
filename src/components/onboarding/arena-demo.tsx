@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Check,
   Flame,
@@ -10,6 +10,7 @@ import {
   Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { shuffleArray } from "@/lib/answers";
 import {
   answerArena,
   ARENA_BOSS_MAX_HP,
@@ -33,6 +34,15 @@ export function ArenaDemo() {
   const [state, setState] = useState(createArenaState);
   const question =
     DEMO_ARENA_QUESTIONS[state.questionIndex % DEMO_ARENA_QUESTIONS.length];
+  // The demo fixtures grade by option INDEX, so a fixed stored order makes
+  // the correct slot predictable every run. Shuffle the option indices once
+  // per question and translate the tap back to the stored index before the
+  // reducer grades it, so the demo plays like the real arena.
+  const optionOrder = useMemo(
+    () => shuffleArray(question.options.map((_, index) => index)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.questionIndex],
+  );
   const bossPct = (state.bossHp / ARENA_BOSS_MAX_HP) * 100;
 
   if (state.phase !== "playing") {
@@ -132,14 +142,14 @@ export function ArenaDemo() {
       </p>
 
       <div className="mt-3 grid gap-2">
-        {question.options.map((option, index) => (
+        {optionOrder.map((storedIndex) => (
           <button
-            key={option}
+            key={question.options[storedIndex]}
             type="button"
-            onClick={() => setState((s) => answerArena(s, question, index))}
+            onClick={() => setState((s) => answerArena(s, question, storedIndex))}
             className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-border bg-surface-2 px-3 py-2.5 text-left text-sm font-semibold text-foreground transition-colors hover:border-primary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {option}
+            {question.options[storedIndex]}
           </button>
         ))}
       </div>

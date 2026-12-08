@@ -27,7 +27,7 @@ import {
   type MeasureParams,
 } from "@/lib/print-measure-cache";
 import { TYPE_LABELS } from "@/lib/answers";
-import { shuffleQuestionChoices } from "@/lib/question-display";
+import { shuffleQuestionDisplay } from "@/lib/question-display";
 import { DEFAULT_DOCUMENT_FONT, documentThemeStyle } from "@/lib/document-themes";
 import {
   MODULE_PRINT_PAGES_PREFIX,
@@ -2032,11 +2032,12 @@ function QuestionBody({
   optionCase: ExamOptions["optionCase"];
   answerLines: number;
 }) {
-  // MC/MS options print in a seeded shuffle (seed = question id) so a
-  // re-print shows the same order. The answer key renders the same answer
-  // text (printableAnswer) through MathText, so LaTeX typesets there too.
-  // Other types are returned unchanged by the helper.
-  const display = shuffleQuestionChoices(question, question.id);
+  // Every display list prints in a seeded shuffle (seed = question id) so a
+  // re-print shows the same order: MC/MS options, ordering items, matching
+  // lefts AND rights, and the word-bank pool. The answer key renders the
+  // same answer text (printableAnswer, from the ORIGINAL question) through
+  // MathText, so LaTeX typesets there too.
+  const display = shuffleQuestionDisplay(question, question.id);
   switch (display.type) {
     case "multiple-choice":
     case "multiple-select":
@@ -2067,7 +2068,7 @@ function QuestionBody({
     case "ordering":
       return (
         <div className="mt-[calc(0.5rem*var(--paper-gap,1))] space-y-[calc(0.25rem*var(--paper-gap,1))]">
-          {(question.items ?? []).map((item, index) => (
+          {(display.items ?? []).map((item, index) => (
             <p key={`${item}-${index}`} className="flex gap-3">
               <span aria-hidden className="inline-block w-6 border-b border-border" />
               <MathText text={item} className="min-w-0" />
@@ -2076,7 +2077,7 @@ function QuestionBody({
         </div>
       );
     case "matching": {
-      const pairs = question.pairs ?? [];
+      const pairs = display.pairs ?? [];
       return (
         <div className="mt-[calc(0.5rem*var(--paper-gap,1))] grid grid-cols-2 gap-5">
           <div className="space-y-[calc(0.25rem*var(--paper-gap,1))]">
@@ -2101,10 +2102,10 @@ function QuestionBody({
     case "word-bank":
       return (
         <div className="mt-[calc(0.5rem*var(--paper-gap,1))]">
-          {!!question.wordBank?.length && (
+          {!!display.wordBank?.length && (
             <p className="border border-border px-3 py-1.5">
               <span className="font-semibold">Word bank: </span>
-              {(question.wordBank ?? []).map((w, i) => (
+              {(display.wordBank ?? []).map((w, i) => (
                 <span key={`${w}-${i}`}>
                   {i > 0 && " · "}
                   <MathText text={w} />

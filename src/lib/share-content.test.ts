@@ -289,7 +289,11 @@ describe("share content", () => {
     expect(snapshot).not.toHaveProperty("studentClass");
     expect(sharedQuestion).not.toHaveProperty("answer");
     expect(sharedQuestion).not.toHaveProperty("pairs");
-    expect(sharedQuestion?.matchingLeft).toEqual(["Photosynthesis", "Respiration"]);
+    // Both lists shuffle when the key is excluded (neither may sit in
+    // stored order), so compare as sets, like the rights below.
+    expect(sharedQuestion?.matchingLeft?.slice().sort()).toEqual(
+      matchingQuestion.pairs?.map((pair) => pair.left).sort(),
+    );
     expect(sharedQuestion?.matchingRight?.slice().sort()).toEqual(
       matchingQuestion.pairs?.map((pair) => pair.right).sort(),
     );

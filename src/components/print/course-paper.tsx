@@ -39,7 +39,7 @@ import {
 } from "@/lib/document-themes";
 import { TYPE_LABELS } from "@/lib/answers";
 import { alphaCssColor, mixCssColors } from "@/lib/chromium109-color-mix";
-import { shuffleQuestionChoices } from "@/lib/question-display";
+import { shuffleQuestionDisplay } from "@/lib/question-display";
 import {
   type Course,
   type CourseBlock,
@@ -2604,13 +2604,13 @@ function QuestionBody({
   optionCase: ExamOptions["optionCase"];
   answerLines: number;
 }) {
-  // MC/MS options print in a seeded shuffle (seed = question id) so a
-  // re-print shows the same order. Every question on the paper — lesson
-  // checks, quizzes, the final exam and linked decks — renders here.
-  // The answer key renders the same answer text (printableAnswer) through
-  // MathText, so LaTeX typesets there too. Other types are returned
-  // unchanged by the helper.
-  const display = shuffleQuestionChoices(question, question.id);
+  // Every display list prints in a seeded shuffle (seed = question id) so a
+  // re-print shows the same order: MC/MS options, ordering items, matching
+  // lefts AND rights, and the word-bank pool. Every question on the paper —
+  // lesson checks, quizzes, the final exam and linked decks — renders here.
+  // The answer key renders the same answer text (printableAnswer, from the
+  // ORIGINAL question) through MathText, so LaTeX typesets there too.
+  const display = shuffleQuestionDisplay(question, question.id);
   switch (display.type) {
     case "multiple-choice":
     case "multiple-select":
@@ -2643,7 +2643,7 @@ function QuestionBody({
     case "ordering":
       return (
         <div className="mt-[calc(0.5rem*var(--paper-gap,1))] space-y-[calc(0.25rem*var(--paper-gap,1))]">
-          {(question.items ?? []).map((item, index) => (
+          {(display.items ?? []).map((item, index) => (
             <p key={`${item}-${index}`} className="flex gap-3">
               <span aria-hidden className="inline-block w-6 border-b border-border" />
               <MathText text={item} className="min-w-0" />
@@ -2652,7 +2652,7 @@ function QuestionBody({
         </div>
       );
     case "matching": {
-      const pairs = question.pairs ?? [];
+      const pairs = display.pairs ?? [];
       return (
         <div className="mt-[calc(0.5rem*var(--paper-gap,1))] grid gap-5 sm:grid-cols-2">
           <div className="space-y-[calc(0.25rem*var(--paper-gap,1))]">
@@ -2677,10 +2677,10 @@ function QuestionBody({
     case "word-bank":
       return (
         <div className="mt-[calc(0.5rem*var(--paper-gap,1))]">
-          {!!question.wordBank?.length && (
+          {!!display.wordBank?.length && (
             <p className="border border-border px-3 py-1.5 text-[0.9em] text-foreground">
               <span className="font-semibold text-foreground">Word bank: </span>
-              {(question.wordBank ?? []).map((w, i) => (
+              {(display.wordBank ?? []).map((w, i) => (
                 <span key={`${w}-${i}`}>
                   {i > 0 && " · "}
                   <MathText text={w} />

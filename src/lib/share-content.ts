@@ -546,7 +546,9 @@ function publicQuestion(question: Question, includeAnswer = true): SharedQuestio
     if (includeAnswer) {
       shared.pairs = question.pairs.map((pair) => ({ ...pair }));
     } else {
-      shared.matchingLeft = question.pairs.map((pair) => pair.left);
+      // Both lists shuffle: the rights alone used to shuffle, which still
+      // leaves the prompts in stored order on the shared view.
+      shared.matchingLeft = shuffleArray(question.pairs.map((pair) => pair.left));
       shared.matchingRight = shuffleArray(question.pairs.map((pair) => pair.right));
     }
   }

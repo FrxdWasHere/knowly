@@ -9,11 +9,14 @@
 import { describe, expect, it } from "vitest";
 import { checkAnswer } from "./answers";
 import { seededShuffle as seededShuffleFromDocxUtils } from "./docx-utils";
+import { displayAnswer, serializeMatching, serializeOrdering } from "./interactive";
 import {
   displayAnswerLetter,
   hintEliminableOptions,
   seededShuffle,
+  shuffleDisplayList,
   shuffleQuestionChoices,
+  shuffleQuestionDisplay,
 } from "./question-display";
 import type { Question } from "./types";
 
@@ -327,5 +330,247 @@ describe("hintEliminableOptions (#21)", () => {
   it("offers nothing for types without options", () => {
     expect(hintEliminableOptions(make({ type: "flashcard" }), [])).toEqual([]);
     expect(hintEliminableOptions(make({ type: "true-false", answer: "True" }), [])).toEqual([]);
+  });
+});
+
+describe("shuffleDisplayList — non-identity guard", () => {
+  it("reverses instead of returning the stored order when the shuffle lands on identity", () => {
+    // Find a seed that shuffles a 2-item list back to its own order
+    // (about half of all seeds do): the guard must reverse it.
+    let identitySeed: string | null = null;
+    for (let i = 0; i < 200 && identitySeed === null; i++) {
+      const seed = `guard-${i}`;
+      if (JSON.stringify(seededShuffle(["a", "b"], seed)) === JSON.stringify(["a", "b"])) {
+        identitySeed = seed;
+      }
+    }
+    expect(identitySeed).not.toBeNull();
+    expect(shuffleDisplayList(["a", "b"], identitySeed!)).toEqual(["b", "a"]);
+  });
+
+  it("is deterministic with a seed and preserves the multiset without one", () => {
+    const items = ["one", "two", "three", "four", "five"];
+    expect(shuffleDisplayList(items, "seed-1")).toEqual(shuffleDisplayList(items, "seed-1"));
+    expect(sorted(shuffleDisplayList(items, "seed-1"))).toEqual(sorted(items));
+    expect(shuffleDisplayList(items, "seed-1")).not.toEqual(items);
+    const unseeded = shuffleDisplayList(items);
+    expect(sorted(unseeded)).toEqual(sorted(items));
+    expect(unseeded).not.toEqual(items);
+  });
+
+  it("single-item and empty lists come back as fresh copies in the same order", () => {
+    const one = ["only"];
+    const out = shuffleDisplayList(one, "seed-1");
+    expect(out).toEqual(["only"]);
+    expect(out).not.toBe(one);
+    expect(shuffleDisplayList([], "seed-1")).toEqual([]);
+  });
+
+  it("never mutates its input", () => {
+    const frozen = deepFreeze(["a", "b", "c", "d"]);
+    const out = shuffleDisplayList(frozen, "seed-1");
+    expect(out).not.toEqual(frozen);
+    expect(frozen).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+const ordering = (over: Partial<Question> = {}): Question =>
+  make({
+    type: "ordering",
+    answer: "first | second | third | fourth",
+    items: ["first", "second", "third", "fourth"],
+    ...over,
+  });
+
+const matching = (over: Partial<Question> = {}): Question =>
+  make({
+    type: "matching",
+    answer: "France => Paris | Spain => Madrid | Italy => Rome | Japan => Tokyo",
+    pairs: [
+      { left: "France", right: "Paris" },
+      { left: "Spain", right: "Madrid" },
+      { left: "Italy", right: "Rome" },
+      { left: "Japan", right: "Tokyo" },
+    ],
+    ...over,
+  });
+
+const wordBank = (over: Partial<Question> = {}): Question =>
+  make({
+    type: "word-bank",
+    question: "The ___ sat on the ___ while the ___ barked.",
+    answer: "cat | mat | dog",
+    blanks: ["cat", "mat", "dog"],
+    wordBank: ["rug", "cat", "mat", "dog", "fish"],
+    ...over,
+  });
+
+describe("shuffleQuestionDisplay — ordering", () => {
+  it("shuffles items away from the stored (correct) order, same multiset", () => {
+    const q = ordering();
+    const display = shuffleQuestionDisplay(q, "seed-1");
+    expect(display).not.toBe(q);
+    expect(sorted(display.items!)).toEqual(sorted(q.items!));
+    expect(display.items).not.toEqual(q.items);
+    expect(display.items).toEqual(shuffleQuestionDisplay(q, "seed-1").items);
+  });
+
+  it("keeps the canonical order on the original: grading follows the original, not the display", () => {
+    const q = ordering();
+    const display = shuffleQuestionDisplay(q, "seed-1");
+    // The correct sequence still grades true against the ORIGINAL…
+    expect(checkAnswer(q, serializeOrdering(q.items!))).toBe(true);
+    // …and the shuffled display sequence does not.
+    expect(checkAnswer(q, serializeOrdering(display.items!))).toBe(false);
+    // The display copy must never be graded: its items are the shuffled
+    // order, so its own canonical answer is the shuffled sequence.
+    expect(display.answer).toBe(q.answer);
+    expect(displayAnswer(q)).toContain("1. first");
+  });
+
+  it("does not mutate the original (deep-frozen input)", () => {
+    const q = deepFreeze(ordering());
+    const display = shuffleQuestionDisplay(q, "seed-1");
+    expect(q.items).toEqual(["first", "second", "third", "fourth"]);
+    expect(display.items).not.toEqual(q.items);
+  });
+
+  it("single-item ordering comes back unchanged", () => {
+    const q = ordering({ items: ["only"], answer: "only" });
+    expect(shuffleQuestionDisplay(q, "seed-1")).toBe(q);
+  });
+});
+
+describe("shuffleQuestionDisplay — matching", () => {
+  it("shuffles BOTH lists away from stored order, each list a permutation of its own side", () => {
+    const q = matching();
+    const display = shuffleQuestionDisplay(q, "seed-1");
+    expect(display).not.toBe(q);
+    const lefts = display.pairs!.map((p) => p.left);
+    const rights = display.pairs!.map((p) => p.right);
+    expect(sorted(lefts)).toEqual(sorted(q.pairs!.map((p) => p.left)));
+    expect(sorted(rights)).toEqual(sorted(q.pairs!.map((p) => p.right)));
+    expect(lefts).not.toEqual(q.pairs!.map((p) => p.left));
+    expect(rights).not.toEqual(q.pairs!.map((p) => p.right));
+    // Same seed, same display — front and back (and re-print) agree.
+    expect(shuffleQuestionDisplay(q, "seed-1").pairs).toEqual(display.pairs);
+  });
+
+  it("uses the per-side seed convention, so every paper shuffles a question the same way", () => {
+    // Lefts use `${id}-match-left`, rights `${id}-match` — the same
+    // suffixes `flashcardDisplay` uses, so print, flashcards and DOCX
+    // agree on a question's display order. Pin the convention here.
+    // (Print surfaces pass the question id as the seed.)
+    const q = matching();
+    const display = shuffleQuestionDisplay(q, q.id);
+    const lefts = display.pairs!.map((p) => p.left);
+    const rights = display.pairs!.map((p) => p.right);
+    expect(lefts).toEqual(
+      shuffleDisplayList(
+        q.pairs!.map((p) => p.left),
+        "q1-match-left",
+      ),
+    );
+    expect(rights).toEqual(
+      shuffleDisplayList(
+        q.pairs!.map((p) => p.right),
+        "q1-match",
+      ),
+    );
+  });
+
+  it("grading follows the ORIGINAL pairs, not the re-paired display copy", () => {
+    const q = matching();
+    const display = shuffleQuestionDisplay(q, "seed-1");
+    const correct = serializeMatching(q.pairs!);
+    expect(checkAnswer(q, correct)).toBe(true);
+    expect(checkAnswer(q, serializeMatching(display.pairs!))).toBe(false);
+    // The display copy still carries the same answer text fields.
+    expect(display.answer).toBe(q.answer);
+  });
+
+  it("does not mutate the original pairs (deep-frozen input)", () => {
+    const q = deepFreeze(matching());
+    const display = shuffleQuestionDisplay(q, "seed-1");
+    expect(q.pairs).toEqual([
+      { left: "France", right: "Paris" },
+      { left: "Spain", right: "Madrid" },
+      { left: "Italy", right: "Rome" },
+      { left: "Japan", right: "Tokyo" },
+    ]);
+    expect(display.pairs).not.toEqual(q.pairs);
+  });
+
+  it("single-pair matching comes back unchanged", () => {
+    const q = matching({
+      pairs: [{ left: "France", right: "Paris" }],
+      answer: "France => Paris",
+    });
+    expect(shuffleQuestionDisplay(q, "seed-1")).toBe(q);
+  });
+});
+
+describe("shuffleQuestionDisplay — word-bank", () => {
+  it("shuffles the full pool (blanks + distractors) away from stored order", () => {
+    const q = wordBank();
+    const display = shuffleQuestionDisplay(q, "seed-1");
+    expect(display).not.toBe(q);
+    // Pool = blanks first, then the stored distractors.
+    expect(sorted(display.wordBank!)).toEqual(sorted(["cat", "mat", "dog", "rug", "fish"]));
+    expect(display.wordBank).not.toEqual(["cat", "mat", "dog", "rug", "fish"]);
+    expect(display.blanks).toEqual(["cat", "mat", "dog"]);
+  });
+
+  it("grading follows the original blanks, not the shuffled pool", () => {
+    const q = wordBank();
+    expect(checkAnswer(q, "cat | mat | dog")).toBe(true);
+    expect(checkAnswer(q, "dog | mat | cat")).toBe(false);
+    expect(checkAnswer(q, "rug | fish | cat")).toBe(false);
+  });
+
+  it("does not mutate the original (deep-frozen input)", () => {
+    const q = deepFreeze(wordBank());
+    shuffleQuestionDisplay(q, "seed-1");
+    expect(q.wordBank).toEqual(["rug", "cat", "mat", "dog", "fish"]);
+    expect(q.blanks).toEqual(["cat", "mat", "dog"]);
+  });
+});
+
+describe("shuffleQuestionDisplay — MC/MS delegation and no-op types", () => {
+  it("matches shuffleQuestionChoices for MC/MS with the same seed", () => {
+    const q = mc();
+    expect(shuffleQuestionDisplay(q, "seed-1").options).toEqual(
+      shuffleQuestionChoices(q, "seed-1").options,
+    );
+    expect(shuffleQuestionDisplay(ms(), "seed-1").options).toEqual(
+      shuffleQuestionChoices(ms(), "seed-1").options,
+    );
+  });
+
+  it("multiple-select display still grades by selected-text set", () => {
+    const display = shuffleQuestionDisplay(ms(), "seed-1");
+    expect(checkAnswer(display, '["Blue","Red"]')).toBe(true);
+    expect(checkAnswer(display, '["Red","Green"]')).toBe(false);
+  });
+
+  it("true-false, flashcard, fill-blank and short-answer come back unchanged", () => {
+    const tf = make({ type: "true-false", answer: "True" });
+    const fc = make({ type: "flashcard", answer: "back" });
+    const fb = make({ type: "fill-blank", answer: "Paris" });
+    const sa = make({ type: "short-answer", answer: "Paris" });
+    expect(shuffleQuestionDisplay(tf, "seed-1")).toBe(tf);
+    expect(shuffleQuestionDisplay(fc, "seed-1")).toBe(fc);
+    expect(shuffleQuestionDisplay(fb, "seed-1")).toBe(fb);
+    expect(shuffleQuestionDisplay(sa, "seed-1")).toBe(sa);
+  });
+
+  it("unseeded display shuffles (fresh shuffle per call) and keeps the multiset", () => {
+    const q = ordering();
+    const a = shuffleQuestionDisplay(q);
+    const b = shuffleQuestionDisplay(q);
+    expect(sorted(a.items!)).toEqual(sorted(q.items!));
+    expect(sorted(b.items!)).toEqual(sorted(q.items!));
+    expect(a.items).not.toEqual(q.items);
+    expect(b.items).not.toEqual(q.items);
   });
 });

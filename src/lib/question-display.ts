@@ -19,23 +19,37 @@
  * - `true-false` (binary — there is nothing to shuffle), `flashcard`
  *   (no choices), `fill-blank` / `short-answer` (typed answers).
  *
- * Why grading stays correct: grading is by option TEXT, not position.
- * `checkAnswer` compares the given text to `question.answer` (multiple-choice)
- * and `checkInteractive` compares SETS of selected texts to `correctOptions`
- * (multiple-select), so permuting `options` cannot change a grade. The
- * `answer` / `correctOptions` fields are never rewritten — only the display
- * order of the options changes.
+ * `shuffleQuestionDisplay` is the print/static counterpart of
+ * `shuffleQuestionChoices`: it shuffles EVERY display list — MC/MS options,
+ * ordering items, matching lefts AND rights (each with its own seed), and
+ * the word-bank pool — while `shuffleQuestionChoices` stays MC/MS-only for
+ * the interactive surfaces, whose ordering / matching / word-bank shuffles
+ * already live inside `InteractiveQuestion`. The answer key never moves:
+ * grading is by option TEXT (multiple-choice), by SET of selected texts
+ * (multiple-select), by left→right MAP (matching), by filled-blank SEQUENCE
+ * (word-bank) or by the canonical stored order (ordering) — so permuting a
+ * display list cannot change a grade, and print answer keys keep rendering
+ * `printableAnswer` / `displayAnswer` from the ORIGINAL question.
  *
  * Seed rule: pass a `seed` for static/print surfaces — `seededShuffle` is
  * deterministic, so the same seed always yields the same order and a
  * re-exported worksheet prints identically. Omit the seed for interactive
  * surfaces — each call then does one fresh Math.random Fisher–Yates shuffle.
  *
+ * Non-identity rule (`shuffleDisplayList`): a shuffle that comes back in
+ * stored order gives the answer away — the stored order IS the answer for
+ * ordering items, and the stored word-bank pool lists the blanks first.
+ * Any display list that shuffles back to its stored order is therefore
+ * reversed, so a displayed list always differs from the stored one (for
+ * 2+ items). MC/MS options keep their existing behaviour (no guard) —
+ * `shuffleQuestionChoices` is shared with the interactive surfaces.
+ *
  * `shuffleQuestionChoices` never mutates its input: shuffled questions are
  * new objects; non-shuffled types are returned as the SAME reference
  * (nothing changed, so there is nothing to copy).
  */
 import { shuffleArray } from "./answers";
+import { wordBankPool } from "./interactive";
 import type { Question } from "./types";
 
 /**
@@ -72,6 +86,78 @@ export function seededShuffle<T>(items: readonly T[], seed: string): T[] {
 
 /** Question types whose `options` may be shuffled for display. */
 const SHUFFLEABLE_TYPES: Question["type"][] = ["multiple-choice", "multiple-select"];
+
+/**
+ * Shuffle one display list, guaranteeing the result differs from the stored
+ * order for 2+ items: a shuffle that lands back in stored order is reversed
+ * (the same guard `OrderingQuestion` applies). Single-item and empty lists
+ * come back as a fresh copy. The input is never mutated.
+ */
+export function shuffleDisplayList<T>(items: readonly T[], seed?: string): T[] {
+  if (items.length < 2) return [...items];
+  const shuffled = seed === undefined ? shuffleArray([...items]) : seededShuffle(items, seed);
+  if (shuffled.every((value, index) => value === items[index])) return [...shuffled].reverse();
+  return shuffled;
+}
+
+/**
+ * Return a question with EVERY display list shuffled: MC/MS options,
+ * ordering items, matching lefts AND rights (each with its own seed), and
+ * the word-bank pool (blanks + distractors, as the interactive widget
+ * shows it). Print/static surfaces pass a seed (the question id); the
+ * per-list seed suffixes match `flashcardDisplay` in
+ * `deck-flashcards.tsx`, so every paper shuffles a question the same way.
+ * The input is never mutated; `answer`, `correctOptions`, `items`' canonical
+ * order, `pairs`' canonical mapping and `blanks` are all preserved on the
+ * returned copy — only the display order changes, and grading (by text, set,
+ * map or sequence) cannot tell the difference. Types with nothing to shuffle
+ * come back as the SAME reference.
+ */
+export function shuffleQuestionDisplay(question: Question, seed?: string): Question {
+  const id = seed ?? question.id;
+  switch (question.type) {
+    case "multiple-choice":
+    case "multiple-select":
+      return shuffleQuestionChoices(question, seed);
+    case "ordering": {
+      const items = question.items ?? [];
+      if (items.length < 2) return question;
+      return {
+        ...question,
+        items: shuffleDisplayList(items, seed === undefined ? undefined : `${id}-order`),
+      };
+    }
+    case "matching": {
+      const pairs = question.pairs ?? [];
+      if (pairs.length < 2) return question;
+      const lefts = shuffleDisplayList(
+        pairs.map((pair) => pair.left),
+        seed === undefined ? undefined : `${id}-match-left`,
+      );
+      const rights = shuffleDisplayList(
+        pairs.map((pair) => pair.right),
+        seed === undefined ? undefined : `${id}-match`,
+      );
+      return {
+        ...question,
+        pairs: pairs.map((pair, index) => ({
+          left: lefts[index] ?? pair.left,
+          right: rights[index] ?? pair.right,
+        })),
+      };
+    }
+    case "word-bank": {
+      const pool = wordBankPool(question);
+      if (pool.length < 2) return question;
+      return {
+        ...question,
+        wordBank: shuffleDisplayList(pool, seed === undefined ? undefined : `${id}-bank`),
+      };
+    }
+    default:
+      return question;
+  }
+}
 
 /**
  * Return a question with its `options` shuffled for display. Only
