@@ -117,6 +117,14 @@ export interface DeckFlashcardsOptions {
   margins?: PrintMarginsMm;
   /** User-defined sheet, used when `paper` is "custom". */
   customPaper?: CustomPaperSize;
+  /**
+   * Print-as-image (flattened): flatten each sheet to a PNG and send the
+   * pictures to the printer instead of raw HTML, for printers that refuse
+   * the text version. Off by default; see `src/lib/print-rasterize.ts`.
+   */
+  printAsImage?: boolean;
+  /** PNG resolution for print-as-image (150/200/300 DPI, default 200). */
+  imageDpi?: 150 | 200 | 300;
 }
 
 export const STORAGE_KEY_DECK_FLASHCARDS_PRINT = "knowly.deck-flashcards-print.v1";
@@ -152,6 +160,8 @@ export const defaultDeckFlashcardsOptions: DeckFlashcardsOptions = {
   // absent, the resolver falls through to `marginMm` (6mm); once the
   // user picks margins in the studio, `margins` is set and wins.
   customPaper: { ...CUSTOM_PAPER_DEFAULT },
+  printAsImage: false,
+  imageDpi: 200,
 };
 
 /** Known paper id passes through; anything else (old or corrupt saves) → A6. */
@@ -583,6 +593,41 @@ export function multiCardFooterFits(layout: MultiCardSheetLayout, padBottomPx: n
   // footerFloor is in px (96dpi) — convert to mm before comparing.
   const footerTopMm = layout.sheetHmm - footerFloor(padBottomPx) * (25.4 / 96);
   return gridBottomMm <= footerTopMm + 0.01;
+}
+
+/**
+ * Print CSS for the print-as-image view (see `src/lib/print-rasterize.ts`).
+ * Each flattened sheet is one `.flashcard-image-page` exactly the size of
+ * the sheet, so it fills its printed page like the HTML sheets do; the
+ * HTML sheets that were flattened successfully are hidden by their
+ * `data-sheet-index`, while sheets that fell back to HTML (not in
+ * `hiddenSheetIndexes`) print as normal. The image pages live outside
+ * `.paper-flow`, so the print stylesheet's flow rules never touch them.
+ */
+export function flashcardImagePrintStylesheet(
+  dims: { width: number; height: number },
+  hiddenSheetIndexes: readonly number[],
+): string {
+  const hidden = hiddenSheetIndexes
+    .map(
+      (index) =>
+        `  .flashcard-image-print .print-page[data-sheet-index="${index}"] { display: none !important; }`,
+    )
+    .join("\n");
+  return `@media print {
+  .flashcard-image-page {
+    display: block !important;
+    width: ${dims.width}px !important;
+    height: ${dims.height - 0.5}px !important;
+    break-after: page;
+    page-break-after: always;
+    break-inside: avoid;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .flashcard-image-page:last-of-type { break-after: auto; page-break-after: auto; }
+  .flashcard-image-page img { display: block; width: 100%; height: 100%; }
+${hidden ? `${hidden}\n` : ""}}`;
 }
 
 export interface CorrectLetter {
@@ -1159,6 +1204,7 @@ function FlashcardFace({
 function FlashcardSheet({
   deck,
   plan,
+  sheetIndex,
   totalCards,
   dims,
   fontPx,
@@ -1169,6 +1215,9 @@ function FlashcardSheet({
   deck: Deck;
   /** The sheet plan: grid cells in reading order (null = empty cell). */
   plan: FlashcardSheetPlan;
+  /** 0-based sheet position — printed as `data-sheet-index` so the
+   *  print-as-image view can hide exactly the sheets it flattened. */
+  sheetIndex: number;
   totalCards: number;
   dims: { width: number; height: number };
   fontPx: number;
@@ -1263,6 +1312,7 @@ function FlashcardSheet({
       >
         <div
           ref={sheetRef}
+          data-sheet-index={sheetIndex}
           data-overflow={clipped ? "clipped" : undefined}
           className="print-page deck-flashcards relative overflow-hidden bg-card"
           style={{
@@ -1414,9 +1464,16 @@ function FlashcardSheet({
 export function DeckFlashcardsPaper({
   deck,
   options,
+  printImagePages,
 }: {
   deck: Deck;
   options: DeckFlashcardsOptions;
+  /**
+   * Print-as-image view: one PNG data URL per sheet (null = that sheet
+   * fell back to HTML), set by the studio after rasterizing. Null means
+   * the normal HTML print — the sheets print exactly as before.
+   */
+  printImagePages?: readonly (string | null)[] | null;
 }) {
   // Multi-card mode prints on the SHEET paper at the CARD paper's base
   // type size; legacy mode prints on the card paper itself, as before.
@@ -1468,12 +1525,25 @@ export function DeckFlashcardsPaper({
   }, []);
   const scale = stageWidth ? Math.max(0.05, Math.min(1, stageWidth / dims.width)) : 1;
 
+  // Print-as-image: the sheets that flattened get an <img> page each and
+  // their HTML sheet is hidden in print; sheets that fell back (null)
+  // keep their HTML sheet. The image pages are `print-only hidden` —
+  // invisible on screen, shown in print — like the exam route's
+  // print-only copies.
+  const imageMode = printImagePages != null;
+  const flattenedIndexes = imageMode
+    ? printImagePages
+        .map((dataUrl, index) => (dataUrl ? index : -1))
+        .filter((index) => index >= 0)
+    : [];
+
   return (
     <div
       className={cn(
         "paper-skin max-w-full",
         `paper-theme-${skin.theme.id}`,
         options.printStyle === "friendly" && "print-friendly",
+        imageMode && "flashcard-image-print",
       )}
       data-document-theme={skin.theme.id}
       style={
@@ -1491,12 +1561,16 @@ export function DeckFlashcardsPaper({
       }
     >
       <style>{printStylesheet(dims)}</style>
+      {imageMode && (
+        <style>{flashcardImagePrintStylesheet(dims, flattenedIndexes)}</style>
+      )}
       <div ref={stageRef} className="paper-flow flex w-full flex-col items-center gap-7">
         {plans.map((plan, planIndex) => (
           <FlashcardSheet
             key={`sheet-${planIndex}`}
             deck={deck}
             plan={plan}
+            sheetIndex={planIndex}
             totalCards={totalCards}
             dims={dims}
             fontPx={fontPx}
@@ -1514,6 +1588,17 @@ export function DeckFlashcardsPaper({
           />
         ))}
       </div>
+      {imageMode && (
+        <div className="print-only hidden flashcard-image-pages" aria-hidden>
+          {printImagePages.map((dataUrl, index) =>
+            dataUrl ? (
+              <div key={`image-sheet-${index}`} className="flashcard-image-page">
+                <img src={dataUrl} alt="" />
+              </div>
+            ) : null,
+          )}
+        </div>
+      )}
     </div>
   );
 }

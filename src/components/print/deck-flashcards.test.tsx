@@ -22,6 +22,7 @@ import {
   fitFlashcardFontPx,
   flashcardDisplay,
   flashcardFontPx,
+  flashcardImagePrintStylesheet,
   flashcardSheetCount,
   matchingRightLetter,
   normalizeFlashcardsPaper,
@@ -814,5 +815,64 @@ describe("flashcard subsets and cut guides (#124)", () => {
     expect(twoUp).toContain("Card 1 of 4");
     expect(twoUp).toContain("Card 4 of 4");
     expect(twoUp).toContain("Missed card?");
+  });
+});
+
+describe("print-as-image — flattened sheets", () => {
+  it("is off by default at 200 DPI", () => {
+    expect(defaultDeckFlashcardsOptions.printAsImage).toBe(false);
+    expect(defaultDeckFlashcardsOptions.imageDpi).toBe(200);
+  });
+
+  it("flashcardImagePrintStylesheet sizes image pages to the sheet and hides only flattened sheets", () => {
+    const css = flashcardImagePrintStylesheet({ width: 396, height: 559 }, [0, 2]);
+    expect(css).toContain("width: 396px !important;");
+    expect(css).toContain("height: 558.5px !important;");
+    expect(css).toContain("break-after: page;");
+    expect(css).toContain(".flashcard-image-page img { display: block; width: 100%; height: 100%; }");
+    expect(css).toContain(
+      `.flashcard-image-print .print-page[data-sheet-index="0"] { display: none !important; }`,
+    );
+    expect(css).toContain(
+      `.flashcard-image-print .print-page[data-sheet-index="2"] { display: none !important; }`,
+    );
+    // Sheet 1 fell back to HTML — its sheet must NOT be hidden.
+    expect(css).not.toContain(`data-sheet-index="1"`);
+  });
+
+  it("DeckFlashcardsPaper tags sheets and renders image pages only for flattened sheets", () => {
+    const deck = makeDeck([
+      makeQuestion({ id: "q-1", type: "flashcard", question: "One?", answer: "Two." }),
+    ]);
+    const html = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={deck}
+        options={defaultDeckFlashcardsOptions}
+        printImagePages={["data:image/png;base64,AAA", null]}
+      />,
+    );
+    // Both sheets carry their index, front then back.
+    expect(html).toContain(`data-sheet-index="0"`);
+    expect(html).toContain(`data-sheet-index="1"`);
+    // One <img> page (sheet 0 flattened); sheet 1 fell back to HTML.
+    expect(html).toContain("flashcard-image-page");
+    expect(html).toContain(`src="data:image/png;base64,AAA"`);
+    expect(html.match(/flashcard-image-page/g)?.length).toBeGreaterThanOrEqual(1);
+    // Only the flattened sheet is hidden in print.
+    expect(html).toContain(`data-sheet-index="0"] { display: none !important; }`);
+    expect(html).not.toContain(`data-sheet-index="1"] { display: none !important; }`);
+    // The HTML sheet for the fallback still renders its content.
+    expect(html).toContain("One?");
+  });
+
+  it("DeckFlashcardsPaper without printImagePages renders no image view at all", () => {
+    const deck = makeDeck([
+      makeQuestion({ id: "q-1", type: "flashcard", question: "One?", answer: "Two." }),
+    ]);
+    const html = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={defaultDeckFlashcardsOptions} />,
+    );
+    expect(html).not.toContain("flashcard-image-page");
+    expect(html).not.toContain("flashcard-image-print");
   });
 });

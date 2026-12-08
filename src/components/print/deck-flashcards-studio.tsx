@@ -40,6 +40,7 @@ import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { MarginControl } from "@/components/print/print-margin-control";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
+import { normalizePrintImageDpi } from "@/lib/print-rasterize";
 import { Button } from "@/components/ui/button";
 import { PopoutButton } from "@/components/popout-button";
 import { Switch } from "@/components/ui/switch";
@@ -131,6 +132,10 @@ function loadOptionsSync(): DeckFlashcardsOptions {
         parsed.duplexFlip === "long" || parsed.duplexFlip === "short"
           ? parsed.duplexFlip
           : undefined,
+      // Print-as-image: off unless explicitly saved on; a corrupt DPI
+      // falls back to 200.
+      printAsImage: parsed.printAsImage === true,
+      imageDpi: normalizePrintImageDpi(parsed.imageDpi),
     };
   } catch {
     return defaultDeckFlashcardsOptions;
@@ -171,6 +176,16 @@ export function DeckFlashcardsStudio({
   const [options, setOptions] = useState<DeckFlashcardsOptions>(loadOptionsSync);
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
   const [docxWorking, setDocxWorking] = useState(false);
+  const [rasterizing, setRasterizing] = useState(false);
+  /**
+   * Print-as-image pages: one PNG data URL per sheet (null = that sheet
+   * fell back to HTML), set by handlePrint after rasterizing. The paper
+   * renders these as print-only <img> pages and hides the flattened HTML
+   * sheets. Cleared whenever the options change, so a stale picture can
+   * never print after the user re-picks something.
+   */
+  const [imagePages, setImagePages] = useState<(string | null)[] | null>(null);
+  const studioRef = useRef<HTMLDivElement | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
   // Normalise at use, so an old or corrupt saved paper still prints.
   const paper = normalizeFlashcardsPaper(options.paper);
@@ -188,8 +203,52 @@ export function DeckFlashcardsStudio({
 
   // Print seam for the print-as-image agent: branch on its toggle here,
   // instead of calling window.print() from the button directly.
-  const handlePrint = () => {
-    window.print();
+  const handlePrint = async () => {
+    if (!options.printAsImage) {
+      window.print();
+      return;
+    }
+    const root = studioRef.current;
+    const skin = root?.querySelector(".paper-skin");
+    const sheets = root
+      ? Array.from(root.querySelectorAll(".paper-skin .print-page"))
+      : [];
+    if (!skin || sheets.length === 0) {
+      window.print();
+      return;
+    }
+    setRasterizing(true);
+    try {
+      const { rasterizeSheetElements } = await import("@/lib/print-rasterize");
+      const results = await rasterizeSheetElements(
+        sheets as HTMLElement[],
+        skin as HTMLElement,
+        dims,
+        options.imageDpi ?? 200,
+      );
+      const pages = results.map((result) => result.dataUrl);
+      const fallbackCount = results.filter((result) => result.dataUrl === null).length;
+      setImagePages(pages);
+      if (fallbackCount > 0) {
+        toast.warning(
+          `${fallbackCount} sheet${fallbackCount === 1 ? "" : "s"} couldn't be flattened and will print as text instead.`,
+        );
+      }
+      // Let React paint the <img> pages before the print dialog opens.
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+      window.print();
+    } catch (error) {
+      // Rasterization itself failed: never lose the print — fall back to
+      // the normal text sheets for the whole run.
+      console.error("Print-as-image failed:", error);
+      setImagePages(null);
+      toast.error("Couldn't flatten the sheets — printing the normal text version instead.");
+      window.print();
+    } finally {
+      setRasterizing(false);
+    }
   };
 
   // Feature 129 — editable Word cards: same subset / face filter as the
@@ -245,6 +304,11 @@ export function DeckFlashcardsStudio({
     })();
   }, [options]);
 
+  // A rasterized picture is only true for the options it was made from.
+  useEffect(() => {
+    setImagePages(null);
+  }, [options]);
+
   useEffect(() => {
     if (state.settings.documentTheme) {
       setOptions((current) =>
@@ -270,7 +334,7 @@ export function DeckFlashcardsStudio({
 
   return (
     <>
-      <div className="mx-auto w-full">
+      <div ref={studioRef} className="mx-auto w-full">
         <div className="print-hide">
           <PageHeader
             title="Flashcards studio"
@@ -285,8 +349,11 @@ export function DeckFlashcardsStudio({
                 >
                   <FileDown /> {docxWorking ? "Exporting…" : "Word (.docx)"}
                 </Button>
-                <Button onClick={handlePrint} disabled={filteredCards === 0}>
-                  <Printer /> Print / Save as PDF
+                <Button
+                  onClick={() => void handlePrint()}
+                  disabled={filteredCards === 0 || rasterizing}
+                >
+                  <Printer /> {rasterizing ? "Flattening sheets…" : "Print / Save as PDF"}
                 </Button>
               </div>
             }
@@ -662,6 +729,44 @@ export function DeckFlashcardsStudio({
                     value={options.printStyle}
                     onChange={(printStyle) => patch({ printStyle })}
                   />
+                  <label className="mt-3 flex items-center justify-between gap-3 text-xs">
+                    <span>
+                      Print as image (flattened)
+                      <span className="block text-[11px] text-muted-foreground">
+                        Flatten each sheet to a picture before printing — for
+                        printers that refuse the normal text version.
+                      </span>
+                    </span>
+                    <Switch
+                      checked={options.printAsImage ?? false}
+                      onCheckedChange={(v) => patch({ printAsImage: v })}
+                      aria-label="Print as image (flattened)"
+                    />
+                  </label>
+                  {options.printAsImage && (
+                    <>
+                      <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                        Image quality
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {([150, 200, 300] as const).map((dpi) => (
+                          <Chip
+                            key={dpi}
+                            active={(options.imageDpi ?? 200) === dpi}
+                            onClick={() => patch({ imageDpi: dpi })}
+                            label={`${dpi} DPI`}
+                          />
+                        ))}
+                      </div>
+                      <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                        Experiment: rasterized text uses system fonts — the
+                        card font can&apos;t be carried into the picture —
+                        and maths symbols may render with fallback glyphs.
+                        If a sheet fails to flatten, it prints as normal
+                        text instead.
+                      </p>
+                    </>
+                  )}
                 </OptionGroup>
 
                 <div className="flex items-center justify-between rounded-xl border border-border bg-surface/50 p-3 text-[11px] leading-5 text-muted-foreground">
@@ -713,7 +818,11 @@ export function DeckFlashcardsStudio({
                     </p>
                   </div>
                 ) : (
-                  <DeckFlashcardsPaper deck={deck} options={{ ...options, paper }} />
+                  <DeckFlashcardsPaper
+                    deck={deck}
+                    options={{ ...options, paper }}
+                    printImagePages={imagePages}
+                  />
                 )}
               </div>
             </div>
