@@ -106,7 +106,8 @@ function CheatSheetsPage() {
         {
           paper: defaultCoursePrintOptions.paper,
           orientation: defaultCoursePrintOptions.orientation,
-          fontScale: defaultCoursePrintOptions.fontScale,
+          fontScale: stored.fontSize,
+          fontSizePt: stored.fontSizePt,
           typeface: defaultCoursePrintOptions.typeface,
           spacing: defaultCoursePrintOptions.spacing,
           footerStyle: defaultCoursePrintOptions.footerStyle,

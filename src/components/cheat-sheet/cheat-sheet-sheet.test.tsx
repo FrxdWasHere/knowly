@@ -5,6 +5,9 @@ import type { ReactElement } from "react";
 import {
   CheatSheetPointText,
   CheatSheetSheet,
+  CHEAT_SHEET_AUTO_SCALE_MAX,
+  CHEAT_SHEET_AUTO_SCALE_MIN,
+  cheatSheetAutoScaleFactor,
   cheatSheetDocxSpacing,
   cheatSheetFontPx,
   DEFAULT_CHEAT_SHEET_PRINT_OPTIONS,
@@ -354,8 +357,100 @@ describe("CheatSheetSheet — ported exam options reach the sheet", () => {
     expect(legacyCheatSheetMarginMm(undefined)).toBe(12);
   });
 
+  it("text size: a chosen point size wins over the preset, in px", () => {
+    // 12pt is 16px at 96dpi; the preset mapping is untouched without one.
+    expect(cheatSheetFontPx("normal", 12)).toBe(16);
+    expect(cheatSheetFontPx("small", 12)).toBe(16);
+    expect(cheatSheetFontPx("large", 9)).toBe(12);
+    expect(cheatSheetFontPx("normal")).toBe(13);
+    const sized = renderToStaticMarkup(
+      <CheatSheetSheet sheet={filledSheet()} fontSizePt={12} />,
+    );
+    expect(sized).toContain("font-size:16px");
+    // Static renders never run the auto-scale loop, so the factor is 1
+    // and a pt size renders at exactly its px value.
+    const normal = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
+    expect(normal).toContain("font-size:13px");
+  });
+
+  it("defaults: auto-scale is on, no point size chosen", () => {
+    expect(DEFAULT_CHEAT_SHEET_PRINT_OPTIONS.autoScale).toBe(true);
+    expect(DEFAULT_CHEAT_SHEET_PRINT_OPTIONS.fontSizePt).toBeUndefined();
+    const loaded = loadStoredCheatSheetPrint("manuscript");
+    expect(loaded.autoScale).toBe(true);
+    expect(loaded.fontSizePt).toBeUndefined();
+  });
+
   it("exam spacing maps to the DOCX density scale", () => {
     expect(cheatSheetDocxSpacing("compact")).toBe(90);
     expect(cheatSheetDocxSpacing("roomy")).toBe(100);
+  });
+});
+
+describe("cheatSheetAutoScaleFactor — fill the page, stay readable", () => {
+  it("clamps to 0.7×–1.5×", () => {
+    expect(CHEAT_SHEET_AUTO_SCALE_MIN).toBe(0.7);
+    expect(CHEAT_SHEET_AUTO_SCALE_MAX).toBe(1.5);
+  });
+
+  it("is 1 when the content already fills the page", () => {
+    expect(cheatSheetAutoScaleFactor(1123, 1123)).toBe(1);
+    expect(cheatSheetAutoScaleFactor(1122, 1123)).toBe(1);
+    expect(cheatSheetAutoScaleFactor(1124, 1123)).toBe(1);
+  });
+
+  it("scales short content UP to fill the dead space", () => {
+    // Half a page of content → 2×, clamped to the 1.5× ceiling.
+    expect(cheatSheetAutoScaleFactor(561, 1123)).toBe(1.5);
+    // Three quarters full → 1.33×.
+    expect(cheatSheetAutoScaleFactor(842, 1123)).toBe(1.33);
+  });
+
+  it("scales long content DOWN to fit on one page", () => {
+    // 10% over → 0.91×; a fifth over → 0.83×.
+    expect(cheatSheetAutoScaleFactor(1235, 1123)).toBe(0.91);
+    expect(cheatSheetAutoScaleFactor(1348, 1123)).toBe(0.83);
+  });
+
+  it("never shrinks below 0.7× — an overflowing sheet paginates instead", () => {
+    // Twice the page → 0.5× asked, 0.7× given; the sheet still overflows
+    // and prints across pages rather than shrinking to unreadable.
+    expect(cheatSheetAutoScaleFactor(2246, 1123)).toBe(0.7);
+    expect(cheatSheetAutoScaleFactor(5000, 1123)).toBe(0.7);
+  });
+
+  it("is 1 for unusable heights", () => {
+    expect(cheatSheetAutoScaleFactor(0, 1123)).toBe(1);
+    expect(cheatSheetAutoScaleFactor(500, 0)).toBe(1);
+    expect(cheatSheetAutoScaleFactor(Number.NaN, 1123)).toBe(1);
+  });
+
+  it("converges when the step is multiplied into the current factor", () => {
+    // The sheet's loop multiplies each step into the absolute factor in
+    // state (it does NOT assign the step outright — that oscillates
+    // 1× → 1.33× → 1× … and settles back at 1×, switching auto-scale
+    // off). Linear model: content height scales with the factor.
+    let factor = 1;
+    let content = 842; // three quarters of an A4 page at 1×
+    for (let i = 0; i < 3; i++) {
+      const step = cheatSheetAutoScaleFactor(content, 1123);
+      factor =
+        Math.round(
+          Math.min(
+            CHEAT_SHEET_AUTO_SCALE_MAX,
+            Math.max(CHEAT_SHEET_AUTO_SCALE_MIN, factor * step),
+          ) * 100,
+        ) / 100;
+      content = Math.round(842 * factor);
+    }
+    expect(factor).toBeCloseTo(1.33, 2);
+  });
+
+  it("respects the paper size: the same content scales differently on A5", () => {
+    // A5 portrait is 794px tall: content that fills A4 (1123px) is 41%
+    // over on A5, so it scales down instead of staying put.
+    expect(cheatSheetAutoScaleFactor(1123, 794)).toBe(0.71);
+    // And short content on a small custom sheet scales up to its ceiling.
+    expect(cheatSheetAutoScaleFactor(200, 400)).toBe(1.5);
   });
 });

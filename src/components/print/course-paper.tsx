@@ -66,6 +66,7 @@ import {
   footerFloor,
   FOOTER_HEIGHT,
   normalizeSpacing,
+  printFontPx,
   printMarginsToPx,
   resolvePrintMargins,
   TYPEFACE_OPTIONS,
@@ -732,7 +733,7 @@ export function CoursePaper({
   const columns = normalizePrintColumns(options.columns);
   const measureWidth = columnWidth(contentWidth, columns);
   const flowHeight = columnFlowHeight(contentHeight, columns);
-  const fontPx = options.fontScale === "small" ? 11.5 : options.fontScale === "large" ? 13.5 : 12.5;
+  const fontPx = printFontPx(options.fontScale, options.fontSizePt);
   const spacing = normalizeSpacing(options.spacing);
   const spacingFactor = spacing / 100;
   const lineHeight = 1.55 * spacingFactor;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { MathText } from "@/components/math/math-text";
 import {
   DEFAULT_DOCUMENT_FONT,
@@ -9,8 +9,10 @@ import {
 } from "@/lib/document-themes";
 import {
   CUSTOM_PAPER_DEFAULT,
+  fontPtToPx,
   getPaperDims,
   normalizeCustomPaperSize,
+  normalizeFontSizePt,
   normalizePrintMargins,
   PAPER_SIZE_OPTIONS,
   printMarginsToPx,
@@ -99,11 +101,71 @@ export type CheatSheetColumns = ExamOptions["columns"];
 export type CheatSheetSpacing = ExamOptions["spacing"];
 export type CheatSheetFontSize = ExamOptions["fontSize"];
 
-/** Root type size in px, mirroring exam print's 12 / 13 / 15px text sizes. */
-export function cheatSheetFontPx(fontSize: CheatSheetFontSize): number {
+/** Root type size in px, mirroring exam print's 12 / 13 / 15px text sizes.
+ *  A chosen point size wins outright; otherwise the historic mapping
+ *  applies unchanged — an old save renders identically to before. */
+export function cheatSheetFontPx(
+  fontSize: CheatSheetFontSize,
+  fontSizePt?: number,
+): number {
+  const pt = normalizeFontSizePt(fontSizePt);
+  if (pt !== undefined) return fontPtToPx(pt);
   if (fontSize === "small") return 12;
   if (fontSize === "large") return 15;
   return 13;
+}
+
+/**
+ * Auto-scale clamp: the sheet's type scales up to fill dead space and down
+ * to fit on one page, but never outside 0.7×–1.5× — below 0.7× the text
+ * stops being readable, and above 1.5× it stops looking like a cheat
+ * sheet. When even the minimum cannot fit, the sheet paginates as before.
+ */
+export const CHEAT_SHEET_AUTO_SCALE_MIN = 0.7;
+export const CHEAT_SHEET_AUTO_SCALE_MAX = 1.5;
+
+/**
+ * One auto-scale step, pure so tests can drive it: the RELATIVE multiplier
+ * that makes `contentHeight` fill `availableHeight` from the size it is
+ * at now — the loop multiplies this into the absolute factor in state.
+ * Clamped to the readable range and rounded to hundredths so the
+ * measure → scale → re-measure loop converges instead of oscillating.
+ * 1 when the content already fills the page (within a pixel), or when
+ * either height is unusable.
+ */
+export function cheatSheetAutoScaleFactor(
+  contentHeight: number,
+  availableHeight: number,
+): number {
+  if (
+    !Number.isFinite(contentHeight) ||
+    !Number.isFinite(availableHeight) ||
+    contentHeight <= 0 ||
+    availableHeight <= 0
+  ) {
+    return 1;
+  }
+  if (Math.abs(contentHeight - availableHeight) <= 1) return 1;
+  const factor = Math.round((availableHeight / contentHeight) * 100) / 100;
+  return Math.min(
+    CHEAT_SHEET_AUTO_SCALE_MAX,
+    Math.max(CHEAT_SHEET_AUTO_SCALE_MIN, factor),
+  );
+}
+
+/** What the sheet measured about itself, reported to the studio so the
+ *  fits-on-one-page warning is honest (measured, not estimated). */
+export interface CheatSheetMeasuredFit {
+  /** Rendered height of the sheet's content (header + grid + footer). */
+  contentHeightPx: number;
+  /** Height the page gives the content: the paper height. */
+  availableHeightPx: number;
+  /** The auto-scale factor in effect (1 when auto-scale is off). */
+  scaleFactor: number;
+  /** True when the scaled content fits the page. */
+  fitsOnePage: boolean;
+  /** Whether auto-scale was on for this measurement. */
+  autoScale: boolean;
 }
 
 /**
@@ -135,8 +197,23 @@ export interface CheatSheetPrintOptions {
   columns?: CheatSheetColumns;
   spacing?: CheatSheetSpacing;
   fontSize?: CheatSheetFontSize;
+  /**
+   * Word-style point size that wins over `fontSize` when set. Unset means
+   * the old small/normal/large mapping applies unchanged. Required-but-
+   * nullable (not `?`): the stored defaults are `Required<>`, and
+   * TypeScript's `Required` strips the `undefined` from an optional
+   * field, so an optional declaration would make the defaults
+   * unassignable. `undefined` here means "no point size chosen".
+   */
+  fontSizePt: number | undefined;
   /** Feature 133: compact density — smaller type, tighter gaps. */
   compact?: boolean;
+  /**
+   * Auto-scale the type so the content fills the page (up to 1.5× when
+   * short, down to 0.7× when it overflows). On by default; off means the
+   * sheet prints at its base size and paginates when it overflows.
+   */
+  autoScale?: boolean;
 }
 
 export const DEFAULT_CHEAT_SHEET_PRINT_OPTIONS: Required<CheatSheetPrintOptions> = {
@@ -157,7 +234,9 @@ export const DEFAULT_CHEAT_SHEET_PRINT_OPTIONS: Required<CheatSheetPrintOptions>
   columns: 2,
   spacing: "roomy",
   fontSize: "normal",
+  fontSizePt: undefined,
   compact: false,
+  autoScale: true,
 };
 
 /**
@@ -190,7 +269,9 @@ export function loadStoredCheatSheetPrint(
     columns: 2,
     spacing: "roomy",
     fontSize: "normal",
+    fontSizePt: undefined,
     compact: false,
+    autoScale: true,
   };
   if (typeof window === "undefined") return fallback;
   try {
@@ -249,7 +330,13 @@ export function loadStoredCheatSheetPrint(
       spacing: parsed.spacing === "compact" ? "compact" : "roomy",
       fontSize:
         parsed.fontSize === "small" || parsed.fontSize === "large" ? parsed.fontSize : "normal",
+      // A corrupt or out-of-range saved point size falls back to the
+      // fontSize mapping instead of printing at a wild size.
+      fontSizePt: normalizeFontSizePt(parsed.fontSizePt),
       compact: parsed.compact === true,
+      // Auto-scale is on by default — only an explicit false turns it off,
+      // so old saves (no key at all) get the fill-the-page behaviour.
+      autoScale: parsed.autoScale === false ? false : true,
     };
   } catch {
     return fallback;
@@ -470,7 +557,10 @@ export function CheatSheetSheet({
   columns = 2,
   spacing = "roomy",
   fontSize = "normal",
+  fontSizePt,
   compact = false,
+  autoScale = true,
+  onFitChange,
 }: {
   sheet: CheatSheet;
   theme?: ExamTheme;
@@ -484,8 +574,13 @@ export function CheatSheetSheet({
   columns?: CheatSheetColumns;
   spacing?: CheatSheetSpacing;
   fontSize?: CheatSheetFontSize;
+  fontSizePt?: number;
   /** Feature 133: compact density — smaller type, tighter gaps. */
   compact?: boolean;
+  /** Auto-scale the type so the content fills the page (on by default). */
+  autoScale?: boolean;
+  /** Measured fit, reported to the studio for the honest fit warning. */
+  onFitChange?: (fit: CheatSheetMeasuredFit) => void;
 }) {
   const stats = cheatSheetStats(sheet);
   const colors = cheatSheetPaperColors(theme, palette, sheet.color, printStyle);
@@ -499,9 +594,134 @@ export function CheatSheetSheet({
   const pads = printMarginsToPx(
     resolvePrintMargins(margins, marginMm, PRINT_MARGIN_DEFAULT_MM),
   );
-  const fontPx = cheatSheetFontPx(fontSize);
+  const baseFontPx = cheatSheetFontPx(fontSize, fontSizePt);
   const compactSpacing = spacing === "compact";
   const twoColumns = columns === 2;
+  const autoScaleEnabled = autoScale !== false;
+
+  /* Auto-scale to the paper: measure the rendered content (header + grid
+     + footer) against the page height and scale the root type so the
+     content fills the page without overflowing — up when short (dead
+     space), down when it spills (fit on one page), clamped to 0.7×–1.5×
+     so text stays readable. The sheet's type sizes are em-based off the
+     root fontSize, so scaling the root scales the whole card. The loop
+     measures, scales, and re-measures until the factor settles (within
+     0.01) or four steps pass, then reports the measured fit to the studio
+     so its warning is honest. Print uses this same live DOM via
+     window.print(), so the scaled size is the printed size too — the
+     print stylesheet only undoes the preview's scale-to-fit transform,
+     never the font size. Compact's point / section-title sizes are fixed
+     px in its own style block, so auto-scale moves them less than the
+     rest of the card — the loop measures what actually rendered, so the
+     reported fit stays honest either way. */
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const [autoScaleFactor, setAutoScaleFactor] = useState(1);
+  const lastFitRef = useRef<CheatSheetMeasuredFit | null>(null);
+  const onFitChangeRef = useRef(onFitChange);
+  onFitChangeRef.current = onFitChange;
+  const scaleInputsRef = useRef("");
+  const scaleStepsRef = useRef(0);
+  useLayoutEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    // The inputs that change what the content measures as: a new sheet,
+    // paper, size, column or density choice — or any edit to the text —
+    // restarts the loop from 1×.
+    const fingerprint = sheet.sections.reduce(
+      (total, section) =>
+        total +
+        section.title.length +
+        section.points.reduce((sum, point) => sum + point.text.length, 0),
+      sheet.title.length + sheet.subject.length,
+    );
+    const inputs = [
+      sheet.id,
+      sheet.sections.length,
+      fingerprint,
+      dims.width,
+      dims.height,
+      baseFontPx,
+      columns,
+      spacing,
+      compact,
+      pads.top,
+      pads.right,
+      pads.bottom,
+      pads.left,
+      autoScaleEnabled,
+    ].join("|");
+    if (inputs !== scaleInputsRef.current) {
+      scaleInputsRef.current = inputs;
+      scaleStepsRef.current = 0;
+      if (autoScaleFactor !== 1) {
+        setAutoScaleFactor(1);
+        return;
+      }
+    }
+    const contentHeight = el.offsetHeight;
+    const availableHeight = dims.height;
+    if (contentHeight <= 0 || availableHeight <= 0) return;
+    // cheatSheetAutoScaleFactor returns the RELATIVE step — how much
+    // bigger / smaller the type must get from where it is now — while
+    // autoScaleFactor in state is the ABSOLUTE factor. Multiplying the
+    // step in is what makes the loop converge: assigning the step
+    // outright oscillates (1× → 1.4× → 1× …) and settles back at 1×,
+    // silently switching auto-scale off.
+    const step = autoScaleEnabled
+      ? cheatSheetAutoScaleFactor(contentHeight, availableHeight)
+      : 1;
+    const next = autoScaleEnabled
+      ? Math.min(
+          CHEAT_SHEET_AUTO_SCALE_MAX,
+          Math.max(
+            CHEAT_SHEET_AUTO_SCALE_MIN,
+            Math.round(autoScaleFactor * step * 100) / 100,
+          ),
+        )
+      : 1;
+    const settled =
+      Math.abs(next - autoScaleFactor) < 0.01 || scaleStepsRef.current >= 4;
+    const report = (fit: CheatSheetMeasuredFit) => {
+      const last = lastFitRef.current;
+      if (
+        !last ||
+        last.contentHeightPx !== fit.contentHeightPx ||
+        last.availableHeightPx !== fit.availableHeightPx ||
+        last.scaleFactor !== fit.scaleFactor ||
+        last.fitsOnePage !== fit.fitsOnePage ||
+        last.autoScale !== fit.autoScale
+      ) {
+        lastFitRef.current = fit;
+        onFitChangeRef.current?.(fit);
+      }
+    };
+    if (!settled) {
+      scaleStepsRef.current += 1;
+      setAutoScaleFactor(next);
+      // Predict the next render: the height the new factor should land
+      // near, so the studio's warning is right even mid-loop.
+      const predictedHeight = (contentHeight * next) / autoScaleFactor;
+      report({
+        contentHeightPx: Math.round(predictedHeight),
+        availableHeightPx: availableHeight,
+        scaleFactor: next,
+        fitsOnePage: predictedHeight <= availableHeight + 1,
+        autoScale: autoScaleEnabled,
+      });
+      return;
+    }
+    report({
+      contentHeightPx: contentHeight,
+      availableHeightPx: availableHeight,
+      scaleFactor: autoScaleFactor,
+      fitsOnePage: contentHeight <= availableHeight + 1,
+      autoScale: autoScaleEnabled,
+    });
+    // Intentionally after every render: the loop measures what actually
+    // rendered and re-scales until it settles; a dep list would skip the
+    // re-measure after the factor itself changes the layout.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
 
   /* Responsive preview scale: measure the stage the paper sits in, and the
      paper's own (unscaled) height so the wrapper keeps the scaled height.
@@ -556,7 +776,9 @@ export function CheatSheetSheet({
               width: dims.width,
               minHeight: dims.height,
               fontFamily: "var(--document-body-font)",
-              fontSize: fontPx,
+              // Base size from the point size (or the fontSize preset),
+              // times the auto-scale factor — 1 when auto-scale is off.
+              fontSize: Math.round(baseFontPx * autoScaleFactor * 100) / 100,
             }}
           >
             <style>{cheatSheetPrintStylesheet(colors, dims, columns)}</style>
@@ -565,6 +787,9 @@ export function CheatSheetSheet({
 .cheat-sheet-compact .cheat-sheet-point { font-size: 11px !important; line-height: 1.3 !important; }
 .cheat-sheet-compact .cheat-sheet-grid { gap: 8px !important; padding: 12px !important; }`}</style>
             )}
+            {/* Measured content: header + grid + footer, whose rendered
+                height the auto-scale loop reads (see contentRef). */}
+            <div ref={contentRef}>
             {/* Accent spine across the top of the card. */}
             <div className="cheat-sheet-accent h-1.5 w-full" style={{ background: accent }} />
             <div
@@ -714,6 +939,7 @@ export function CheatSheetSheet({
               <span className="ml-auto tabular-nums">
                 {stats.filledPoints} key {stats.filledPoints === 1 ? "point" : "points"}
               </span>
+            </div>
             </div>
           </div>
         </div>

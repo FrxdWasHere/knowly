@@ -97,6 +97,13 @@ export interface CoursePrintOptions {
   paper: PaperSizeId;
   orientation: PaperOrientation;
   fontScale: PaperFontScale;
+  /**
+   * Word-style point size that wins over `fontScale` when set. Unset means
+   * the old fontScale mapping applies unchanged, so an old save renders
+   * byte-identically to before — no migration, no behaviour change until
+   * the user picks a point size in the dropdown.
+   */
+  fontSizePt?: number;
   typeface: PaperTypeface;
   spacing: PaperSpacing;
   breaks: PaperBreaks;
@@ -358,6 +365,8 @@ export interface ExamPrintPrefs {
   orientation?: PaperOrientation;
   margins?: PrintMarginsMm;
   customPaper?: CustomPaperSize;
+  /** Word-style point size, restored like the paper choices above. */
+  fontSizePt?: number;
 }
 
 export function loadExamPrintPrefs(): ExamPrintPrefs {
@@ -381,6 +390,10 @@ export function loadExamPrintPrefs(): ExamPrintPrefs {
     }
     if (parsed.customPaper !== undefined) {
       prefs.customPaper = normalizeCustomPaperSize(parsed.customPaper);
+    }
+    if (parsed.fontSizePt !== undefined) {
+      const pt = normalizeFontSizePt(parsed.fontSizePt);
+      if (pt !== undefined) prefs.fontSizePt = pt;
     }
     return prefs;
   } catch {
@@ -432,6 +445,88 @@ export const FONT_SCALE_OPTIONS: { id: PaperFontScale; label: string }[] = [
   { id: "normal", label: "Normal" },
   { id: "large", label: "Large" },
 ];
+
+/* --------------------------------------------------------------------- *
+ * Font size in points — the Word-style dropdown (item: font-size dropdown)
+ * --------------------------------------------------------------------- */
+
+/**
+ * The point sizes the font-size dropdown offers, Word-style: 8–12 in
+ * single points, then the usual jumps to 72. Anything between 6 and 72
+ * (half-point steps) is still accepted through the custom entry.
+ */
+export const FONT_SIZE_PT_OPTIONS: readonly number[] = [
+  8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72,
+];
+/** A typed point size stays readable and printable: 6–72pt. */
+export const FONT_SIZE_PT_MIN = 6;
+export const FONT_SIZE_PT_MAX = 72;
+
+/** Points → CSS px at 96dpi (1pt = 96/72 px), rounded to a whole pixel. */
+export function fontPtToPx(pt: number): number {
+  return Math.round((pt * 96) / 72);
+}
+
+/**
+ * CSS px → points, rounded to the nearest half point — for displaying the
+ * effective size of an old fontScale-only save (12.5px reads as 9.5pt).
+ */
+export function fontPxToPt(px: number): number {
+  return Math.round(((px * 72) / 96) * 2) / 2;
+}
+
+/** A point size for display: "12", never "12.0"; "9.5" stays "9.5". */
+export function formatFontSizePt(pt: number): string {
+  return Number.isInteger(pt) ? String(pt) : String(Math.round(pt * 10) / 10);
+}
+
+/**
+ * A saved point size as a usable value: finite numbers clamp into 6–72pt
+ * and round to the nearest half point; anything else falls back to the
+ * given fallback (itself normalised), or undefined when there is none —
+ * which means "no point size chosen, use the fontScale mapping".
+ */
+export function normalizeFontSizePt(value: unknown, fallback?: number): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const clamped = Math.min(
+      FONT_SIZE_PT_MAX,
+      Math.max(FONT_SIZE_PT_MIN, Math.round(value * 2) / 2),
+    );
+    return clamped;
+  }
+  if (typeof fallback === "number" && Number.isFinite(fallback)) {
+    return normalizeFontSizePt(fallback);
+  }
+  return undefined;
+}
+
+/**
+ * Course / module body size in px: a chosen point size wins outright,
+ * otherwise the historic fontScale mapping (11.5 / 12.5 / 13.5px) applies
+ * unchanged — an old save renders identically to before.
+ */
+export function printFontPx(fontScale: PaperFontScale, fontSizePt?: number): number {
+  const pt = normalizeFontSizePt(fontSizePt);
+  if (pt !== undefined) return fontPtToPx(pt);
+  if (fontScale === "small") return 11.5;
+  if (fontScale === "large") return 13.5;
+  return 12.5;
+}
+
+/**
+ * Exam body size in px: a chosen point size wins outright, otherwise the
+ * historic mapping (12 / 13 / 15px) applies unchanged.
+ */
+export function examFontPx(
+  fontSize: ExamOptions["fontSize"],
+  fontSizePt?: number,
+): number {
+  const pt = normalizeFontSizePt(fontSizePt);
+  if (pt !== undefined) return fontPtToPx(pt);
+  if (fontSize === "small") return 12;
+  if (fontSize === "large") return 15;
+  return 13;
+}
 
 export const TYPEFACE_OPTIONS: { id: PaperTypeface; label: string; sub: string; stack: string }[] =
   [

@@ -14,7 +14,7 @@ import {
   Sparkles,
   Type,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
 import {
@@ -34,11 +34,15 @@ import {
   SPACING_MAX,
   SPACING_MIN,
   SPACING_STEP,
+  fontPxToPt,
   getPaperDims,
+  normalizeFontSizePt,
   normalizeSpacing,
+  printFontPx,
   resolvePrintMargins,
 } from "@/lib/print-options";
 import { CustomPaperControl } from "@/components/print/custom-paper-control";
+import { FontSizeDropdown } from "@/components/print/font-size-dropdown";
 import { MarginControl } from "@/components/print/print-margin-control";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
@@ -165,13 +169,28 @@ function loadOptions(): ModulePrintOptions {
       // room on both sides again
       headerInset: clampInset(parsed.headerInset),
       footerInset: clampInset(parsed.footerInset),
+      // A corrupt or out-of-range saved point size falls back to the
+      // fontScale mapping instead of printing at a wild size.
+      fontSizePt: normalizeFontSizePt(parsed.fontSizePt),
     };
   } catch {
     return defaultModulePrintOptions;
   }
 }
 
-export function ModulePrintStudio({ module }: { module: Module }) {
+export function ModulePrintStudio({
+  module,
+  sidebarTop,
+}: {
+  module: Module;
+  /**
+   * Optional panel rendered above the print-options panel in the left
+   * rail — the print hub passes its item picker here, so the picker is
+   * the rail's first item like the exam tab's deck picker. Per-item
+   * print routes don't pass it and render exactly as before.
+   */
+  sidebarTop?: ReactNode;
+}) {
   const { state, updateSettings } = useKnowly();
   const [options, setOptions] = useState<ModulePrintOptions>(loadOptions);
   const [docxWorking, setDocxWorking] = useState(false);
@@ -226,6 +245,7 @@ export function ModulePrintStudio({ module }: { module: Module }) {
           paper: options.paper,
           orientation: options.orientation,
           fontScale: options.fontScale,
+          fontSizePt: options.fontSizePt,
           typeface: options.typeface,
           spacing: options.spacing,
           footerStyle: options.footerStyle,
@@ -300,344 +320,356 @@ export function ModulePrintStudio({ module }: { module: Module }) {
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-          <div className="panel print-hide space-y-5 self-start p-5">
-            <OptionGroup icon={<Ruler className="size-4 text-primary" />} label="Paper">
-              <div className="flex flex-wrap gap-1.5">
-                {PAPER_SIZE_OPTIONS.map((size) => (
-                  <Chip
-                    key={size.id}
-                    active={options.paper === size.id}
-                    onClick={() => patch({ paper: size.id })}
-                    label={size.label}
-                    sub={size.sub}
-                  />
-                ))}
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                <Chip
-                  active={options.orientation === "portrait"}
-                  onClick={() => patch({ orientation: "portrait" })}
-                  label="Portrait"
-                />
-                <Chip
-                  active={options.orientation === "landscape"}
-                  onClick={() => patch({ orientation: "landscape" })}
-                  label="Landscape"
-                />
-              </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {PAPER_COLUMN_OPTIONS.map((column) => (
-                  <Chip
-                    key={column.id}
-                    active={(options.columns ?? 1) === column.id}
-                    onClick={() => patch({ columns: column.id })}
-                    label={column.label}
-                    sub={column.sub}
-                  />
-                ))}
-              </div>
-              <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                Two columns flows the lesson into a dense newspaper-style layout — same
-                content, about half the pages. Word export stays single-column.
-              </p>
-              {options.paper === "custom" && (
-                <div className="mt-3">
-                  <CustomPaperControl
-                    value={options.customPaper ?? CUSTOM_PAPER_DEFAULT}
-                    onChange={(customPaper) => patch({ customPaper })}
-                  />
-                </div>
-              )}
-              <div className="mt-3">
-                <MarginControl
-                  value={resolvePrintMargins(
-                    options.margins,
-                    undefined,
-                    PRINT_MARGIN_HALF_INCH_MM,
-                  )}
-                  onChange={(margins) => patch({ margins })}
-                />
-              </div>
-              <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                The margins above are the margins that print — pick “Margins: None” when
-                printing and the paper art still runs edge to edge.
-              </p>
-            </OptionGroup>
-
-            <OptionGroup icon={<Type className="size-4 text-primary" />} label="Typography">
-              {/* One font: the paper always prints in the default font, so
-                  there is no typeface picker here any more. The saved
-                  typeface field stays for old saves and the Word export. */}
-              <div className="flex flex-wrap gap-1.5">
-                {FONT_SCALE_OPTIONS.map((scale) => (
-                  <Chip
-                    key={scale.id}
-                    active={options.fontScale === scale.id}
-                    onClick={() => patch({ fontScale: scale.id })}
-                    label={scale.label}
-                  />
-                ))}
-              </div>
-              <div className="mt-3">
-                <div className="mb-1.5 flex items-baseline justify-between">
-                  <span className="text-[12px] font-medium">Spacing</span>
-                  <span className="text-[12px] font-semibold tabular-nums text-foreground">
-                    {normalizeSpacing(options.spacing)}%
-                  </span>
-                </div>
-                <Slider
-                  value={[normalizeSpacing(options.spacing)]}
-                  min={SPACING_MIN}
-                  max={SPACING_MAX}
-                  step={SPACING_STEP}
-                  onValueChange={([value]) =>
-                    patch({ spacing: value ?? normalizeSpacing(options.spacing) })
-                  }
-                  aria-label="Spacing"
-                />
-                <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
-                  Lower is denser — tightens line and paragraph gaps. 85% is the default.
-                </p>
-              </div>
-            </OptionGroup>
-
-            <OptionGroup icon={<ListChecks className="size-4 text-primary" />} label="Questions">
-              <p className="text-[11px] leading-4 text-muted-foreground">
-                The same question options as exam print — numbering, choice letters and
-                ruled lines for open questions.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                <Chip
-                  active={(options.numberStyle ?? "dot") === "dot"}
-                  onClick={() => patch({ numberStyle: "dot" })}
-                  label="1."
-                />
-                <Chip
-                  active={(options.numberStyle ?? "dot") === "q"}
-                  onClick={() => patch({ numberStyle: "q" })}
-                  label="Q1."
-                />
-                <Chip
-                  active={(options.numberStyle ?? "dot") === "paren"}
-                  onClick={() => patch({ numberStyle: "paren" })}
-                  label="(1)"
-                />
-                <Chip
-                  active={(options.optionCase ?? "upper") === "upper"}
-                  onClick={() => patch({ optionCase: "upper" })}
-                  label="A. B. C."
-                />
-                <Chip
-                  active={(options.optionCase ?? "upper") === "lower"}
-                  onClick={() => patch({ optionCase: "lower" })}
-                  label="a. b. c."
-                />
-              </div>
-              <div className="mt-3">
-                <div className="mb-1.5 flex items-baseline justify-between">
-                  <span className="text-[12px] font-medium">
-                    Answer lines: {options.answerLines ?? 2}
-                  </span>
-                </div>
-                <Slider
-                  value={[options.answerLines ?? 2]}
-                  min={1}
-                  max={8}
-                  step={1}
-                  onValueChange={([value]) => patch({ answerLines: value ?? 2 })}
-                  aria-label="Answer lines"
-                />
-                <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
-                  Ruled lines after fill-in-the-blank, short-answer and flashcard questions.
-                </p>
-              </div>
-            </OptionGroup>
-
-            <OptionGroup icon={<Heading1 className="size-4 text-primary" />} label="Header">
-              <div className="space-y-3">
-                <ToggleRow
-                  label="Hero"
-                  description="Show the hero at all — as a full cover page or the compact hero picked below."
-                  checked={options.includeTitlePage}
-                  onChange={(value) => patch({ includeTitlePage: value })}
-                />
+          <div className="space-y-6 self-start print-hide">
+            {sidebarTop}
+            <div className="panel space-y-5 p-5">
+              <OptionGroup icon={<Ruler className="size-4 text-primary" />} label="Paper">
                 <div className="flex flex-wrap gap-1.5">
-                  {HERO_LAYOUT_OPTIONS.map((hero) => (
+                  {PAPER_SIZE_OPTIONS.map((size) => (
                     <Chip
-                      key={hero.id}
-                      active={(options.heroLayout ?? "page") === hero.id}
-                      onClick={() => patch({ heroLayout: hero.id })}
-                      label={hero.label}
-                      sub={hero.sub}
+                      key={size.id}
+                      active={options.paper === size.id}
+                      onClick={() => patch({ paper: size.id })}
+                      label={size.label}
+                      sub={size.sub}
                     />
                   ))}
                 </div>
-                <p className="text-[11px] leading-4 text-muted-foreground">
-                  {(options.heroLayout ?? "page") === "compact"
-                    ? "The hero sits at the top of page 1, sized to its own content up to about a third of the page; the lesson starts underneath it."
-                    : "The hero gets sheet 1 to itself and the lesson proper starts on page 2."}
-                </p>
-                <ToggleRow
-                  label="Page header"
-                  description="Quick switch: module name in small caps on later pages."
-                  checked={options.runningHeader}
-                  onChange={(value) => patch({ runningHeader: value })}
-                />
-              </div>
-            </OptionGroup>
-
-            <OptionGroup icon={<Palette className="size-4 text-primary" />} label="Cover colour">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  title="Module color"
-                  aria-label="Module color"
-                  onClick={() => patch({ coverTheme: "module" })}
-                  aria-pressed={options.coverTheme === "module"}
-                  className={cn(
-                    "press flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors",
-                    options.coverTheme === "module"
-                      ? "border-primary bg-primary/15 text-foreground"
-                      : "border-border text-muted-foreground hover:border-primary/40",
-                  )}
-                >
-                  <span
-                    aria-hidden
-                    className="size-3.5 rounded-full"
-                    style={{ background: module.color || "#3b5bdb" }}
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Chip
+                    active={options.orientation === "portrait"}
+                    onClick={() => patch({ orientation: "portrait" })}
+                    label="Portrait"
                   />
-                  Module color
-                </button>
-                {COLOR_THEMES.map((theme) => (
-                  <button
-                    key={theme.id}
-                    type="button"
-                    title={`${theme.label} — ${theme.blurb}`}
-                    aria-label={theme.label}
-                    aria-pressed={options.coverTheme === theme.id}
-                    onClick={() => patch({ coverTheme: theme.id })}
-                    className={cn(
-                      "press size-7 rounded-full border-2 transition-transform",
-                      options.coverTheme === theme.id
-                        ? "scale-110 border-foreground"
-                        : "border-transparent hover:scale-105",
-                    )}
-                    style={{
-                      background: `linear-gradient(135deg, ${theme.colors.primary}, ${theme.colors.accent})`,
-                    }}
-                  />
-                ))}
-              </div>
-              <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                {options.coverTheme === "module"
-                  ? "Hue of the cover page, and of the compact or in-flow hero. The paper theme below designs it."
-                  : `${getColorTheme(options.coverTheme)?.label ?? "Palette"} sets the cover's hue; the paper theme below designs it.`}
-              </p>
-            </OptionGroup>
-
-            <OptionGroup icon={<Palette className="size-4 text-primary" />} label="Paper theme">
-              <div className="flex gap-2 mb-3">
-                <div className="flex-1">
-                  <PaperThemePicker
-                    theme={options.theme}
-                    palette={options.palette}
-                    baseAccent={module.color || "#3b5bdb"}
-                    baseLabel="Module colour"
-                    onTheme={(theme) => {
-                      patch({ theme });
-                      updateSettings({ documentTheme: theme });
-                    }}
-                    onPalette={(palette) => patch({ palette })}
-                    onBrowseMarketplace={() => setMarketplaceOpen(true)}
+                  <Chip
+                    active={options.orientation === "landscape"}
+                    onClick={() => patch({ orientation: "landscape" })}
+                    label="Landscape"
                   />
                 </div>
-              </div>
-            </OptionGroup>
-
-            <OptionGroup icon={<Printer className="size-4 text-primary" />} label="Print style">
-              <PrintStyleMenu
-                value={options.printStyle}
-                onChange={(printStyle) => patch({ printStyle })}
-              />
-            </OptionGroup>
-
-            <OptionGroup icon={<Columns2 className="size-4 text-primary" />} label="Page furniture">
-              <div className="flex flex-wrap gap-1.5">
-                {FOOTER_OPTIONS.map((footer) => (
-                  <Chip
-                    key={footer.id}
-                    active={options.footerStyle === footer.id}
-                    onClick={() => patch({ footerStyle: footer.id })}
-                    label={footer.label}
-                    sub={footer.sub}
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {PAPER_COLUMN_OPTIONS.map((column) => (
+                    <Chip
+                      key={column.id}
+                      active={(options.columns ?? 1) === column.id}
+                      onClick={() => patch({ columns: column.id })}
+                      label={column.label}
+                      sub={column.sub}
+                    />
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                  Two columns flows the lesson into a dense newspaper-style layout — same
+                  content, about half the pages. Word export stays single-column.
+                </p>
+                {options.paper === "custom" && (
+                  <div className="mt-3">
+                    <CustomPaperControl
+                      value={options.customPaper ?? CUSTOM_PAPER_DEFAULT}
+                      onChange={(customPaper) => patch({ customPaper })}
+                    />
+                  </div>
+                )}
+                <div className="mt-3">
+                  <MarginControl
+                    value={resolvePrintMargins(
+                      options.margins,
+                      undefined,
+                      PRINT_MARGIN_HALF_INCH_MM,
+                    )}
+                    onChange={(margins) => patch({ margins })}
                   />
-                ))}
-              </div>
-            </OptionGroup>
+                </div>
+                <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                  The margins above are the margins that print — pick “Margins: None” when
+                  printing and the paper art still runs edge to edge.
+                </p>
+              </OptionGroup>
 
-            <OptionGroup
-              icon={<MoveVertical className="size-4 text-primary" />}
-              label="Header & footer position"
-            >
-              <div className="space-y-4">
-                <SliderRow
-                  label="Header"
-                  description="Starts at the margin (the middle of the range) — drag either way to move the header up towards the edge or down into the page. The content makes room automatically."
-                  value={options.headerInset ?? 0}
-                  labels={{ positive: "down", negative: "up" }}
-                  onChange={(value) => patch({ headerInset: value })}
-                />
-                <SliderRow
-                  label="Footer"
-                  description="Starts at the margin (the middle of the range) — drag either way to lift the footer up or drop it towards the edge. The content makes room automatically."
-                  value={options.footerInset ?? 0}
-                  labels={{ positive: "up", negative: "down" }}
-                  onChange={(value) => patch({ footerInset: value })}
-                />
-              </div>
-            </OptionGroup>
+              <OptionGroup icon={<Type className="size-4 text-primary" />} label="Typography">
+                {/* One font: the paper always prints in the default font, so
+                    there is no typeface picker here any more. The saved
+                    typeface field stays for old saves and the Word export. */}
+                <div className="flex flex-wrap gap-1.5">
+                  {FONT_SCALE_OPTIONS.map((scale) => (
+                    <Chip
+                      key={scale.id}
+                      active={
+                        options.fontScale === scale.id && options.fontSizePt === undefined
+                      }
+                      onClick={() => patch({ fontScale: scale.id, fontSizePt: undefined })}
+                      label={scale.label}
+                    />
+                  ))}
+                </div>
+                <div className="mt-3">
+                  <FontSizeDropdown
+                    fontSizePt={options.fontSizePt}
+                    scalePt={fontPxToPt(printFontPx(options.fontScale))}
+                    onPtChange={(fontSizePt) => patch({ fontSizePt })}
+                  />
+                </div>
+                <div className="mt-3">
+                  <div className="mb-1.5 flex items-baseline justify-between">
+                    <span className="text-[12px] font-medium">Spacing</span>
+                    <span className="text-[12px] font-semibold tabular-nums text-foreground">
+                      {normalizeSpacing(options.spacing)}%
+                    </span>
+                  </div>
+                  <Slider
+                    value={[normalizeSpacing(options.spacing)]}
+                    min={SPACING_MIN}
+                    max={SPACING_MAX}
+                    step={SPACING_STEP}
+                    onValueChange={([value]) =>
+                      patch({ spacing: value ?? normalizeSpacing(options.spacing) })
+                    }
+                    aria-label="Spacing"
+                  />
+                  <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                    Lower is denser — tightens line and paragraph gaps. 85% is the default.
+                  </p>
+                </div>
+              </OptionGroup>
 
-            <OptionGroup icon={<ScrollText className="size-4 text-primary" />} label="Study sheet">
-              <div className="space-y-3">
-                <ToggleRow
-                  label="Answer key"
-                  description="Every checkpoint answer, printed at the end."
-                  checked={options.includeAnswerKey}
-                  onChange={(value) => patch({ includeAnswerKey: value })}
-                />
-                <ToggleRow
-                  label="My notes"
-                  description="Include your personal notes under the lesson."
-                  checked={options.includeNotes}
-                  onChange={(value) => patch({ includeNotes: value })}
-                />
-              </div>
-            </OptionGroup>
+              <OptionGroup icon={<ListChecks className="size-4 text-primary" />} label="Questions">
+                <p className="text-[11px] leading-4 text-muted-foreground">
+                  The same question options as exam print — numbering, choice letters and
+                  ruled lines for open questions.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <Chip
+                    active={(options.numberStyle ?? "dot") === "dot"}
+                    onClick={() => patch({ numberStyle: "dot" })}
+                    label="1."
+                  />
+                  <Chip
+                    active={(options.numberStyle ?? "dot") === "q"}
+                    onClick={() => patch({ numberStyle: "q" })}
+                    label="Q1."
+                  />
+                  <Chip
+                    active={(options.numberStyle ?? "dot") === "paren"}
+                    onClick={() => patch({ numberStyle: "paren" })}
+                    label="(1)"
+                  />
+                  <Chip
+                    active={(options.optionCase ?? "upper") === "upper"}
+                    onClick={() => patch({ optionCase: "upper" })}
+                    label="A. B. C."
+                  />
+                  <Chip
+                    active={(options.optionCase ?? "upper") === "lower"}
+                    onClick={() => patch({ optionCase: "lower" })}
+                    label="a. b. c."
+                  />
+                </div>
+                <div className="mt-3">
+                  <div className="mb-1.5 flex items-baseline justify-between">
+                    <span className="text-[12px] font-medium">
+                      Answer lines: {options.answerLines ?? 2}
+                    </span>
+                  </div>
+                  <Slider
+                    value={[options.answerLines ?? 2]}
+                    min={1}
+                    max={8}
+                    step={1}
+                    onValueChange={([value]) => patch({ answerLines: value ?? 2 })}
+                    aria-label="Answer lines"
+                  />
+                  <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                    Ruled lines after fill-in-the-blank, short-answer and flashcard questions.
+                  </p>
+                </div>
+              </OptionGroup>
 
-            <OptionGroup icon={<Edit3 className="size-4 text-primary" />} label="Edit">
-              <ToggleRow
-                label="Live edit"
-                description="Edit right on the preview. Press Enter to start a new page or Shift+Enter for a line break. Changes are kept in this browser for this module."
-                checked={options.editMode === true}
-                onChange={(value) => patch({ editMode: value })}
-              />
-            </OptionGroup>
+              <OptionGroup icon={<Heading1 className="size-4 text-primary" />} label="Header">
+                <div className="space-y-3">
+                  <ToggleRow
+                    label="Hero"
+                    description="Show the hero at all — as a full cover page or the compact hero picked below."
+                    checked={options.includeTitlePage}
+                    onChange={(value) => patch({ includeTitlePage: value })}
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {HERO_LAYOUT_OPTIONS.map((hero) => (
+                      <Chip
+                        key={hero.id}
+                        active={(options.heroLayout ?? "page") === hero.id}
+                        onClick={() => patch({ heroLayout: hero.id })}
+                        label={hero.label}
+                        sub={hero.sub}
+                      />
+                    ))}
+                  </div>
+                  <p className="text-[11px] leading-4 text-muted-foreground">
+                    {(options.heroLayout ?? "page") === "compact"
+                      ? "The hero sits at the top of page 1, sized to its own content up to about a third of the page; the lesson starts underneath it."
+                      : "The hero gets sheet 1 to itself and the lesson proper starts on page 2."}
+                  </p>
+                  <ToggleRow
+                    label="Page header"
+                    description="Quick switch: module name in small caps on later pages."
+                    checked={options.runningHeader}
+                    onChange={(value) => patch({ runningHeader: value })}
+                  />
+                </div>
+              </OptionGroup>
 
-            <div className="flex items-center justify-between rounded-xl border border-border bg-surface/50 p-3 text-[11px] leading-5 text-muted-foreground">
-              <span>
-                {PAPER_SIZE_OPTIONS.find((s) => s.id === options.paper)?.label} ·{" "}
-                {Math.round((dims.width / 96) * 10) / 10}" ×{" "}
-                {Math.round((dims.height / 96) * 10) / 10}" — full-page title sheet, then the lesson
-                flow.
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setOptions(defaultModulePrintOptions)}
-                title="Reset all options"
+              <OptionGroup icon={<Palette className="size-4 text-primary" />} label="Cover colour">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    title="Module color"
+                    aria-label="Module color"
+                    onClick={() => patch({ coverTheme: "module" })}
+                    aria-pressed={options.coverTheme === "module"}
+                    className={cn(
+                      "press flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors",
+                      options.coverTheme === "module"
+                        ? "border-primary bg-primary/15 text-foreground"
+                        : "border-border text-muted-foreground hover:border-primary/40",
+                    )}
+                  >
+                    <span
+                      aria-hidden
+                      className="size-3.5 rounded-full"
+                      style={{ background: module.color || "#3b5bdb" }}
+                    />
+                    Module color
+                  </button>
+                  {COLOR_THEMES.map((theme) => (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      title={`${theme.label} — ${theme.blurb}`}
+                      aria-label={theme.label}
+                      aria-pressed={options.coverTheme === theme.id}
+                      onClick={() => patch({ coverTheme: theme.id })}
+                      className={cn(
+                        "press size-7 rounded-full border-2 transition-transform",
+                        options.coverTheme === theme.id
+                          ? "scale-110 border-foreground"
+                          : "border-transparent hover:scale-105",
+                      )}
+                      style={{
+                        background: `linear-gradient(135deg, ${theme.colors.primary}, ${theme.colors.accent})`,
+                      }}
+                    />
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                  {options.coverTheme === "module"
+                    ? "Hue of the cover page, and of the compact or in-flow hero. The paper theme below designs it."
+                    : `${getColorTheme(options.coverTheme)?.label ?? "Palette"} sets the cover's hue; the paper theme below designs it.`}
+                </p>
+              </OptionGroup>
+
+              <OptionGroup icon={<Palette className="size-4 text-primary" />} label="Paper theme">
+                <div className="flex gap-2 mb-3">
+                  <div className="flex-1">
+                    <PaperThemePicker
+                      theme={options.theme}
+                      palette={options.palette}
+                      baseAccent={module.color || "#3b5bdb"}
+                      baseLabel="Module colour"
+                      onTheme={(theme) => {
+                        patch({ theme });
+                        updateSettings({ documentTheme: theme });
+                      }}
+                      onPalette={(palette) => patch({ palette })}
+                      onBrowseMarketplace={() => setMarketplaceOpen(true)}
+                    />
+                  </div>
+                </div>
+              </OptionGroup>
+
+              <OptionGroup icon={<Printer className="size-4 text-primary" />} label="Print style">
+                <PrintStyleMenu
+                  value={options.printStyle}
+                  onChange={(printStyle) => patch({ printStyle })}
+                />
+              </OptionGroup>
+
+              <OptionGroup icon={<Columns2 className="size-4 text-primary" />} label="Page furniture">
+                <div className="flex flex-wrap gap-1.5">
+                  {FOOTER_OPTIONS.map((footer) => (
+                    <Chip
+                      key={footer.id}
+                      active={options.footerStyle === footer.id}
+                      onClick={() => patch({ footerStyle: footer.id })}
+                      label={footer.label}
+                      sub={footer.sub}
+                    />
+                  ))}
+                </div>
+              </OptionGroup>
+
+              <OptionGroup
+                icon={<MoveVertical className="size-4 text-primary" />}
+                label="Header & footer position"
               >
-                <RotateCcw /> Reset
-              </Button>
+                <div className="space-y-4">
+                  <SliderRow
+                    label="Header"
+                    description="Starts at the margin (the middle of the range) — drag either way to move the header up towards the edge or down into the page. The content makes room automatically."
+                    value={options.headerInset ?? 0}
+                    labels={{ positive: "down", negative: "up" }}
+                    onChange={(value) => patch({ headerInset: value })}
+                  />
+                  <SliderRow
+                    label="Footer"
+                    description="Starts at the margin (the middle of the range) — drag either way to lift the footer up or drop it towards the edge. The content makes room automatically."
+                    value={options.footerInset ?? 0}
+                    labels={{ positive: "up", negative: "down" }}
+                    onChange={(value) => patch({ footerInset: value })}
+                  />
+                </div>
+              </OptionGroup>
+
+              <OptionGroup icon={<ScrollText className="size-4 text-primary" />} label="Study sheet">
+                <div className="space-y-3">
+                  <ToggleRow
+                    label="Answer key"
+                    description="Every checkpoint answer, printed at the end."
+                    checked={options.includeAnswerKey}
+                    onChange={(value) => patch({ includeAnswerKey: value })}
+                  />
+                  <ToggleRow
+                    label="My notes"
+                    description="Include your personal notes under the lesson."
+                    checked={options.includeNotes}
+                    onChange={(value) => patch({ includeNotes: value })}
+                  />
+                </div>
+              </OptionGroup>
+
+              <OptionGroup icon={<Edit3 className="size-4 text-primary" />} label="Edit">
+                <ToggleRow
+                  label="Live edit"
+                  description="Edit right on the preview. Press Enter to start a new page or Shift+Enter for a line break. Changes are kept in this browser for this module."
+                  checked={options.editMode === true}
+                  onChange={(value) => patch({ editMode: value })}
+                />
+              </OptionGroup>
+
+              <div className="flex items-center justify-between rounded-xl border border-border bg-surface/50 p-3 text-[11px] leading-5 text-muted-foreground">
+                <span>
+                  {PAPER_SIZE_OPTIONS.find((s) => s.id === options.paper)?.label} ·{" "}
+                  {Math.round((dims.width / 96) * 10) / 10}" ×{" "}
+                  {Math.round((dims.height / 96) * 10) / 10}" — full-page title sheet, then the lesson
+                  flow.
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setOptions(defaultModulePrintOptions)}
+                  title="Reset all options"
+                >
+                  <RotateCcw /> Reset
+                </Button>
+              </div>
             </div>
           </div>
 

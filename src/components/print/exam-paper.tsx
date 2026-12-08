@@ -7,6 +7,7 @@ import {
   type QuestionEdit,
 } from "@/lib/exam-print";
 import {
+  examFontPx,
   getPaperDims,
   PRINT_MARGIN_HALF_INCH_MM,
   resolvePrintMargins,
@@ -251,12 +252,11 @@ export function ExamPaper({
   );
   const totalMarks = questions.length * Math.max(0, options.pointsPerQuestion);
   const gap = options.spacing === "compact" ? "space-y-4" : "space-y-7";
-  const size =
-    options.fontSize === "small"
-      ? "text-[12px]"
-      : options.fontSize === "large"
-        ? "text-[15px]"
-        : "text-[13px]";
+  // A chosen point size wins; otherwise the historic small/normal/large
+  // sizes (12 / 13 / 15px) apply unchanged — an old save prints identically.
+  // No font picker: every paper prints in the default font (see themeStyle
+  // below); this is size only.
+  const fontPx = examFontPx(options.fontSize, options.fontSizePt);
   const centered = options.headerAlign === "center";
   // The same paper path course/module/flashcards use: paperThemeVars resolves
   // the theme + palette (palettes stay gated per theme), documentThemeStyle
@@ -317,10 +317,9 @@ export function ExamPaper({
         `paper-theme-${skin.theme.id}`,
         themed && "exam-paper-themed",
         options.printStyle === "friendly" && "print-friendly",
-        size,
       )}
       data-document-theme={skin.theme.id}
-      style={themeStyle}
+      style={{ ...themeStyle, fontSize: fontPx }}
     >
       <style>{examPrintStylesheet(dims)}</style>
       {options.headerText?.trim() && (

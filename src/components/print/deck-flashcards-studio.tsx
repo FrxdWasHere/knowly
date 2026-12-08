@@ -1,22 +1,26 @@
 import { Link } from "@tanstack/react-router";
 import { FileDown, Layers, Palette, Printer, RotateCcw, Ruler, Scissors, Type } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
 import {
   CUSTOM_PAPER_DEFAULT,
   FONT_SCALE_OPTIONS,
   PAPER_SIZE_OPTIONS,
+  fontPxToPt,
   getPaperDims,
   marginsAreUniform,
+  normalizeFontSizePt,
   resolvePrintMargins,
 } from "@/lib/print-options";
 import { PRINT_MARGIN_DEFAULT_MM } from "@/components/print/course-paper";
 import { CustomPaperControl } from "@/components/print/custom-paper-control";
+import { FontSizeDropdown } from "@/components/print/font-size-dropdown";
 import {
   DeckFlashcardsPaper,
   defaultDeckFlashcardsOptions,
   effectiveCardsPerSheet,
+  flashcardFontPx,
   flashcardSheetCount,
   normalizeFlashcardsPaper,
   STORAGE_KEY_DECK_FLASHCARDS_PRINT,
@@ -96,16 +100,32 @@ function loadOptionsSync(): DeckFlashcardsOptions {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY_DECK_FLASHCARDS_PRINT);
     if (!raw) return defaultDeckFlashcardsOptions;
+    const parsed = JSON.parse(raw) as DeckFlashcardsOptions;
     return {
       ...defaultDeckFlashcardsOptions,
-      ...(JSON.parse(raw) as DeckFlashcardsOptions),
+      ...parsed,
+      // A corrupt or out-of-range saved point size falls back to the
+      // fontScale mapping instead of printing at a wild size.
+      fontSizePt: normalizeFontSizePt(parsed.fontSizePt),
     };
   } catch {
     return defaultDeckFlashcardsOptions;
   }
 }
 
-export function DeckFlashcardsStudio({ deck }: { deck: Deck }) {
+export function DeckFlashcardsStudio({
+  deck,
+  sidebarTop,
+}: {
+  deck: Deck;
+  /**
+   * Optional panel rendered above the print-options panel in the left
+   * rail — the print hub passes its item picker here, so the picker is
+   * the rail's first item like the exam tab's deck picker. Per-item
+   * print routes don't pass it and render exactly as before.
+   */
+  sidebarTop?: ReactNode;
+}) {
   const { state, updateSettings } = useKnowly();
   const [options, setOptions] = useState<DeckFlashcardsOptions>(loadOptionsSync);
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
@@ -228,206 +248,221 @@ export function DeckFlashcardsStudio({ deck }: { deck: Deck }) {
           </div>
         ) : (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-            <div className="panel print-hide space-y-5 self-start p-5">
-              <OptionGroup icon={<Ruler className="size-4 text-primary" />} label="Paper">
-                <div className="flex flex-wrap gap-1.5">
-                  {PAPER_SIZE_OPTIONS.map((size) => (
+            <div className="space-y-6 self-start print-hide">
+              {sidebarTop}
+              <div className="panel space-y-5 p-5">
+                <OptionGroup icon={<Ruler className="size-4 text-primary" />} label="Paper">
+                  <div className="flex flex-wrap gap-1.5">
+                    {PAPER_SIZE_OPTIONS.map((size) => (
+                      <Chip
+                        key={size.id}
+                        active={paper === size.id}
+                        onClick={() => patch({ paper: size.id })}
+                        label={size.label}
+                        sub={size.sub}
+                      />
+                    ))}
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     <Chip
-                      key={size.id}
-                      active={paper === size.id}
-                      onClick={() => patch({ paper: size.id })}
-                      label={size.label}
-                      sub={size.sub}
+                      active={options.orientation === "portrait"}
+                      onClick={() => patch({ orientation: "portrait" })}
+                      label="Portrait"
                     />
-                  ))}
-                </div>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  <Chip
-                    active={options.orientation === "portrait"}
-                    onClick={() => patch({ orientation: "portrait" })}
-                    label="Portrait"
-                  />
-                  <Chip
-                    active={options.orientation === "landscape"}
-                    onClick={() => patch({ orientation: "landscape" })}
-                    label="Landscape"
-                  />
-                </div>
-                {paper === "custom" && (
-                  <div className="mt-3">
-                    <CustomPaperControl
-                      value={options.customPaper ?? CUSTOM_PAPER_DEFAULT}
-                      onChange={(customPaper) => patch({ customPaper })}
+                    <Chip
+                      active={options.orientation === "landscape"}
+                      onClick={() => patch({ orientation: "landscape" })}
+                      label="Landscape"
                     />
                   </div>
-                )}
-                <div className="mt-3">
-                  <MarginControl
-                    value={resolvePrintMargins(
-                      options.margins,
-                      options.marginMm,
-                      PRINT_MARGIN_DEFAULT_MM,
-                    )}
-                    onChange={(margins) => {
-                      // Keep the legacy uniform field in step while the
-                      // sides agree, so old saves and the Word export
-                      // still see the same margin.
-                      const uniform = marginsAreUniform(margins);
-                      patch(
-                        uniform === null
-                          ? { margins }
-                          : { margins, marginMm: uniform },
-                      );
-                    }}
-                  />
-                </div>
-                <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                  Margins are settable above, per side — Small (6 mm) is the
-                  default, so more fits on each card. Pick “Margins: None”
-                  when printing and the card still sits centred. For
-                  double-sided printing, flip on the short edge in portrait
-                  and the long edge in landscape, so each back lands behind
-                  its front. Pick the matching paper size in the print
-                  dialog, or the printer will scale the cards.
-                </p>
-              </OptionGroup>
-
-              <OptionGroup icon={<Layers className="size-4 text-primary" />} label="Which cards">
-                <div className="flex flex-wrap gap-1.5">
-                  {SUBSET_OPTIONS.map((subset) => (
-                    <Chip
-                      key={subset.id}
-                      active={(options.subset ?? "all") === subset.id}
-                      onClick={() => patch({ subset: subset.id })}
-                      label={subset.label}
-                      sub={subset.hint}
-                    />
-                  ))}
-                </div>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  <Chip
-                    active={(options.typeFilter ?? "all") === "all"}
-                    onClick={() => patch({ typeFilter: "all" })}
-                    label="All types"
-                  />
-                  {(questionTypes as readonly QuestionType[]).map((type) => (
-                    <Chip
-                      key={type}
-                      active={options.typeFilter === type}
-                      onClick={() => patch({ typeFilter: type })}
-                      label={TYPE_LABELS[type]}
-                    />
-                  ))}
-                </div>
-                <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                  Print a small targeted set — the cards due today, the ones you keep
-                  missing, or one question type — instead of the whole deck.
-                </p>
-              </OptionGroup>
-
-              <OptionGroup icon={<Scissors className="size-4 text-primary" />} label="Faces & cutting">
-                <div className="flex flex-wrap gap-1.5">
-                  {SIDES_OPTIONS.map((side) => (
-                    <Chip
-                      key={side.id}
-                      active={(options.sides ?? "both") === side.id}
-                      onClick={() => patch({ sides: side.id })}
-                      label={side.label}
-                    />
-                  ))}
-                </div>
-                <label className="mt-3 flex items-center justify-between gap-3 text-xs">
-                  <span>
-                    Cut guides
-                    <span className="block text-[11px] text-muted-foreground">
-                      Dashed cut lines plus a scissors marker on each card edge.
-                    </span>
-                  </span>
-                  <Switch
-                    checked={options.cutGuides ?? false}
-                    onCheckedChange={(v) => patch({ cutGuides: v })}
-                    aria-label="Cut guides"
-                  />
-                </label>
-                {supportsPerSheet && (
-                  <>
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {([1, 2, 4] as const).map((n) => (
-                        <Chip
-                          key={n}
-                          active={perSheet === n}
-                          onClick={() => patch({ cardsPerSheet: n })}
-                          label={`${n} per sheet`}
-                        />
-                      ))}
+                  {paper === "custom" && (
+                    <div className="mt-3">
+                      <CustomPaperControl
+                        value={options.customPaper ?? CUSTOM_PAPER_DEFAULT}
+                        onChange={(customPaper) => patch({ customPaper })}
+                      />
                     </div>
-                    <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                      2 or 4 per sheet is for single-sided printing — cut the cards apart
-                      afterwards. Keep 1 per sheet for double-sided printing.
-                    </p>
-                  </>
-                )}
-              </OptionGroup>
-
-              <OptionGroup icon={<Type className="size-4 text-primary" />} label="Typography">
-                <div className="flex flex-wrap gap-1.5">
-                  {FONT_SCALE_OPTIONS.map((scale) => (
-                    <Chip
-                      key={scale.id}
-                      active={(options.fontScale ?? "normal") === scale.id}
-                      onClick={() => patch({ fontScale: scale.id })}
-                      label={scale.label}
-                    />
-                  ))}
-                </div>
-                <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                  Card type also scales with the paper — A7 reads smaller than A4.
-                </p>
-              </OptionGroup>
-
-              <OptionGroup icon={<Palette className="size-4 text-primary" />} label="Paper theme">
-                <div className="flex gap-2 mb-3">
-                  <div className="flex-1">
-                    <PaperThemePicker
-                      theme={options.theme}
-                      palette={options.palette}
-                      baseAccent={deck.color}
-                      baseLabel="Deck colour"
-                      onTheme={(theme) => {
-                        patch({ theme });
-                        updateSettings({ documentTheme: theme });
+                  )}
+                  <div className="mt-3">
+                    <MarginControl
+                      value={resolvePrintMargins(
+                        options.margins,
+                        options.marginMm,
+                        PRINT_MARGIN_DEFAULT_MM,
+                      )}
+                      onChange={(margins) => {
+                        // Keep the legacy uniform field in step while the
+                        // sides agree, so old saves and the Word export
+                        // still see the same margin.
+                        const uniform = marginsAreUniform(margins);
+                        patch(
+                          uniform === null
+                            ? { margins }
+                            : { margins, marginMm: uniform },
+                        );
                       }}
-                      onPalette={(palette) => patch({ palette })}
-                      onBrowseMarketplace={() => setMarketplaceOpen(true)}
                     />
                   </div>
+                  <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                    Margins are settable above, per side — Small (6 mm) is the
+                    default, so more fits on each card. Pick “Margins: None”
+                    when printing and the card still sits centred. For
+                    double-sided printing, flip on the short edge in portrait
+                    and the long edge in landscape, so each back lands behind
+                    its front. Pick the matching paper size in the print
+                    dialog, or the printer will scale the cards.
+                  </p>
+                </OptionGroup>
+
+                <OptionGroup icon={<Layers className="size-4 text-primary" />} label="Which cards">
+                  <div className="flex flex-wrap gap-1.5">
+                    {SUBSET_OPTIONS.map((subset) => (
+                      <Chip
+                        key={subset.id}
+                        active={(options.subset ?? "all") === subset.id}
+                        onClick={() => patch({ subset: subset.id })}
+                        label={subset.label}
+                        sub={subset.hint}
+                      />
+                    ))}
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <Chip
+                      active={(options.typeFilter ?? "all") === "all"}
+                      onClick={() => patch({ typeFilter: "all" })}
+                      label="All types"
+                    />
+                    {(questionTypes as readonly QuestionType[]).map((type) => (
+                      <Chip
+                        key={type}
+                        active={options.typeFilter === type}
+                        onClick={() => patch({ typeFilter: type })}
+                        label={TYPE_LABELS[type]}
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                    Print a small targeted set — the cards due today, the ones you keep
+                    missing, or one question type — instead of the whole deck.
+                  </p>
+                </OptionGroup>
+
+                <OptionGroup icon={<Scissors className="size-4 text-primary" />} label="Faces & cutting">
+                  <div className="flex flex-wrap gap-1.5">
+                    {SIDES_OPTIONS.map((side) => (
+                      <Chip
+                        key={side.id}
+                        active={(options.sides ?? "both") === side.id}
+                        onClick={() => patch({ sides: side.id })}
+                        label={side.label}
+                      />
+                    ))}
+                  </div>
+                  <label className="mt-3 flex items-center justify-between gap-3 text-xs">
+                    <span>
+                      Cut guides
+                      <span className="block text-[11px] text-muted-foreground">
+                        Dashed cut lines plus a scissors marker on each card edge.
+                      </span>
+                    </span>
+                    <Switch
+                      checked={options.cutGuides ?? false}
+                      onCheckedChange={(v) => patch({ cutGuides: v })}
+                      aria-label="Cut guides"
+                    />
+                  </label>
+                  {supportsPerSheet && (
+                    <>
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {([1, 2, 4] as const).map((n) => (
+                          <Chip
+                            key={n}
+                            active={perSheet === n}
+                            onClick={() => patch({ cardsPerSheet: n })}
+                            label={`${n} per sheet`}
+                          />
+                        ))}
+                      </div>
+                      <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                        2 or 4 per sheet is for single-sided printing — cut the cards apart
+                        afterwards. Keep 1 per sheet for double-sided printing.
+                      </p>
+                    </>
+                  )}
+                </OptionGroup>
+
+                <OptionGroup icon={<Type className="size-4 text-primary" />} label="Typography">
+                  <div className="flex flex-wrap gap-1.5">
+                    {FONT_SCALE_OPTIONS.map((scale) => (
+                      <Chip
+                        key={scale.id}
+                        active={
+                          (options.fontScale ?? "normal") === scale.id &&
+                          options.fontSizePt === undefined
+                        }
+                        onClick={() => patch({ fontScale: scale.id, fontSizePt: undefined })}
+                        label={scale.label}
+                      />
+                    ))}
+                  </div>
+                  <div className="mt-3">
+                    <FontSizeDropdown
+                      fontSizePt={options.fontSizePt}
+                      scalePt={fontPxToPt(
+                        flashcardFontPx(paper, options.fontScale ?? "normal"),
+                      )}
+                      onPtChange={(fontSizePt) => patch({ fontSizePt })}
+                    />
+                  </div>
+                  <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                    Card type also scales with the paper — A7 reads smaller than A4.
+                  </p>
+                </OptionGroup>
+
+                <OptionGroup icon={<Palette className="size-4 text-primary" />} label="Paper theme">
+                  <div className="flex gap-2 mb-3">
+                    <div className="flex-1">
+                      <PaperThemePicker
+                        theme={options.theme}
+                        palette={options.palette}
+                        baseAccent={deck.color}
+                        baseLabel="Deck colour"
+                        onTheme={(theme) => {
+                          patch({ theme });
+                          updateSettings({ documentTheme: theme });
+                        }}
+                        onPalette={(palette) => patch({ palette })}
+                        onBrowseMarketplace={() => setMarketplaceOpen(true)}
+                      />
+                    </div>
+                  </div>
+                </OptionGroup>
+
+                <OptionGroup icon={<Printer className="size-4 text-primary" />} label="Print style">
+                  <PrintStyleMenu
+                    value={options.printStyle}
+                    onChange={(printStyle) => patch({ printStyle })}
+                  />
+                </OptionGroup>
+
+                <div className="flex items-center justify-between rounded-xl border border-border bg-surface/50 p-3 text-[11px] leading-5 text-muted-foreground">
+                  <span>
+                    {PAPER_SIZE_OPTIONS.find((s) => s.id === paper)?.label} ·{" "}
+                    {Math.round((dims.width / 96) * 10) / 10}" ×{" "}
+                    {Math.round((dims.height / 96) * 10) / 10}" — {filteredCards} card
+                    {filteredCards === 1 ? "" : "s"} · {filteredSheets} page
+                    {filteredSheets === 1 ? "" : "s"}
+                    {perSheet > 1 ? ` · ${perSheet} per sheet` : ""}.
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setOptions(defaultDeckFlashcardsOptions)}
+                    title="Reset all options"
+                  >
+                    <RotateCcw /> Reset
+                  </Button>
                 </div>
-              </OptionGroup>
-
-              <OptionGroup icon={<Printer className="size-4 text-primary" />} label="Print style">
-                <PrintStyleMenu
-                  value={options.printStyle}
-                  onChange={(printStyle) => patch({ printStyle })}
-                />
-              </OptionGroup>
-
-              <div className="flex items-center justify-between rounded-xl border border-border bg-surface/50 p-3 text-[11px] leading-5 text-muted-foreground">
-                <span>
-                  {PAPER_SIZE_OPTIONS.find((s) => s.id === paper)?.label} ·{" "}
-                  {Math.round((dims.width / 96) * 10) / 10}" ×{" "}
-                  {Math.round((dims.height / 96) * 10) / 10}" — {filteredCards} card
-                  {filteredCards === 1 ? "" : "s"} · {filteredSheets} page
-                  {filteredSheets === 1 ? "" : "s"}
-                  {perSheet > 1 ? ` · ${perSheet} per sheet` : ""}.
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setOptions(defaultDeckFlashcardsOptions)}
-                  title="Reset all options"
-                >
-                  <RotateCcw /> Reset
-                </Button>
               </div>
             </div>
 
