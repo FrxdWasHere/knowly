@@ -34,6 +34,8 @@ import {
   notifyCloudLocalContentChanged,
 } from "@/lib/cloud-local-content";
 import {
+  FOOTER_HEIGHT,
+  FOOTER_KEEPCLEAR,
   FOOTER_OPTIONS,
   FONT_SCALE_OPTIONS,
   PAPER_SIZE_OPTIONS,
@@ -43,6 +45,7 @@ import {
   SPACING_DEFAULT,
   columnFlowHeight,
   columnWidth,
+  footerFloor,
   getPaperDims,
   isClassicTheme,
   normalizePrintColumns,
@@ -176,12 +179,55 @@ const STORAGE_KEY_MODULE_PAGES = MODULE_PRINT_PAGES_PREFIX.slice(0, -1);
 
 const DEFAULT_ACCENT = "#3b5bdb";
 
-/** Fixed bands inside the margins. Both are always reserved (even when empty)
- *  so every page has exactly the same content height as the paginator budgets. */
-const HEADER_H = 28;
-const FOOTER_H = 28;
-/** Breathing room kept below the last line so nothing ever kisses the footer. */
-const CONTENT_BOTTOM_CLEAR = 14;
+/**
+ * Header/footer geometry — the shared keep-clear model from print-options,
+ * identical to the course paper's values:
+ * - the footer band is FOOTER_HEIGHT (20px) tall and sits on the bottom
+ *   margin, so the lowest point content may reach is footerFloor(padBottom)
+ *   above the sheet edge;
+ * - content keeps FOOTER_KEEPCLEAR (25px) of air above the footer band AND
+ *   the same 25px below the running header, so it never crowds either band.
+ *
+ * The module sheet keeps its in-flow header/footer bands (the course sheet
+ * positions its header/footer absolutely), so the bottom reserve is the
+ * larger of the two formulations: the margin + footer band + keep-clear,
+ * or footerFloor — with the default 48px margins the first wins
+ * (48 + 20 + 25 = 93px above the edge, vs footerFloor's 70px), and with a
+ * tiny bottom margin footerFloor is the floor.
+ */
+export const MODULE_HEADER_BAND_PX = 28;
+/** Footer band height — the shared FOOTER_HEIGHT. */
+export const MODULE_FOOTER_BAND_PX = FOOTER_HEIGHT;
+/** Air kept below the last line so nothing ever kisses the footer. */
+export const MODULE_CONTENT_BOTTOM_CLEAR_PX = FOOTER_KEEPCLEAR;
+/** Same air above the first line, so content never crowds the header. */
+export const MODULE_CONTENT_TOP_CLEAR_PX = FOOTER_KEEPCLEAR;
+
+/** Height of the flex-1 content area on a sheet, given the sheet and its
+ *  margins — the same number the paginator budgets and the print stylesheet
+ *  enforces as the content ceiling, so the three can never disagree. */
+export function moduleContentHeight(
+  sheetHeight: number,
+  padTop: number,
+  padBottom: number,
+  headerInset = 0,
+  footerInset = 0,
+): number {
+  const bottomReserve = Math.max(
+    padBottom + MODULE_FOOTER_BAND_PX + MODULE_CONTENT_BOTTOM_CLEAR_PX,
+    footerFloor(padBottom),
+  );
+  return Math.max(
+    200,
+    sheetHeight -
+      padTop -
+      bottomReserve -
+      MODULE_HEADER_BAND_PX -
+      MODULE_CONTENT_TOP_CLEAR_PX -
+      headerInset -
+      footerInset,
+  );
+}
 
 /**
  * `color-mix(in srgb, <color> <pct>%, transparent)` precomputed to `rgba()`
@@ -715,6 +761,145 @@ const samePages = (a: ModuleUnit[][], b: ModuleUnit[][]) =>
   a.length === b.length &&
   a.every((page, i) => page.length === b[i].length && page.every((u, j) => u === b[i][j]));
 
+/* --------------------------------------------------------------------- *
+ * Two-column fragmentation headroom (module print audit, Dec 2026).
+ *
+ * Root cause, verified in the code: the paginator measures every unit in a
+ * hidden flow one column wide and budgets exactly `contentHeight * 2` of
+ * flow per two-column sheet — zero slack — while the rendered sheet is a
+ * balanced CSS multicol flow whose break rules force waste:
+ *  - headings carry `break-after: avoid` (print stylesheet), so a heading
+ *    whose following unit does not fit in the column moves wholesale to
+ *    the next column, leaving the rest of the first column empty;
+ *  - figures carry `break-inside: avoid`;
+ *  - `pre` (overflow-auto) and the table wrapper (overflow-x-auto) are
+ *    monolithic scroll containers: they cannot split across columns, so
+ *    one that straddles the balance point lands whole in one column and
+ *    leaves a gap in the other.
+ * The tallest column then exceeds `contentHeight` and the excess is cut
+ * off by `.paper-content`'s `max-height: contentHeight; overflow: hidden`
+ * hard ceiling — "cuts off chunks". The ceiling itself is the PR #50
+ * footer-overflow fix and stays: it clips, never overprints the footer.
+ *
+ * The waste one forced move can leave behind is bounded by the height of
+ * the unbreakable unit that moved, so the paginator reserves exactly that
+ * (floored at 5% of a column so plain-prose pages still keep slack for a
+ * heading hop, capped at 20% so one giant table chunk cannot starve a
+ * page). Single-column pages budget exactly and are untouched.
+ *
+ * The heading-orphan rule deliberately stays page-boundary-only: the
+ * paginator outputs pages, not column assignments, so it cannot express
+ * "this heading moves to column 2 of the same page" — the browser already
+ * does that move via `break-after: avoid`, and the headroom above pays for
+ * the gap it leaves. Extending the JS rule to column boundaries would
+ * instead break the page early and waste a whole column.
+ * --------------------------------------------------------------------- */
+
+/** Fragmentation reserve (px) held back from a two-column sheet's budget. */
+export function columnFragmentHeadroom(
+  contentHeight: number,
+  largestUnbreakable: number,
+): number {
+  if (contentHeight <= 0) return 0;
+  const floor = Math.round(contentHeight * 0.05);
+  const cap = Math.round(contentHeight * 0.2);
+  return Math.min(cap, Math.max(floor, Math.round(largestUnbreakable)));
+}
+
+export interface ModulePaginateArgs {
+  units: ModuleUnit[];
+  /** Measured box heights (leading pad included), parallel to `units`. */
+  heights: readonly number[];
+  contentHeight: number;
+  /** Sheet flow budget: `contentHeight` (1 col) or `contentHeight * 2`. */
+  flowHeight: number;
+  columns: PaperColumns;
+  theme?: ExamTheme;
+}
+
+/** Pure paginator: the same loop the measure effect runs, without the DOM. */
+export function paginateModuleUnits({
+  units,
+  heights,
+  contentHeight,
+  flowHeight,
+  columns,
+  theme,
+}: ModulePaginateArgs): ModuleUnit[][] {
+  const built: ModuleUnit[][] = [];
+  // when a blurb would sit tighter than this above the page floor, it
+  // moves to the next page instead of being forced to fit
+  const clearance = Math.round(contentHeight * 0.075);
+  const blurbish = (unit: ModuleUnit) => {
+    const data = unit.data;
+    if (data.kind === "markdown") return data.blurb === true;
+    // split bodies flow like regular text; only the opening card keeps the
+    // whole-blurb bottom clearance
+    if (data.kind === "callout" || data.kind === "example" || data.kind === "notes") {
+      return data.first !== false;
+    }
+    return ["image", "objectives", "checkpoint", "activity"].includes(data.kind);
+  };
+  const isHeading = (unit: ModuleUnit) =>
+    unit.data.kind === "markdown" && /^#{1,6}\s/.test(unit.data.text);
+  // two-column pages budget less than the full flow: see columnFragmentHeadroom
+  const largestUnbreakable = units.reduce(
+    (max, unit, index) => (blurbish(unit) ? Math.max(max, heights[index] ?? 0) : max),
+    0,
+  );
+  const budget =
+    flowHeight - (columns === 2 ? columnFragmentHeadroom(contentHeight, largestUnbreakable) : 0);
+  let current: ModuleUnit[] = [];
+  let cursor = 0;
+  for (const [index, unit] of units.entries()) {
+    const boxHeight = heights[index] ?? 0;
+    const pad = unitSpacePad(unit, 1, theme);
+    const contentOnly = Math.max(0, boxHeight - pad);
+    const reserve = blurbish(unit) ? clearance : 0;
+    const forced =
+      unit.data.kind === "answer-header" ||
+      (unit.data.kind === "markdown" && unit.data.pageBreak === true);
+    // exactly what this unit adds to the page it lands on: the first unit
+    // on a page drops its leading gap, every later one keeps it.
+    const take = current.length === 0 ? contentOnly : boxHeight;
+    // never leave a heading stranded at the page floor: if what follows
+    // would not fit beside it, the heading moves to the next page too
+    const next = units[index + 1];
+    const orphan =
+      current.length > 0 &&
+      isHeading(unit) &&
+      next !== undefined &&
+      cursor + take + (heights[index + 1] ?? 0) + (blurbish(next) ? clearance : 0) > budget;
+    if (current.length > 0 && (forced || orphan || cursor + take + reserve > budget)) {
+      built.push(current);
+      current = [];
+      cursor = 0;
+    }
+    current.push(unit);
+    cursor += current.length === 1 ? contentOnly : boxHeight;
+  }
+  if (current.length > 0) built.push(current);
+  return built;
+}
+
+/**
+ * Answer-key page partition: the leading `answer-header` unit(s) render
+ * full-width above the columns; everything else renders inside them. The
+ * header is measured at column width by the paginator but renders at full
+ * width — wider, so shorter — which is conservative (the page ends up with
+ * slightly more room than budgeted); that is intentional, not a bug.
+ */
+export function partitionAnswerKeyUnits(pageUnits: ModuleUnit[]): {
+  header: ModuleUnit[];
+  rest: ModuleUnit[];
+} {
+  let split = 0;
+  while (split < pageUnits.length && pageUnits[split].data.kind === "answer-header") {
+    split += 1;
+  }
+  return { header: pageUnits.slice(0, split), rest: pageUnits.slice(split) };
+}
+
 async function loadExtraPages(key: string): Promise<string[]> {
   try {
     const storage = await import("@/lib/storage");
@@ -787,17 +972,16 @@ export function ModulePaper({
     Math.round((options.footerInset ?? 0) * dims.height * 0.01),
   );
   // header and footer are fixed bands inside the padding, always reserved, so
-  // this is exactly the height of the flex-1 content area on every page
-  const contentHeight = Math.max(
-    200,
-    dims.height -
-      padTop -
-      padBottom -
-      HEADER_H -
-      FOOTER_H -
-      headerInset -
-      footerInset -
-      CONTENT_BOTTOM_CLEAR,
+  // this is exactly the height of the flex-1 content area on every page.
+  // The top/bottom keep-clear (25px each) is part of it: content starts a
+  // full keep-clear below the header band and ends a keep-clear above the
+  // footer band, and the print stylesheet clips at this same height.
+  const contentHeight = moduleContentHeight(
+    dims.height,
+    padTop,
+    padBottom,
+    headerInset,
+    footerInset,
   );
   // Two columns: measure each unit at one column's width, and a sheet holds
   // two columns' worth of flow. The title page is unaffected.
@@ -907,53 +1091,14 @@ export function ModulePaper({
         cache,
         (slot) => (slot as HTMLElement).getBoundingClientRect().height,
       );
-      const built: ModuleUnit[][] = [];
-      // when a blurb would sit tighter than this above the page floor, it
-      // moves to the next page instead of being forced to fit
-      const clearance = Math.round(contentHeight * 0.075);
-      const blurbish = (unit: ModuleUnit) => {
-        const data = unit.data;
-        if (data.kind === "markdown") return data.blurb === true;
-        // split bodies flow like regular text; only the opening card keeps the
-        // whole-blurb bottom clearance
-        if (data.kind === "callout" || data.kind === "example" || data.kind === "notes") {
-          return data.first !== false;
-        }
-        return ["image", "objectives", "checkpoint", "activity"].includes(data.kind);
-      };
-      const isHeading = (unit: ModuleUnit) =>
-        unit.data.kind === "markdown" && /^#{1,6}\s/.test(unit.data.text);
-      let current: ModuleUnit[] = [];
-      let cursor = 0;
-      for (const [index, unit] of units.entries()) {
-        const boxHeight = heights[index] ?? 0;
-        const pad = unitSpacePad(unit, 1, options.theme);
-        const contentOnly = Math.max(0, boxHeight - pad);
-        const reserve = blurbish(unit) ? clearance : 0;
-        const forced =
-          unit.data.kind === "answer-header" ||
-          (unit.data.kind === "markdown" && unit.data.pageBreak === true);
-        // exactly what this unit adds to the page it lands on: the first unit
-        // on a page drops its leading gap, every later one keeps it.
-        const take = current.length === 0 ? contentOnly : boxHeight;
-        // never leave a heading stranded at the page floor: if what follows
-        // would not fit beside it, the heading moves to the next page too
-        const next = units[index + 1];
-        const orphan =
-          current.length > 0 &&
-          isHeading(unit) &&
-          next !== undefined &&
-          cursor + take + (heights[index + 1] ?? 0) + (blurbish(next) ? clearance : 0) >
-            flowHeight;
-        if (current.length > 0 && (forced || orphan || cursor + take + reserve > flowHeight)) {
-          built.push(current);
-          current = [];
-          cursor = 0;
-        }
-        current.push(unit);
-        cursor += current.length === 1 ? contentOnly : boxHeight;
-      }
-      if (current.length > 0) built.push(current);
+      const built = paginateModuleUnits({
+        units,
+        heights,
+        contentHeight,
+        flowHeight,
+        columns,
+        theme: options.theme,
+      });
       // skip no-op updates so observer callbacks don't re-render every page
       setPages((prev) => (prev && samePages(prev, built) ? prev : built));
     };
@@ -1051,11 +1196,18 @@ export function ModulePaper({
     >
       <style>{modulePrintStylesheet(dims, contentHeight)}</style>
       {/* hidden measuring flow. In two-column mode it is one column wide,
-          so measured heights match the columns. */}{" "}
+          so measured heights match the columns. It also carries
+          measure-two-col in that mode, so the same overflow containment
+          the columns get (wrap long words, cap images/tables) applies
+          while measuring — otherwise a unit that wraps in the column
+          would measure shorter than it renders. */}{" "}
       <div
         ref={measureRef}
         aria-hidden
-        className="pointer-events-none absolute -left-[9999px] top-0"
+        className={cn(
+          "pointer-events-none absolute -left-[9999px] top-0",
+          columns === 2 && "measure-two-col",
+        )}
         style={{
           width: measureWidth,
           fontSize: fontPx,
@@ -1116,60 +1268,39 @@ export function ModulePaper({
           </ModuleSheet>
         )}
 
-        {pages?.map((pageUnits, pageIndex) => {
-          const body = pageUnits.map((unit, unitIndex) => (
-            <UnitSpace
-              key={unit.id}
-              unit={unit}
+        {pages?.map((pageUnits, pageIndex) => (
+          <ModuleSheet
+            key={`page-${pageIndex}`}
+            dims={dims}
+            scale={scale}
+            padding={padding}
+            fontSize={fontPx}
+            fontFamily={fontFamily}
+            lineHeight={lineHeight}
+            headerInset={headerInset}
+            footerInset={footerInset}
+            // no running header over the in-flow hero when there is no title page
+            headerText={options.runningHeader && (titlePage || pageIndex > 0) ? module.title : null}
+            footer={{
+              left: module.title,
+              text:
+                options.footerStyle === "none"
+                  ? null
+                  : footerPageText(pageIndex + (titlePage ? 2 : 1)),
+              // classic revamp: hairline above the footer on content pages
+              rule: isClassicTheme(options.theme),
+            }}
+          >
+            <ModulePageBody
+              pageUnits={pageUnits}
               module={module}
               decks={decks}
-              coverTheme={options.coverTheme}
-              theme={options.theme}
+              options={options}
               accentHex={paperAccent ?? skin.accent}
-              flush={unitIndex === 0}
               spacingFactor={spacingFactor}
-              friendly={options.printStyle === "friendly"}
-              numberStyle={options.numberStyle ?? "dot"}
-              optionCase={options.optionCase ?? "upper"}
-              answerLines={normalizeAnswerLines(options.answerLines)}
             />
-          ));
-          return (
-            <ModuleSheet
-              key={`page-${pageIndex}`}
-              dims={dims}
-              scale={scale}
-              padding={padding}
-              fontSize={fontPx}
-              fontFamily={fontFamily}
-              lineHeight={lineHeight}
-              headerInset={headerInset}
-              footerInset={footerInset}
-              // no running header over the in-flow hero when there is no title page
-              headerText={options.runningHeader && (titlePage || pageIndex > 0) ? module.title : null}
-              footer={{
-                left: module.title,
-                text:
-                  options.footerStyle === "none"
-                    ? null
-                    : footerPageText(pageIndex + (titlePage ? 2 : 1)),
-                // classic revamp: hairline above the footer on content pages
-                rule: isClassicTheme(options.theme),
-              }}
-            >
-              {columns === 2 ? (
-                <div
-                  className="paper-columns"
-                  style={{ columnCount: 2, columnGap: PAPER_COLUMN_GAP_PX }}
-                >
-                  {body}
-                </div>
-              ) : (
-                body
-              )}
-            </ModuleSheet>
-          );
-        })}
+          </ModuleSheet>
+        ))}
 
         {options.editMode && (
           <div className="edit-panel w-full space-y-3">
@@ -1266,6 +1397,80 @@ export function ModulePaper({
   );
 }
 
+/**
+ * One paginated sheet's body.
+ *
+ * Single column: the units render in order, unchanged. Two columns: the
+ * units flow inside `.paper-columns` — except the answer key page, whose
+ * leading `answer-header` unit(s) render full-width ABOVE the columns and
+ * only the `answer-item`s flow in two columns. That is the default for the
+ * answer key whether the main content `columns` option is 1 or 2 (with
+ * columns=1 the whole page is already one column, so nothing changes).
+ * The header is always first on its page: the paginator forces a page break
+ * on every `answer-header` (see paginateModuleUnits).
+ *
+ * The first unit of each rendered group drops its leading gap (`flush`):
+ * the paginator already budgets the page that way for its first unit, so
+ * the column group's flush only ever leaves more room than budgeted.
+ */
+export function ModulePageBody({
+  pageUnits,
+  module,
+  decks,
+  options,
+  accentHex,
+  spacingFactor,
+}: {
+  pageUnits: ModuleUnit[];
+  module: Module;
+  decks: Deck[];
+  options: ModulePrintOptions;
+  /**
+   * Resolved hex accent (paperAccent ?? skin.accent) for the Chromium 109
+   * precomputed color-mix() values. Optional so tests can render the body
+   * without a live paper probe; falls back to the module colour.
+   */
+  accentHex?: string;
+  spacingFactor: number;
+}) {
+  const columns = normalizePrintColumns(options.columns);
+  const renderUnit = (unit: ModuleUnit, flush: boolean) => (
+    <UnitSpace
+      key={unit.id}
+      unit={unit}
+      module={module}
+      decks={decks}
+      coverTheme={options.coverTheme}
+      theme={options.theme}
+      accentHex={accentHex ?? module.color ?? DEFAULT_ACCENT}
+      flush={flush}
+      spacingFactor={spacingFactor}
+      friendly={options.printStyle === "friendly"}
+      numberStyle={options.numberStyle ?? "dot"}
+      optionCase={options.optionCase ?? "upper"}
+      answerLines={normalizeAnswerLines(options.answerLines)}
+    />
+  );
+  const columnsDiv = (units: ModuleUnit[]) => (
+    <div className="paper-columns" style={{ columnCount: 2, columnGap: PAPER_COLUMN_GAP_PX }}>
+      {units.map((unit, index) => renderUnit(unit, index === 0))}
+    </div>
+  );
+  if (columns === 2) {
+    const { header, rest } = partitionAnswerKeyUnits(pageUnits);
+    if (header.length > 0) {
+      return (
+        <>
+          {header.map((unit, index) => renderUnit(unit, index === 0))}
+          {columnsDiv(rest)}
+        </>
+      );
+    }
+    return columnsDiv(pageUnits);
+  }
+  return <>{pageUnits.map((unit, index) => renderUnit(unit, index === 0))}</>;
+}
+
 function UnitSpace({
   unit,
   module,
@@ -1305,10 +1510,20 @@ function UnitSpace({
   /** ruled lines after open questions */
   answerLines: number;
 }) {
-  // flow-root contains children's margins so the measured height is the real one
+  // flow-root contains children's margins so the measured height is the real one.
+  // min-width: 0 + break-word keeps wide content (long URLs/words, tables,
+  // code) inside its own column in two-column mode instead of painting
+  // across the column gap into the next column. (No overflow: hidden here:
+  // that would make every unit monolithic in fragmentation and starve the
+  // columns — the print stylesheet constrains tables/cells instead.)
   return (
     <div
-      style={{ paddingTop: flush ? 0 : unitSpacePad(unit, spacingFactor ?? 1, theme), display: "flow-root" }}
+      style={{
+        paddingTop: flush ? 0 : unitSpacePad(unit, spacingFactor ?? 1, theme),
+        display: "flow-root",
+        minWidth: 0,
+        overflowWrap: "break-word",
+      }}
     >
       <UnitView
         unit={unit}
@@ -2069,10 +2284,15 @@ function TitlePageBody({
 /* --------------------------------------------------------------------- *
  * Sheet shell
  *
- * Layout inside the margins is three fixed/flex rows:
- *   header band (HEADER_H) · content (flex-1) · footer band (FOOTER_H)
+ * Layout inside the margins is fixed/flex rows:
+ *   header band (MODULE_HEADER_BAND_PX) · top keep-clear (25px) ·
+ *   content (flex-1) · footer band (MODULE_FOOTER_BAND_PX)
  * Both bands are always rendered, so content height never depends on which
- * header/footer options are on.
+ * header/footer options are on. The keep-clear rows are the shared 25px
+ * from print-options (same values as the course paper); the content box
+ * itself runs 25px taller than the paginator's budget on the bottom side,
+ * and the print stylesheet clips at the budget, so the last line always
+ * stops a full keep-clear above the footer band (the PR #50 backstop).
  * --------------------------------------------------------------------- */
 
 export function ModuleSheet({
@@ -2147,10 +2367,15 @@ export function ModuleSheet({
               <div
                 aria-hidden
                 className="flex shrink-0 items-center justify-center text-[9px] font-semibold uppercase tracking-[0.28em] text-muted-foreground"
-                style={{ height: HEADER_H, marginTop: headerInset }}
+                style={{ height: MODULE_HEADER_BAND_PX, marginTop: headerInset }}
               >
                 {headerText}
               </div>
+              {/* top keep-clear: content never crowds the running header */}
+              <div
+                aria-hidden
+                style={{ height: MODULE_CONTENT_TOP_CLEAR_PX, flexShrink: 0 }}
+              />
               <div className="paper-content min-h-0 flex-1 overflow-hidden">{children}</div>
               <footer
                 className={cn(
@@ -2158,7 +2383,7 @@ export function ModuleSheet({
                   footer?.rule && footer?.text && "classic-footer-rule",
                 )}
                 style={{
-                  height: FOOTER_H,
+                  height: MODULE_FOOTER_BAND_PX,
                   marginTop: "auto",
                   marginBottom: footerInset,
                   /* Classic revamp: hairline above the footer — title left,
@@ -2242,6 +2467,23 @@ export function modulePrintStylesheet(dims: { width: number; height: number }, c
   }
   /* Two-column flow: never strand a heading at the bottom of a column. */
   .paper-columns h1, .paper-columns h2, .paper-columns h3, .paper-columns h4 { break-after: avoid; }
+  /* Two-column flow: content stays inside its own column. Long words and
+     URLs wrap instead of painting across the gap, and tables keep a fixed
+     layout at the column width (with wrapping cells) instead of overflowing
+     it. UnitSpace carries the same min-width/overflow-wrap inline so the
+     preview matches the print. The measure-two-col rules exist so the
+     measuring flow (same width as a column, only present in two-column
+     mode) constrains tables, images and display math exactly like the
+     rendered columns — a unit that wraps in the column must measure
+     wrapped too. Images and display math are ported from course-paper:
+     module figures are max-h-64 object-contain with no width cap, so a
+     wide image would otherwise paint across the gap. */
+  .paper-columns { overflow-wrap: break-word; }
+  .paper-columns > * { min-width: 0; overflow-wrap: break-word; }
+  .paper-columns table, .measure-two-col table { table-layout: fixed; width: 100%; }
+  .paper-columns th, .paper-columns td, .measure-two-col th, .measure-two-col td { overflow-wrap: break-word; }
+  .paper-columns img, .measure-two-col img { max-width: 100%; }
+  .paper-columns .katex-display, .measure-two-col .katex-display { overflow-x: auto; overflow-y: hidden; }
   /* hard ceiling: content can never spill into the footer band, even if a
      single unit is taller than a page (it is clipped, never overprinted) */
   .print-page .paper-content {
