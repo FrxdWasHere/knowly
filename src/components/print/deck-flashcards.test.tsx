@@ -17,7 +17,6 @@ import {
   DeckFlashcardsPaper,
   defaultDeckFlashcardsOptions,
   displayCorrectLetters,
-  effectiveCardsPerSheet,
   filterFlashcardFaces,
   fitFlashcardFontPx,
   flashcardDisplay,
@@ -27,6 +26,7 @@ import {
   matchingRightLetter,
   normalizeFlashcardsPaper,
   splitFillBlankAnswer,
+  type DeckFlashcardsOptions,
 } from "./deck-flashcards";
 import { getPaperDims, PAPER_SIZE_OPTIONS } from "@/lib/print-options";
 import { marginMmToPx, normalizePrintMarginMm } from "./course-paper";
@@ -599,7 +599,7 @@ describe("margins — settable, smaller means more room", () => {
     expect(markup.split("data-flashcard-face").length - 1).toBe(2);
   });
 
-  it("two-up sheets reserve the footer floor too, not just the margin", () => {
+  it("single-card sheets reserve the footer floor too, not just the margin", () => {
     const deck = makeDeck([
       makeQuestion({ id: "q-1", type: "flashcard", question: "Q?", answer: "A" }),
       makeQuestion({ id: "q-2", type: "flashcard", question: "Q?", answer: "B" }),
@@ -607,7 +607,7 @@ describe("margins — settable, smaller means more room", () => {
     const markup = renderToStaticMarkup(
       <DeckFlashcardsPaper
         deck={deck}
-        options={{ ...defaultDeckFlashcardsOptions, cardsPerSheet: 2, paper: "a6" }}
+        options={{ ...defaultDeckFlashcardsOptions, paper: "a6" }}
       />,
     );
     expect(markup).toContain("padding:23px 23px 70px");
@@ -782,20 +782,19 @@ describe("flashcard subsets and cut guides (#124)", () => {
     expect(all).toEqual({ cards: 4, sheets: 8 });
     const due = flashcardSheetCount(deck, { ...defaultDeckFlashcardsOptions, subset: "due" }, NOW);
     expect(due).toEqual({ cards: 2, sheets: 4 });
-    const twoUp = flashcardSheetCount(
+    // An old save that asked for 2 per sheet falls back to 1-up:
+    // same cards, one face per sheet.
+    const oldTwoUp = flashcardSheetCount(
       deck,
-      { ...defaultDeckFlashcardsOptions, subset: "all", cardsPerSheet: 2, paper: "a6" },
+      // The old flag, cast in: it is not part of the options type
+      // anymore, which is exactly the point — nothing reads it.
+      { ...defaultDeckFlashcardsOptions, subset: "all", cardsPerSheet: 2, paper: "a6" } as DeckFlashcardsOptions,
       NOW,
     );
-    expect(twoUp).toEqual({ cards: 4, sheets: 4 });
+    expect(oldTwoUp).toEqual({ cards: 4, sheets: 8 });
   });
 
-  it("effectiveCardsPerSheet forces 1 on large paper", () => {
-    expect(effectiveCardsPerSheet({ ...defaultDeckFlashcardsOptions, cardsPerSheet: 4, paper: "a4" })).toBe(1);
-    expect(effectiveCardsPerSheet({ ...defaultDeckFlashcardsOptions, cardsPerSheet: 4, paper: "a7" })).toBe(4);
-  });
-
-  it("DeckFlashcardsPaper renders cut guides and two-up sheets", () => {
+  it("DeckFlashcardsPaper renders cut guides and single-card sheets", () => {
     const deck = mixedDeck();
     const cut = renderToStaticMarkup(
       <DeckFlashcardsPaper deck={deck} options={{ ...defaultDeckFlashcardsOptions, cutGuides: true, subset: "due" }} />,
@@ -806,15 +805,15 @@ describe("flashcard subsets and cut guides (#124)", () => {
     expect(cut).toContain("New card?");
     expect(cut).not.toContain("Missed card?");
     expect(cut).not.toContain("Marked card?");
-    const twoUp = renderToStaticMarkup(
+    const single = renderToStaticMarkup(
       <DeckFlashcardsPaper
         deck={deck}
-        options={{ ...defaultDeckFlashcardsOptions, cardsPerSheet: 2, paper: "a6" }}
+        options={{ ...defaultDeckFlashcardsOptions, paper: "a6" }}
       />,
     );
-    expect(twoUp).toContain("Card 1 of 4");
-    expect(twoUp).toContain("Card 4 of 4");
-    expect(twoUp).toContain("Missed card?");
+    expect(single).toContain("Card 1 of 4");
+    expect(single).toContain("Card 4 of 4");
+    expect(single).toContain("Missed card?");
   });
 });
 

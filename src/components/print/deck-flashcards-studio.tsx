@@ -20,7 +20,6 @@ import {
   DeckFlashcardsPaper,
   defaultDeckFlashcardsOptions,
   defaultDuplexFlipFor,
-  effectiveCardsPerSheet,
   flashcardFontPx,
   flashcardSheetCount,
   isMultiCard,
@@ -111,6 +110,11 @@ function loadOptionsSync(): DeckFlashcardsOptions {
     const raw = window.localStorage.getItem(STORAGE_KEY_DECK_FLASHCARDS_PRINT);
     if (!raw) return defaultDeckFlashcardsOptions;
     const parsed = JSON.parse(raw) as DeckFlashcardsOptions;
+    // The old per-sheet flag is dropped on load: nothing reads it
+    // anymore, and removing it here keeps it from being re-saved
+    // forever. A save that asked for 2 or 4 per sheet falls back to
+    // single-card 1-up (see below).
+    delete (parsed as unknown as Record<string, unknown>).cardsPerSheet;
     return {
       ...defaultDeckFlashcardsOptions,
       ...parsed,
@@ -119,15 +123,38 @@ function loadOptionsSync(): DeckFlashcardsOptions {
       fontSizePt: normalizeFontSizePt(parsed.fontSizePt),
       // Multi-card fields normalise at load so a half-written save can
       // never strand the studio on an unknown paper or count; an old
-      // save (no new fields) stays legacy, exactly as today.
+      // save (no new fields) stays single-card, exactly as today. The
+      // old per-sheet flag is dropped here: a save that asked for 2 or
+      // 4 per sheet loads as single-card 1-up — every card still
+      // prints, and the save itself is untouched.
       multiCard: parsed.multiCard === true,
       sheetPaper: normalizeFlashcardsPaper(parsed.sheetPaper ?? "a4"),
       cardPaper: normalizeFlashcardsPaper(parsed.cardPaper ?? "a6"),
+      customCardPaper:
+        parsed.customCardPaper !== undefined
+          ? {
+              width:
+                typeof parsed.customCardPaper.width === "number" &&
+                Number.isFinite(parsed.customCardPaper.width)
+                  ? parsed.customCardPaper.width
+                  : CUSTOM_PAPER_DEFAULT.width,
+              height:
+                typeof parsed.customCardPaper.height === "number" &&
+                Number.isFinite(parsed.customCardPaper.height)
+                  ? parsed.customCardPaper.height
+                  : CUSTOM_PAPER_DEFAULT.height,
+              unit: parsed.customCardPaper.unit === "in" ? "in" : "mm",
+            }
+          : undefined,
       cardOrientation: parsed.cardOrientation === "portrait" ? "portrait" : "landscape",
       cardsPerPage:
         typeof parsed.cardsPerPage === "number" && Number.isFinite(parsed.cardsPerPage)
           ? Math.min(12, Math.max(1, Math.floor(parsed.cardsPerPage)))
           : 4,
+      cardGapMm:
+        typeof parsed.cardGapMm === "number" && Number.isFinite(parsed.cardGapMm)
+          ? Math.min(25, Math.max(0, parsed.cardGapMm))
+          : 0,
       duplexFlip:
         parsed.duplexFlip === "long" || parsed.duplexFlip === "short"
           ? parsed.duplexFlip
@@ -158,6 +185,14 @@ const MULTI_CARD_PRESET: Partial<DeckFlashcardsOptions> = {
   cutGuides: true,
   margins: { top: 0, right: 0, bottom: 0, left: 0 },
 };
+
+/** Gap between cards on a multi-card sheet (mm). */
+const GAP_OPTIONS = [
+  { mm: 0, label: "None" },
+  { mm: 2, label: "2 mm" },
+  { mm: 5, label: "5 mm" },
+  { mm: 10, label: "10 mm" },
+] as const;
 
 export function DeckFlashcardsStudio({
   deck,
@@ -194,8 +229,8 @@ export function DeckFlashcardsStudio({
   const multiCounts = availableMultiCardCounts(options);
   const multiClamped = multiCardCountWasClamped(options);
   const duplexFlip = resolveDuplexFlip(options);
-  // In multi-card mode the sheet is the sheet paper; the legacy paper
-  // only matters when the mode is off.
+  // In multi-card mode the sheet is the sheet paper; the single-card
+  // paper only matters when the mode is off.
   const dims = multi
     ? multiCardSheetDims(options)
     : getPaperDims(paper, options.orientation, options.customPaper);
@@ -329,8 +364,6 @@ export function DeckFlashcardsStudio({
     () => flashcardSheetCount(deck, { ...options, paper }),
     [deck, options, paper],
   );
-  const perSheet = effectiveCardsPerSheet({ ...options, paper });
-  const supportsPerSheet = paper === "a7" || paper === "a6";
 
   return (
     <>
@@ -511,7 +544,7 @@ export function DeckFlashcardsStudio({
                         Card size
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {PAPER_SIZE_OPTIONS.filter((size) => size.id !== "custom").map((size) => (
+                        {PAPER_SIZE_OPTIONS.map((size) => (
                           <Chip
                             key={size.id}
                             active={cardPaper === size.id}
@@ -521,6 +554,19 @@ export function DeckFlashcardsStudio({
                           />
                         ))}
                       </div>
+                      {cardPaper === "custom" && (
+                        <div className="mt-2">
+                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                            Custom card size
+                          </p>
+                          <div className="mt-1.5">
+                            <CustomPaperControl
+                              value={options.customCardPaper ?? CUSTOM_PAPER_DEFAULT}
+                              onChange={(customCardPaper) => patch({ customCardPaper })}
+                            />
+                          </div>
+                        </div>
+                      )}
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         <Chip
                           active={(options.cardOrientation ?? "landscape") === "portrait"}
@@ -553,6 +599,24 @@ export function DeckFlashcardsStudio({
                         </p>
                       )}
                       <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                        Gap between cards
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {GAP_OPTIONS.map((gap) => (
+                          <Chip
+                            key={gap.mm}
+                            active={(options.cardGapMm ?? 0) === gap.mm}
+                            onClick={() => patch({ cardGapMm: gap.mm })}
+                            label={gap.label}
+                          />
+                        ))}
+                      </div>
+                      <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                        Space between cards on the sheet, so the cut has
+                        breathing room — the cut lines run down the centre
+                        of the gap. None keeps the cards edge to edge.
+                      </p>
+                      <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                         Double-sided flip
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -577,13 +641,6 @@ export function DeckFlashcardsStudio({
                         run.
                       </p>
                     </>
-                  )}
-                  {!multi && !supportsPerSheet && (
-                    <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                      Multiple cards per page on {paper.toUpperCase()} lives in
-                      multi-card sheets above — turn it on for a sheet of
-                      several true-size cards with aligned backs.
-                    </p>
                   )}
                 </OptionGroup>
 
@@ -645,27 +702,6 @@ export function DeckFlashcardsStudio({
                       aria-label="Cut guides"
                     />
                   </label>
-                  {!multi && supportsPerSheet && (
-                    <>
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        {([1, 2, 4] as const).map((n) => (
-                          <Chip
-                            key={n}
-                            active={perSheet === n}
-                            onClick={() => patch({ cardsPerSheet: n })}
-                            label={`${n} per sheet`}
-                          />
-                        ))}
-                      </div>
-                      <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                        2 or 4 per sheet is the old single-sided tiling —
-                        fronts and backs share each sheet, so cut the cards
-                        apart afterwards. For double-sided printing with
-                        aligned backs on any paper size, use multi-card
-                        sheets above instead.
-                      </p>
-                    </>
-                  )}
                   {multi && (
                     <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                       Cards per page lives in multi-card sheets above — fronts
@@ -778,7 +814,8 @@ export function DeckFlashcardsStudio({
                         sheet ·{" "}
                         {PAPER_SIZE_OPTIONS.find((s) => s.id === cardPaper)?.label} cards ·{" "}
                         {multiLayout.cardsPerPage} per page · cards{" "}
-                        {multiLayout.renderedCardWmm} × {multiLayout.renderedCardHmm} mm ·{" "}
+                        {multiLayout.renderedCardWmm} × {multiLayout.renderedCardHmm} mm
+                        {multiLayout.gapMm > 0 ? ` · ${multiLayout.gapMm} mm gap` : ""} ·{" "}
                         {filteredCards} card{filteredCards === 1 ? "" : "s"} · {filteredSheets} page
                         {filteredSheets === 1 ? "" : "s"}.
                       </>
@@ -788,8 +825,7 @@ export function DeckFlashcardsStudio({
                         {Math.round((dims.width / 96) * 10) / 10}" ×{" "}
                         {Math.round((dims.height / 96) * 10) / 10}" — {filteredCards} card
                         {filteredCards === 1 ? "" : "s"} · {filteredSheets} page
-                        {filteredSheets === 1 ? "" : "s"}
-                        {perSheet > 1 ? ` · ${perSheet} per sheet` : ""}.
+                        {filteredSheets === 1 ? "" : "s"}.
                       </>
                     )}
                   </span>

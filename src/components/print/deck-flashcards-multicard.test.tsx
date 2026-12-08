@@ -12,8 +12,9 @@
 import JSZip from "jszip";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { DEFAULT_STATE } from "@/lib/defaults";
 import { EXAM_THEMES } from "@/lib/exam-print";
 
 import {
@@ -22,11 +23,9 @@ import {
   DeckFlashcardsPaper,
   defaultDeckFlashcardsOptions,
   effectiveCardsPerPage,
-  effectiveCardsPerSheet,
   flashcardDisplay,
   flashcardSheetCount,
   isMultiCard,
-  legacyFaceFontScale,
   matchingRightLetter,
   multiCardCountWasClamped,
   multiCardFaceFontScale,
@@ -45,9 +44,18 @@ import {
   packGrid,
   paperDimsMm,
 } from "@/lib/flashcard-sheet-layout";
+import { DeckFlashcardsStudio } from "./deck-flashcards-studio";
 import { deckFlashcardsDocxBlob } from "@/lib/docx-export";
 import { displayAnswerLetter } from "@/lib/question-display";
 import type { Deck, Question, QuestionType } from "@/lib/types";
+
+vi.mock("@/store/knowly", () => ({
+  useKnowly: () => ({
+    state: { ...DEFAULT_STATE, onboardingComplete: true },
+    hydrated: true,
+    updateSettings: vi.fn(),
+  }),
+}));
 
 function makeQuestion(
   partial: Partial<Question> & { id: string; type: QuestionType; question: string },
@@ -205,22 +213,34 @@ describe("the A7/A6 gate bug — per-page is available on every sheet size in mu
     ).toBe(8);
   });
 
-  it("legacy mode still gates: A4 + 4 per sheet stays 1-up (old saves unchanged)", () => {
-    expect(
-      effectiveCardsPerSheet({ ...defaultDeckFlashcardsOptions, cardsPerSheet: 4, paper: "a4" }),
-    ).toBe(1);
+  it("single-card mode is always 1-up, on every paper size", () => {
+    // No per-page gate anymore: a non-multi save prints one face per
+    // sheet whatever the paper, so the old A7/A6-only tiling can never
+    // come back through a paper-size check.
+    for (const paper of ["a7", "a6", "a5", "a4", "a3", "letter", "legal", "b5", "custom"] as const) {
+      expect(effectiveCardsPerPage({ ...defaultDeckFlashcardsOptions, paper })).toBe(1);
+    }
     expect(isMultiCard(defaultDeckFlashcardsOptions)).toBe(false);
   });
 
-  it("a legacy save (no new fields) loads as legacy", () => {
+  it("an old save with the legacy per-sheet flag loads as single-card", () => {
     const legacySave = {
       ...defaultDeckFlashcardsOptions,
       paper: "a6" as const,
+      // The old flag: nothing reads it anymore, so the save falls back
+      // to one face per sheet instead of breaking.
       cardsPerSheet: 4 as const,
     };
     delete (legacySave as Partial<DeckFlashcardsOptions>).multiCard;
     expect(isMultiCard(legacySave)).toBe(false);
     expect(resolveMultiCardLayout(legacySave)).toBeNull();
+    const plans = buildFlashcardSheets(flashcardDeck(4), legacySave);
+    expect(plans).toHaveLength(8);
+    expect(plans.every((plan) => plan.cells.length === 1)).toBe(true);
+    expect(plans.map((plan) => plan.kind)).toEqual([
+      "front", "back", "front", "back", "front", "back", "front", "back",
+    ]);
+    expect(flashcardSheetCount(flashcardDeck(4), legacySave)).toEqual({ cards: 4, sheets: 8 });
   });
 });
 
@@ -313,22 +333,23 @@ describe("duplex pagination — (front sheet, back sheet) pairs, mirrored cells"
   });
 });
 
-describe("legacy saves — old A6 + 4 per sheet still tiles as before", () => {
-  it("chunks the interleaved list, mixed faces per sheet", () => {
+describe("old saves — the legacy per-sheet flag falls back to single-card", () => {
+  it("one face per sheet, front and back on consecutive sheets, nothing lost", () => {
     const legacy = {
       ...defaultDeckFlashcardsOptions,
       paper: "a6" as const,
       cardsPerSheet: 4 as const,
     };
     const plans = buildFlashcardSheets(flashcardDeck(4), legacy);
-    expect(plans).toHaveLength(2);
-    expect(plans.map((p) => p.kind)).toEqual(["mixed", "mixed"]);
-    expect(plans[0]!.cells.map((c) => `${c?.question.id}-${c?.kind}`)).toEqual([
-      "q-1-front", "q-1-back", "q-2-front", "q-2-back",
+    expect(plans).toHaveLength(8);
+    expect(plans.map((p) => p.kind)).toEqual([
+      "front", "back", "front", "back", "front", "back", "front", "back",
     ]);
-    expect(flashcardSheetCount(flashcardDeck(4), legacy)).toEqual({ cards: 4, sheets: 2 });
-    // And the 5-card case matches the old ceil(2n / perSheet) count.
-    expect(flashcardSheetCount(flashcardDeck(5), legacy)).toEqual({ cards: 5, sheets: 3 });
+    expect(plans[0]!.cells.map((c) => `${c?.question.id}-${c?.kind}`)).toEqual(["q-1-front"]);
+    expect(plans[1]!.cells.map((c) => `${c?.question.id}-${c?.kind}`)).toEqual(["q-1-back"]);
+    expect(flashcardSheetCount(flashcardDeck(4), legacy)).toEqual({ cards: 4, sheets: 8 });
+    // And the 5-card case is one face per sheet too.
+    expect(flashcardSheetCount(flashcardDeck(5), legacy)).toEqual({ cards: 5, sheets: 10 });
   });
 });
 
@@ -413,10 +434,12 @@ describe("font — a tile reads at the single-card size, never a grid scale", ()
     expect(multiCardFaceFontScale(layout)).toBe(1);
   });
 
-  it("legacy factors are unchanged: 2-up 85%, 4-up 70%", () => {
-    expect(legacyFaceFontScale(1)).toBe(1);
-    expect(legacyFaceFontScale(2)).toBe(0.85);
-    expect(legacyFaceFontScale(4)).toBe(0.7);
+  it("single-card faces always read at full size — no count-based shrink", () => {
+    const plans = buildFlashcardSheets(flashcardDeck(4), defaultDeckFlashcardsOptions);
+    expect(plans).toHaveLength(8);
+    expect(plans.every((plan) => plan.faceFontScale === 1)).toBe(true);
+    // The old 2-up 85% / 4-up 70% factors are gone with the tiling.
+    expect(plans.every((plan) => plan.cells.length === 1)).toBe(true);
   });
 
   it("the rendered 4-up sheet uses the full base size (11.5px for A6)", () => {
@@ -535,7 +558,6 @@ describe("cut guides are cosmetic only — toggling them changes no geometry", (
     const single = {
       ...defaultDeckFlashcardsOptions,
       paper: "a6" as const,
-      cardsPerSheet: 1 as const,
     };
     const on = renderToStaticMarkup(
       <DeckFlashcardsPaper deck={deck} options={{ ...single, cutGuides: true }} />,
@@ -585,7 +607,6 @@ describe("a tile is the single-card face, tiled", () => {
           ...defaultDeckFlashcardsOptions,
           paper: "a6",
           orientation: "landscape",
-          cardsPerSheet: 1,
           margins: { top: 0, right: 0, bottom: 0, left: 0 },
           marginMm: 0,
           cutGuides: false,
@@ -611,7 +632,6 @@ describe("a tile is the single-card face, tiled", () => {
           ...defaultDeckFlashcardsOptions,
           paper: "a6",
           orientation: "landscape",
-          cardsPerSheet: 1,
           margins: { top: 0, right: 0, bottom: 0, left: 0 },
           marginMm: 0,
           cutGuides: false,
@@ -815,21 +835,22 @@ describe("matching shuffle — lefts AND rights, front/back/DOCX agreeing", () =
   });
 });
 
+/** Count non-overlapping occurrences of a literal needle. */
+function count(markup: string, needle: string): number {
+  return markup.split(needle).length - 1;
+}
+
+/** Count matches of a pattern (global regex). */
+function countMatches(markup: string, pattern: RegExp): number {
+  return markup.match(pattern)?.length ?? 0;
+}
+
+/** Split static markup into per-sheet sections (by data-sheet-index). */
+function sheetSections(markup: string): string[] {
+  return markup.split(/data-sheet-index="\d+"/).slice(1);
+}
+
 describe("tiled design — every tile keeps the single-card design", () => {
-  /** Count non-overlapping occurrences of a literal needle. */
-  function count(markup: string, needle: string): number {
-    return markup.split(needle).length - 1;
-  }
-
-  /** Count matches of a pattern (global regex). */
-  function countMatches(markup: string, pattern: RegExp): number {
-    return markup.match(pattern)?.length ?? 0;
-  }
-
-  /** Split static markup into per-sheet sections (by data-sheet-index). */
-  function sheetSections(markup: string): string[] {
-    return markup.split(/data-sheet-index="\d+"/).slice(1);
-  }
 
   /** Extract the nth `[data-flashcard-face]` div (balanced) from static markup. */
   function extractFace(markup: string, occurrence = 0): string {
@@ -866,7 +887,6 @@ describe("tiled design — every tile keeps the single-card design", () => {
           ...defaultDeckFlashcardsOptions,
           paper: "a6",
           orientation: "landscape",
-          cardsPerSheet: 1,
           margins: { top: 0, right: 0, bottom: 0, left: 0 },
           marginMm: 0,
           cutGuides: false,
@@ -990,5 +1010,261 @@ describe("tiled design — every tile keeps the single-card design", () => {
     expect(css).toMatch(
       /\.print-friendly\.paper-skin \.deck-flashcard-tile\s*\{\s*background-image:\s*none !important;/,
     );
+  });
+});
+
+describe("multi-card on every paper size — never gated, never broken", () => {
+  const SHEETS = ["a7", "a6", "a5", "a4", "a3", "letter", "legal", "b5", "custom"] as const;
+  const CARDS = ["a7", "a6", "a5", "a4", "a3", "letter", "legal", "b5", "custom"] as const;
+
+  it("the layout resolves for every sheet × card × orientation combination", () => {
+    for (const sheetPaper of SHEETS) {
+      for (const cardPaper of CARDS) {
+        for (const orientation of ["portrait", "landscape"] as const) {
+          for (const cardOrientation of ["portrait", "landscape"] as const) {
+            const options: DeckFlashcardsOptions = {
+              ...MULTI,
+              sheetPaper,
+              cardPaper,
+              orientation,
+              cardOrientation,
+              ...(sheetPaper === "custom"
+                ? { customPaper: { width: 210, height: 297, unit: "mm" as const } }
+                : {}),
+              ...(cardPaper === "custom"
+                ? { customCardPaper: { width: 105, height: 148, unit: "mm" as const } }
+                : {}),
+            };
+            const layout = resolveMultiCardLayout(options);
+            expect(layout).not.toBeNull();
+            expect(layout!.maxFit).toBeGreaterThanOrEqual(1);
+            expect(availableMultiCardCounts(options).length).toBeGreaterThan(0);
+            expect(effectiveCardsPerPage(options)).toBeGreaterThanOrEqual(1);
+            // A 4-card deck prints as (front, back) pairs at the clamped count.
+            const plans = buildFlashcardSheets(flashcardDeck(4), options);
+            expect(plans).toHaveLength(2 * Math.ceil(4 / layout!.cardsPerPage));
+          }
+        }
+      }
+    }
+  });
+
+  it("a multi-card sheet renders on every sheet size, 8 tiles for 4 cards", () => {
+    for (const sheetPaper of SHEETS) {
+      const markup = renderToStaticMarkup(
+        <DeckFlashcardsPaper
+          deck={flashcardDeck(4)}
+          options={{
+            ...MULTI,
+            sheetPaper,
+            ...(sheetPaper === "custom"
+              ? { customPaper: { width: 210, height: 297, unit: "mm" as const } }
+              : {}),
+          }}
+        />,
+      );
+      expect(markup).toContain("multi-card-sheet");
+      expect(count(markup, "data-tile-bar")).toBe(8);
+    }
+  });
+});
+
+describe("custom card size — the card has its own dims", () => {
+  it("uses customCardPaper, never the sheet's custom dims", () => {
+    const custom = {
+      ...MULTI,
+      sheetPaper: "a4" as const,
+      orientation: "portrait" as const,
+      cardPaper: "custom" as const,
+      customCardPaper: { width: 100, height: 140, unit: "mm" as const },
+      cardOrientation: "portrait" as const,
+      // A custom SHEET that must not leak into the card.
+      customPaper: { width: 420, height: 297, unit: "mm" as const },
+    };
+    const layout = resolveMultiCardLayout(custom)!;
+    expect(layout.cardWmm).toBe(100);
+    expect(layout.cardHmm).toBe(140);
+    expect(layout.maxCols).toBe(2);
+    expect(layout.maxRows).toBe(2);
+    // Even when the sheet itself is custom, the card keeps its own dims.
+    const customSheet = resolveMultiCardLayout({ ...custom, sheetPaper: "custom" })!;
+    expect(customSheet.sheetWmm).toBe(420);
+    expect(customSheet.sheetHmm).toBe(297);
+    expect(customSheet.cardWmm).toBe(100);
+    expect(customSheet.cardHmm).toBe(140);
+  });
+
+  it("renders a custom-size card sheet", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={flashcardDeck(4)}
+        options={{
+          ...MULTI,
+          cardPaper: "custom",
+          customCardPaper: { width: 100, height: 140, unit: "mm" },
+          cardOrientation: "portrait",
+        }}
+      />,
+    );
+    expect(markup).toContain("multi-card-sheet");
+    expect(count(markup, "data-tile-bar")).toBe(8);
+  });
+});
+
+describe("card gap — space between cards, cut lines down the middle", () => {
+  const GAP = {
+    ...MULTI,
+    sheetPaper: "a3" as const,
+    orientation: "landscape" as const,
+    cardGapMm: 5,
+  };
+
+  it("the grid grows by the gaps: 2×2 A6 landscape on A3 landscape + 5 mm", () => {
+    const layout = resolveMultiCardLayout(GAP)!;
+    expect(layout.gapMm).toBe(5);
+    expect(layout.renderedGapMm).toBe(5);
+    expect(layout.scale).toBe(1);
+    expect(layout.maxCols).toBe(2);
+    expect(layout.maxRows).toBe(2);
+    expect(layout.gridWmm).toBe(301);
+    expect(layout.gridHmm).toBe(215);
+    expect(layout.offsetXmm).toBe(59.5);
+    expect(layout.offsetYmm).toBe(41);
+  });
+
+  it("cut lines run down the centre of the gap, and front/back still coincide", () => {
+    const layout = resolveMultiCardLayout(GAP)!;
+    const lines = cutLinePositions([true, true, true, true], layout);
+    expect(lines.verticalMm).toEqual([210]);
+    expect(lines.horizontalMm).toEqual([148.5]);
+    // Mirroring a centred grid maps every gap centre onto itself.
+    expect(mirrorCutLines(lines, 420, 297, "long")).toEqual(lines);
+    expect(mirrorCutLines(lines, 420, 297, "short")).toEqual(lines);
+    // And on a partial sheet the printed front/back pairs agree.
+    const plans = buildFlashcardSheets(flashcardDeck(3), GAP);
+    expect(plans).toHaveLength(2);
+    expect(plans[0]!.cutLines).toEqual({ verticalMm: [210], horizontalMm: [148.5] });
+    expect(plans[1]!.cutLines).toEqual(plans[0]!.cutLines);
+  });
+
+  it("a gap with no room clamps the count instead of shrinking the cards", () => {
+    // A4 landscape is exactly 2× A6 landscape (297 = 2×148 + 1 mm slack),
+    // so even a 5 mm gap leaves room for only one card across.
+    const tight = resolveMultiCardLayout({ ...MULTI, cardGapMm: 5 })!;
+    expect(tight.maxFit).toBe(1);
+    expect(tight.cardsPerPage).toBe(1);
+    expect(tight.scale).toBe(1);
+    expect(multiCardCountWasClamped({ ...MULTI, cardGapMm: 5 })).toBe(true);
+    // No gap is the old geometry: 296 mm of cards, centred with 0.5 mm spare.
+    const none = resolveMultiCardLayout({ ...MULTI, cardGapMm: 0 })!;
+    expect(none.gapMm).toBe(0);
+    expect(none.renderedGapMm).toBe(0);
+    expect(none.gridWmm).toBe(296);
+    expect(none.offsetXmm).toBe(0.5);
+  });
+
+  it("renders the gap between tiles and keeps every tile's design", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={flashcardDeck(4)}
+        options={{
+          ...MULTI,
+          sheetPaper: "a4",
+          cardPaper: "a7",
+          cardOrientation: "landscape",
+          cardGapMm: 5,
+        }}
+      />,
+    );
+    expect(markup).toContain("multi-card-sheet");
+    expect(count(markup, "data-tile-bar")).toBe(8);
+    const gap = markup.match(/gap:([\d.]+)px/);
+    expect(gap).not.toBeNull();
+    expect(parseFloat(gap![1]!)).toBeCloseTo(5 * (96 / 25.4), 2);
+  });
+});
+
+describe("studio — Multi-card sheets on every paper size, legacy option gone", () => {
+  const PAPERS = ["a7", "a6", "a5", "a4", "a3", "letter", "legal", "b5", "custom"] as const;
+
+  /** Render the studio with a saved options object (as localStorage would hold it). */
+  function studioMarkup(save: DeckFlashcardsOptions): string {
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: () => JSON.stringify(save),
+        setItem: () => {},
+        removeItem: () => {},
+      },
+      location: { search: "" },
+    });
+    try {
+      return renderToStaticMarkup(<DeckFlashcardsStudio deck={flashcardDeck(2)} />);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("the Multi-card sheets group renders on every paper size, with all its controls", () => {
+    for (const sheetPaper of PAPERS) {
+      const markup = studioMarkup({
+        ...MULTI,
+        sheetPaper,
+        orientation: "landscape",
+        ...(sheetPaper === "custom"
+          ? { customPaper: { width: 210, height: 297, unit: "mm" as const } }
+          : {}),
+      });
+      // The group itself, and every control in it — never gated by paper.
+      expect(markup).toContain("Sheet paper");
+      expect(markup).toContain("Multiple cards per sheet");
+      expect(markup).toContain("Card size");
+      expect(markup).toContain("Cards per page");
+      expect(markup).toContain("Gap between cards");
+      expect(markup).toContain("Double-sided flip");
+      // …and the sheet actually renders behind it.
+      expect(markup).toContain("multi-card-sheet");
+    }
+  });
+
+  it("the toggle stays visible in single-card mode on every paper size", () => {
+    for (const paper of PAPERS) {
+      const markup = studioMarkup({
+        ...defaultDeckFlashcardsOptions,
+        paper,
+        multiCard: false,
+        ...(paper === "custom"
+          ? { customPaper: { width: 210, height: 297, unit: "mm" as const } }
+          : {}),
+      });
+      expect(markup).toContain("Multiple cards per sheet");
+      // No trace of the removed option, on any paper.
+      expect(markup).not.toContain("1 per sheet");
+      expect(markup).not.toContain("2 per sheet");
+      expect(markup).not.toContain("4 per sheet");
+    }
+  });
+
+  it("the legacy chips are gone in multi-card mode too", () => {
+    const markup = studioMarkup({ ...MULTI, sheetPaper: "a4" });
+    expect(markup).toContain("Multiple cards per sheet");
+    expect(markup).not.toContain("1 per sheet");
+    expect(markup).not.toContain("2 per sheet");
+    expect(markup).not.toContain("4 per sheet");
+  });
+
+  it("a custom card size shows its own control", () => {
+    const markup = studioMarkup({
+      ...MULTI,
+      sheetPaper: "a4",
+      cardPaper: "custom",
+      customCardPaper: { width: 100, height: 140, unit: "mm" },
+      cardOrientation: "portrait",
+    });
+    expect(markup).toContain("Custom card size");
+    expect(markup).toContain("multi-card-sheet");
   });
 });
