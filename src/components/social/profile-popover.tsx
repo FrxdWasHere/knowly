@@ -18,7 +18,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { UserPlus, X } from "lucide-react";
+import { Ban, Flag, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { ProfileCard } from "@/components/social/profile-card";
 import { SocialAvatar } from "@/components/social/social-avatar";
@@ -32,6 +32,11 @@ import {
   getFriendshipWith,
   sendFriendRequest,
 } from "@/lib/social/friendships";
+import {
+  blockUserFromChat,
+  canMessageUser,
+  unblockUserFromChat,
+} from "@/lib/social/chat-safety";
 import { getProfilesByIds } from "@/lib/social/profiles";
 import type { Friendship, SocialProfile } from "@/lib/social/types";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
@@ -99,6 +104,7 @@ export function ProfilePopover({
   anchor,
   onClose,
   onOpenThread,
+  onReportUser,
 }: {
   userId: string;
   /** Name the chat already knows (thread title / member row) if no profile loads. */
@@ -107,6 +113,8 @@ export function ProfilePopover({
   onClose: () => void;
   /** Open a DM thread (used by the Message button). */
   onOpenThread: (threadId: string) => void;
+  /** Report this person (opens the route's report dialog). */
+  onReportUser?: (userId: string) => void;
 }) {
   const { user } = useAuth();
   const myId = user?.id ?? getDemoMyId();
@@ -190,6 +198,16 @@ export function ProfilePopover({
 
   const handleMessage = async () => {
     setBusy(true);
+    const allowed = await canMessageUser(userId);
+    if (!allowed.ok || !allowed.data) {
+      setBusy(false);
+      toast.error(
+        allowed.ok
+          ? "You can't message this person — they're blocked."
+          : describeSocialError(allowed.error, allowed.message),
+      );
+      return;
+    }
     const result = await createDM(userId);
     setBusy(false);
     if (!result.ok) {
@@ -198,6 +216,21 @@ export function ProfilePopover({
     }
     onClose();
     onOpenThread(result.data.id);
+  };
+
+  const handleBlockToggle = async () => {
+    setBusy(true);
+    const result =
+      status === "blocked"
+        ? await unblockUserFromChat(userId)
+        : await blockUserFromChat(userId);
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success(status === "blocked" ? "Unblocked" : "Blocked");
+    void refreshFriendship();
   };
 
   return (
@@ -258,6 +291,31 @@ export function ProfilePopover({
                 >
                   <UserPlus className="size-4" aria-hidden />
                   {busy ? "Sending…" : "Add Friend"}
+                </Button>
+              )}
+              {!isSelf && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => void handleBlockToggle()}
+                  disabled={busy}
+                  aria-label={status === "blocked" ? "Unblock this person" : "Block this person"}
+                  className="text-destructive hover:text-destructive"
+                >
+                  <Ban className="size-4" aria-hidden />
+                </Button>
+              )}
+              {!isSelf && onReportUser && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => onReportUser(userId)}
+                  disabled={busy}
+                  aria-label="Report this person"
+                >
+                  <Flag className="size-4" aria-hidden />
                 </Button>
               )}
               <Button

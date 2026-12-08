@@ -58,6 +58,25 @@ import {
   anchorProfilePopover,
   type ProfilePopoverAnchor,
 } from "@/components/social/profile-popover";
+import {
+  blockUserFromChat,
+  canMessageUser,
+  CHAT_REPORT_REASONS,
+  filterBlockedMessages,
+  filterBlockedThreads,
+  getBlockedUserIds,
+  reportMessage,
+  reportUser,
+  unblockUserFromChat,
+} from "@/lib/social/chat-safety";
+import { ChatForwardPicker } from "@/components/social/chat-message-actions";
+import {
+  ChatSearchPanel,
+  toChatSearchContact,
+  type ChatSearchContact,
+  type ChatSearchHit,
+} from "@/components/social/chat-search";
+import { ChatPinnedStrip, ChatThreadPane } from "@/components/social/chat-thread-pane";
 import { StudyRoomPane } from "@/components/social/study-room-pane";
 import { StudyRoomsHubPane } from "@/components/social/study-rooms-hub";
 import { Button } from "@/components/ui/button";
@@ -92,7 +111,6 @@ import {
   listMyStudyRooms,
   listThreadMembers,
   listThreads,
-  markThreadRead,
   mentionTokenFor,
   mergeMessagesById,
   readLastReadAt,
@@ -100,7 +118,6 @@ import {
   renameGroup,
   sendMessage,
   setGroupIcon,
-  shouldNotifyForMessage,
   sortMessagesForDisplay,
   subscribeToNewMessages,
   subscribeToThread,
@@ -112,13 +129,65 @@ import {
   validateImageFile,
   CHAT_HISTORY_LIMIT,
   type ChatMessage,
+  type ChatMessageReaction,
   type ChatThreadMember,
   type ChatThreadSummary,
   type PublicProfileSummary,
   type SocialProfile,
+  type SocialResult,
   type StudyRoom,
 } from "@/lib/social";
 import { notifyChatMessage } from "@/lib/social/chat-notifications";
+import {
+  deleteMessageForMe,
+  editMessage,
+  filterDeletedForMe,
+  forwardMessage,
+  getMessageById,
+  getReplies,
+  getThreadMessagesForParent,
+  pinnedMessages,
+  setMessagePin,
+} from "@/lib/social/chat-actions";
+import {
+  fetchLinkPreview,
+  firstUrlInText,
+  listReactions,
+  sendChatGif,
+  sendChatMedia,
+  sendChatSticker,
+  sendVoiceNote,
+  subscribeToReactions,
+  toggleReaction,
+  type GifResult,
+  type LinkPreview,
+} from "@/lib/social/chat-express";
+import {
+  clearChatDraft,
+  findFirstUnreadIndex,
+  isThreadMutedForMe,
+  listMyMutedThreadIds,
+  readChatDraft,
+  resolveAuthorIds,
+  saveChatDraft,
+  searchChatMessages,
+  searchContacts,
+  searchSnippet,
+  setThreadMuted,
+  shouldNotifyForMessageWithMute,
+} from "@/lib/social/chat-organize";
+import {
+  readLastSeenOnline,
+  recordSeenOnline,
+  subscribeToChatPresence,
+  subscribeToGlobalChatPresence,
+  type PresenceMap,
+  type TypingUser,
+} from "@/lib/social/chat-presence";
+import {
+  markThreadRead as markThreadReadServer,
+  shouldMarkRead,
+} from "@/lib/social/chat-receipts";
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
@@ -130,7 +199,7 @@ export const Route = createFileRoute("/_authenticated/chat")({
       {
         name: "description",
         content:
-          "Text-only messages with your friends: one-to-one DMs, groups of up to 20, and study rooms with a shared focus timer.",
+          "Messages with your friends: one-to-one DMs, groups of up to 20, and study rooms with a shared focus timer.",
       },
       { property: "og:title", content: "Chat — Knowly" },
       {
@@ -190,6 +259,23 @@ function ChatPage() {
   const [profiles, setProfiles] = useState<ProfileMap>(new Map());
   const [friendIds, setFriendIds] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Chat safety (theme E): blocked users are hidden from the thread
+  // list and message list, and DMs/sends to them are refused.
+  const [blockedIds, setBlockedIds] = useState<ReadonlySet<string>>(new Set());
+  // Report target: a message, or a user (from the profile popover).
+  // The dialog lists CHAT_REPORT_REASONS; confirm calls handleConfirmReport.
+  const [reportTarget, setReportTarget] = useState<
+    | { message: ChatMessage; userId?: never }
+    | { userId: string; message?: never }
+    | null
+  >(null);
+  const [reportReason, setReportReason] = useState<string>(CHAT_REPORT_REASONS[0]);
+  // Message actions (theme B): reply target, open thread pane, inline edit, forward picker.
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
+  const [threadParentId, setThreadParentId] = useState<string | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [forwardingMessage, setForwardingMessage] = useState<ChatMessage | null>(null);
   // Unified selection: a thread, a study room (by code), or the rooms hub.
   const [selectedRoomCode, setSelectedRoomCode] = useState<string | null>(
     () => search.room ?? null,
@@ -199,12 +285,32 @@ function ChatPage() {
     { room: StudyRoom; member: import("@/lib/social").StudyRoomMember }[]
   >([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // Reactions + link previews (theme C): live per-message state.
+  const [reactionsByMessage, setReactionsByMessage] = useState<
+    Map<string, ChatMessageReaction[]>
+  >(new Map());
+  const [linkPreviews, setLinkPreviews] = useState<Map<string, LinkPreview>>(new Map());
+  const [previewLoading, setPreviewLoading] = useState<Set<string>>(new Set());
   const [members, setMembers] = useState<string[]>([]);
   const [memberRows, setMemberRows] = useState<ChatThreadMember[]>([]);
+  // Presence + typing (theme A) for the open thread and DM rows.
+  const [presence, setPresence] = useState<PresenceMap>({});
+  const [globalPresence, setGlobalPresence] = useState<PresenceMap>({});
+  const [presenceAvailable, setPresenceAvailable] = useState(false);
+  const [typingUsers, setTypingUsers] = useState<TypingUser[]>([]);
+  const lastReadMarkRef = useRef<number | null>(null);
+  const presenceSubRef = useRef<{ setTyping: (isTyping: boolean) => void } | null>(null);
   const [threadBusy, setThreadBusy] = useState(false);
   // Item 71: the thread view loads the latest 100 messages; older pages
   // load on demand. True while the last fetch returned a full page.
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  // Item 22: last-read marker snapshotted when the thread opened (the
+  // "New messages" divider compares against this, not the live marker).
+  const [unreadSince, setUnreadSince] = useState<string | null>(null);
+  // Item 23: thread ids I muted (ref so the notification handler, which
+  // is subscribed once, always sees the current set).
+  const [mutedThreadIds, setMutedThreadIds] = useState<ReadonlySet<string>>(new Set());
+  const mutedThreadIdsRef = useRef<ReadonlySet<string>>(new Set());
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [draft, setDraft] = useState("");
   const [sendBusy, setSendBusy] = useState(false);
@@ -223,6 +329,13 @@ function ChatPage() {
   const belowLg = useIsBelowLg();
   const [threadQuery, setThreadQuery] = useState("");
   const [messageQuery, setMessageQuery] = useState("");
+  // Item 8: cross-thread search panel state.
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [globalSearchQuery, setGlobalSearchQuery] = useState("");
+  const [globalSearchHits, setGlobalSearchHits] = useState<ChatSearchHit[]>([]);
+  const [globalSearchContacts, setGlobalSearchContacts] = useState<ChatSearchContact[]>([]);
+  const [globalSearchLoading, setGlobalSearchLoading] = useState(false);
+  const [globalSearchError, setGlobalSearchError] = useState<string | null>(null);
   const [showGroupForm, setShowGroupForm] = useState(false);
 
   // New group form.
@@ -266,6 +379,21 @@ function ChatPage() {
     selectedIdRef.current = selectedId;
   });
   useEffect(() => {
+    mutedThreadIdsRef.current = mutedThreadIds;
+  }, [mutedThreadIds]);
+
+  // Item 17: save the composer text per thread as it changes.
+  const handleDraftChange = useCallback((value: string) => {
+    setDraft(value);
+    if (selectedIdRef.current) saveChatDraft(selectedIdRef.current, value);
+  }, []);
+
+  // Item 23: reload the muted set (call from loadAll / refreshThreads).
+  const refreshMuted = useCallback(async () => {
+    const result = await listMyMutedThreadIds();
+    if (result.ok) setMutedThreadIds(new Set(result.data));
+  }, []);
+  useEffect(() => {
     myUsernameRef.current = myId ? (profiles.get(myId)?.username ?? null) : null;
   });
 
@@ -273,6 +401,9 @@ function ChatPage() {
     () => threads.find((t) => t.thread.id === selectedId) ?? null,
     [threads, selectedId],
   );
+  // Declared here (before the effects below) so the presence effects
+  // can read my display name in their deps without hitting TDZ.
+  const myProfile = myId ? profiles.get(myId) : undefined;
 
   const loadAll = useCallback(async () => {
     if (!configured || !myId) {
@@ -281,10 +412,11 @@ function ChatPage() {
     }
     setLoading(true);
     setLoadError(null);
-    const [threadsResult, idsResult, roomsResult] = await Promise.all([
+    const [threadsResult, idsResult, roomsResult, blockedResult] = await Promise.all([
       listThreads(),
       getFriendIds(),
       listMyStudyRooms(),
+      getBlockedUserIds(),
     ]);
     const failed = [threadsResult, idsResult].find((r) => !r.ok);
     if (failed && !failed.ok) {
@@ -296,6 +428,7 @@ function ChatPage() {
     const ids = idsResult.ok ? idsResult.data : [];
     setThreads(threadList);
     setFriendIds(ids);
+    setBlockedIds(new Set(blockedResult.ok ? blockedResult.data : []));
     // Rail + second column: study rooms I host OR joined, newest first.
     // A rooms failure just leaves the rail without room icons — chat
     // itself never depends on it.
@@ -309,7 +442,8 @@ function ChatPage() {
       setProfiles(new Map(fetched.data.map((p) => [p.id, p])));
     }
     setLoading(false);
-  }, [configured, myId]);
+    void refreshMuted();
+  }, [configured, myId, refreshMuted]);
 
   useEffect(() => {
     void loadAll();
@@ -357,6 +491,7 @@ function ChatPage() {
     const result = await listThreads();
     if (result.ok) {
       setThreads(result.data);
+      void refreshMuted();
       const ids = new Set<string>();
       for (const summary of result.data) {
         for (const id of summary.member_ids) ids.add(id);
@@ -370,7 +505,7 @@ function ChatPage() {
         });
       }
     }
-  }, []);
+  }, [refreshMuted]);
 
   // --- Unified selection (thread / room / hub), kept in sync with the URL
   // so room deep links and refreshes land in the same place. ---
@@ -433,9 +568,18 @@ function ChatPage() {
     setMembers([]);
     setMemberRows([]);
     setHasOlderMessages(false);
+    setUnreadSince(null);
     setLoadingOlder(false);
     setThreadBusy(true);
-    markThreadRead(threadId);
+    // Item 17: restore this thread's saved draft.
+    setDraft(readChatDraft(threadId) ?? "");
+    // Item 22: snapshot the last-read marker BEFORE marking read —
+    // the local marker is overwritten below, and (theme A) the server
+    // marker is overwritten by mark_thread_read, so the server value
+    // must be read from the members fetch in this same open, before
+    // any mark call runs.
+    const localLastRead = readLastReadAt(threadId);
+    setUnreadSince(localLastRead);
     const [messagesResult, membersResult] = await Promise.all([
       getThreadMessages(threadId),
       listThreadMembers(threadId),
@@ -453,6 +597,10 @@ function ChatPage() {
     if (membersResult.ok) {
       setMemberRows(membersResult.data);
       setMembers(membersResult.data.map((m) => m.user_id));
+      // Item 22: prefer the server read marker for the divider; the
+      // local snapshot above is the fallback (migration not run yet).
+      const myRow = membersResult.data.find((m) => m.user_id === myId);
+      setUnreadSince(myRow?.last_read_at ?? localLastRead);
       // A member added after the page loaded has no profile in the map
       // yet — fetch the open thread's members so they render by name.
       const fetched = await getProfilesByIds(membersResult.data.map((m) => m.user_id));
@@ -464,6 +612,12 @@ function ChatPage() {
         });
       }
     }
+    // Server receipt (theme A) — AFTER the members fetch read the old
+    // marker above, otherwise the divider never shows. Falls back to
+    // the local marker pre-migration.
+    void markThreadReadServer(threadId).then((result) => {
+      if (result.ok) lastReadMarkRef.current = Date.now();
+    });
   }, []);
 
   // Item 71: page one step older than the oldest loaded message. The
@@ -493,12 +647,52 @@ function ChatPage() {
       myId: myId ?? undefined,
       getCurrentMessages: () => messagesRef.current,
       onMessagesChange: (next) => {
-        setMessages(next);
+        setMessages(filterDeletedForMe(next, myId ?? ""));
         void refreshThreads();
+        // While reading, mark the thread read as new messages arrive
+        // (throttled — at most once per 10s).
+        const now = Date.now();
+        if (shouldMarkRead(now, lastReadMarkRef.current)) {
+          lastReadMarkRef.current = now;
+          void markThreadReadServer(selectedId);
+        }
+        // Receipts need fresh member rows: a member's last_read_at
+        // changed, but chat_messages did not, so the message channel
+        // alone never refetches them.
+        void listThreadMembers(selectedId).then((r) => {
+          if (r.ok) setMemberRows(r.data);
+        });
       },
     });
     return unsubscribe;
   }, [selectedId, refreshThreads, myId]);
+
+  // Presence + typing for the open thread (chat features, theme A).
+  useEffect(() => {
+    if (!selectedId || !myId) return;
+    setPresence({});
+    setTypingUsers([]);
+    setPresenceAvailable(false);
+    const sub = subscribeToChatPresence(
+      selectedId,
+      myId,
+      myProfile?.display_name ?? "Someone",
+      {
+        onPresenceSync: (state) => {
+          setPresence(state);
+          setPresenceAvailable(true);
+          for (const id of Object.keys(state)) recordSeenOnline(id);
+        },
+        onTypingChange: (typing) => setTypingUsers(typing),
+        onPresenceUnavailable: () => setPresenceAvailable(false),
+      },
+    );
+    presenceSubRef.current = sub;
+    return () => {
+      presenceSubRef.current = null;
+      sub.unsubscribe();
+    };
+  }, [selectedId, myId, myProfile?.display_name]);
 
   // Chat notifications (5.2.3, item #82): toast for real new messages in threads
   // I am not currently reading. In-app toast always; when the tab is in the
@@ -516,19 +710,6 @@ function ChatPage() {
     if (!configured || !myId) return;
     const unsubscribe = subscribeToNewMessages((message) => {
       const myThreadIds = new Set(threadsRef.current.map((t) => t.thread.id));
-      if (
-        !shouldNotifyForMessage(message, {
-          myId,
-          openThreadId: selectedIdRef.current,
-          myThreadIds,
-        })
-      ) {
-        return;
-      }
-      const sender = profilesRef.current.get(message.sender_id);
-      const thread = threadsRef.current.find((t) => t.thread.id === message.thread_id);
-      const threadName = thread ? threadDisplayName(thread, myId, profilesRef.current) : "Chat";
-      const senderName = sender?.display_name ?? "Someone";
       const myUsername = myUsernameRef.current;
       // Item 72: a null username used to silently disable mention
       // notifications. Match my display-name token too, so members who
@@ -537,6 +718,24 @@ function ChatPage() {
       const myTokens = new Set<string>();
       if (myUsername) myTokens.add(myUsername.toLowerCase());
       if (myProfile) myTokens.add(mentionTokenFor(myProfile).toLowerCase());
+      // Item 23: a muted thread never notifies except on a direct
+      // @mention of me (shouldNotifyForMessageWithMute extends the
+      // base rule — own sends and the open thread still never notify).
+      if (
+        !shouldNotifyForMessageWithMute(message, {
+          myId,
+          openThreadId: selectedIdRef.current,
+          myThreadIds,
+          mutedThreadIds: mutedThreadIdsRef.current,
+          myMentionTokens: myTokens,
+        })
+      ) {
+        return;
+      }
+      const sender = profilesRef.current.get(message.sender_id);
+      const thread = threadsRef.current.find((t) => t.thread.id === message.thread_id);
+      const threadName = thread ? threadDisplayName(thread, myId, profilesRef.current) : "Chat";
+      const senderName = sender?.display_name ?? "Someone";
       const mentioned = extractMentionedUsernames(message.body).some((token) =>
         myTokens.has(token),
       );
@@ -567,6 +766,68 @@ function ChatPage() {
     return unsubscribe;
   }, [configured, myId, openThread, refreshThreads]);
 
+  // Global presence for DM-row dots (chat features, theme A).
+  useEffect(() => {
+    if (!configured || !myId) return;
+    const unsubscribe = subscribeToGlobalChatPresence(
+      myId,
+      myProfile?.display_name ?? "Someone",
+      {
+        onPresenceSync: (state) => {
+          setGlobalPresence(state);
+          for (const id of Object.keys(state)) recordSeenOnline(id);
+        },
+      },
+    );
+    return unsubscribe;
+  }, [configured, myId, myProfile?.display_name]);
+
+  // Reactions: live updates for the open thread (chat features, theme C).
+  useEffect(() => {
+    if (!configured || !myId || !selectedId) return;
+    return subscribeToReactions(selectedId, {
+      getCurrentMessageIds: () => messagesRef.current.map((m) => m.id),
+      onReactionsChange: (reactions) => {
+        setReactionsByMessage((prev) => {
+          const next = new Map(prev);
+          const ids = new Set(messagesRef.current.map((m) => m.id));
+          for (const id of ids) next.delete(id);
+          for (const r of reactions) {
+            const list = next.get(r.message_id) ?? [];
+            list.push(r);
+            next.set(r.message_id, list);
+          }
+          return next;
+        });
+      },
+    });
+  }, [configured, myId, selectedId]);
+
+  // Reactions: (re)load for the messages on screen — the subscription
+  // above only fires on change, so a fresh page needs its own fetch.
+  useEffect(() => {
+    if (!configured || !myId || !selectedId) return;
+    const ids = messagesRef.current.map((m) => m.id);
+    if (ids.length === 0) {
+      setReactionsByMessage(new Map());
+      return;
+    }
+    let cancelled = false;
+    void listReactions(ids).then((result) => {
+      if (cancelled || !result.ok) return;
+      const grouped = new Map<string, ChatMessageReaction[]>();
+      for (const r of result.data) {
+        const list = grouped.get(r.message_id) ?? [];
+        list.push(r);
+        grouped.set(r.message_id, list);
+      }
+      setReactionsByMessage(grouped);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [configured, myId, selectedId, messages]);
+
   // Item 69: refresh the thread list when the tab regains focus or
   // becomes visible — a conversation that moved while the tab sat in
   // the background shows up without a reload.
@@ -592,17 +853,74 @@ function ChatPage() {
     if (!selectedId || !draft.trim() || sendBusy) return;
     setSendBusy(true);
     setThreadError(null);
-    const result = await sendMessage(selectedId, draft);
+    if (selected?.thread.kind === "dm") {
+      const otherId = selected.member_ids.find((id) => id !== myId);
+      if (otherId && blockedIds.has(otherId)) {
+        setThreadError("You can't message this person — they're blocked.");
+        setSendBusy(false);
+        return;
+      }
+    }
+    const result = await sendMessage(
+      selectedId,
+      draft,
+      replyingTo ? { replyToMessageId: replyingTo.id } : undefined,
+    );
     setSendBusy(false);
     if (!result.ok) {
       setThreadError(describeSocialError(result.error, result.message));
       return;
     }
+    presenceSubRef.current?.setTyping(false);
+    clearChatDraft(selectedId);
     setDraft("");
+    setReplyingTo(null);
     setMessages((prev) =>
       prev.some((m) => m.id === result.data.id) ? prev : [...prev, result.data],
     );
     void refreshThreads();
+  };
+
+  // Shared tail for every media send: append the message or show the error.
+  const handleMediaResult = (result: SocialResult<ChatMessage>) => {
+    setSendBusy(false);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    setMessages((prev) =>
+      prev.some((m) => m.id === result.data.id) ? prev : [...prev, result.data],
+    );
+    void refreshThreads();
+  };
+
+  const handleAttachFile = async (file: File) => {
+    if (!selectedId || sendBusy) return;
+    setSendBusy(true);
+    setThreadError(null);
+    handleMediaResult(await sendChatMedia(selectedId, file, draft.trim() || undefined));
+    setDraft("");
+  };
+
+  const handleSendSticker = async (stickerId: string) => {
+    if (!selectedId || sendBusy) return;
+    setSendBusy(true);
+    setThreadError(null);
+    handleMediaResult(await sendChatSticker(selectedId, stickerId));
+  };
+
+  const handleSendGif = async (gif: GifResult) => {
+    if (!selectedId || sendBusy) return;
+    setSendBusy(true);
+    setThreadError(null);
+    handleMediaResult(await sendChatGif(selectedId, gif));
+  };
+
+  const handleSendVoiceNote = async (blob: Blob, durationMs: number) => {
+    if (!selectedId || sendBusy) return;
+    setSendBusy(true);
+    setThreadError(null);
+    handleMediaResult(await sendVoiceNote(selectedId, blob, durationMs));
   };
 
   const handleDeleteMessage = async (messageId: string) => {
@@ -615,8 +933,210 @@ function ChatPage() {
     void refreshThreads();
   };
 
+  const handleDeleteForMe = async (messageId: string) => {
+    const result = await deleteMessageForMe(messageId);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+    void refreshThreads();
+  };
+
+  const handleSaveEdit = async (body: string) => {
+    if (!editingMessageId) return;
+    setSavingEdit(true);
+    const result = await editMessage(editingMessageId, body);
+    setSavingEdit(false);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    setMessages((prev) => prev.map((m) => (m.id === result.data.id ? result.data : m)));
+    setEditingMessageId(null);
+    void refreshThreads();
+  };
+
+  const handlePinToggle = async (message: ChatMessage) => {
+    const result = await setMessagePin(message.id, !message.pinned_at);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    setMessages((prev) => prev.map((m) => (m.id === result.data.id ? result.data : m)));
+  };
+
+  const handleForwardPick = async (threadId: string) => {
+    if (!forwardingMessage) return;
+    const result = await forwardMessage(forwardingMessage, threadId);
+    setForwardingMessage(null);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    if (threadId === selectedId) {
+      setMessages((prev) =>
+        prev.some((m) => m.id === result.data.id) ? prev : [...prev, result.data],
+      );
+    }
+    void refreshThreads();
+  };
+
+  const jumpToMessage = async (messageId: string) => {
+    const el = document.getElementById(`message-${messageId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    // Original is older than the loaded page: resolve it, then page
+    // older until it loads (or give up silently after one page).
+    const found = await getMessageById(messageId);
+    if (found.ok) void loadOlderMessages();
+  };
+
+  const handleSendThreadReply = async (body: string) => {
+    if (!selectedId || !threadParentId) return;
+    const result = await sendMessage(selectedId, body, { replyToMessageId: threadParentId });
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    setMessages((prev) =>
+      prev.some((m) => m.id === result.data.id) ? prev : [...prev, result.data],
+    );
+    void refreshThreads();
+  };
+
+  // Item 23: mute / unmute the open thread.
+  const handleToggleMute = useCallback(async () => {
+    if (!selectedId) return;
+    const next = !isThreadMutedForMe(memberRows, myId ?? "");
+    const result = await setThreadMuted(selectedId, next);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    setMemberRows((prev) =>
+      prev.map((m) => (m.user_id === myId ? { ...m, muted: next } : m)),
+    );
+    toast.success(next ? "Muted — only @mentions will notify" : "Unmuted");
+    void refreshMuted();
+  }, [selectedId, memberRows, myId, refreshMuted]);
+
+  // Chat safety (theme E): block/unblock from a thread, and confirm a report.
+  const handleBlockFromChat = async (userId: string) => {
+    const profile = profiles.get(userId);
+    const name = profile?.display_name ?? "this person";
+    const isBlocked = blockedIds.has(userId);
+    const result = isBlocked
+      ? await unblockUserFromChat(userId)
+      : await blockUserFromChat(userId);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success(isBlocked ? `Unblocked ${name}` : `Blocked ${name}`);
+    const blocked = await getBlockedUserIds();
+    if (blocked.ok) setBlockedIds(new Set(blocked.data));
+    void refreshThreads();
+  };
+
+  const handleConfirmReport = async (reason: string) => {
+    if (!reportTarget) return;
+    const result =
+      reportTarget.message !== undefined
+        ? await reportMessage(reportTarget.message.id, reason)
+        : await reportUser(reportTarget.userId, reason, selectedId ?? undefined);
+    if (!result.ok) {
+      setThreadError(describeSocialError(result.error, result.message));
+      return;
+    }
+    toast.success("Report sent — thanks for flagging this.");
+    setReportTarget(null);
+  };
+
+  const handleToggleReaction = async (messageId: string, emoji: string) => {
+    // Optimistic: flip it locally, the subscription corrects it.
+    setReactionsByMessage((prev) => {
+      const next = new Map(prev);
+      const list = [...(next.get(messageId) ?? [])];
+      const at = list.findIndex((r) => r.user_id === myId && r.emoji === emoji);
+      if (at !== -1) list.splice(at, 1);
+      else if (myId) list.push({ message_id: messageId, user_id: myId, emoji, created_at: new Date().toISOString() });
+      next.set(messageId, list);
+      return next;
+    });
+    const result = await toggleReaction(messageId, emoji);
+    if (result.ok) {
+      setReactionsByMessage((prev) => new Map(prev).set(messageId, result.data));
+    } else {
+      setThreadError(describeSocialError(result.error, result.message));
+    }
+  };
+
+  // Item 8: cross-thread search. A leading "@name" is an author search:
+  // the name resolves to sender ids from the loaded profiles and the
+  // rest of the query (if any) filters their messages' bodies.
+  const runGlobalSearch = useCallback(
+    async (query: string) => {
+      setGlobalSearchQuery(query);
+      const trimmed = query.trim();
+      setGlobalSearchContacts(
+        searchContacts(profilesRef.current.values(), trimmed).map(toChatSearchContact),
+      );
+      if (!trimmed) {
+        setGlobalSearchHits([]);
+        setGlobalSearchError(null);
+        return;
+      }
+      setGlobalSearchLoading(true);
+      setGlobalSearchError(null);
+      let authorIds: string[] | undefined;
+      let bodyQuery = trimmed;
+      if (trimmed.startsWith("@")) {
+        const [authorToken, ...rest] = trimmed.split(/\s+/);
+        authorIds = resolveAuthorIds(profilesRef.current.values(), authorToken);
+        bodyQuery = rest.join(" ");
+      }
+      const result = await searchChatMessages(
+        bodyQuery,
+        authorIds ? { authorIds } : undefined,
+      );
+      setGlobalSearchLoading(false);
+      if (!result.ok) {
+        setGlobalSearchError(describeSocialError(result.error, result.message));
+        return;
+      }
+      const myIdForNames = myId ?? "";
+      setGlobalSearchHits(
+        result.data.map((message) => {
+          const thread = threadsRef.current.find((t) => t.thread.id === message.thread_id);
+          return {
+            message,
+            threadName: thread
+              ? threadDisplayName(thread, myIdForNames, profilesRef.current)
+              : "Chat",
+            senderName:
+              profilesRef.current.get(message.sender_id)?.display_name ?? "Someone",
+            snippet: searchSnippet(message.body, bodyQuery),
+          };
+        }),
+      );
+    },
+    [myId],
+  );
+
   const handleCreateDM = async (friendId: string) => {
     setThreadError(null);
+    const allowed = await canMessageUser(friendId);
+    if (!allowed.ok || !allowed.data) {
+      setThreadError(
+        allowed.ok
+          ? "You can't message this person — they're blocked. Unblock them from the Friends page to message them again."
+          : describeSocialError(allowed.error, allowed.message),
+      );
+      return;
+    }
     const result = await createDM(friendId);
     if (!result.ok) {
       setThreadError(describeSocialError(result.error, result.message));
@@ -768,7 +1288,6 @@ function ChatPage() {
       ? selected.member_ids.find((id) => id !== myId)
       : undefined;
   const selectedOther = selectedOtherId ? (profiles.get(selectedOtherId) ?? null) : null;
-  const myProfile = myId ? profiles.get(myId) : undefined;
   const myThreadRole = myId
     ? (memberRows.find((m) => m.user_id === myId)?.role ?? null)
     : null;
@@ -786,24 +1305,54 @@ function ChatPage() {
   );
 
   // Conversation-list search (Discord's "Find or start a conversation").
+  // Chat safety (theme E): DM threads with a blocked user never render.
   const visibleThreads = useMemo(() => {
+    const unblocked = filterBlockedThreads(threads, blockedIds, myId ?? "");
     const query = threadQuery.trim().toLowerCase();
-    if (!query || !myId) return threads;
-    return threads.filter((summary) =>
+    if (!query || !myId) return unblocked;
+    return unblocked.filter((summary) =>
       threadDisplayName(summary, myId, profiles).toLowerCase().includes(query),
     );
-  }, [threads, threadQuery, myId, profiles]);
+  }, [threads, threadQuery, myId, profiles, blockedIds]);
 
   // Header search: filters the loaded messages of the open thread.
+  // Chat safety (theme E): a blocked member's lines never render.
   const visibleMessages = useMemo(() => {
+    const unblocked = filterBlockedMessages(messages, blockedIds);
     const query = messageQuery.trim().toLowerCase();
-    if (!query) return messages;
-    return messages.filter((m) => m.body.toLowerCase().includes(query));
-  }, [messages, messageQuery]);
+    if (!query) return unblocked;
+    return unblocked.filter((m) => m.body.toLowerCase().includes(query));
+  }, [messages, messageQuery, blockedIds]);
+  const messagesById = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+  const openThreadView = threadParentId
+    ? getThreadMessagesForParent(messages, threadParentId)
+    : null;
   const searchResultCount =
     messageQuery.trim() && messages.length > 0
       ? `${visibleMessages.length} of ${messages.length} loaded`
       : null;
+
+  // Fetch a preview once per text message that contains a link.
+  useEffect(() => {
+    if (!configured || !selectedId) return;
+    for (const message of visibleMessages) {
+      if (message.kind && message.kind !== "text") continue;
+      const url = firstUrlInText(message.body);
+      if (!url || linkPreviews.has(message.id) || previewLoading.has(message.id)) continue;
+      setPreviewLoading((prev) => new Set(prev).add(message.id));
+      void fetchLinkPreview(url).then((result) => {
+        setPreviewLoading((prev) => {
+          const next = new Set(prev);
+          next.delete(message.id);
+          return next;
+        });
+        if (result.ok && (result.data.title || result.data.description || result.data.image_url)) {
+          setLinkPreviews((prev) => new Map(prev).set(message.id, result.data));
+        }
+        // Any failure (incl. function not deployed) = no card, plain link stays. Never an error toast.
+      });
+    }
+  }, [configured, selectedId, visibleMessages, linkPreviews, previewLoading]);
 
   const headerAvatar = selected ? (
     selectedOther ? (
@@ -913,6 +1462,11 @@ function ChatPage() {
         onMessage={(userId) => void handleCreateDM(userId)}
         friendIds={friendIdSet}
         onAvatarClick={openProfile}
+        onlineIds={new Set(Object.keys(presence))}
+        lastSeenById={new Map(members.map((id) => [id, readLastSeenOnline(id)] as const))}
+        presenceAvailable={presenceAvailable}
+        blockedIds={blockedIds}
+        onBlock={(userId) => void handleBlockFromChat(userId)}
         isAdmin={selectedIsGroup === true && myThreadRole === "admin"}
         onRemoveMember={(userId) => {
           const profile = profiles.get(userId);
@@ -1064,6 +1618,21 @@ function ChatPage() {
                   isUnread={isUnread}
                   onSelect={(threadId) => void openThread(threadId)}
                   onAvatarClick={openProfile}
+                  presence={
+                    configured
+                      ? {
+                          onlineIds: new Set(Object.keys(globalPresence)),
+                          lastSeenById: new Map(
+                            visibleThreads.flatMap((s) =>
+                              s.member_ids.map(
+                                (id) => [id, readLastSeenOnline(id)] as const,
+                              ),
+                            ),
+                          ),
+                        }
+                      : null
+                  }
+                  isMuted={(summary) => mutedThreadIds.has(summary.thread.id)}
                 />
               )}
 
@@ -1269,7 +1838,7 @@ function ChatPage() {
 
           {/* Main center area: thread, room, or hub. */}
           <div
-            className={cn("flex min-w-0 flex-1 flex-col", !somethingSelected && "hidden lg:flex")}
+            className={cn("relative flex min-w-0 flex-1 flex-col", !somethingSelected && "hidden lg:flex")}
           >
             {selectedRoomCode ? (
               <StudyRoomPane
@@ -1289,6 +1858,34 @@ function ChatPage() {
               </div>
             ) : (
               <>
+                <ChatSearchPanel
+                  open={globalSearchOpen}
+                  query={globalSearchQuery}
+                  onQueryChange={(query) => void runGlobalSearch(query)}
+                  loading={globalSearchLoading}
+                  error={globalSearchError}
+                  hits={globalSearchHits}
+                  contacts={globalSearchContacts}
+                  onSelectHit={(hit) => {
+                    setGlobalSearchOpen(false);
+                    const messageId = hit.message.id;
+                    void openThread(hit.message.thread_id).then(() => {
+                      // The hit may be older than the loaded latest-100
+                      // page — say so instead of silently landing on the
+                      // newest messages.
+                      if (!messagesRef.current.some((m) => m.id === messageId)) {
+                        toast(
+                          "That message is older than the loaded history — use “Load older messages” to reach it.",
+                        );
+                      }
+                    });
+                  }}
+                  onSelectContact={(contact) => {
+                    setGlobalSearchOpen(false);
+                    void handleCreateDM(contact.id);
+                  }}
+                  onClose={() => setGlobalSearchOpen(false)}
+                />
                 <ChatHeaderBar
                   avatar={headerAvatar}
                   title={
@@ -1299,8 +1896,8 @@ function ChatPage() {
                   }
                   subtitle={
                     selectedIsGroup
-                      ? `${members.length} member${members.length === 1 ? "" : "s"} · text only`
-                      : "Direct message · text only"
+                      ? `${members.length} member${members.length === 1 ? "" : "s"}`
+                      : "Direct message"
                   }
                   onBack={() => clearSelection()}
                   searchQuery={messageQuery}
@@ -1308,6 +1905,9 @@ function ChatPage() {
                   searchResultCount={searchResultCount}
                   membersOpen={membersOpen}
                   onToggleMembers={() => setMembersOpen((v) => !v)}
+                  muted={isThreadMutedForMe(memberRows, myId ?? "")}
+                  onToggleMute={() => void handleToggleMute()}
+                  onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
                   canEditGroupIcon={
                     selectedIsGroup === true &&
                     myThreadRole === "admin" &&
@@ -1316,6 +1916,14 @@ function ChatPage() {
                     !hasDemoSocial()
                   }
                   onEditGroupIcon={() => groupIconInputRef.current?.click()}
+                />
+
+                <ChatPinnedStrip
+                  pinned={pinnedMessages(messages)}
+                  profiles={profiles}
+                  myId={myId ?? ""}
+                  onJumpToMessage={(id) => void jumpToMessage(id)}
+                  onUnpin={(m) => void handlePinToggle(m)}
                 />
 
                 {threadBusy ? (
@@ -1333,6 +1941,30 @@ function ChatPage() {
                     hasOlder={hasOlderMessages}
                     loadingOlder={loadingOlder}
                     onLoadOlder={() => void loadOlderMessages()}
+                    messagesById={messagesById}
+                    onReply={(m) => setReplyingTo(m)}
+                    onForward={(m) => setForwardingMessage(m)}
+                    onPinToggle={(m) => void handlePinToggle(m)}
+                    onEdit={(m) => setEditingMessageId(m.id)}
+                    onDeleteForMe={(m) => void handleDeleteForMe(m.id)}
+                    onOpenThread={(m) => setThreadParentId(m.id)}
+                    onJumpToMessage={(id) => void jumpToMessage(id)}
+                    editingMessageId={editingMessageId}
+                    onSaveEdit={(body) => void handleSaveEdit(body)}
+                    onCancelEdit={() => setEditingMessageId(null)}
+                    savingEdit={savingEdit}
+                    typingNames={typingUsers.map((u) => profiles.get(u.user_id)?.display_name ?? "Someone")}
+                    members={memberRows}
+                    reactionsByMessage={reactionsByMessage}
+                    onToggleReaction={(messageId, emoji) => void handleToggleReaction(messageId, emoji)}
+                    linkPreviews={linkPreviews}
+                    previewLoading={previewLoading}
+                    onReportMessage={(message) => setReportTarget({ message })}
+                    unreadDividerIndex={
+                      messageQuery.trim()
+                        ? null
+                        : findFirstUnreadIndex(visibleMessages, unreadSince, myId ?? "")
+                    }
                   />
                 )}
 
@@ -1342,23 +1974,73 @@ function ChatPage() {
                   </p>
                 )}
 
+                {replyingTo && (
+                  <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-surface-2/60 px-4 py-1.5 text-xs">
+                    <span className="min-w-0 truncate text-muted-foreground">
+                      Replying to{" "}
+                      {profiles.get(replyingTo.sender_id)?.display_name ?? "Someone"}:{" "}
+                      {replyingTo.body.length > 80
+                        ? `${replyingTo.body.slice(0, 80)}…`
+                        : replyingTo.body}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setReplyingTo(null)}
+                      className="shrink-0 font-medium hover:text-foreground"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
                 <ChatComposer
                   value={draft}
-                  onChange={setDraft}
+                  onChange={handleDraftChange}
                   onSend={() => void handleSend()}
                   disabled={!configured}
                   sending={sendBusy}
                   mentionable={mentionable}
+                  onTypingChange={(isTyping) => presenceSubRef.current?.setTyping(isTyping)}
+                  onAttachFile={(file) => void handleAttachFile(file)}
+                  onSendSticker={(stickerId) => void handleSendSticker(stickerId)}
+                  onSendGif={(gif) => void handleSendGif(gif)}
+                  onSendVoiceNote={(blob, durationMs) => void handleSendVoiceNote(blob, durationMs)}
                 />
+                {forwardingMessage && (
+                  <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+                    <ChatForwardPicker
+                      message={forwardingMessage}
+                      targets={threads.map((t) => ({
+                        id: t.thread.id,
+                        title: threadDisplayName(t, myId ?? "", profiles),
+                        kind: t.thread.kind,
+                      }))}
+                      onPick={(id) => void handleForwardPick(id)}
+                      onCancel={() => setForwardingMessage(null)}
+                    />
+                  </div>
+                )}
               </>
             )}
           </div>
 
-          {/* Right sidebar: member list for the active conversation. */}
-          {selected && membersOpen && (
+          {/* Right sidebar: thread pane while a thread is open, else the member list. */}
+          {selected && openThreadView ? (
+            <ChatThreadPane
+              parent={openThreadView.parent}
+              replies={getReplies(messages, openThreadView.parent.id)}
+              profiles={profiles}
+              myId={myId ?? ""}
+              onClose={() => setThreadParentId(null)}
+              onSendReply={(body) => void handleSendThreadReply(body)}
+              sending={sendBusy}
+              messagesById={messagesById}
+            />
+          ) : (
+            selected && membersOpen && (
             <aside className="hidden w-60 shrink-0 flex-col border-l border-border bg-surface-2/60 lg:flex">
               {memberPanel}
             </aside>
+            )
           )}
 
           {/* Mobile: the same panel as a sheet — the only way to
@@ -1404,6 +2086,7 @@ function ChatPage() {
           anchor={profilePopover.anchor}
           onClose={() => setProfilePopover(null)}
           onOpenThread={(threadId) => void openThread(threadId)}
+          onReportUser={(userId) => setReportTarget({ userId })}
         />
       )}
 
@@ -1440,6 +2123,50 @@ function ChatPage() {
         destructive
         onConfirm={() => void handleDeleteGroup()}
       />
+
+      {reportTarget && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Report"
+        >
+          <div className="w-full max-w-sm rounded-xl border border-border bg-card p-4 shadow-lg">
+            <h2 className="text-base font-bold">
+              Report {reportTarget.message ? "message" : "person"}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Choose a reason. Reports go to a moderator — the person won&apos;t know you
+              reported them.
+            </p>
+            <div className="mt-3 space-y-1" role="radiogroup" aria-label="Report reason">
+              {CHAT_REPORT_REASONS.map((reason) => (
+                <label
+                  key={reason}
+                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-surface-2"
+                >
+                  <input
+                    type="radio"
+                    name="report-reason"
+                    checked={reportReason === reason}
+                    onChange={() => setReportReason(reason)}
+                    className="size-4 accent-primary"
+                  />
+                  {reason}
+                </label>
+              ))}
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setReportTarget(null)}>
+                Cancel
+              </Button>
+              <Button type="button" onClick={() => void handleConfirmReport(reportReason)}>
+                Report
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -59,9 +59,14 @@ import {
   validateGroupTitle,
   validateMessageBody,
 } from "./chat-logic";
+import { filterDeletedForMe } from "./chat-actions";
+import type { Json } from "@/integrations/supabase/types";
 import type {
   BulletinPost,
   ChatMessage,
+  ChatMessageAttachmentMeta,
+  ChatMessageForwardedFrom,
+  ChatMessageKind,
   ChatThread,
   ChatThreadMember,
   ChatThreadSummary,
@@ -184,26 +189,64 @@ export async function getThreadMessages(
   if (before) query = query.lt("created_at", before);
   const result = await query;
   if (result.error) return wrapQuery(result) as SocialResult<ChatMessage[]>;
-  return { ok: true, data: sortMessagesForDisplay((result.data ?? []) as ChatMessage[]) };
+  const messages = sortMessagesForDisplay((result.data ?? []) as ChatMessage[]);
+  return { ok: true, data: filterDeletedForMe(messages, auth.userId) };
+}
+
+/** Options for sending a message (chat features). All optional; absent = plain text. */
+export interface SendMessageOptions {
+  /** Quoted reply: the message this one answers. */
+  replyToMessageId?: string;
+  /** Message kind; "text" when omitted. */
+  kind?: ChatMessageKind;
+  /** Attachment URL for image/video/file/voice/sticker/gif messages. */
+  attachmentUrl?: string;
+  /** Attachment details (name, size, mime, duration, dimensions). */
+  attachmentMeta?: ChatMessageAttachmentMeta;
+  /** Set when forwarding from another thread. */
+  forwardedFrom?: ChatMessageForwardedFrom;
+}
+
+/**
+ * True when a Supabase error means the database predates the chat-features
+ * migration (a column the insert referenced does not exist yet — PostgREST
+ * reports it as PGRST204). The caller retries without the new columns so
+ * sending still works on an unmigrated database, minus the new fields.
+ */
+function isMissingColumnError(error: { code?: string; message?: string }): boolean {
+  if (error.code === "PGRST204") return true;
+  const message = error.message ?? "";
+  return /could not find the .* column/i.test(message) || /column .* does not exist/i.test(message);
 }
 
 /** Send a text message (1–2000 chars). Caller must be a thread member (RLS). */
 export async function sendMessage(
   threadId: string,
   rawBody: string,
+  options?: SendMessageOptions,
 ): Promise<SocialResult<ChatMessage>> {
   const validated = validateMessageBody(rawBody);
   if (!validated.ok) return socialError("unknown", validated.error);
-  if (await isDemoSocialActive()) return demoSendMessage(threadId, rawBody);
+  if (await isDemoSocialActive()) return demoSendMessage(threadId, rawBody, options);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
-  const result = await client
-    .from("chat_messages")
-    .insert({ thread_id: threadId, sender_id: auth.userId, body: validated.body })
-    .select("*")
-    .single();
+  const baseRow = { thread_id: threadId, sender_id: auth.userId, body: validated.body };
+  const fullRow = {
+    ...baseRow,
+    ...(options?.replyToMessageId ? { reply_to_message_id: options.replyToMessageId } : {}),
+    ...(options?.kind && options.kind !== "text" ? { kind: options.kind } : {}),
+    ...(options?.attachmentUrl ? { attachment_url: options.attachmentUrl } : {}),
+    ...(options?.attachmentMeta ? { attachment_meta: options.attachmentMeta as unknown as Json } : {}),
+    ...(options?.forwardedFrom ? { forwarded_from: options.forwardedFrom as unknown as Json } : {}),
+  };
+  const hasNewColumns = Object.keys(fullRow).length > Object.keys(baseRow).length;
+  let result = await client.from("chat_messages").insert(fullRow).select("*").single();
+  if (result.error && hasNewColumns && isMissingColumnError(result.error)) {
+    // Unmigrated database: send the plain v1 message instead.
+    result = await client.from("chat_messages").insert(baseRow).select("*").single();
+  }
   if (result.error) {
     if (toSocialErrorCode(result.error) === "forbidden") {
       return socialError("forbidden", "You are not a member of this thread.");

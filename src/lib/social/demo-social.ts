@@ -46,6 +46,7 @@ import {
   validateGroupTitle,
   validateMessageBody,
 } from "./chat-logic";
+import { filterDeletedForMe } from "./chat-actions";
 import { normalizeInviteCode, validateInviteCode } from "./invite-codes";
 import { validateUsername } from "./usernames";
 import { headToHeadStats } from "../social-helpers";
@@ -60,6 +61,11 @@ import type {
   ActivityEvent,
   BulletinPost,
   ChatMessage,
+  ChatMessageAttachmentMeta,
+  ChatMessageForwardedFrom,
+  ChatMessageKind,
+  ChatMessageReaction,
+  ChatReport,
   ChatThread,
   ChatThreadMember,
   ChatThreadSummary,
@@ -85,6 +91,9 @@ export interface DemoSocialData {
   threads: ChatThread[];
   members: ChatThreadMember[];
   messages: ChatMessage[];
+  /** Chat features: reactions + reports (optional so pre-feature blobs still parse). */
+  reactions?: ChatMessageReaction[];
+  reports?: ChatReport[];
   bulletin: BulletinPost[];
   /** userId -> invite code (the demo user's included). */
   inviteCodes: Record<string, string>;
@@ -177,6 +186,18 @@ function updateDemoSocial(
   mutator(data);
   writeStorage(data);
   return data;
+}
+
+/** Read the stored demo dataset (null when none). For chat-feature demo mirrors in other modules. */
+export function readDemoSocial(): DemoSocialData | null {
+  return readStorage();
+}
+
+/** Read-modify-write the stored dataset; null when no dataset is stored. For chat-feature demo mirrors. */
+export function updateDemoSocialData(
+  mutator: (data: DemoSocialData) => void,
+): DemoSocialData | null {
+  return updateDemoSocial(mutator);
 }
 
 const nowIso = () => new Date().toISOString();
@@ -643,12 +664,21 @@ export function demoGetThreadMessages(
     .filter((m) => !before || m.created_at < before)
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
     .slice(0, CHAT_HISTORY_LIMIT);
-  return { ok: true, data: sortMessagesForDisplay(latest) };
+  return { ok: true, data: filterDeletedForMe(sortMessagesForDisplay(latest), data.me.id) };
+}
+
+export interface DemoSendMessageOptions {
+  replyToMessageId?: string;
+  kind?: ChatMessageKind;
+  attachmentUrl?: string;
+  attachmentMeta?: ChatMessageAttachmentMeta;
+  forwardedFrom?: ChatMessageForwardedFrom;
 }
 
 export function demoSendMessage(
   threadId: string,
   rawBody: string,
+  options?: DemoSendMessageOptions,
 ): SocialResult<ChatMessage> {
   const validated = validateMessageBody(rawBody);
   if (!validated.ok) return socialError("unknown", validated.error);
@@ -663,6 +693,11 @@ export function demoSendMessage(
     sender_id: data.me.id,
     body: validated.body,
     created_at: nowIso(),
+    ...(options?.replyToMessageId ? { reply_to_message_id: options.replyToMessageId } : {}),
+    ...(options?.kind && options.kind !== "text" ? { kind: options.kind } : {}),
+    ...(options?.attachmentUrl ? { attachment_url: options.attachmentUrl } : {}),
+    ...(options?.attachmentMeta ? { attachment_meta: options.attachmentMeta } : {}),
+    ...(options?.forwardedFrom ? { forwarded_from: options.forwardedFrom } : {}),
   };
   updateDemoSocial((d) => {
     d.messages.push(message);

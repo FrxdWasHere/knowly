@@ -308,6 +308,29 @@ export interface ChatThreadMember {
   user_id: string;
   role: "member" | "admin";
   joined_at: string;
+  /** Server-side read marker (chat features); null = never read. */
+  last_read_at?: string | null;
+  /** True when the member muted this thread (chat features). */
+  muted?: boolean;
+}
+
+/** Message kind (chat features); "text" when absent (pre-migration rows). */
+export type ChatMessageKind = "text" | "image" | "video" | "file" | "voice" | "sticker" | "gif";
+
+export interface ChatMessageAttachmentMeta {
+  name?: string;
+  size_bytes?: number;
+  mime?: string;
+  /** Voice-note length, milliseconds. */
+  duration_ms?: number;
+  width?: number;
+  height?: number;
+}
+
+export interface ChatMessageForwardedFrom {
+  sender_id: string;
+  thread_id: string;
+  message_id: string;
 }
 
 export interface ChatMessage {
@@ -316,6 +339,43 @@ export interface ChatMessage {
   sender_id: string;
   /** Text only in v1, 1–2000 chars. */
   body: string;
+  created_at: string;
+  /** Quoted reply: the message this one answers (chat features). */
+  reply_to_message_id?: string | null;
+  /** Set when the sender edits the message (chat features). */
+  edited_at?: string | null;
+  /** User ids who hid this message for themselves only (delete-for-me). */
+  deleted_for?: string[];
+  /** Message kind (chat features); "text" when absent. */
+  kind?: ChatMessageKind;
+  /** Attachment URL for image/video/file/voice/sticker/gif messages. */
+  attachment_url?: string | null;
+  /** Attachment details (name, size, mime, duration, dimensions). */
+  attachment_meta?: ChatMessageAttachmentMeta;
+  /** Set when this message was forwarded from another thread. */
+  forwarded_from?: ChatMessageForwardedFrom | null;
+  /** Set when the message is pinned in its thread. */
+  pinned_at?: string | null;
+  /** Who pinned it. */
+  pinned_by?: string | null;
+}
+
+/** One emoji reaction on a message (chat features). */
+export interface ChatMessageReaction {
+  message_id: string;
+  user_id: string;
+  emoji: string;
+  created_at: string;
+}
+
+/** A spam/abuse report (chat features). */
+export interface ChatReport {
+  id: string;
+  reporter_id: string;
+  reported_user_id: string | null;
+  message_id: string | null;
+  thread_id: string | null;
+  reason: string;
   created_at: string;
 }
 
