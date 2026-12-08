@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { MathText } from "@/components/math/math-text";
 import {
   DEFAULT_DOCUMENT_FONT,
+  documentInkAlphaVars,
   documentThemeStyle,
   getDocumentThemeDesign,
+  mixSrgbHex,
 } from "@/lib/document-themes";
 import {
   CUSTOM_PAPER_DEFAULT,
@@ -287,7 +289,9 @@ export function cheatSheetPaperColors(
     muted: friendly ? "#5b6472" : design.paperMuted,
     border: friendly
       ? "#d1d5db"
-      : `color-mix(in srgb, ${design.paperInk} 20%, ${design.paperPage})`,
+      : // Was color-mix(in srgb, paperInk 20%, paperPage): the same mix
+        // precomputed, so --border is plain hex on Chromium 109 too.
+        mixSrgbHex(design.paperInk, design.paperPage, 0.8),
     accent,
     pattern: friendly ? "none" : design.pagePattern,
   };
@@ -318,6 +322,9 @@ export function cheatSheetRootStyle(
     "--document-page": colors.page,
     "--document-surface": colors.surface,
     "--document-ink": colors.ink,
+    // The sheet overrides the ink, so its tints come from colors.ink, not
+    // the theme ink documentThemeStyle precomputed above.
+    ...documentInkAlphaVars(colors.ink),
     "--document-muted": colors.muted,
     "--background": colors.page,
     "--foreground": colors.ink,

@@ -13,15 +13,18 @@ export function renderErrorPage(): string {
     <style>
       :root {
         color-scheme: light;
-        --background: oklch(0.982 0.008 85);
-        --foreground: oklch(0.205 0.014 70);
-        --surface: oklch(1 0 0);
-        --surface-2: oklch(0.947 0.016 85);
-        --primary: oklch(0.53 0.188 25);
-        --primary-foreground: oklch(1 0 0);
-        --muted-foreground: oklch(0.445 0.018 72);
-        --border: oklch(0.205 0.014 70);
-        --shadow: oklch(0.205 0.014 70);
+        /* Plain hex: the old oklch() values are dropped by Chromium 109,
+           and this page must render even when theming itself is broken.
+           Each value is the oklch colour gamut-mapped to sRGB. */
+        --background: #fcf9f3;
+        --foreground: #1b1610;
+        --surface: #ffffff;
+        --surface-2: #f2ede2;
+        --primary: #c1282e;
+        --primary-foreground: #ffffff;
+        --muted-foreground: #5a5249;
+        --border: #1b1610;
+        --shadow: #1b1610;
       }
       * { box-sizing: border-box; }
       body {

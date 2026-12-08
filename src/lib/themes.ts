@@ -1,4 +1,5 @@
 import { createId } from "./id";
+import { mixCssColors } from "./chromium109-color-mix";
 
 export interface ThemeColors {
   /** page background */
@@ -508,7 +509,12 @@ function hoverSurface(surface: string, background: string) {
 }
 
 export function themeCssVars(c: ThemeColors): Record<string, string> {
-  const mix = (a: string, pct: number, b: string) => `color-mix(in oklab, ${a} ${pct}%, ${b})`;
+  // Precomputed to hex for Chromium 109; a non-hex input falls back to the
+  // raw color-mix(), which modern browsers still render. Theme colours are
+  // hex by construction (see the sanitizer below), so the fallback is only
+  // a safety net.
+  const mix = (a: string, pct: number, b: string) =>
+    mixCssColors(a, pct, b, "oklab") ?? `color-mix(in oklab, ${a} ${pct}%, ${b})`;
   const onPrimary = readableOn(c.primary);
   const onAccent = readableOn(c.accent);
   const destructive = blendHex("#e5484d", c.primary, 78);

@@ -56,7 +56,9 @@ describe("dark mode sweep: heatmap ramp and legend copy", () => {
 describe("dark mode sweep: labels, recap dot, quiz timeline", () => {
   it("label emoji tiles use the chips' 10% tint, not 16%", () => {
     const labels = read("../routes/_authenticated/labels.tsx");
-    expect(labels).toContain("#3b82f6 10%");
+    // The 10% tint is precomputed as rgba (Chromium 109: color-mix() is
+    // dropped by the browser); rgba(59, 130, 246, 0.1) IS #3b82f6 at 10%.
+    expect(labels).toContain("rgba(59, 130, 246, 0.1)");
     expect(labels).not.toContain("16%, transparent");
   });
 

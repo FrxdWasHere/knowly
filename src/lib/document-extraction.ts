@@ -22,6 +22,8 @@
 
 import type JSZip from "jszip";
 
+import { ensurePromiseWithResolvers } from "./pdfjs-polyfills";
+
 export interface ExtractedContent {
   text: string;
   metadata: {
@@ -261,6 +263,9 @@ export async function extractFromHTML(file: File): Promise<ExtractedContent> {
 }
 
 export async function extractFromPDF(file: File): Promise<ExtractedContent> {
+  // pdf.js needs Promise.withResolvers (Chrome 119+); Chromium 109 does
+  // not have it — see src/lib/pdfjs-polyfills.ts.
+  ensurePromiseWithResolvers();
   const pdfjs = await import("pdfjs-dist");
   const worker = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
   pdfjs.GlobalWorkerOptions.workerSrc = worker;

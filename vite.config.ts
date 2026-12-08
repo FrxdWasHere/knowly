@@ -317,6 +317,128 @@ function legacyWin7CssPlugin(): Plugin {
   };
 }
 
+import { resolveThemeColorMix } from "./src/lib/chromium109-color-mix.ts";
+
+// --- Chromium 109 CSS for the MAIN build ---
+//
+// Fred runs the main installer on Windows 8.1, whose WebView2 is frozen at
+// Chromium 109, but the theme is Tailwind v4 (oklch() / color-mix(),
+// Chrome 111+), so the main build currently renders with no colour at all
+// on 8.1. This plugin fixes the main build (every non-legacy build) in two
+// passes, in this order:
+//
+//  1. resolveThemeColorMix (src/lib/chromium109-color-mix.ts): every
+//     color-mix() over theme variables is resolved once per theme scope
+//     (:root / .dark / .colorblind / .dark.colorblind / .contrast-high,
+//     honouring the colourblind-inherits-from-dark rule) and hoisted into
+//     a --mix-*-N variable, so Chromium 109 gets plain var() + rgb()/hex.
+//     This MUST run before Lightning CSS: Lightning resolves var-based
+//     color-mix() statically using the FIRST (:root) definition, which
+//     would bake light-theme values into dark mode.
+//  2. Lightning CSS targeting Chrome 109 (same options as the legacy
+//     build): literal oklch()/lab() values become a hex fallback plus a
+//     lab() value for modern browsers — same colour, different notation,
+//     so modern rendering is unchanged.
+//
+// Unresolvable mixes (runtime --exam-*/--document-* variables, currentcolor,
+// unsupported forms) are left untouched and counted in the build log:
+// modern browsers render them, Chromium 109 drops just that declaration.
+// The legacy KNOWLY_LEGACY_WIN7=1 build keeps its own plugin below,
+// completely untouched.
+function chromium109CssPlugin(): Plugin {
+  return {
+    name: "knowly-chromium109-css",
+    apply: "build",
+    async generateBundle(_options, bundle) {
+      if (this.environment.config.build.ssr) return;
+
+      let transform: typeof import("lightningcss").transform;
+      try {
+        ({ transform } = await import("lightningcss"));
+      } catch {
+        throw new Error(
+          "[knowly-chromium109] lightningcss is required for the Chromium 109 main build but could not be loaded. " +
+            "Run `npm install` (it ships with Tailwind v4) or `npm install -D lightningcss@1.33.0`."
+        );
+      }
+
+      // Lightning CSS encodes a browser version as major<<16 | minor<<8 | patch.
+      const targets = { chrome: 109 << 16 };
+      for (const [fileName, chunk] of Object.entries(bundle)) {
+        if (!fileName.endsWith(".css") || chunk.type !== "asset") continue;
+        const source =
+          typeof chunk.source === "string"
+            ? chunk.source
+            : Buffer.from(chunk.source).toString("utf8");
+        // Hoisted variable prefix from the asset name, hash stripped:
+        // assets/styles-CS18iX8W.css -> mix-styles.
+        const base = fileName.split("/").pop()!.replace(/\.css$/, "");
+        const stem = base.replace(/-[A-Za-z0-9]{8}$/, "");
+        const {
+          css: resolvedCss,
+          resolved,
+          left,
+          hoistedVars,
+          featureQueries,
+        } = resolveThemeColorMix(source, { varPrefix: `mix-${stem}` });
+        const out = transform({
+          filename: fileName,
+          code: Buffer.from(resolvedCss, "utf8"),
+          minify: true,
+          targets,
+        });
+        chunk.source = Buffer.from(out.code).toString("utf8");
+        console.log(
+          `[knowly-chromium109] ${fileName}: resolved ${resolved} color-mix() calls ` +
+            `into ${hoistedVars} hoisted variables, ${left} left ` +
+            `(runtime vars / currentcolor), ${featureQueries} @supports conditions kept`
+        );
+      }
+
+      // pdf.js worker: pdfjs-dist 6.4.299 calls Promise.withResolvers()
+      // (Chrome 119+) 14 times in pdf.worker.min.mjs, and the worker loads
+      // as a separate `?url` asset that the build target does not transpile
+      // and that a main-thread polyfill cannot reach (a worker has its own
+      // global scope). The legacy `pdfjs-dist/legacy` worker calls it too,
+      // so there is no worker file to switch to — rewrite the calls in the
+      // emitted asset to a local helper with the same shape instead. The
+      // main-thread bundle is covered at runtime by
+      // ensurePromiseWithResolvers() (src/lib/pdfjs-polyfills.ts), called
+      // before the dynamic pdfjs-dist import in both PDF call sites.
+      // A count of 0 is not an error: a future pdf.js may drop the API.
+      let workerPatched = false;
+      for (const [fileName, chunk] of Object.entries(bundle)) {
+        if (!/pdf\.worker\.min[^/]*\.mjs$/.test(fileName) || chunk.type !== "asset") {
+          continue;
+        }
+        const source =
+          typeof chunk.source === "string"
+            ? chunk.source
+            : Buffer.from(chunk.source).toString("utf8");
+        const calls = source.split("Promise.withResolvers()").length - 1;
+        if (calls > 0) {
+          const helper =
+            "function __knowlyWithResolvers(){let r,j;const p=new Promise((a,b)=>{r=a;j=b});return{promise:p,resolve:r,reject:j}}\n";
+          chunk.source = helper + source.split("Promise.withResolvers()").join("__knowlyWithResolvers()");
+          console.log(
+            `[knowly-chromium109] ${fileName}: rewrote ${calls} Promise.withResolvers() calls for Chromium 109`
+          );
+        } else {
+          console.log(
+            `[knowly-chromium109] ${fileName}: no Promise.withResolvers() calls to rewrite`
+          );
+        }
+        workerPatched = true;
+      }
+      if (!workerPatched) {
+        console.log(
+          "[knowly-chromium109] no pdf.worker.min.mjs asset in the bundle — worker patch skipped"
+        );
+      }
+    },
+  };
+}
+
 function offlineAssetsPlugin(): Plugin {
   return {
     name: "knowly-offline-assets",
@@ -348,10 +470,13 @@ export default defineConfig({
   vite: {
     plugins: [
       offlineAssetsPlugin(),
-      ...(legacyWin7Build ? [legacyWin7CssPlugin()] : []),
+      ...(legacyWin7Build ? [legacyWin7CssPlugin()] : [chromium109CssPlugin()]),
     ],
-    // Legacy Win7 build only — see legacyWin7Build above.
-    ...(legacyWin7Build ? { build: { target: "chrome109" } } : {}),
+    // Chrome 109 for every build: the main installer runs on Windows 8.1
+    // (WebView2 frozen at 109) and the legacy Win7 build targets it too,
+    // so esbuild never emits syntax newer than 109 anywhere. (The legacy
+    // flag used to be the only path that set this.)
+    build: { target: "chrome109" },
     define: {
       __KNOWLY_VERSION__: JSON.stringify(packageJson.version),
     },
