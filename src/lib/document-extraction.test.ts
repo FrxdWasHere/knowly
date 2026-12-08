@@ -6,12 +6,19 @@
  * test that fails on the old regex-only extractor.
  */
 import JSZip from "jszip";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { extractDocument, extractFromDOCX, extractFromText } from "./document-extraction";
+
+// These tests load mammoth (~2 MB) and JSZip on first use; under a loaded
+// machine that import alone can exceed vitest's 5 s default timeout even
+// though a single extraction takes ~200 ms.
+vi.setConfig({ testTimeout: 15000 });
 
 const W =
   "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+const M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
 const PNG_1PX = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -54,6 +61,8 @@ export const listItem = (numId: number, ilvl: number, text: string) =>
 
 interface DocxParts {
   body?: string;
+  /** Full document.xml, for fixtures that rebind a namespace prefix. */
+  documentXml?: string;
   footnotes?: string;
   endnotes?: string;
   comments?: string;
@@ -76,7 +85,7 @@ export async function makeDocx(parts: DocxParts = {}): Promise<File> {
       ".rels",
       `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
     );
-  zip.folder("word")!.file("document.xml", docXml(parts.body ?? p("Hello world")));
+  zip.folder("word")!.file("document.xml", parts.documentXml ?? docXml(parts.body ?? p("Hello world")));
   zip.folder("word/_rels")!.file("document.xml.rels", rels());
   zip.folder("word")!.file("styles.xml", STYLES);
   if (parts.numbering !== null) {
@@ -99,6 +108,9 @@ export async function makeDocx(parts: DocxParts = {}): Promise<File> {
 
 export const FOOTNOTES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:footnotes xmlns:w="${W}"><w:footnote w:id="0" w:type="separator"/><w:footnote w:id="1"><w:p><w:r><w:t>Footnote text here.</w:t></w:r></w:p></w:footnote></w:footnotes>`;
+
+export const ENDNOTES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:endnotes xmlns:w="${W}"><w:endnote w:id="0" w:type="separator"/><w:endnote w:id="1"><w:p><w:r><w:t>Endnote text here.</w:t></w:r></w:p></w:endnote></w:endnotes>`;
 
 export const COMMENTS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:comments xmlns:w="${W}"><w:comment w:id="0" w:author="Teacher" w:date="2026-01-01T00:00:00Z"><w:p><w:r><w:t>Great point, expand this.</w:t></w:r></w:p></w:comment></w:comments>`;
@@ -227,6 +239,17 @@ describe("extractFromDOCX — footnotes, comments, headers (findings 6, 9)", () 
     expect(text).toContain("[^1]");
     expect(text).toContain("Footnote text here.");
     expect(text.indexOf("[^1]")).toBeLessThan(text.indexOf("Footnote text here."));
+  });
+
+  it("links endnotes the same way as footnotes (finding 9)", async () => {
+    const file = await makeDocx({
+      body: `<w:p><w:r><w:t>Body with endnote</w:t></w:r><w:r><w:endnoteReference w:id="1"/></w:r></w:p>`,
+      endnotes: ENDNOTES,
+    });
+    const { text } = await extractFromDOCX(file);
+    expect(text).toContain("[^1]");
+    expect(text).toContain("Endnote text here.");
+    expect(text.indexOf("[^1]")).toBeLessThan(text.indexOf("Endnote text here."));
   });
 
   it("appends comments as a labelled block (finding 6)", async () => {
@@ -494,5 +517,152 @@ describe("buildSections — 200-section cap (fix 59)", () => {
     const { sections, truncatedSections } = await extractFromText(file);
     expect(sections).toHaveLength(40);
     expect(truncatedSections).toBeUndefined();
+  });
+});
+
+describe("extractFromDOCX — math scripts and roots (finding 10)", () => {
+  const supSubBody = `<w:p><w:r><w:t>Formula: </w:t></w:r><m:oMath><m:sSup><m:sup><m:r><m:t>2</m:t></m:r></m:sup><m:e><m:r><m:t>x</m:t></m:r></m:e></m:sSup><m:r><m:t>+</m:t></m:r><m:sSub><m:sub><m:r><m:t>i</m:t></m:r></m:sub><m:e><m:r><m:t>y</m:t></m:r></m:e></m:sSub></m:oMath></w:p>`;
+  const rootBody = `<w:p><w:r><w:t>Root: </w:t></w:r><m:oMath><m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg><m:r><m:t></m:t></m:r></m:deg><m:e><m:r><m:t>x + 1</m:t></m:r></m:e></m:rad></m:oMath></w:p>`;
+
+  it("renders superscripts and subscripts as x^{2} / y_{i} (mammoth path)", async () => {
+    const file = await makeDocx({ body: supSubBody });
+    const { text } = await extractFromDOCX(file);
+    expect(text).toContain("x^{2} + y_{i}");
+    expect(text).not.toContain("2 x");
+  });
+
+  it("renders superscripts and subscripts as x^{2} / y_{i} (fallback path)", async () => {
+    const file = await makeDocx({ body: supSubBody, numbering: NUMBERING_WITH_LETTERS });
+    const { text } = await extractFromDOCX(file);
+    expect(text).toContain("x^{2} + y_{i}");
+  });
+
+  it("renders a square root as √(…) (mammoth path)", async () => {
+    const file = await makeDocx({ body: rootBody });
+    const { text } = await extractFromDOCX(file);
+    expect(text).toContain("√(x + 1)");
+  });
+
+  it("renders a square root as √(…) (fallback path)", async () => {
+    const file = await makeDocx({ body: rootBody, numbering: NUMBERING_WITH_LETTERS });
+    const { text } = await extractFromDOCX(file);
+    expect(text).toContain("√(x + 1)");
+  });
+});
+
+describe("extractFromDOCX — merged table cells (finding 19)", () => {
+  const vmergeTable = `<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p><w:r><w:t>Merged</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Right1</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p><w:r><w:t></w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Right2</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`;
+
+  it("drops vertical-merge continuation cells instead of leaving phantom gaps (mammoth path)", async () => {
+    const file = await makeDocx({ body: vmergeTable });
+    const { text } = await extractFromDOCX(file);
+    expect(text).toContain("Merged | Right1");
+    expect(text).toContain("Right2");
+    expect(text).not.toContain("|  |");
+    expect(text).not.toMatch(/(^|\n) \| Right2/);
+  });
+
+  it("drops vertical-merge continuation cells instead of leaving phantom gaps (fallback path)", async () => {
+    const file = await makeDocx({ body: vmergeTable, numbering: NUMBERING_WITH_LETTERS });
+    const { text } = await extractFromDOCX(file);
+    expect(text).toContain("Merged | Right1");
+    expect(text).toContain("Right2");
+    expect(text).not.toContain("|  |");
+    expect(text).not.toMatch(/(^|\n) \| Right2/);
+  });
+});
+
+describe("extractFromDOCX — ZipCrypto-encrypted entries (finding 12)", () => {
+  /** A .docx whose document.xml entry carries the zip "encrypted" flag,
+   * as a ZipCrypto-encrypted entry would — JSZip throws
+   * "Encrypted zip are not supported" when the entry is read. */
+  async function makeEncryptedEntryDocx(): Promise<File> {
+    const good = await makeDocx({ body: p("Hello") });
+    const bytes = new Uint8Array(await good.arrayBuffer());
+    const name = new TextEncoder().encode("word/document.xml");
+    outer: for (let i = 0; i <= bytes.length - name.length; i++) {
+      for (let j = 0; j < name.length; j++) {
+        if (bytes[i + j] !== name[j]) continue outer;
+      }
+      // Local header: signature 30 bytes before the name, flags at +6.
+      if (
+        i >= 30 &&
+        bytes[i - 30] === 0x50 &&
+        bytes[i - 29] === 0x4b &&
+        bytes[i - 28] === 0x03 &&
+        bytes[i - 27] === 0x04
+      ) {
+        bytes[i - 24] |= 0x01;
+      }
+      // Central-directory header: signature 46 bytes before the name,
+      // flags at +8 (version made by + version needed precede them).
+      if (
+        i >= 46 &&
+        bytes[i - 46] === 0x50 &&
+        bytes[i - 45] === 0x4b &&
+        bytes[i - 44] === 0x01 &&
+        bytes[i - 43] === 0x02
+      ) {
+        bytes[i - 38] |= 0x01;
+      }
+    }
+    return new File([bytes], "encrypted.docx", {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+  }
+
+  it("reports an encrypted entry as password-protected, not a raw JSZip error", async () => {
+    const file = await makeEncryptedEntryDocx();
+    await expect(extractFromDOCX(file)).rejects.toThrow(/password|protected|legacy/i);
+    await expect(extractFromDOCX(file)).rejects.not.toThrow(/Encrypted zip/);
+  });
+});
+
+describe("extractFromDOCX — fallback path images and text boxes (findings 3, 4)", () => {
+  it("emits an image placeholder with alt text without mammoth", async () => {
+    const file = await makeDocx({
+      body: `${p("Before image")}${DRAWING("A diagram of a cell")}${p("After image")}`,
+      withImage: true,
+      numbering: NUMBERING_WITH_LETTERS,
+    });
+    const { text } = await extractFromDOCX(file);
+    expect(text).toContain("[Image: A diagram of a cell]");
+    expect(text.indexOf("Before image")).toBeLessThan(text.indexOf("[Image:"));
+    expect(text.indexOf("[Image:")).toBeLessThan(text.indexOf("After image"));
+  });
+
+  it("does not duplicate text-box content without mammoth", async () => {
+    const file = await makeDocx({
+      body: `<w:p><mc:AlternateContent><mc:Choice Requires="wps"><w:r><w:t>Textbox content</w:t></w:r></mc:Choice><mc:Fallback><w:r><w:t>Textbox content</w:t></w:r></mc:Fallback></mc:AlternateContent></w:p>`,
+      numbering: NUMBERING_WITH_LETTERS,
+    });
+    const { text } = await extractFromDOCX(file);
+    expect(text.match(/Textbox content/g)?.length).toBe(1);
+  });
+});
+
+describe("extractFromDOCX — non-wp: / non-m: namespace prefixes (finding 15)", () => {
+  it("still reads image alt text when the drawing namespace is bound to another prefix (fallback path)", async () => {
+    const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:dp="${WP}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:m="${M}"><w:body>${p("Before image")}${DRAWING("A diagram of a cell").replace(/wp:/g, "dp:")}${p("After image")}</w:body></w:document>`;
+    const file = await makeDocx({
+      documentXml,
+      withImage: true,
+      numbering: NUMBERING_WITH_LETTERS,
+    });
+    const { text } = await extractFromDOCX(file);
+    expect(text).toContain("[Image: A diagram of a cell]");
+  });
+
+  it("still linearises math when the math namespace is bound to another prefix (fallback path)", async () => {
+    const mathBody = `<w:p><w:r><w:t>Formula: </w:t></w:r><om:oMath><om:sSup><om:sup><om:r><om:t>2</om:t></om:r></om:sup><om:e><om:r><om:t>x</om:t></om:r></om:e></om:sSup></om:oMath></w:p>`;
+    const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:om="${M}"><w:body>${mathBody}</w:body></w:document>`;
+    const file = await makeDocx({
+      documentXml,
+      numbering: NUMBERING_WITH_LETTERS,
+    });
+    const { text } = await extractFromDOCX(file);
+    expect(text).toContain("x^{2}");
   });
 });

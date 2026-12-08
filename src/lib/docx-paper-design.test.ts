@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultCoursePrintOptions } from "@/lib/print-options";
-import { resolveDocxDesign, resolveDocxExamAppearance } from "./docx-paper-design";
+import { docxTypeScale, resolveDocxDesign, resolveDocxExamAppearance } from "./docx-paper-design";
 import { examOptionLabel, examQuestionLabel, EXAM_THEMES, THEME_PALETTES } from "./exam-print";
 
 describe("resolveDocxExamAppearance", () => {
@@ -114,5 +114,43 @@ describe("resolveDocxExamAppearance", () => {
     expect(examQuestionLabel(0, "paren")).toBe("(1)");
     expect(examOptionLabel(0, "upper")).toBe("A");
     expect(examOptionLabel(0, "lower")).toBe("a");
+  });
+});
+
+describe("docxTypeScale — one typography scale for every export", () => {
+  it("derives every size from the body size at the normal scale", () => {
+    const scale = docxTypeScale(20);
+    expect(scale.body).toBe(20);
+    expect(scale.small).toBe(16);
+    expect(scale.caption).toBe(18);
+    expect(scale.heading1).toBe(36);
+    expect(scale.heading2).toBe(28);
+    expect(scale.heading3).toBe(24);
+    expect(scale.heading4).toBe(20);
+    expect(scale.coverTitle).toBe(128);
+    expect(scale.coverSubject).toBe(44);
+    expect(scale.coverEmoji).toBe(88);
+    expect(scale.coverEyebrow).toBe(36);
+    expect(scale.coverDescription).toBe(24);
+    expect(scale.coverStatValue).toBe(48);
+    expect(scale.examTitle).toBe(32);
+    expect(scale.examSubject).toBe(18);
+  });
+
+  it("scales every size with the body size, so no size is a flat stray", () => {
+    const small = docxTypeScale(18);
+    const large = docxTypeScale(22);
+    // The question number is body-sized at every scale.
+    expect(small.body).toBe(18);
+    expect(large.body).toBe(22);
+    // Headings and cover display move with it.
+    expect(small.heading1).toBe(32);
+    expect(large.heading1).toBe(40);
+    expect(small.coverTitle).toBe(115);
+    expect(large.coverTitle).toBe(141);
+    expect(small.coverStatValue).toBe(43);
+    expect(large.coverStatValue).toBe(53);
+    expect(small.small).toBe(14);
+    expect(large.small).toBe(18);
   });
 });

@@ -162,12 +162,15 @@ describe("docxBlobText + real course DOCX", () => {
     expect(present).toContain("Where is ATP made in the cell?");
     expect(present).toContain("Cell Biology final");
     expect(present).toContain("Energy quiz");
-    // FINDING (caught by this very check, not fixed here): the course
-    // DOCX drops the course-level objectives. courseDocxBlob only lists
-    // them on a plain (!themed) cover, and the default "design" cover is
-    // themed — while course print shows them. The parity dashboard flags
-    // this on any real course; fixing the builder is follow-up work.
-    expect(missing).toContain("Explain how cells make energy");
+    // Feature #135, fixed: the course DOCX used to drop the course-level
+    // objectives (they only appeared on a plain, unthemed cover, while the
+    // default "design" cover is themed). They now ride on the Contents page
+    // as "What you'll learn", so they belong in the present list, not the
+    // missing one. The one unit still missing here is the
+    // "Mitochondrion cross-section" image — images embed as pictures, not
+    // text, so text extraction never sees them.
+    expect(present).toContain("Explain how cells make energy");
+    expect(missing).toEqual(["Mitochondrion cross-section"]);
   }, 60_000);
 });
 

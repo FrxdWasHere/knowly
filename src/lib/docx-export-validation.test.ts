@@ -39,6 +39,12 @@ import {
   examDocxBlob,
   moduleDocxBlob,
 } from "./docx-export";
+import {
+  courseUnitInventory,
+  diffParityOutput,
+  docxBlobText,
+  moduleUnitInventory,
+} from "./print-parity";
 
 /* ------------------------------------------------------------------ *
  * Zip + XML helpers
@@ -1694,5 +1700,339 @@ describe("block titles in the module DOCX are label-sized", () => {
     const activityRun = runForText(documentXml, "Practice · Photosynthesis practice");
     expect(activityRun).toContain('w:val="20"');
     expect(activityRun).toContain("<w:b/>");
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * DOCX audit — typography scale.
+ *
+ * The reported bug: a question number was hard-coded 24pt (48
+ * half-points) in the same paragraph as a 10pt stem. The fix is one
+ * shared scale (`docxTypeScale` in docx-paper-design.ts) keyed off the
+ * body size: the number is body-sized (bold + accent is the emphasis),
+ * small labels are 0.8×, captions 0.9×, headings 1.0–1.8×, and only the
+ * cover keeps display sizes — all of them moving with the font-size
+ * option instead of being flat point sizes.
+ * ------------------------------------------------------------------ */
+
+/** Size (half-points) of the run holding `text`, or undefined when the run inherits the document default. */
+function runSizeForText(xml: string, text: string): number | undefined {
+  const chunks = xml.split("<w:r>");
+  const chunk = chunks.find((c) => c.includes(`>${text}</w:t>`));
+  expect(chunk, `no run found for "${text}"`).toBeDefined();
+  const run = `<w:r>${chunk!.split("</w:r>")[0]}</w:r>`;
+  const size = /<w:sz w:val="(\d+)"\/>/.exec(run);
+  return size ? Number(size[1]) : undefined;
+}
+
+describe("DOCX typography scale — question numbers share the stem size", () => {
+  const stem = "What is the powerhouse organelle?";
+  const stemQuestion = q({
+    id: "q-typo",
+    type: "multiple-choice",
+    question: stem,
+    answer: "Mitochondrion",
+    options: ["Nucleus", "Mitochondrion", "Ribosome"],
+  });
+
+  it("course/module question number is body-sized at the normal scale", async () => {
+    const blob = await moduleDocxBlob(
+      testModule({ questions: [stemQuestion] }),
+      [],
+      undefined,
+      { ...moduleOptions, includeAnswerKey: false },
+    );
+    const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
+    // The old flat 24pt (48 half-points) is gone entirely from a
+    // coverless export — no run may carry it any more.
+    expect(documentXml).not.toContain('w:val="48"');
+    // Number run: explicit and equal to the body size (20 half-points).
+    expect(runSizeForText(documentXml, "1. ")).toBe(20);
+    // Stem run: inherits the document default, which is the same 20.
+    const stemSize = runSizeForText(documentXml, stem);
+    expect(stemSize === undefined || stemSize === 20).toBe(true);
+  });
+
+  it("question number scales with the font-size option (large = 22)", async () => {
+    const blob = await moduleDocxBlob(
+      testModule({ questions: [stemQuestion] }),
+      [],
+      undefined,
+      { ...moduleOptions, includeAnswerKey: false, fontScale: "large" },
+    );
+    const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
+    expect(runSizeForText(documentXml, "1. ")).toBe(22);
+    // The meta line next to the stem is the small size (0.8 × 22 = 18).
+    expect(documentXml).toContain('w:val="18"');
+    expect(documentXml).not.toContain('w:val="48"');
+  });
+
+  it("exam question number is body-sized too, at both scales", async () => {
+    const normal = await examDocxBlob(
+      "Exam",
+      [stemQuestion],
+      examOptions({ includeAnswerKey: false }),
+      defaultCoursePrintOptions,
+    );
+    const normalXml = readZipText(await normal.arrayBuffer(), "word/document.xml");
+    expect(runSizeForText(normalXml, "1. ")).toBe(20);
+    expect(normalXml).not.toContain('w:val="48"');
+
+    const large = await examDocxBlob(
+      "Exam",
+      [stemQuestion],
+      examOptions({ includeAnswerKey: false, fontSize: "large" }),
+      defaultCoursePrintOptions,
+    );
+    const largeXml = readZipText(await large.arrayBuffer(), "word/document.xml");
+    expect(runSizeForText(largeXml, "1. ")).toBe(22);
+  });
+
+  it("cover display sizes come from the scale (title 128, subject 44)", async () => {
+    const course = testCourse({
+      title: "Biology Study Pack",
+      subject: "Biology",
+      description: "A pack about cells.",
+      tags: ["cells"],
+      objectives: ["Name the organelles"],
+      modules: [],
+    });
+    const blob = await courseDocxBlob(course, undefined, [], {
+      ...defaultCoursePrintOptions,
+      coverStyle: "book",
+      includeCover: true,
+      includeToc: false,
+      includeAnswerKey: false,
+      printStyle: "friendly",
+    });
+    const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
+    expect(runSizeForText(documentXml, "Biology Study Pack")).toBe(128);
+    expect(runSizeForText(documentXml, "Biology")).toBe(44);
+    expect(runSizeForText(documentXml, "Knowly study pack")).toBe(36);
+  });
+
+  it("code blocks are body-sized and scale with the font-size option", async () => {
+    const module = testModule({
+      blocks: [
+        {
+          id: "b-code",
+          type: "markdown",
+          markdown: "```\nconst answer = 42;\n```",
+        },
+      ],
+    });
+    const blob = await moduleDocxBlob(module, [], undefined, {
+      ...moduleOptions,
+      includeAnswerKey: false,
+      fontScale: "large",
+    });
+    const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
+    expect(runSizeForText(documentXml, "const answer = 42;")).toBe(22);
+  });
+});
+
+describe("M7 — nested ordered lists keep their own counter per level", () => {
+  it("a sub-list restarts at 1 instead of continuing the parent count", async () => {
+    const module = testModule({
+      blocks: [
+        {
+          id: "b-nested",
+          type: "markdown",
+          markdown: ["1. First step", "  1. Sub one", "  2. Sub two", "2. Second step"].join("\n"),
+        },
+      ],
+    });
+    const blob = await moduleDocxBlob(module, [], undefined, {
+      ...moduleOptions,
+      includeAnswerKey: false,
+    });
+    const text = plainText(readZipText(await blob.arrayBuffer(), "word/document.xml"));
+    const first = text.indexOf("1. First step");
+    const subOne = text.indexOf("1. Sub one");
+    const subTwo = text.indexOf("2. Sub two");
+    const second = text.indexOf("2. Second step");
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(subOne).toBeGreaterThan(first);
+    expect(subTwo).toBeGreaterThan(subOne);
+    expect(second).toBeGreaterThan(subTwo);
+  });
+});
+
+describe("feature #135 — course objectives reach the DOCX under the default book cover", () => {
+  const objectivesCourse = (overrides: Partial<Course> = {}) =>
+    testCourse({
+      title: "Course",
+      objectives: Array.from({ length: 8 }, (_, i) => `Objective ${i + 1}`),
+      modules: [
+        {
+          id: "m1",
+          title: "First module",
+          objectives: [],
+          lessons: [
+            {
+              id: "l1",
+              title: "Alpha lesson",
+              objectives: [],
+              blocks: [],
+              questions: [],
+              linkedDeckIds: [],
+            },
+          ],
+          linkedDeckIds: [],
+        },
+      ],
+      ...overrides,
+    });
+
+  it("book cover + contents page lists every objective, like print", async () => {
+    const blob = await courseDocxBlob(objectivesCourse(), undefined, [], {
+      ...defaultCoursePrintOptions,
+      coverStyle: "book",
+      includeCover: true,
+      includeToc: true,
+      includeAnswerKey: false,
+      printStyle: "friendly",
+    });
+    // The docx library escapes the apostrophe as &apos; in document.xml;
+    // plainText only strips tags, so decode it before matching.
+    const text = plainText(readZipText(await blob.arrayBuffer(), "word/document.xml")).replace(
+      /&apos;/g,
+      "'",
+    );
+    expect(text).toContain("What you'll learn");
+    for (let i = 1; i <= 8; i++) expect(text).toContain(`Objective ${i}`);
+  });
+
+  it("no cover and no contents page still lists every objective", async () => {
+    const blob = await courseDocxBlob(objectivesCourse(), undefined, [], {
+      ...defaultCoursePrintOptions,
+      coverStyle: "book",
+      includeCover: false,
+      includeToc: false,
+      includeAnswerKey: false,
+      printStyle: "friendly",
+    });
+    const text = plainText(readZipText(await blob.arrayBuffer(), "word/document.xml")).replace(
+      /&apos;/g,
+      "'",
+    );
+    expect(text).toContain("What you'll learn");
+    expect(text).toContain("Objective 8");
+  });
+});
+
+describe("print parity — the DOCX contains every unit the print view shows", () => {
+  const deck = {
+    id: "deck-1",
+    title: "Practice deck alpha",
+    subject: "Biology",
+    questions: [q({ id: "dq1", question: "Deck question?", answer: "Deck answer" })],
+  } as Deck;
+
+  function parityCourse(): Course {
+    return testCourse({
+      title: "Parity course",
+      objectives: ["Course goal alpha", "Course goal beta"],
+      modules: [
+        {
+          id: "m1",
+          title: "First module",
+          objectives: ["Module goal"],
+          lessons: [
+            {
+              id: "l1",
+              title: "Alpha lesson",
+              objectives: ["Lesson goal"],
+              blocks: [
+                { id: "b-check", type: "checkpoint", questionId: "lq1" },
+                { id: "b-act", type: "activity", markdown: "deck-1", title: "Practice time" },
+                { id: "b-img", type: "image", caption: "Cell diagram" },
+                { id: "b-md", type: "markdown", markdown: "Read the **key idea** first." },
+              ],
+              questions: [q({ id: "lq1", question: "Checkpoint question text?", answer: "Yes" })],
+              linkedDeckIds: [],
+            },
+          ],
+          quiz: {
+            id: "quiz-1",
+            title: "Module quiz",
+            questions: [q({ id: "mq1", question: "Quiz question?", answer: "Quiz answer" })],
+            passingScore: 70,
+          },
+          linkedDeckIds: ["deck-1"],
+        },
+      ],
+      finalExam: {
+        id: "final-1",
+        title: "Final exam",
+        questions: [q({ id: "fq1", question: "Final question?", answer: "Final answer" })],
+        passingScore: 70,
+      },
+      linkedDeckIds: [],
+    });
+  }
+
+  function parityModule(): Module {
+    return testModule({
+      title: "Parity module",
+      objectives: ["Module goal"],
+      blocks: [
+        { id: "b-check", type: "checkpoint", questionId: "mq1" },
+        { id: "b-act", type: "activity", markdown: "deck-1", title: "Practice time" },
+        { id: "b-img", type: "image", caption: "Cell diagram" },
+      ],
+      questions: [q({ id: "mq1", question: "Module question text?", answer: "Module answer" })],
+      linkedDeckIds: ["deck-1"],
+    });
+  }
+
+  it("course DOCX drops nothing from the print inventory, in order", async () => {
+    const course = parityCourse();
+    const blob = await courseDocxBlob(course, undefined, [deck], {
+      ...defaultCoursePrintOptions,
+      includeCover: true,
+      includeToc: true,
+      includeAnswerKey: true,
+      printStyle: "friendly",
+    });
+    const text = await docxBlobText(blob);
+    const inventory = courseUnitInventory(course, [deck]);
+    const diff = diffParityOutput(inventory, "course DOCX", text);
+    expect(diff.missing).toEqual([]);
+    expect(diff.present.length).toBe(inventory.units.length);
+  });
+
+  it("module DOCX drops nothing from the print inventory", async () => {
+    const module = parityModule();
+    const blob = await moduleDocxBlob(module, [deck], undefined, {
+      ...moduleOptions,
+      includeTitlePage: false,
+      includeAnswerKey: true,
+    });
+    const text = await docxBlobText(blob);
+    const inventory = moduleUnitInventory(module, [deck]);
+    const diff = diffParityOutput(inventory, "module DOCX", text);
+    expect(diff.missing).toEqual([]);
+    expect(diff.present.length).toBe(inventory.units.length);
+  });
+
+  it("exam DOCX carries every question stem and the answer key", async () => {
+    const questions = [
+      q({ id: "e1", type: "multiple-choice", question: "Exam stem one?", answer: "A", options: ["A", "B"] }),
+      q({ id: "e2", type: "ordering", question: "Exam stem two?", answer: "", items: ["One", "Two"] }),
+      q({ id: "e3", type: "matching", question: "Exam stem three?", answer: "", pairs: [{ left: "L", right: "R" }] }),
+      q({ id: "e4", type: "fill-blank", question: "Exam stem four ___?", answer: "four" }),
+    ];
+    const blob = await examDocxBlob(
+      "Exam",
+      questions,
+      examOptions({ includeAnswerKey: true }),
+      defaultCoursePrintOptions,
+    );
+    const text = plainText(readZipText(await blob.arrayBuffer(), "word/document.xml"));
+    for (const stem of ["Exam stem one?", "Exam stem two?", "Exam stem three?", "Exam stem four"]) {
+      expect(text).toContain(stem);
+    }
+    expect(text).toContain("Answer key");
   });
 });
