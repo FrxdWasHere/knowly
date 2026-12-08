@@ -155,7 +155,7 @@ describe("friends page offline — local builds", () => {
     expect(incoming.ok).toBe(true);
     expect(outgoing.ok).toBe(true);
     expect(blocked.ok).toBe(true);
-    if (friends.ok) expect(friends.data.length).toBe(5);
+    if (friends.ok) expect(friends.data.length).toBe(11); // 11 accepted demo friends (5 original + 6 added Dec 2026)
     const ids = new Set<string>();
     for (const row of [
       ...(friends.ok ? friends.data : []),
