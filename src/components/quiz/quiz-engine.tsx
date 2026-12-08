@@ -1712,7 +1712,7 @@ function QuizRun({
 
     return (
       <div className="mx-auto max-w-3xl">
-        <div className="grid place-items-center gap-6 rounded-2xl border-2 border-border bg-surface p-12 text-center">
+        <div className="grid place-items-center gap-6 rounded-2xl border-2 border-border bg-surface p-6 text-center sm:p-12">
           <div>
             <h2 className="font-display text-3xl font-bold">
               {completedSubtopic ? "Subtopic complete!" : "Round complete!"}
@@ -1725,16 +1725,16 @@ function QuizRun({
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-4 w-full">
-            <div className="rounded-lg border border-border bg-background/50 p-4">
+          <div className="grid grid-cols-3 gap-2 sm:gap-4 w-full">
+            <div className="rounded-lg border border-border bg-background/50 p-3 sm:p-4">
               <p className="text-[11px] uppercase text-muted-foreground">Correct</p>
               <p className="mt-2 font-display text-2xl font-bold text-success">{correctCount}</p>
             </div>
-            <div className="rounded-lg border border-border bg-background/50 p-4">
+            <div className="rounded-lg border border-border bg-background/50 p-3 sm:p-4">
               <p className="text-[11px] uppercase text-muted-foreground">Accuracy</p>
               <p className="mt-2 font-display text-2xl font-bold text-primary">{accuracy}%</p>
             </div>
-            <div className="rounded-lg border border-border bg-background/50 p-4">
+            <div className="rounded-lg border border-border bg-background/50 p-3 sm:p-4">
               <p className="text-[11px] uppercase text-muted-foreground">Remaining</p>
               <p className="mt-2 font-display text-2xl font-bold">{total - answers.length}</p>
             </div>
@@ -1891,7 +1891,7 @@ function QuizRun({
         </div>
       )}
 
-      <article className="panel p-8">
+      <article className="panel p-4 sm:p-8">
         {previousFeedback && config.feedbackOnNextQuestion && (
           <QuizFeedbackPanel
             feedback={previousFeedback}

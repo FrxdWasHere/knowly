@@ -842,7 +842,7 @@ function RoundsSession() {
           <h1 className="mt-2 font-display text-3xl font-bold">
             {isBoss ? "Boss defeated" : pct >= 80 ? "Round complete" : "Round done"}
           </h1>
-          <div className="mx-auto mt-6 grid max-w-md grid-cols-3 gap-3">
+          <div className="mx-auto mt-6 grid max-w-md grid-cols-3 gap-2 sm:gap-4">
             <Stat label="Accuracy" value={`${pct}%`} />
             <Stat label="XP" value={`+${roundXp}`} />
             <Stat label="Hearts" value={`${hearts}/${MAX_HEARTS}`} />
@@ -1008,7 +1008,7 @@ function RoundsSession() {
         </span>
         <h1 className="mt-4 font-display text-3xl font-bold">Session complete</h1>
         <p className="mt-1 text-sm text-muted-foreground">{deck.title}</p>
-        <div className="mx-auto mt-6 grid max-w-lg grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mx-auto mt-6 grid max-w-lg grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
           <Stat label="Accuracy" value={`${pct}%`} />
           <Stat label="XP earned" value={`+${settings.xpEnabled ? xp : 0}`} />
           <Stat label="Best combo" value={`${bestCombo}`} />
@@ -1510,7 +1510,7 @@ function HeartBar({ hearts }: { hearts: number }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-surface-2/60 p-3">
+    <div className="rounded-xl bg-surface-2/60 p-3 sm:p-4">
       <p className="font-display text-lg font-bold leading-tight">{value}</p>
       <p className="text-[11px] text-muted-foreground">{label}</p>
     </div>

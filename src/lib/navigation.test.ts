@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isNavItemActive, NAV_GROUPS } from "./navigation";
+import {
+  getMobilePrimaryNavItems,
+  isNavItemActive,
+  MOBILE_PRIMARY_ROUTES,
+  NAV_GROUPS,
+} from "./navigation";
 import { DEFAULT_SIDEBAR_GROUPS } from "./sidebar-preferences";
 
 const group = (id: string) => NAV_GROUPS.find((entry) => entry.id === id)!;
@@ -157,5 +162,39 @@ describe("sidebar navigation structure", () => {
       "Progress",
       "Settings",
     ]);
+  });
+});
+
+describe("mobile primary nav (F1)", () => {
+  it("pins the daily-loop destinations as pills, in order", () => {
+    expect(MOBILE_PRIMARY_ROUTES).toEqual(["/dashboard", "/review", "/decks", "/chat"]);
+    expect(getMobilePrimaryNavItems().map((item) => item.label)).toEqual([
+      "Dashboard",
+      "Daily Review",
+      "Deck Library",
+      "Chat",
+    ]);
+  });
+
+  it("every primary route resolves to a real nav item, with no action handler", () => {
+    const items = getMobilePrimaryNavItems();
+    expect(items).toHaveLength(MOBILE_PRIMARY_ROUTES.length);
+    for (const item of items) {
+      // A pill must navigate — an onClick action item (e.g. Import) would
+      // be wrong here, since pills render as links.
+      expect(item.onClick).toBeUndefined();
+    }
+  });
+
+  it("primary items come from NAV_GROUPS, so they cannot drift from the sidebar", () => {
+    const all = NAV_GROUPS.flatMap((group) => group.items);
+    for (const item of getMobilePrimaryNavItems()) {
+      expect(all).toContain(item);
+    }
+  });
+
+  it("has no duplicate routes", () => {
+    const routes = getMobilePrimaryNavItems().map((item) => item.to);
+    expect(new Set(routes).size).toBe(routes.length);
   });
 });

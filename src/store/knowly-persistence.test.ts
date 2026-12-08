@@ -417,6 +417,17 @@ describe("normalizeState — explicit-null settings fields (#19)", () => {
     expect(next.settings.fontScale).toBe(DEFAULT_STATE.settings.fontScale);
   });
 
+  it("clamps out-of-range fontScale to the slider range", () => {
+    const high = normalizeState({
+      settings: { ...DEFAULT_STATE.settings, fontScale: 2 },
+    } as never);
+    expect(high.settings.fontScale).toBe(1.3);
+    const low = normalizeState({
+      settings: { ...DEFAULT_STATE.settings, fontScale: 0.5 },
+    } as never);
+    expect(low.settings.fontScale).toBe(0.85);
+  });
+
   it("repairs wrong-typed numbers and strings to defaults", () => {
     const next = normalizeState({
       settings: {

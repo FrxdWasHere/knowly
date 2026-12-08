@@ -412,20 +412,20 @@ function ReviewSession() {
         <p className="mt-2 text-sm text-muted-foreground">
           {answers.length} card{answers.length === 1 ? "" : "s"} rescheduled
         </p>
-        <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
           {(["again", "hard", "good", "easy"] as SrsGrade[]).map((g) => (
-            <div key={g} className="rounded-xl bg-surface-2/60 p-3">
+            <div key={g} className="rounded-xl bg-surface-2/60 p-3 sm:p-4">
               <p className="font-display text-xl font-bold">{gradeCounts[g]}</p>
               <p className="text-[11px] capitalize text-muted-foreground">{g}</p>
             </div>
           ))}
         </div>
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-surface-2/60 p-3">
+        <div className="mt-6 grid grid-cols-2 gap-2 sm:gap-4">
+          <div className="rounded-xl bg-surface-2/60 p-3 sm:p-4">
             <p className="font-display text-xl font-bold">+{settings.xpEnabled ? xp : 0}</p>
             <p className="text-[11px] text-muted-foreground">XP earned</p>
           </div>
-          <div className="rounded-xl bg-surface-2/60 p-3">
+          <div className="rounded-xl bg-surface-2/60 p-3 sm:p-4">
             <p className="font-display text-xl font-bold">
               {formatDuration(Date.now() - started.current)}
             </p>

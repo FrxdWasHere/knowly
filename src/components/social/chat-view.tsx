@@ -64,6 +64,7 @@ import {
   Trash2,
   UserMinus,
   Users,
+  X,
 } from "lucide-react";
 import { SocialAvatar } from "@/components/social/social-avatar";
 import { VerifiedBadge } from "@/components/social/profile-chip";
@@ -822,6 +823,15 @@ export function ChatThreadList({
  * (passed in as `title` by the route, which owns the profile lookup),
  * subtitle, message search (filters the loaded messages of this thread
  * — no server search exists in 5.2), and the member-list toggle.
+ *
+ * Mobile: the member toggle is always visible (it used to be
+ * `hidden lg:inline-flex`, so on a phone there was no way to reach the
+ * member list at all — the route renders it as a sheet below `lg`),
+ * and the search input — hidden below `sm` — gets a search icon button
+ * that expands a full-width search row under the header. Collapsing
+ * that row clears the query, so a filter can never stay active with no
+ * visible input to clear it from. Desktop is unchanged: the inline
+ * search input and the member toggle sit where they always did.
  */
 export function ChatHeaderBar({
   avatar,
@@ -835,6 +845,7 @@ export function ChatHeaderBar({
   onToggleMembers,
   canEditGroupIcon,
   onEditGroupIcon,
+  defaultSearchOpen = false,
 }: {
   avatar: React.ReactNode;
   title: React.ReactNode;
@@ -849,7 +860,10 @@ export function ChatHeaderBar({
   /** Group admins only: shows the "change group icon" pencil. */
   canEditGroupIcon?: boolean;
   onEditGroupIcon?: () => void;
+  /** Test hook: start with the mobile search row expanded. */
+  defaultSearchOpen?: boolean;
 }) {
+  const [searchOpen, setSearchOpen] = useState(defaultSearchOpen);
   return (
     <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-3 border-b border-border px-3 py-2">
       <Button variant="ghost" size="sm" className="shrink-0 lg:hidden" onClick={onBack}>
@@ -877,6 +891,28 @@ export function ChatHeaderBar({
         <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={() => {
+            if (searchOpen) {
+              onSearchQuery("");
+              setSearchOpen(false);
+            } else {
+              setSearchOpen(true);
+            }
+          }}
+          aria-label={searchOpen ? "Close search" : "Search messages"}
+          aria-expanded={searchOpen}
+          className="sm:hidden"
+        >
+          {searchOpen ? (
+            <X className="size-4" aria-hidden />
+          ) : (
+            <Search className="size-4" aria-hidden />
+          )}
+        </Button>
         <div className="relative hidden sm:block">
           <Input
             type="search"
@@ -905,11 +941,34 @@ export function ChatHeaderBar({
           onClick={onToggleMembers}
           aria-label={membersOpen ? "Hide member list" : "Show member list"}
           aria-pressed={membersOpen}
-          className="hidden lg:inline-flex"
         >
           <Users className="size-4" aria-hidden />
         </Button>
       </div>
+      {searchOpen && (
+        <div className="w-full sm:hidden">
+          <div className="relative">
+            <Input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => onSearchQuery(event.target.value)}
+              placeholder="Search loaded messages"
+              aria-label="Search loaded messages in this conversation"
+              className="w-full pr-7"
+              autoFocus
+            />
+            <span
+              className="pointer-events-none absolute inset-y-0 right-2.5 grid place-items-center text-muted-foreground"
+              aria-hidden
+            >
+              <Search className="size-4" aria-hidden />
+            </span>
+          </div>
+          {searchResultCount && (
+            <p className="mt-1 text-xs text-muted-foreground">{searchResultCount}</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

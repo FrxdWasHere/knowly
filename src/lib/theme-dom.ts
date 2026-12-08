@@ -15,6 +15,40 @@ export const THEME_CHANGE_EVENT = "knowly:themechange";
 
 export const THEME_MODES: ThemeMode[] = ["light", "dark", "system"];
 
+/**
+ * App UI font size, as a multiplier of the base size. The Settings slider
+ * and the mobile-menu stepper both write `settings.fontScale` inside this
+ * range; anything outside it (an imported backup, a stale cache, a hand-
+ * edited value) is clamped back on load and on apply, so a bad value can
+ * never blow the layout out. Default 1 = 100%.
+ *
+ * Applied as `--font-scale` on `<html>`; styles.css scales the root font
+ * size from it (`html { font-size: calc(1rem * var(--font-scale, 1)) }`),
+ * so every rem-based UI text scales together. This is the APP UI size —
+ * print has its own per-paper fontScale and never reads this one.
+ */
+export const FONT_SCALE_MIN = 0.85;
+export const FONT_SCALE_MAX = 1.3;
+export const FONT_SCALE_STEP = 0.05;
+export const FONT_SCALE_DEFAULT = 1;
+
+/** Coerce any value to a usable font scale: non-finite falls back to 1, out-of-range clamps to the slider range. */
+export function clampFontScale(value: unknown, fallback: number = FONT_SCALE_DEFAULT): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, value));
+}
+
+/** One stepper tap from the mobile menu: ±5%, rounded to two decimals so repeated taps never drift (1.05, 1.10, …), then clamped. */
+export function stepFontScale(value: number, direction: 1 | -1): number {
+  const next = Math.round((value + direction * FONT_SCALE_STEP) * 100) / 100;
+  return clampFontScale(next);
+}
+
+/** Whole-percent label for a scale, e.g. 1.15 → "115%". */
+export function fontScalePercent(value: number): string {
+  return `${Math.round(clampFontScale(value) * 100)}%`;
+}
+
 export function isThemeMode(value: unknown): value is ThemeMode {
   return value === "light" || value === "dark" || value === "system";
 }
@@ -121,7 +155,7 @@ export function resolveTheme(settings: Settings): ResolvedTheme {
     potatoMode,
     focusIndicators: settings.focusIndicators,
     buttonSize: settings.buttonSize,
-    fontScale: settings.fontScale,
+    fontScale: clampFontScale(settings.fontScale),
     radius: settings.radius,
     animationSpeed: settings.animationSpeed,
   };

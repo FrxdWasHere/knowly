@@ -28,7 +28,7 @@ import {
   weekStartKey,
 } from "@/lib/social/league-logic";
 import { dayKey } from "@/lib/answers";
-import { applyThemeToRoot, isThemeMode } from "@/lib/theme-dom";
+import { applyThemeToRoot, clampFontScale, isThemeMode } from "@/lib/theme-dom";
 import { loadWallpaper, saveWallpaper } from "@/lib/wallpaper-store";
 import { loadAvatar, saveAvatar } from "@/lib/avatar-store";
 import { normalizeSidebarGroups } from "@/lib/sidebar-preferences";
@@ -342,7 +342,7 @@ function normalizeSettings(input: unknown): Settings {
     wallpaper: typeof raw.wallpaper === "string" ? raw.wallpaper : null,
     wallpaperOpacity: asFiniteNumber(raw.wallpaperOpacity, d.wallpaperOpacity),
     wallpaperBlur: asFiniteNumber(raw.wallpaperBlur, d.wallpaperBlur),
-    fontScale: asFiniteNumber(raw.fontScale, d.fontScale),
+    fontScale: clampFontScale(raw.fontScale, d.fontScale),
     density:
       raw.density === "compact" || raw.density === "cozy" || raw.density === "spacious"
         ? raw.density

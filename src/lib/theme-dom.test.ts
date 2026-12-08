@@ -14,12 +14,18 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "./defaults";
 import {
+  FONT_SCALE_DEFAULT,
+  FONT_SCALE_MAX,
+  FONT_SCALE_MIN,
   SHARED_THEME_CACHE_KEY,
   THEME_BOOTSTRAP_SCRIPT,
   THEME_CACHE_KEY,
   THEME_CHANGE_EVENT,
   applyThemeToRoot,
+  clampFontScale,
+  fontScalePercent,
   resolveTheme,
+  stepFontScale,
 } from "./theme-dom";
 import type { Settings } from "./types";
 
@@ -203,7 +209,7 @@ describe("theme resolution", () => {
     expect(settings.theme).toBe("dark");
   });
 
-  it("resolveTheme preserves every non-mode field", () => {
+  it("resolveTheme preserves every non-mode field (clamping fontScale to the slider range)", () => {
     const settings = {
       ...darkSettings(),
       highContrast: true,
@@ -216,7 +222,7 @@ describe("theme resolution", () => {
       mode: "dark",
       theme: "dark",
       highContrast: true,
-      fontScale: 1.5,
+      fontScale: FONT_SCALE_MAX,
       radius: 2,
       animationSpeed: 0.25,
     });
@@ -275,6 +281,69 @@ describe("theme resolution", () => {
     expect(root.style.values.get("--font-scale")).toBe("1.25");
     expect(root.style.values.get("--radius")).toBe("1.5rem");
     expect(root.style.values.get("--speed")).toBe("0.5");
+  });
+});
+
+describe("app font scale (fontScale)", () => {
+  it("clampFontScale keeps in-range values and falls back for garbage", () => {
+    expect(clampFontScale(1)).toBe(1);
+    expect(clampFontScale(FONT_SCALE_DEFAULT)).toBe(1);
+    expect(clampFontScale(1.2)).toBe(1.2);
+    expect(clampFontScale(FONT_SCALE_MIN)).toBe(FONT_SCALE_MIN);
+    expect(clampFontScale(FONT_SCALE_MAX)).toBe(FONT_SCALE_MAX);
+    expect(clampFontScale(Number.NaN)).toBe(1);
+    expect(clampFontScale("big")).toBe(1);
+    expect(clampFontScale(null)).toBe(1);
+    expect(clampFontScale(undefined)).toBe(1);
+  });
+
+  it("clampFontScale clamps out-of-range values to the slider range", () => {
+    expect(clampFontScale(0.5)).toBe(FONT_SCALE_MIN);
+    expect(clampFontScale(0)).toBe(FONT_SCALE_MIN);
+    expect(clampFontScale(-1)).toBe(FONT_SCALE_MIN);
+    expect(clampFontScale(1.5)).toBe(FONT_SCALE_MAX);
+    expect(clampFontScale(2)).toBe(FONT_SCALE_MAX);
+    expect(clampFontScale(Number.POSITIVE_INFINITY)).toBe(1);
+  });
+
+  it("stepFontScale steps ±5% and never leaves the range or drifts", () => {
+    expect(stepFontScale(1, 1)).toBe(1.05);
+    expect(stepFontScale(1, -1)).toBe(0.95);
+    expect(stepFontScale(FONT_SCALE_MAX, 1)).toBe(FONT_SCALE_MAX);
+    expect(stepFontScale(FONT_SCALE_MIN, -1)).toBe(FONT_SCALE_MIN);
+    // Ten +5% taps from 100% land exactly on 130%, not 1.3000000000000002.
+    let value = 1;
+    for (let i = 0; i < 10; i++) value = stepFontScale(value, 1);
+    expect(value).toBe(1.3);
+    let down = 1;
+    for (let i = 0; i < 3; i++) down = stepFontScale(down, -1);
+    expect(down).toBe(0.85);
+  });
+
+  it("fontScalePercent renders whole percents", () => {
+    expect(fontScalePercent(1)).toBe("100%");
+    expect(fontScalePercent(0.85)).toBe("85%");
+    expect(fontScalePercent(1.3)).toBe("130%");
+    expect(fontScalePercent(1.15)).toBe("115%");
+    expect(fontScalePercent(2)).toBe("130%");
+  });
+
+  it("resolveTheme clamps an out-of-range fontScale", () => {
+    expect(resolveTheme({ ...lightSettings(), fontScale: 1.5 }).fontScale).toBe(
+      FONT_SCALE_MAX,
+    );
+    expect(resolveTheme({ ...lightSettings(), fontScale: 0.5 }).fontScale).toBe(
+      FONT_SCALE_MIN,
+    );
+    expect(resolveTheme({ ...lightSettings(), fontScale: 1.2 }).fontScale).toBe(1.2);
+  });
+
+  it("applyThemeToRoot writes the clamped --font-scale, never a wild value", () => {
+    const { root } = installFakeDom("/", false);
+    applyThemeToRoot({ ...lightSettings(), fontScale: 2 });
+    expect(root.style.values.get("--font-scale")).toBe("1.3");
+    applyThemeToRoot({ ...lightSettings(), fontScale: 0.5 });
+    expect(root.style.values.get("--font-scale")).toBe("0.85");
   });
 });
 

@@ -385,6 +385,60 @@ describe("ChatHeaderBar", () => {
   });
 });
 
+describe("ChatHeaderBar — mobile (F10/F11)", () => {
+  function headerHtml(
+    overrides: {
+      searchQuery?: string;
+      searchResultCount?: string | null;
+      defaultSearchOpen?: boolean;
+      membersOpen?: boolean;
+    } = {},
+  ) {
+    return renderToStaticMarkup(
+      <ChatHeaderBar
+        avatar={null}
+        title="Science cram"
+        subtitle="3 members · text only"
+        onBack={noop}
+        searchQuery={overrides.searchQuery ?? ""}
+        onSearchQuery={noop}
+        searchResultCount={overrides.searchResultCount ?? null}
+        membersOpen={overrides.membersOpen ?? false}
+        onToggleMembers={noop}
+        defaultSearchOpen={overrides.defaultSearchOpen}
+      />,
+    );
+  }
+
+  it("keeps the member toggle visible at every width (F10)", () => {
+    const html = headerHtml();
+    expect(html).toContain('aria-label="Show member list"');
+    // The toggle used to be `hidden lg:inline-flex`, so on a phone there
+    // was no way to reach the member list at all — the route now renders
+    // it as a sheet below `lg` instead.
+    expect(html).not.toContain("hidden lg:inline-flex");
+  });
+
+  it("shows a search toggle on mobile that expands the search input (F11)", () => {
+    const closed = headerHtml();
+    expect(closed).toContain('aria-label="Search messages"');
+    expect(closed).toContain('aria-expanded="false"');
+    // Closed: only the toggle renders, not the mobile search row.
+    expect(closed).not.toContain("w-full sm:hidden");
+
+    const open = headerHtml({
+      defaultSearchOpen: true,
+      searchQuery: "quiz",
+      searchResultCount: "2 of 10",
+    });
+    expect(open).toContain('aria-label="Close search"');
+    expect(open).toContain('aria-expanded="true"');
+    // The expanded row is a full-width row under the header, mobile only.
+    expect(open).toContain("w-full sm:hidden");
+    expect(open).toContain("2 of 10");
+  });
+});
+
 describe("ChatMemberList", () => {
   it("lists members with a count, names and verified badges, and a Message button for others", () => {
     const html = renderToStaticMarkup(

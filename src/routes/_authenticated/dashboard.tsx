@@ -230,7 +230,7 @@ function Widget({
             aria-label={`Hide ${title} widget`}
             onClick={() => onHide(id)}
             className={cn(
-              "grid size-9 shrink-0 place-items-center rounded-lg opacity-100 transition-colors hover:bg-black/5 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10",
+              "grid size-11 shrink-0 place-items-center rounded-lg opacity-100 transition-colors hover:bg-black/5 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10",
               tone
                 ? "text-ink/80 hover:text-ink"
                 : "text-muted-foreground hover:text-foreground",
