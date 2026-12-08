@@ -59,6 +59,7 @@ import { useWallpaperUrl } from "@/hooks/use-wallpaper-url";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
+import { FontSizeStepper } from "@/components/font-size-stepper";
 import { CopyrightNotice } from "@/components/copyright-notice";
 import { BugReportForm } from "@/components/bug-report-form";
 import { CommandPalette, useCommandPalette } from "@/components/command-palette";
@@ -916,7 +917,11 @@ export function AppShell({
               <details
                 className="shrink-0"
                 onClick={(event) => {
-                  if (event.target instanceof Element && event.target.closest("a, button")) {
+                  if (!(event.target instanceof Element)) return;
+                  // The text-size stepper lives in this menu and needs
+                  // several taps in a row — keep the menu open for it.
+                  if (event.target.closest("[data-keep-menu-open]")) return;
+                  if (event.target.closest("a, button")) {
                     event.currentTarget.open = false;
                   }
                 }}
@@ -949,6 +954,23 @@ export function AppShell({
                       </section>
                     );
                   })}
+                  {/* App text size, same setting as Settings → Appearance →
+                      Font scale. A− / A+ here so it is one tap away on a
+                      phone instead of buried in Settings. */}
+                  <section className="border-t border-sidebar-border py-1">
+                    <h2 className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      Text size
+                    </h2>
+                    <div className="px-3 py-1">
+                      <FontSizeStepper
+                        value={state.settings.fontScale}
+                        onChange={(fontScale) => updateSettings({ fontScale })}
+                      />
+                      <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                        App text size — also in Settings → Appearance.
+                      </p>
+                    </div>
+                  </section>
                 </div>
               </details>
             )}
