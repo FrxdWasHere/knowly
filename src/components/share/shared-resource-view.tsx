@@ -27,7 +27,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EXAM_THEMES, type ExamTheme } from "@/lib/exam-print";
 import { documentThemeStyle } from "@/lib/document-themes";
+import { CheatSheetPointText } from "@/components/cheat-sheet/cheat-sheet-sheet";
 import {
+  createViewerCheatSheetCopy,
   createViewerDeckCopy,
   createViewerModuleCopy,
   type SharedBlock,
@@ -536,10 +538,12 @@ export function SharedResourceView({
   previewMode?: boolean;
   onExitPreview?: () => void;
 }) {
-  const { state, hydrated, addDeck, addModule, updateModuleProgress, recordSession } = useKnowly();
+  const { state, hydrated, addDeck, addModule, addCheatSheet, updateModuleProgress, recordSession } = useKnowly();
   const isDeck = resource.resourceType === "deck";
   const isCourse = resource.resourceType === "course";
   const isModule = resource.resourceType === "module";
+  const isLesson = resource.resourceType === "lesson";
+  const isCheatSheet = resource.resourceType === "cheat_sheet";
   const navigate = useNavigate();
   const [openModules, setOpenModules] = useState<Record<number, boolean>>({});
   const hasQuestions = Boolean(resource.payload.questions?.length);
@@ -686,6 +690,36 @@ export function SharedResourceView({
     }
   };
 
+  // A shared lesson has no standalone library home — it lives inside a
+  // course — so lessons are view-only: no copy function, no save button.
+  const viewerCheatSheetId = `shared-${shareId}`;
+  const hasViewerCheatSheetCopy = state.cheatSheets.some(
+    (sheet) => sheet.id === viewerCheatSheetId,
+  );
+  const cheatSheetCopyStarted = useRef(false);
+  const saveCheatSheet = () => {
+    if (hasViewerCheatSheetCopy) {
+      toast.info("This shared cheat sheet is already in your library.");
+      return;
+    }
+    if (cheatSheetCopyStarted.current) return;
+    if (!hydrated) {
+      toast.info("The local library is still loading. Try again in a moment.");
+      return;
+    }
+    const copy = createViewerCheatSheetCopy(resource, viewerCheatSheetId);
+    if (!copy.ok) {
+      toast.error("This shared cheat sheet couldn't be added to your library.", {
+        description: copy.error,
+      });
+      return;
+    }
+
+    cheatSheetCopyStarted.current = true;
+    addCheatSheet(copy.sheet);
+    toast.success("A copy was added to your library.");
+  };
+
   const { payload } = resource;
   const theme = documentTheme(payload.theme);
   const isPrintExam = payload.resourceType === "print_exam";
@@ -695,13 +729,23 @@ export function SharedResourceView({
     course: "Shared course",
     practice_quiz: "Practice quiz",
     print_exam: "Print exam",
+    lesson: "Shared lesson",
+    cheat_sheet: "Shared cheat sheet",
   }[payload.resourceType];
   const description = isDeck
     ? [payload.subject, `${payload.questions?.length ?? 0} questions`].filter(Boolean).join(" · ")
     : isModule
       ? (payload.subject ?? "Shared learning resource")
-      : (payload.description ??
-        [payload.subject, "Shared learning resource"].filter(Boolean).join(" · "));
+      : isCheatSheet
+        ? [
+            payload.subject,
+            `${payload.sections?.length ?? 0} sections`,
+            `${payload.sections?.reduce((count, section) => count + section.points.length, 0) ?? 0} key points`,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : (payload.description ??
+          [payload.subject, "Shared learning resource"].filter(Boolean).join(" · "));
   const showExamAnswers = payload.examDetails?.includeAnswerKey ?? true;
   const courseModules = payload.modules ?? [];
   const courseLessonCount = courseModules.reduce(
@@ -887,6 +931,17 @@ export function SharedResourceView({
                       Mark complete
                     </Button>
                   </>
+                )}
+                {isCheatSheet && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={saveCheatSheet}
+                    disabled={!hydrated || hasViewerCheatSheetCopy}
+                  >
+                    <Library className="size-4" />
+                    {hasViewerCheatSheetCopy ? "In my library" : "Add to my library"}
+                  </Button>
                 )}
                 {!isDeck && !isModule && (
                   <Button type="button" variant="outline" onClick={() => window.print()}>
@@ -1477,6 +1532,125 @@ export function SharedResourceView({
                   </p>
                 )}
                 <QuestionList questions={payload.questions ?? []} showAnswers={showExamAnswers} />
+              </section>
+            )}
+
+            {isLesson && (
+              <article
+                className="document-reading scroll-mt-24"
+                data-document-theme={theme}
+                style={documentThemeStyle(theme, "screen", courseAccent)}
+              >
+                <header className="document-reading-header">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline">Lesson</Badge>
+                    {payload.estimatedMinutes ? (
+                      <Badge variant="outline">
+                        <Clock3 className="mr-1 size-3" />
+                        {payload.estimatedMinutes} min
+                      </Badge>
+                    ) : null}
+                    {(payload.objectives?.length ?? 0) > 0 && (
+                      <span className="text-xs text-muted-foreground">
+                        {payload.objectives?.length} learning objectives
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="mt-3 font-display text-xl font-semibold">
+                    <MathText text={resource.title} />
+                  </h2>
+                  {payload.description && (
+                    <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">
+                      <MathText text={payload.description} />
+                    </p>
+                  )}
+                </header>
+                <div className="document-reading-panel mt-4 space-y-5">
+                  {(payload.objectives?.length ?? 0) > 0 && (
+                    <ul className="space-y-1.5 text-sm text-muted-foreground">
+                      {payload.objectives?.map((objective, objectiveIndex) => (
+                        <li key={`${objectiveIndex}-${objective}`} className="flex gap-2">
+                          <span className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
+                          <MathText text={objective} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {payload.blocks && (
+                    <ContentBlocks blocks={payload.blocks} theme={theme} accent={courseAccent} />
+                  )}
+                  {(payload.questions?.length ?? 0) > 0 && (
+                    <section className="border-t border-border pt-5">
+                      <div className="mb-4 flex items-center gap-2">
+                        <span className="grid size-8 place-items-center rounded-xl bg-primary/10 text-primary">
+                          <CheckCircle2 className="size-4" />
+                        </span>
+                        <div>
+                          <h3 className="font-display text-lg font-semibold">
+                            Check your understanding
+                          </h3>
+                          <p className="text-xs text-muted-foreground">
+                            Try the checkpoints to see what you know.
+                          </p>
+                        </div>
+                      </div>
+                      <QuestionList questions={payload.questions ?? []} interactive />
+                    </section>
+                  )}
+                </div>
+              </article>
+            )}
+
+            {isCheatSheet && (
+              <section className="space-y-4">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <Layers className="size-3.5" /> {payload.sections?.length ?? 0} sections
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <FileQuestion className="size-3.5" />{" "}
+                    {payload.sections?.reduce(
+                      (count, section) => count + section.points.length,
+                      0,
+                    ) ?? 0}{" "}
+                    key points
+                  </span>
+                </div>
+                {(payload.sections?.length ?? 0) === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    This cheat sheet has no sections.
+                  </p>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {payload.sections?.map((section, sectionIndex) => (
+                      <section
+                        key={section.id}
+                        className="rounded-xl border border-border bg-card p-4"
+                      >
+                        <h3 className="flex items-baseline gap-2 font-display text-sm font-semibold">
+                          <span className="text-primary">{sectionIndex + 1}.</span>
+                          <span className="min-w-0">
+                            {section.title || "Untitled section"}
+                          </span>
+                        </h3>
+                        <ul className="mt-2 space-y-1.5 text-sm leading-6 text-muted-foreground">
+                          {section.points.map((point) => (
+                            <li key={point.id} className="flex gap-2">
+                              <span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary" />
+                              <span className="min-w-0">
+                                {point.text.trim() ? (
+                                  <CheatSheetPointText text={point.text} />
+                                ) : (
+                                  <span className="italic">Empty point</span>
+                                )}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ))}
+                  </div>
+                )}
               </section>
             )}
           </div>

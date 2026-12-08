@@ -145,6 +145,16 @@ export async function saveShareLink(input: {
     if (error.code === "23505" && error.message.includes("share_links_custom_slug_key")) {
       throw new Error("That custom URL is already in use. Choose another one.");
     }
+    if (error.code === "23514") {
+      // The resource_type CHECK on share_links only allows the types the
+      // database migration knows about. Until the migration that adds a
+      // newer type (lesson / cheat_sheet) is run, saving one of those
+      // links is rejected here — a plain error the share dialog shows as
+      // a toast, never a crash.
+      throw new Error(
+        "Sharing this kind of content needs a database update that hasn't been run yet. Ask the workspace owner to run the latest migration, then try again.",
+      );
+    }
     throw error;
   }
   if (!isShareVisibility(data.visibility)) {

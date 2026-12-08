@@ -4,6 +4,9 @@ import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
+import { ShareButton } from "@/components/share/share-button";
+import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
+import { buildCheatSheetShareSnapshot } from "@/lib/share-content";
 import { loadStoredCheatSheetPrint } from "@/components/cheat-sheet/cheat-sheet-sheet";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { MathText } from "@/components/math/math-text";
@@ -287,6 +290,18 @@ function CheatSheetsPage() {
                         <Printer /> Print
                       </Link>
                     </Button>
+                    <ShareButton
+                      resourceType="cheat_sheet"
+                      resourceId={sheet.id}
+                      title={sheet.title}
+                      payload={buildCheatSheetShareSnapshot(sheet)}
+                    />
+                    <SendToChatButton
+                      resourceType="cheat_sheet"
+                      resourceId={sheet.id}
+                      title={sheet.title}
+                      payload={buildCheatSheetShareSnapshot(sheet)}
+                    />
                     <Button
                       size="sm"
                       variant="outline"

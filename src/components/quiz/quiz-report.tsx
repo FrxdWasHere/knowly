@@ -22,6 +22,7 @@ import type { AnswerRecord, QuizResult } from "@/lib/types";
 import { useKnowly } from "@/store/knowly";
 import { PauseCardButton } from "@/components/srs/pause-card-button";
 import { ShareButton } from "@/components/share/share-button";
+import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
 import { buildPracticeQuizShareSnapshot } from "@/lib/share-content";
 import type { Question } from "@/lib/types";
 
@@ -274,16 +275,29 @@ export function QuizReport({
 
         <div className="mt-8 flex flex-wrap justify-center gap-2">
           {!exam && questions.length > 0 && (
-            <ShareButton
-              resourceType="practice_quiz"
-              resourceId={result.id}
-              title={`${result.deckTitles.join(" · ") || "Mixed decks"} — Practice Quiz`}
-              payload={buildPracticeQuizShareSnapshot(
-                `${result.deckTitles.join(" · ") || "Mixed decks"} — Practice Quiz`,
-                result.deckTitles.join(" · ") || "Mixed decks",
-                questions,
-              )}
-            />
+            <>
+              <ShareButton
+                resourceType="practice_quiz"
+                resourceId={result.id}
+                title={`${result.deckTitles.join(" · ") || "Mixed decks"} — Practice Quiz`}
+                payload={buildPracticeQuizShareSnapshot(
+                  `${result.deckTitles.join(" · ") || "Mixed decks"} — Practice Quiz`,
+                  result.deckTitles.join(" · ") || "Mixed decks",
+                  questions,
+                )}
+              />
+              <SendToChatButton
+                resourceType="practice_quiz"
+                resourceId={result.id}
+                title={`${result.deckTitles.join(" · ") || "Mixed decks"} — Practice Quiz`}
+                payload={buildPracticeQuizShareSnapshot(
+                  `${result.deckTitles.join(" · ") || "Mixed decks"} — Practice Quiz`,
+                  result.deckTitles.join(" · ") || "Mixed decks",
+                  questions,
+                )}
+                messagePrefix={`Score: ${result.score}/${result.total} (${result.percentage}%)`}
+              />
+            </>
           )}
           <Button onClick={onRetry}>
             <RotateCcw /> {exam ? "Retake exam" : "Retake quiz"}

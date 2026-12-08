@@ -5,6 +5,7 @@ import { QuestionPractice } from "@/components/questions/question-practice";
 import { ModuleMarkdownText } from "@/components/module-markdown-lazy";
 import { DocumentThemePicker } from "@/components/reading/document-theme-picker";
 import { ShareButton } from "@/components/share/share-button";
+import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
 import {
   ArrowLeft,
   BookOpenCheck,
@@ -427,6 +428,12 @@ function ModuleEditor() {
         </Button>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <ShareButton
+            resourceType="module"
+            resourceId={module.id}
+            title={module.title}
+            payload={buildModuleShareSnapshot(module, documentTheme)}
+          />
+          <SendToChatButton
             resourceType="module"
             resourceId={module.id}
             title={module.title}

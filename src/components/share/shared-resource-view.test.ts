@@ -36,6 +36,35 @@ describe("shared resource view: document-reading articles are themed", () => {
   });
 });
 
+describe("shared resource view: lesson and cheat-sheet branches", () => {
+  it("renders a view-only lesson branch with blocks and checkpoints", () => {
+    const source = read();
+    expect(source).toContain('resourceType === "lesson"');
+    expect(source).toContain("{isLesson && (");
+    expect(source).toContain("Check your understanding");
+    // Lessons have no standalone library home, so there is no lesson
+    // copy helper and no save button for them.
+    expect(source).not.toContain("createViewerLessonCopy");
+    expect(source).toContain("no copy function, no save button");
+  });
+
+  it("renders cheat-sheet sections with bold/LaTeX points and an add-to-library button", () => {
+    const source = read();
+    expect(source).toContain('resourceType === "cheat_sheet"');
+    expect(source).toContain("{isCheatSheet && (");
+    expect(source).toContain("CheatSheetPointText");
+    expect(source).toContain("createViewerCheatSheetCopy");
+    expect(source).toContain("saveCheatSheet");
+    expect(source).toContain("Add to my library");
+  });
+
+  it("labels both new types in the shared header", () => {
+    const source = read();
+    expect(source).toContain('lesson: "Shared lesson"');
+    expect(source).toContain('cheat_sheet: "Shared cheat sheet"');
+  });
+});
+
 describe("shared resource view: the recipient picks light/dark explicitly", () => {
   it("both headers render the shared theme toggle", () => {
     const source = read();
