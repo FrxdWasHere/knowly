@@ -467,7 +467,7 @@ export function DeckFlashcardsStudio({
                   </div>
                   <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                     {multi
-                      ? "Margins are settable above, per side — None (0 mm) is the default, so cards print at true size. Pick “Margins: None” when printing and the card still sits centred. Some printers cannot print to the sheet edge and may clip the outermost dashed line slightly."
+                      ? "Margins are settable above, per side — None (0 mm) is the default, so cards print at true size. A margin insets each card's content inside its own card: the grid never moves and the cards never shrink. Some printers cannot print to the sheet edge and may clip the outermost dashed line slightly."
                       : "Margins are settable above, per side — Small (6 mm) is the default, so more fits on each card. Pick “Margins: None” when printing and the card still sits centred. For double-sided printing, flip on the short edge in portrait and the long edge in landscape, so each back lands behind its front. Pick the matching paper size in the print dialog, or the printer will scale the cards."}
                   </p>
                 </OptionGroup>
@@ -636,6 +636,7 @@ export function DeckFlashcardsStudio({
                       Cut guides
                       <span className="block text-[11px] text-muted-foreground">
                         Dashed cut lines plus a scissors marker on each card edge.
+                        Cosmetic only — they never move or resize the cards.
                       </span>
                     </span>
                     <Switch

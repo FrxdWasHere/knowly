@@ -355,6 +355,11 @@ export function resolveDuplexFlip(options: DeckFlashcardsOptions): DuplexFlip {
  * physical size. The legacy uniform `marginMm` is deliberately NOT
  * consulted here: a legacy 6mm margin would silently shrink every
  * multi-card sheet, and the mode's whole point is true size.
+ *
+ * These margins inset each card's content inside its own cell — they
+ * are a per-card zone, never a sheet inset: they do not move the grid,
+ * do not shrink the cards, and do not change the face font. See
+ * `FlashcardSheet`'s multi-card branch, which applies them per cell.
  */
 export function resolveMultiCardMargins(options: DeckFlashcardsOptions): PrintMarginsMm {
   if (options.margins !== undefined) return normalizePrintMargins(options.margins, 0);
@@ -380,14 +385,14 @@ export function resolveMultiCardLayout(
     options.cardOrientation ?? "landscape",
     options.customPaper,
   );
-  const margins = resolveMultiCardMargins(options);
+  // Margins are deliberately NOT passed here: they inset each card's
+  // content inside its own cell, they never move or shrink the grid.
   return computeSheetLayout({
     sheetWmm: sheet.widthMm,
     sheetHmm: sheet.heightMm,
     cardWmm: card.widthMm,
     cardHmm: card.heightMm,
     cardsPerPage: options.cardsPerPage ?? 4,
-    marginsMm: margins,
   });
 }
 
@@ -427,15 +432,19 @@ export function multiCardSheetDims(options: DeckFlashcardsOptions): {
 }
 
 /**
- * Font scale for a multi-card face: the uniform grid scale itself. A
- * full-size A6 face on A4 (scale 1) reads at the full base size — the
- * old count-based 70% shrink was sized for tiling small faces on one
- * small sheet and is wrong here. A face shrunk by margins reads smaller
- * in exactly the proportion it shrank. Legacy mode keeps its own
- * count-based factor (see `legacyFaceFontScale`).
+ * Font scale for a multi-card face: always 1. A tile renders exactly
+ * like a single card — same component, same font — so the grid never
+ * shrinks the type: the old count-based 70% shrink was sized for
+ * tiling small faces on one small sheet and is wrong here, and the
+ * margin-driven shrink is gone with the margins-as-sheet-inset model
+ * (margins now inset each card's content instead). The only scale in
+ * the model is the card-larger-than-sheet fit guard in the layout, and
+ * even there the face keeps the single-card font and clips like a
+ * single card would. Legacy mode keeps its own count-based factor
+ * (see `legacyFaceFontScale`).
  */
-export function multiCardFaceFontScale(layout: MultiCardSheetLayout): number {
-  return layout.scale;
+export function multiCardFaceFontScale(_layout: MultiCardSheetLayout): number {
+  return 1;
 }
 
 /** Legacy count-based face factor, unchanged: 2-up at 85%, 4-up at 70%. */
@@ -1125,7 +1134,11 @@ function BackBody({ side }: { side: FlashcardSide }) {
  * --------------------------------------------------------------------- */
 
 /** One card face: header, question, front/back body. With cut guides on,
- * the face wears a dashed border and a scissors marker on its edge. */
+ * the face wears a dashed outline and a scissors marker — both painted
+ * as overlays on top of the face, never as its own border or padding:
+ * toggling the guides must not move or resize anything (the old
+ * `p-2` + border on the face itself inset the content by 9px a side
+ * whenever the guides were on). */
 function FlashcardFace({
   deck,
   side,
@@ -1143,10 +1156,7 @@ function FlashcardFace({
   return (
     <div
       data-flashcard-face
-      className={cn(
-        "relative h-full overflow-hidden",
-        cutGuides && "rounded-sm border border-dashed border-foreground/50 p-2",
-      )}
+      className="relative h-full overflow-hidden"
       style={{
         fontSize: fontPx,
         fontFamily: "var(--document-body-font)",
@@ -1154,6 +1164,13 @@ function FlashcardFace({
         color: "var(--document-ink, #1f2937)",
       }}
     >
+      {cutGuides && (
+        <div
+          data-cut-guide-overlay
+          aria-hidden
+          className="pointer-events-none absolute inset-0 rounded-sm border border-dashed border-foreground/50"
+        />
+      )}
       {cutGuides && (
         <span aria-hidden className="absolute right-1 top-0.5 text-[10px] text-muted-foreground">
           ✂
@@ -1223,16 +1240,28 @@ function FlashcardSheet({
   fontPx: number;
   scale: number;
   cutGuides: boolean;
-  /** Per-side content margins, already resolved to four sides in mm. */
+  /**
+   * Per-side content margins, already resolved to four sides in mm.
+   * Legacy sheets apply them as sheet padding; multi-card sheets
+   * apply them per cell, as each card's own inset — never as sheet
+   * padding, so they can never double-apply.
+   */
   margins: PrintMarginsMm;
 }) {
   const sides = plan.cells.filter((cell): cell is FlashcardSide => cell !== null);
   // Item 2 — the margin used to be one uniform number; it is now the
   // saved per-side setting (6mm each side is the old default).
   const pads = printMarginsToPx(margins);
-  const padLeft = pads.left;
-  const padRight = pads.right;
-  const padTop = pads.top;
+  // Multi-card sheets carry no sheet-level padding at all: the margins
+  // are a per-card inset applied inside each grid cell (see the grid
+  // branch below), so a sheet margin can never double-apply, move the
+  // grid, or shrink the cards. Legacy sheets keep their sheet padding.
+  const sheetPads = plan.multiCard
+    ? { top: 0, right: 0, bottom: 0, left: 0 }
+    : pads;
+  const padLeft = sheetPads.left;
+  const padRight = sheetPads.right;
+  const padTop = sheetPads.top;
   // Footer clearance (legacy only): the sheet's footer band sits
   // footerFloor(pad) above the sheet edge, so the card faces end there —
   // the old bottom padding was just `pad` (23px at the default 6mm
@@ -1240,10 +1269,10 @@ function FlashcardSheet({
   // card content painted 22px into the footer. The faces are
   // overflow-hidden, so anything past this line is clipped at the footer
   // floor, never overprinted. Multi-card sheets do NOT reserve the
-  // footer floor: the grid fills the printable area at true size, and
-  // the footer is omitted when the grid reaches into the footer band
+  // footer floor: the grid fills the sheet at true size, and the footer
+  // is omitted when the grid reaches into the footer band
   // (see multiCardFooterFits) instead of shrinking the cards.
-  const padBottom = plan.multiCard ? pads.bottom : Math.max(pads.bottom, footerFloor(pads.bottom));
+  const padBottom = plan.multiCard ? 0 : Math.max(pads.bottom, footerFloor(pads.bottom));
   // Overflow detection (#36): the sheet is fixed-size with overflow-hidden,
   // so long content used to be cut off silently — worst on A7. Measure the
   // sheet in the preview and auto-shrink the font for this sheet until it
@@ -1294,10 +1323,12 @@ function FlashcardSheet({
   const faceFontPx = fontPx * (plan.faceFontScale ?? 1);
   // Multi-card footer: shown only when the grid stops above the footer
   // band (see multiCardFooterFits) — a full-bleed grid must not have
-  // the footer overprinted on its bottom cards. Legacy sheets always
+  // the footer overprinted on its bottom cards. The band is measured
+  // from the sheet edge (0): card margins are per-card insets and
+  // reserve no footer space on the sheet. Legacy sheets always
   // keep theirs; their faces already end at the footer floor.
   const showFooter =
-    !plan.multiCard || (plan.layout ? multiCardFooterFits(plan.layout, pads.bottom) : true);
+    !plan.multiCard || (plan.layout ? multiCardFooterFits(plan.layout, 0) : true);
   // Overflow auto-shrink (#36): the measured fontSize shrinks when the
   // sheet overflows, so scale the faces by the same factor.
   const shrink = fontPx > 0 ? fontSize / fontPx : 1;
@@ -1326,9 +1357,13 @@ function FlashcardSheet({
           }}
         >
           {plan.multiCard && plan.layout ? (
-            // Multi-card grid: absolute, centred in the printable area
-            // at the layout's mm offsets, no gap — the cards tile edge
-            // to edge at true size and the cut lines mark the joins.
+            // Multi-card grid: absolute, centred on the sheet at the
+            // layout's mm offsets, no gap — the cards tile edge to edge
+            // at true size and the cut lines mark the joins. Each cell
+            // is the single-card layout, tiled: the same padded wrapper
+            // a single card renders in, with the margin as this card's
+            // own inset — the cell itself stays the true card size, so
+            // a tile renders exactly like a single card.
             <div
               className="absolute grid"
               style={{
@@ -1342,14 +1377,21 @@ function FlashcardSheet({
             >
               {plan.cells.map((side, cellIndex) =>
                 side ? (
-                  <FlashcardFace
+                  <div
                     key={`${side.question.id}-${side.kind}`}
-                    deck={deck}
-                    side={side}
-                    totalCards={totalCards}
-                    fontPx={faceFontPx * shrink}
-                    cutGuides={cutGuides}
-                  />
+                    style={{
+                      padding: cssPadding(pads.top, pads.right, pads.bottom, pads.left),
+                      height: "100%",
+                    }}
+                  >
+                    <FlashcardFace
+                      deck={deck}
+                      side={side}
+                      totalCards={totalCards}
+                      fontPx={faceFontPx * shrink}
+                      cutGuides={cutGuides}
+                    />
+                  </div>
                 ) : (
                   <div key={`empty-${cellIndex}`} aria-hidden />
                 ),
