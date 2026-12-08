@@ -33,6 +33,7 @@ import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu, type PrintStyle } from "@/components/print/print-style-menu";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { PopoutButton } from "@/components/popout-button";
 import { cheatSheetExceedsPageBudget, cheatSheetStats, type CheatSheet } from "@/lib/cheat-sheets";
 import type { ExamTheme } from "@/lib/exam-print";
 import { cn } from "@/lib/utils";
@@ -228,6 +229,7 @@ export function CheatSheetPrintStudio({
           action={
             <div className="flex flex-wrap items-center gap-2">
               {headerExtraActions}
+              <PopoutButton />
               <Button variant="outline" onClick={handleExportDocx} disabled={docxWorking}>
                 <FileDown /> {docxWorking ? "Exporting…" : "Word (.docx)"}
               </Button>

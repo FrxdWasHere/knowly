@@ -28,6 +28,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/components/app-shell";
+import { PopoutButton } from "@/components/popout-button";
 import { QuizReport } from "@/components/quiz/quiz-report";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
@@ -682,14 +683,17 @@ export function QuizEngine({
             : `${availableQuestions.length} question${availableQuestions.length === 1 ? "" : "s"} match your current filters.`
         }
         action={
-          <Button
-            size="lg"
-            className="min-h-[44px]"
-            disabled={!availableQuestions.length}
-            onClick={() => start()}
-          >
-            <Play /> {exam ? "Start exam" : "Start quiz"}
-          </Button>
+          <>
+            <Button
+              size="lg"
+              className="min-h-[44px]"
+              disabled={!availableQuestions.length}
+              onClick={() => start()}
+            >
+              <Play /> {exam ? "Start exam" : "Start quiz"}
+            </Button>
+            <PopoutButton />
+          </>
         }
       />
 

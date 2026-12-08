@@ -80,6 +80,7 @@ import {
 import { SocialAvatar } from "@/components/social/social-avatar";
 import { VerifiedBadge } from "@/components/social/profile-chip";
 import { SharedResourceView } from "@/components/share/shared-resource-view";
+import { PopoutButton } from "@/components/popout-button";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -1049,6 +1050,7 @@ export function ChatHeaderBar({
         >
           <Users className="size-4" aria-hidden />
         </Button>
+        <PopoutButton />
       </div>
       {searchOpen && (
         <div className="w-full sm:hidden">

@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ModuleMarkdownText } from "@/components/module-markdown-lazy";
 import { DocumentThemePicker } from "@/components/reading/document-theme-picker";
+import { PopoutButton } from "@/components/popout-button";
 import {
   ArrowLeft,
   ArrowRight,
@@ -440,6 +441,7 @@ function CourseLessonPage() {
               title={lesson.title}
               payload={buildLessonShareSnapshot(lesson, course.title, documentTheme)}
             />
+            <PopoutButton />
             <Button asChild variant="ghost" size="sm">
               <Link to="/courses/$courseId/edit" params={{ courseId: course.id }}>
                 <Pencil className="size-3.5" /> Edit

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
+import { PopoutButton } from "@/components/popout-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useKnowly } from "@/store/knowly";
@@ -209,6 +210,7 @@ function FocusPage() {
       <PageHeader
         title="Focus Timer"
         description="Offline pomodoro blocks for deep study. Nothing leaves your device."
+        action={<PopoutButton />}
       />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]">

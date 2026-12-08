@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Database, Dices, RefreshCw, Search } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
+import { PopoutButton } from "@/components/popout-button";
 import { MathText } from "@/components/math/math-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -125,10 +126,13 @@ function QuestionBankPage() {
         title="Question Bank"
         description="Every question from every local deck in one pool — search it, filter it, and draw a seeded mixed-subject mock. The same seed always draws the same questions, so a mock is reproducible."
         action={
-          <Badge variant="secondary" className="gap-1.5 px-3 py-1.5">
-            <Database className="size-3.5" /> {bank.filter((e) => !e.suspended).length} questions ·{" "}
-            {state.decks.length} decks
-          </Badge>
+          <>
+            <Badge variant="secondary" className="gap-1.5 px-3 py-1.5">
+              <Database className="size-3.5" /> {bank.filter((e) => !e.suspended).length} questions ·{" "}
+              {state.decks.length} decks
+            </Badge>
+            <PopoutButton />
+          </>
         }
       />
 
