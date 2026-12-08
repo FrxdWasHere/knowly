@@ -93,6 +93,7 @@ export type Database = {
         Relationships: []
       }
       // 5.2 — hand-added: chat_messages (migration knowly-5.2-migration.sql).
+      // Chat-features columns (migration knowly-chat-features-migration.sql).
       chat_messages: {
         Row: {
           body: string
@@ -100,6 +101,15 @@ export type Database = {
           id: string
           sender_id: string
           thread_id: string
+          reply_to_message_id: string | null
+          edited_at: string | null
+          deleted_for: string[]
+          kind: string
+          attachment_url: string | null
+          attachment_meta: Json
+          forwarded_from: Json | null
+          pinned_at: string | null
+          pinned_by: string | null
         }
         Insert: {
           body: string
@@ -107,6 +117,15 @@ export type Database = {
           id?: string
           sender_id: string
           thread_id: string
+          reply_to_message_id?: string | null
+          edited_at?: string | null
+          deleted_for?: string[]
+          kind?: string
+          attachment_url?: string | null
+          attachment_meta?: Json
+          forwarded_from?: Json | null
+          pinned_at?: string | null
+          pinned_by?: string | null
         }
         Update: {
           body?: string
@@ -114,6 +133,15 @@ export type Database = {
           id?: string
           sender_id?: string
           thread_id?: string
+          reply_to_message_id?: string | null
+          edited_at?: string | null
+          deleted_for?: string[]
+          kind?: string
+          attachment_url?: string | null
+          attachment_meta?: Json
+          forwarded_from?: Json | null
+          pinned_at?: string | null
+          pinned_by?: string | null
         }
         Relationships: [
           {
@@ -125,25 +153,154 @@ export type Database = {
           },
         ]
       }
+      // Chat features (migration knowly-chat-features-migration.sql, section C).
+      chat_message_reactions: {
+        Row: {
+          message_id: string
+          user_id: string
+          emoji: string
+          created_at: string
+        }
+        Insert: {
+          message_id: string
+          user_id: string
+          emoji: string
+          created_at?: string
+        }
+        Update: {
+          message_id?: string
+          user_id?: string
+          emoji?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_message_reactions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "chat_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      // Chat features (migration knowly-chat-features-migration.sql, section E).
+      chat_reports: {
+        Row: {
+          id: string
+          reporter_id: string
+          reported_user_id: string | null
+          message_id: string | null
+          thread_id: string | null
+          reason: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          reporter_id: string
+          reported_user_id?: string | null
+          message_id?: string | null
+          thread_id?: string | null
+          reason: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          reporter_id?: string
+          reported_user_id?: string | null
+          message_id?: string | null
+          thread_id?: string | null
+          reason?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_reports_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "chat_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      // Chat features (migration knowly-chat-features-migration.sql, section E).
+      push_subscriptions: {
+        Row: {
+          user_id: string
+          endpoint: string
+          p256dh: string
+          auth: string
+          created_at: string
+        }
+        Insert: {
+          user_id: string
+          endpoint: string
+          p256dh: string
+          auth: string
+          created_at?: string
+        }
+        Update: {
+          user_id?: string
+          endpoint?: string
+          p256dh?: string
+          auth?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      // Chat features (migration knowly-chat-features-migration.sql, section C).
+      link_previews: {
+        Row: {
+          url: string
+          title: string | null
+          description: string | null
+          image_url: string | null
+          site_name: string | null
+          fetched_at: string
+        }
+        Insert: {
+          url: string
+          title?: string | null
+          description?: string | null
+          image_url?: string | null
+          site_name?: string | null
+          fetched_at?: string
+        }
+        Update: {
+          url?: string
+          title?: string | null
+          description?: string | null
+          image_url?: string | null
+          site_name?: string | null
+          fetched_at?: string
+        }
+        Relationships: []
+      }
       // 5.2 — hand-added: chat_thread_members (migration knowly-5.2-migration.sql).
+      // Chat-features columns (migration knowly-chat-features-migration.sql).
       chat_thread_members: {
         Row: {
           joined_at: string
           role: string
           thread_id: string
           user_id: string
+          last_read_at: string | null
+          muted: boolean
         }
         Insert: {
           joined_at?: string
           role?: string
           thread_id: string
           user_id: string
+          last_read_at?: string | null
+          muted?: boolean
         }
         Update: {
           joined_at?: string
           role?: string
           thread_id?: string
           user_id?: string
+          last_read_at?: string | null
+          muted?: boolean
         }
         Relationships: [
           {
@@ -1139,6 +1296,81 @@ export type Database = {
           body: string
           created_at: string
         }[]
+      }
+      // Chat features, theme B — hand-added RPCs (migration
+      // knowly-chat-features-migration-B.sql). edit_message edits one
+      // of the caller's own messages; delete_message_for_me hides a
+      // message for the caller only; set_message_pin pins/unpins (any
+      // member may pin). The two row-returning RPCs return the updated
+      // chat_messages row.
+      edit_message: {
+        Args: {
+          p_message_id: string
+          p_body: string
+        }
+        Returns: {
+          body: string
+          created_at: string
+          id: string
+          sender_id: string
+          thread_id: string
+          reply_to_message_id: string | null
+          edited_at: string | null
+          deleted_for: string[]
+          kind: string
+          attachment_url: string | null
+          attachment_meta: Json
+          forwarded_from: Json | null
+          pinned_at: string | null
+          pinned_by: string | null
+        }
+      }
+      delete_message_for_me: {
+        Args: {
+          p_message_id: string
+        }
+        Returns: undefined
+      }
+      set_message_pin: {
+        Args: {
+          p_message_id: string
+          p_pinned: boolean
+        }
+        Returns: {
+          body: string
+          created_at: string
+          id: string
+          sender_id: string
+          thread_id: string
+          reply_to_message_id: string | null
+          edited_at: string | null
+          deleted_for: string[]
+          kind: string
+          attachment_url: string | null
+          attachment_meta: Json
+          forwarded_from: Json | null
+          pinned_at: string | null
+          pinned_by: string | null
+        }
+      }
+      // Chat features, theme A — hand-added RPC (migration
+      // knowly-chat-features-migration-A.sql). Marks the caller's read
+      // position in a thread (sets chat_thread_members.last_read_at).
+      mark_thread_read: {
+        Args: {
+          p_thread_id: string
+        }
+        Returns: undefined
+      }
+      // Chat features, theme D — hand-added RPC (migration
+      // knowly-chat-features-migration-D.sql). Sets the caller's mute
+      // flag on a thread (chat_thread_members.muted).
+      set_thread_muted: {
+        Args: {
+          p_thread_id: string
+          p_muted: boolean
+        }
+        Returns: undefined
       }
     }
     Enums: {

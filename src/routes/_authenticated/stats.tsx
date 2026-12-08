@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
+import { PopoutButton } from "@/components/popout-button";
 import { MathText } from "@/components/math/math-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -76,9 +77,12 @@ function StatsPage() {
         title="Statistics"
         description="Every number below is computed from sessions stored locally on this device."
         action={
-          <Button variant="outline" asChild>
-            <Link to="/quiz">Start a quiz</Link>
-          </Button>
+          <>
+            <Button variant="outline" asChild>
+              <Link to="/quiz">Start a quiz</Link>
+            </Button>
+            <PopoutButton />
+          </>
         }
       />
 

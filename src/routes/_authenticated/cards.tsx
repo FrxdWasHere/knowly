@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Bookmark, ChevronDown, Search, Table2 } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
+import { PopoutButton } from "@/components/popout-button";
 import { MathText } from "@/components/math/math-text";
 import { QuestionRationales } from "@/components/questions/question-rationales";
 import { PauseCardButton } from "@/components/srs/pause-card-button";
@@ -164,9 +165,12 @@ function CardBrowserPage() {
         title="Card Browser"
         description="Every card in your library in one table — search it, filter it, star it, and peek at answers without leaving the page."
         action={
-          <Badge variant="secondary" className="gap-1.5 px-3 py-1.5">
-            <Table2 className="size-3.5" /> {filtered.length} of {total} cards
-          </Badge>
+          <>
+            <Badge variant="secondary" className="gap-1.5 px-3 py-1.5">
+              <Table2 className="size-3.5" /> {filtered.length} of {total} cards
+            </Badge>
+            <PopoutButton />
+          </>
         }
       />
 

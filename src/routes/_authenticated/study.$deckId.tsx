@@ -23,6 +23,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AppPage } from "@/components/app-page";
+import { PopoutButton } from "@/components/popout-button";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -604,6 +605,7 @@ function RoundsSession() {
           <PageHeader
             title={selectedStage.title}
             description={`${purposeLabel(selectedStage.purpose)} · ${selectedStage.masteryPct}% mastered · ${selectedStage.estimatedMinutes} min`}
+            action={<PopoutButton />}
           />
           {selectedStage.description && (
             <p className="panel mb-4 p-4 text-sm text-muted-foreground">
@@ -685,9 +687,12 @@ function RoundsSession() {
                 } · ${part.masteryPct}% mastered`
           }
           action={
-            <Button size="lg" className="min-h-[44px]" onClick={() => startRound("normal")}>
-              <Play /> {selectedActivity ? "Start activity" : "Start round"}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <PopoutButton />
+              <Button size="lg" className="min-h-[44px]" onClick={() => startRound("normal")}>
+                <Play /> {selectedActivity ? "Start activity" : "Start round"}
+              </Button>
+            </div>
           }
         />
 

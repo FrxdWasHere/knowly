@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ClipboardList, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
+import { PopoutButton } from "@/components/popout-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { buildGradebook } from "@/lib/gradebook";
@@ -104,12 +105,15 @@ function GradebookPage() {
         title="Gradebook"
         description="Every quiz, exam and course score in one place — per deck, per course and per subject, with trends and the topics holding you back. Everything here is computed from results you already have; nothing new is tracked."
         action={
-          <Badge variant="secondary" className="gap-1.5 px-3 py-1.5">
-            <ClipboardList className="size-3.5" />
-            {data.overall.attempts === 0
-              ? "No graded attempts yet"
-              : `Overall ${formatPct(data.overall.average)} · ${data.overall.attempts} attempts`}
-          </Badge>
+          <>
+            <Badge variant="secondary" className="gap-1.5 px-3 py-1.5">
+              <ClipboardList className="size-3.5" />
+              {data.overall.attempts === 0
+                ? "No graded attempts yet"
+                : `Overall ${formatPct(data.overall.average)} · ${data.overall.attempts} attempts`}
+            </Badge>
+            <PopoutButton />
+          </>
         }
       />
 

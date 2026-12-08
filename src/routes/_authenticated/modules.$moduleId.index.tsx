@@ -7,6 +7,7 @@ import { OutlineList } from "@/components/reading-outline";
 import { DocumentThemePicker } from "@/components/reading/document-theme-picker";
 import { ShareButton } from "@/components/share/share-button";
 import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
+import { PopoutButton } from "@/components/popout-button";
 import {
   ArrowLeft,
   BookOpenCheck,
@@ -440,6 +441,7 @@ function ModuleEditor() {
             title={module.title}
             payload={buildModuleShareSnapshot(module, documentTheme)}
           />
+          <PopoutButton />
           <Button
             variant="ghost"
             size="sm"

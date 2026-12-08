@@ -27,6 +27,7 @@ import { AppPage } from "@/components/app-page";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ShareButton } from "@/components/share/share-button";
 import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
+import { PopoutButton } from "@/components/popout-button";
 import { MathText } from "@/components/math/math-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -138,6 +139,64 @@ function CourseOverviewPage() {
               >
                 <ArrowLeft className="size-3.5" /> All courses
               </Link>
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <Link
+                  to="/courses"
+                  className="press inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <ArrowLeft className="size-3.5" /> All courses
+                </Link>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <ShareButton
+                    resourceType="course"
+                    resourceId={course.id}
+                    title={course.title}
+                    payload={buildCourseShareSnapshot(
+                      course,
+                      state.settings.documentTheme ?? "classic",
+                    )}
+                  />
+                  <SendToChatButton
+                    resourceType="course"
+                    resourceId={course.id}
+                    title={course.title}
+                    payload={buildCourseShareSnapshot(
+                      course,
+                      state.settings.documentTheme ?? "classic",
+                    )}
+                  />
+                  <PopoutButton />
+                  <Button asChild variant="ghost" size="sm">
+                    <Link to="/courses/$courseId/print" params={{ courseId: course.id }}>
+                      <Printer className="size-3.5" /> Print course
+                    </Link>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      requestCheatSheetPrompt({ sourceType: "course", sourceId: course.id });
+                      navigate({ to: "/cheat-sheets/forge" });
+                    }}
+                  >
+                    <LayoutGrid className="size-3.5" /> Cheat sheet
+                  </Button>
+                  <Button asChild variant="ghost" size="sm">
+                    <Link to="/courses/$courseId/edit" params={{ courseId: course.id }}>
+                      <Pencil className="size-3.5" /> Edit
+                    </Link>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Delete course"
+                    onClick={() => setDeleteOpen(true)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              </div>
 
               <div className="mt-6 flex items-start gap-4">
                 <span

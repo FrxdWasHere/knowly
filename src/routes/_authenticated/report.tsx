@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { FileBarChart, Printer } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
+import { PopoutButton } from "@/components/popout-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -118,9 +119,12 @@ function ReportPage() {
           title="Progress Report"
           description="Pick a date range for a clean summary of everything studied in that window — then print it or save it as a PDF."
           action={
-            <Button onClick={() => window.print()}>
-              <Printer className="mr-2 size-4" /> Print report
-            </Button>
+            <>
+              <Button onClick={() => window.print()}>
+                <Printer className="mr-2 size-4" /> Print report
+              </Button>
+              <PopoutButton />
+            </>
           }
         />
 

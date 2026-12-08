@@ -1,0 +1,111 @@
+/**
+ * Chat presence UI (Knowly chat features, theme A).
+ *
+ * Props-only components — no effects, no data access — so they render
+ * with react-dom/server's renderToStaticMarkup in tests, like
+ * `chat-view.tsx`. The route owns the Realtime subscription
+ * (`subscribeToChatPresence` in `chat-presence.ts`) and passes the
+ * derived state down.
+ *
+ * Degradation: when presence data is unavailable, the route passes
+ * `status="unknown"` (or omits the dot entirely) and an empty typing
+ * list — the member list and message list then look exactly like v1.
+ */
+import { formatTypingLabel } from "@/lib/social/chat-presence";
+import { deliveryLabel, deliveryTitle, type DeliveryState } from "@/lib/social/chat-receipts";
+import { cn } from "@/lib/utils";
+
+/** Presence of one member: "online" (tracked now), "offline" (known
+ * member, not tracked), "unknown" (no presence data — render nothing). */
+export type PresenceStatus = "online" | "offline" | "unknown";
+
+/**
+ * The Discord-style status dot that sits on a member's avatar.
+ * Renders nothing for "unknown" — no presence data means no dot, not a
+ * grey dot pretending the person is offline.
+ */
+export function PresenceDot({
+  status,
+  lastSeen,
+  className,
+}: {
+  status: PresenceStatus;
+  /** e.g. "last seen 2h ago" — shown as the dot's tooltip for offline members. */
+  lastSeen?: string | null;
+  className?: string;
+}) {
+  if (status === "unknown") return null;
+  const online = status === "online";
+  return (
+    <span
+      aria-label={online ? "Online" : (lastSeen ?? "Offline")}
+      title={online ? "Online" : (lastSeen ?? "Offline")}
+      className={cn(
+        "pointer-events-none absolute bottom-0 right-0 size-2.5 rounded-full ring-2 ring-card",
+        online ? "bg-emerald-500" : "bg-muted-foreground/50",
+        className,
+      )}
+    />
+  );
+}
+
+/**
+ * "Alex is typing…" under the message list, with three bouncing dots.
+ * Renders nothing when nobody is typing. `typingNames` are display
+ * names in a stable order (see `formatTypingLabel`).
+ */
+export function TypingIndicator({
+  typingNames,
+  className,
+}: {
+  typingNames: string[];
+  className?: string;
+}) {
+  const label = formatTypingLabel(typingNames);
+  if (!label) return null;
+  return (
+    <p
+      aria-live="polite"
+      className={cn("flex shrink-0 items-center gap-1.5 px-4 py-1.5 text-xs text-muted-foreground", className)}
+    >
+      <span className="flex items-center gap-0.5" aria-hidden>
+        {[0, 1, 2].map((i) => (
+          <span
+            key={i}
+            className="size-1 animate-bounce rounded-full bg-muted-foreground"
+            style={{ animationDelay: `${i * 150}ms` }}
+          />
+        ))}
+      </span>
+      {label}
+    </p>
+  );
+}
+
+/**
+ * Delivery state under MY latest message (Discord-style, subtle):
+ * "Sent" / "Delivered" / "Read", with a tooltip naming the readers.
+ * Renders nothing when `state` is null (other people's messages, or a
+ * message with no receipt to show). The route renders this only on the
+ * last message in my latest run — never on anyone else's messages.
+ */
+export function DeliveryReceipt({
+  state,
+  readerNames = [],
+  className,
+}: {
+  state: DeliveryState | null;
+  /** Display names of the members who read the message (for the tooltip). */
+  readerNames?: string[];
+  className?: string;
+}) {
+  if (!state) return null;
+  return (
+    <p
+      title={deliveryTitle(state, readerNames)}
+      className={cn("text-[11px] leading-4 text-muted-foreground", className)}
+    >
+      {deliveryLabel(state)}
+    </p>
+  );
+}

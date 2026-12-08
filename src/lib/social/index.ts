@@ -31,6 +31,15 @@ export * from "./library-logic";
 export * from "./library";
 export * from "./chat-logic";
 export * from "./chat";
+export * from "./chat-actions";
+export * from "./chat-express";
+export * from "./chat-organize";
+export * from "./chat-presence";
+export * from "./chat-safety";
+// NOTE: "./chat-receipts" is deliberately NOT re-exported here — its
+// `markThreadRead` (server receipt) collides with `chat-logic`'s
+// `markThreadRead` (localStorage marker). Import it by module path.
+// (chat features: presence/typing/receipts/actions/media/drafts/search/mute/safety)
 export * from "./demo-social";
 export * from "./study-room-logic";
 export * from "./study-rooms";

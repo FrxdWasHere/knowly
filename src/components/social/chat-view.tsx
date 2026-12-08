@@ -15,12 +15,15 @@
  * - No servers: the rail maps onto DMs (circular avatars), group chats
  *   (squircles with the group icon when set, else the group initial)
  *   and study rooms (squircles with a book icon, opening in-pane).
- * - Text only: no voice/video channels, calls, screen share, gifts,
- *   emoji picker or attachments — none of those exist in 5.2, so none
- *   are faked here. The composer is a single-row text bar + send, with
+ * - Messages carry attachments, voice notes, stickers/GIFs and
+ *   reactions, with quoted replies, threads, editing, forwarding,
+ *   pins, markdown and link previews (chat features). No voice/video
+ *   channels, calls or screen share — none of those exist, so none
+ *   are faked here. The composer is a text bar + send, with
  *   @mention autocomplete for the thread's members (5.2.3).
- * - No chat presence: the member list cannot group by online status
- *   (chat has no presence data), so it is one "MEMBERS — n" group.
+ * - Chat presence (chat features): the member list groups by online
+ *   status when presence data is available, and falls back to one
+ *   "MEMBERS — n" group when it is not.
  * - Chat is DMs, groups and study rooms only — there is no bulletin
  *   board in this layout anymore (removed from the route in 5.2.4).
  * - Clicking an avatar opens that person's profile card as a popover
@@ -51,16 +54,24 @@
  * badge renders. "Someone" is deliberate: it says the person is
  * unknown, where "Friend" used to pretend otherwise.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  ArrowDown,
   ArrowLeft,
+  Ban,
+  Bell,
+  BellOff,
   BookOpen,
+  Flag,
   MessageCircle,
+  Mic,
+  Paperclip,
   Pencil,
   Plus,
   Search,
   Send,
   Share2,
+  Smile,
   Trash2,
   UserMinus,
   Users,
@@ -69,6 +80,7 @@ import {
 import { SocialAvatar } from "@/components/social/social-avatar";
 import { VerifiedBadge } from "@/components/social/profile-chip";
 import { SharedResourceView } from "@/components/share/shared-resource-view";
+import { PopoutButton } from "@/components/popout-button";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -81,6 +93,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { splitShareMessage } from "@/lib/send-to-chat";
 import type { ShareResourceType, SharedResource } from "@/lib/share-content";
 import { demoGetShare } from "@/lib/social/demo-social";
+import { ChatLinkPreview, ChatLinkPreviewSkeleton } from "@/components/social/chat-link-preview";
+import { ChatMarkdown } from "@/components/social/chat-markdown";
+import {
+  ChatMessageActionsMenu,
+  ChatMessageEditor,
+} from "@/components/social/chat-message-actions";
+import { ChatMessageMedia } from "@/components/social/chat-message-media";
+import { DeliveryReceipt, PresenceDot, TypingIndicator } from "@/components/social/chat-presence-ui";
+import { ChatReactionPicker, ChatReactionsRow } from "@/components/social/chat-reactions";
+import { StickerGifPicker } from "@/components/social/chat-stickers";
+import { VoiceNoteRecorder } from "@/components/social/chat-voice-note";
+import { quoteExcerpt, replyCount } from "@/lib/social/chat-actions";
+import { firstUrlInText, type GifResult, type LinkPreview } from "@/lib/social/chat-express";
+import { formatLastSeen, sortMembersByPresence } from "@/lib/social/chat-presence";
+import { computeDeliveryState, readersOf, type DeliveryState } from "@/lib/social/chat-receipts";
 import {
   dmOtherMemberId,
   insertMention,
@@ -92,6 +119,8 @@ import {
 } from "@/lib/social/chat-logic";
 import type {
   ChatMessage,
+  ChatMessageReaction,
+  ChatThreadMember,
   ChatThreadSummary,
   PublicProfileSummary,
   SocialProfile,
@@ -664,6 +693,8 @@ export function ChatThreadListItem({
   selected,
   onSelect,
   onAvatarClick,
+  presence = null,
+  muted = false,
 }: {
   summary: ChatThreadSummary;
   myId: string;
@@ -673,6 +704,10 @@ export function ChatThreadListItem({
   onSelect: (threadId: string) => void;
   /** Clicking a DM partner's avatar opens their profile card. */
   onAvatarClick?: (userId: string, event: React.MouseEvent) => void;
+  /** Online presence for DM rows (null = no presence data). */
+  presence?: { onlineIds: ReadonlySet<string>; lastSeenById: Map<string, string | null> } | null;
+  /** True when I muted this thread (item 23) — shows the muted bell. */
+  muted?: boolean;
 }) {
   const name = threadDisplayName(summary, myId, profiles);
   const otherId = dmOtherMemberId(summary, myId);
@@ -687,13 +722,14 @@ export function ChatThreadListItem({
         )}
       >
         {other ? (
+          <span className="relative shrink-0">
           <button
             type="button"
             onClick={(event) => {
               if (otherId) onAvatarClick?.(otherId, event);
             }}
             aria-label={`View ${other.display_name}'s profile`}
-            className="shrink-0 rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+            className="rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
           >
             <SocialAvatar
               avatarEmoji={other.avatar_emoji}
@@ -703,6 +739,17 @@ export function ChatThreadListItem({
               className="rounded-full"
             />
           </button>
+            {otherId && (
+              <PresenceDot
+                status={
+                  !presence ? "unknown" : presence.onlineIds.has(otherId) ? "online" : "offline"
+                }
+                lastSeen={
+                  presence ? formatLastSeen(presence.lastSeenById.get(otherId) ?? null) : null
+                }
+              />
+            )}
+          </span>
         ) : summary.thread.icon_image ? (
           <img
             src={summary.thread.icon_image}
@@ -733,6 +780,12 @@ export function ChatThreadListItem({
             <span className={cn("truncate text-sm", unread ? "font-bold" : "font-semibold")}>
               {name}
             </span>
+            {muted && (
+              <BellOff
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-label="Muted"
+              />
+            )}
             {other?.is_verified ? <VerifiedBadge /> : null}
           </span>
           <span
@@ -779,6 +832,8 @@ export function ChatThreadList({
   isUnread,
   onSelect,
   onAvatarClick,
+  presence = null,
+  isMuted,
 }: {
   threads: ChatThreadSummary[];
   myId: string;
@@ -788,6 +843,10 @@ export function ChatThreadList({
   onSelect: (threadId: string) => void;
   /** Clicking a DM partner's avatar opens their profile card. */
   onAvatarClick?: (userId: string, event: React.MouseEvent) => void;
+  /** Online presence for DM rows (null = no presence data). */
+  presence?: { onlineIds: ReadonlySet<string>; lastSeenById: Map<string, string | null> } | null;
+  /** True when the given thread is muted by me. */
+  isMuted?: (summary: ChatThreadSummary) => boolean;
 }) {
   if (threads.length === 0) {
     return (
@@ -808,6 +867,8 @@ export function ChatThreadList({
           selected={selectedId === summary.thread.id}
           onSelect={onSelect}
           onAvatarClick={onAvatarClick}
+          presence={presence}
+          muted={isMuted?.(summary) ?? false}
         />
       ))}
     </ul>
@@ -821,8 +882,9 @@ export function ChatThreadList({
 /**
  * The conversation header: back (mobile), avatar, name + verified badge
  * (passed in as `title` by the route, which owns the profile lookup),
- * subtitle, message search (filters the loaded messages of this thread
- * — no server search exists in 5.2), and the member-list toggle.
+ * subtitle, message search (filters the loaded messages of this thread;
+ * the header also opens cross-thread search), a mute toggle, and the
+ * member-list toggle.
  *
  * Mobile: the member toggle is always visible (it used to be
  * `hidden lg:inline-flex`, so on a phone there was no way to reach the
@@ -846,6 +908,9 @@ export function ChatHeaderBar({
   canEditGroupIcon,
   onEditGroupIcon,
   defaultSearchOpen = false,
+  muted,
+  onToggleMute,
+  onOpenGlobalSearch,
 }: {
   avatar: React.ReactNode;
   title: React.ReactNode;
@@ -862,6 +927,12 @@ export function ChatHeaderBar({
   onEditGroupIcon?: () => void;
   /** Test hook: start with the mobile search row expanded. */
   defaultSearchOpen?: boolean;
+  /** True when I muted this thread (item 23) — shows the muted state. */
+  muted?: boolean;
+  /** Toggle the mute for this thread. */
+  onToggleMute?: () => void;
+  /** Open the cross-thread search panel (item 8). */
+  onOpenGlobalSearch?: () => void;
 }) {
   const [searchOpen, setSearchOpen] = useState(defaultSearchOpen);
   return (
@@ -934,6 +1005,41 @@ export function ChatHeaderBar({
             {searchResultCount}
           </span>
         )}
+        {onOpenGlobalSearch && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onOpenGlobalSearch}
+            aria-label="Search all chats"
+            title="Search all chats"
+            className="hidden sm:inline-flex"
+          >
+            <Search className="size-4" aria-hidden />
+          </Button>
+        )}
+        {onToggleMute && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onToggleMute}
+            aria-label={
+              muted
+                ? "Unmute notifications for this conversation"
+                : "Mute notifications for this conversation"
+            }
+            aria-pressed={muted ?? false}
+            title={muted ? "Muted — only @mentions will notify" : "Mute notifications"}
+            className="hidden sm:inline-flex"
+          >
+            {muted ? (
+              <BellOff className="size-4" aria-hidden />
+            ) : (
+              <Bell className="size-4" aria-hidden />
+            )}
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -944,6 +1050,7 @@ export function ChatHeaderBar({
         >
           <Users className="size-4" aria-hidden />
         </Button>
+        <PopoutButton />
       </div>
       {searchOpen && (
         <div className="w-full sm:hidden">
@@ -985,14 +1092,15 @@ export function ChatHeaderBar({
  * and the "Today at 10:00 AM" timestamp. Continuation messages in the
  * same run show text only, with a small clock time in the gutter that
  * appears on hover (desktop). Own messages render exactly like anyone
- * else's — Discord does not right-align or recolour them. The delete
- * control for own messages sits in the hover area at the row's right
- * end; the data layer carries no delivery/read receipts, so the only
- * sent state is the message appearing here right after sending.
+ * else's — Discord does not right-align or recolour them. The hover
+ * area at the row's right end holds the react button, the actions menu
+ * (reply / forward / pin / edit / delete) and, for others' messages,
+ * Report; delivery/read receipts render under my own latest message.
  */
 function ChatMessageRow({
   message,
   mine,
+  myId,
   sender,
   runStart,
   onDelete,
@@ -1000,9 +1108,31 @@ function ChatMessageRow({
   onAvatarClick,
   onMentionClick,
   onOpenShare,
+  messagesById,
+  profiles,
+  onReply,
+  onForward,
+  onPinToggle,
+  onEdit,
+  onDeleteForMe,
+  onJumpToMessage,
+  onOpenThread,
+  editing = false,
+  onSaveEdit,
+  onCancelEdit,
+  savingEdit = false,
+  receipt = null,
+  readerNames = [],
+  reactionsByMessage,
+  onToggleReaction,
+  linkPreviews,
+  previewLoading,
+  onReport,
 }: {
   message: ChatMessage;
   mine: boolean;
+  /** My user id (for reaction pills). */
+  myId: string;
   sender: PublicProfileSummary | SocialProfile | undefined;
   runStart: boolean;
   onDelete: (messageId: string) => void;
@@ -1012,6 +1142,34 @@ function ChatMessageRow({
   onMentionClick?: (userId: string, event: React.MouseEvent) => void;
   /** Open a /share/<token> card in-app; a plain anchor when omitted. */
   onOpenShare?: (token: string, url: string) => void;
+  /** All loaded messages by id (for quote resolution). */
+  messagesById?: Map<string, ChatMessage>;
+  profiles: ProfileMap;
+  onReply?: (message: ChatMessage) => void;
+  onForward?: (message: ChatMessage) => void;
+  onPinToggle?: (message: ChatMessage) => void;
+  onEdit?: (message: ChatMessage) => void;
+  onDeleteForMe?: (message: ChatMessage) => void;
+  onJumpToMessage?: (messageId: string) => void;
+  onOpenThread?: (message: ChatMessage) => void;
+  /** True while this message is being edited inline. */
+  editing?: boolean;
+  onSaveEdit?: (body: string) => void;
+  onCancelEdit?: () => void;
+  savingEdit?: boolean;
+  /** Delivery state for my own latest message (null = none). */
+  receipt?: DeliveryState | null;
+  readerNames?: string[];
+  /** messageId -> its reactions (live; empty map = none loaded yet). */
+  reactionsByMessage?: Map<string, ChatMessageReaction[]>;
+  /** Toggle my reaction on a message. */
+  onToggleReaction?: (messageId: string, emoji: string) => void;
+  /** messageId -> fetched link preview for that message's first URL. */
+  linkPreviews?: Map<string, LinkPreview>;
+  /** messageIds whose preview is still loading. */
+  previewLoading?: Set<string>;
+  /** Report this message (theme E) — shown for other people's messages. */
+  onReport?: (message: ChatMessage) => void;
 }) {
   // "Someone", not "Friend": a missing profile means the person is
   // unknown to the viewer (no row yet), not a known friend.
@@ -1024,10 +1182,27 @@ function ChatMessageRow({
     id: string;
     resource: SharedResource;
   } | null>(null);
-  const demoShareId = splitShareMessage(message.body).demoShareId;
-  const demoShareResource = demoShareId ? demoGetShare(demoShareId) : null;
+  // Share content is split out of the body first: the readable text
+  // renders as markdown, and the share reference renders as an Open
+  // card below it (never as a raw URL/marker line).
+  const shareParts = splitShareMessage(message.body);
+  const demoShareResource = shareParts.demoShareId
+    ? demoGetShare(shareParts.demoShareId)
+    : null;
+  // The card's title is the body's last readable line — the resource
+  // title `sendContentToChat` composes.
+  const shareTitleLine =
+    shareParts.text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .pop() ?? null;
+  const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
   return (
-    <div className="group relative flex gap-3 px-4 py-0.5 hover:bg-surface-2/50">
+    <div
+      id={`message-${message.id}`}
+      className="group relative flex gap-3 px-4 py-0.5 hover:bg-surface-2/50 scroll-mt-4"
+    >
       <div className="w-10 shrink-0">
         {runStart ? (
           <button
@@ -1074,33 +1249,135 @@ function ChatMessageRow({
             </time>
           </p>
         )}
-        <p className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground">
-          {renderMessageBody(message.body, profilesByUsernameMap, onMentionClick, {
-            demoShare: demoShareResource,
-            onOpenShare,
-            onOpenDemoShare: (id, resource) => {
-              if (resource) setDemoShare({ id, resource });
-            },
-          })}
+        {message.reply_to_message_id && messagesById?.get(message.reply_to_message_id) && (
+          <button
+            type="button"
+            onClick={() => onJumpToMessage?.(message.reply_to_message_id as string)}
+            className="mb-0.5 block max-w-full truncate rounded border-l-2 border-border pl-2 text-left text-xs text-muted-foreground hover:text-foreground"
+          >
+            Replying to{" "}
+            {profiles.get(messagesById.get(message.reply_to_message_id)?.sender_id ?? "")
+              ?.display_name ?? "Someone"}
+            : {quoteExcerpt(messagesById.get(message.reply_to_message_id)?.body ?? "", 80)}
+          </button>
+        )}
+        {message.forwarded_from && (
+          <p className="text-xs italic text-muted-foreground">Forwarded</p>
+        )}
+        {editing ? (
+          <ChatMessageEditor
+            message={message}
+            onSave={(body) => onSaveEdit?.(body)}
+            onCancel={() => onCancelEdit?.()}
+            saving={savingEdit}
+          />
+        ) : (
+          <ChatMarkdown
+            body={shareParts.text}
+            profilesByUsername={profilesByUsernameMap}
+            onMentionClick={onMentionClick}
+          />
+        )}
+        {shareParts.shareLink && (
+          <ShareMessageCard
+            title={shareTitleLine ?? "Shared content"}
+            label="Shared link — tap Open to view it"
+            url={shareParts.shareLink.url}
+            token={shareParts.shareLink.token}
+            onOpenShare={onOpenShare}
+          />
+        )}
+        {shareParts.demoShareId && (
+          <ShareMessageCard
+            title={demoShareResource?.title ?? shareTitleLine ?? "Shared content"}
+            label={
+              demoShareResource
+                ? `Shared ${SHARE_RESOURCE_LABELS[demoShareResource.resourceType]} — tap Open to view it`
+                : "Shared content"
+            }
+            onOpenDemoShare={
+              demoShareResource
+                ? () => setDemoShare({ id: shareParts.demoShareId ?? "", resource: demoShareResource })
+                : undefined
+            }
+          />
+        )}
+        <ChatMessageMedia message={message} />
+        {(() => {
+          const url = message.kind === "text" || !message.kind ? firstUrlInText(shareParts.text) : null;
+          if (!url) return null;
+          const preview = linkPreviews?.get(message.id);
+          if (preview) return <ChatLinkPreview preview={preview} />;
+          if (previewLoading?.has(message.id)) return <ChatLinkPreviewSkeleton />;
+          return null;
+        })()}
+        <ChatReactionsRow
+          reactions={reactionsByMessage?.get(message.id) ?? []}
+          myId={myId}
+          onToggle={(emoji) => onToggleReaction?.(message.id, emoji)}
+          profileNames={new Map([...profilesByUsernameMap.values()].map((p) => [p.id, p.display_name]))}
+        />
+        <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          {message.edited_at && <span className="italic">(edited)</span>}
+          {onOpenThread && replyCount([...(messagesById?.values() ?? [])], message.id) > 0 && (
+            <button
+              type="button"
+              onClick={() => onOpenThread(message)}
+              className="font-medium hover:text-foreground"
+            >
+              View replies ({replyCount([...(messagesById?.values() ?? [])], message.id)})
+            </button>
+          )}
         </p>
+        {mine && (
+          <DeliveryReceipt state={receipt ?? null} readerNames={readerNames} className="pt-0.5" />
+        )}
       </div>
-      {mine && (
-        <button
-          type="button"
-          onClick={() => onDelete(message.id)}
-          aria-label="Delete message"
-          // Report item #81: the delete control used to be `hidden …
-          // md:inline-flex` with a hover-only reveal, so on a phone there
-          // was no way to delete a message at all. It is now always
-          // rendered: an icon-only button on small screens (the label
-          // shows from `sm` up), and the hover reveal only applies from
-          // `md` up, where hover exists.
-          className="absolute right-2 top-1 inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] text-muted-foreground shadow-sm transition-opacity hover:text-destructive focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
-        >
-          <Trash2 className="size-3" aria-hidden />
-          <span className="hidden sm:inline">Delete</span>
-        </button>
-      )}
+      <div className="absolute right-2 top-1 flex items-center gap-1 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100">
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setReactionPickerOpen((v) => !v)}
+            aria-label="React to this message"
+            aria-expanded={reactionPickerOpen}
+            className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] text-muted-foreground shadow-sm transition-opacity hover:text-foreground"
+          >
+            <Smile className="size-3" aria-hidden />
+          </button>
+          {reactionPickerOpen && (
+            <div className="absolute right-0 top-8 z-20">
+              <ChatReactionPicker
+                onPick={(emoji) => {
+                  setReactionPickerOpen(false);
+                  onToggleReaction?.(message.id, emoji);
+                }}
+                onClose={() => setReactionPickerOpen(false)}
+              />
+            </div>
+          )}
+        </div>
+        <ChatMessageActionsMenu
+          message={message}
+          mine={mine}
+          onReply={(m) => onReply?.(m)}
+          onForward={(m) => onForward?.(m)}
+          onPinToggle={(m) => onPinToggle?.(m)}
+          onEdit={(m) => onEdit?.(m)}
+          onDeleteForMe={(m) => onDeleteForMe?.(m)}
+          onUnsend={(m) => onDelete(m.id)}
+        />
+        {!mine && onReport && (
+          <button
+            type="button"
+            onClick={() => onReport(message)}
+            aria-label="Report message"
+            className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] text-muted-foreground shadow-sm transition-opacity hover:text-destructive"
+          >
+            <Flag className="size-3" aria-hidden />
+            <span className="hidden sm:inline">Report</span>
+          </button>
+        )}
+      </div>
       {demoShare && (
         <Dialog open onOpenChange={(nextOpen) => !nextOpen && setDemoShare(null)}>
           <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
@@ -1133,6 +1410,26 @@ export function ChatMessageList({
   loadingOlder = false,
   onLoadOlder,
   onOpenShare,
+  messagesById,
+  onReply,
+  onForward,
+  onPinToggle,
+  onEdit,
+  onDeleteForMe,
+  onOpenThread,
+  onJumpToMessage,
+  editingMessageId = null,
+  onSaveEdit,
+  onCancelEdit,
+  savingEdit = false,
+  typingNames = [],
+  members = [],
+  reactionsByMessage,
+  onToggleReaction,
+  linkPreviews,
+  previewLoading,
+  onReportMessage,
+  unreadDividerIndex = null,
 }: {
   messages: ChatMessage[];
   myId: string;
@@ -1149,14 +1446,58 @@ export function ChatMessageList({
   onLoadOlder?: () => void;
   /** Open a /share/<token> card in-app; a plain anchor when omitted. */
   onOpenShare?: (token: string, url: string) => void;
+  /** All loaded messages by id (for quote resolution). */
+  messagesById?: Map<string, ChatMessage>;
+  onReply?: (message: ChatMessage) => void;
+  onForward?: (message: ChatMessage) => void;
+  onPinToggle?: (message: ChatMessage) => void;
+  onEdit?: (message: ChatMessage) => void;
+  onDeleteForMe?: (message: ChatMessage) => void;
+  onOpenThread?: (message: ChatMessage) => void;
+  onJumpToMessage?: (messageId: string) => void;
+  editingMessageId?: string | null;
+  onSaveEdit?: (body: string) => void;
+  onCancelEdit?: () => void;
+  savingEdit?: boolean;
+  /** Display names of the members typing right now (empty = nobody). */
+  typingNames?: string[];
+  /** Thread member rows (carries last_read_at for delivery states). */
+  members?: ChatThreadMember[];
+  /** messageId -> its reactions (live; empty map = none loaded yet). */
+  reactionsByMessage?: Map<string, ChatMessageReaction[]>;
+  /** Toggle my reaction on a message. */
+  onToggleReaction?: (messageId: string, emoji: string) => void;
+  /** messageId -> fetched link preview for that message's first URL. */
+  linkPreviews?: Map<string, LinkPreview>;
+  /** messageIds whose preview is still loading. */
+  previewLoading?: Set<string>;
+  /** Report a message (theme E) — passed through to ChatMessageRow. */
+  onReportMessage?: (message: ChatMessage) => void;
+  /** Index into `messages` of the first unread message, or null (item 22). */
+  unreadDividerIndex?: number | null;
 }) {
   const byUsername = profilesByUsername(profiles.values());
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [atBottom, setAtBottom] = useState(true);
+  // Index of my latest message in the loaded list (receipts render
+  // under that one only, never under anyone else's).
+  const lastMyIndex = (() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].sender_id === myId) return i;
+    }
+    return -1;
+  })();
   return (
     <div
+      ref={listRef}
       className="min-h-0 flex-1 overflow-y-auto py-4"
       role="log"
       aria-label="Messages"
       aria-live="polite"
+      onScroll={(event) => {
+        const el = event.currentTarget;
+        setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+      }}
     >
       {hasOlder && (
         <div className="flex justify-center pb-2">
@@ -1183,6 +1524,19 @@ export function ChatMessageList({
           const sender = profiles.get(message.sender_id);
           return (
             <div key={message.id}>
+              {index === unreadDividerIndex && (
+                <div
+                  className="flex items-center gap-2 px-4 py-2"
+                  role="separator"
+                  aria-label="New messages"
+                >
+                  <span className="h-px flex-1 bg-primary/40" aria-hidden />
+                  <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">
+                    New messages
+                  </span>
+                  <span className="h-px flex-1 bg-primary/40" aria-hidden />
+                </div>
+              )}
               {dayChanged && (
                 <div
                   className="flex justify-center py-2"
@@ -1197,6 +1551,7 @@ export function ChatMessageList({
               <ChatMessageRow
                 message={message}
                 mine={mine}
+                myId={myId}
                 sender={sender}
                 runStart={runStart}
                 onDelete={onDeleteMessage}
@@ -1204,12 +1559,62 @@ export function ChatMessageList({
                 onAvatarClick={onAvatarClick}
                 onMentionClick={onAvatarClick}
                 onOpenShare={onOpenShare}
+                messagesById={messagesById}
+                profiles={profiles}
+                onReply={onReply}
+                onForward={onForward}
+                onPinToggle={onPinToggle}
+                onEdit={onEdit}
+                onDeleteForMe={onDeleteForMe}
+                onJumpToMessage={onJumpToMessage}
+                onOpenThread={onOpenThread}
+                editing={editingMessageId === message.id}
+                onSaveEdit={onSaveEdit}
+                onCancelEdit={onCancelEdit}
+                savingEdit={savingEdit}
+                receipt={
+                  index === lastMyIndex
+                    ? computeDeliveryState(message, members, myId)
+                    : null
+                }
+                readerNames={
+                  index === lastMyIndex
+                    ? readersOf(message, members, myId).map(
+                        (id) => profiles.get(id)?.display_name ?? "Someone",
+                      )
+                    : []
+                }
+                reactionsByMessage={reactionsByMessage}
+                onToggleReaction={onToggleReaction}
+                linkPreviews={linkPreviews}
+                previewLoading={previewLoading}
+                onReport={onReportMessage}
               />
             </div>
           );
         })
       )}
+      <TypingIndicator typingNames={typingNames} />
       <div ref={endRef} />
+      {!atBottom && (
+        <div className="sticky bottom-2 flex justify-center">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              listRef.current?.scrollTo({
+                top: listRef.current.scrollHeight,
+                behavior: "smooth",
+              })
+            }
+            className="shadow-md"
+          >
+            <ArrowDown className="size-4" aria-hidden />
+            Jump to latest
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -1219,9 +1624,9 @@ export function ChatMessageList({
 /* ------------------------------------------------------------------ */
 
 /**
- * Members of the active conversation. Chat has no presence data, so
- * there is no online/offline split — one "MEMBERS — n" group, names
- * with verified badges where the profile carries `is_verified`, and a
+ * Members of the active conversation. When presence data is available
+ * the list splits into Online / Offline groups; otherwise it is one
+ * "MEMBERS — n" group. Names carry verified badges where the profile
  * Message button on members who are actually friends (group members
  * need not be friends with each other — a non-friend gets the profile
  * card with an Add Friend button instead, via the avatar click).
@@ -1237,6 +1642,11 @@ export function ChatMemberList({
   onAvatarClick,
   isAdmin,
   onRemoveMember,
+  onlineIds,
+  lastSeenById,
+  presenceAvailable = false,
+  blockedIds,
+  onBlock,
 }: {
   memberIds: string[];
   myId: string;
@@ -1253,81 +1663,137 @@ export function ChatMemberList({
   isAdmin?: boolean;
   /** Admin-only: remove this member from the group. */
   onRemoveMember?: (userId: string) => void;
+  /** Ids currently online in chat (presence). */
+  onlineIds?: ReadonlySet<string>;
+  /** userId -> last-seen ISO string (local, per device). */
+  lastSeenById?: Map<string, string | null>;
+  /** True when presence data is available (else one flat list). */
+  presenceAvailable?: boolean;
+  /** Blocked user ids (theme E) — the Block button toggles to Unblock. */
+  blockedIds?: ReadonlySet<string>;
+  /** Block/unblock a member from the thread (theme E). */
+  onBlock?: (userId: string) => void;
 }) {
+  const onlineIdsSet = onlineIds ?? new Set<string>();
+  const orderedIds = presenceAvailable
+    ? sortMembersByPresence(memberIds, onlineIdsSet)
+    : memberIds;
+  const onlineOrdered = orderedIds.filter((id) => onlineIdsSet.has(id));
+  const offlineOrdered = orderedIds.filter((id) => !onlineIdsSet.has(id));
+  const renderMemberRow = (id: string) => {
+    const profile = profiles.get(id);
+    const name = profile?.display_name ?? (id === myId ? "You" : "Someone");
+    const mine = id === myId;
+    return (
+      <li key={id}>
+        <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-2">
+          <span className="relative shrink-0">
+            <button
+              type="button"
+              onClick={(event) => onAvatarClick?.(id, event)}
+              aria-label={`View ${name}'s profile`}
+              className="rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              {profile ? (
+                <SocialAvatar
+                  avatarEmoji={profile.avatar_emoji}
+                  avatarImage={profile.avatar_image}
+                  displayName={profile.display_name}
+                  size="sm"
+                  className="size-8 rounded-full text-base"
+                />
+              ) : (
+                <span
+                  className="grid size-8 shrink-0 place-items-center rounded-full border-[3px] border-border bg-block-lemon text-ink"
+                  aria-hidden
+                >
+                  <Users className="size-3.5" aria-hidden />
+                </span>
+              )}
+            </button>
+            <PresenceDot
+              status={
+                !presenceAvailable ? "unknown" : onlineIdsSet.has(id) ? "online" : "offline"
+              }
+              lastSeen={formatLastSeen(lastSeenById?.get(id) ?? null)}
+            />
+          </span>
+          <span className="flex min-w-0 flex-1 items-center gap-1">
+            <span className="truncate text-sm font-medium">{name}</span>
+            {profile?.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
+            {mine && <span className="shrink-0 text-xs text-muted-foreground">(you)</span>}
+          </span>
+          {!mine && (!friendIds || friendIds.has(id)) && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => onMessage(id)}
+              aria-label={`Message ${name}`}
+              className="h-7 shrink-0 px-2"
+            >
+              <MessageCircle className="size-4" aria-hidden />
+            </Button>
+          )}
+          {isGroup && isAdmin && !mine && onRemoveMember && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => onRemoveMember(id)}
+              aria-label={`Remove ${name} from the group`}
+              className="h-7 shrink-0 px-2 text-destructive hover:text-destructive"
+            >
+              <UserMinus className="size-4" aria-hidden />
+            </Button>
+          )}
+          {!mine && onBlock && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => onBlock(id)}
+              aria-label={blockedIds?.has(id) ? `Unblock ${name}` : `Block ${name}`}
+              className="h-7 shrink-0 px-2 text-destructive hover:text-destructive"
+            >
+              <Ban className="size-4" aria-hidden />
+            </Button>
+          )}
+        </div>
+      </li>
+    );
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3">
       {addMember}
-      <h3 className="px-1 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
-        Members — {memberIds.length}
-      </h3>
       {memberIds.length === 0 ? (
         <p className="px-1 text-sm text-muted-foreground">Loading members…</p>
+      ) : presenceAvailable ? (
+        <>
+          {onlineOrdered.length > 0 && (
+            <>
+              <h3 className="px-1 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                Online — {onlineOrdered.length}
+              </h3>
+              <ul className="space-y-0.5">{onlineOrdered.map(renderMemberRow)}</ul>
+            </>
+          )}
+          {offlineOrdered.length > 0 && (
+            <>
+              <h3 className="px-1 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                Offline — {offlineOrdered.length}
+              </h3>
+              <ul className="space-y-0.5">{offlineOrdered.map(renderMemberRow)}</ul>
+            </>
+          )}
+        </>
       ) : (
-        <ul className="space-y-0.5">
-          {memberIds.map((id) => {
-            const profile = profiles.get(id);
-            const name = profile?.display_name ?? (id === myId ? "You" : "Someone");
-            const mine = id === myId;
-            return (
-              <li key={id}>
-                <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-2">
-                  <button
-                    type="button"
-                    onClick={(event) => onAvatarClick?.(id, event)}
-                    aria-label={`View ${name}'s profile`}
-                    className="shrink-0 rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
-                  >
-                    {profile ? (
-                      <SocialAvatar
-                        avatarEmoji={profile.avatar_emoji}
-                        avatarImage={profile.avatar_image}
-                        displayName={profile.display_name}
-                        size="sm"
-                        className="size-8 rounded-full text-base"
-                      />
-                    ) : (
-                      <span
-                        className="grid size-8 shrink-0 place-items-center rounded-full border-[3px] border-border bg-block-lemon text-ink"
-                        aria-hidden
-                      >
-                        <Users className="size-3.5" aria-hidden />
-                      </span>
-                    )}
-                  </button>
-                  <span className="flex min-w-0 flex-1 items-center gap-1">
-                    <span className="truncate text-sm font-medium">{name}</span>
-                    {profile?.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
-                    {mine && <span className="shrink-0 text-xs text-muted-foreground">(you)</span>}
-                  </span>
-                  {!mine && (!friendIds || friendIds.has(id)) && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => onMessage(id)}
-                      aria-label={`Message ${name}`}
-                      className="h-7 shrink-0 px-2"
-                    >
-                      <MessageCircle className="size-4" aria-hidden />
-                    </Button>
-                  )}
-                  {isGroup && isAdmin && !mine && onRemoveMember && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => onRemoveMember(id)}
-                      aria-label={`Remove ${name} from the group`}
-                      className="h-7 shrink-0 px-2 text-destructive hover:text-destructive"
-                    >
-                      <UserMinus className="size-4" aria-hidden />
-                    </Button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <h3 className="px-1 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+            Members — {memberIds.length}
+          </h3>
+          <ul className="space-y-0.5">{memberIds.map(renderMemberRow)}</ul>
+        </>
       )}
       {!isGroup && (
         <p className="mt-4 px-1 text-xs leading-5 text-muted-foreground">
@@ -1344,8 +1810,8 @@ export function ChatMemberList({
 
 /**
  * Single-row message bar at the bottom of the main area (Discord's
- * input row, minus the attach/emoji/gif buttons — 5.2 chat is text-only
- * and has none of those). Enter sends, Shift+Enter adds a line.
+ * input row, with attach / sticker-GIF-emoji / voice-note buttons —
+ * chat features). Enter sends, Shift+Enter adds a line.
  *
  * @mentions (5.2.3): typing "@" opens an autocomplete popup over the
  * thread's members (`mentionable` — the route passes the other members,
@@ -1362,6 +1828,11 @@ export function ChatComposer({
   disabled,
   sending,
   mentionable = [],
+  onTypingChange,
+  onAttachFile,
+  onSendSticker,
+  onSendGif,
+  onSendVoiceNote,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -1370,10 +1841,29 @@ export function ChatComposer({
   sending: boolean;
   /** Members that can be @mentioned (display name + @username + avatar). */
   mentionable?: (SocialProfile | PublicProfileSummary)[];
+  /** Fires when the draft gains/loses text (debounced upstream). */
+  onTypingChange?: (isTyping: boolean) => void;
+  /** A file picked from the attach button (route uploads + sends it). */
+  onAttachFile?: (file: File) => void;
+  /** A sticker picked from the picker (route calls sendChatSticker). */
+  onSendSticker?: (stickerId: string) => void;
+  /** A GIF picked from the picker (route calls sendChatGif). */
+  onSendGif?: (gif: GifResult) => void;
+  /** A finished voice recording (route calls sendVoiceNote). */
+  onSendVoiceNote?: (blob: Blob, durationMs: number) => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [mention, setMention] = useState<MentionQuery | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+
+  // Clear a stale @mention popup when the composer is emptied (e.g. by
+  // sending via the Send button while the popup was open).
+  useEffect(() => {
+    if (value === "") setMention(null);
+  }, [value]);
 
   const refreshMention = (text: string, caret: number) => {
     const next = parseMentionQuery(text, caret);
@@ -1457,11 +1947,84 @@ export function ChatComposer({
           ))}
         </div>
       )}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,video/x-m4v,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,.pdf,.doc,.docx,.txt,.zip"
+        className="hidden"
+        aria-hidden
+        tabIndex={-1}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) onAttachFile?.(file);
+          event.target.value = "";
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => fileInputRef.current?.click()}
+        disabled={disabled || sending}
+        aria-label="Attach a photo, video or file"
+        className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-50"
+      >
+        <Paperclip className="size-5" aria-hidden />
+      </button>
+      <button
+        type="button"
+        onClick={() => setPickerOpen((v) => !v)}
+        disabled={disabled || sending}
+        aria-label="Stickers, GIFs and emoji"
+        aria-expanded={pickerOpen}
+        className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-50"
+      >
+        <Smile className="size-5" aria-hidden />
+      </button>
+      {voiceOpen ? (
+        <VoiceNoteRecorder
+          onDone={(blob, durationMs) => {
+            setVoiceOpen(false);
+            onSendVoiceNote?.(blob, durationMs);
+          }}
+          onCancel={() => setVoiceOpen(false)}
+          disabled={disabled || sending}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setVoiceOpen(true)}
+          disabled={disabled || sending}
+          aria-label="Record a voice note"
+          className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-50"
+        >
+          <Mic className="size-5" aria-hidden />
+        </button>
+      )}
+      {pickerOpen && (
+        <div className="absolute bottom-full left-3 mb-2">
+          <StickerGifPicker
+            onPickSticker={(stickerId) => {
+              setPickerOpen(false);
+              onSendSticker?.(stickerId);
+            }}
+            onPickGif={(gif) => {
+              setPickerOpen(false);
+              onSendGif?.(gif);
+            }}
+            onPickEmoji={(emoji) => {
+              setPickerOpen(false);
+              onChange(value + emoji);
+              textareaRef.current?.focus();
+            }}
+            onClose={() => setPickerOpen(false)}
+          />
+        </div>
+      )}
       <Textarea
         ref={textareaRef}
         value={value}
         onChange={(event) => {
           onChange(event.target.value);
+          onTypingChange?.(event.target.value.trim().length > 0);
           refreshMention(event.target.value, event.target.selectionStart ?? 0);
         }}
         onKeyDown={(event) => {

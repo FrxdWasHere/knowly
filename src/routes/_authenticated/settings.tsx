@@ -98,6 +98,7 @@ import {
   useChatNotificationPreferences,
   type ChatNotificationPermission,
 } from "@/lib/social/chat-notifications";
+import { ChatPushSetup } from "@/components/social/chat-push-setup";
 import { exitDemoSession, notifyDemoSessionChanged } from "@/lib/demo-session";
 import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
 import { InstallAppButton } from "@/components/app-install";
@@ -930,6 +931,9 @@ function SettingsPage() {
             checked={chatPrefs.mentionsOnly}
             onChange={(v) => setChatPrefs({ mentionsOnly: v })}
           />
+          <div className="px-4 py-2.5">
+            <ChatPushSetup />
+          </div>
         </Group>
 
         <Group
