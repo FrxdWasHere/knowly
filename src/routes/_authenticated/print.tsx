@@ -134,9 +134,10 @@ const PRINT_TABS: { id: PrintType; label: string; icon: LucideIcon; hint: string
  * it rendered before the hub existed. The other four tabs preselect their
  * first item (like the exam builder preselects its first deck) and render
  * that item's studio at once, with the live preview on the right — the
- * same skeleton the exam builder already used. Change opens the picker
- * (search + one item per row); picking an item writes ?type=&id= to the
- * URL and renders that item's studio.
+ * same skeleton the exam builder already used. The item picker lives in
+ * the studio's sidebar as its first panel (search + one item per row),
+ * like the exam tab's deck picker; picking an item writes ?type=&id= to
+ * the URL and renders that item's studio.
  */
 function PrintHubPage() {
   const search = Route.useSearch();
@@ -186,18 +187,131 @@ type HubRow = {
 /**
  * The exam builder preselects the first deck, so every other print menu
  * does the same: landing on a tab with no ?id= opens its first item
- * straight away instead of an empty picker. The picker only takes over
- * once the user hits Change (pickerOpen), and an explicit ?id= always
+ * straight away instead of an empty picker. An explicit ?id= always
  * wins. Empty decks are disabled rows, so they are never preselected.
  */
 export function resolvePreselectedRowId(
   rows: readonly { id: string; disabled?: boolean }[],
   pickedId: string | undefined,
-  pickerOpen: boolean,
 ): string | undefined {
   if (pickedId) return pickedId;
-  if (pickerOpen) return undefined;
   return rows.find((row) => !row.disabled)?.id;
+}
+
+/**
+ * The URL a sidebar picker row navigates to: the same tab, with that
+ * item's studio open. The picker calls onSelect with the row id; the hub
+ * turns it into this search object and navigates, so picking a row swaps
+ * the studio without leaving the page.
+ */
+export function printHubItemSearch(
+  type: Exclude<PrintType, "exam">,
+  id: string,
+): { type: Exclude<PrintType, "exam">; id: string } {
+  return { type, id };
+}
+
+/**
+ * The item picker shared by the four non-exam print tabs, rendered as
+ * its own panel. In the hub it is the first item of the studio's left
+ * rail, like the exam tab's deck picker is the first item of its rail;
+ * when nothing is picked yet it is the left column of the empty state
+ * instead. The current item is highlighted; clicking another row swaps
+ * the studio via onSelect. Disabled rows (empty decks) cannot be picked.
+ */
+export function PrintHubPickerSection({
+  rows,
+  pickedId,
+  query,
+  onQueryChange,
+  onSelect,
+  singular,
+  hint,
+  emptyText,
+  searchPlaceholder,
+}: {
+  rows: HubRow[];
+  pickedId: string | undefined;
+  query: string;
+  onQueryChange: (query: string) => void;
+  onSelect: (id: string) => void;
+  /** "module" / "course" / "cheat sheet" / "deck" — the thing being picked. */
+  singular: string;
+  hint: string;
+  emptyText: string;
+  searchPlaceholder: string;
+}) {
+  const needle = query.trim().toLowerCase();
+  const visibleRows = needle
+    ? rows.filter(
+        (row) =>
+          row.title.toLowerCase().includes(needle) || row.meta.toLowerCase().includes(needle),
+      )
+    : rows;
+
+  return (
+    <section className="panel print-hide p-5" aria-label={`Pick a ${singular} to print`}>
+      <h2 className="text-sm font-semibold">Pick a {singular} to print</h2>
+      <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+      <div className="relative mt-4">
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={query}
+          onChange={(e) => onQueryChange(e.target.value)}
+          placeholder={searchPlaceholder}
+          className="pl-9"
+          aria-label="Search"
+        />
+      </div>
+      <div className="mt-4 space-y-2">
+        {rows.length === 0 && <p className="text-xs text-muted-foreground">{emptyText}</p>}
+        {rows.length > 0 && visibleRows.length === 0 && (
+          <p className="text-xs text-muted-foreground">
+            Nothing matches “{query.trim()}” — try a different search.
+          </p>
+        )}
+        {visibleRows.map((row) => {
+          const active = row.id === pickedId;
+          return (
+            <button
+              key={row.id}
+              type="button"
+              disabled={row.disabled}
+              aria-current={active ? true : undefined}
+              onClick={() => onSelect(row.id)}
+              className={cn(
+                "press flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                row.disabled
+                  ? "cursor-not-allowed border-border opacity-60"
+                  : active
+                    ? "border-primary bg-primary/10"
+                    : "border-border hover:border-primary/40",
+              )}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                {row.color && (
+                  <span
+                    aria-hidden
+                    className="size-3 shrink-0 rounded-full border border-border"
+                    style={{ backgroundColor: row.color }}
+                  />
+                )}
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{row.title}</span>
+                  <span className="text-[11px] text-muted-foreground">{row.meta}</span>
+                </span>
+              </span>
+              {row.disabled && row.disabledNote && (
+                <span className="shrink-0 text-[11px] text-muted-foreground">
+                  {row.disabledNote}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
 }
 
 function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
@@ -205,11 +319,7 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  // The picker is closed until the user hits Change: a fresh tab
-  // preselects its first item, like the exam tab preselects its deck.
-  const [pickerOpen, setPickerOpen] = useState(false);
   useEffect(() => {
-    setPickerOpen(false);
     setQuery("");
   }, [type]);
 
@@ -255,8 +365,8 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
   }, [type, state.modules, state.courses, state.cheatSheets, state.decks]);
 
   // First content preselected, like the exam tab's first deck: no ?id=
-  // opens the first item's studio, with Change to pick another.
-  const effectivePickedId = resolvePreselectedRowId(rows, pickedId, pickerOpen);
+  // opens the first item's studio at once.
+  const effectivePickedId = resolvePreselectedRowId(rows, pickedId);
 
   const pickedRow = effectivePickedId
     ? rows.find((row) => row.id === effectivePickedId)
@@ -270,13 +380,15 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
   const pickedSheet: CheatSheet | undefined =
     type === "cheat-sheet" ? state.cheatSheets.find((s) => s.id === effectivePickedId) : undefined;
 
-  const needle = query.trim().toLowerCase();
-  const visibleRows = needle
-    ? rows.filter(
-        (row) =>
-          row.title.toLowerCase().includes(needle) || row.meta.toLowerCase().includes(needle),
-      )
-    : rows;
+  const singular =
+    type === "module"
+      ? "module"
+      : type === "course"
+        ? "course"
+        : type === "cheat-sheet"
+          ? "cheat sheet"
+          : "deck";
+  const searchPlaceholder = `Search ${type === "flashcard" ? "decks" : type === "cheat-sheet" ? "cheat sheets" : `${type}s`}…`;
 
   const emptyText =
     type === "module"
@@ -288,76 +400,33 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
           : "No decks yet — make one or bring one in first, or paste questions on the Exam Print tab.";
 
   const select = (id: string) => {
-    setPickerOpen(false);
-    void navigate({ to: "/print", search: { type, id } });
+    void navigate({ to: "/print", search: printHubItemSearch(type, id) });
   };
-  const clearSelection = () => {
-    setQuery("");
-    setPickerOpen(true);
-    void navigate({ to: "/print", search: { type } });
-  };
+
+  // One picker, two homes: the first item of the studio's left rail once
+  // an item is picked (like the exam tab's deck picker), and the left
+  // column of the empty state while nothing is picked yet.
+  const picker = (hint: string) => (
+    <PrintHubPickerSection
+      rows={rows}
+      pickedId={effectivePickedId}
+      query={query}
+      onQueryChange={setQuery}
+      onSelect={select}
+      singular={singular}
+      hint={hint}
+      emptyText={emptyText}
+      searchPlaceholder={searchPlaceholder}
+    />
+  );
 
   return (
     <div>
       {!pickedRow ? (
         <div className="print-hide grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-          <section className="panel p-5">
-            <h2 className="text-sm font-semibold">
-              Pick a {tab.label.toLowerCase().replace(" print", "")} to print
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground">{tab.hint} — search, pick one, and the options appear below with a live preview.</p>
-            <div className="relative mt-4">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Search ${type === "flashcard" ? "decks" : type === "cheat-sheet" ? "cheat sheets" : `${type}s`}…`}
-                className="pl-9"
-                aria-label="Search"
-              />
-            </div>
-            <div className="mt-4 space-y-2">
-              {rows.length === 0 && (
-                <p className="text-xs text-muted-foreground">{emptyText}</p>
-              )}
-              {rows.length > 0 && visibleRows.length === 0 && (
-                <p className="text-xs text-muted-foreground">
-                  Nothing matches “{query.trim()}” — try a different search.
-                </p>
-              )}
-              {visibleRows.map((row) => (
-                <button
-                  key={row.id}
-                  type="button"
-                  disabled={row.disabled}
-                  onClick={() => select(row.id)}
-                  className={cn(
-                    "press flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
-                    row.disabled
-                      ? "cursor-not-allowed border-border opacity-60"
-                      : "border-border hover:border-primary/40",
-                  )}
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    {row.color && (
-                      <span
-                        aria-hidden
-                        className="size-3 shrink-0 rounded-full border border-border"
-                        style={{ backgroundColor: row.color }}
-                      />
-                    )}
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{row.title}</span>
-                      <span className="text-[11px] text-muted-foreground">{row.meta}</span>
-                    </span>
-                  </span>
-                  {row.disabled && row.disabledNote && (
-                    <span className="shrink-0 text-[11px] text-muted-foreground">{row.disabledNote}</span>
-                )}
-              </button>
-            ))}
-          </div>
-          </section>
+          {picker(
+            `${tab.hint} — search, pick one, and the options appear below with a live preview.`,
+          )}
           {/* Empty preview pane: same sticky wrapper and paper frame as the
               exam studio, until an item is picked. */}
           <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
@@ -371,18 +440,18 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
         </div>
       ) : (
         <>
-          <div className="panel mb-4 flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-            <p className="text-sm">
-              Printing: <span className="font-semibold">{pickedRow.title}</span>
-            </p>
-            <Button variant="ghost" size="sm" onClick={clearSelection}>
-              Change
-            </Button>
-          </div>
-          {type === "module" && pickedModule && <ModulePrintStudio module={pickedModule} />}
-          {type === "course" && pickedCourse && <CoursePrintStudio course={pickedCourse} />}
-          {type === "flashcard" && pickedDeck && <DeckFlashcardsStudio deck={pickedDeck} />}
-          {type === "cheat-sheet" && pickedSheet && <CheatSheetPrintStudio sheet={pickedSheet} />}
+          {type === "module" && pickedModule && (
+            <ModulePrintStudio module={pickedModule} sidebarTop={picker(tab.hint)} />
+          )}
+          {type === "course" && pickedCourse && (
+            <CoursePrintStudio course={pickedCourse} sidebarTop={picker(tab.hint)} />
+          )}
+          {type === "flashcard" && pickedDeck && (
+            <DeckFlashcardsStudio deck={pickedDeck} sidebarTop={picker(tab.hint)} />
+          )}
+          {type === "cheat-sheet" && pickedSheet && (
+            <CheatSheetPrintStudio sheet={pickedSheet} sidebarTop={picker(tab.hint)} />
+          )}
         </>
       )}
     </div>
