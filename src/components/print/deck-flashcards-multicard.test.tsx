@@ -1,0 +1,609 @@
+/**
+ * Multi-card flashcard sheets — grid math, duplex mirroring, cut lines,
+ * sheet counts, the font-shrink correction, the A7/A6 gate bug fix, and
+ * the matching lefts+rights shuffle (print and DOCX agreeing).
+ *
+ * Pure-helper assertions where possible; renderToStaticMarkup where the
+ * paper itself is the contract (footer numbering, cut-line attributes,
+ * face font size). A static render doesn't run the preview's overflow
+ * measurement, so it checks what the printer gets at the starting size.
+ */
+import JSZip from "jszip";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import {
+  availableMultiCardCounts,
+  buildFlashcardSheets,
+  DeckFlashcardsPaper,
+  defaultDeckFlashcardsOptions,
+  effectiveCardsPerPage,
+  effectiveCardsPerSheet,
+  flashcardDisplay,
+  flashcardSheetCount,
+  isMultiCard,
+  legacyFaceFontScale,
+  matchingRightLetter,
+  multiCardCountWasClamped,
+  multiCardFaceFontScale,
+  multiCardFooterFits,
+  resolveDuplexFlip,
+  resolveMultiCardLayout,
+  type DeckFlashcardsOptions,
+} from "./deck-flashcards";
+import {
+  computeSheetLayout,
+  cutLinePositions,
+  mirrorCell,
+  mirrorCellIndex,
+  mirrorCutLines,
+  packGrid,
+  paperDimsMm,
+} from "@/lib/flashcard-sheet-layout";
+import { deckFlashcardsDocxBlob } from "@/lib/docx-export";
+import { displayAnswerLetter } from "@/lib/question-display";
+import type { Deck, Question, QuestionType } from "@/lib/types";
+
+function makeQuestion(
+  partial: Partial<Question> & { id: string; type: QuestionType; question: string },
+): Question {
+  return { difficulty: "medium", answer: "", ...partial };
+}
+
+function makeDeck(questions: Question[]): Deck {
+  return {
+    id: "deck-test",
+    title: "Test Deck",
+    subject: "Test",
+    color: "#3b5bdb",
+    tags: [],
+    createdAt: 0,
+    favorite: false,
+    questions,
+    masteredIds: [],
+    bookmarks: [],
+    notes: {},
+  };
+}
+
+function flashcardDeck(count: number): Deck {
+  return makeDeck(
+    Array.from({ length: count }, (_, i) =>
+      makeQuestion({
+        id: `q-${i + 1}`,
+        type: "flashcard",
+        question: `Question ${i + 1}?`,
+        answer: `Answer ${i + 1}`,
+      }),
+    ),
+  );
+}
+
+const MULTI: DeckFlashcardsOptions = {
+  ...defaultDeckFlashcardsOptions,
+  multiCard: true,
+  sheetPaper: "a4",
+  orientation: "landscape",
+  cardPaper: "a6",
+  cardOrientation: "landscape",
+  cardsPerPage: 4,
+  duplexFlip: "long",
+  margins: { top: 0, right: 0, bottom: 0, left: 0 },
+};
+
+async function documentXml(blob: Blob): Promise<string> {
+  const zip = await new JSZip().loadAsync(await blob.arrayBuffer());
+  const entry = zip.file("word/document.xml");
+  expect(entry).not.toBeNull();
+  return entry!.async("string");
+}
+
+describe("grid math — sheet and card sizes are independent", () => {
+  it("A4 + 4× A6 landscape tiles exactly: 2×2, 296×210 of 297×210, at true size", () => {
+    const layout = resolveMultiCardLayout(MULTI)!;
+    expect(layout.maxCols).toBe(2);
+    expect(layout.maxRows).toBe(2);
+    expect(layout.maxFit).toBe(4);
+    expect(layout.cardsPerPage).toBe(4);
+    expect(layout.gridCols).toBe(2);
+    expect(layout.gridRows).toBe(2);
+    expect(layout.gridWmm).toBe(296);
+    expect(layout.gridHmm).toBe(210);
+    expect(layout.sheetWmm).toBe(297);
+    expect(layout.sheetHmm).toBe(210);
+    expect(layout.scale).toBe(1);
+    expect(layout.renderedCardWmm).toBe(148);
+    expect(layout.renderedCardHmm).toBe(105);
+    // Centred in the 1mm of slack.
+    expect(layout.offsetXmm).toBe(0.5);
+    expect(layout.offsetYmm).toBe(0);
+  });
+
+  it("paperDimsMm is nominal, not px-rounded — A6 landscape is 148×105", () => {
+    expect(paperDimsMm("a6", "landscape")).toEqual({ widthMm: 148, heightMm: 105 });
+    expect(paperDimsMm("a4", "portrait")).toEqual({ widthMm: 210, heightMm: 297 });
+  });
+
+  it("packGrid picks the squarest grid that holds the count", () => {
+    expect(packGrid(4, 2, 2)).toEqual({ cols: 2, rows: 2 });
+    // Squareness wins over waste: 6 cards in a 3×3 grid (3 empty cells)
+    // beats a full 3×2 strip, and 2 cards in a 2×2 grid beats 2×1.
+    expect(packGrid(6, 3, 3)).toEqual({ cols: 3, rows: 3 });
+    expect(packGrid(2, 2, 2)).toEqual({ cols: 2, rows: 2 });
+    expect(packGrid(1, 2, 2)).toEqual({ cols: 1, rows: 1 });
+    expect(packGrid(9, 3, 3)).toEqual({ cols: 3, rows: 3 });
+    expect(packGrid(8, 3, 3)).toEqual({ cols: 3, rows: 3 });
+  });
+
+  it("clamps a count above maxFit and reports it", () => {
+    const clamped = { ...MULTI, cardsPerPage: 12 };
+    const layout = resolveMultiCardLayout(clamped)!;
+    expect(layout.cardsPerPage).toBe(4);
+    expect(multiCardCountWasClamped(clamped)).toBe(true);
+    expect(multiCardCountWasClamped(MULTI)).toBe(false);
+    expect(availableMultiCardCounts(MULTI)).toEqual([1, 2, 4]);
+  });
+
+  it("margins centre the grid and scale it uniformly — and the rendered size shows the shrink", () => {
+    const layout = resolveMultiCardLayout({
+      ...MULTI,
+      margins: { top: 12.7, right: 12.7, bottom: 12.7, left: 12.7 },
+    })!;
+    // Printable 271.6×184.6 holds a 296×210 grid at 184.6/210 ≈ 0.879.
+    expect(layout.scale).toBeCloseTo(184.6 / 210, 5);
+    expect(layout.renderedCardWmm).toBeCloseTo(148 * layout.scale, 2);
+    expect(layout.renderedCardHmm).toBeCloseTo(105 * layout.scale, 2);
+    // Centred: the leftover width splits evenly on both sides.
+    expect(layout.offsetXmm).toBeCloseTo(12.7 + (271.6 - layout.gridWmm) / 2, 2);
+  });
+
+  it("a card larger than the sheet still prints 1-up, scaled down", () => {
+    const layout = resolveMultiCardLayout({
+      ...MULTI,
+      sheetPaper: "a7",
+      cardPaper: "a4",
+      cardOrientation: "portrait",
+      cardsPerPage: 4,
+    })!;
+    expect(layout.maxFit).toBe(1);
+    expect(layout.cardsPerPage).toBe(1);
+    expect(layout.scale).toBeLessThan(1);
+  });
+});
+
+describe("the A7/A6 gate bug — per-page is available on every sheet size in multi-card mode", () => {
+  it("effectiveCardsPerPage is 4 on A4 in multi-card mode", () => {
+    expect(isMultiCard(MULTI)).toBe(true);
+    expect(effectiveCardsPerPage(MULTI)).toBe(4);
+    // US Letter landscape holds 1×2 A6-landscape cards, so it clamps to 2.
+    expect(effectiveCardsPerPage({ ...MULTI, sheetPaper: "letter" })).toBe(2);
+    // A3 portrait holds 2×4, so 8 fits there.
+    expect(
+      effectiveCardsPerPage({
+        ...MULTI,
+        sheetPaper: "a3",
+        orientation: "portrait",
+        cardsPerPage: 8,
+      }),
+    ).toBe(8);
+  });
+
+  it("legacy mode still gates: A4 + 4 per sheet stays 1-up (old saves unchanged)", () => {
+    expect(
+      effectiveCardsPerSheet({ ...defaultDeckFlashcardsOptions, cardsPerSheet: 4, paper: "a4" }),
+    ).toBe(1);
+    expect(isMultiCard(defaultDeckFlashcardsOptions)).toBe(false);
+  });
+
+  it("a legacy save (no new fields) loads as legacy", () => {
+    const legacySave = {
+      ...defaultDeckFlashcardsOptions,
+      paper: "a6" as const,
+      cardsPerSheet: 4 as const,
+    };
+    delete (legacySave as Partial<DeckFlashcardsOptions>).multiCard;
+    expect(isMultiCard(legacySave)).toBe(false);
+    expect(resolveMultiCardLayout(legacySave)).toBeNull();
+  });
+});
+
+describe("duplex pagination — (front sheet, back sheet) pairs, mirrored cells", () => {
+  it("mirrorCell swaps rows for long-edge and columns for short-edge", () => {
+    expect(mirrorCell(0, 0, 2, 2, "long")).toEqual({ col: 0, row: 1 });
+    expect(mirrorCell(1, 0, 2, 2, "long")).toEqual({ col: 1, row: 1 });
+    expect(mirrorCell(0, 0, 2, 2, "short")).toEqual({ col: 1, row: 0 });
+    expect(mirrorCell(0, 1, 2, 2, "short")).toEqual({ col: 1, row: 1 });
+    expect(mirrorCellIndex(0, 2, 2, "long")).toBe(2);
+    expect(mirrorCellIndex(0, 2, 2, "short")).toBe(1);
+    expect(mirrorCellIndex(3, 2, 2, "long")).toBe(1);
+    expect(mirrorCellIndex(3, 2, 2, "short")).toBe(2);
+  });
+
+  it("emits front/back pairs in order, backs mirrored onto their fronts", () => {
+    const plans = buildFlashcardSheets(flashcardDeck(5), MULTI);
+    expect(plans.map((p) => p.kind)).toEqual(["front", "back", "front", "back"]);
+    expect(plans.map((p) => p.sheetNumber)).toEqual([1, 2, 3, 4]);
+    expect(plans.every((p) => p.totalSheets === 4)).toBe(true);
+    // Front sheet 1 holds cards 1–4 in reading order; its back holds the
+    // same cards at the long-edge mirror (row 0 ↔ row 1).
+    const frontIds = plans[0]!.cells.map((c) => c?.question.id);
+    expect(frontIds).toEqual(["q-1", "q-2", "q-3", "q-4"]);
+    const backIds = plans[1]!.cells.map((c) => c?.question.id);
+    // Front cell 0 (q-1) mirrors to cell 2; cell 1 (q-2) to cell 3, etc.
+    expect(backIds).toEqual(["q-3", "q-4", "q-1", "q-2"]);
+    // Back content is not mirrored text — the same card's back face.
+    expect(plans[1]!.cells[2]?.kind).toBe("back");
+    expect(plans[1]!.cells[2]?.question.id).toBe("q-1");
+  });
+
+  it("short-edge flip mirrors columns instead", () => {
+    const plans = buildFlashcardSheets(flashcardDeck(4), { ...MULTI, duplexFlip: "short" });
+    expect(plans[1]!.cells.map((c) => c?.question.id)).toEqual(["q-2", "q-1", "q-4", "q-3"]);
+  });
+
+  it("partial last sheets mirror only their occupied cells", () => {
+    const plans = buildFlashcardSheets(flashcardDeck(5), MULTI);
+    // Pair 2 has one card: front at cell 0, back at its long-edge mirror.
+    const ids = (cells: (typeof plans)[number]["cells"]) =>
+      cells.map((c) => (c ? c.question.id : null));
+    expect(ids(plans[2]!.cells)).toEqual(["q-5", null, null, null]);
+    expect(ids(plans[3]!.cells)).toEqual([null, null, "q-5", null]);
+  });
+
+  it("1-per-sheet behaves exactly as today: front then back per card", () => {
+    const plans = buildFlashcardSheets(flashcardDeck(3), { ...MULTI, cardsPerPage: 1 });
+    expect(plans.map((p) => p.kind)).toEqual([
+      "front", "back", "front", "back", "front", "back",
+    ]);
+    expect(plans[0]!.cells.map((c) => c?.question.id)).toEqual(["q-1"]);
+    expect(plans[1]!.cells.map((c) => c?.question.id)).toEqual(["q-1"]);
+  });
+
+  it("fronts-only and backs-only keep mirrored positions, so separate runs align", () => {
+    const ids = (cells: (ReturnType<typeof buildFlashcardSheets>)[number]["cells"]) =>
+      cells.map((c) => (c ? c.question.id : null));
+    const fronts = buildFlashcardSheets(flashcardDeck(5), { ...MULTI, sides: "front" });
+    expect(fronts.map((p) => p.kind)).toEqual(["front", "front"]);
+    expect(ids(fronts[0]!.cells)).toEqual(["q-1", "q-2", "q-3", "q-4"]);
+    const backs = buildFlashcardSheets(flashcardDeck(5), { ...MULTI, sides: "back" });
+    expect(backs.map((p) => p.kind)).toEqual(["back", "back"]);
+    // Backs-only sheet 1 is the mirror of fronts-only sheet 1, and the
+    // partial sheet 2 mirrors its single occupied cell.
+    expect(ids(backs[0]!.cells)).toEqual(["q-3", "q-4", "q-1", "q-2"]);
+    expect(ids(backs[1]!.cells)).toEqual([null, null, "q-5", null]);
+  });
+
+  it("duplex flip defaults follow the sheet orientation", () => {
+    expect(resolveDuplexFlip({ ...MULTI, orientation: "portrait", duplexFlip: undefined })).toBe(
+      "short",
+    );
+    expect(resolveDuplexFlip({ ...MULTI, orientation: "landscape", duplexFlip: undefined })).toBe(
+      "long",
+    );
+    expect(resolveDuplexFlip({ ...MULTI, orientation: "portrait", duplexFlip: "long" })).toBe(
+      "long",
+    );
+  });
+
+  it("sheet counts count (front, back) pairs", () => {
+    expect(flashcardSheetCount(flashcardDeck(5), MULTI)).toEqual({ cards: 5, sheets: 4 });
+    expect(flashcardSheetCount(flashcardDeck(5), { ...MULTI, sides: "front" })).toEqual({
+      cards: 5,
+      sheets: 2,
+    });
+    expect(flashcardSheetCount(flashcardDeck(4), MULTI)).toEqual({ cards: 4, sheets: 2 });
+    expect(flashcardSheetCount(flashcardDeck(0), MULTI)).toEqual({ cards: 0, sheets: 0 });
+  });
+});
+
+describe("legacy saves — old A6 + 4 per sheet still tiles as before", () => {
+  it("chunks the interleaved list, mixed faces per sheet", () => {
+    const legacy = {
+      ...defaultDeckFlashcardsOptions,
+      paper: "a6" as const,
+      cardsPerSheet: 4 as const,
+    };
+    const plans = buildFlashcardSheets(flashcardDeck(4), legacy);
+    expect(plans).toHaveLength(2);
+    expect(plans.map((p) => p.kind)).toEqual(["mixed", "mixed"]);
+    expect(plans[0]!.cells.map((c) => `${c?.question.id}-${c?.kind}`)).toEqual([
+      "q-1-front", "q-1-back", "q-2-front", "q-2-back",
+    ]);
+    expect(flashcardSheetCount(flashcardDeck(4), legacy)).toEqual({ cards: 4, sheets: 2 });
+    // And the 5-card case matches the old ceil(2n / perSheet) count.
+    expect(flashcardSheetCount(flashcardDeck(5), legacy)).toEqual({ cards: 5, sheets: 3 });
+  });
+});
+
+describe("cut lines — front and back coincide under the flip", () => {
+  it("full sheets get dividers at every interior cell boundary", () => {
+    const layout = resolveMultiCardLayout(MULTI)!;
+    const lines = cutLinePositions([true, true, true, true], layout);
+    expect(lines.verticalMm).toEqual([148.5]);
+    expect(lines.horizontalMm).toEqual([105]);
+  });
+
+  it("partial sheets draw lines only for occupied-cell boundaries", () => {
+    const layout = resolveMultiCardLayout(MULTI)!;
+    // A lone top-left cell still has its right and bottom edges as
+    // occupied-cell boundaries — those lines are drawn.
+    expect(cutLinePositions([true, false, false, false], layout)).toEqual({
+      verticalMm: [148.5],
+      horizontalMm: [105],
+    });
+    // Top row occupied: the vertical divider and the row's bottom edge.
+    expect(cutLinePositions([true, true, false, false], layout)).toEqual({
+      verticalMm: [148.5],
+      horizontalMm: [105],
+    });
+    // A boundary no occupied cell touches is skipped: on a 3×3 grid
+    // with only the top-left cell occupied, the far dividers stay out.
+    const wide = computeSheetLayout({
+      sheetWmm: 450,
+      sheetHmm: 320,
+      cardWmm: 148,
+      cardHmm: 105,
+      cardsPerPage: 9,
+      marginsMm: { top: 0, right: 0, bottom: 0, left: 0 },
+    });
+    expect(wide.gridCols).toBe(3);
+    // Grid is centred (3mm / 2.5mm offsets), so the near dividers sit
+    // at 3+148 and 2.5+105; the far dividers (c=2, r=2) stay out.
+    expect(
+      cutLinePositions([true, false, false, false, false, false, false, false, false], wide),
+    ).toEqual({ verticalMm: [151], horizontalMm: [107.5] });
+  });
+
+  it("back cut lines are the front lines under the flip transform", () => {
+    const plans = buildFlashcardSheets(flashcardDeck(5), MULTI);
+    const layout = resolveMultiCardLayout(MULTI)!;
+    const frontLines = plans[2]!.cutLines!;
+    const backLines = plans[3]!.cutLines!;
+    // Partial pair: front has one occupied cell (top-left), back has
+    // its mirror (bottom-left) — each draws its own right and bottom
+    // edges, and the long-edge mirror of the front's lines is the
+    // back's: vertical unchanged, horizontal 105 → 210−105 = 105.
+    expect(frontLines).toEqual({ verticalMm: [148.5], horizontalMm: [105] });
+    expect(backLines).toEqual({ verticalMm: [148.5], horizontalMm: [105] });
+    expect(mirrorCutLines(frontLines, layout.sheetWmm, layout.sheetHmm, "long")).toEqual(
+      backLines,
+    );
+    // Full pair: mirror the front lines and compare with the back's.
+    const fullFront = plans[0]!.cutLines!;
+    const fullBack = plans[1]!.cutLines!;
+    expect(mirrorCutLines(fullFront, layout.sheetWmm, layout.sheetHmm, "long")).toEqual(fullBack);
+    // Short-edge: vertical lines mirror left↔right, horizontal stay.
+    const shortPlans = buildFlashcardSheets(flashcardDeck(5), { ...MULTI, duplexFlip: "short" });
+    expect(
+      mirrorCutLines(shortPlans[0]!.cutLines!, layout.sheetWmm, layout.sheetHmm, "short"),
+    ).toEqual(shortPlans[1]!.cutLines!);
+  });
+});
+
+describe("font shrink — follows the rendered face size, not the count", () => {
+  it("a full-size A6 face on A4 reads at full size, not 70%", () => {
+    const layout = resolveMultiCardLayout(MULTI)!;
+    expect(multiCardFaceFontScale(layout)).toBe(1);
+  });
+
+  it("a margin-shrunk face reads smaller in exactly the shrink proportion", () => {
+    const layout = resolveMultiCardLayout({
+      ...MULTI,
+      margins: { top: 12.7, right: 12.7, bottom: 12.7, left: 12.7 },
+    })!;
+    expect(multiCardFaceFontScale(layout)).toBeCloseTo(layout.scale, 5);
+    expect(multiCardFaceFontScale(layout)).toBeLessThan(1);
+  });
+
+  it("legacy factors are unchanged: 2-up 85%, 4-up 70%", () => {
+    expect(legacyFaceFontScale(1)).toBe(1);
+    expect(legacyFaceFontScale(2)).toBe(0.85);
+    expect(legacyFaceFontScale(4)).toBe(0.7);
+  });
+
+  it("the rendered 4-up sheet uses the full base size (11.5px for A6)", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={flashcardDeck(4)}
+        options={{ ...MULTI, cutGuides: true }}
+      />,
+    );
+    // 11.5px base, scale 1 — not 11.5 × 0.7 = 8.05px.
+    expect(markup).toContain("font-size:11.5px");
+    expect(markup).not.toContain("font-size:8.05px");
+  });
+});
+
+describe("rendered sheets — footer numbering, cut lines, true-size grid", () => {
+  it("a 1-up multi-card run numbers its footers across the pairs", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={flashcardDeck(2)}
+        options={{ ...MULTI, cardsPerPage: 1 }}
+      />,
+    );
+    // 2 cards × (front + back) = 4 sheets; the 1-up grid leaves room
+    // above the footer band, so every sheet carries its footer.
+    for (const n of [1, 2, 3, 4]) {
+      expect(markup).toContain(`page ${n} of 4`);
+    }
+  });
+
+  it("a full-bleed 4-up sheet omits the footer instead of overprinting the cards", () => {
+    const layout = resolveMultiCardLayout(MULTI)!;
+    expect(multiCardFooterFits(layout, 0)).toBe(false);
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={flashcardDeck(4)} options={MULTI} />,
+    );
+    expect(markup).not.toContain("page 1 of 2");
+    // …but the 1-up grid above the footer band keeps its footer.
+    const oneUp = resolveMultiCardLayout({ ...MULTI, cardsPerPage: 1 })!;
+    expect(multiCardFooterFits(oneUp, 0)).toBe(true);
+  });
+
+  it("cut guides draw full-bleed dashed dividers at the grid joins", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={flashcardDeck(4)}
+        options={{ ...MULTI, cutGuides: true }}
+      />,
+    );
+    expect(markup).toContain('data-cut-line="vertical"');
+    expect(markup).toContain('data-cut-line="horizontal"');
+    expect(markup).toContain("✂");
+    // Vertical divider at the 148mm join (+0.5mm centring offset).
+    expect(markup).toContain('data-cut-mm="148.5"');
+    expect(markup).toContain('data-cut-mm="105"');
+  });
+
+  it("the @page size is the sheet paper (A4 landscape), not the card paper", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={flashcardDeck(1)} options={MULTI} />,
+    );
+    expect(markup).toContain("@page { size: 1123px 794px; margin: 0; }");
+  });
+});
+
+describe("matching shuffle — lefts AND rights, front/back/DOCX agreeing", () => {
+  const matchingDeck = () =>
+    makeDeck([
+      makeQuestion({
+        id: "q-match-1",
+        type: "matching",
+        question: "Match the country to its capital.",
+        pairs: [
+          { left: "France", right: "Paris" },
+          { left: "Japan", right: "Tokyo" },
+          { left: "Italy", right: "Rome" },
+          { left: "Spain", right: "Madrid" },
+        ],
+      }),
+    ]);
+
+  it("shuffles both lists, deterministically, as two independent lists", () => {
+    const question = matchingDeck().questions[0]!;
+    const display = flashcardDisplay(question);
+    const lefts = (display.pairs ?? []).map((p) => p.left);
+    const rights = (display.pairs ?? []).map((p) => p.right);
+    expect(lefts).not.toEqual(["France", "Japan", "Italy", "Spain"]);
+    expect(rights).not.toEqual(["Paris", "Tokyo", "Rome", "Madrid"]);
+    expect([...lefts].sort()).toEqual(["France", "Italy", "Japan", "Spain"]);
+    expect([...rights].sort()).toEqual(["Madrid", "Paris", "Rome", "Tokyo"]);
+    // The two lists are independent: a display "pair" is just the two
+    // lists zipped for layout, NOT the true mapping — so no left is
+    // asserted to sit next to its own right. What must survive is the
+    // true mapping, via the display letter of each true right.
+    for (const pair of question.pairs!) {
+      const letter = matchingRightLetter(pair.right, display);
+      expect(letter).not.toBe("?");
+      expect((display.pairs ?? []).map((p) => p.right)[letter.charCodeAt(0) - 65]).toBe(
+        pair.right,
+      );
+    }
+    // Same seed, same order on a re-print.
+    expect(flashcardDisplay(question).pairs).toEqual(display.pairs);
+    // The input is never mutated.
+    expect(question.pairs!.map((p) => p.left)).toEqual(["France", "Japan", "Italy", "Spain"]);
+  });
+
+  it("front and back agree: the back shows each true left with its true right's display letter", () => {
+    const deck = matchingDeck();
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={defaultDeckFlashcardsOptions} />,
+    );
+    const question = deck.questions[0]!;
+    const display = flashcardDisplay(question);
+    // Front section (before the first back badge): the lefts run in
+    // shuffled display order. Match ">Answer<" — the badge text — not
+    // a bare "Answer", which also occurs in the stylesheet comments.
+    const backStart = markup.indexOf(">Answer<");
+    expect(backStart).toBeGreaterThan(-1);
+    const front = markup.slice(0, backStart);
+    let cursor = 0;
+    for (const pair of display.pairs!) {
+      const pos = front.indexOf(pair.left, cursor);
+      expect(pos).toBeGreaterThan(-1);
+      cursor = pos + pair.left.length;
+    }
+    // Back section: the ORIGINAL pairs, in stored order, each true left
+    // with the letter its true right carries in the shuffled display.
+    // (MathText wraps each text in a <span>, so match the rendered
+    // line shape rather than the plain-text line.)
+    const back = markup.slice(backStart);
+    cursor = 0;
+    for (const pair of question.pairs!) {
+      const letter = matchingRightLetter(pair.right, display);
+      const line = new RegExp(
+        `<span>${pair.left}</span>\\s+→\\s+<span[^>]*>${letter}\\.</span>\\s+<span>${pair.right}</span>`,
+      );
+      const pos = back.search(line);
+      expect(pos).toBeGreaterThan(-1);
+      expect(pos).toBeGreaterThanOrEqual(cursor);
+      cursor = pos + pair.left.length;
+    }
+  });
+
+  it("print and DOCX agree on the shuffled order and the correct letters", async () => {
+    const deck = matchingDeck();
+    const question = deck.questions[0]!;
+    const display = flashcardDisplay(question);
+    const xml = await documentXml(
+      await deckFlashcardsDocxBlob(deck, defaultDeckFlashcardsOptions),
+    );
+    // Front lines run in display order: the lefts appear in that order
+    // before the back's "→" lines do.
+    const frontEnd = xml.indexOf("→");
+    const front = xml.slice(0, frontEnd);
+    let cursor = 0;
+    for (const pair of display.pairs!) {
+      const pos = front.indexOf(pair.left, cursor);
+      expect(pos).toBeGreaterThan(-1);
+      cursor = pos + pair.left.length;
+    }
+    // Back lines pair each ORIGINAL left with its true right's display
+    // letter — the same letter print shows for that right.
+    for (const pair of question.pairs!) {
+      const letter = matchingRightLetter(pair.right, display);
+      expect(xml).toContain(`${pair.left} → ${letter}. ${pair.right}`);
+    }
+  });
+
+  it("the other shuffled types still shuffle, and the unshuffled backs stay correct", () => {
+    const mc = makeQuestion({
+      id: "q-mc-1",
+      type: "multiple-choice",
+      question: "Pick one.",
+      answer: "B",
+      options: ["A", "B", "C", "D"],
+    });
+    const mcDisplay = flashcardDisplay(mc);
+    expect(mcDisplay.options).not.toEqual(["A", "B", "C", "D"]);
+    expect([...(mcDisplay.options ?? [])].sort()).toEqual(["A", "B", "C", "D"]);
+    // The back letter follows the shuffled display.
+    const letter = displayAnswerLetter(mc, mcDisplay)!;
+    expect(mcDisplay.options![letter.charCodeAt(0) - 65]).toBe("B");
+
+    const ord = makeQuestion({
+      id: "q-ord-1",
+      type: "ordering",
+      question: "Order these.",
+      items: ["one", "two", "three", "four", "five"],
+      answer: "one",
+    });
+    const ordDisplay = flashcardDisplay(ord);
+    expect(ordDisplay.items).not.toEqual(["one", "two", "three", "four", "five"]);
+    // …but the back is the stored (correct) order, not the shuffle.
+    expect(ord.items).toEqual(["one", "two", "three", "four", "five"]);
+
+    const wb = makeQuestion({
+      id: "q-wb-1",
+      type: "word-bank",
+      question: "The ___ is here.",
+      answer: "x",
+      blanks: ["x"],
+      wordBank: ["a", "b", "c", "d"],
+    });
+    const wbDisplay = flashcardDisplay(wb);
+    expect(wbDisplay.wordBank).not.toEqual(["a", "b", "c", "d"]);
+  });
+});

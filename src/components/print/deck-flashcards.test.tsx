@@ -273,14 +273,18 @@ describe("fronts — the question side", () => {
     expect(markup).toContain("Put these in the correct order.");
   });
 
-  it("matching front keeps lefts in order and shuffles the rights", () => {
+  it("matching front shuffles the lefts and the rights, both seeded on the id", () => {
     const deck = allTypesDeck();
     const display = flashcardDisplay(deck.questions[7]!);
     const lefts = (display.pairs ?? []).map((pair) => pair.left);
-    expect(lefts).toEqual(["France", "Japan", "Italy", "Spain"]);
+    expect(lefts).not.toEqual(["France", "Japan", "Italy", "Spain"]);
+    expect([...lefts].sort()).toEqual(["France", "Italy", "Japan", "Spain"]);
     const rights = (display.pairs ?? []).map((pair) => pair.right);
     expect(rights).not.toEqual(["Paris", "Tokyo", "Rome", "Madrid"]);
     expect([...rights].sort()).toEqual(["Madrid", "Paris", "Rome", "Tokyo"]);
+    // Same seed, same order: a re-print is identical, and the back
+    // pairs each left with its right in this same display order.
+    expect(flashcardDisplay(deck.questions[7]!).pairs).toEqual(display.pairs);
   });
 
   it("word-bank front shows the shuffled pool and ruled lines", () => {
