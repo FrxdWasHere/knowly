@@ -42,7 +42,7 @@ import { toast } from "sonner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useKnowly } from "@/store/knowly";
 import { questionTypes } from "@/lib/schema";
-import { seededShuffle } from "@/lib/question-display";
+import { seededShuffle, shuffleDisplayList } from "@/lib/question-display";
 import type { Difficulty, Module, Question } from "@/lib/types";
 
 function documentTheme(value?: string): ExamTheme {
@@ -118,13 +118,33 @@ function QuestionList({
             // Static preview: MC/MS options show in a seeded shuffle
             // (seed = question id) so a re-open shows the same order.
             // The answer reveal below shows answer text, so it needs
-            // no change.
+            // no change. The other lists shuffle the same way — ordering
+            // items in stored order ARE the answer, and matching lefts in
+            // stored order pair 1→A — so they get the same seeded shuffle
+            // (matching lefts and rights independently). The pairs table
+            // shows the left→right mapping itself, so only its row order
+            // shuffles.
             const displayOptions =
               (question.type === "multiple-choice" ||
                 question.type === "multiple-select") &&
               question.options
                 ? seededShuffle(question.options, question.id)
                 : question.options;
+            const displayItems = question.items
+              ? shuffleDisplayList(question.items, `${question.id}-order`)
+              : undefined;
+            const displayWordBank = question.wordBank
+              ? shuffleDisplayList(question.wordBank, `${question.id}-bank`)
+              : undefined;
+            const displayPairs = question.pairs
+              ? shuffleDisplayList(question.pairs, `${question.id}-pairs`)
+              : undefined;
+            const displayMatchingLeft = question.matchingLeft
+              ? shuffleDisplayList(question.matchingLeft, `${question.id}-match-left`)
+              : undefined;
+            const displayMatchingRight = question.matchingRight
+              ? shuffleDisplayList(question.matchingRight, `${question.id}-match`)
+              : undefined;
             return (
               <div className="flex items-start gap-3">
                 <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
@@ -179,24 +199,24 @@ function QuestionList({
                           <span>○ False</span>
                         </p>
                       )}
-                      {question.wordBank && (
+                      {displayWordBank && (
                         <p className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
                           <span className="font-medium text-foreground">Word bank: </span>
-                          {question.wordBank.join(" · ")}
+                          {displayWordBank.join(" · ")}
                         </p>
                       )}
-                      {question.items && (
+                      {displayItems && (
                         <ol className="space-y-1.5 pl-5 text-sm text-muted-foreground">
-                          {question.items.map((item, itemIndex) => (
+                          {displayItems.map((item, itemIndex) => (
                             <li key={`${itemIndex}-${item}`}>
                               <MathText text={item} />
                             </li>
                           ))}
                         </ol>
                       )}
-                      {question.pairs && (
+                      {displayPairs && (
                         <dl className="grid gap-1 text-sm sm:grid-cols-2">
-                          {question.pairs.map((pair, pairIndex) => (
+                          {displayPairs.map((pair, pairIndex) => (
                             <div
                               key={`${pairIndex}-${pair.left}`}
                               className="rounded-lg bg-muted/40 p-2"
@@ -207,10 +227,10 @@ function QuestionList({
                           ))}
                         </dl>
                       )}
-                      {question.matchingLeft && question.matchingRight && (
+                      {displayMatchingLeft && displayMatchingRight && (
                         <div className="grid gap-4 text-sm sm:grid-cols-2">
                           <ol className="space-y-1.5">
-                            {question.matchingLeft.map((item, itemIndex) => (
+                            {displayMatchingLeft.map((item, itemIndex) => (
                               <li
                                 key={`${itemIndex}-${item}`}
                                 className="rounded-lg bg-muted/40 p-2"
@@ -220,7 +240,7 @@ function QuestionList({
                             ))}
                           </ol>
                           <ol className="space-y-1.5">
-                            {question.matchingRight.map((item, itemIndex) => (
+                            {displayMatchingRight.map((item, itemIndex) => (
                               <li
                                 key={`${itemIndex}-${item}`}
                                 className="rounded-lg bg-muted/40 p-2"

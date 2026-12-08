@@ -1117,10 +1117,19 @@ function questionChildren(
       );
       break;
     case "matching": {
-      pairs.forEach((pair, index) =>
+      // Both lists are seeded-shuffled: the lefts used to sit in stored
+      // order while the rights shuffled, so the left-hand numbering gave
+      // the pairing away. The two lists are independent — the answer key
+      // still reads the stored pairs (printableAnswer), so the key stays
+      // correct. Same `${seed}:matching` seed family as the rights, with
+      // a `-left` suffix so the two shuffles differ.
+      seededShuffle(
+        pairs.map((pair) => pair.left),
+        `${seed}:matching-left`,
+      ).forEach((left) =>
         out.push(
           followUp(
-            [new TextRun("________  "), ...inlineRuns(pair.left, {}, [], undefined, warnings, field)],
+            [new TextRun("________  "), ...inlineRuns(left, {}, [], undefined, warnings, field)],
             false,
           ),
         ),
@@ -3096,9 +3105,18 @@ function examQuestionChildren(
         0,
         pairs.length > 0 ? optionAfter : after,
       );
-      pairs.forEach((pair, pairIndex) =>
+      // Both lists are seeded-shuffled: the lefts used to sit in stored
+      // order while the rights shuffled, so the left-hand numbering gave
+      // the pairing away. Same `${seed}:matching` seed family as the
+      // rights, with a `-left` suffix so the two shuffles differ. The
+      // answer key still reads the stored pairs (printableAnswer), so
+      // the key stays correct.
+      seededShuffle(
+        pairs.map((pair) => pair.left),
+        `${seed}:matching-left`,
+      ).forEach((left, pairIndex) =>
         appendLine(
-          [new TextRun(`${pairIndex + 1}. ________  `), ...inlineRuns(pair.left, {}, [], undefined, warnings, field)],
+          [new TextRun(`${pairIndex + 1}. ________  `), ...inlineRuns(left, {}, [], undefined, warnings, field)],
           360,
           optionAfter,
         ),
@@ -3596,6 +3614,12 @@ function flashcardBackLines(
       );
       break;
     case "matching":
+      // Back lists the ORIGINAL pairs, not the display pairs: the
+      // display zips two independently shuffled lists, so a display
+      // "pair" is an arbitrary left next to an arbitrary right — only
+      // the stored pairs are the true mapping. The letter is the true
+      // right's letter in the shuffled display, so print and Word agree
+      // on which letter is correct.
       (question.pairs ?? []).forEach((pair, i) =>
         lines.push({
           text: `${i + 1}. ${pair.left} → ${matchingRightLetter(pair.right, display)}. ${pair.right}`,

@@ -296,6 +296,14 @@ function OrderingQuestion({ question, value, onChange, disabled, revealed }: Int
 
 function MatchingQuestion({ question, value, onChange, disabled, revealed }: InteractiveProps) {
   const pairs = useMemo(() => question.pairs ?? [], [question.pairs]);
+  // BOTH lists shuffle: the right-hand bank AND the left-hand prompts.
+  // The prompts used to sit in stored order, which pairs 1→A, 2→B, … and
+  // gives the mapping away before the learner touches anything. Grading
+  // is by left→right MAP (`emit` serialises in canonical `pairs` order and
+  // `checkInteractive` compares maps), so the display order of the prompts
+  // cannot change a grade. The non-identity guard mirrors ordering: a
+  // shuffle that lands back in stored order is reversed.
+  const [lefts, setLefts] = useState<string[]>([]);
   const [bank, setBank] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -311,6 +319,15 @@ function MatchingQuestion({ question, value, onChange, disabled, revealed }: Int
   }, [value]);
 
   useEffect(() => {
+    const storedLefts = pairs.map((p) => p.left);
+    let nextLefts = shuffleArray(storedLefts);
+    if (
+      storedLefts.length > 1 &&
+      nextLefts.every((value, index) => value === storedLefts[index])
+    ) {
+      nextLefts = [...nextLefts].reverse();
+    }
+    setLefts(nextLefts);
     setBank(shuffleArray(pairs.map((p) => p.right)));
     setPicked(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -374,16 +391,17 @@ function MatchingQuestion({ question, value, onChange, disabled, revealed }: Int
       </p>
 
       <ul className="grid gap-2" aria-label="Pairs to match">
-        {pairs.map((p) => {
-          const chosen = assigned.get(p.left);
-          const isRight = chosen !== undefined && eq(chosen, p.right);
+        {lefts.map((left, leftIndex) => {
+          const chosen = assigned.get(left);
+          const right = pairs.find((p) => p.left === left)?.right;
+          const isRight = chosen !== undefined && right !== undefined && eq(chosen, right);
           return (
-            <li key={p.left}>
+            <li key={`${leftIndex}-${left}`}>
               <button
                 type="button"
                 disabled={disabled}
-                aria-label={`${p.left}: ${chosen ?? "no answer yet"}`}
-                onClick={() => place(p.left)}
+                aria-label={`${left}: ${chosen ?? "no answer yet"}`}
+                onClick={() => place(left)}
                 className={cn(
                   "grid w-full grid-cols-1 items-center gap-2 rounded-lg border border-border bg-surface-2/60 px-4 py-3 text-left text-sm sm:grid-cols-2",
                   !disabled && "hover:border-primary/60",
@@ -394,7 +412,7 @@ function MatchingQuestion({ question, value, onChange, disabled, revealed }: Int
                 )}
               >
                 <span className="font-medium">
-                  <MathText text={p.left} />
+                  <MathText text={left} />
                 </span>
                 <span
                   className={cn(
@@ -407,9 +425,9 @@ function MatchingQuestion({ question, value, onChange, disabled, revealed }: Int
                   {chosen ? <MathText text={chosen} /> : "Tap to place an answer"}
                 </span>
               </button>
-              {revealed && !isRight && (
+              {revealed && !isRight && right !== undefined && (
                 <p className="mt-1 text-[11px] text-success">
-                  Correct: <MathText text={p.right} />
+                  Correct: <MathText text={right} />
                 </p>
               )}
             </li>

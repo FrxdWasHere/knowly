@@ -1,6 +1,7 @@
 import { inflateRawSync } from "node:zlib";
 import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { defaultExamOptions } from "@/lib/exam-print";
+import { seededShuffle } from "@/lib/question-display";
 import type { Course, Module, Question } from "@/lib/types";
 import { describe, expect, it } from "vitest";
 import { courseDocxBlob, deckFlashcardsDocxBlob, DocxExportWarnings, examDocxBlob, moduleDocxBlob } from "./docx-export";
@@ -434,5 +435,104 @@ describe("deck flashcards DOCX export (#129)", () => {
     const xml = readZipText(await blob.arrayBuffer(), "word/document.xml");
     expect(xml).toContain("Front only question?");
     expect(xml).not.toContain("Hidden answer");
+  });
+});
+
+describe("DOCX matching lefts are shuffled (course + exam)", () => {
+  const matching = {
+    id: "q-match-docx",
+    type: "matching",
+    question: "Match the country to its capital.",
+    pairs: [
+      { left: "France", right: "Paris" },
+      { left: "Japan", right: "Tokyo" },
+      { left: "Italy", right: "Rome" },
+      { left: "Spain", right: "Madrid" },
+    ],
+    difficulty: "medium",
+    answer: "",
+  } satisfies Question;
+
+  // The seeded order the export must print: lefts under
+  // `${id}:matching-left`, rights under `${id}:matching`. The question
+  // lists come first in the document, so each left's FIRST occurrence
+  // is its question line — the answer key (stored pairs, "left → right")
+  // comes later and must not move.
+  const expectedLefts = seededShuffle(
+    matching.pairs.map((p) => p.left),
+    `${matching.id}:matching-left`,
+  );
+  const expectedRights = seededShuffle(
+    matching.pairs.map((p) => p.right),
+    `${matching.id}:matching`,
+  );
+
+  function expectShuffledLists(xml: string) {
+    expect(expectedLefts).not.toEqual(["France", "Japan", "Italy", "Spain"]);
+    expect(expectedRights).not.toEqual(["Paris", "Tokyo", "Rome", "Madrid"]);
+    let cursor = 0;
+    for (const left of expectedLefts) {
+      const pos = xml.indexOf(left, cursor);
+      expect(pos).toBeGreaterThan(-1);
+      cursor = pos + left.length;
+    }
+    cursor = 0;
+    for (const right of expectedRights) {
+      const pos = xml.indexOf(right, cursor);
+      expect(pos).toBeGreaterThan(-1);
+      cursor = pos + right.length;
+    }
+    // The key still lists the true mapping in stored order.
+    expect(xml).toContain("France → Paris; Japan → Tokyo; Italy → Rome; Spain → Madrid");
+  }
+
+  it("course DOCX (questionChildren) shuffles both matching lists", async () => {
+    const course = {
+      id: "course",
+      title: "Course",
+      subject: "Geography",
+      color: "#123456",
+      tags: [],
+      objectives: [],
+      sources: [],
+      modules: [
+        {
+          id: "unit",
+          title: "Unit",
+          objectives: [],
+          lessons: [
+            {
+              id: "lesson",
+              title: "Lesson",
+              objectives: [],
+              blocks: [],
+              questions: [matching],
+              linkedDeckIds: [],
+            },
+          ],
+          linkedDeckIds: [],
+        },
+      ],
+      linkedDeckIds: [],
+      createdAt: 0,
+      updatedAt: 0,
+    } satisfies Course;
+    const blob = await courseDocxBlob(course, undefined, [], {
+      ...defaultCoursePrintOptions,
+      includeCover: false,
+      includeToc: false,
+      includeNotes: false,
+    });
+    expectShuffledLists(readZipText(await blob.arrayBuffer(), "word/document.xml"));
+  });
+
+  it("exam DOCX shuffles both matching lists", async () => {
+    const blob = await examDocxBlob(
+      "Geography quiz",
+      [matching],
+      { ...defaultExamOptions("Geography quiz"), showNameLines: false },
+      defaultCoursePrintOptions,
+    );
+    expectShuffledLists(readZipText(await blob.arrayBuffer(), "word/document.xml"));
   });
 });

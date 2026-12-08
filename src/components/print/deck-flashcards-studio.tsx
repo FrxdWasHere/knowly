@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { FileDown, Layers, Palette, Printer, RotateCcw, Ruler, Scissors, Type } from "lucide-react";
+import { FileDown, Layers, LayoutGrid, Palette, Printer, RotateCcw, Ruler, Scissors, Type } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
@@ -19,10 +19,18 @@ import { FontSizeDropdown } from "@/components/print/font-size-dropdown";
 import {
   DeckFlashcardsPaper,
   defaultDeckFlashcardsOptions,
+  defaultDuplexFlipFor,
   effectiveCardsPerSheet,
   flashcardFontPx,
   flashcardSheetCount,
+  isMultiCard,
+  multiCardCountWasClamped,
+  multiCardSheetDims,
   normalizeFlashcardsPaper,
+  resolveDuplexFlip,
+  resolveMultiCardLayout,
+  resolveMultiCardMargins,
+  availableMultiCardCounts,
   STORAGE_KEY_DECK_FLASHCARDS_PRINT,
   type DeckFlashcardsOptions,
   type FlashcardSidesOption,
@@ -32,6 +40,7 @@ import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { MarginControl } from "@/components/print/print-margin-control";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
+import { normalizePrintImageDpi } from "@/lib/print-rasterize";
 import { Button } from "@/components/ui/button";
 import { PopoutButton } from "@/components/popout-button";
 import { Switch } from "@/components/ui/switch";
@@ -108,11 +117,47 @@ function loadOptionsSync(): DeckFlashcardsOptions {
       // A corrupt or out-of-range saved point size falls back to the
       // fontScale mapping instead of printing at a wild size.
       fontSizePt: normalizeFontSizePt(parsed.fontSizePt),
+      // Multi-card fields normalise at load so a half-written save can
+      // never strand the studio on an unknown paper or count; an old
+      // save (no new fields) stays legacy, exactly as today.
+      multiCard: parsed.multiCard === true,
+      sheetPaper: normalizeFlashcardsPaper(parsed.sheetPaper ?? "a4"),
+      cardPaper: normalizeFlashcardsPaper(parsed.cardPaper ?? "a6"),
+      cardOrientation: parsed.cardOrientation === "portrait" ? "portrait" : "landscape",
+      cardsPerPage:
+        typeof parsed.cardsPerPage === "number" && Number.isFinite(parsed.cardsPerPage)
+          ? Math.min(12, Math.max(1, Math.floor(parsed.cardsPerPage)))
+          : 4,
+      duplexFlip:
+        parsed.duplexFlip === "long" || parsed.duplexFlip === "short"
+          ? parsed.duplexFlip
+          : undefined,
+      // Print-as-image: off unless explicitly saved on; a corrupt DPI
+      // falls back to 200.
+      printAsImage: parsed.printAsImage === true,
+      imageDpi: normalizePrintImageDpi(parsed.imageDpi),
     };
   } catch {
     return defaultDeckFlashcardsOptions;
   }
 }
+
+/**
+ * One-tap multi-card preset — A4 sheet, 4× A6 landscape cards, long-edge
+ * flip, no margins (true size), cut guides on. Also the default applied
+ * when multi-card mode is turned on.
+ */
+const MULTI_CARD_PRESET: Partial<DeckFlashcardsOptions> = {
+  multiCard: true,
+  sheetPaper: "a4",
+  orientation: "landscape",
+  cardPaper: "a6",
+  cardOrientation: "landscape",
+  cardsPerPage: 4,
+  duplexFlip: "long",
+  cutGuides: true,
+  margins: { top: 0, right: 0, bottom: 0, left: 0 },
+};
 
 export function DeckFlashcardsStudio({
   deck,
@@ -131,10 +176,80 @@ export function DeckFlashcardsStudio({
   const [options, setOptions] = useState<DeckFlashcardsOptions>(loadOptionsSync);
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
   const [docxWorking, setDocxWorking] = useState(false);
+  const [rasterizing, setRasterizing] = useState(false);
+  /**
+   * Print-as-image pages: one PNG data URL per sheet (null = that sheet
+   * fell back to HTML), set by handlePrint after rasterizing. The paper
+   * renders these as print-only <img> pages and hides the flattened HTML
+   * sheets. Cleared whenever the options change, so a stale picture can
+   * never print after the user re-picks something.
+   */
+  const [imagePages, setImagePages] = useState<(string | null)[] | null>(null);
+  const studioRef = useRef<HTMLDivElement | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
   // Normalise at use, so an old or corrupt saved paper still prints.
   const paper = normalizeFlashcardsPaper(options.paper);
-  const dims = getPaperDims(paper, options.orientation, options.customPaper);
+  const multi = isMultiCard(options);
+  const multiLayout = resolveMultiCardLayout(options);
+  const multiCounts = availableMultiCardCounts(options);
+  const multiClamped = multiCardCountWasClamped(options);
+  const duplexFlip = resolveDuplexFlip(options);
+  // In multi-card mode the sheet is the sheet paper; the legacy paper
+  // only matters when the mode is off.
+  const dims = multi
+    ? multiCardSheetDims(options)
+    : getPaperDims(paper, options.orientation, options.customPaper);
+  const cardPaper = normalizeFlashcardsPaper(options.cardPaper ?? "a6");
+
+  // Print seam for the print-as-image agent: branch on its toggle here,
+  // instead of calling window.print() from the button directly.
+  const handlePrint = async () => {
+    if (!options.printAsImage) {
+      window.print();
+      return;
+    }
+    const root = studioRef.current;
+    const skin = root?.querySelector(".paper-skin");
+    const sheets = root
+      ? Array.from(root.querySelectorAll(".paper-skin .print-page"))
+      : [];
+    if (!skin || sheets.length === 0) {
+      window.print();
+      return;
+    }
+    setRasterizing(true);
+    try {
+      const { rasterizeSheetElements } = await import("@/lib/print-rasterize");
+      const results = await rasterizeSheetElements(
+        sheets as HTMLElement[],
+        skin as HTMLElement,
+        dims,
+        options.imageDpi ?? 200,
+      );
+      const pages = results.map((result) => result.dataUrl);
+      const fallbackCount = results.filter((result) => result.dataUrl === null).length;
+      setImagePages(pages);
+      if (fallbackCount > 0) {
+        toast.warning(
+          `${fallbackCount} sheet${fallbackCount === 1 ? "" : "s"} couldn't be flattened and will print as text instead.`,
+        );
+      }
+      // Let React paint the <img> pages before the print dialog opens.
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+      window.print();
+    } catch (error) {
+      // Rasterization itself failed: never lose the print — fall back to
+      // the normal text sheets for the whole run.
+      console.error("Print-as-image failed:", error);
+      setImagePages(null);
+      toast.error("Couldn't flatten the sheets — printing the normal text version instead.");
+      window.print();
+    } finally {
+      setRasterizing(false);
+    }
+  };
 
   // Feature 129 — editable Word cards: same subset / face filter as the
   // print preview, front and back as table columns with dashed cut borders.
@@ -149,7 +264,9 @@ export function DeckFlashcardsStudio({
       const warnings = new DocxExportWarnings();
       const blob = await deckFlashcardsDocxBlob(
         deck,
-        { ...options, paper },
+        // In multi-card mode the Word page is the sheet paper, not the
+        // legacy card paper; the table itself is mode-agnostic.
+        { ...options, paper: multi ? normalizeFlashcardsPaper(options.sheetPaper ?? "a4") : paper },
         undefined,
         warnings,
         { signal: controller.signal },
@@ -187,6 +304,11 @@ export function DeckFlashcardsStudio({
     })();
   }, [options]);
 
+  // A rasterized picture is only true for the options it was made from.
+  useEffect(() => {
+    setImagePages(null);
+  }, [options]);
+
   useEffect(() => {
     if (state.settings.documentTheme) {
       setOptions((current) =>
@@ -212,7 +334,7 @@ export function DeckFlashcardsStudio({
 
   return (
     <>
-      <div className="mx-auto w-full">
+      <div ref={studioRef} className="mx-auto w-full">
         <div className="print-hide">
           <PageHeader
             title="Flashcards studio"
@@ -227,8 +349,11 @@ export function DeckFlashcardsStudio({
                 >
                   <FileDown /> {docxWorking ? "Exporting…" : "Word (.docx)"}
                 </Button>
-                <Button onClick={() => window.print()} disabled={filteredCards === 0}>
-                  <Printer /> Print / Save as PDF
+                <Button
+                  onClick={() => void handlePrint()}
+                  disabled={filteredCards === 0 || rasterizing}
+                >
+                  <Printer /> {rasterizing ? "Flattening sheets…" : "Print / Save as PDF"}
                 </Button>
               </div>
             }
@@ -253,13 +378,22 @@ export function DeckFlashcardsStudio({
             <div className="space-y-6 self-start print-hide">
               {sidebarTop}
               <div className="panel space-y-5 p-5">
-                <OptionGroup icon={<Ruler className="size-4 text-primary" />} label="Paper">
+                <OptionGroup
+                  icon={<Ruler className="size-4 text-primary" />}
+                  label={multi ? "Sheet paper" : "Paper"}
+                >
                   <div className="flex flex-wrap gap-1.5">
                     {PAPER_SIZE_OPTIONS.map((size) => (
                       <Chip
                         key={size.id}
-                        active={paper === size.id}
-                        onClick={() => patch({ paper: size.id })}
+                        active={
+                          multi
+                            ? normalizeFlashcardsPaper(options.sheetPaper ?? "a4") === size.id
+                            : paper === size.id
+                        }
+                        onClick={() =>
+                          patch(multi ? { sheetPaper: size.id } : { paper: size.id })
+                        }
                         label={size.label}
                         sub={size.sub}
                       />
@@ -268,16 +402,30 @@ export function DeckFlashcardsStudio({
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <Chip
                       active={options.orientation === "portrait"}
-                      onClick={() => patch({ orientation: "portrait" })}
+                      onClick={() =>
+                        patch(
+                          multi
+                            ? { orientation: "portrait", duplexFlip: defaultDuplexFlipFor("portrait") }
+                            : { orientation: "portrait" },
+                        )
+                      }
                       label="Portrait"
                     />
                     <Chip
                       active={options.orientation === "landscape"}
-                      onClick={() => patch({ orientation: "landscape" })}
+                      onClick={() =>
+                        patch(
+                          multi
+                            ? { orientation: "landscape", duplexFlip: defaultDuplexFlipFor("landscape") }
+                            : { orientation: "landscape" },
+                        )
+                      }
                       label="Landscape"
                     />
                   </div>
-                  {paper === "custom" && (
+                  {(multi
+                    ? normalizeFlashcardsPaper(options.sheetPaper ?? "a4")
+                    : paper) === "custom" && (
                     <div className="mt-3">
                       <CustomPaperControl
                         value={options.customPaper ?? CUSTOM_PAPER_DEFAULT}
@@ -287,12 +435,24 @@ export function DeckFlashcardsStudio({
                   )}
                   <div className="mt-3">
                     <MarginControl
-                      value={resolvePrintMargins(
-                        options.margins,
-                        options.marginMm,
-                        PRINT_MARGIN_DEFAULT_MM,
-                      )}
+                      value={
+                        multi
+                          ? resolveMultiCardMargins(options)
+                          : resolvePrintMargins(
+                              options.margins,
+                              options.marginMm,
+                              PRINT_MARGIN_DEFAULT_MM,
+                            )
+                      }
                       onChange={(margins) => {
+                        if (multi) {
+                          // Multi-card margins default to None (true
+                          // size); the legacy uniform field is not kept
+                          // in step here, so turning the mode off falls
+                          // back to the old margin instead of 0mm.
+                          patch({ margins });
+                          return;
+                        }
                         // Keep the legacy uniform field in step while the
                         // sides agree, so old saves and the Word export
                         // still see the same margin.
@@ -306,14 +466,125 @@ export function DeckFlashcardsStudio({
                     />
                   </div>
                   <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                    Margins are settable above, per side — Small (6 mm) is the
-                    default, so more fits on each card. Pick “Margins: None”
-                    when printing and the card still sits centred. For
-                    double-sided printing, flip on the short edge in portrait
-                    and the long edge in landscape, so each back lands behind
-                    its front. Pick the matching paper size in the print
-                    dialog, or the printer will scale the cards.
+                    {multi
+                      ? "Margins are settable above, per side — None (0 mm) is the default, so cards print at true size. Pick “Margins: None” when printing and the card still sits centred. Some printers cannot print to the sheet edge and may clip the outermost dashed line slightly."
+                      : "Margins are settable above, per side — Small (6 mm) is the default, so more fits on each card. Pick “Margins: None” when printing and the card still sits centred. For double-sided printing, flip on the short edge in portrait and the long edge in landscape, so each back lands behind its front. Pick the matching paper size in the print dialog, or the printer will scale the cards."}
                   </p>
+                </OptionGroup>
+
+                <OptionGroup
+                  icon={<LayoutGrid className="size-4 text-primary" />}
+                  label="Multi-card sheets"
+                >
+                  <label className="flex items-center justify-between gap-3 text-xs">
+                    <span>
+                      Multiple cards per sheet
+                      <span className="block text-[11px] text-muted-foreground">
+                        Sheet size and card size are independent — fronts
+                        and backs print as aligned pairs you cut apart.
+                      </span>
+                    </span>
+                    <Switch
+                      checked={multi}
+                      onCheckedChange={(v) =>
+                        patch(
+                          v
+                            ? MULTI_CARD_PRESET
+                            : { multiCard: false, margins: undefined },
+                        )
+                      }
+                      aria-label="Multiple cards per sheet"
+                    />
+                  </label>
+                  {multi && multiLayout && (
+                    <>
+                      <div className="mt-3">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => patch(MULTI_CARD_PRESET)}
+                        >
+                          A4 · 4× A6 landscape
+                        </Button>
+                      </div>
+                      <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                        Card size
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {PAPER_SIZE_OPTIONS.filter((size) => size.id !== "custom").map((size) => (
+                          <Chip
+                            key={size.id}
+                            active={cardPaper === size.id}
+                            onClick={() => patch({ cardPaper: size.id })}
+                            label={size.label}
+                            sub={size.sub}
+                          />
+                        ))}
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <Chip
+                          active={(options.cardOrientation ?? "landscape") === "portrait"}
+                          onClick={() => patch({ cardOrientation: "portrait" })}
+                          label="Cards portrait"
+                        />
+                        <Chip
+                          active={(options.cardOrientation ?? "landscape") === "landscape"}
+                          onClick={() => patch({ cardOrientation: "landscape" })}
+                          label="Cards landscape"
+                        />
+                      </div>
+                      <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                        Cards per page
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {multiCounts.map((n) => (
+                          <Chip
+                            key={n}
+                            active={multiLayout.cardsPerPage === n}
+                            onClick={() => patch({ cardsPerPage: n })}
+                            label={`${n} per page`}
+                          />
+                        ))}
+                      </div>
+                      {multiClamped && (
+                        <p className="mt-2 text-[11px] leading-4 text-warning">
+                          Only {multiLayout.maxFit} fit on this sheet — cards
+                          per page reduced to {multiLayout.maxFit}.
+                        </p>
+                      )}
+                      <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                        Double-sided flip
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        <Chip
+                          active={duplexFlip === "long"}
+                          onClick={() => patch({ duplexFlip: "long" })}
+                          label="Long edge"
+                        />
+                        <Chip
+                          active={duplexFlip === "short"}
+                          onClick={() => patch({ duplexFlip: "short" })}
+                          label="Short edge"
+                        />
+                      </div>
+                      <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                        Each back prints behind its front: long-edge flip
+                        mirrors rows, short-edge flip mirrors columns. The
+                        default follows the sheet — short edge in portrait,
+                        long edge in landscape. Fronts-only or backs-only
+                        still print in the mirrored positions, so a
+                        separately printed backs run aligns with a fronts
+                        run.
+                      </p>
+                    </>
+                  )}
+                  {!multi && !supportsPerSheet && (
+                    <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                      Multiple cards per page on {paper.toUpperCase()} lives in
+                      multi-card sheets above — turn it on for a sheet of
+                      several true-size cards with aligned backs.
+                    </p>
+                  )}
                 </OptionGroup>
 
                 <OptionGroup icon={<Layers className="size-4 text-primary" />} label="Which cards">
@@ -373,7 +644,7 @@ export function DeckFlashcardsStudio({
                       aria-label="Cut guides"
                     />
                   </label>
-                  {supportsPerSheet && (
+                  {!multi && supportsPerSheet && (
                     <>
                       <div className="mt-3 flex flex-wrap gap-1.5">
                         {([1, 2, 4] as const).map((n) => (
@@ -386,10 +657,20 @@ export function DeckFlashcardsStudio({
                         ))}
                       </div>
                       <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                        2 or 4 per sheet is for single-sided printing — cut the cards apart
-                        afterwards. Keep 1 per sheet for double-sided printing.
+                        2 or 4 per sheet is the old single-sided tiling —
+                        fronts and backs share each sheet, so cut the cards
+                        apart afterwards. For double-sided printing with
+                        aligned backs on any paper size, use multi-card
+                        sheets above instead.
                       </p>
                     </>
+                  )}
+                  {multi && (
+                    <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                      Cards per page lives in multi-card sheets above — fronts
+                      and backs print as aligned pairs on each sheet, with
+                      cut lines between the cards.
+                    </p>
                   )}
                 </OptionGroup>
 
@@ -411,7 +692,10 @@ export function DeckFlashcardsStudio({
                     <FontSizeDropdown
                       fontSizePt={options.fontSizePt}
                       scalePt={fontPxToPt(
-                        flashcardFontPx(paper, options.fontScale ?? "normal"),
+                        flashcardFontPx(
+                          multi ? cardPaper : paper,
+                          options.fontScale ?? "normal",
+                        ),
                       )}
                       onPtChange={(fontSizePt) => patch({ fontSizePt })}
                     />
@@ -445,16 +729,68 @@ export function DeckFlashcardsStudio({
                     value={options.printStyle}
                     onChange={(printStyle) => patch({ printStyle })}
                   />
+                  <label className="mt-3 flex items-center justify-between gap-3 text-xs">
+                    <span>
+                      Print as image (flattened)
+                      <span className="block text-[11px] text-muted-foreground">
+                        Flatten each sheet to a picture before printing — for
+                        printers that refuse the normal text version.
+                      </span>
+                    </span>
+                    <Switch
+                      checked={options.printAsImage ?? false}
+                      onCheckedChange={(v) => patch({ printAsImage: v })}
+                      aria-label="Print as image (flattened)"
+                    />
+                  </label>
+                  {options.printAsImage && (
+                    <>
+                      <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                        Image quality
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {([150, 200, 300] as const).map((dpi) => (
+                          <Chip
+                            key={dpi}
+                            active={(options.imageDpi ?? 200) === dpi}
+                            onClick={() => patch({ imageDpi: dpi })}
+                            label={`${dpi} DPI`}
+                          />
+                        ))}
+                      </div>
+                      <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                        Experiment: rasterized text uses system fonts — the
+                        card font can&apos;t be carried into the picture —
+                        and maths symbols may render with fallback glyphs.
+                        If a sheet fails to flatten, it prints as normal
+                        text instead.
+                      </p>
+                    </>
+                  )}
                 </OptionGroup>
 
                 <div className="flex items-center justify-between rounded-xl border border-border bg-surface/50 p-3 text-[11px] leading-5 text-muted-foreground">
                   <span>
-                    {PAPER_SIZE_OPTIONS.find((s) => s.id === paper)?.label} ·{" "}
-                    {Math.round((dims.width / 96) * 10) / 10}" ×{" "}
-                    {Math.round((dims.height / 96) * 10) / 10}" — {filteredCards} card
-                    {filteredCards === 1 ? "" : "s"} · {filteredSheets} page
-                    {filteredSheets === 1 ? "" : "s"}
-                    {perSheet > 1 ? ` · ${perSheet} per sheet` : ""}.
+                    {multi && multiLayout ? (
+                      <>
+                        {PAPER_SIZE_OPTIONS.find((s) => s.id === (options.sheetPaper ?? "a4"))?.label}{" "}
+                        sheet ·{" "}
+                        {PAPER_SIZE_OPTIONS.find((s) => s.id === cardPaper)?.label} cards ·{" "}
+                        {multiLayout.cardsPerPage} per page · cards{" "}
+                        {multiLayout.renderedCardWmm} × {multiLayout.renderedCardHmm} mm ·{" "}
+                        {filteredCards} card{filteredCards === 1 ? "" : "s"} · {filteredSheets} page
+                        {filteredSheets === 1 ? "" : "s"}.
+                      </>
+                    ) : (
+                      <>
+                        {PAPER_SIZE_OPTIONS.find((s) => s.id === paper)?.label} ·{" "}
+                        {Math.round((dims.width / 96) * 10) / 10}" ×{" "}
+                        {Math.round((dims.height / 96) * 10) / 10}" — {filteredCards} card
+                        {filteredCards === 1 ? "" : "s"} · {filteredSheets} page
+                        {filteredSheets === 1 ? "" : "s"}
+                        {perSheet > 1 ? ` · ${perSheet} per sheet` : ""}.
+                      </>
+                    )}
                   </span>
                   <Button
                     variant="ghost"
@@ -482,7 +818,11 @@ export function DeckFlashcardsStudio({
                     </p>
                   </div>
                 ) : (
-                  <DeckFlashcardsPaper deck={deck} options={{ ...options, paper }} />
+                  <DeckFlashcardsPaper
+                    deck={deck}
+                    options={{ ...options, paper }}
+                    printImagePages={imagePages}
+                  />
                 )}
               </div>
             </div>

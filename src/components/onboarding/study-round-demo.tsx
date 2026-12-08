@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Check,
   Eye,
@@ -12,6 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { shuffleArray } from "@/lib/answers";
 import {
   advanceStudyCard,
   answerStudyCard,
@@ -41,6 +42,16 @@ export function StudyRoundDemo() {
   // just says so instead of leaking the explanation.
   const [explainNudge, setExplainNudge] = useState(false);
   const card = DEMO_STUDY_CARDS[state.cardIndex];
+  // The demo fixtures grade by option INDEX, so a fixed stored order makes
+  // the correct slot predictable every run. Shuffle the option indices once
+  // per card and translate the tap back to the stored index before the
+  // reducer grades it — `state.selected` and the correct check below both
+  // work in stored indices, so the feedback marks follow the shuffle.
+  const optionOrder = useMemo(
+    () => shuffleArray(card.options.map((_, index) => index)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [card.id],
+  );
 
   if (state.phase === "done") {
     const recap = studyRoundRecap(state, DEMO_STUDY_CARDS.length);
@@ -121,15 +132,16 @@ export function StudyRoundDemo() {
       </p>
 
       <div className="mt-3 grid gap-2">
-        {card.options.map((option, index) => {
-          const isCorrect = index === card.correctIndex;
-          const isPicked = state.selected === index;
+        {optionOrder.map((storedIndex) => {
+          const option = card.options[storedIndex]!;
+          const isCorrect = storedIndex === card.correctIndex;
+          const isPicked = state.selected === storedIndex;
           return (
             <button
               key={option}
               type="button"
               disabled={answered}
-              onClick={() => setState((s) => answerStudyCard(s, card, index))}
+              onClick={() => setState((s) => answerStudyCard(s, card, storedIndex))}
               className={cn(
                 "flex cursor-pointer items-center gap-2 rounded-xl border-2 px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default",
                 answered && isCorrect && "border-success bg-success text-success-foreground",
