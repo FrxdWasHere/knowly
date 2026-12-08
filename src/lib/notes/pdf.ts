@@ -1,5 +1,7 @@
 import type { NotePage, NotebookMeta } from "./types";
 
+import { ensurePromiseWithResolvers } from "../pdfjs-polyfills";
+
 /** Maximum file size for PDF import (50 MB). */
 export const PDF_MAX_FILE_SIZE = 50 * 1024 * 1024;
 /** Maximum number of pages to import from a single PDF. */
@@ -108,6 +110,9 @@ export async function importPdfPages(
     throw new Error(`PDF file exceeds ${maxFileSize / 1024 / 1024} MB limit`);
   }
 
+  // pdf.js needs Promise.withResolvers (Chrome 119+); Chromium 109 does
+  // not have it — see src/lib/pdfjs-polyfills.ts.
+  ensurePromiseWithResolvers();
   const pdfjs = await import("pdfjs-dist");
   const worker = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
   pdfjs.GlobalWorkerOptions.workerSrc = worker;

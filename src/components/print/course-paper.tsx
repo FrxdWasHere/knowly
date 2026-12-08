@@ -38,6 +38,7 @@ import {
   getDocumentThemeDesign,
 } from "@/lib/document-themes";
 import { TYPE_LABELS } from "@/lib/answers";
+import { alphaCssColor, mixCssColors } from "@/lib/chromium109-color-mix";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import {
   type Course,
@@ -330,8 +331,14 @@ function markdownChunks(text: string): string[] {
     .filter(Boolean);
 }
 
-/** Works for any CSS color (hex of any length, rgb(), hsl(), names). */
+/**
+ * `color-mix(in srgb, <color> <pct>%, transparent)` precomputed to `rgba()`
+ * for Chromium 109. Call sites pass the resolved hex accent (`accentHex`,
+ * threaded from the paper root); a `var()` colour falls back to the raw
+ * `color-mix()` string, which modern browsers still render.
+ */
 const withAlpha = (color: string, alphaPct: number) =>
+  alphaCssColor(color, alphaPct) ??
   `color-mix(in srgb, ${color} ${alphaPct}%, transparent)`;
 
 function activityDeckIds(blocks: CourseBlock[]): string[] {
@@ -967,6 +974,7 @@ export function CoursePaper({
             unit={unit}
             course={course}
             courseColor="var(--exam-accent)"
+            accentHex={paperAccent ?? skin.accent}
             toc={{}}
             theme={options.theme}
             coverStyle={coverStyle}
@@ -1036,6 +1044,7 @@ export function CoursePaper({
                 padTop={padTop}
                 fontFamily={fontFamily}
                 theme={options.theme}
+                accentHex={paperAccent ?? skin.accent}
                 friendly={options.printStyle === "friendly"}
                 headerAlign={options.headerAlign ?? "left"}
               />
@@ -1050,6 +1059,7 @@ export function CoursePaper({
               unit={unit}
               course={course}
               courseColor="var(--exam-accent)"
+              accentHex={paperAccent ?? skin.accent}
               toc={layout?.toc ?? {}}
               theme={options.theme}
               coverStyle={coverStyle}
@@ -1141,8 +1151,11 @@ export function SheetShell({
           style={{
             width: dims.width,
             height: dims.height,
-            boxShadow: "0 24px 60px -34px color-mix(in oklab, var(--foreground) 42%, transparent)",
-            border: "1px solid color-mix(in oklab, var(--foreground) 12%, transparent)",
+            boxShadow: "0 24px 60px -34px rgba(0, 0, 0, 0.42)",
+            // Preview chrome only — the foreground-tinted color-mix()
+            // ring is replaced with plain black rgba() for Chromium 109,
+            // which drops the whole declaration otherwise.
+            border: "1px solid rgba(0, 0, 0, 0.12)",
           }}
         >
           {fullBleed ? (
@@ -1223,6 +1236,7 @@ function UnitSlot({
   unit,
   course,
   courseColor,
+  accentHex,
   toc,
   theme,
   coverStyle,
@@ -1236,6 +1250,12 @@ function UnitSlot({
   unit: PaperUnit;
   course: Course;
   courseColor: string;
+  /**
+   * Resolved hex accent (paperAccent ?? skin.accent): the value --exam-accent
+   * is set from, for precomputing color-mix() calls Chromium 109 cannot
+   * evaluate. UnitView keeps the var() form for direct styles.
+   */
+  accentHex: string;
   toc: Record<string, number>;
   /** paper theme, so a compact hero matches the cover design */
   theme?: ExamTheme;
@@ -1260,6 +1280,7 @@ function UnitSlot({
         data={unit.data}
         course={course}
         courseColor={courseColor}
+        accentHex={accentHex}
         toc={toc}
         theme={theme}
         coverStyle={coverStyle}
@@ -1277,6 +1298,7 @@ function UnitView({
   data,
   course,
   courseColor,
+  accentHex,
   toc,
   theme,
   coverStyle,
@@ -1289,6 +1311,8 @@ function UnitView({
   data: UnitData;
   course: Course;
   courseColor: string;
+  /** Resolved hex accent — see UnitSlot. */
+  accentHex: string;
   toc: Record<string, number>;
   theme?: ExamTheme;
   coverStyle?: PaperCoverStyle;
@@ -1306,6 +1330,7 @@ function UnitView({
           stats={data.stats}
           height={data.height}
           theme={theme}
+          accentHex={accentHex}
           coverStyle={coverStyle}
           friendly={friendly}
           headerAlign={headerAlign}
@@ -1479,11 +1504,15 @@ function UnitView({
     case "activity": {
       const deck = data.deck;
       const accent = "var(--exam-accent)";
-      const accentInk = `color-mix(in oklab, ${accent} 78%, #171c26 22%)`;
+      // Precomputed from the hex accent for Chromium 109; a var() accent
+      // on first paint falls back to the raw color-mix() (modern only).
+      const accentInk =
+        mixCssColors(accentHex, 78, "#171c26", "oklab") ??
+        `color-mix(in oklab, ${accent} 78%, #171c26 22%)`;
       return (
         <div
           className="rounded-xl border border-dashed px-4 py-3.5"
-          style={{ borderColor: withAlpha(accent, 53), background: withAlpha(accent, 3) }}
+          style={{ borderColor: withAlpha(accentHex, 53), background: withAlpha(accentHex, 3) }}
         >
           <p className="flex items-center gap-2.5">
             <span
@@ -1635,6 +1664,7 @@ function CoverBody({
   padTop,
   fontFamily,
   theme,
+  accentHex,
   friendly,
   headerAlign,
 }: {
@@ -1645,6 +1675,8 @@ function CoverBody({
   fontFamily?: string;
   /** paper theme: it owns the cover's design, surface and ink */
   theme?: string;
+  /** Resolved hex accent — see UnitSlot. */
+  accentHex: string;
   /** friendly (ink-saving) mode: the cover resets to a white sheet */
   friendly?: boolean;
   /** cover title alignment: left (default) or centred */
@@ -1658,7 +1690,7 @@ function CoverBody({
     ["Minutes", course.estimatedMinutes ?? "—"],
     ["Progress", `${stats.percent}%`],
   ];
-  const design = coverDesign(theme ?? "classic", "var(--exam-accent)", friendly);
+  const design = coverDesign(theme ?? "classic", accentHex, friendly);
   const centered = (headerAlign ?? "left") === "center";
   return (
     <div
@@ -1925,6 +1957,7 @@ function CompactHero({
   stats,
   height,
   theme,
+  accentHex,
   coverStyle,
   friendly,
   headerAlign,
@@ -1935,6 +1968,8 @@ function CompactHero({
    *  copy, so a short hero stays short instead of padding out a whole block */
   height: number;
   theme?: string;
+  /** Resolved hex accent — see UnitSlot. */
+  accentHex: string;
   /** "classic" is the white, text-first cover: the hero follows it too */
   coverStyle?: PaperCoverStyle;
   /** friendly (ink-saving) mode: the hero resets to a white sheet */
@@ -1944,7 +1979,7 @@ function CompactHero({
 }) {
   const plain = coverStyle === "classic";
   const centered = (headerAlign ?? "left") === "center";
-  const design = coverDesign(theme ?? "classic", "var(--exam-accent)", friendly);
+  const design = coverDesign(theme ?? "classic", accentHex, friendly);
   const statPairs: [string, string | number][] = [
     ["Modules", course.modules.length],
     ["Lessons", stats.lessons],

@@ -1,5 +1,57 @@
 import type { CSSProperties } from "react";
 import { EXAM_THEMES, type ExamTheme } from "@/lib/exam-print";
+import { normalizeHex } from "./themes";
+
+/** Mix `weight` (0..1) of `b` into `a` in gamma-encoded sRGB — the same maths `color-mix(in srgb, …)` uses. */
+export function mixSrgbHex(a: string, b: string, weight: number): string {
+  const channels = (hex: string): [number, number, number] => {
+    const h = normalizeHex(hex);
+    return [
+      parseInt(h.slice(1, 3), 16),
+      parseInt(h.slice(3, 5), 16),
+      parseInt(h.slice(5, 7), 16),
+    ];
+  };
+  const first = channels(a);
+  const second = channels(b);
+  const t = Math.max(0, Math.min(1, weight));
+  const to = (n: number) =>
+    Math.max(0, Math.min(255, Math.round(n)))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${to(first[0]! + (second[0]! - first[0]!) * t)}${to(first[1]! + (second[1]! - first[1]!) * t)}${to(first[2]! + (second[2]! - first[2]!) * t)}`;
+}
+
+/** `color-mix(in srgb, <ink> <pct>%, transparent)` as precomputed `rgba()`. */
+function inkAlpha(ink: string, pct: number): string {
+  const h = normalizeHex(ink);
+  const r = parseInt(h.slice(1, 3), 16);
+  const g = parseInt(h.slice(3, 5), 16);
+  const b = parseInt(h.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${pct / 100})`;
+}
+
+/**
+ * Precomputed tints of a document ink, as the `--document-ink-<pct>` custom
+ * properties `module-markdown.tsx` reads.
+ *
+ * The markdown tints were `color-mix(in srgb, var(--document-ink) N%,
+ * transparent)` in Tailwind arbitrary values, which the build-time resolver
+ * cannot fix: `--document-ink` is set at runtime from the document theme,
+ * so the mix has to be precomputed where the ink is known — here, and in
+ * `cheatSheetRootStyle`, which overrides the ink. Chromium 109 supports
+ * `var()` + `rgba()`, but not `color-mix()`.
+ */
+export function documentInkAlphaVars(ink: string): Record<string, string> {
+  return {
+    "--document-ink-85": inkAlpha(ink, 85),
+    "--document-ink-25": inkAlpha(ink, 25),
+    "--document-ink-20": inkAlpha(ink, 20),
+    "--document-ink-16": inkAlpha(ink, 16),
+    "--document-ink-8": inkAlpha(ink, 8),
+    "--document-ink-6": inkAlpha(ink, 6),
+  };
+}
 
 interface DocumentThemeDesign {
   screenPage: string;
@@ -969,14 +1021,18 @@ export function documentThemeStyle(
 ): CSSProperties {
   const selected = DOCUMENT_THEME_DESIGNS[theme];
   const highlight = getDocumentHighlight(theme);
+  const ink = mode === "paper" ? selected.paperInk : selected.screenInk;
   return {
+    ...documentInkAlphaVars(ink),
     "--document-page": mode === "paper" ? selected.paperPage : selected.screenPage,
     "--document-surface": mode === "paper" ? selected.paperSurface : selected.screenSurface,
-    "--document-ink": mode === "paper" ? selected.paperInk : selected.screenInk,
+    "--document-ink": ink,
     "--document-muted":
       mode === "paper"
         ? selected.paperMuted
-        : `color-mix(in srgb, ${selected.screenInk} 68%, ${selected.screenPage})`,
+        : // Was color-mix(in srgb, screenInk 68%, screenPage): the same
+          // mix precomputed, so --document-muted is plain hex on 109 too.
+          mixSrgbHex(selected.screenInk, selected.screenPage, 0.32),
     "--document-body-font": selected.bodyFont,
     "--document-heading-font": selected.headingFont,
     "--document-line-height": selected.lineHeight,

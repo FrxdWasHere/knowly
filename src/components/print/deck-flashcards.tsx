@@ -837,8 +837,11 @@ function FlashcardSheet({
           style={{
             width: dims.width,
             height: dims.height,
-            boxShadow: "0 24px 60px -34px color-mix(in oklab, var(--foreground) 42%, transparent)",
-            border: "1px solid color-mix(in oklab, var(--foreground) 12%, transparent)",
+            boxShadow: "0 24px 60px -34px rgba(0, 0, 0, 0.42)",
+            // Preview chrome only — the foreground-tinted color-mix()
+            // ring is replaced with plain black rgba() for Chromium 109,
+            // which drops the whole declaration otherwise.
+            border: "1px solid rgba(0, 0, 0, 0.12)",
           }}
         >
           {perSheet === 1 ? (

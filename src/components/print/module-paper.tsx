@@ -66,6 +66,7 @@ import type { CourseBlock, Deck, Module, Question } from "@/lib/types";
 import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-designs";
 import { readableAccent } from "@/lib/print-colors";
 import { getColorTheme } from "@/lib/themes";
+import { alphaCssColor, mixCssColors } from "@/lib/chromium109-color-mix";
 import { cn } from "@/lib/utils";
 
 /* --------------------------------------------------------------------- *
@@ -159,8 +160,14 @@ const FOOTER_H = 28;
 /** Breathing room kept below the last line so nothing ever kisses the footer. */
 const CONTENT_BOTTOM_CLEAR = 14;
 
-/** Works for any CSS color (hex of any length, rgb(), hsl(), names). */
+/**
+ * `color-mix(in srgb, <color> <pct>%, transparent)` precomputed to `rgba()`
+ * for Chromium 109. Call sites pass the resolved hex accent (`accentHex`,
+ * threaded from the paper root); a `var()` colour falls back to the raw
+ * `color-mix()` string, which modern browsers still render.
+ */
 const withAlpha = (color: string, alphaPct: number) =>
+  alphaCssColor(color, alphaPct) ??
   `color-mix(in srgb, ${color} ${alphaPct}%, transparent)`;
 
 /* --------------------------------------------------------------------- *
@@ -183,28 +190,34 @@ interface CoverTone {
 function coverTone(moduleColor: string, themeId: string): CoverTone {
   const accent = moduleColor || DEFAULT_ACCENT;
   const theme = themeId === "module" ? undefined : getColorTheme(themeId);
+  // Every mix is precomputed to hex for Chromium 109 (see `mix` in
+  // cover-designs.tsx). `mixCssColors` falls back to the raw color-mix()
+  // when an input is a var() — coverTone only ever receives hex here.
+  const mix = (a: string, pct: number, b: string, pct2?: number) =>
+    mixCssColors(a, pct, b, "oklab", pct2) ??
+    `color-mix(in oklab, ${a} ${pct}%, ${b}${pct2 !== undefined ? ` ${pct2}%` : ""})`;
   if (!theme) {
     return {
       start: accent,
-      middle: `color-mix(in oklab, ${accent} 52%, #0d131b)`,
+      middle: mix(accent, 52, "#0d131b"),
       deep: "#0d131b",
-      glow: `color-mix(in oklab, ${accent} 78%, #ffffff 24%)`,
+      glow: mix(accent, 78, "#ffffff", 24),
     };
   }
   const { primary, accent: themeAccent, background } = theme.colors;
   if (theme.mode === "dark") {
     return {
       start: primary,
-      middle: `color-mix(in oklab, ${primary} 52%, ${background})`,
+      middle: mix(primary, 52, background),
       deep: background,
-      glow: `color-mix(in oklab, ${themeAccent} 74%, #ffffff 26%)`,
+      glow: mix(themeAccent, 74, "#ffffff", 26),
     };
   }
   return {
-    start: `color-mix(in oklab, ${primary} 78%, #10161f 22%)`,
-    middle: `color-mix(in oklab, ${primary} 34%, #0d131b 66%)`,
-    deep: `color-mix(in oklab, ${primary} 30%, #0d131b 70%)`,
-    glow: `color-mix(in oklab, ${themeAccent} 62%, #ffffff 38%)`,
+    start: mix(primary, 78, "#10161f", 22),
+    middle: mix(primary, 34, "#0d131b", 66),
+    deep: mix(primary, 30, "#0d131b", 70),
+    glow: mix(themeAccent, 62, "#ffffff", 38),
   };
 }
 
@@ -510,33 +523,37 @@ const unitSpacePad = (unit: ModuleUnit, factor = 1, theme?: ExamTheme) => {
 const DIFFICULTY_LABEL = ["", "Intro", "Core", "Advanced"] as const;
 
 const TONE_BG: Record<string, { border: string; bg: string; text: string; label: string }> = {
+  // The border/bg values were oklch() with alpha; Chromium 109 needs
+  // plain rgba() (inline styles never pass through Lightning CSS). Each
+  // value is the oklch colour gamut-mapped to sRGB, e.g. info is
+  // oklch(0.55 0.17 265) = rgb(63 105 211).
   info: {
-    border: "oklch(0.55 0.17 265 / 0.35)",
-    bg: "oklch(0.55 0.17 265 / 0.08)",
+    border: "rgba(63, 105, 211, 0.35)",
+    bg: "rgba(63, 105, 211, 0.08)",
     text: "#3b5bdb",
     label: "Note",
   },
   tip: {
-    border: "oklch(0.62 0.15 155 / 0.4)",
-    bg: "oklch(0.62 0.15 155 / 0.1)",
+    border: "rgba(15, 160, 92, 0.4)",
+    bg: "rgba(15, 160, 92, 0.1)",
     text: "#127a4a",
     label: "Tip",
   },
   warning: {
-    border: "oklch(0.68 0.16 70 / 0.45)",
-    bg: "oklch(0.68 0.16 70 / 0.11)",
+    border: "rgba(213, 131, 0, 0.45)",
+    bg: "rgba(213, 131, 0, 0.11)",
     text: "#a05e0a",
     label: "Watch out",
   },
   definition: {
-    border: "oklch(0.58 0.17 285 / 0.4)",
-    bg: "oklch(0.58 0.17 285 / 0.1)",
+    border: "rgba(115, 102, 217, 0.4)",
+    bg: "rgba(115, 102, 217, 0.1)",
     text: "#7048c8",
     label: "Key idea",
   },
   example: {
-    border: "oklch(0.62 0.15 155 / 0.4)",
-    bg: "oklch(0.62 0.15 155 / 0.1)",
+    border: "rgba(15, 160, 92, 0.4)",
+    bg: "rgba(15, 160, 92, 0.1)",
     text: "#127a4a",
     label: "Example",
   },
@@ -1025,6 +1042,7 @@ export function ModulePaper({
             decks={decks}
             coverTheme={options.coverTheme}
             theme={options.theme}
+            accentHex={paperAccent ?? skin.accent}
             spacingFactor={spacingFactor}
             friendly={options.printStyle === "friendly"}
             numberStyle={options.numberStyle ?? "dot"}
@@ -1060,6 +1078,7 @@ export function ModulePaper({
               module={module}
               padX={padX}
               accent={accent}
+              accentHex={paperAccent ?? skin.accent}
               coverTheme={options.coverTheme}
               theme={options.theme}
               friendly={options.printStyle === "friendly"}
@@ -1076,6 +1095,7 @@ export function ModulePaper({
               decks={decks}
               coverTheme={options.coverTheme}
               theme={options.theme}
+              accentHex={paperAccent ?? skin.accent}
               flush={unitIndex === 0}
               spacingFactor={spacingFactor}
               friendly={options.printStyle === "friendly"}
@@ -1222,6 +1242,7 @@ function UnitSpace({
   decks,
   coverTheme,
   theme,
+  accentHex,
   flush,
   spacingFactor,
   friendly,
@@ -1235,6 +1256,12 @@ function UnitSpace({
   coverTheme?: string;
   /** paper theme, so the in-flow hero matches the cover */
   theme?: ExamTheme;
+  /**
+   * Resolved hex accent (paperAccent ?? skin.accent): the value --exam-accent
+   * is set from, for precomputing color-mix() calls Chromium 109 cannot
+   * evaluate. UnitView keeps the var() form for direct styles.
+   */
+  accentHex: string;
   /** first unit on a page: the inter-unit spacing above is dropped */
   flush?: boolean;
   /** density factor (0.6–1.5) the inter-unit gap scales by */
@@ -1259,6 +1286,7 @@ function UnitSpace({
         decks={decks}
         coverTheme={coverTheme}
         theme={theme}
+        accentHex={accentHex}
         friendly={friendly}
         numberStyle={numberStyle}
         optionCase={optionCase}
@@ -1278,6 +1306,7 @@ function UnitView({
   decks,
   coverTheme,
   theme,
+  accentHex,
   friendly,
   numberStyle,
   optionCase,
@@ -1288,6 +1317,8 @@ function UnitView({
   decks: Deck[];
   coverTheme?: string;
   theme?: ExamTheme;
+  /** Resolved hex accent — see UnitSpace. */
+  accentHex: string;
   /** friendly (ink-saving) mode: the in-flow hero resets like the cover */
   friendly?: boolean;
   numberStyle: ExamOptions["numberStyle"];
@@ -1296,14 +1327,19 @@ function UnitView({
 }) {
   const data = unit.data;
   const accent = "var(--exam-accent)";
-  const accentInk = `color-mix(in oklab, ${accent} 78%, #171c26 22%)`;
+  // Precomputed from the hex accent for Chromium 109; a var() accent on
+  // first paint (before the paperAccent probe resolves) falls back to the
+  // raw color-mix(), which modern browsers still render.
+  const accentInk =
+    mixCssColors(accentHex, 78, "#171c26", "oklab") ??
+    `color-mix(in oklab, ${accent} 78%, #171c26 22%)`;
 
   switch (data.kind) {
     case "hero": {
       // the in-flow hero wears the same design as the cover
       const heroDesign = coverDesign(
         theme ?? "classic",
-        coverTone(accent, coverTheme ?? "module").start,
+        coverTone(accentHex, coverTheme ?? "module").start,
         friendly,
       );
       // `height` marks the compact hero and caps it at about a third of the
@@ -1378,7 +1414,7 @@ function UnitView({
       return (
         <div
           className="rounded-xl px-4 py-3.5"
-          style={{ borderLeft: `3px solid ${accent}`, background: withAlpha(accent, 5) }}
+          style={{ borderLeft: `3px solid ${accent}`, background: withAlpha(accentHex, 5) }}
         >
           <p
             className="text-[0.74em] font-bold uppercase tracking-[0.2em]"
@@ -1404,7 +1440,7 @@ function UnitView({
       return (
         <ModuleMarkdownText
           variant="paper"
-          accent={accent}
+          accent={accentHex}
           theme={theme ?? "classic"}
           markdown={data.text}
           suggestedHighlights={data.suggestedHighlights}
@@ -1428,7 +1464,7 @@ function UnitView({
           >
             <ModuleMarkdownText
               variant="paper"
-              accent={accent}
+              accent={accentHex}
               theme={theme ?? "classic"}
               markdown={body}
               suggestedHighlights={data.block.highlightedText}
@@ -1450,7 +1486,7 @@ function UnitView({
           <div className="mt-1">
             <ModuleMarkdownText
               variant="paper"
-              accent={accent}
+              accent={accentHex}
               theme={theme ?? "classic"}
               markdown={body}
               suggestedHighlights={data.block.highlightedText}
@@ -1470,7 +1506,7 @@ function UnitView({
           >
             <ModuleMarkdownText
               variant="paper"
-              accent={accent}
+              accent={accentHex}
               theme={theme ?? "classic"}
               markdown={body}
               suggestedHighlights={data.block.highlightedText}
@@ -1492,7 +1528,7 @@ function UnitView({
           <div className="mt-1">
             <ModuleMarkdownText
               variant="paper"
-              accent={accent}
+              accent={accentHex}
               theme={theme ?? "classic"}
               markdown={body}
               suggestedHighlights={data.block.highlightedText}
@@ -1511,7 +1547,7 @@ function UnitView({
               loading="eager"
               decoding="sync"
               className="mx-auto max-h-64 rounded-xl object-contain"
-              style={{ border: `1px solid ${withAlpha(accent, 27)}` }}
+              style={{ border: `1px solid ${withAlpha(accentHex, 27)}` }}
             />
           )}
           {data.block.caption && (
@@ -1538,7 +1574,7 @@ function UnitView({
         return (
           <div
             className="rounded-xl px-4 py-3.5"
-            style={{ borderLeft: `3px solid ${accent}`, background: withAlpha(accent, 6) }}
+            style={{ borderLeft: `3px solid ${accent}`, background: withAlpha(accentHex, 6) }}
           >
             <p className="flex items-center gap-2.5">
               {isClassicTheme(theme) ? (
@@ -1567,7 +1603,7 @@ function UnitView({
       return (
         <div
           className="rounded-xl px-4 py-3.5"
-          style={{ borderLeft: `3px solid ${accent}`, background: withAlpha(accent, 6) }}
+          style={{ borderLeft: `3px solid ${accent}`, background: withAlpha(accentHex, 6) }}
         >
           <p className="flex items-center gap-2.5">
             {isClassicTheme(theme) ? (
@@ -1592,7 +1628,7 @@ function UnitView({
               aria-hidden
               className="ml-auto inline-block h-2 w-8 shrink-0 rounded-full"
               style={{
-                background: `repeating-linear-gradient(90deg, ${withAlpha(accent, 40)} 0 3px, transparent 3px 6px)`,
+                background: `repeating-linear-gradient(90deg, ${withAlpha(accentHex, 40)} 0 3px, transparent 3px 6px)`,
               }}
             />
           </p>
@@ -1623,7 +1659,7 @@ function UnitView({
       return (
         <div
           className="rounded-xl border border-dashed px-4 py-3.5"
-          style={{ borderColor: withAlpha(accent, 53), background: withAlpha(accent, 3) }}
+          style={{ borderColor: withAlpha(accentHex, 53), background: withAlpha(accentHex, 3) }}
         >
           <p className="flex items-center gap-2.5">
             <span
@@ -1655,7 +1691,7 @@ function UnitView({
     }
     case "notes":
       return (
-        <div className="pl-3.5" style={{ borderLeft: `3px solid ${withAlpha(accent, 33)}` }}>
+        <div className="pl-3.5" style={{ borderLeft: `3px solid ${withAlpha(accentHex, 33)}` }}>
           {data.first !== false && (
             <p
               className="text-[0.72em] font-bold uppercase tracking-[0.2em]"
@@ -1666,7 +1702,7 @@ function UnitView({
           )}
           <ModuleMarkdownText
             variant="paper"
-            accent={accent}
+            accent={accentHex}
             theme={theme ?? "classic"}
             markdown={data.text}
           />
@@ -1880,6 +1916,7 @@ function TitlePageBody({
   module,
   padX,
   accent,
+  accentHex,
   coverTheme,
   theme,
   friendly,
@@ -1887,6 +1924,8 @@ function TitlePageBody({
   module: Module;
   padX: number;
   accent: string;
+  /** Resolved hex accent — see UnitSpace. */
+  accentHex: string;
   coverTheme: string;
   /** paper theme: it owns the cover's design, surface and ink */
   theme?: string;
@@ -1895,7 +1934,7 @@ function TitlePageBody({
 }) {
   const objectives = module.objectives.slice(0, 4);
   // the cover palette control still chooses the hue; the theme chooses the design
-  const design = coverDesign(theme ?? "classic", coverTone(accent, coverTheme).start, friendly);
+  const design = coverDesign(theme ?? "classic", coverTone(accentHex, coverTheme).start, friendly);
   return (
     <div
       className="module-hero relative flex size-full flex-col overflow-hidden px-[13%] py-[9%]"
@@ -2051,9 +2090,11 @@ export function ModuleSheet({
             height: dims.height,
             boxSizing: "border-box",
             // ring + shadow instead of a border: the content box is the same
-            // size on screen and in print
+            // size on screen and in print. Preview chrome only — the old
+            // foreground-tinted color-mix() is replaced with plain black
+            // rgba() because Chromium 109 drops the whole declaration.
             boxShadow:
-              "0 0 0 1px color-mix(in oklab, var(--foreground) 12%, transparent), 0 24px 60px -34px color-mix(in oklab, var(--foreground) 42%, transparent)",
+              "0 0 0 1px rgba(0, 0, 0, 0.12), 0 24px 60px -34px rgba(0, 0, 0, 0.42)",
           }}
         >
           {fullBleed ? (

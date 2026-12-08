@@ -12,6 +12,7 @@ import {
 } from "@/lib/reading-highlights";
 import type { ReadingHighlight } from "@/lib/types";
 import { documentThemeStyle, getDocumentThemeDesign } from "@/lib/document-themes";
+import { alphaCssColor } from "@/lib/chromium109-color-mix";
 import { cn } from "@/lib/utils";
 
 /**
@@ -32,7 +33,7 @@ const sharedClass = cn(
   "[&_h2]:relative [&_h2]:mt-[calc(1.5rem*var(--paper-gap,1))] [&_h2]:mb-[calc(0.625rem*var(--paper-gap,1))] [&_h2]:pl-[1.05em] [&_h2]:text-[1.16em] [&_h2]:font-bold [&_h2]:leading-snug [&_h2]:tracking-tight",
   "[&_h2]:before:absolute [&_h2]:before:left-0 [&_h2]:before:top-[0.3em] [&_h2]:before:size-[0.4em] [&_h2]:before:rotate-45 [&_h2]:before:rounded-[0.1em] [&_h2]:before:content-[''] [&_h2]:before:bg-[color:var(--md-accent)]",
   "[&_h3]:mt-[calc(1rem*var(--paper-gap,1))] [&_h3]:mb-[calc(0.5rem*var(--paper-gap,1))] [&_h3]:text-[1.03em] [&_h3]:font-semibold [&_h3]:tracking-[0.01em]",
-  "[&_h4]:mt-[calc(0.75rem*var(--paper-gap,1))] [&_h4]:mb-[calc(0.25rem*var(--paper-gap,1))] [&_h4]:text-[0.95em] [&_h4]:font-semibold [&_h4]:uppercase [&_h4]:tracking-[0.06em] [&_h4]:text-[color:color-mix(in_srgb,var(--document-ink)_85%,transparent)]",
+  "[&_h4]:mt-[calc(0.75rem*var(--paper-gap,1))] [&_h4]:mb-[calc(0.25rem*var(--paper-gap,1))] [&_h4]:text-[0.95em] [&_h4]:font-semibold [&_h4]:uppercase [&_h4]:tracking-[0.06em] [&_h4]:text-[color:var(--document-ink-85)]",
   "[&_h5]:mt-[calc(0.75rem*var(--paper-gap,1))] [&_h5]:mb-[calc(0.25rem*var(--paper-gap,1))] [&_h5]:font-semibold",
   // links & emphasis
   "[&_a]:font-medium [&_a]:underline [&_a]:underline-offset-[0.2em] [&_a]:decoration-dotted [&_a]:decoration-[color:var(--md-accent)]",
@@ -52,7 +53,7 @@ const sharedClass = cn(
   // inline code — tinted from the document ink, never the app --muted:
   // on a dark document page (terminal, neon) the app muted token would
   // paint a near-white chip behind dark-page text.
-  "[&_code:not(pre code)]:rounded-[0.3em] [&_code:not(pre code)]:bg-[color:color-mix(in_srgb,var(--document-ink)_8%,transparent)] [&_code:not(pre code)]:px-[0.35em] [&_code:not(pre code)]:py-[0.12em] [&_code:not(pre code)]:text-[0.87em] [&_code:not(pre code)]:font-mono",
+  "[&_code:not(pre code)]:rounded-[0.3em] [&_code:not(pre code)]:bg-[color:var(--document-ink-8)] [&_code:not(pre code)]:px-[0.35em] [&_code:not(pre code)]:py-[0.12em] [&_code:not(pre code)]:text-[0.87em] [&_code:not(pre code)]:font-mono",
   "[&_pre]:my-[calc(0.8em*var(--paper-gap,1))] [&_pre]:overflow-auto [&_pre]:whitespace-pre-wrap [&_pre]:break-words",
   "[&_img]:mx-auto [&_img]:block [&_img]:max-w-full [&_hr]:my-0 [&_hr]:border-0",
   // tables — measured cells, generous padding
@@ -64,11 +65,11 @@ const sharedClass = cn(
 // --muted, --foreground) belong to the app chrome around the page, and
 // would paint light-app colours onto dark document pages.
 const screenClass = cn(
-  "[&_td]:border-[color:color-mix(in_srgb,var(--document-ink)_16%,transparent)] [&_pre]:my-[calc(0.8em*var(--paper-gap,1))] [&_pre]:rounded-2xl [&_pre]:border [&_pre]:border-[color:color-mix(in_srgb,var(--document-ink)_16%,transparent)] [&_pre]:bg-[color:color-mix(in_srgb,var(--document-ink)_6%,transparent)] [&_pre]:p-3.5 [&_pre]:text-[0.86em] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-[1em] [&_pre_code]:text-[color:var(--document-ink)] [&_img]:my-3 [&_img]:rounded-2xl [&_img]:border [&_img]:border-[color:color-mix(in_srgb,var(--document-ink)_16%,transparent)] [&_img]:shadow-sm",
+  "[&_td]:border-[color:var(--document-ink-16)] [&_pre]:my-[calc(0.8em*var(--paper-gap,1))] [&_pre]:rounded-2xl [&_pre]:border [&_pre]:border-[color:var(--document-ink-16)] [&_pre]:bg-[color:var(--document-ink-6)] [&_pre]:p-3.5 [&_pre]:text-[0.86em] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-[1em] [&_pre_code]:text-[color:var(--document-ink)] [&_img]:my-3 [&_img]:rounded-2xl [&_img]:border [&_img]:border-[color:var(--document-ink-16)] [&_img]:shadow-sm",
 );
 
 const paperClass = cn(
-  "[&_td]:border-[color:color-mix(in_srgb,var(--document-ink)_16%,transparent)] [&_pre]:my-[calc(0.8em*var(--paper-gap,1))] [&_pre]:rounded-[0.5em] [&_pre]:bg-[color:color-mix(in_srgb,var(--document-ink)_6%,transparent)] [&_pre]:p-3 [&_pre]:text-[0.88em] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_img]:my-[calc(0.5rem*var(--paper-gap,1))] [&_img]:rounded-[0.5em]",
+  "[&_td]:border-[color:var(--document-ink-16)] [&_pre]:my-[calc(0.8em*var(--paper-gap,1))] [&_pre]:rounded-[0.5em] [&_pre]:bg-[color:var(--document-ink-6)] [&_pre]:p-3 [&_pre]:text-[0.88em] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_img]:my-[calc(0.5rem*var(--paper-gap,1))] [&_img]:rounded-[0.5em]",
 );
 
 interface MarkdownNode {
@@ -357,19 +358,19 @@ export function ModuleMarkdownText({
     },
     hr: () => (
       <div aria-hidden className="my-[1.1em] flex items-center justify-center gap-2">
-        <span className="h-px flex-1 bg-[color:color-mix(in_srgb,var(--document-ink)_25%,transparent)]" />
+        <span className="h-px flex-1 bg-[color:var(--document-ink-25)]" />
         <span
           className="size-[0.45em] rotate-45 rounded-[0.1em]"
           style={{ background: safeAccent }}
         />
-        <span className="h-px flex-1 bg-[color:color-mix(in_srgb,var(--document-ink)_25%,transparent)]" />
+        <span className="h-px flex-1 bg-[color:var(--document-ink-25)]" />
       </div>
     ),
     table: ({ children }: { children?: ReactNode }) => (
       <div
         className={cn(
           "my-[0.85em] overflow-x-auto rounded-[0.6em] border",
-          "border-[color:color-mix(in_srgb,var(--document-ink)_20%,transparent)]",
+          "border-[color:var(--document-ink-20)]",
         )}
       >
         <table className="w-full border-collapse">{children}</table>
@@ -379,7 +380,12 @@ export function ModuleMarkdownText({
       <th
         className=""
         style={{
-          background: `color-mix(in oklab, ${safeAccent} 14%, transparent)`,
+          // A tint of the accent over transparent is just the accent at
+          // 14% alpha, whatever the mix space — precomputed for 109; a
+          // var() accent falls back to the raw color-mix() (modern only).
+          background:
+            alphaCssColor(safeAccent, 14) ??
+            `color-mix(in oklab, ${safeAccent} 14%, transparent)`,
         }}
       >
         {children}

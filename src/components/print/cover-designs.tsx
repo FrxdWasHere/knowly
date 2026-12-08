@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { EXAM_THEMES } from "@/lib/exam-print";
 import { luminance } from "@/lib/themes";
+import { mixCssColors } from "@/lib/chromium109-color-mix";
 
 /**
  * Cover designs for the paper themes.
@@ -35,7 +36,16 @@ export interface CoverDesign {
   fill: string;
 }
 
-const mix = (a: string, pct: number, b: string) => `color-mix(in oklab, ${a} ${pct}%, ${b})`;
+/**
+ * `color-mix(in oklab, a pct%, b)` precomputed to hex/rgba for Chromium 109.
+ * The cover gradient is the worst 109 casualty in the app: an invalid
+ * gradient drops the whole cover background blank, and SVG fills fall back
+ * to black. A `var()` accent (the print papers pass `var(--exam-accent)`)
+ * cannot be precomputed, so it falls back to the raw `color-mix()` — the
+ * call sites must pass the resolved hex accent for the fix to land.
+ */
+const mix = (a: string, pct: number, b: string) =>
+  mixCssColors(a, pct, b, "oklab") ?? `color-mix(in oklab, ${a} ${pct}%, ${b})`;
 
 /** Light covers share one dark reading palette; only the surface differs. */
 const lightInk = {
