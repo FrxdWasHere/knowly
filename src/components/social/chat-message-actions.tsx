@@ -1,0 +1,274 @@
+/**
+ * Per-message actions menu + inline editor (chat features, theme B).
+ *
+ * The menu replaces the single "Delete" button `ChatMessageRow`
+ * renders for own messages (see the integration spec in the wave
+ * report): one "•••" trigger per row, opening Reply / Forward /
+ * Pin / Edit / Delete for me / Unsend. "Unsend for everyone" (the
+ * existing hard delete) appears only for my own messages inside the
+ * 60-minute window (`canUnsend`); after that only "Delete for me".
+ *
+ * Pure props + local open state only, so the closed menu renders
+ * with renderToStaticMarkup in tests.
+ */
+import { useState } from "react";
+import { EyeOff, Forward, MoreHorizontal, Pencil, Pin, Reply, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { canUnsend, quoteExcerpt } from "@/lib/social/chat-actions";
+import type { ChatMessage } from "@/lib/social/types";
+import { cn } from "@/lib/utils";
+
+export interface ChatMessageActionsProps {
+  message: ChatMessage;
+  /** True when the viewer sent this message. */
+  mine: boolean;
+  /** Open a reply to this message (composer focuses with the quote set). */
+  onReply: (message: ChatMessage) => void;
+  /** Open the forward picker for this message. */
+  onForward: (message: ChatMessage) => void;
+  /** Pin when unpinned, unpin when pinned. */
+  onPinToggle: (message: ChatMessage) => void;
+  /** Open the inline editor for this message. */
+  onEdit: (message: ChatMessage) => void;
+  /** Hide this message for the viewer only. */
+  onDeleteForMe: (message: ChatMessage) => void;
+  /** Hard-delete for everyone (existing `deleteMessage` path). */
+  onUnsend: (message: ChatMessage) => void;
+  /** Render the menu open (tests only). */
+  defaultOpen?: boolean;
+}
+
+function MenuItem({
+  onClick,
+  label,
+  destructive = false,
+  children,
+}: {
+  onClick: () => void;
+  label: string;
+  destructive?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      aria-label={label}
+      className={cn(
+        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-2",
+        destructive ? "text-destructive" : "text-foreground",
+      )}
+    >
+      {children}
+      <span>{label}</span>
+    </button>
+  );
+}
+
+export function ChatMessageActionsMenu({
+  message,
+  mine,
+  onReply,
+  onForward,
+  onPinToggle,
+  onEdit,
+  onDeleteForMe,
+  onUnsend,
+  defaultOpen = false,
+}: ChatMessageActionsProps) {
+  const [open, setOpen] = useState(defaultOpen);
+  const pinned = Boolean(message.pinned_at);
+  const showUnsend = mine && canUnsend(message.created_at);
+
+  const pick = (fn: (message: ChatMessage) => void) => () => {
+    setOpen(false);
+    fn(message);
+  };
+
+  return (
+    <div className="relative">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        onClick={() => setOpen((v) => !v)}
+        aria-label="Message actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Message actions"
+        className="size-7 text-muted-foreground hover:text-foreground"
+      >
+        <MoreHorizontal className="size-4" aria-hidden />
+      </Button>
+      {open && (
+        <>
+          {/* Click-outside / Escape catcher: transparent full-screen layer. */}
+          <button
+            type="button"
+            aria-label="Close message actions"
+            className="fixed inset-0 z-40 cursor-default"
+            onClick={() => setOpen(false)}
+          />
+          <div
+            role="menu"
+            aria-label="Message actions"
+            className="absolute right-0 z-50 mt-1 w-52 rounded-lg border border-border bg-card p-1 shadow-lg"
+          >
+            <MenuItem onClick={pick(onReply)} label="Reply">
+              <Reply className="size-4" aria-hidden />
+            </MenuItem>
+            <MenuItem onClick={pick(onForward)} label="Forward">
+              <Forward className="size-4" aria-hidden />
+            </MenuItem>
+            <MenuItem onClick={pick(onPinToggle)} label={pinned ? "Unpin message" : "Pin message"}>
+              <Pin className="size-4" aria-hidden />
+            </MenuItem>
+            {mine && (
+              <MenuItem onClick={pick(onEdit)} label="Edit message">
+                <Pencil className="size-4" aria-hidden />
+              </MenuItem>
+            )}
+            <MenuItem onClick={pick(onDeleteForMe)} label="Delete for me">
+              <EyeOff className="size-4" aria-hidden />
+            </MenuItem>
+            {showUnsend && (
+              <MenuItem onClick={pick(onUnsend)} label="Unsend for everyone" destructive>
+                <Trash2 className="size-4" aria-hidden />
+              </MenuItem>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Inline message editor                                               */
+/* ------------------------------------------------------------------ */
+export function ChatMessageEditor({
+  message,
+  onSave,
+  onCancel,
+  saving = false,
+}: {
+  message: ChatMessage;
+  /** Called with the trimmed new body (1–2000 chars, validated upstream). */
+  onSave: (body: string) => void;
+  onCancel: () => void;
+  saving?: boolean;
+}) {
+  const [draft, setDraft] = useState(message.body);
+  const trimmed = draft.trim();
+  const canSave = trimmed.length > 0 && trimmed.length <= 2000 && trimmed !== message.body;
+
+  return (
+    <div className="mt-1">
+      <Textarea
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onCancel();
+          if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSave) {
+            onSave(trimmed);
+          }
+        }}
+        aria-label="Edit message"
+        maxLength={2000}
+        rows={2}
+        autoFocus
+        disabled={saving}
+        className="text-sm"
+      />
+      <p className="mt-1 text-xs text-muted-foreground">
+        Escape to cancel · Ctrl+Enter to save · {trimmed.length}/2000
+      </p>
+      <div className="mt-2 flex gap-2">
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => onSave(trimmed)}
+          disabled={!canSave || saving}
+        >
+          {saving ? "Saving…" : "Save"}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={saving}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Forward destination picker                                          */
+/* ------------------------------------------------------------------ */
+
+/** One row in the forward picker: a conversation to forward into. */
+export interface ForwardTarget {
+  id: string;
+  /** Display name (group title or the other person's name). */
+  title: string;
+  kind: "dm" | "group";
+}
+
+/**
+ * Pick the conversation a message is forwarded into. The route feeds
+ * it from the thread list (`ChatThreadSummary` → title via
+ * `threadDisplayName`) and calls `onPick` with the chosen thread id;
+ * the route then calls `forwardMessage(source, threadId)`.
+ */
+export function ChatForwardPicker({
+  message,
+  targets,
+  onPick,
+  onCancel,
+}: {
+  /** The message being forwarded (shown as context). */
+  message: ChatMessage;
+  targets: ForwardTarget[];
+  onPick: (threadId: string) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div
+      role="dialog"
+      aria-label="Forward message to…"
+      className="w-full max-w-sm rounded-lg border border-border bg-card p-3 shadow-lg"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Forward to…</h3>
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+      <p className="mt-1 truncate text-xs text-muted-foreground">
+        “{quoteExcerpt(message.body, 80)}”
+      </p>
+      {targets.length === 0 ? (
+        <p className="py-4 text-center text-sm text-muted-foreground">
+          No conversations to forward to yet.
+        </p>
+      ) : (
+        <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto">
+          {targets.map((target) => (
+            <li key={target.id}>
+              <button
+                type="button"
+                onClick={() => onPick(target.id)}
+                className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-surface-2"
+              >
+                <span className="min-w-0 truncate">{target.title}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {target.kind === "group" ? "Group" : "Direct"}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

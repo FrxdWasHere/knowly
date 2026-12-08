@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { ChatMessageActionsMenu } from "./chat-message-actions";
 import { NotificationBadge } from "./notification-badge";
 import { VerifiedBadge } from "./profile-chip";
 import {
@@ -268,9 +269,31 @@ describe("ChatMessageList", () => {
     expect(html).toContain('aria-label="Verified account"');
   });
 
-  it("shows the delete control on my own messages", () => {
+  it("shows the message-actions menu on my own messages, with delete controls inside", () => {
     const html = renderToStaticMarkup(<ChatMessageList {...listProps} />);
-    expect(html).toContain('aria-label="Delete message"');
+    // Delete moved into the per-message "•••" menu (chat features): the
+    // trigger renders per row; the items render with the menu open.
+    expect(html).toContain('aria-label="Message actions"');
+    const menuHtml = renderToStaticMarkup(
+      <ChatMessageActionsMenu
+        message={message({
+          id: "m-own",
+          sender_id: "user-a",
+          body: "my reply",
+          created_at: new Date().toISOString(),
+        })}
+        mine
+        onReply={noop}
+        onForward={noop}
+        onPinToggle={noop}
+        onEdit={noop}
+        onDeleteForMe={noop}
+        onUnsend={noop}
+        defaultOpen
+      />,
+    );
+    expect(menuHtml).toContain("Delete for me");
+    expect(menuHtml).toContain("Unsend for everyone");
   });
 });
 

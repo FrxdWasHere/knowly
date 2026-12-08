@@ -142,3 +142,40 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+self.addEventListener("push", (event) => {
+  const data = (() => {
+    try {
+      return event.data ? event.data.json() : null;
+    } catch {
+      return null;
+    }
+  })();
+  const title = (data && data.title) || "Knowly";
+  const body = (data && data.body) || "New message in chat";
+  const threadId = data && data.threadId;
+  const url = (data && data.url) || "/chat";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      tag: threadId ? `knowly-chat:${threadId}` : "knowly-chat",
+      data: { url, threadId: threadId ?? null },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/chat";
+  event.waitUntil(
+    (async () => {
+      const allClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const existing = allClients.find((client) => client.url.includes("/chat"));
+      if (existing) {
+        await existing.focus();
+        return;
+      }
+      await self.clients.openWindow(url);
+    })(),
+  );
+});
