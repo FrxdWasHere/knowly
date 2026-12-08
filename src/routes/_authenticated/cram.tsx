@@ -146,7 +146,7 @@ function CramPage() {
 
   if (!decks.length) {
     return (
-      <div className="panel mx-auto max-w-xl p-12 text-center">
+      <div className="panel mx-auto max-w-xl p-6 text-center sm:p-12">
         <Flame className="mx-auto size-10 text-primary" />
         <h1 className="mt-5 font-display text-2xl font-bold">Nothing to cram yet</h1>
         <p className="mt-2 text-sm text-muted-foreground">

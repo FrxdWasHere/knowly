@@ -304,6 +304,23 @@
   color: #ff8080 !important;
 }
 
+/* Long display math can be wider than a 360px phone; body uses
+   overflow-x: clip, so without this an over-wide equation is silently
+   cut off. Let the equation scroll inside its own box instead. */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* Inline math is one unbreakable run, so a long formula can overflow a
+   narrow viewport the same way. Cap it at the container and let it
+   scroll rather than clip. overflow-y is left to compute to auto (not
+   hidden) so tall glyphs and KaTeX's italic overhang are not clipped. */
+.katex {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

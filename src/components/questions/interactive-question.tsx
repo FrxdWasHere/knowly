@@ -260,7 +260,7 @@ function OrderingQuestion({ question, value, onChange, disabled, revealed }: Int
                   aria-label={`Move “${item}” up`}
                   disabled={disabled || i === 0}
                   onClick={() => move(i, i - 1)}
-                  className="grid min-h-[40px] min-w-[40px] place-items-center text-muted-foreground disabled:opacity-30 hover:text-primary"
+                  className="grid min-h-[44px] min-w-[44px] place-items-center text-muted-foreground disabled:opacity-30 hover:text-primary"
                 >
                   <ChevronUp className="size-4" aria-hidden />
                 </button>
@@ -269,7 +269,7 @@ function OrderingQuestion({ question, value, onChange, disabled, revealed }: Int
                   aria-label={`Move “${item}” down`}
                   disabled={disabled || i === order.length - 1}
                   onClick={() => move(i, i + 1)}
-                  className="grid min-h-[40px] min-w-[40px] place-items-center text-muted-foreground disabled:opacity-30 hover:text-primary"
+                  className="grid min-h-[44px] min-w-[44px] place-items-center text-muted-foreground disabled:opacity-30 hover:text-primary"
                 >
                   <ChevronDown className="size-4" aria-hidden />
                 </button>
@@ -358,7 +358,7 @@ function MatchingQuestion({ question, value, onChange, disabled, revealed }: Int
             aria-pressed={picked === r}
             onClick={() => setPicked((p) => (p === r ? null : r))}
             className={cn(
-              "rounded-full border border-border px-3 py-1.5 text-xs transition-colors",
+              "min-h-[44px] rounded-full border border-border px-3 py-1.5 text-xs transition-colors",
               used.has(r) && "opacity-30",
               picked === r && "border-primary bg-primary/15 text-primary",
               !disabled && !used.has(r) && "hover:border-primary/60",
@@ -507,7 +507,7 @@ function WordBankQuestion({ question, value, onChange, disabled, revealed }: Int
             aria-pressed={picked === w}
             onClick={() => setPicked((p) => (p === w ? null : w))}
             className={cn(
-              "rounded-full border border-border px-3 py-1.5 text-xs transition-colors",
+              "min-h-[44px] rounded-full border border-border px-3 py-1.5 text-xs transition-colors",
               !available(w) && "opacity-30",
               picked === w && "border-primary bg-primary/15 text-primary",
               !disabled && available(w) && "hover:border-primary/60",

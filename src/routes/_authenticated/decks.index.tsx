@@ -193,7 +193,7 @@ function DeckLibrary() {
       )}
 
       {decks.length === 0 ? (
-        <div className="panel grid place-items-center p-16 text-center">
+        <div className="panel grid place-items-center p-8 text-center sm:p-16">
           <Layers className="size-8 text-muted-foreground" />
           <p className="mt-4 font-medium">
             {state.decks.length === 0 ? "No decks yet" : "No decks match those filters"}
