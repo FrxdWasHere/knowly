@@ -63,6 +63,13 @@ import { StudyRoomsHubPane } from "@/components/social/study-rooms-hub";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { describeSocialError, displayHandle } from "@/lib/friends-ui";
 import {
   addGroupMember,
@@ -146,6 +153,28 @@ export const Route = createFileRoute("/_authenticated/chat")({
   ),
 });
 
+/**
+ * True while the viewport is below Tailwind's `lg` breakpoint (1024px).
+ * The member sheet mounts only then: on desktop the member list is the
+ * inline aside, and mounting a Radix modal there — even a visually
+ * hidden one — would trap focus and block the page behind it. Same
+ * `matchMedia` shape as `useCoarsePointer` in `src/hooks/use-mobile.tsx`.
+ */
+function useIsBelowLg(): boolean {
+  const [belowLg, setBelowLg] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(max-width: 1023.5px)").matches,
+  );
+
+  useEffect(() => {
+    const mql = window.matchMedia("(max-width: 1023.5px)");
+    const onChange = () => setBelowLg(mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+
+  return belowLg;
+}
+
 function ChatPage() {
   const { user } = useAuth();
   const { state, updateSettings } = useKnowly();
@@ -190,6 +219,8 @@ function ChatPage() {
   const [membersOpen, setMembersOpen] = useState(
     () => typeof window !== "undefined" && window.innerWidth >= 1280,
   );
+  // Below `lg` the member list renders as a sheet, not the aside.
+  const belowLg = useIsBelowLg();
   const [threadQuery, setThreadQuery] = useState("");
   const [messageQuery, setMessageQuery] = useState("");
   const [showGroupForm, setShowGroupForm] = useState(false);
@@ -812,6 +843,125 @@ function ChatPage() {
     )
   ) : null;
 
+  // The member panel (group settings + member list) is shared by the
+  // desktop aside and the mobile sheet below — one copy of the JSX,
+  // two mounts, so leaving a group or the admin controls never drift
+  // between the two. The sheet mount is below-`lg` only (see
+  // `useIsBelowLg`); the aside is `lg:flex` only.
+  const memberPanel = selected ? (
+    <>
+      {selectedIsGroup && (
+        <div className="space-y-2 border-b border-border px-3 py-3">
+          <h3 className="px-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+            Group settings
+          </h3>
+          {myThreadRole === "admin" ? (
+            <div className="flex gap-2">
+              <Input
+                key={selected.thread.id}
+                ref={groupRenameInputRef}
+                defaultValue={selected.thread.title ?? ""}
+                maxLength={100}
+                disabled={!configured || groupManageBusy}
+                aria-label="Group name"
+                className="h-8 min-w-0 flex-1"
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void handleRenameGroup()}
+                disabled={!configured || groupManageBusy}
+                className="h-8 shrink-0"
+              >
+                Rename
+              </Button>
+            </div>
+          ) : (
+            <p className="px-1 text-xs leading-5 text-muted-foreground">
+              Only the group admin can rename it, remove members or delete it.
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setLeaveConfirmOpen(true)}
+              disabled={!configured || groupManageBusy}
+              className="flex-1"
+            >
+              Leave group
+            </Button>
+            {myThreadRole === "admin" && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setDeleteConfirmOpen(true)}
+                disabled={!configured || groupManageBusy}
+                className="flex-1 text-destructive hover:text-destructive"
+              >
+                Delete group
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      <ChatMemberList
+        memberIds={members}
+        myId={myId ?? ""}
+        profiles={profiles}
+        isGroup={selectedIsGroup ?? false}
+        onMessage={(userId) => void handleCreateDM(userId)}
+        friendIds={friendIdSet}
+        onAvatarClick={openProfile}
+        isAdmin={selectedIsGroup === true && myThreadRole === "admin"}
+        onRemoveMember={(userId) => {
+          const profile = profiles.get(userId);
+          setRemoveTarget({
+            id: userId,
+            name: profile?.display_name ?? "this member",
+          });
+        }}
+        addMember={
+          selectedIsGroup && addableFriends.length > 0 ? (
+            <div className="mb-3 space-y-2 border-b border-border pb-3">
+              <Label
+                htmlFor="add-member"
+                className="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground"
+              >
+                Add a friend
+              </Label>
+              <select
+                id="add-member"
+                value={addPick}
+                onChange={(event) => setAddPick(event.target.value)}
+                disabled={!configured || addBusy}
+                aria-label="Add a friend to this group"
+                className="w-full rounded-lg border border-border bg-surface px-2 py-1.5 text-sm"
+              >
+                <option value="">Add a friend…</option>
+                {addableFriends.map((profile) => (
+                  <option key={profile.id} value={profile.id}>
+                    {profile.display_name}
+                  </option>
+                ))}
+              </select>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="w-full"
+                onClick={() => void handleAddMember()}
+                disabled={!addPick || addBusy}
+              >
+                <UserPlus className="size-4" aria-hidden />
+                Add
+              </Button>
+            </div>
+          ) : undefined
+        }
+      />
+    </>
+  ) : null;
+
   const somethingSelected = selectedId !== null || selectedRoomCode !== null || roomHubOpen;
 
   return (
@@ -1207,116 +1357,28 @@ function ChatPage() {
           {/* Right sidebar: member list for the active conversation. */}
           {selected && membersOpen && (
             <aside className="hidden w-60 shrink-0 flex-col border-l border-border bg-surface-2/60 lg:flex">
-              {selectedIsGroup && (
-                <div className="space-y-2 border-b border-border px-3 py-3">
-                  <h3 className="px-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
-                    Group settings
-                  </h3>
-                  {myThreadRole === "admin" ? (
-                    <div className="flex gap-2">
-                      <Input
-                        key={selected.thread.id}
-                        ref={groupRenameInputRef}
-                        defaultValue={selected.thread.title ?? ""}
-                        maxLength={100}
-                        disabled={!configured || groupManageBusy}
-                        aria-label="Group name"
-                        className="h-8 min-w-0 flex-1"
-                      />
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => void handleRenameGroup()}
-                        disabled={!configured || groupManageBusy}
-                        className="h-8 shrink-0"
-                      >
-                        Rename
-                      </Button>
-                    </div>
-                  ) : (
-                    <p className="px-1 text-xs leading-5 text-muted-foreground">
-                      Only the group admin can rename it, remove members or delete it.
-                    </p>
-                  )}
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setLeaveConfirmOpen(true)}
-                      disabled={!configured || groupManageBusy}
-                      className="flex-1"
-                    >
-                      Leave group
-                    </Button>
-                    {myThreadRole === "admin" && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setDeleteConfirmOpen(true)}
-                        disabled={!configured || groupManageBusy}
-                        className="flex-1 text-destructive hover:text-destructive"
-                      >
-                        Delete group
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-              <ChatMemberList
-                memberIds={members}
-                myId={myId ?? ""}
-                profiles={profiles}
-                isGroup={selectedIsGroup ?? false}
-                onMessage={(userId) => void handleCreateDM(userId)}
-                friendIds={friendIdSet}
-                onAvatarClick={openProfile}
-                isAdmin={selectedIsGroup === true && myThreadRole === "admin"}
-                onRemoveMember={(userId) => {
-                  const profile = profiles.get(userId);
-                  setRemoveTarget({
-                    id: userId,
-                    name: profile?.display_name ?? "this member",
-                  });
-                }}
-                addMember={
-                  selectedIsGroup && addableFriends.length > 0 ? (
-                    <div className="mb-3 space-y-2 border-b border-border pb-3">
-                      <Label
-                        htmlFor="add-member"
-                        className="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground"
-                      >
-                        Add a friend
-                      </Label>
-                      <select
-                        id="add-member"
-                        value={addPick}
-                        onChange={(event) => setAddPick(event.target.value)}
-                        disabled={!configured || addBusy}
-                        aria-label="Add a friend to this group"
-                        className="w-full rounded-lg border border-border bg-surface px-2 py-1.5 text-sm"
-                      >
-                        <option value="">Add a friend…</option>
-                        {addableFriends.map((profile) => (
-                          <option key={profile.id} value={profile.id}>
-                            {profile.display_name}
-                          </option>
-                        ))}
-                      </select>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="w-full"
-                        onClick={() => void handleAddMember()}
-                        disabled={!addPick || addBusy}
-                      >
-                        <UserPlus className="size-4" aria-hidden />
-                        Add
-                      </Button>
-                    </div>
-                  ) : undefined
-                }
-              />
+              {memberPanel}
             </aside>
+          )}
+
+          {/* Mobile: the same panel as a sheet — the only way to
+              reach group members, leave a group, or the admin controls
+              on a phone. Below-`lg` only, so the Radix modal never
+              mounts on desktop. */}
+          {selected && belowLg && (
+            <Sheet open={membersOpen} onOpenChange={setMembersOpen}>
+              <SheetContent side="right" className="p-0">
+                <SheetHeader className="px-4 pt-4 text-left">
+                  <SheetTitle>{selectedName}</SheetTitle>
+                  <SheetDescription className="sr-only">
+                    {selectedIsGroup
+                      ? "Members and settings for this group."
+                      : "Members of this conversation."}
+                  </SheetDescription>
+                </SheetHeader>
+                <div className="flex min-h-0 flex-1 flex-col">{memberPanel}</div>
+              </SheetContent>
+            </Sheet>
           )}
         </div>
       )}
