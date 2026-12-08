@@ -117,28 +117,41 @@ const escapeXml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /**
- * Normalise the WordprocessingML namespace prefix to `w:` once up front.
- * Most producers bind it to `w`, but any prefix is legal XML — a file that
- * binds it to e.g. `x:` (`xmlns:x="…/wordprocessingml/2006/main"`) used to
- * silently lose paragraph breaks and structure on the fallback path, where
- * every pattern is written as `w:…`. Tags (`<x:p>`) and namespaced
- * attributes (`x:val="…"`) are rewritten; the `xmlns:x` declaration itself
- * is left alone (harmless once nothing references the prefix). Files that
- * already use `w:` pass through untouched, and a part with no `w:`
- * namespace declaration is returned as-is.
+ * Normalise WordprocessingML namespace prefixes once up front. Most
+ * producers bind them to `w` / `wp` / `m`, but any prefix is legal XML —
+ * a file that binds WordprocessingML to e.g. `x:` used to silently lose
+ * paragraph breaks and structure on the fallback path, where every
+ * pattern is written as `w:…`, and a non-`wp:` drawing prefix lost image
+ * alt text the same way. Tags (`<x:p>`) and namespaced attributes
+ * (`x:val="…"`) are rewritten; the `xmlns:x` declaration itself is left
+ * alone (harmless once nothing references the prefix). Files that already
+ * use the usual prefixes pass through untouched, and a part with no
+ * matching namespace declaration is returned as-is.
  */
 const W_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const WP_NAMESPACE = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+const M_NAMESPACE = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
-function normalizeWPrefix(xml: string): string {
-  const declared = new RegExp(
-    `xmlns:([A-Za-z_][\\w.-]*)=["']${W_NAMESPACE.replace(/\//g, "\\/")}["']`,
-  ).exec(xml);
-  const prefix = declared?.[1];
-  if (!prefix || prefix === "w") return xml;
-  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return xml
-    .replace(new RegExp(`<(/?)${escaped}:`, "g"), "<$1w:")
-    .replace(new RegExp(`(\\s)${escaped}:([A-Za-z][\\w.-]*)=`, "g"), "$1w:$2=");
+const NORMALISED_NAMESPACES: [string, string][] = [
+  [W_NAMESPACE, "w"],
+  [WP_NAMESPACE, "wp"],
+  [M_NAMESPACE, "m"],
+];
+
+function normalizeXmlPrefixes(xml: string): string {
+  let out = xml;
+  for (const [uri, target] of NORMALISED_NAMESPACES) {
+    const declared = new RegExp(
+      `xmlns:([A-Za-z_][\\w.-]*)=["']${uri.replace(/\//g, "\\/")}["']`,
+    ).exec(out);
+    const prefix = declared?.[1];
+    if (!prefix || prefix === target) continue;
+    const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out
+      .replace(new RegExp(`<(/?)${escaped}:`, "g"), `<$1${target}:`)
+      .replace(new RegExp(`(\\s)${escaped}:([A-Za-z][\\w.-]*)=`, "g"), `$1${target}:$2=`);
+  }
+  return out;
 }
 
 function tidy(text: string): string {
@@ -351,7 +364,12 @@ async function loadDocxZip(buffer: ArrayBuffer): Promise<JSZip> {
   const JSZipLib = (await import("jszip")).default;
   try {
     return await JSZipLib.loadAsync(buffer);
-  } catch {
+  } catch (error) {
+    // A ZipCrypto-encrypted entry throws at load time ("Encrypted zip are
+    // not supported") — that is password protection, not corruption.
+    if (error instanceof Error && /encrypted/i.test(error.message)) {
+      throw new Error(DOCX_PROTECTED);
+    }
     throw new Error(DOCX_CORRUPT);
   }
 }
@@ -382,12 +400,16 @@ function mathRunText(xml: string): string {
     .map((match) => decodeEntities(match[1]))
     .join(" ")
     .replace(/\s+/g, " ")
+    // A script marker belongs to the run before it: "x ^{2}" reads as
+    // "x^{2}", and the same for subscripts.
+    .replace(/\s+([_^]\{)/g, "$1")
     .trim();
 }
 
 /**
  * Turn OMML equations into readable linear text: fractions become
- * `(num)/(den)`, everything else is the `m:t` runs joined with spaces.
+ * `(num)/(den)`, superscripts/subscripts become `x^{2}` / `x_{i}`, roots
+ * become `√(…)`, everything else is the `m:t` runs joined with spaces.
  * The result is a plain run so both the mammoth and the fallback path can
  * read it as normal text.
  */
@@ -395,7 +417,33 @@ function lineariseMath(xml: string): string {
   return xml.replace(
     /<m:oMathPara>([\s\S]*?)<\/m:oMathPara>|<m:oMath>([\s\S]*?)<\/m:oMath>/g,
     (_match, para, math) => {
-      const inner = (para ?? math) as string;
+      let inner = (para ?? math) as string;
+      // Script objects first: `<m:sSup>` holds the script *before* its
+      // base in the XML, so the pair has to be reordered as one unit —
+      // replacing a bare `<m:sup>` alone would emit "^{2} x".
+      inner = inner.replace(/<m:sSup>([\s\S]*?)<\/m:sSup>/g, (_s, block) => {
+        const script = mathRunText(block.match(/<m:sup>([\s\S]*?)<\/m:sup>/)?.[1] ?? "");
+        const base = mathRunText(block.match(/<m:e>([\s\S]*?)<\/m:e>/)?.[1] ?? "");
+        return `<m:t>${base}^{${script}}</m:t>`;
+      });
+      inner = inner.replace(/<m:sSub>([\s\S]*?)<\/m:sSub>/g, (_s, block) => {
+        const script = mathRunText(block.match(/<m:sub>([\s\S]*?)<\/m:sub>/)?.[1] ?? "");
+        const base = mathRunText(block.match(/<m:e>([\s\S]*?)<\/m:e>/)?.[1] ?? "");
+        return `<m:t>${base}_{${script}}</m:t>`;
+      });
+      // Bare scripts (e.g. limits inside `<m:nary>`).
+      inner = inner.replace(
+        /<m:sup>([\s\S]*?)<\/m:sup>/g,
+        (_s, sup) => `<m:t>^{${mathRunText(sup)}}</m:t>`,
+      );
+      inner = inner.replace(
+        /<m:sub>([\s\S]*?)<\/m:sub>/g,
+        (_s, sub) => `<m:t>_{${mathRunText(sub)}}</m:t>`,
+      );
+      inner = inner.replace(/<m:rad>([\s\S]*?)<\/m:rad>/g, (_r, rad) => {
+        const base = mathRunText(rad.match(/<m:e>([\s\S]*?)<\/m:e>/)?.[1] ?? rad);
+        return `<m:t>√(${base})</m:t>`;
+      });
       const withFractions = inner.replace(/<m:f>([\s\S]*?)<\/m:f>/g, (_f, frac) => {
         const num = mathRunText(frac.match(/<m:num>([\s\S]*?)<\/m:num>/)?.[1] ?? "");
         const den = mathRunText(frac.match(/<m:den>([\s\S]*?)<\/m:den>/)?.[1] ?? "");
@@ -417,10 +465,11 @@ function lineariseMath(xml: string): string {
  * mammoth drop the whole block — the fallback path strips it separately.
  */
 function preprocessDocxXml(xml: string): string {
-  // Normalise the namespace prefix first: every pattern below is written
-  // as `w:…`, so a producer that binds WordprocessingML to another prefix
-  // would otherwise slip past all of them.
-  let out = normalizeWPrefix(xml);
+  // Normalise the namespace prefixes first: every pattern below is written
+  // as `w:…` / `wp:…` / `m:…`, so a producer that binds WordprocessingML
+  // (or the drawing/math namespaces) to another prefix would otherwise
+  // slip past all of them.
+  let out = normalizeXmlPrefixes(xml);
   for (const tag of ["w:del", "w:moveFrom", "w:delText", "w:instrText", "w:delInstrText"]) {
     out = stripElement(out, tag);
   }
@@ -771,13 +820,26 @@ function tableLines(
 ): string[] {
   const rows: string[] = [];
   for (const rowXml of splitElements(tblXml, "tr")) {
-    const cells = splitElements(stripWrapper(rowXml, "tr"), "tc").map((cellXml) =>
-      bodyLines(stripWrapper(cellXml, "tc"), ctx, lists, numbering).join(" ").trim(),
-    );
+    const cells = splitElements(stripWrapper(rowXml, "tr"), "tc")
+      // A vertically merged cell's continuation rows carry `<w:vMerge/>`
+      // (or `w:val="continue"`) with no content of their own — keeping
+      // them leaves phantom ` |  | ` gaps mid-row (finding 19). The
+      // `restart` cell that starts the merge is real content and stays.
+      .filter((cellXml) => !isVMergeContinue(cellXml))
+      .map((cellXml) =>
+        bodyLines(stripWrapper(cellXml, "tc"), ctx, lists, numbering).join(" ").trim(),
+      );
     while (cells.length && cells[cells.length - 1] === "") cells.pop();
     if (cells.length) rows.push(cells.join(" | "));
   }
   return rows;
+}
+
+/** True when a table cell is a vertical-merge continuation, not real content. */
+function isVMergeContinue(cellXml: string): boolean {
+  const tag = cellXml.match(/<w:vMerge\b[^>]*>/);
+  if (!tag) return false;
+  return !/\bw:val="restart"/.test(tag[0]);
 }
 
 function bodyLines(
@@ -816,18 +878,18 @@ async function extractFromDOCXLegacy(zip: JSZip): Promise<string> {
   // Every pattern below is written as `w:…` — normalise each part's
   // namespace prefix up front so a non-`w:` producer keeps its paragraph
   // breaks, lists, notes and comments.
-  const docXml = normalizeWPrefix(docXmlRaw);
+  const docXml = normalizeXmlPrefixes(docXmlRaw);
   const relsXml = (await zip.file("word/_rels/document.xml.rels")?.async("string")) ?? "";
-  const numberingXml = normalizeWPrefix(
+  const numberingXml = normalizeXmlPrefixes(
     (await zip.file("word/numbering.xml")?.async("string")) ?? "",
   );
-  const footnotesXml = normalizeWPrefix(
+  const footnotesXml = normalizeXmlPrefixes(
     (await zip.file("word/footnotes.xml")?.async("string")) ?? "",
   );
-  const endnotesXml = normalizeWPrefix(
+  const endnotesXml = normalizeXmlPrefixes(
     (await zip.file("word/endnotes.xml")?.async("string")) ?? "",
   );
-  const commentsXml = normalizeWPrefix(
+  const commentsXml = normalizeXmlPrefixes(
     (await zip.file("word/comments.xml")?.async("string")) ?? "",
   );
 
@@ -1113,7 +1175,7 @@ function numberingNeedsLegacy(xml: string | null): boolean {
   // The numbering part may bind WordprocessingML to a non-`w:` prefix too;
   // normalise before matching, or letter/roman numbering slips through to
   // mammoth and gets flattened to decimal.
-  const normalised = normalizeWPrefix(xml);
+  const normalised = normalizeXmlPrefixes(xml);
   for (const match of normalised.matchAll(/<w:numFmt\b[^>]*w:val="([^"]*)"/g)) {
     if (match[1] !== "decimal" && match[1] !== "bullet") return true;
   }
@@ -1125,6 +1187,39 @@ function assertReadableText(text: string): void {
   if (withoutImages) return;
   if (/\[Image(?::[^\]]*)?\]/.test(text)) throw new Error(DOCX_IMAGE_ONLY);
   throw new Error("No readable text was found in this file.");
+}
+
+/** Messages the user can act on — these pass through untouched. */
+const FRIENDLY_DOCX_ERRORS = new Set([
+  DOCX_TOO_LARGE,
+  DOCX_IMAGE_ONLY,
+  DOCX_CORRUPT,
+  DOCX_PROTECTED,
+  "This Word file has no readable document body.",
+  "No readable text was found in this file.",
+]);
+
+/**
+ * Map a raw failure from inside the package (finding 12) to a message the
+ * user can act on. A ZipCrypto-encrypted entry reads as password
+ * protection; other recognisably zip-shaped failures (bad compression,
+ * truncated entry, missing central directory) read as corruption. Anything
+ * else is rethrown as-is, so a real bug in the extractor is never disguised
+ * as a bad file.
+ */
+function asDocxError(error: unknown): Error {
+  if (error instanceof Error) {
+    if (FRIENDLY_DOCX_ERRORS.has(error.message)) return error;
+    if (/encrypted/i.test(error.message)) return new Error(DOCX_PROTECTED);
+    if (
+      /corrupt|invalid signature|compression|multi-volume|end of data|uncompressed data size|central director/i.test(
+        error.message,
+      )
+    ) {
+      return new Error(DOCX_CORRUPT);
+    }
+  }
+  return error instanceof Error ? error : new Error(DOCX_CORRUPT);
 }
 
 export async function extractFromDOCX(file: File): Promise<ExtractedContent> {
@@ -1139,6 +1234,18 @@ export async function extractFromDOCX(file: File): Promise<ExtractedContent> {
     throw new Error("This Word file has no readable document body.");
   }
 
+  try {
+    return await extractFromDOCXLoaded(zip, buffer, file);
+  } catch (error) {
+    throw asDocxError(error);
+  }
+}
+
+async function extractFromDOCXLoaded(
+  zip: JSZip,
+  buffer: ArrayBuffer,
+  file: File,
+): Promise<ExtractedContent> {
   const core = await readCoreMetadata(zip);
   const headers = await readHeaderFooterText(zip, "header");
   const footers = await readHeaderFooterText(zip, "footer");

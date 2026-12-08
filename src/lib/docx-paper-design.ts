@@ -63,6 +63,67 @@ export interface DocxPaperDesign {
 
 export const DOCX_FONT_SIZE_HALF_POINTS = { small: 18, normal: 20, large: 22 } as const;
 
+/**
+ * One coherent typography scale for every DOCX export, in half-points.
+ *
+ * Everything derives from the body size (9/10/11pt from
+ * `DOCX_FONT_SIZE_HALF_POINTS`), so the font-size option scales the whole
+ * document instead of leaving stray runs behind. The rule that motivated
+ * it: a question number was hard-coded 24pt next to a 10pt stem. No run
+ * next to body text may be a stray size — body text and its number share
+ * `body` (bold + accent is the emphasis), small labels use `small`,
+ * captions `caption`, headings step up 1.0–1.8×, and only the cover gets
+ * display sizes, because a cover is a poster, not body text.
+ */
+export interface DocxTypeScale {
+  /** Body text — the document default run size. */
+  body: number;
+  /** Small labels: meta lines, header/footer, callout titles, card headers (0.8×). */
+  small: number;
+  /** Captions: cover strip label, tags, TOC note (0.9×). */
+  caption: number;
+  heading1: number;
+  heading2: number;
+  heading3: number;
+  heading4: number;
+  /** Cover display title (6.4× body — 64pt at the normal size). */
+  coverTitle: number;
+  /** Cover subject line (2.2× body — 22pt at normal). */
+  coverSubject: number;
+  /** Cover emoji (4.4× body — 44pt at normal). */
+  coverEmoji: number;
+  /** Cover eyebrow / stat labels (1.8× body — 18pt at normal). */
+  coverEyebrow: number;
+  /** Cover description lead-in (body + 2pt — 12pt at normal). */
+  coverDescription: number;
+  /** Cover stat values (2.4× body — 24pt at normal, the deliberate display treatment). */
+  coverStatValue: number;
+  /** Exam title (1.6× body) and subject (0.9× body). */
+  examTitle: number;
+  examSubject: number;
+}
+
+export function docxTypeScale(bodyFontSizeHalfPoints: number): DocxTypeScale {
+  const body = bodyFontSizeHalfPoints;
+  return {
+    body,
+    small: Math.round(body * 0.8),
+    caption: Math.round(body * 0.9),
+    heading1: Math.round(body * 1.8),
+    heading2: Math.round(body * 1.4),
+    heading3: Math.round(body * 1.2),
+    heading4: body,
+    coverTitle: Math.round(body * 6.4),
+    coverSubject: Math.round(body * 2.2),
+    coverEmoji: Math.round(body * 4.4),
+    coverEyebrow: Math.round(body * 1.8),
+    coverDescription: body + 4,
+    coverStatValue: Math.round(body * 2.4),
+    examTitle: Math.round(body * 1.6),
+    examSubject: Math.round(body * 0.9),
+  };
+}
+
 export interface PaperDims {
   width: number;
   height: number;
