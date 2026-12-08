@@ -11,12 +11,17 @@ import {
   type CheatSheetPrintOptions,
 } from "@/components/cheat-sheet/cheat-sheet-sheet";
 import {
+  CUSTOM_PAPER_DEFAULT,
   defaultCoursePrintOptions,
   FONT_SCALE_OPTIONS,
   getPaperDims,
+  marginsAreUniform,
   PAPER_COLUMN_OPTIONS,
   PAPER_SIZE_OPTIONS,
+  resolvePrintMargins,
 } from "@/lib/print-options";
+import { PRINT_MARGIN_DEFAULT_MM } from "@/components/print/course-paper";
+import { CustomPaperControl } from "@/components/print/custom-paper-control";
 import { MarginControl } from "@/components/print/print-margin-control";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
@@ -277,6 +282,17 @@ export function CheatSheetPrintStudio({
                 ))}
               </div>
             </div>
+            {printOptions.paper === "custom" && (
+              <div className="space-y-2">
+                <span className="text-xs font-medium">Custom size</span>
+                <CustomPaperControl
+                  value={printOptions.customPaper ?? CUSTOM_PAPER_DEFAULT}
+                  onChange={(customPaper) =>
+                    setPrintOptions((current) => ({ ...current, customPaper }))
+                  }
+                />
+              </div>
+            )}
             <div className="space-y-2">
               <span className="text-xs font-medium">Orientation</span>
               <div className="flex flex-wrap gap-1.5">
@@ -354,8 +370,19 @@ export function CheatSheetPrintStudio({
             <div className="space-y-2">
               <span className="text-xs font-medium">Print margins</span>
               <MarginControl
-                value={printOptions.marginMm}
-                onChange={(marginMm) => setPrintOptions((current) => ({ ...current, marginMm }))}
+                value={resolvePrintMargins(
+                  printOptions.margins,
+                  printOptions.marginMm,
+                  PRINT_MARGIN_DEFAULT_MM,
+                )}
+                onChange={(margins) => {
+                  const uniform = marginsAreUniform(margins);
+                  setPrintOptions((current) => ({
+                    ...current,
+                    margins,
+                    ...(uniform === null ? {} : { marginMm: uniform }),
+                  }));
+                }}
               />
               <p className="text-[11px] leading-4 text-muted-foreground">
                 How much white space the printer leaves around the card. The theme applies on screen
@@ -417,7 +444,11 @@ export function CheatSheetPrintStudio({
             <span>
               {PAPER_SIZE_OPTIONS.find((s) => s.id === printOptions.paper)?.label} ·{" "}
               {(() => {
-                const dims = getPaperDims(printOptions.paper, printOptions.orientation);
+                const dims = getPaperDims(
+                  printOptions.paper,
+                  printOptions.orientation,
+                  printOptions.customPaper,
+                );
                 return `${Math.round((dims.width / 96) * 10) / 10}" × ${Math.round((dims.height / 96) * 10) / 10}"`;
               })()}{" "}
               — {cheatSheetStats(sheet).sections} sections · {cheatSheetStats(sheet).filledPoints}{" "}
@@ -446,6 +477,8 @@ export function CheatSheetPrintStudio({
               palette={printOptions.palette}
               printStyle={printOptions.printStyle}
               marginMm={printOptions.marginMm}
+              margins={printOptions.margins}
+              customPaper={printOptions.customPaper}
               paper={printOptions.paper}
               orientation={printOptions.orientation}
               columns={printOptions.columns}

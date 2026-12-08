@@ -15,12 +15,14 @@ import {
   LayoutGrid,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDownToLine } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { ExamPaper } from "@/components/print/exam-paper";
+import { CustomPaperControl } from "@/components/print/custom-paper-control";
+import { MarginControl } from "@/components/print/print-margin-control";
 import { MultiPaperConfig } from "@/components/print/multi-paper-config";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
@@ -58,6 +60,14 @@ import {
   type QuestionEdit,
 } from "@/lib/exam-print";
 import { TYPE_LABELS } from "@/lib/answers";
+import {
+  CUSTOM_PAPER_DEFAULT,
+  loadExamPrintPrefs,
+  PAPER_SIZE_OPTIONS,
+  PRINT_MARGIN_HALF_INCH_MM,
+  resolvePrintMargins,
+  saveExamPrintPrefs,
+} from "@/lib/print-options";
 import type { GeneratedBulkPaper } from "@/lib/exam-bulk";
 import { validateDeckJson, validateQuestionsJson } from "@/lib/schema";
 import { buildPrintExamShareSnapshot } from "@/lib/share-content";
@@ -117,10 +127,12 @@ const PRINT_TABS: { id: PrintType; label: string; icon: LucideIcon; hint: string
 /**
  * The print hub: a type tab strip over the five print studios. The exam
  * builder is the default tab, so /print with no query renders exactly what
- * it rendered before the hub existed. The other four tabs show a picker
- * first (search + one item per row); picking an item writes ?type=&id= to
- * the URL and renders that item's studio below the picker, with the live
- * preview on the right — the same skeleton the exam builder already used.
+ * it rendered before the hub existed. The other four tabs preselect their
+ * first item (like the exam builder preselects its first deck) and render
+ * that item's studio at once, with the live preview on the right — the
+ * same skeleton the exam builder already used. Change opens the picker
+ * (search + one item per row); picking an item writes ?type=&id= to the
+ * URL and renders that item's studio.
  */
 function PrintHubPage() {
   const search = Route.useSearch();
@@ -167,11 +179,35 @@ type HubRow = {
   disabledNote?: string;
 };
 
+/**
+ * The exam builder preselects the first deck, so every other print menu
+ * does the same: landing on a tab with no ?id= opens its first item
+ * straight away instead of an empty picker. The picker only takes over
+ * once the user hits Change (pickerOpen), and an explicit ?id= always
+ * wins. Empty decks are disabled rows, so they are never preselected.
+ */
+export function resolvePreselectedRowId(
+  rows: readonly { id: string; disabled?: boolean }[],
+  pickedId: string | undefined,
+  pickerOpen: boolean,
+): string | undefined {
+  if (pickedId) return pickedId;
+  if (pickerOpen) return undefined;
+  return rows.find((row) => !row.disabled)?.id;
+}
+
 function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
   const { state } = useKnowly();
   const search = Route.useSearch();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
+  // The picker is closed until the user hits Change: a fresh tab
+  // preselects its first item, like the exam tab preselects its deck.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  useEffect(() => {
+    setPickerOpen(false);
+    setQuery("");
+  }, [type]);
 
   const pickedId = search.id;
   const tab = PRINT_TABS.find((t) => t.id === type)!;
@@ -214,15 +250,21 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
     }));
   }, [type, state.modules, state.courses, state.cheatSheets, state.decks]);
 
-  const pickedRow = pickedId ? rows.find((row) => row.id === pickedId) : undefined;
+  // First content preselected, like the exam tab's first deck: no ?id=
+  // opens the first item's studio, with Change to pick another.
+  const effectivePickedId = resolvePreselectedRowId(rows, pickedId, pickerOpen);
+
+  const pickedRow = effectivePickedId
+    ? rows.find((row) => row.id === effectivePickedId)
+    : undefined;
   const pickedModule =
-    type === "module" ? state.modules.find((m) => m.id === pickedId) : undefined;
+    type === "module" ? state.modules.find((m) => m.id === effectivePickedId) : undefined;
   const pickedCourse =
-    type === "course" ? state.courses.find((c) => c.id === pickedId) : undefined;
+    type === "course" ? state.courses.find((c) => c.id === effectivePickedId) : undefined;
   const pickedDeck =
-    type === "flashcard" ? state.decks.find((d) => d.id === pickedId) : undefined;
+    type === "flashcard" ? state.decks.find((d) => d.id === effectivePickedId) : undefined;
   const pickedSheet: CheatSheet | undefined =
-    type === "cheat-sheet" ? state.cheatSheets.find((s) => s.id === pickedId) : undefined;
+    type === "cheat-sheet" ? state.cheatSheets.find((s) => s.id === effectivePickedId) : undefined;
 
   const needle = query.trim().toLowerCase();
   const visibleRows = needle
@@ -242,10 +284,12 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
           : "No decks yet — make one or bring one in first, or paste questions on the Exam Print tab.";
 
   const select = (id: string) => {
+    setPickerOpen(false);
     void navigate({ to: "/print", search: { type, id } });
   };
   const clearSelection = () => {
     setQuery("");
+    setPickerOpen(true);
     void navigate({ to: "/print", search: { type } });
   };
 
@@ -394,12 +438,25 @@ function PrintExamPage() {
   const [nonce, setNonce] = useState(0);
   const [options, setOptions] = useState<ExamOptions>(() => ({
     ...defaultExamOptions(),
+    ...loadExamPrintPrefs(),
     studentName: state.settings.displayName,
     studentClass: [state.settings.gradeLevel, state.settings.school].filter(Boolean).join(" · "),
     ...(fromPaper ? fromPaper.options : {}),
   }));
 
   const set = (patch: Partial<ExamOptions>) => setOptions((o) => ({ ...o, ...patch }));
+
+  // The builder keeps nothing in localStorage except these paper choices:
+  // a reload restores the paper size and margins, while titles and
+  // subjects still start fresh.
+  useEffect(() => {
+    saveExamPrintPrefs({
+      paper: options.paper,
+      orientation: options.orientation,
+      margins: options.margins,
+      customPaper: options.customPaper,
+    });
+  }, [options.paper, options.orientation, options.margins, options.customPaper]);
 
   const [mode, setMode] = useState<"single" | "bulk">("single");
   const [bulkPapers, setBulkPapers] = useState<GeneratedBulkPaper[] | null>(null);
@@ -954,6 +1011,57 @@ function PrintExamPage() {
 
           <section className="panel space-y-4 p-5">
             <h2 className="text-sm font-semibold">Look & style</h2>
+            <div className="space-y-2">
+              <Label className="text-xs">Paper</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {PAPER_SIZE_OPTIONS.map((size) => (
+                  <Chip
+                    key={size.id}
+                    active={(options.paper ?? "a4") === size.id}
+                    onClick={() => set({ paper: size.id })}
+                  >
+                    {size.label}
+                    <span className="ml-1.5 text-[10px] text-muted-foreground">{size.sub}</span>
+                  </Chip>
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <Chip
+                  active={(options.orientation ?? "portrait") === "portrait"}
+                  onClick={() => set({ orientation: "portrait" })}
+                >
+                  Portrait
+                </Chip>
+                <Chip
+                  active={(options.orientation ?? "portrait") === "landscape"}
+                  onClick={() => set({ orientation: "landscape" })}
+                >
+                  Landscape
+                </Chip>
+              </div>
+              {options.paper === "custom" && (
+                <div className="mt-3">
+                  <CustomPaperControl
+                    value={options.customPaper ?? CUSTOM_PAPER_DEFAULT}
+                    onChange={(customPaper) => set({ customPaper })}
+                  />
+                </div>
+              )}
+              <div className="mt-3">
+                <MarginControl
+                  value={resolvePrintMargins(
+                    options.margins,
+                    undefined,
+                    PRINT_MARGIN_HALF_INCH_MM,
+                  )}
+                  onChange={(margins) => set({ margins })}
+                />
+              </div>
+              <p className="text-[11px] leading-4 text-muted-foreground">
+                The margins above are the margins that print — pick “Margins:
+                None” when printing and the paper still sits inside them.
+              </p>
+            </div>
             <div className="space-y-2">
               <Label className="text-xs">Print style</Label>
               <PrintStyleMenu

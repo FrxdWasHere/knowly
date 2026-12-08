@@ -141,7 +141,7 @@ function testCourse(overrides: Partial<Course> = {}): Course {
 }
 
 const A4 = { width: 794, height: 1123 };
-const PAD = { padX: 48, padTop: 48, padBottom: 48 };
+const PAD = { padLeft: 48, padRight: 48, padTop: 48, padBottom: 48 };
 
 describe("isClassicTheme — classic is the default, other themes are not", () => {
   it("classic and unset are classic", () => {

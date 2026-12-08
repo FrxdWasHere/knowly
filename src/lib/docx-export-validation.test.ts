@@ -10,7 +10,9 @@
 import { inflateRawSync } from "node:zlib";
 import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { defaultExamOptions, type ExamOptions } from "@/lib/exam-print";
-import type { Course, CourseBlock, Module, Question } from "@/lib/types";
+import { createCheatSheet } from "@/lib/cheat-sheets";
+import { defaultDeckFlashcardsOptions } from "@/components/print/deck-flashcards";
+import type { Course, CourseBlock, Deck, Module, Question } from "@/lib/types";
 import {
   containsRtl,
   DocxImageBudget,
@@ -25,8 +27,10 @@ import {
 } from "./docx-utils";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import {
+  cheatSheetDocxBlob,
   courseDocxBlob,
   courseDocxSplitZip,
+  deckFlashcardsDocxBlob,
   DocxExportAbortedError,
   DocxExportWarnings,
   estimateCourseDocx,
@@ -1521,4 +1525,174 @@ describe("heavy documents — large document round-trip", () => {
     expect(text).toContain("Module 30");
     expect(messages.some((m) => m.includes("Module 30/30"))).toBe(true);
   }, 120_000);
+});
+
+/* ------------------------------------------------------------------ *
+ * Item 7 — every DOCX export uses Calibri, whatever font the paper
+ * preview used. Word files carry no embedded fonts, so a saved
+ * typeface (serif, handwritten…) or a theme's body/heading font
+ * (manuscript → Georgia, chalkboard → Comic Sans) must never reach the
+ * .docx. The manuscript theme is the sharpest probe: its body and
+ * heading fonts are both Georgia.
+ * ------------------------------------------------------------------ */
+
+/** Fonts that must never appear in a generated .docx, body or headings. */
+const FORBIDDEN_DOCX_FONTS = [
+  "Georgia",
+  "Times New Roman",
+  "Comic Sans MS",
+  "Courier New",
+  "Trebuchet MS",
+  "Arial",
+  "var(--font-sans-family)",
+];
+
+function assertCalibriOnly(stylesXml: string, documentXml: string, label: string) {
+  expect(stylesXml, `${label}: default font`).toContain('w:ascii="Calibri"');
+  for (const font of FORBIDDEN_DOCX_FONTS) {
+    expect(stylesXml, `${label}: styles.xml must not name ${font}`).not.toContain(font);
+    expect(documentXml, `${label}: document.xml must not name ${font}`).not.toContain(font);
+  }
+}
+
+describe("DOCX export uses Calibri throughout", () => {
+  it("module export with the manuscript theme and a theme typeface is Calibri-only", async () => {
+    const blob = await moduleDocxBlob(
+      testModule({ blocks: [{ id: "b1", type: "callout", title: "Key idea", markdown: "Body text." }] }),
+      [],
+      undefined,
+      { ...moduleOptions, theme: "manuscript" },
+    );
+    const buffer = await blob.arrayBuffer();
+    assertCalibriOnly(
+      readZipText(buffer, "word/styles.xml"),
+      readZipText(buffer, "word/document.xml"),
+      "module/manuscript",
+    );
+  });
+
+  it("exam export with a handwritten font choice is Calibri-only", async () => {
+    const blob = await examDocxBlob(
+      "Exam",
+      [q({ id: "q1" })],
+      examOptions({ fontFamily: "handwritten" }),
+      defaultCoursePrintOptions,
+    );
+    const buffer = await blob.arrayBuffer();
+    assertCalibriOnly(
+      readZipText(buffer, "word/styles.xml"),
+      readZipText(buffer, "word/document.xml"),
+      "exam/handwritten",
+    );
+  });
+
+  it("cheat-sheet export with the manuscript theme is Calibri-only", async () => {
+    const sheet = createCheatSheet("Cell membranes", "Biology", "#6d8cff");
+    sheet.sections = [
+      {
+        id: "s1",
+        title: "Fluid mosaic model",
+        points: [{ id: "p1", text: "The membrane is a **phospholipid bilayer**." }],
+      },
+    ];
+    const blob = await cheatSheetDocxBlob(sheet, {
+      paper: defaultCoursePrintOptions.paper,
+      orientation: defaultCoursePrintOptions.orientation,
+      fontScale: defaultCoursePrintOptions.fontScale,
+      typeface: defaultCoursePrintOptions.typeface,
+      spacing: defaultCoursePrintOptions.spacing,
+      footerStyle: defaultCoursePrintOptions.footerStyle,
+      theme: "manuscript",
+      palette: "theme",
+      printStyle: "design",
+    });
+    const buffer = await blob.arrayBuffer();
+    assertCalibriOnly(
+      readZipText(buffer, "word/styles.xml"),
+      readZipText(buffer, "word/document.xml"),
+      "cheat-sheet/manuscript",
+    );
+  });
+
+  it("flashcards export with the manuscript theme is Calibri-only", async () => {
+    const deck = {
+      id: "deck-test",
+      title: "Test Deck",
+      subject: "Test",
+      color: "#3b5bdb",
+      tags: [],
+      createdAt: 0,
+      favorite: false,
+      questions: [
+        {
+          id: "q1",
+          type: "flashcard",
+          question: "Front?",
+          answer: "Back",
+          difficulty: "easy",
+        } as Question,
+      ],
+      masteredIds: [],
+      bookmarks: [],
+      notes: {},
+      suspended: [],
+    } satisfies Deck;
+    const blob = await deckFlashcardsDocxBlob(deck, {
+      ...defaultDeckFlashcardsOptions,
+      theme: "manuscript",
+    });
+    const buffer = await blob.arrayBuffer();
+    assertCalibriOnly(
+      readZipText(buffer, "word/styles.xml"),
+      readZipText(buffer, "word/document.xml"),
+      "flashcards/manuscript",
+    );
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Item 8 — block titles in the module DOCX are label-sized, not 22pt.
+ * The callout/example title and the activity "Practice · …" line used
+ * to be a flat 22pt — bigger than the H1 (18pt at the normal text
+ * size) and nearly three times the print preview's 0.74em small-caps
+ * label. Now the callout title is a small bold label (0.8× body) and
+ * the activity line is body-sized and bold.
+ * ------------------------------------------------------------------ */
+
+describe("block titles in the module DOCX are label-sized", () => {
+  /** The <w:r>…</w:r> run holding a given text run. */
+  function runForText(xml: string, text: string): string {
+    const chunks = xml.split("<w:r>");
+    const chunk = chunks.find((c) => c.includes(`>${text}</w:t>`));
+    expect(chunk, `no run found for "${text}"`).toBeDefined();
+    return `<w:r>${chunk!.split("</w:r>")[0]}</w:r>`;
+  }
+
+  it("callout title is a small caps label and the activity line is body-sized", async () => {
+    const deck = {
+      id: "deck-1",
+      title: "Photosynthesis deck",
+      subject: "Biology",
+      questions: [q({ id: "dq1", question: "Deck question?", answer: "Deck answer" })],
+    };
+    const module = testModule({
+      blocks: [
+        { id: "b1", type: "callout", title: "Key idea", markdown: "The mitochondria is the powerhouse." },
+        { id: "b2", type: "activity", markdown: "deck-1", title: "Photosynthesis practice" },
+      ],
+    });
+    const blob = await moduleDocxBlob(module, [deck as never], undefined, moduleOptions);
+    const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
+
+    // The old flat 22pt (44 half-points) is gone entirely.
+    expect(documentXml).not.toContain('w:val="44"');
+    // Callout title: 0.8 × the 20 half-point body = 16, small caps.
+    const calloutRun = runForText(documentXml, "Key idea");
+    expect(calloutRun).toContain('w:val="16"');
+    expect(calloutRun).toContain("<w:caps/>");
+    // Activity line: body-sized (20 half-points) and bold.
+    const activityRun = runForText(documentXml, "Practice · Photosynthesis practice");
+    expect(activityRun).toContain('w:val="20"');
+    expect(activityRun).toContain("<w:b/>");
+  });
 });

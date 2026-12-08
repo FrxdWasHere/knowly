@@ -37,6 +37,64 @@ export function hasLatex(text: string): boolean {
   return splitMath(text ?? "").some((s) => s.kind === "math");
 }
 
+export interface MathRange {
+  /** index of the opening delimiter */
+  start: number;
+  /** index just past the closing delimiter */
+  end: number;
+  display: boolean;
+}
+
+/**
+ * The [start, end) spans (delimiters included) of every complete math
+ * segment, in order. Same delimiter and escaping rules as `splitMath`:
+ * unterminated openers and escaped dollars are not spans. Callers that
+ * cut or rewrite text use this to avoid slicing a math span in half —
+ * a cut inside a span leaves an unterminated opener that `splitMath`
+ * demotes to plain text, so the `$` shows literally and KaTeX never runs.
+ */
+export function mathRanges(text: string): MathRange[] {
+  const ranges: MathRange[] = [];
+  if (!text) return ranges;
+  let i = 0;
+  while (i < text.length) {
+    // escaped dollar: literal "$", never a delimiter
+    if (text[i] === "\\" && text[i + 1] === "$") {
+      i += 2;
+      continue;
+    }
+    const delimiter = DELIMITERS.find((d) => text.startsWith(d.open, i));
+    if (!delimiter) {
+      i++;
+      continue;
+    }
+    const bodyStart = i + delimiter.open.length;
+    let end = -1;
+    let j = bodyStart;
+    while (j < text.length) {
+      if (text[j] === "\\" && text[j + 1] === "$") {
+        j += 2;
+        continue;
+      }
+      if (text.startsWith(delimiter.close, j)) {
+        end = j;
+        break;
+      }
+      j++;
+    }
+    if (end === -1) {
+      // unterminated: not a span — skip the opener and keep scanning
+      i += delimiter.open.length;
+      continue;
+    }
+    if (text.slice(bodyStart, end).trim()) {
+      ranges.push({ start: i, end: end + delimiter.close.length, display: delimiter.display });
+    }
+    i = end + delimiter.close.length;
+  }
+  return ranges;
+}
+
 /** Split text into a sequence of plain and math segments. */
 export function splitMath(text: string): MathSegment[] {
   if (!text) return [{ kind: "text", source: "", display: false }];

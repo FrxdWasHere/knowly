@@ -54,16 +54,19 @@ import { cn } from "@/lib/utils";
  * from here would drag react-markdown into every eager route that only
  * needs a paper size. */
 import {
-  PRINT_MARGIN_PX,
   PAPER_COLUMN_GAP_PX,
+  PRINT_MARGIN_HALF_INCH_MM,
   columnWidth,
   columnFlowHeight,
+  cssPadding,
   normalizePrintColumns,
   getPaperDims,
   footerBottomOffset,
   footerFloor,
   FOOTER_HEIGHT,
   normalizeSpacing,
+  printMarginsToPx,
+  resolvePrintMargins,
   TYPEFACE_OPTIONS,
   isClassicTheme,
   courseLessonList,
@@ -699,13 +702,20 @@ export function CoursePaper({
   options: CoursePrintOptions;
 }) {
   const dims = useMemo(
-    () => getPaperDims(options.paper, options.orientation),
-    [options.paper, options.orientation],
+    () => getPaperDims(options.paper, options.orientation, options.customPaper),
+    [options.paper, options.orientation, options.customPaper],
   );
-  const padX = PRINT_MARGIN_PX;
-  const padTop = PRINT_MARGIN_PX;
-  const padBottom = PRINT_MARGIN_PX;
-  const contentWidth = Math.max(200, dims.width - padX * 2);
+  // Item 2 — the margins used to be a hardcoded 0.5in on every side; they
+  // are now the saved per-side setting (12.7mm each side is the old fixed
+  // margin, so a course printed before this change prints identically).
+  const pads = printMarginsToPx(
+    resolvePrintMargins(options.margins, undefined, PRINT_MARGIN_HALF_INCH_MM),
+  );
+  const padLeft = pads.left;
+  const padRight = pads.right;
+  const padTop = pads.top;
+  const padBottom = pads.bottom;
+  const contentWidth = Math.max(200, dims.width - padLeft - padRight);
   const contentHeight = Math.max(
     200,
     dims.height - padTop - Math.max(padBottom, footerFloor(padBottom)),
@@ -945,7 +955,7 @@ export function CoursePaper({
         } as CSSProperties
       }
     >
-      <style>{printStylesheet(dims)}</style>
+      <style>{printStylesheet(dims, contentHeight)}</style>
 
       {/* hidden measuring flow; hidden from screen + print. In two-column
           mode it is one column wide, so measured heights match the columns. */}
@@ -988,7 +998,7 @@ export function CoursePaper({
               key={`skeleton-${skeletonIndex}`}
               dims={coverDims}
               scale={scale}
-              padding={{ padX, padTop, padBottom }}
+              padding={{ padLeft, padRight, padTop, padBottom }}
               fontSize={fontPx}
               fontFamily={fontFamily}
               lineHeight={lineHeight}
@@ -1003,7 +1013,7 @@ export function CoursePaper({
           <SheetShell
             dims={coverDims}
             scale={scale}
-            padding={{ padX, padTop, padBottom }}
+            padding={{ padLeft, padRight, padTop, padBottom }}
             footer={{
               left: course.title,
               text: options.footerStyle === "none" ? null : footerPageText(1),
@@ -1022,7 +1032,8 @@ export function CoursePaper({
               <CoverBodyClassic
                 course={course}
                 stats={courseStats(course, progress)}
-                padX={padX}
+                padLeft={padLeft}
+                padRight={padRight}
                 padTop={padTop}
                 fontFamily={fontFamily}
                 theme={options.theme}
@@ -1032,7 +1043,8 @@ export function CoursePaper({
               <CoverBody
                 course={course}
                 stats={courseStats(course, progress)}
-                padX={padX}
+                padLeft={padLeft}
+                padRight={padRight}
                 padTop={padTop}
                 fontFamily={fontFamily}
                 theme={options.theme}
@@ -1066,7 +1078,7 @@ export function CoursePaper({
               key={`page-${pageIndex}`}
               dims={coverDims}
               scale={scale}
-              padding={{ padX, padTop, padBottom }}
+              padding={{ padLeft, padRight, padTop, padBottom }}
               fontSize={fontPx}
               fontFamily={fontFamily}
               lineHeight={lineHeight}
@@ -1117,7 +1129,7 @@ export function SheetShell({
 }: {
   dims: { width: number; height: number };
   scale: number;
-  padding: { padX: number; padTop: number; padBottom: number };
+  padding: { padLeft: number; padRight: number; padTop: number; padBottom: number };
   fontSize?: number;
   fontFamily?: string;
   lineHeight?: number;
@@ -1127,6 +1139,16 @@ export function SheetShell({
   children: ReactNode;
 }) {
   const tone = footer?.light ? "text-white/70" : "text-muted-foreground";
+  // Footer clearance: the sheet's footer band sits
+  // footerFloor(padding.padBottom) above the sheet edge, so the content
+  // box ends there — content taller than the measured flow (a unit that
+  // grew after measuring, KaTeX reflow, images) is clipped at this line
+  // instead of painting over the footer. The measure pane already sizes
+  // units to this same height; this is the backstop when it is wrong.
+  const contentHeight =
+    dims.height -
+    padding.padTop -
+    Math.max(padding.padBottom, footerFloor(padding.padBottom));
   return (
     <div
       className="preview-scale-wrap"
@@ -1150,14 +1172,19 @@ export function SheetShell({
           ) : (
             <div
               style={{
-                padding: `${padding.padTop}px ${padding.padX}px ${padding.padBottom}px`,
+                padding: cssPadding(padding.padTop, padding.padRight, padding.padBottom, padding.padLeft),
                 fontSize,
                 fontFamily,
                 lineHeight,
                 color: INK,
               }}
             >
-              {children}
+              <div
+                className="paper-content"
+                style={{ maxHeight: contentHeight, overflow: "hidden" }}
+              >
+                {children}
+              </div>
             </div>
           )}
           {headerText && (
@@ -1166,8 +1193,8 @@ export function SheetShell({
               className="absolute inset-x-0 flex items-center justify-center gap-2 text-[9px] font-semibold uppercase tracking-[0.28em] text-muted-foreground"
               style={{
                 top: Math.round(padding.padTop * 0.24),
-                paddingLeft: padding.padX,
-                paddingRight: padding.padX,
+                paddingLeft: padding.padLeft,
+                paddingRight: padding.padRight,
                 paddingTop: 25,
                 paddingBottom: 25,
               }}
@@ -1185,8 +1212,8 @@ export function SheetShell({
                   aria-hidden
                   className="classic-footer-rule absolute h-px"
                   style={{
-                    left: padding.padX,
-                    right: padding.padX,
+                    left: padding.padLeft,
+                    right: padding.padRight,
                     bottom: footerBottomOffset(padding.padBottom) + FOOTER_HEIGHT + 5,
                     background: "var(--exam-border)",
                   }}
@@ -1196,8 +1223,8 @@ export function SheetShell({
                 className="absolute inset-x-0 flex items-center justify-between gap-5"
                 style={{
                   bottom: fullBleed ? 40 : footerBottomOffset(padding.padBottom),
-                  paddingLeft: padding.padX,
-                  paddingRight: padding.padX,
+                  paddingLeft: padding.padLeft,
+                  paddingRight: padding.padRight,
                   paddingTop: 3,
                   paddingBottom: 3,
                 }}
@@ -1631,7 +1658,8 @@ function UnitView({
 function CoverBody({
   course,
   stats,
-  padX,
+  padLeft,
+  padRight,
   padTop,
   fontFamily,
   theme,
@@ -1640,7 +1668,8 @@ function CoverBody({
 }: {
   course: Course;
   stats: CourseStats;
-  padX: number;
+  padLeft: number;
+  padRight: number;
   padTop: number;
   fontFamily?: string;
   /** paper theme: it owns the cover's design, surface and ink */
@@ -1665,15 +1694,17 @@ function CoverBody({
       className="cover-art relative flex size-full flex-col overflow-hidden"
       style={coverVars(design)}
     >
-      <CoverOrnament theme={theme} padX={padX} accent="var(--exam-accent)" design={design} />
+      <CoverOrnament theme={theme} padX={Math.min(padLeft, padRight)} accent="var(--exam-accent)" design={design} />
 
       <div
         className="relative flex size-full flex-col"
         style={{
-          padding: `${padTop}px ${padX}px ${Math.max(
-            Math.round(padTop * 0.95),
-            footerFloor(40),
-          )}px`,
+          padding: cssPadding(
+            padTop,
+            padRight,
+            Math.max(Math.round(padTop * 0.95), footerFloor(40)),
+            padLeft,
+          ),
           fontFamily,
         }}
       >
@@ -1786,7 +1817,8 @@ function CoverBody({
 function CoverBodyClassic({
   course,
   stats,
-  padX,
+  padLeft,
+  padRight,
   padTop,
   fontFamily,
   theme,
@@ -1794,7 +1826,8 @@ function CoverBodyClassic({
 }: {
   course: Course;
   stats: CourseStats;
-  padX: number;
+  padLeft: number;
+  padRight: number;
   padTop: number;
   fontFamily?: string;
   /** paper theme: the revamp's contents strip is classic-only */
@@ -1816,7 +1849,12 @@ function CoverBodyClassic({
     <div
       className="relative flex size-full flex-col"
       style={{
-        padding: `${padTop * 1.1}px ${padX}px ${Math.max(padTop * 0.95, footerFloor(40))}px`,
+        padding: cssPadding(
+          Math.round(padTop * 1.1),
+          padRight,
+          Math.max(padTop * 0.95, footerFloor(40)),
+          padLeft,
+        ),
         color: INK,
         fontFamily,
       }}
@@ -2312,7 +2350,10 @@ function PaperLines({ count }: { count: number }) {
  * Print stylesheet injected per paper (overrides the app's default @page)
  * --------------------------------------------------------------------- */
 
-export function printStylesheet(dims: { width: number; height: number }) {
+export function printStylesheet(
+  dims: { width: number; height: number },
+  contentHeight?: number,
+) {
   return `@media print {
   @page { size: ${dims.width}px ${dims.height}px; margin: 0; }
   html, body { overflow: visible !important; height: auto !important; }
@@ -2322,7 +2363,22 @@ export function printStylesheet(dims: { width: number; height: number }) {
   .paper-flow > * { margin: 0 !important; }
   .preview-scale-wrap { width: auto !important; height: auto !important; }
   .preview-scale { transform: none !important; }
-  .print-page {
+  ${
+    /* Hard ceiling, same as module-paper: sheet content can never spill
+       into the footer band, even if a unit grew after measuring (KaTeX
+       reflow, images) — it is clipped at the footer floor, never
+       overprinted. The SheetShell already caps the same box inline; this
+       is the print backstop. Only emitted when the caller passes the
+       measured content height (course paper); flashcards use their own
+       face boxes and call without it. */
+    contentHeight === undefined
+      ? ""
+      : `.course-paper .paper-content {
+    max-height: ${contentHeight}px !important;
+    overflow: hidden !important;
+  }
+  `
+  }.print-page {
     display: block !important;
     width: ${dims.width}px !important;
     /* half a pixel under the @page height avoids subpixel spill-over pages */
@@ -2375,7 +2431,7 @@ export function printStylesheet(dims: { width: number; height: number }) {
     --document-muted: #cbd5e1;
   }
   /* The sheet itself is white under the theme's paper wash, so the art reaches
-     the sheet edge while the words keep their 0.5in margin. */
+     the sheet edge while the words keep their chosen margin. */
   .paper-flow .print-page { background-color: var(--document-page, #ffffff) !important; color: var(--document-ink, #1f2937) !important; }
   /* Theme ink classes are pinned as well as the variables, so a utility class
      can never hand the printer a pale colour. */

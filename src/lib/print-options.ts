@@ -16,7 +16,7 @@ import type { Course } from "@/lib/types";
  * Print options + paper sizes
  * --------------------------------------------------------------------- */
 
-export type PaperSizeId = "a7" | "a6" | "a5" | "a4" | "a3" | "letter" | "legal" | "b5";
+export type PaperSizeId = "a7" | "a6" | "a5" | "a4" | "a3" | "letter" | "legal" | "b5" | "custom";
 export type PaperOrientation = "portrait" | "landscape";
 export type PaperFontScale = "small" | "normal" | "large";
 /** Every sheet keeps a fixed 0.5in content margin — 48px at 96dpi. The paper art
@@ -76,6 +76,23 @@ export function normalizePrintColumns(value: unknown): PaperColumns {
   return value === 2 ? 2 : 1;
 }
 
+/**
+ * A user-defined sheet: width × height in millimetres or inches, used
+ * whenever a print mode's `paper` is "custom". Every print mode stores
+ * one — course, module, flashcards, cheat sheet and exam all read it
+ * through getPaperDims, so a custom size works the same everywhere.
+ */
+export type CustomPaperUnit = "mm" | "in";
+export interface CustomPaperSize {
+  width: number;
+  height: number;
+  unit: CustomPaperUnit;
+}
+/** A4, until the user types their own size. */
+export const CUSTOM_PAPER_DEFAULT: CustomPaperSize = { width: 210, height: 297, unit: "mm" };
+/** The old fixed margin on course / module / exam papers: 48px at 96dpi. */
+export const PRINT_MARGIN_HALF_INCH_MM = 12.7;
+
 export interface CoursePrintOptions {
   paper: PaperSizeId;
   orientation: PaperOrientation;
@@ -91,6 +108,11 @@ export interface CoursePrintOptions {
   includeAnswerKey: boolean;
   includeNotes: boolean;
   runningHeader: boolean;
+  /** Per-side content margins in millimetres — 12.7 (0.5in) on every side
+   *  is the old fixed margin, kept as the default so old prints don't move. */
+  margins?: PrintMarginsMm;
+  /** User-defined sheet, used when `paper` is "custom". */
+  customPaper?: CustomPaperSize;
   /** Paper personality, shared with the exam builder themes. */
   theme?: ExamTheme;
   /** Ink palette curated per theme; "theme" keeps the course colour. */
@@ -124,6 +146,13 @@ export const defaultCoursePrintOptions: CoursePrintOptions = {
   includeAnswerKey: true,
   includeNotes: true,
   runningHeader: true,
+  margins: {
+    top: PRINT_MARGIN_HALF_INCH_MM,
+    right: PRINT_MARGIN_HALF_INCH_MM,
+    bottom: PRINT_MARGIN_HALF_INCH_MM,
+    left: PRINT_MARGIN_HALF_INCH_MM,
+  },
+  customPaper: { ...CUSTOM_PAPER_DEFAULT },
   theme: "classic",
   palette: "theme",
   printStyle: "design",
@@ -145,10 +174,11 @@ export const PAPER_SIZE_OPTIONS: { id: PaperSizeId; label: string; sub: string }
   { id: "letter", label: "US Letter", sub: "8.5 × 11 in" },
   { id: "legal", label: "Legal", sub: "8.5 × 13 in" },
   { id: "b5", label: "B5", sub: "176 × 250 mm" },
+  { id: "custom", label: "Custom", sub: "Your size" },
 ];
 
 /** Sheet size in CSS px at 96dpi — matches the injected @page rules exactly. */
-const PAPER_DIMS: Record<PaperSizeId, { w: number; h: number }> = {
+const PAPER_DIMS: Record<Exclude<PaperSizeId, "custom">, { w: number; h: number }> = {
   a7: { w: 280, h: 397 },
   a6: { w: 397, h: 559 },
   a5: { w: 559, h: 794 },
@@ -159,11 +189,212 @@ const PAPER_DIMS: Record<PaperSizeId, { w: number; h: number }> = {
   b5: { w: 665, h: 945 },
 };
 
-export function getPaperDims(paper: PaperSizeId, orientation: PaperOrientation) {
-  const size = PAPER_DIMS[paper];
+/* Custom-sheet limits live with the normaliser below; the type and the
+ * default size are declared up top so the default options can use them. */
+/** Custom sheets stay printable: 50–1200 mm (about 2–47 in) a side. */
+export const CUSTOM_PAPER_MIN_MM = 50;
+export const CUSTOM_PAPER_MAX_MM = 1200;
+export const CUSTOM_PAPER_MIN_IN = 2;
+export const CUSTOM_PAPER_MAX_IN = 47;
+
+/** Old, missing or corrupt saved custom sizes fall back to A4. */
+export function normalizeCustomPaperSize(value: unknown): CustomPaperSize {
+  const fallback = { ...CUSTOM_PAPER_DEFAULT };
+  if (typeof value !== "object" || value === null) return fallback;
+  const raw = value as Partial<CustomPaperSize>;
+  const unit: CustomPaperUnit = raw.unit === "in" ? "in" : "mm";
+  const min = unit === "in" ? CUSTOM_PAPER_MIN_IN : CUSTOM_PAPER_MIN_MM;
+  const max = unit === "in" ? CUSTOM_PAPER_MAX_IN : CUSTOM_PAPER_MAX_MM;
+  const round = (n: unknown, fallbackN: number) => {
+    // Non-finite or non-positive sides are not a size at all — fall back
+    // to the default side; positive sides clamp into the printable range.
+    if (typeof n !== "number" || !Number.isFinite(n) || n <= 0) return fallbackN;
+    const rounded = unit === "in" ? Math.round(n * 100) / 100 : Math.round(n);
+    return Math.min(max, Math.max(min, rounded));
+  };
+  return {
+    width: round(raw.width, fallback.width),
+    height: round(raw.height, fallback.height),
+    unit,
+  };
+}
+
+/** A custom size as sheet size in CSS px at 96dpi. */
+export function customPaperDimsPx(custom: CustomPaperSize): { width: number; height: number } {
+  const size = normalizeCustomPaperSize(custom);
+  const toPx = (n: number) => Math.round(((size.unit === "in" ? n * 25.4 : n) * 96) / 25.4);
+  return { width: toPx(size.width), height: toPx(size.height) };
+}
+
+export function getPaperDims(
+  paper: PaperSizeId,
+  orientation: PaperOrientation,
+  customPaper?: CustomPaperSize,
+) {
+  // "custom" with no usable size is A4 — that is also what the Word
+  // export gets, since it calls this without a custom size.
+  const dims =
+    paper === "custom"
+      ? customPaperDimsPx(customPaper ?? CUSTOM_PAPER_DEFAULT)
+      : (() => {
+          const size = PAPER_DIMS[paper] ?? PAPER_DIMS.a4;
+          return { width: size.w, height: size.h };
+        })();
   return orientation === "landscape"
-    ? { width: size.h, height: size.w }
-    : { width: size.w, height: size.h };
+    ? { width: dims.height, height: dims.width }
+    : dims;
+}
+
+/**
+ * Per-side content margins, in millimetres. Course, module and exam
+ * papers used to hardcode 0.5in (12.7mm) on every side, and flashcards /
+ * cheat sheets a single uniform value; every mode now stores all four
+ * sides, so a margin picked in any studio is the margin that prints.
+ */
+export interface PrintMarginsMm {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+/** One side may run 0–50mm: enough for a binding edge, still a margin. */
+export const PRINT_MARGIN_SIDE_MIN_MM = 0;
+export const PRINT_MARGIN_SIDE_MAX_MM = 50;
+
+export function normalizePrintMarginSideMm(value: unknown, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  // Tenths of a millimetre: the 12.7mm half-inch default must survive
+  // exactly (12.7mm is 48px — whole-millimetre rounding would make it
+  // 13mm / 49px and shift every old print by a pixel).
+  const rounded = Math.round(value * 10) / 10;
+  return Math.min(
+    PRINT_MARGIN_SIDE_MAX_MM,
+    Math.max(PRINT_MARGIN_SIDE_MIN_MM, rounded),
+  );
+}
+
+/**
+ * A saved margins value as four sides. A bare number is the old uniform
+ * margin (flashcards / cheat sheets); a partial object fills missing sides
+ * from the fallback; anything else is the fallback on all four sides.
+ */
+export function normalizePrintMargins(value: unknown, fallbackMm: number): PrintMarginsMm {
+  if (typeof value === "number") {
+    const side = normalizePrintMarginSideMm(value, fallbackMm);
+    return { top: side, right: side, bottom: side, left: side };
+  }
+  if (typeof value === "object" && value !== null) {
+    const raw = value as Partial<PrintMarginsMm>;
+    return {
+      top: normalizePrintMarginSideMm(raw.top, fallbackMm),
+      right: normalizePrintMarginSideMm(raw.right, fallbackMm),
+      bottom: normalizePrintMarginSideMm(raw.bottom, fallbackMm),
+      left: normalizePrintMarginSideMm(raw.left, fallbackMm),
+    };
+  }
+  return { top: fallbackMm, right: fallbackMm, bottom: fallbackMm, left: fallbackMm };
+}
+
+/**
+ * Resolve the margins a paper actually prints with: an explicit per-side
+ * setting wins, then the mode's old uniform margin (flashcards / cheat
+ * sheets), then the mode's default. Nothing silently resets — a reload
+ * restores exactly what was picked.
+ */
+export function resolvePrintMargins(
+  margins: PrintMarginsMm | undefined,
+  uniformMm: number | undefined,
+  fallbackMm: number,
+): PrintMarginsMm {
+  if (margins !== undefined) return normalizePrintMargins(margins, fallbackMm);
+  if (typeof uniformMm === "number") return normalizePrintMargins(uniformMm, fallbackMm);
+  return { top: fallbackMm, right: fallbackMm, bottom: fallbackMm, left: fallbackMm };
+}
+
+/** The single value when all four sides agree, else null (mixed). */
+export function marginsAreUniform(margins: PrintMarginsMm): number | null {
+  return margins.top === margins.right &&
+    margins.top === margins.bottom &&
+    margins.top === margins.left
+    ? margins.top
+    : null;
+}
+
+/** Millimetres → px at 96dpi, per side. */
+export function printMarginsToPx(margins: PrintMarginsMm): PrintMarginsMm {
+  const toPx = (mm: number) => Math.round((mm * 96) / 25.4);
+  return {
+    top: toPx(margins.top),
+    right: toPx(margins.right),
+    bottom: toPx(margins.bottom),
+    left: toPx(margins.left),
+  };
+}
+
+/**
+ * CSS padding shorthand: three values while the sides match (what the
+ * papers always emitted), four once left and right differ.
+ */
+export function cssPadding(top: number, right: number, bottom: number, left: number): string {
+  return left === right
+    ? `${top}px ${right}px ${bottom}px`
+    : `${top}px ${right}px ${bottom}px ${left}px`;
+}
+
+/* --------------------------------------------------------------------- *
+ * Exam builder paper choices — persisted apart from any saved paper
+ * --------------------------------------------------------------------- */
+
+export const STORAGE_KEY_EXAM_PRINT = "knowly.exam-print.v1";
+
+/**
+ * The exam builder's paper choices. The builder itself keeps nothing in
+ * localStorage, so these live under their own key: a reload restores the
+ * paper size and margins, while titles and subjects still start fresh.
+ * A saved paper's own options always win over these when one is opened.
+ */
+export interface ExamPrintPrefs {
+  paper?: PaperSizeId;
+  orientation?: PaperOrientation;
+  margins?: PrintMarginsMm;
+  customPaper?: CustomPaperSize;
+}
+
+export function loadExamPrintPrefs(): ExamPrintPrefs {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_EXAM_PRINT);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Partial<ExamPrintPrefs>;
+    const prefs: ExamPrintPrefs = {};
+    if (
+      typeof parsed.paper === "string" &&
+      PAPER_SIZE_OPTIONS.some((item) => item.id === parsed.paper)
+    ) {
+      prefs.paper = parsed.paper as PaperSizeId;
+    }
+    if (parsed.orientation === "landscape" || parsed.orientation === "portrait") {
+      prefs.orientation = parsed.orientation;
+    }
+    if (parsed.margins !== undefined) {
+      prefs.margins = normalizePrintMargins(parsed.margins, PRINT_MARGIN_HALF_INCH_MM);
+    }
+    if (parsed.customPaper !== undefined) {
+      prefs.customPaper = normalizeCustomPaperSize(parsed.customPaper);
+    }
+    return prefs;
+  } catch {
+    return {};
+  }
+}
+
+export function saveExamPrintPrefs(prefs: ExamPrintPrefs): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY_EXAM_PRINT, JSON.stringify(prefs));
+  } catch {
+    // storage may be unavailable; the paper choices simply don't persist
+  }
 }
 
 /** Nothing may sit this close to the bottom footer: 25px above it, the footer's own band, and 25px below it down to the sheet edge. */

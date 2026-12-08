@@ -18,6 +18,7 @@ import { DEFAULT_DOCUMENT_FONT, documentThemeStyle } from "@/lib/document-themes
 import { readableAccent } from "@/lib/print-colors";
 import { displayAnswerLetter, seededShuffle, shuffleQuestionChoices } from "@/lib/question-display";
 import { isCardActive, isDue } from "@/lib/srs";
+import { mathRanges } from "@/lib/math";
 import {
   BLANK_TOKEN,
   countBlanks,
@@ -28,14 +29,23 @@ import {
 } from "@/lib/interactive";
 import { TYPE_LABELS } from "@/lib/answers";
 import {
+  CUSTOM_PAPER_DEFAULT,
+  cssPadding,
   footerBottomOffset,
+  footerFloor,
   getPaperDims,
-  PRINT_MARGIN_PX,
+  printMarginsToPx,
+  resolvePrintMargins,
+  type CustomPaperSize,
   type PaperFontScale,
   type PaperOrientation,
   type PaperSizeId,
+  type PrintMarginsMm,
 } from "@/lib/print-options";
-import { marginMmToPx, normalizePrintMarginMm, printStylesheet } from "@/components/print/course-paper";
+import {
+  PRINT_MARGIN_DEFAULT_MM,
+  printStylesheet,
+} from "@/components/print/course-paper";
 import type { Deck, Question, QuestionType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -61,8 +71,13 @@ export interface DeckFlashcardsOptions {
   cutGuides?: boolean;
   /** Feature 124 — cards per sheet, A7/A6 only (larger paper stays 1). */
   cardsPerSheet?: 1 | 2 | 4;
-  /** Content margin inside each sheet, in millimetres (0–25, Small = 6). */
+  /** Content margin inside each sheet, in millimetres (0–25, Small = 6).
+   *  Legacy uniform margin — kept for old saves; `margins` wins when set. */
   marginMm?: number;
+  /** Per-side content margins in mm (6 on every side is the old default). */
+  margins?: PrintMarginsMm;
+  /** User-defined sheet, used when `paper` is "custom". */
+  customPaper?: CustomPaperSize;
 }
 
 export const STORAGE_KEY_DECK_FLASHCARDS_PRINT = "knowly.deck-flashcards-print.v1";
@@ -80,11 +95,18 @@ export const defaultDeckFlashcardsOptions: DeckFlashcardsOptions = {
   cutGuides: false,
   cardsPerSheet: 1,
   marginMm: 6,
+  // No `margins` here on purpose: the studio loads saved options by
+  // spreading them over these defaults, and a per-side setting in the
+  // defaults would outrank an old save's `marginMm` — the exact
+  // margin-dropped-on-reload bug item 2 is about. With `margins`
+  // absent, the resolver falls through to `marginMm` (6mm); once the
+  // user picks margins in the studio, `margins` is set and wins.
+  customPaper: { ...CUSTOM_PAPER_DEFAULT },
 };
 
 /** Known paper id passes through; anything else (old or corrupt saves) → A6. */
 export function normalizeFlashcardsPaper(value: unknown): PaperSizeId {
-  const known: PaperSizeId[] = ["a7", "a6", "a5", "a4", "a3", "letter", "legal", "b5"];
+  const known: PaperSizeId[] = ["a7", "a6", "a5", "a4", "a3", "letter", "legal", "b5", "custom"];
   return typeof value === "string" && (known as string[]).includes(value)
     ? (value as PaperSizeId)
     : "a6";
@@ -321,13 +343,43 @@ export function splitFillBlankAnswer(question: Question): string[] | null {
  * Short prompt shown at the top of a card back instead of the full
  * question (#37): the answer and explanation need the room, and the front
  * already carries the whole question. Truncated at a word boundary.
+ *
+ * Math-aware: the cut never lands inside a `$…$`, `$$…$$`, `\(…\)` or
+ * `\[…\]` span. The front renders the whole question, so an equation that
+ * straddles the 140-char limit used to be sliced in half on the back —
+ * `splitMath` then saw an unterminated opener, demoted the span to plain
+ * text, and the answer side showed a literal `$…` where the front typeset
+ * the same equation. A straddling span is now dropped whole (cut at the
+ * word boundary before it, or at its start), so the back either typesets
+ * the equation or omits it — never half of it.
  */
 export function backPrompt(question: string, maxLength = 140): string {
   const text = question.trim().replace(/\s+/g, " ");
   if (text.length <= maxLength) return text;
-  const cut = text.slice(0, maxLength);
-  const lastSpace = cut.lastIndexOf(" ");
-  return `${(lastSpace > 40 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+  const ranges = mathRanges(text);
+  // A cut is safe when it falls outside every math span: the span ends at
+  // or before the cut (kept whole, still typesets) or starts at or after
+  // it (dropped whole).
+  const safeCut = (cut: number) =>
+    ranges.every((range) => range.end <= cut || range.start >= cut);
+  // Last word boundary at or before maxLength that is safe.
+  let cut = -1;
+  for (let i = maxLength; i > 40; i--) {
+    if (text[i] === " " && safeCut(i)) {
+      cut = i;
+      break;
+    }
+  }
+  if (cut === -1) {
+    // No safe word boundary: cut at the start of the span containing the
+    // limit (dropping it whole), or at the limit itself when it is outside
+    // every span — the same fallback as before for math-free text.
+    const containing = ranges.find(
+      (range) => range.start < maxLength && range.end > maxLength,
+    );
+    cut = containing ? containing.start : maxLength;
+  }
+  return `${text.slice(0, cut).trimEnd()}…`;
 }
 
 /** Smallest a sheet's font auto-shrinks to before the card is flagged as
@@ -699,6 +751,7 @@ function FlashcardFace({
   const isFront = side.kind === "front";
   return (
     <div
+      data-flashcard-face
       className={cn(
         "relative h-full overflow-hidden",
         cutGuides && "rounded-sm border border-dashed border-foreground/50 p-2",
@@ -767,7 +820,7 @@ function FlashcardSheet({
   fontPx,
   scale,
   cutGuides,
-  marginMm,
+  margins,
 }: {
   deck: Deck;
   /** one face, or 2/4 faces when "N per sheet" is on (A7/A6 only) */
@@ -779,12 +832,22 @@ function FlashcardSheet({
   fontPx: number;
   scale: number;
   cutGuides: boolean;
-  marginMm?: number;
+  /** Per-side content margins, already resolved to four sides in mm. */
+  margins: PrintMarginsMm;
 }) {
-  const pad = marginMmToPx(normalizePrintMarginMm(marginMm));
-  const padX = pad;
-  const padTop = pad;
-  const padBottom = pad;
+  // Item 2 — the margin used to be one uniform number; it is now the
+  // saved per-side setting (6mm each side is the old default).
+  const pads = printMarginsToPx(margins);
+  const padLeft = pads.left;
+  const padRight = pads.right;
+  const padTop = pads.top;
+  // Footer clearance: the sheet's footer band sits footerFloor(pad) above
+  // the sheet edge, so the card faces end there — the old bottom padding
+  // was just `pad` (23px at the default 6mm margin), while the footer band
+  // reaches 45px up the sheet, so long card content painted 22px into the
+  // footer. The faces are overflow-hidden, so anything past this line is
+  // clipped at the footer floor, never overprinted.
+  const padBottom = Math.max(pads.bottom, footerFloor(pads.bottom));
   // Overflow detection (#36): the sheet is fixed-size with overflow-hidden,
   // so long content used to be cut off silently — worst on A7. Measure the
   // sheet in the preview and auto-shrink the font for this sheet until it
@@ -799,14 +862,27 @@ function FlashcardSheet({
     setClipped(false);
   }, [fontPx]);
   useLayoutEffect(() => {
-    const el = sheetRef.current;
-    if (!el) return;
-    if (el.scrollHeight <= el.clientHeight + 1) {
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    // Measure the faces, not the sheet: each face is a fixed-height
+    // overflow-hidden box, so its own scrollHeight is what grows when its
+    // content overflows — the sheet's scrollHeight stays at the sheet
+    // height no matter how much a face clips, so measuring the sheet never
+    // saw the overflow and the shrink never fired.
+    const faces = sheet.querySelectorAll("[data-flashcard-face]");
+    let contentHeight = 0;
+    let availableHeight = 0;
+    faces.forEach((face) => {
+      const el = face as HTMLElement;
+      contentHeight = Math.max(contentHeight, el.scrollHeight);
+      availableHeight = Math.max(availableHeight, el.clientHeight);
+    });
+    if (!faces.length || contentHeight <= availableHeight + 1) {
       if (clipped) setClipped(false);
       return;
     }
     if (fontSize > MIN_FLASHCARD_FONT_PX) {
-      const next = fitFlashcardFontPx(fontSize, el.scrollHeight, el.clientHeight);
+      const next = fitFlashcardFontPx(fontSize, contentHeight, availableHeight);
       if (next < fontSize) setFontSize(next);
       else if (!clipped) setClipped(true);
     } else if (!clipped) {
@@ -844,7 +920,7 @@ function FlashcardSheet({
           {perSheet === 1 ? (
             <div
               style={{
-                padding: `${padTop}px ${padX}px ${padBottom}px`,
+                padding: cssPadding(padTop, padRight, padBottom, padLeft),
                 height: "100%",
               }}
             >
@@ -863,7 +939,10 @@ function FlashcardSheet({
                 perSheet === 2 ? "grid-cols-1 grid-rows-2" : "grid-cols-2 grid-rows-2",
               )}
               style={{
-                padding: `${padTop}px ${padX}px ${padBottom + 22}px`,
+                // padBottom already reserves the footer floor (see above);
+                // the old extra 22px here was a partial allowance for the
+                // same band, now subsumed.
+                padding: cssPadding(padTop, padRight, padBottom, padLeft),
               }}
             >
               {sides.map((side) => (
@@ -883,8 +962,8 @@ function FlashcardSheet({
               className="absolute inset-x-0"
               style={{
                 bottom: footerBottomOffset(padBottom) + 26,
-                paddingLeft: padX,
-                paddingRight: padX,
+                paddingLeft: padLeft,
+                paddingRight: padRight,
               }}
             >
               <p className="rounded-md border border-warning/50 bg-warning/10 px-2.5 py-1 text-[10px] font-semibold text-warning">
@@ -896,8 +975,8 @@ function FlashcardSheet({
             className="absolute inset-x-0"
             style={{
               bottom: footerBottomOffset(padBottom),
-              paddingLeft: padX,
-              paddingRight: padX,
+              paddingLeft: padLeft,
+              paddingRight: padRight,
             }}
           >
             <div
@@ -926,7 +1005,7 @@ export function DeckFlashcardsPaper({
   options: DeckFlashcardsOptions;
 }) {
   const paper = normalizeFlashcardsPaper(options.paper);
-  const dims = getPaperDims(paper, options.orientation);
+  const dims = getPaperDims(paper, options.orientation, options.customPaper);
   const fontPx = flashcardFontPx(paper, options.fontScale);
   const skin = paperThemeVars(options.theme, options.palette, deck.color);
 
@@ -1005,7 +1084,11 @@ export function DeckFlashcardsPaper({
             dims={dims}
             fontPx={fontPx}
             scale={scale}
-            marginMm={options.marginMm}
+            margins={resolvePrintMargins(
+              options.margins,
+              options.marginMm,
+              PRINT_MARGIN_DEFAULT_MM,
+            )}
             cutGuides={options.cutGuides ?? false}
           />
         ))}

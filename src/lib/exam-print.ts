@@ -1,4 +1,11 @@
 import type { Difficulty, Question, QuestionType } from "./types";
+import type {
+  CustomPaperSize,
+  PaperOrientation,
+  PaperSizeId,
+  PrintMarginsMm,
+} from "./print-options";
+import { CUSTOM_PAPER_DEFAULT, PRINT_MARGIN_HALF_INCH_MM } from "./print-options";
 import { shuffleArray } from "./answers";
 import { displayAnswer } from "./interactive";
 
@@ -30,6 +37,13 @@ export interface ExamOptions {
   headerAlign: "left" | "center";
   numberStyle: "dot" | "q" | "paren";
   optionCase: "upper" | "lower";
+  /** Sheet size — the exam paper used to hardcode A4 with a 0.5in margin. */
+  paper?: PaperSizeId;
+  orientation?: PaperOrientation;
+  /** Per-side content margins in mm (0.5in on every side is the old fixed margin). */
+  margins?: PrintMarginsMm;
+  /** User-defined sheet, used when `paper` is "custom". */
+  customPaper?: CustomPaperSize;
 }
 
 export type ExamFont =
@@ -628,6 +642,15 @@ export function defaultExamOptions(title = "Practice Exam", subject = ""): ExamO
     headerAlign: "left",
     numberStyle: "dot",
     optionCase: "upper",
+    paper: "a4",
+    orientation: "portrait",
+    margins: {
+      top: PRINT_MARGIN_HALF_INCH_MM,
+      right: PRINT_MARGIN_HALF_INCH_MM,
+      bottom: PRINT_MARGIN_HALF_INCH_MM,
+      left: PRINT_MARGIN_HALF_INCH_MM,
+    },
+    customPaper: { ...CUSTOM_PAPER_DEFAULT },
   };
 }
 

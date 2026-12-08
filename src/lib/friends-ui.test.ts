@@ -4,6 +4,7 @@ import {
   describeSocialError,
   displayHandle,
   fallbackProfileForId,
+  isOfflineSocialError,
   otherUserId,
   parseInviteCodeInput,
   parseUsernameInput,
@@ -187,6 +188,24 @@ describe("social error messages", () => {
     expect(describeSocialError("unknown", "Something odd happened.")).toBe(
       "Something odd happened.",
     );
+  });
+});
+
+describe("isOfflineSocialError", () => {
+  it("treats an unreachable backend as offline, not a load failure", () => {
+    // Regression: in local builds with the backend unreachable, the
+    // Friends page hard-failed with "Couldn't reach the server" instead
+    // of degrading to its offline state. Only these two codes degrade.
+    expect(isOfflineSocialError("network")).toBe(true);
+    expect(isOfflineSocialError("unavailable")).toBe(true);
+  });
+
+  it("keeps real failures as hard errors", () => {
+    expect(isOfflineSocialError("signed-out")).toBe(false);
+    expect(isOfflineSocialError("forbidden")).toBe(false);
+    expect(isOfflineSocialError("not-found")).toBe(false);
+    expect(isOfflineSocialError("conflict")).toBe(false);
+    expect(isOfflineSocialError("unknown")).toBe(false);
   });
 });
 

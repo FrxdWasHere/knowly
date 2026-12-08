@@ -37,7 +37,8 @@ import {
   FOOTER_OPTIONS,
   FONT_SCALE_OPTIONS,
   PAPER_SIZE_OPTIONS,
-  PRINT_MARGIN_PX,
+  CUSTOM_PAPER_DEFAULT,
+  PRINT_MARGIN_HALF_INCH_MM,
   PAPER_COLUMN_GAP_PX,
   SPACING_DEFAULT,
   columnFlowHeight,
@@ -46,6 +47,9 @@ import {
   isClassicTheme,
   normalizePrintColumns,
   normalizeSpacing,
+  printMarginsToPx,
+  resolvePrintMargins,
+  type CustomPaperSize,
   type PaperColumns,
   type PaperFontScale,
   type PaperHeroLayout,
@@ -54,6 +58,7 @@ import {
   type PaperSizeId,
   type PaperSpacing,
   type PaperTypeface,
+  type PrintMarginsMm,
 } from "@/lib/print-options";
 import {
   ClassicNumberChip,
@@ -75,6 +80,11 @@ import { cn } from "@/lib/utils";
 export interface ModulePrintOptions {
   paper: PaperSizeId;
   orientation: PaperOrientation;
+  /** Per-side content margins in mm — 12.7 (0.5in) on every side is the
+   *  old fixed margin, kept as the default so old prints don't move. */
+  margins?: PrintMarginsMm;
+  /** User-defined sheet, used when `paper` is "custom". */
+  customPaper?: CustomPaperSize;
   /**
    * Kept for saved-option compat and the Word export (which still honours
    * it). The printed paper ignores it: every theme renders in the default
@@ -126,6 +136,13 @@ export interface ModulePrintOptions {
 export const defaultModulePrintOptions: ModulePrintOptions = {
   paper: "a4",
   orientation: "portrait",
+  margins: {
+    top: PRINT_MARGIN_HALF_INCH_MM,
+    right: PRINT_MARGIN_HALF_INCH_MM,
+    bottom: PRINT_MARGIN_HALF_INCH_MM,
+    left: PRINT_MARGIN_HALF_INCH_MM,
+  },
+  customPaper: { ...CUSTOM_PAPER_DEFAULT },
   typeface: "sans",
   fontScale: "normal",
   spacing: SPACING_DEFAULT,
@@ -721,13 +738,20 @@ export function ModulePaper({
   options: ModulePrintOptions;
 }) {
   const dims = useMemo(
-    () => getPaperDims(options.paper, options.orientation),
-    [options.paper, options.orientation],
+    () => getPaperDims(options.paper, options.orientation, options.customPaper),
+    [options.paper, options.orientation, options.customPaper],
   );
-  const padX = PRINT_MARGIN_PX;
-  const padTop = PRINT_MARGIN_PX;
-  const padBottom = PRINT_MARGIN_PX;
-  const contentWidth = Math.max(200, dims.width - padX * 2);
+  // Item 2 — the margins used to be a hardcoded 0.5in on every side; they
+  // are now the saved per-side setting (12.7mm each side is the old fixed
+  // margin, so a module printed before this change prints identically).
+  const pads = printMarginsToPx(
+    resolvePrintMargins(options.margins, undefined, PRINT_MARGIN_HALF_INCH_MM),
+  );
+  const padLeft = pads.left;
+  const padRight = pads.right;
+  const padTop = pads.top;
+  const padBottom = pads.bottom;
+  const contentWidth = Math.max(200, dims.width - padLeft - padRight);
   // header/footer can be nudged either way from their margin; the content area
   // gives up exactly that much room so the bands never overlap the flow. The
   // clamp keeps both bands on the sheet at extreme values or small papers.
@@ -967,7 +991,7 @@ export function ModulePaper({
     return `${page} / ${totalPages}`;
   };
 
-  const padding = { padX, padTop, padBottom };
+  const padding = { padLeft, padRight, padTop, padBottom };
   const accent = "var(--exam-accent)";
   const documentStyle = documentThemeStyle(skin.theme.id, "paper", paperAccent ?? skin.accent);
 
@@ -1058,7 +1082,7 @@ export function ModulePaper({
           <ModuleSheet key="title-page" dims={dims} scale={scale} padding={padding} fullBleed>
             <TitlePageBody
               module={module}
-              padX={padX}
+              padX={Math.min(padLeft, padRight)}
               accent={accent}
               coverTheme={options.coverTheme}
               theme={options.theme}
@@ -2022,7 +2046,7 @@ export function ModuleSheet({
 }: {
   dims: { width: number; height: number };
   scale: number;
-  padding: { padX: number; padTop: number; padBottom: number };
+  padding: { padLeft: number; padRight: number; padTop: number; padBottom: number };
   fontSize?: number;
   fontFamily?: string;
   lineHeight?: number;
@@ -2063,8 +2087,8 @@ export function ModuleSheet({
               className="flex h-full flex-col"
               style={{
                 boxSizing: "border-box",
-                paddingLeft: padding.padX,
-                paddingRight: padding.padX,
+                paddingLeft: padding.padLeft,
+                paddingRight: padding.padRight,
                 paddingTop: padding.padTop,
                 paddingBottom: padding.padBottom,
                 fontSize,
