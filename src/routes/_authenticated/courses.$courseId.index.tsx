@@ -128,6 +128,17 @@ function CourseOverviewPage() {
     <AppPage>
       <div className="mx-auto w-full max-w-[1500px]">
         <section className="border-b border-border pb-8">
+          {/* Header (lesson-reader pattern): the title column keeps a
+              flex-1 basis so the action group wraps BELOW the title when
+              space is limited instead of collapsing the title column. */}
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1 basis-72">
+              <Link
+                to="/courses"
+                className="press inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <ArrowLeft className="size-3.5" /> All courses
+              </Link>
           <div>
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <Link
@@ -187,7 +198,7 @@ function CourseOverviewPage() {
                 </div>
               </div>
 
-              <div className="mt-8 flex items-start gap-4">
+              <div className="mt-6 flex items-start gap-4">
                 <span
                   className="grid size-16 shrink-0 place-items-center rounded-3xl border border-border bg-foreground/10 text-4xl shadow-sm"
                   style={{
@@ -218,84 +229,134 @@ function CourseOverviewPage() {
                   )}
                 </div>
               </div>
-
-              <div className="mt-7 flex flex-wrap gap-2">
-                {continueLesson && continueModule && (
-                  <Button asChild size="lg" className="rounded-xl">
-                    <Link
-                      to="/courses/$courseId/lessons/$lessonId"
-                      params={{ courseId: course.id, lessonId: continueLesson.id }}
-                    >
-                      <Play className="size-4 fill-current" />
-                      {next ? "Continue learning" : "Review lessons"}
-                    </Link>
-                  </Button>
-                )}
-                {featuredAssessment && (
-                  <Button asChild size="lg" variant="outline" className="rounded-xl">
-                    <Link
-                      to="/courses/$courseId/quiz"
-                      params={{ courseId: course.id }}
-                      search={{ assessment: featuredAssessment.id }}
-                    >
-                      <FileQuestion className="size-4" />
-                      {featuredAssessment === course.finalExam ? "Final exam" : "Module quiz"}
-                    </Link>
-                  </Button>
-                )}
-              </div>
-
-              <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  <Layers className="size-3.5" /> {course.modules.length} modules
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <BookOpenCheck className="size-3.5" /> {stats.lessons} lessons
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <FileQuestion className="size-3.5" /> {stats.questions} questions
-                </span>
-                {course.estimatedMinutes ? (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock3 className="size-3.5" /> {course.estimatedMinutes} min
-                  </span>
-                ) : null}
-              </div>
             </div>
 
-            <div className="mt-8 border-t border-border/70 pt-5">
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
-                <span className="font-semibold">Your progress</span>
-                <span className="tabular-nums text-muted-foreground">
-                  {stats.completedLessons} of {stats.lessons} lessons · {stats.percent}%
-                </span>
-              </div>
-              <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{ width: `${stats.percent}%`, background: course.color }}
-                />
-              </div>
-              <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
-                <span>
-                  Due now: <span className="font-medium text-foreground">{stats.due}</span>
-                </span>
-                <span>
-                  <span className="font-medium text-foreground">{stats.questions}</span> questions
-                </span>
-                <span>
-                  Assessments passed:{" "}
-                  <span className="font-medium text-foreground">
-                    {stats.passedAssessments}/{stats.assessments}
-                  </span>
-                </span>
-                {next && (
-                  <span>
-                    Next: <MathText text={next.lesson.title} />
-                  </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <ShareButton
+                resourceType="course"
+                resourceId={course.id}
+                title={course.title}
+                payload={buildCourseShareSnapshot(
+                  course,
+                  state.settings.documentTheme ?? "classic",
                 )}
-              </p>
+              />
+              <SendToChatButton
+                resourceType="course"
+                resourceId={course.id}
+                title={course.title}
+                payload={buildCourseShareSnapshot(
+                  course,
+                  state.settings.documentTheme ?? "classic",
+                )}
+              />
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/courses/$courseId/print" params={{ courseId: course.id }}>
+                  <Printer className="size-3.5" /> Print course
+                </Link>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  requestCheatSheetPrompt({ sourceType: "course", sourceId: course.id });
+                  navigate({ to: "/cheat-sheets/forge" });
+                }}
+              >
+                <LayoutGrid className="size-3.5" /> Cheat sheet
+              </Button>
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/courses/$courseId/edit" params={{ courseId: course.id }}>
+                  <Pencil className="size-3.5" /> Edit
+                </Link>
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Delete course"
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Trash2 className="size-4" />
+              </Button>
             </div>
+          </div>
+
+          <div className="mt-7 flex flex-wrap gap-2">
+            {continueLesson && continueModule && (
+              <Button asChild size="lg" className="rounded-xl">
+                <Link
+                  to="/courses/$courseId/lessons/$lessonId"
+                  params={{ courseId: course.id, lessonId: continueLesson.id }}
+                >
+                  <Play className="size-4 fill-current" />
+                  {next ? "Continue learning" : "Review lessons"}
+                </Link>
+              </Button>
+            )}
+            {featuredAssessment && (
+              <Button asChild size="lg" variant="outline" className="rounded-xl">
+                <Link
+                  to="/courses/$courseId/quiz"
+                  params={{ courseId: course.id }}
+                  search={{ assessment: featuredAssessment.id }}
+                >
+                  <FileQuestion className="size-4" />
+                  {featuredAssessment === course.finalExam ? "Final exam" : "Module quiz"}
+                </Link>
+              </Button>
+            )}
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <Layers className="size-3.5" /> {course.modules.length} modules
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <BookOpenCheck className="size-3.5" /> {stats.lessons} lessons
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <FileQuestion className="size-3.5" /> {stats.questions} questions
+            </span>
+            {course.estimatedMinutes ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Clock3 className="size-3.5" /> {course.estimatedMinutes} min
+              </span>
+            ) : null}
+          </div>
+
+          <div className="mt-8 border-t border-border/70 pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+              <span className="font-semibold">Your progress</span>
+              <span className="tabular-nums text-muted-foreground">
+                {stats.completedLessons} of {stats.lessons} lessons · {stats.percent}%
+              </span>
+            </div>
+            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{ width: `${stats.percent}%`, background: course.color }}
+              />
+            </div>
+            <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+              <span>
+                Due now: <span className="font-medium text-foreground">{stats.due}</span>
+              </span>
+              <span>
+                <span className="font-medium text-foreground">{stats.questions}</span> questions
+              </span>
+              <span>
+                Assessments passed:{" "}
+                <span className="font-medium text-foreground">
+                  {stats.passedAssessments}/{stats.assessments}
+                </span>
+              </span>
+              {next && (
+                <span>
+                  Next: <MathText text={next.lesson.title} />
+                </span>
+              )}
+            </p>
+          </div>
         </section>
 
         <div className="mt-8 grid gap-10 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -326,7 +387,8 @@ function CourseOverviewPage() {
                 return (
                   <div
                     key={module.id}
-                    className="border-b border-border pb-8 last:border-b-0 last:pb-0"
+                    id={`module-${module.id}`}
+                    className="scroll-mt-24 border-b border-border pb-8 last:border-b-0 last:pb-0"
                   >
                     <button
                       type="button"

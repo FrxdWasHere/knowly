@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MathText } from "@/components/math/math-text";
 import { QuestionPractice } from "@/components/questions/question-practice";
 import { ModuleMarkdownText } from "@/components/module-markdown-lazy";
+import { OutlineList } from "@/components/reading-outline";
 import { DocumentThemePicker } from "@/components/reading/document-theme-picker";
 import { ShareButton } from "@/components/share/share-button";
 import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
@@ -746,93 +747,6 @@ function ModuleEditor() {
   );
 }
 
-function OutlineList({
-  headings,
-  showObjectives,
-  activeId,
-  fractions = {},
-  onNavigate,
-}: {
-  headings: { id: string; level: number; text: string }[];
-  showObjectives: boolean;
-  activeId: string | null;
-  /** Feature 134: per-section read fractions (id -> 0–1) for the progress bars. */
-  fractions?: Record<string, number>;
-  onNavigate?: () => void;
-}) {
-  return (
-    <ol className="space-y-0.5">
-      {showObjectives && (
-        <li>
-          <a
-            href="#objectives"
-            onClick={onNavigate}
-            className={cn(
-              "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-foreground/5",
-              activeId === "objectives"
-                ? "bg-primary/10 font-medium text-primary"
-                : "text-foreground/80",
-            )}
-          >
-            <Check className="size-3.5 shrink-0" /> Objectives
-          </a>
-        </li>
-      )}
-      {headings.map((heading) => {
-        const fraction = fractions[heading.id] ?? 0;
-        return (
-          <li
-            key={heading.id}
-            className={
-              heading.level === 2
-                ? "pl-3"
-                : heading.level === 3
-                  ? "pl-6"
-                  : heading.level === 4
-                    ? "pl-9"
-                    : heading.level === 5
-                      ? "pl-12"
-                      : heading.level === 6
-                        ? "pl-14"
-                        : undefined
-            }
-          >
-            <a
-              href={`#${heading.id}`}
-              onClick={onNavigate}
-              className={cn(
-                "block rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-foreground/5",
-                activeId === heading.id
-                  ? "bg-primary/10 font-medium text-primary"
-                  : "text-foreground/80",
-                heading.level === 1 && "font-medium",
-              )}
-            >
-              {heading.text}
-              {/* Feature 134: per-section reading progress — a thin bar
-                  under the heading, filled by how far through that
-                  section the reader has got. */}
-              <span
-                className="mt-1 block h-0.5 overflow-hidden rounded-full bg-foreground/10"
-                role="progressbar"
-                aria-label={`Read ${Math.round(fraction * 100)}% of ${heading.text}`}
-                aria-valuenow={Math.round(fraction * 100)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <span
-                  className="block h-full rounded-full bg-primary"
-                  style={{ width: `${Math.round(fraction * 100)}%` }}
-                />
-              </span>
-            </a>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 interface BlockViewProps {
   block: CourseBlock;
   headingPrefix: string;
@@ -1006,6 +920,10 @@ function BlockView({
       />
     );
   }
+  // Callout/example blocks get the same headingPrefix as markdown blocks,
+  // so headings inside them are linkable too (per-block prefix, so no id
+  // collisions). The outline still lists markdown blocks only — these
+  // headings are reachable from in-content anchors, not from the outline.
   if (block.type === "callout") {
     const tone = block.tone ?? "info";
     const cls =
@@ -1027,6 +945,7 @@ function BlockView({
           variant="screen"
           accent={module.color}
           theme={documentTheme}
+          headingPrefix={headingPrefix}
           markdown={block.markdown || ""}
           highlights={highlights}
           suggestedHighlights={block.highlightedText}
@@ -1046,6 +965,7 @@ function BlockView({
           variant="screen"
           accent={module.color}
           theme={documentTheme}
+          headingPrefix={headingPrefix}
           markdown={block.markdown || ""}
           highlights={highlights}
           suggestedHighlights={block.highlightedText}
