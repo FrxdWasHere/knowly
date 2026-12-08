@@ -32,6 +32,8 @@ import { applyThemeToRoot, isThemeMode } from "@/lib/theme-dom";
 import { loadWallpaper, saveWallpaper } from "@/lib/wallpaper-store";
 import { loadAvatar, saveAvatar } from "@/lib/avatar-store";
 import { normalizeSidebarGroups } from "@/lib/sidebar-preferences";
+import { normalizeDashboardLayout } from "@/lib/dashboard-layout";
+import { normalizeLauncherApps } from "@/lib/dashboard-launcher";
 import { createId } from "@/lib/id";
 import { isDocumentTheme } from "@/lib/document-themes";
 import { syncSocialAfterSession } from "@/lib/social-sync";
@@ -372,6 +374,8 @@ function normalizeSettings(input: unknown): Settings {
     achievementPopups: asBoolean(raw.achievementPopups, d.achievementPopups),
     developerMode: asBoolean(raw.developerMode, d.developerMode),
     hiddenWidgets: asStringArray(raw.hiddenWidgets),
+    dashboardLayout: normalizeDashboardLayout(raw.dashboardLayout),
+    launcherApps: normalizeLauncherApps(raw.launcherApps),
   };
 }
 

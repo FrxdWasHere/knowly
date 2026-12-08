@@ -15,10 +15,12 @@ import {
   BookOpen,
   Brain,
   NotebookPen,
+  Pencil,
   GraduationCap,
   FileText,
   CalendarDays,
   Layers,
+  GripVertical,
 } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
@@ -27,7 +29,19 @@ import { Button } from "@/components/ui/button";
 import { SrsDashboardWidget } from "@/components/srs/srs-dashboard-widget";
 import { SrsDueChip } from "@/components/srs/srs-status-badge";
 import { LauncherGrid, LauncherHeading } from "@/components/dashboard/launcher";
-import { EMPTY_LAUNCHER, rankLauncherIcons } from "@/lib/dashboard-launcher";
+import { LauncherEditor } from "@/components/dashboard/launcher-editor";
+import {
+  DEFAULT_LAUNCHER,
+  EMPTY_LAUNCHER,
+  addLauncherApp,
+  hasCustomLauncherApps,
+  launcherIconsForSelection,
+  moveLauncherApp,
+  normalizeLauncherApps,
+  rankLauncherIcons,
+  removeLauncherApp,
+  resolveLauncherIcons,
+} from "@/lib/dashboard-launcher";
 import { collectDue } from "@/lib/srs";
 import { useKnowly } from "@/store/knowly";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
@@ -53,6 +67,19 @@ import { bestSitting } from "@/lib/papers";
 import { currentSlot, mondayIndex, prettyTime } from "@/lib/timetable";
 import { listNotebooks } from "@/lib/notes/db";
 import { DashboardSocialCards } from "@/components/social/dashboard-social";
+import {
+  DEFAULT_DASHBOARD_LAYOUT,
+  hasCustomDashboardLayout,
+  movePanel,
+  panelSpanClass,
+  resetPanelSpan,
+  resolveDashboardLayout,
+  setPanelSpan,
+  spanFromWidth,
+  type DashboardLayout,
+  type DashboardPanelChrome,
+  type DashboardPanelId,
+} from "@/lib/dashboard-layout";
 import type { NotebookMeta } from "@/lib/notes/types";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -91,6 +118,30 @@ const BLOCK_TONES = {
 
 type BlockTone = keyof typeof BLOCK_TONES;
 
+/** Human-readable names for the dashboard panels (hide toasts, drag/resize labels). */
+const PANEL_TITLES: Record<string, string> = {
+  launcher: "Launcher",
+  srs: "Review schedule",
+  continue: "Continue studying",
+  goal: "Today's goal",
+  subjects: "Your subjects",
+  level: "Level & XP",
+  streak: "Study streak",
+  due: "Cards due",
+  activity: "Recent activity",
+  weak: "Weak topics",
+  decks: "Recent decks",
+  courses: "Courses & modules",
+  papers: "Papers",
+  schedule: "Today's schedule",
+  notebooks: "Notebooks",
+  achievements: "Achievements",
+  stats: "Lifetime stats",
+  league: "Weekly league",
+  "social-feed": "Friends activity",
+  duels: "Duels",
+};
+
 function Widget({
   id,
   title,
@@ -99,6 +150,8 @@ function Widget({
   className,
   onHide,
   tone,
+  chrome,
+  actions,
 }: {
   id: string;
   title: string;
@@ -108,9 +161,15 @@ function Widget({
   onHide: (id: string) => void;
   /** Paint the widget as a brand block instead of a white card. */
   tone?: BlockTone;
+  /** Grid position, width and drag/resize handles from the dashboard layout. */
+  chrome: DashboardPanelChrome;
+  /** Extra header controls (e.g. the launcher's Customise button). */
+  actions?: ReactNode;
 }) {
   return (
     <section
+      data-dashboard-panel={id}
+      style={{ order: chrome.order }}
       className={cn(
         "group relative min-w-0 rounded-2xl p-4 transition-shadow",
         tone
@@ -119,33 +178,78 @@ function Widget({
               BLOCK_TONES[tone],
             )
           : "panel border border-border/70 shadow-sm hover:shadow-md",
+        chrome.spanClass,
+        // While dragging, the panel lets the pointer see through it so
+        // elementFromPoint finds the panel underneath (the grip itself
+        // keeps pointer capture, so the drag keeps flowing).
+        chrome.dragging && "pointer-events-none z-20 opacity-60 shadow-lg",
         className,
       )}
     >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2
-          className={cn(
-            "flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em]",
-            tone ? "text-ink/75" : "text-muted-foreground",
+        <div className="flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            {...chrome.gripProps}
+            className={cn(
+              "grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-md transition-colors active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
+              tone
+                ? "text-ink/60 hover:bg-black/5 hover:text-ink"
+                : "text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10",
+            )}
+          >
+            <GripVertical className="size-4" />
+          </button>
+          <h2
+            className={cn(
+              "flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em]",
+              tone ? "text-ink/75" : "text-muted-foreground",
+            )}
+          >
+            <Icon className={cn("size-4", tone ? "text-ink" : "text-primary")} />
+            {title}
+          </h2>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {actions}
+          {chrome.manualSize && (
+            <button
+              type="button"
+              aria-label={`Reset ${title} to auto size`}
+              title="Reset to auto size"
+              onClick={chrome.onResetSize}
+              className={cn(
+                "grid size-9 shrink-0 place-items-center rounded-lg transition-colors hover:bg-black/5 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10",
+                tone ? "text-ink/80 hover:text-ink" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <RotateCcw className="size-3.5" />
+            </button>
           )}
-        >
-          <Icon className={cn("size-4", tone ? "text-ink" : "text-primary")} />
-          {title}
-        </h2>
-        <button
-          aria-label={`Hide ${title} widget`}
-          onClick={() => onHide(id)}
-          className={cn(
-            "grid size-9 shrink-0 place-items-center rounded-lg opacity-100 transition-colors hover:bg-black/5 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10",
-            tone
-              ? "text-ink/80 hover:text-ink"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          <EyeOff className="size-3.5" />
-        </button>
+          <button
+            aria-label={`Hide ${title} widget`}
+            onClick={() => onHide(id)}
+            className={cn(
+              "grid size-9 shrink-0 place-items-center rounded-lg opacity-100 transition-colors hover:bg-black/5 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10",
+              tone
+                ? "text-ink/80 hover:text-ink"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <EyeOff className="size-3.5" />
+          </button>
+        </div>
       </div>
       {children}
+      {chrome.resizeProps && (
+        <button
+          type="button"
+          {...chrome.resizeProps}
+          className="absolute bottom-1 right-1 hidden size-6 cursor-ew-resize touch-none place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-black/5 group-hover:opacity-100 group-focus-within:opacity-100 xl:grid dark:hover:bg-white/10"
+        >
+          <span className="block size-2.5 border-b-2 border-r-2 border-current" aria-hidden />
+        </button>
+      )}
     </section>
   );
 }
@@ -197,6 +301,8 @@ function Dashboard() {
   const hasContent = hasLibraryContent(state, notebookCount);
   const { level, pct, intoLevel, needed } = levelFromXp(progress.lifetimeXp);
   const hidden = settings.hiddenWidgets;
+  // The user's pinned launcher selection (empty = rank by usage).
+  const customLauncherApps = settings.launcherApps;
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
   const hide = (id: string) => {
@@ -204,29 +310,7 @@ function Dashboard() {
     // The eye icon gives no feedback on its own; say what happened and
     // offer a way back, since "Reset layout" at the foot of the page is
     // easy to miss.
-    const titles: Record<string, string> = {
-      launcher: "Launcher",
-      srs: "Review schedule",
-      continue: "Continue studying",
-      goal: "Today's goal",
-      subjects: "Your subjects",
-      level: "Level & XP",
-      streak: "Study streak",
-      due: "Cards due",
-      activity: "Recent activity",
-      weak: "Weak topics",
-      decks: "Recent decks",
-      courses: "Courses & modules",
-      papers: "Papers",
-      schedule: "Today's schedule",
-      notebooks: "Notebooks",
-      achievements: "Achievements",
-      stats: "Lifetime stats",
-      league: "Weekly league",
-      "social-feed": "Friends activity",
-      duels: "Duels",
-    };
-    const title = titles[id] ?? "Widget";
+    const title = PANEL_TITLES[id] ?? "Widget";
     toast.success(`${title} widget hidden`, {
       action: {
         label: "Undo",
@@ -235,6 +319,216 @@ function Dashboard() {
     });
   };
   const show = (id: string) => !hidden.includes(id);
+
+  // ---- Dashboard layout: order + manual widths, persisted in settings ----
+  // The saved layout is minimal (only moved panels and manual spans);
+  // resolve fills in unplaced panels and default spans, so a user with no
+  // saved layout sees exactly the dashboard as shipped. Panels auto-fit
+  // their content by default (the grid uses `items-start`, so no panel is
+  // stretched to its row's height); a manual resize overrides the width
+  // of that one panel only, and clearing it returns the panel to auto-fit.
+  const savedLayout: DashboardLayout = settings.dashboardLayout;
+  const resolved = resolveDashboardLayout(savedLayout);
+  const gridRef = useRef<HTMLDivElement>(null);
+  // Live drag/resize previews: applied on top of the saved layout while
+  // the pointer is down, committed to settings on pointer-up.
+  const [previewOrder, setPreviewOrder] = useState<DashboardPanelId[] | null>(null);
+  // Ref mirror of previewOrder: the pointer-up handler can fire before the
+  // last pointer-move's setState has re-rendered, so the commit reads the
+  // ref, not the (possibly stale) state closure.
+  const previewOrderRef = useRef<DashboardPanelId[] | null>(null);
+  const applyPreviewOrder = (next: DashboardPanelId[] | null) => {
+    previewOrderRef.current = next;
+    setPreviewOrder(next);
+  };
+  const [dragId, setDragId] = useState<DashboardPanelId | null>(null);
+  const [previewSpans, setPreviewSpans] = useState<Partial<Record<DashboardPanelId, number>> | null>(null);
+  const dragRef = useRef<DashboardPanelId | null>(null);
+  const resizeRef = useRef<{
+    id: DashboardPanelId;
+    startX: number;
+    startSpan: number;
+    colWidth: number;
+    latestSpan: number;
+  } | null>(null);
+  const displayOrder = previewOrder ?? resolved.order;
+
+  const commitOrder = (order: DashboardPanelId[]) => {
+    if (order.join("|") === resolved.order.join("|")) return;
+    updateSettings({ dashboardLayout: { order, spans: savedLayout.spans } });
+  };
+  const commitSpan = (id: DashboardPanelId, span: number) => {
+    updateSettings({ dashboardLayout: setPanelSpan(savedLayout, id, span) });
+  };
+
+  const beginDrag = (id: DashboardPanelId) => (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = id;
+    setDragId(id);
+  };
+  const moveDrag = (id: DashboardPanelId) => (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (dragRef.current !== id) return;
+    const target = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest("[data-dashboard-panel]");
+    const targetId = target?.getAttribute("data-dashboard-panel") as DashboardPanelId | null;
+    // Read the order from the ref: rapid pointermoves can arrive before
+    // the last preview's re-render, and the render closure would be stale.
+    const base = previewOrderRef.current ?? resolved.order;
+    if (!target || !targetId || targetId === id || !base.includes(targetId)) return;
+    const rect = target.getBoundingClientRect();
+    const after = e.clientY > rect.top + rect.height / 2;
+    const from = base.indexOf(id);
+    let to = base.indexOf(targetId) + (after ? 1 : 0);
+    if (from < to) to -= 1;
+    const next = movePanel(base, id, to);
+    if (next.join("|") !== base.join("|")) applyPreviewOrder(next);
+  };
+  const endDrag = (id: DashboardPanelId) => () => {
+    if (dragRef.current !== id) return;
+    dragRef.current = null;
+    setDragId(null);
+    const preview = previewOrderRef.current;
+    if (preview) {
+      commitOrder(preview);
+      applyPreviewOrder(null);
+    }
+  };
+  const cancelDrag = (id: DashboardPanelId) => () => {
+    if (dragRef.current !== id) return;
+    dragRef.current = null;
+    setDragId(null);
+    applyPreviewOrder(null);
+  };
+  const moveWithKeyboard = (id: DashboardPanelId) => (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const index = resolved.order.indexOf(id);
+    if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      if (index <= 0) return;
+      e.preventDefault();
+      commitOrder(movePanel(resolved.order, id, index - 1));
+    } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      if (index >= resolved.order.length - 1) return;
+      e.preventDefault();
+      commitOrder(movePanel(resolved.order, id, index + 1));
+    }
+  };
+
+  // Resizing maps a dragged width onto the 12-column grid, so it only
+  // applies at the xl breakpoint; below that the handle is hidden and
+  // beginResize refuses to start.
+  const beginResize = (id: DashboardPanelId) => (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (!window.matchMedia("(min-width: 1280px)").matches) return;
+    const grid = gridRef.current;
+    if (!grid) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const gridWidth = grid.getBoundingClientRect().width;
+    const gap = Number.parseFloat(getComputedStyle(grid).columnGap) || 12;
+    const colWidth = (gridWidth + gap) / 12;
+    const startSpan = previewSpans?.[id] ?? resolved.spans[id];
+    resizeRef.current = { id, startX: e.clientX, startSpan, colWidth, latestSpan: startSpan };
+  };
+  const moveResize = (id: DashboardPanelId) => (e: React.PointerEvent<HTMLButtonElement>) => {
+    const resize = resizeRef.current;
+    if (!resize || resize.id !== id) return;
+    const span = spanFromWidth(
+      resize.startSpan * resize.colWidth + (e.clientX - resize.startX),
+      resize.colWidth * 12,
+    );
+    resize.latestSpan = span;
+    setPreviewSpans((prev) => ({ ...(prev ?? {}), [id]: span }));
+  };
+  const clearPreviewSpan = (id: DashboardPanelId) => {
+    setPreviewSpans((prev) => {
+      if (!prev || !(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return Object.keys(next).length ? next : null;
+    });
+  };
+  const endResize = (id: DashboardPanelId) => () => {
+    const resize = resizeRef.current;
+    if (!resize || resize.id !== id) return;
+    resizeRef.current = null;
+    clearPreviewSpan(id);
+    if (resize.latestSpan !== resolved.spans[id]) commitSpan(id, resize.latestSpan);
+  };
+  const cancelResize = (id: DashboardPanelId) => () => {
+    if (!resizeRef.current || resizeRef.current.id !== id) return;
+    resizeRef.current = null;
+    clearPreviewSpan(id);
+  };
+  const resizeWithKeyboard = (id: DashboardPanelId) => (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      commitSpan(id, resolved.spans[id] - 1);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      commitSpan(id, resolved.spans[id] + 1);
+    }
+  };
+
+  const chromeFor = (id: DashboardPanelId): DashboardPanelChrome => {
+    const span = previewSpans?.[id] ?? resolved.spans[id];
+    const manual = resolved.manualSpans.has(id);
+    return {
+      order: displayOrder.indexOf(id),
+      spanClass: panelSpanClass(id, span, manual || previewSpans?.[id] !== undefined),
+      dragging: dragId === id,
+      manualSize: manual,
+      onResetSize: () => {
+        updateSettings({ dashboardLayout: resetPanelSpan(savedLayout, id) });
+      },
+      gripProps: {
+        "aria-label": `Drag to move ${PANEL_TITLES[id] ?? "widget"} widget`,
+        onPointerDown: beginDrag(id),
+        onPointerMove: moveDrag(id),
+        onPointerUp: endDrag(id),
+        onPointerCancel: cancelDrag(id),
+        onKeyDown: moveWithKeyboard(id),
+      },
+      resizeProps: {
+        "aria-label": `Resize ${PANEL_TITLES[id] ?? "widget"} panel`,
+        onPointerDown: beginResize(id),
+        onPointerMove: moveResize(id),
+        onPointerUp: endResize(id),
+        onPointerCancel: cancelResize(id),
+        onKeyDown: resizeWithKeyboard(id),
+      },
+    };
+  };
+
+  const hasCustomLayout = hasCustomDashboardLayout(savedLayout);
+  const hasCustomLauncher = hasCustomLauncherApps(customLauncherApps);
+  const resetLayout = () => {
+    updateSettings({
+      hiddenWidgets: [],
+      dashboardLayout: DEFAULT_DASHBOARD_LAYOUT,
+      launcherApps: [],
+    });
+  };
+
+  // ---- Launcher customisation: the user's own app pick + order ----
+  // The draft is the selection being edited (null = not editing). It
+  // starts from the icons the user currently sees — the ranked set when
+  // there is no saved selection — and is only persisted on Done, so
+  // Cancel discards it. Reset clears the saved selection entirely,
+  // which hands the launcher back to the most-used ranking.
+  const [launcherDraft, setLauncherDraft] = useState<string[] | null>(null);
+  const openLauncherEditor = () => setLauncherDraft(launcherIcons.map((i) => i.id));
+  const saveLauncherEditor = () => {
+    if (launcherDraft !== null) {
+      updateSettings({ launcherApps: normalizeLauncherApps(launcherDraft) });
+    }
+    setLauncherDraft(null);
+  };
+  const resetLauncherApps = () => {
+    updateSettings({ launcherApps: [] });
+    setLauncherDraft(null);
+  };
 
   const todayCount = progress.studyDays[dayKey()] ?? 0;
   const goalPct = Math.min(100, (todayCount / Math.max(1, settings.dailyGoal)) * 100);
@@ -269,7 +563,10 @@ function Dashboard() {
   const notebookList = recentNotebooks(notebooks ?? []);
   // The launcher ranks itself from local usage every render, so the icons
   // move as the user's habits change — no snapshot, no extra tracking.
-  const launcherIcons = rankLauncherIcons({
+  // Unless the user pinned their own selection: that replaces the ranking
+  // wholesale (see resolveLauncherIcons), so a custom launcher never
+  // reorders itself behind the user's back.
+  const rankedLauncherIcons = rankLauncherIcons({
     history,
     results,
     decks,
@@ -282,6 +579,7 @@ function Dashboard() {
     templates,
     notebooks: notebooks ?? [],
   });
+  const launcherIcons = resolveLauncherIcons(customLauncherApps, rankedLauncherIcons);
 
   if (!hasContent) {
     if (notesLoading) {
@@ -309,7 +607,7 @@ function Dashboard() {
   }
 
   return (
-    <div>
+    <div className="dashboard-root">
       <div className="anim-fade-up mb-5 flex flex-col gap-3 rounded-2xl border border-border/70 bg-surface/70 p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="shrink-0">
@@ -351,12 +649,8 @@ function Dashboard() {
           </div>
         </div>
         {(() => {
-          const actionNode = hidden.length ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => updateSettings({ hiddenWidgets: [] })}
-            >
+          const actionNode = hidden.length || hasCustomLayout || hasCustomLauncher ? (
+            <Button variant="outline" size="sm" onClick={resetLayout}>
               <RotateCcw /> Reset layout
             </Button>
           ) : dueNow ? (
@@ -396,16 +690,49 @@ function Dashboard() {
         })()}
       </div>
 
-      <div className="grid grid-flow-row-dense gap-3 md:grid-cols-2 xl:grid-cols-12 stagger">
+      <div ref={gridRef} className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-12 stagger">
         {show("launcher") && (
           <Widget
             id="launcher"
             title="Launcher"
             icon={LayoutGrid}
             onHide={hide}
-            className="md:col-span-2 xl:col-span-12 anim-fade-up"
+            chrome={chromeFor("launcher")}
+            className="anim-fade-up"
+            actions={
+              launcherDraft === null ? (
+                <button
+                  type="button"
+                  aria-label="Customise launcher apps"
+                  title="Customise launcher apps"
+                  onClick={openLauncherEditor}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10"
+                >
+                  <Pencil className="size-3.5" aria-hidden /> Customise
+                </button>
+              ) : undefined
+            }
           >
-            <LauncherGrid icons={launcherIcons} dueCount={dueNow} />
+            {launcherDraft === null ? (
+              <LauncherGrid icons={launcherIcons} dueCount={dueNow} />
+            ) : (
+              <LauncherEditor
+                selected={launcherIconsForSelection(launcherDraft)}
+                available={DEFAULT_LAUNCHER.filter((d) => !launcherDraft.includes(d.id))}
+                onMove={(id, direction) =>
+                  setLauncherDraft((prev) => (prev ? moveLauncherApp(prev, id, direction) : prev))
+                }
+                onRemove={(id) =>
+                  setLauncherDraft((prev) => (prev ? removeLauncherApp(prev, id) : prev))
+                }
+                onAdd={(id) =>
+                  setLauncherDraft((prev) => (prev ? addLauncherApp(prev, id) : prev))
+                }
+                onDone={saveLauncherEditor}
+                onReset={resetLauncherApps}
+                onCancel={() => setLauncherDraft(null)}
+              />
+            )}
           </Widget>
         )}
 
@@ -415,7 +742,8 @@ function Dashboard() {
             title="Review schedule"
             icon={Brain}
             onHide={hide}
-            className="md:col-span-2 xl:col-span-12 anim-fade-up"
+            chrome={chromeFor("srs")}
+            className="anim-fade-up"
           >
             <SrsDashboardWidget
               decks={decks}
@@ -430,7 +758,8 @@ function Dashboard() {
             title="Continue studying"
             icon={Play}
             onHide={hide}
-            className="md:col-span-2 xl:col-span-7 anim-fade-up"
+            chrome={chromeFor("continue")}
+            className="anim-fade-up"
           >
             <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
               <div className="min-w-0">
@@ -491,7 +820,8 @@ function Dashboard() {
             title="Today's goal"
             icon={Target}
             onHide={hide}
-            className="xl:order-[-4] xl:col-span-3 widget-sky anim-fade-up"
+            chrome={chromeFor("goal")}
+            className="widget-sky anim-fade-up"
             tone="sky"
           >
             <p className="font-display text-3xl font-bold tabular-nums anim-pop">
@@ -528,7 +858,8 @@ function Dashboard() {
             title="Your subjects"
             icon={BookOpen}
             onHide={hide}
-            className="md:col-span-2 xl:col-span-5 anim-fade-up"
+            chrome={chromeFor("subjects")}
+            className="anim-fade-up"
           >
             <div className="grid gap-3 sm:grid-cols-2 stagger">
               {rows.map((s) => {
@@ -565,7 +896,8 @@ function Dashboard() {
             title="Level & XP"
             icon={Zap}
             onHide={hide}
-            className="xl:order-[-3] xl:col-span-3 widget-grape anim-fade-up"
+            chrome={chromeFor("level")}
+            className="widget-grape anim-fade-up"
             tone="grape"
           >
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0">
@@ -596,7 +928,8 @@ function Dashboard() {
             title="Study streak"
             icon={Flame}
             onHide={hide}
-            className="xl:order-[-2] xl:col-span-3 widget-coral anim-fade-up"
+            chrome={chromeFor("streak")}
+            className="widget-coral anim-fade-up"
             tone="coral"
           >
             <p className="font-display text-3xl font-bold tabular-nums anim-pop">
@@ -614,7 +947,8 @@ function Dashboard() {
             title="Cards due"
             icon={Clock}
             onHide={hide}
-            className="xl:order-[-1] xl:col-span-3 widget-lemon anim-fade-up"
+            chrome={chromeFor("due")}
+            className="widget-lemon anim-fade-up"
             tone="lemon"
           >
             <p className="font-display text-3xl font-bold tabular-nums anim-pop">{dueNow}</p>
@@ -638,7 +972,8 @@ function Dashboard() {
             title="Recent activity"
             icon={BarChart3}
             onHide={hide}
-            className="md:col-span-2 xl:col-span-7 anim-fade-up"
+            chrome={chromeFor("activity")}
+            className="anim-fade-up"
           >
             {history.length ? (
               <ul className="space-y-2 stagger">
@@ -669,7 +1004,8 @@ function Dashboard() {
             title="Weak topics"
             icon={TrendingDown}
             onHide={hide}
-            className="xl:col-span-5 widget-pink anim-fade-up"
+            chrome={chromeFor("weak")}
+            className="widget-pink anim-fade-up"
           >
             {weak.length ? (
               <ul className="space-y-2 text-sm stagger">
@@ -695,7 +1031,7 @@ function Dashboard() {
           </Widget>
         )}
 
-        <DashboardSocialCards show={show} hide={hide} />
+        <DashboardSocialCards show={show} hide={hide} chromeFor={chromeFor} />
 
         {show("decks") && decks.length > 0 && (
           <Widget
@@ -703,7 +1039,8 @@ function Dashboard() {
             title="Recent decks"
             icon={Library}
             onHide={hide}
-            className="md:col-span-2 xl:col-span-8 anim-fade-up"
+            chrome={chromeFor("decks")}
+            className="anim-fade-up"
           >
             <div className="grid gap-3 sm:grid-cols-2 stagger">
               {[...decks]
@@ -739,7 +1076,8 @@ function Dashboard() {
             title="Courses & modules"
             icon={GraduationCap}
             onHide={hide}
-            className="md:col-span-2 xl:col-span-8 anim-fade-up"
+            chrome={chromeFor("courses")}
+            className="anim-fade-up"
           >
             <div className="grid gap-3 sm:grid-cols-2 stagger">
               {courseList.map((c) => {
@@ -798,7 +1136,8 @@ function Dashboard() {
             title="Papers"
             icon={FileText}
             onHide={hide}
-            className="xl:col-span-4 anim-fade-up"
+            chrome={chromeFor("papers")}
+            className="anim-fade-up"
           >
             <ul className="space-y-2 stagger">
               {paperList.map((p) => {
@@ -828,7 +1167,8 @@ function Dashboard() {
             title="Achievements"
             icon={Trophy}
             onHide={hide}
-            className="xl:col-span-4 anim-fade-up"
+            chrome={chromeFor("achievements")}
+            className="anim-fade-up"
           >
             <p className="font-display text-2xl font-bold anim-pop">
               {unlocked.length}
@@ -849,7 +1189,8 @@ function Dashboard() {
             title="Lifetime stats"
             icon={BarChart3}
             onHide={hide}
-            className="md:col-span-2 xl:col-span-4 anim-fade-up"
+            chrome={chromeFor("stats")}
+            className="anim-fade-up"
           >
             <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm stagger">
               <div className="anim-fade-up">
@@ -878,7 +1219,8 @@ function Dashboard() {
             title="Today's schedule"
             icon={CalendarDays}
             onHide={hide}
-            className="md:col-span-2 xl:col-span-7 anim-fade-up"
+            chrome={chromeFor("schedule")}
+            className="anim-fade-up"
           >
             {todayList.length ? (
               <ul className="space-y-2 stagger">
@@ -924,7 +1266,8 @@ function Dashboard() {
             title="Notebooks"
             icon={NotebookPen}
             onHide={hide}
-            className="xl:col-span-5 anim-fade-up"
+            chrome={chromeFor("notebooks")}
+            className="anim-fade-up"
           >
             <div className="grid gap-3 sm:grid-cols-2 stagger">
               {notebookList.map((n) => (
@@ -957,13 +1300,12 @@ function Dashboard() {
         )}
       </div>
 
-      {hidden.length > 0 && (
+      {(hidden.length > 0 || hasCustomLayout || hasCustomLauncher) && (
         <p className="mt-6 text-xs text-muted-foreground">
-          {hidden.length} widget{hidden.length === 1 ? "" : "s"} hidden ·{" "}
-          <button
-            className="text-primary hover:underline"
-            onClick={() => updateSettings({ hiddenWidgets: [] })}
-          >
+          {hidden.length > 0
+            ? `${hidden.length} widget${hidden.length === 1 ? "" : "s"} hidden · `
+            : ""}
+          <button className="text-primary hover:underline" onClick={resetLayout}>
             reset layout
           </button>
         </p>

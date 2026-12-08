@@ -982,6 +982,19 @@ body {
   max-width: 1440px;
   margin-inline: auto;
 }
+
+/* The dashboard opts out of the shared 1440px cap: on wide screens the
+   cap's auto side margins grow with the viewport while the top and bottom
+   stay at the shell padding, so the sides looked wider than the top and
+   bottom. With the cap off, the shell padding is the margin on all four
+   sides — 16px at base, 20px at sm, 32px at lg on the default density
+   (12/16px compact, 20/28/40px spacious) — so the spacing is consistent
+   all around. Scoped to the dashboard only; every other page keeps the
+   cap. The dashboard is a widget grid, not prose, so it stays readable
+   full-width; the empty-library view keeps its own narrow centred column. */
+.workspace main > .dashboard-root {
+  max-width: none;
+}
 .workspace .panel {
   background: var(--surface);
   box-shadow: var(--shadow-panel);
