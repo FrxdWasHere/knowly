@@ -345,34 +345,34 @@ function CourseOverviewPage() {
                       >
                         {String(moduleIndex + 1).padStart(2, "0")}
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-display text-base font-semibold">
                             <MathText text={module.title} />
                           </span>
                           {moduleActive && (
                             <Badge className="bg-primary/10 text-primary">Up next</Badge>
                           )}
-                        </span>
-                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                        </div>
+                        <div className="mt-0.5 block text-xs text-muted-foreground">
                           {module.lessons.length} lessons
                           {module.quiz ? " · module quiz" : ""} · {moduleDone} complete
-                        </span>
-                        <span className="mt-2 flex max-w-xs items-center gap-2">
-                          <span className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2">
-                            <span
+                        </div>
+                        <div className="mt-2 flex max-w-xs items-center gap-2">
+                          <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2">
+                            <div
                               className="block h-full rounded-full transition-all"
                               style={{
                                 width: `${modulePercent}%`,
                                 background: course.color,
                               }}
                             />
-                          </span>
+                          </div>
                           <span className="w-8 text-right text-[10px] tabular-nums text-muted-foreground">
                             {modulePercent}%
                           </span>
-                        </span>
-                      </span>
+                        </div>
+                      </div>
                       <ChevronDown
                         className={cn(
                           "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
