@@ -1,6 +1,7 @@
 /**
  * Multi-card flashcard sheets — grid math, duplex mirroring, cut lines,
- * sheet counts, the font-shrink correction, the A7/A6 gate bug fix, and
+ * sheet counts, the single-card-size face, the A7/A6 gate bug fix, cut
+ * guides as a cosmetic-only overlay, margins as a per-card inset, and
  * the matching lefts+rights shuffle (print and DOCX agreeing).
  *
  * Pure-helper assertions where possible; renderToStaticMarkup where the
@@ -29,6 +30,7 @@ import {
   multiCardFooterFits,
   resolveDuplexFlip,
   resolveMultiCardLayout,
+  resolveMultiCardMargins,
   type DeckFlashcardsOptions,
 } from "./deck-flashcards";
 import {
@@ -144,17 +146,29 @@ describe("grid math — sheet and card sizes are independent", () => {
     expect(availableMultiCardCounts(MULTI)).toEqual([1, 2, 4]);
   });
 
-  it("margins centre the grid and scale it uniformly — and the rendered size shows the shrink", () => {
-    const layout = resolveMultiCardLayout({
+  it("margins never move the grid or shrink the cards — the layout is identical with or without them", () => {
+    const plain = resolveMultiCardLayout(MULTI)!;
+    const margined = resolveMultiCardLayout({
       ...MULTI,
       margins: { top: 12.7, right: 12.7, bottom: 12.7, left: 12.7 },
     })!;
-    // Printable 271.6×184.6 holds a 296×210 grid at 184.6/210 ≈ 0.879.
-    expect(layout.scale).toBeCloseTo(184.6 / 210, 5);
-    expect(layout.renderedCardWmm).toBeCloseTo(148 * layout.scale, 2);
-    expect(layout.renderedCardHmm).toBeCloseTo(105 * layout.scale, 2);
-    // Centred: the leftover width splits evenly on both sides.
-    expect(layout.offsetXmm).toBeCloseTo(12.7 + (271.6 - layout.gridWmm) / 2, 2);
+    // The margins are a per-card inset, not a sheet inset: every
+    // geometry number is identical either way.
+    expect(margined.gridWmm).toBe(plain.gridWmm);
+    expect(margined.gridHmm).toBe(plain.gridHmm);
+    expect(margined.offsetXmm).toBe(plain.offsetXmm);
+    expect(margined.offsetYmm).toBe(plain.offsetYmm);
+    expect(margined.renderedCardWmm).toBe(plain.renderedCardWmm);
+    expect(margined.renderedCardHmm).toBe(plain.renderedCardHmm);
+    expect(margined.scale).toBe(1);
+    // …and the margins are still resolved — they just live inside each
+    // card instead of on the sheet (see the per-card zone tests below).
+    expect(
+      resolveMultiCardMargins({
+        ...MULTI,
+        margins: { top: 6, right: 6, bottom: 6, left: 6 },
+      }),
+    ).toEqual({ top: 6, right: 6, bottom: 6, left: 6 });
   });
 
   it("a card larger than the sheet still prints 1-up, scaled down", () => {
@@ -344,7 +358,6 @@ describe("cut lines — front and back coincide under the flip", () => {
       cardWmm: 148,
       cardHmm: 105,
       cardsPerPage: 9,
-      marginsMm: { top: 0, right: 0, bottom: 0, left: 0 },
     });
     expect(wide.gridCols).toBe(3);
     // Grid is centred (3mm / 2.5mm offsets), so the near dividers sit
@@ -380,19 +393,21 @@ describe("cut lines — front and back coincide under the flip", () => {
   });
 });
 
-describe("font shrink — follows the rendered face size, not the count", () => {
+describe("font — a tile reads at the single-card size, never a grid scale", () => {
   it("a full-size A6 face on A4 reads at full size, not 70%", () => {
     const layout = resolveMultiCardLayout(MULTI)!;
     expect(multiCardFaceFontScale(layout)).toBe(1);
   });
 
-  it("a margin-shrunk face reads smaller in exactly the shrink proportion", () => {
+  it("margins never shrink the type — a face always reads at the single-card size", () => {
     const layout = resolveMultiCardLayout({
       ...MULTI,
       margins: { top: 12.7, right: 12.7, bottom: 12.7, left: 12.7 },
     })!;
-    expect(multiCardFaceFontScale(layout)).toBeCloseTo(layout.scale, 5);
-    expect(multiCardFaceFontScale(layout)).toBeLessThan(1);
+    // The grid stays true size (scale 1) and the margins inset the
+    // content instead — the old margin-driven shrink is gone.
+    expect(layout.scale).toBe(1);
+    expect(multiCardFaceFontScale(layout)).toBe(1);
   });
 
   it("legacy factors are unchanged: 2-up 85%, 4-up 70%", () => {
@@ -409,6 +424,22 @@ describe("font shrink — follows the rendered face size, not the count", () => 
       />,
     );
     // 11.5px base, scale 1 — not 11.5 × 0.7 = 8.05px.
+    expect(markup).toContain("font-size:11.5px");
+    expect(markup).not.toContain("font-size:8.05px");
+  });
+
+  it("the rendered 4-up sheet keeps the full base size with margins set", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={flashcardDeck(4)}
+        options={{
+          ...MULTI,
+          cutGuides: true,
+          margins: { top: 6, right: 6, bottom: 6, left: 6 },
+        }}
+      />,
+    );
+    // Margins inset the content — they never shrink the type.
     expect(markup).toContain("font-size:11.5px");
     expect(markup).not.toContain("font-size:8.05px");
   });
@@ -461,6 +492,179 @@ describe("rendered sheets — footer numbering, cut lines, true-size grid", () =
       <DeckFlashcardsPaper deck={flashcardDeck(1)} options={MULTI} />,
     );
     expect(markup).toContain("@page { size: 1123px 794px; margin: 0; }");
+  });
+});
+
+describe("cut guides are cosmetic only — toggling them changes no geometry", () => {
+  /** Strip every node that exists only to draw a cut guide. */
+  function stripCutGuides(markup: string): string {
+    return markup
+      .replace(/<div[^>]*data-cut-line[^>]*><\/div>/g, "")
+      .replace(/<div[^>]*data-cut-guide-overlay[^>]*><\/div>/g, "")
+      .replace(/<span[^>]*>✂<\/span>/g, "");
+  }
+
+  it("guides on vs off in multi-card mode: identical cells, faces and fonts", () => {
+    const deck = flashcardDeck(4);
+    const on = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={{ ...MULTI, cutGuides: true }} />,
+    );
+    const off = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={{ ...MULTI, cutGuides: false }} />,
+    );
+    // The guides still draw when on…
+    expect(on).toContain('data-cut-line="vertical"');
+    expect(on).toContain('data-cut-line="horizontal"');
+    expect(on).toContain("data-cut-guide-overlay");
+    expect(on).toContain("✂");
+    // …and nothing at all when off…
+    expect(off).not.toContain("data-cut-line");
+    expect(off).not.toContain("data-cut-guide-overlay");
+    expect(off).not.toContain("✂");
+    // …but with the guide-only nodes stripped, the two renders are
+    // byte-identical: same grid offsets, same cell sizes, same face
+    // fonts, same content — toggling the guides moved nothing.
+    expect(stripCutGuides(on)).toBe(stripCutGuides(off));
+  });
+
+  it("guides on vs off in legacy mode: identical faces too", () => {
+    const deck = flashcardDeck(2);
+    const single = {
+      ...defaultDeckFlashcardsOptions,
+      paper: "a6" as const,
+      cardsPerSheet: 1 as const,
+    };
+    const on = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={{ ...single, cutGuides: true }} />,
+    );
+    const off = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={{ ...single, cutGuides: false }} />,
+    );
+    expect(on).toContain("data-cut-guide-overlay");
+    expect(off).not.toContain("data-cut-guide-overlay");
+    expect(stripCutGuides(on)).toBe(stripCutGuides(off));
+  });
+});
+
+describe("a tile is the single-card face, tiled", () => {
+  /** Extract the nth `[data-flashcard-face]` div (balanced) from static markup. */
+  function extractFace(markup: string, occurrence = 0): string {
+    let start = -1;
+    let seen = -1;
+    let from = 0;
+    while (seen < occurrence) {
+      start = markup.indexOf("<div data-flashcard-face", from);
+      if (start === -1) throw new Error("face not found");
+      seen++;
+      from = start + 1;
+    }
+    const tag = /<\/?div\b[^>]*>/g;
+    tag.lastIndex = start;
+    let depth = 0;
+    let match: RegExpExecArray | null;
+    while ((match = tag.exec(markup)) !== null) {
+      if (match[0].startsWith("</")) {
+        depth--;
+        if (depth === 0) return markup.slice(start, tag.lastIndex);
+      } else {
+        depth++;
+      }
+    }
+    throw new Error("unbalanced face div");
+  }
+
+  it("a multi-card tile's face is byte-identical to the single-card face", () => {
+    const deck = flashcardDeck(1);
+    const single = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={deck}
+        options={{
+          ...defaultDeckFlashcardsOptions,
+          paper: "a6",
+          orientation: "landscape",
+          cardsPerSheet: 1,
+          margins: { top: 0, right: 0, bottom: 0, left: 0 },
+          marginMm: 0,
+          cutGuides: false,
+        }}
+      />,
+    );
+    const tiled = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={{ ...MULTI, cutGuides: false }} />,
+    );
+    // Same component, same font, same internal spacing — the tile is
+    // the single-card face, just repeated in a grid.
+    expect(extractFace(tiled, 0)).toBe(extractFace(single, 0));
+    // …and the back face matches too.
+    expect(extractFace(tiled, 1)).toBe(extractFace(single, 1));
+  });
+
+  it("a tile's face still matches the single-card face with margins set", () => {
+    const deck = flashcardDeck(1);
+    const single = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={deck}
+        options={{
+          ...defaultDeckFlashcardsOptions,
+          paper: "a6",
+          orientation: "landscape",
+          cardsPerSheet: 1,
+          margins: { top: 0, right: 0, bottom: 0, left: 0 },
+          marginMm: 0,
+          cutGuides: false,
+        }}
+      />,
+    );
+    const tiled = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={deck}
+        options={{
+          ...MULTI,
+          cutGuides: false,
+          margins: { top: 6, right: 6, bottom: 6, left: 6 },
+        }}
+      />,
+    );
+    // The margin lives in the tile's wrapper, not in the face.
+    expect(extractFace(tiled, 0)).toBe(extractFace(single, 0));
+  });
+});
+
+describe("margins apply per card zone", () => {
+  it("with a 6mm margin, every card's content is inset 6mm inside its own cell — and the sheet has no margin", () => {
+    const deck = flashcardDeck(4);
+    const margined = { ...MULTI, margins: { top: 6, right: 6, bottom: 6, left: 6 } };
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={margined} />,
+    );
+    // 6mm at 96dpi rounds to 23px; each of the 8 faces (4 fronts +
+    // 4 backs) sits in its own wrapper with that padding.
+    const wrappers = markup.match(/padding:23px 23px 23px/g) ?? [];
+    expect(wrappers).toHaveLength(8);
+    // The grid itself never moved: same offsets as the 0-margin run.
+    const plain = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={MULTI} />,
+    );
+    const gridStyle = /class="absolute grid" style="([^"]*)"/;
+    expect(markup.match(gridStyle)?.[1]).toBe(plain.match(gridStyle)?.[1]);
+    // …and no sheet-level padding was added anywhere: the only 23px
+    // padding in the whole run is the eight cell wrappers.
+    expect(markup.match(/padding:23px/g)?.length).toBe(8);
+  });
+
+  it("asymmetric margins inset each side of each card by its own amount", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={flashcardDeck(1)}
+        options={{
+          ...MULTI,
+          margins: { top: 6, right: 3, bottom: 9, left: 0 },
+        }}
+      />,
+    );
+    // 6mm→23px, 3mm→11px, 9mm→34px, 0mm→0px; left≠right so the
+    // four-value shorthand is used.
+    expect(markup).toContain("padding:23px 11px 34px 0px");
   });
 });
 

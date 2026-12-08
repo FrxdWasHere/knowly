@@ -2,11 +2,15 @@
  * Flashcard sheet layout — pure geometry for multi-card sheets.
  *
  * A sheet and a card are independent sizes: the sheet (e.g. A4) holds a
- * grid of cards (e.g. A6), each at true physical size unless the margins
- * force a uniform shrink. Everything here is in millimetres and has no
- * React dependency, so the studio and the paper both read the same math
- * and the tests can assert the exact fit (A4 + 4× A6 landscape tiles
- * 2×2, 296×210 of 297×210) without rendering anything.
+ * grid of cards (e.g. A6), each at true physical size. The grid is
+ * centred on the whole sheet — margins never move it and never shrink
+ * it: the margin setting insets each card's content inside its own
+ * cell (see `resolveMultiCardMargins`), it is not a sheet inset. Cut
+ * guides are a cosmetic overlay only and never enter this math at all.
+ * Everything here is in millimetres and has no React dependency, so
+ * the studio and the paper both read the same math and the tests can
+ * assert the exact fit (A4 + 4× A6 landscape tiles 2×2, 296×210 of
+ * 297×210) without rendering anything.
  *
  * Dimensions are nominal millimetres from the paper table, not px
  * derived from `getPaperDims`: the px table rounds to whole pixels, and
@@ -58,8 +62,6 @@ export interface SheetLayoutInput {
   cardHmm: number;
   /** How many cards the user asked for on one sheet. */
   cardsPerPage: number;
-  /** Printable-area inset in mm (0 in multi-card mode by default). */
-  marginsMm: { top: number; right: number; bottom: number; left: number };
 }
 
 export interface MultiCardSheetLayout {
@@ -76,7 +78,12 @@ export interface MultiCardSheetLayout {
   /** Grid the count packs into (squarest that holds it). */
   gridCols: number;
   gridRows: number;
-  /** Uniform shrink so the grid fits the printable area (1 = true size). */
+  /**
+   * Fit guard, 1 unless the card is larger than the sheet (a single
+   * card still prints 1-up, scaled down to fit). Margins never shrink
+   * this — the grid is always true size otherwise, so a tile renders
+   * exactly like a single card.
+   */
   scale: number;
   /** Actual rendered card size in mm — the shrink made visible. */
   renderedCardWmm: number;
@@ -84,10 +91,12 @@ export interface MultiCardSheetLayout {
   /** Grid size in mm at the rendered scale. */
   gridWmm: number;
   gridHmm: number;
-  /** Grid origin in mm from the sheet's top-left corner (centred). */
+  /** Grid origin in mm from the sheet's top-left corner (centred on
+   *  the whole sheet — margins never move it). */
   offsetXmm: number;
   offsetYmm: number;
-  /** Printable area in mm (sheet minus margins). */
+  /** Printable area in mm — the whole sheet; margins live inside each
+   *  card, not on the sheet. */
   printableWmm: number;
   printableHmm: number;
 }
@@ -139,21 +148,18 @@ export function roundMm(n: number): number {
 export function computeSheetLayout(input: SheetLayoutInput): MultiCardSheetLayout {
   const { sheetWmm, sheetHmm, cardWmm, cardHmm } = input;
   // A card larger than the sheet still prints 1-up, scaled down to fit —
-  // never zero columns, never a divide by zero.
+  // never zero columns, never a divide by zero. This fit guard is the
+  // only shrink in the model: margins never shrink the grid (they inset
+  // each card's content inside its own cell instead), so a tile always
+  // renders at true size exactly like a single card.
   const maxCols = Math.max(1, Math.floor(sheetWmm / cardWmm));
   const maxRows = Math.max(1, Math.floor(sheetHmm / cardHmm));
   const maxFit = maxCols * maxRows;
   const cardsPerPage = Math.min(Math.max(1, Math.floor(input.cardsPerPage) || 1), maxFit);
   const { cols: gridCols, rows: gridRows } = packGrid(cardsPerPage, maxCols, maxRows);
-  const printableWmm = Math.max(0, sheetWmm - input.marginsMm.left - input.marginsMm.right);
-  const printableHmm = Math.max(0, sheetHmm - input.marginsMm.top - input.marginsMm.bottom);
   const gridWmm = gridCols * cardWmm;
   const gridHmm = gridRows * cardHmm;
-  const scale = Math.min(
-    1,
-    printableWmm > 0 ? printableWmm / gridWmm : 1,
-    printableHmm > 0 ? printableHmm / gridHmm : 1,
-  );
+  const scale = Math.min(1, sheetWmm / cardWmm, sheetHmm / cardHmm);
   const renderedCardWmm = roundMm(cardWmm * scale);
   const renderedCardHmm = roundMm(cardHmm * scale);
   const gridWScaled = gridWmm * scale;
@@ -174,10 +180,12 @@ export function computeSheetLayout(input: SheetLayoutInput): MultiCardSheetLayou
     renderedCardHmm,
     gridWmm: roundMm(gridWScaled),
     gridHmm: roundMm(gridHScaled),
-    offsetXmm: roundMm(input.marginsMm.left + (printableWmm - gridWScaled) / 2),
-    offsetYmm: roundMm(input.marginsMm.top + (printableHmm - gridHScaled) / 2),
-    printableWmm: roundMm(printableWmm),
-    printableHmm: roundMm(printableHmm),
+    // Centred on the whole sheet — no margin inset, so the grid never
+    // moves when the margins (or the cut guides) change.
+    offsetXmm: roundMm((sheetWmm - gridWScaled) / 2),
+    offsetYmm: roundMm((sheetHmm - gridHScaled) / 2),
+    printableWmm: roundMm(sheetWmm),
+    printableHmm: roundMm(sheetHmm),
   };
 }
 
