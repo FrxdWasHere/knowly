@@ -1345,7 +1345,10 @@ function FlashcardSheet({
           ref={sheetRef}
           data-sheet-index={sheetIndex}
           data-overflow={clipped ? "clipped" : undefined}
-          className="print-page deck-flashcards relative overflow-hidden bg-card"
+          className={cn(
+            "print-page deck-flashcards relative overflow-hidden bg-card",
+            plan.multiCard && "multi-card-sheet",
+          )}
           style={{
             width: dims.width,
             height: dims.height,
@@ -1379,11 +1382,34 @@ function FlashcardSheet({
                 side ? (
                   <div
                     key={`${side.question.id}-${side.kind}`}
+                    className="deck-flashcard-tile"
                     style={{
+                      position: "relative",
                       padding: cssPadding(pads.top, pads.right, pads.bottom, pads.left),
                       height: "100%",
+                      // The tile carries the sheet design a single card
+                      // gets from its own sheet: the theme wash behind
+                      // it (the --paper-wash variable is set per theme
+                      // on the sheet and inherits down to the tile).
+                      backgroundImage: "var(--paper-wash, none)",
+                      backgroundSize: "var(--paper-wash-size, auto)",
                     }}
                   >
+                    {/* The sheet's accent bar, tiled: the same gradient
+                        the sheet's ::before paints across its top
+                        (keep in sync with `.paper-skin .print-page::before`
+                        in styles.css) — every tile gets one, so the
+                        design is identical on the top and bottom rows. */}
+                    <div
+                      data-tile-bar
+                      aria-hidden
+                      className="deck-flashcard-tile-bar pointer-events-none absolute inset-x-0 top-0"
+                      style={{
+                        zIndex: 2,
+                        background:
+                          "linear-gradient(90deg, var(--exam-accent), color-mix(in srgb, var(--exam-accent) 28%, transparent))",
+                      }}
+                    />
                     <FlashcardFace
                       deck={deck}
                       side={side}

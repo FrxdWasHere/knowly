@@ -10,8 +10,11 @@
  * measurement, so it checks what the printer gets at the starting size.
  */
 import JSZip from "jszip";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+
+import { EXAM_THEMES } from "@/lib/exam-print";
 
 import {
   availableMultiCardCounts,
@@ -809,5 +812,183 @@ describe("matching shuffle — lefts AND rights, front/back/DOCX agreeing", () =
     });
     const wbDisplay = flashcardDisplay(wb);
     expect(wbDisplay.wordBank).not.toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("tiled design — every tile keeps the single-card design", () => {
+  /** Count non-overlapping occurrences of a literal needle. */
+  function count(markup: string, needle: string): number {
+    return markup.split(needle).length - 1;
+  }
+
+  /** Count matches of a pattern (global regex). */
+  function countMatches(markup: string, pattern: RegExp): number {
+    return markup.match(pattern)?.length ?? 0;
+  }
+
+  /** Split static markup into per-sheet sections (by data-sheet-index). */
+  function sheetSections(markup: string): string[] {
+    return markup.split(/data-sheet-index="\d+"/).slice(1);
+  }
+
+  /** Extract the nth `[data-flashcard-face]` div (balanced) from static markup. */
+  function extractFace(markup: string, occurrence = 0): string {
+    let start = -1;
+    let seen = -1;
+    let from = 0;
+    while (seen < occurrence) {
+      start = markup.indexOf("<div data-flashcard-face", from);
+      if (start === -1) throw new Error("face not found");
+      seen++;
+      from = start + 1;
+    }
+    const tag = /<\/?div\b[^>]*>/g;
+    tag.lastIndex = start;
+    let depth = 0;
+    let match: RegExpExecArray | null;
+    while ((match = tag.exec(markup)) !== null) {
+      if (match[0].startsWith("</")) {
+        depth--;
+        if (depth === 0) return markup.slice(start, tag.lastIndex);
+      } else {
+        depth++;
+      }
+    }
+    throw new Error("unbalanced face div");
+  }
+
+  /** Single-card reference render for a 4-card deck (one face per sheet). */
+  function singleCardMarkup(deck: Deck, theme?: string): string {
+    return renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={deck}
+        options={{
+          ...defaultDeckFlashcardsOptions,
+          paper: "a6",
+          orientation: "landscape",
+          cardsPerSheet: 1,
+          margins: { top: 0, right: 0, bottom: 0, left: 0 },
+          marginMm: 0,
+          cutGuides: false,
+          ...(theme ? { theme: theme as never } : {}),
+        }}
+      />,
+    );
+  }
+
+  /**
+   * Tiled face index → single-card face index, for a 4-card deck.
+   * Tiled order is front sheet [F1 F2 F3 F4] then back sheet [B3 B4 B1 B2]
+   * (long-edge mirror); single order is interleaved [F1 B1 F2 B2 …].
+   */
+  const TILED_TO_SINGLE: [number, number][] = [
+    [0, 0],
+    [1, 2],
+    [2, 4],
+    [3, 6],
+    [4, 5],
+    [5, 7],
+    [6, 1],
+    [7, 3],
+  ];
+
+  it("every tile carries the sheet design: an accent bar and the theme wash", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={flashcardDeck(4)} options={{ ...MULTI, cutGuides: false }} />,
+    );
+    // 4 cards × (front + back) = 8 faces on 2 sheets. Each tile is a
+    // card, so each one carries the design a single-card sheet has: the
+    // accent bar across its top and the theme wash behind it.
+    expect(count(markup, "data-tile-bar")).toBe(8);
+    expect(countMatches(markup, /background-image:var\(--paper-wash,\s*none\)/g)).toBe(8);
+    expect(countMatches(markup, /background-size:var\(--paper-wash-size,\s*auto\)/g)).toBe(8);
+    // …and the sheet itself stops painting it, or the top row would get
+    // the design twice (once from the sheet, once from the tile).
+    expect(count(markup, "multi-card-sheet")).toBe(2);
+    // Top row and bottom row alike: every sheet's four tiles have it.
+    const sections = sheetSections(markup);
+    expect(sections).toHaveLength(2);
+    for (const sheet of sections) {
+      expect(count(sheet, "data-tile-bar")).toBe(4);
+      expect(countMatches(sheet, /background-image:var\(--paper-wash,\s*none\)/g)).toBe(4);
+    }
+  });
+
+  it("the tile bar is the sheet bar: the same accent gradient, on every tile", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={flashcardDeck(4)} options={{ ...MULTI, cutGuides: false }} />,
+    );
+    expect(countMatches(markup, /linear-gradient\(90deg, var\(--exam-accent\)/g)).toBe(8);
+  });
+
+  it("every tile's face still equals the single-card face, top row and bottom row alike", () => {
+    const deck = flashcardDeck(4);
+    const tiled = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={{ ...MULTI, cutGuides: false }} />,
+    );
+    const single = singleCardMarkup(deck);
+    for (const [tiledIdx, singleIdx] of TILED_TO_SINGLE) {
+      expect(extractFace(tiled, tiledIdx)).toBe(extractFace(single, singleIdx));
+    }
+  });
+
+  it("the tiled design is there in every theme", () => {
+    expect(EXAM_THEMES.length).toBeGreaterThanOrEqual(35);
+    for (const theme of EXAM_THEMES) {
+      const deck = flashcardDeck(4);
+      const markup = renderToStaticMarkup(
+        <DeckFlashcardsPaper
+          deck={deck}
+          options={{ ...MULTI, theme: theme.id, cutGuides: false }}
+        />,
+      );
+      expect(markup).toContain(`paper-theme-${theme.id}`);
+      expect(count(markup, "data-tile-bar")).toBe(8);
+      expect(countMatches(markup, /background-image:var\(--paper-wash,\s*none\)/g)).toBe(8);
+      for (const sheet of sheetSections(markup)) {
+        expect(count(sheet, "data-tile-bar")).toBe(4);
+      }
+      // …and every tile's face still matches the single-card face in
+      // that theme, so no theme re-lays out or restyles the tiles.
+      const single = singleCardMarkup(deck, theme.id);
+      for (const [tiledIdx, singleIdx] of TILED_TO_SINGLE) {
+        expect(extractFace(markup, tiledIdx)).toBe(extractFace(single, singleIdx));
+      }
+    }
+  });
+
+  it("print-friendly keeps the bar on every tile", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={flashcardDeck(4)}
+        options={{ ...MULTI, printStyle: "friendly", cutGuides: false }}
+      />,
+    );
+    expect(markup).toContain("print-friendly");
+    // Friendly strips the wash (by CSS, like the sheet) but keeps the
+    // accent bar — the same as a single-card sheet in friendly mode.
+    expect(count(markup, "data-tile-bar")).toBe(8);
+  });
+
+  it("the stylesheet carries the multi-card sheet suppression and tile rules", () => {
+    const css = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
+    // The sheet stops painting its own bar and wash in multi-card mode…
+    expect(css).toMatch(
+      /\.paper-skin \.print-page\.multi-card-sheet\s*\{\s*background-image:\s*none;/,
+    );
+    expect(css).toMatch(
+      /\.paper-skin \.print-page\.multi-card-sheet::before\s*\{\s*display:\s*none;/,
+    );
+    // …the tile bar is the sheet bar's height (3px on terminal)…
+    expect(css).toMatch(
+      /\.paper-skin \.deck-flashcard-tile-bar\s*\{\s*height:\s*5px;/,
+    );
+    expect(css).toMatch(
+      /\.paper-skin\.paper-theme-terminal \.deck-flashcard-tile-bar\s*\{\s*height:\s*3px;/,
+    );
+    // …and friendly strips the tile wash like it strips the sheet's.
+    expect(css).toMatch(
+      /\.print-friendly\.paper-skin \.deck-flashcard-tile\s*\{\s*background-image:\s*none !important;/,
+    );
   });
 });
