@@ -150,6 +150,28 @@ describe("Module Markdown: outline ids match rendered heading ids", () => {
       "h4–h6 headings (feature 134: full hierarchy)",
       "# Title\n\nText.\n\n## Section one\n\n#### Deep detail\n\n##### Deeper\n\n###### Deepest\n\n## After",
     ],
+    // Drift regressions: the old hand-rolled line scanner counted these
+    // differently from the renderer, so every later outline id was wrong
+    // and its link pointed at a missing id (click did nothing) or the
+    // wrong section. The extractor now parses with the same remark
+    // pipeline as the renderer, so these must agree too.
+    [
+      "indented setext underline",
+      "Title\n  ===\n\nText.\n\n## After",
+    ],
+    [
+      "blockquote setext without space after >",
+      "> Foo\n>===\n\n## After",
+    ],
+    [
+      "four-backtick fence containing triple backticks",
+      "# Title\n\n````\n```\n# Not a heading\n```\n````\n\n## After",
+    ],
+    [
+      "raw HTML block swallowing a heading",
+      "# Title\n\n<div>\n## Inside HTML\n</div>\n\n## After",
+    ],
+    ["HTML comment containing a heading", "# Title\n\n<!-- ## Not a heading -->\n\n## After"],
   ];
   for (const [name, markdown] of cases) {
     it(name, () => {

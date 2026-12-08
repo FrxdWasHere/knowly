@@ -8,10 +8,12 @@ import {
   BookOpenCheck,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   ClipboardCheck,
   Clock3,
   Lightbulb,
+  List,
   NotebookPen,
   Pencil,
   RotateCcw,
@@ -45,6 +47,8 @@ import {
   readFractionForScroll,
 } from "@/lib/courses";
 import { createId } from "@/lib/id";
+import { computeHeadingFractions, extractModuleHeadings } from "@/lib/module-headings";
+import { OutlineList } from "@/components/reading-outline";
 import { emptyPage, NOTE_COLORS } from "@/lib/notes/types";
 import { listNotebooks, putNotebook, putPage } from "@/lib/notes/db";
 import { useKnowly } from "@/store/knowly";
@@ -100,6 +104,37 @@ function CourseLessonPage() {
   const [notebook, setNotebook] = useState<NotebookMeta | null>(null);
   const [creatingNotebook, setCreatingNotebook] = useState(false);
   const documentTheme = state.settings.documentTheme ?? "classic";
+  const [contentsOpen, setContentsOpen] = useState(false);
+  // Outline (ported from the module reader): headings extracted from the
+  // lesson's markdown blocks with the SAME per-block prefix the renderer
+  // receives, so every outline id matches a rendered heading id exactly.
+  // Only plain markdown blocks get a prefix — callout/example bodies
+  // render without one, exactly like the module reader, so their headings
+  // are neither extracted nor linked.
+  const lessonHeadings = useMemo(
+    () =>
+      found
+        ? found.lesson.blocks.flatMap((block) =>
+            block.type === "markdown"
+              ? extractModuleHeadings(
+                  block.markdown ?? "",
+                  `course-${courseId}-lesson-${lessonId}-block-${block.id}`,
+                )
+              : [],
+          )
+        : [],
+    // found is a fresh object every render; the blocks array is the stable
+    // store reference.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [found?.lesson.blocks, courseId, lessonId],
+  );
+  const lessonHeadingsRef = useRef(lessonHeadings);
+  lessonHeadingsRef.current = lessonHeadings;
+  const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
+  // Feature 134: per-section read fractions for the outline — id -> 0–1,
+  // bucketed to 5% so the outline does not re-render on every pixel.
+  const [headingFractions, setHeadingFractions] = useState<Record<string, number>>({});
+  const headingFractionsRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     setNotes(lessonState?.notes ?? "");
@@ -244,6 +279,27 @@ function CourseLessonPage() {
         autoCompletedRef.current = lessonId;
         completeLesson("auto");
       }
+      // Feature 134: per-section read fractions for the outline. A
+      // section runs from its heading to the next heading (the last one
+      // to the end of the article); the fractions are bucketed, and the
+      // outline only re-renders when one actually changes.
+      const viewportBottom = window.scrollY + window.innerHeight;
+      const tops = lessonHeadingsRef.current.map((heading) => {
+        const el = document.getElementById(heading.id);
+        return el ? el.getBoundingClientRect().top + window.scrollY : null;
+      });
+      const articleBottom = rect.bottom + window.scrollY;
+      const spans = lessonHeadingsRef.current.flatMap((heading, index) => {
+        const top = tops[index];
+        if (top === null) return [];
+        const nextTop = tops.slice(index + 1).find((t): t is number => t !== null) ?? articleBottom;
+        return [{ id: heading.id, top, height: Math.max(0, nextTop - top) }];
+      });
+      const nextFractions = computeHeadingFractions(viewportBottom, spans);
+      if (JSON.stringify(nextFractions) !== JSON.stringify(headingFractionsRef.current)) {
+        headingFractionsRef.current = nextFractions;
+        setHeadingFractions(nextFractions);
+      }
     };
     const schedule = () => {
       if (!raf) raf = requestAnimationFrame(measure);
@@ -267,6 +323,33 @@ function CourseLessonPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId, lessonId]);
 
+  // Scroll-spy: highlight the outline entry for the heading nearest the top
+  // of the viewport (objectives included). Same observer + margins as the
+  // module reader, so the two views highlight identically.
+  useEffect(() => {
+    if (!found) return;
+    const root = articleRef.current;
+    if (!root) return;
+    const targets = [
+      ...(found.lesson.objectives.length > 0 ? [root.querySelector("#objectives")] : []),
+      ...lessonHeadings.map((heading) => document.getElementById(heading.id)),
+    ].filter((el): el is HTMLElement => el instanceof HTMLElement);
+    if (targets.length === 0) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) setActiveHeadingId(entry.target.id);
+        }
+      },
+      { rootMargin: "-96px 0px -70% 0px" },
+    );
+    targets.forEach((target) => observer.observe(target));
+    return () => observer.disconnect();
+    // found is a fresh object every render; only its objectives count and
+    // the headings list matter here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lessonHeadings, found?.lesson.objectives.length]);
+
   if (!course || !found || !lessonState) {
     return (
       <AppPage>
@@ -282,6 +365,7 @@ function CourseLessonPage() {
   }
 
   const { module, lesson } = found;
+  const showOutline = lesson.objectives.length > 0 || lessonHeadings.length > 0;
   const addHighlight = (locationId: string, anchor: ReadingHighlightAnchor) => {
     setState((current) => {
       const duplicate = current.readingHighlights.some(
@@ -487,220 +571,298 @@ function CourseLessonPage() {
           </span>
         </div>
 
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-          <article
-            ref={articleRef}
-            className="document-reading min-w-0"
-            data-document-theme={documentTheme}
-            data-document-table-style={getDocumentThemeDesign(documentTheme).tableStyle}
-            style={documentThemeStyle(documentTheme, "screen", course.color)}
-          >
-            <div className="mx-auto w-full max-w-[74ch] px-5 py-6 sm:px-8 sm:py-8">
-            <div className="border-b border-border/70 pb-6">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline">Module {course.modules.indexOf(module) + 1}</Badge>
-                {lesson.objectives.length > 0 && (
-                  <span className="text-xs text-muted-foreground">
-                    {lesson.objectives.length} learning objectives
+        {/* Reading layout: sticky outline on the LEFT of the lesson content
+            (Moodle-style, same grid as the module reader), with the lesson's
+            existing notebook/notes/progress aside kept on the right. The
+            app's universal Knowly sidebar is untouched — this outline is an
+            additional in-page sidebar, so the full layout is [universal
+            sidebar] [course outline sidebar] [lesson content]. */}
+        <div
+          className={cn(
+            showOutline && "lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-10",
+          )}
+        >
+          {showOutline && (
+            <aside className="mb-6 lg:sticky lg:top-20 lg:mb-0">
+              {/* Mobile: collapsible contents above the document */}
+              <div className="lg:hidden">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full justify-between"
+                  onClick={() => setContentsOpen((open) => !open)}
+                  aria-expanded={contentsOpen}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <List className="size-4" /> Contents
                   </span>
+                  <ChevronDown
+                    className={cn("size-4 transition-transform", contentsOpen && "rotate-180")}
+                  />
+                </Button>
+                {contentsOpen && (
+                  <nav className="mt-2" aria-label="Lesson contents">
+                    <OutlineList
+                      headings={lessonHeadings}
+                      showObjectives={lesson.objectives.length > 0}
+                      activeId={activeHeadingId}
+                      fractions={headingFractions}
+                      onNavigate={() => setContentsOpen(false)}
+                    />
+                  </nav>
                 )}
               </div>
-              {lesson.summary ? (
-                <p className="mt-3 max-w-3xl text-sm leading-7 text-muted-foreground">
-                  <MathText text={lesson.summary} />
-                </p>
-              ) : (
-                <p className="mt-3 text-sm text-muted-foreground">
-                  Read the lesson, check your understanding, then mark it complete.
-                </p>
-              )}
-            </div>
+              {/* Desktop: sticky outline */}
+              <nav className="hidden lg:block" aria-label="Lesson contents">
+                <h2 className="mb-2 px-2 text-[0.72rem] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+                  In this lesson
+                </h2>
+                <OutlineList
+                  headings={lessonHeadings}
+                  showObjectives={lesson.objectives.length > 0}
+                  activeId={activeHeadingId}
+                  fractions={headingFractions}
+                />
+              </nav>
+            </aside>
+          )}
 
-            <div className="pt-6">
-              {lesson.blocks.length === 0 ? (
-                <div className="py-10 text-center">
-                  <Sparkles className="mx-auto size-7 text-primary" />
-                  <h2 className="mt-3 font-display text-lg font-semibold">
-                    This lesson is a shell
-                  </h2>
-                  <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-                    Add content in the editor, or generate a lesson pack with Course Forge and
-                    import it.
-                  </p>
-                  <Button asChild variant="outline" className="mt-4">
-                    <Link to="/courses/$courseId/edit" params={{ courseId: course.id }}>
-                      Open editor
-                    </Link>
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-5">
-                  {lesson.blocks.map((block) => (
-                    <LessonBlock
-                      key={block.id}
-                      block={block}
-                      accent={course.color}
-                      theme={documentTheme}
-                      highlights={highlightsForBlock(block.id)}
-                      onAddHighlight={(anchor) => addBlockHighlight(block.id, anchor)}
-                      onRemoveHighlight={removeHighlight}
-                    />
-                  ))}
-                </div>
-              )}
-
-              {checkpointQuestions.length > 0 && (
-                <section className="mt-10 border-t border-border pt-8">
-                  <div className="mb-4 flex items-center gap-2">
-                    <span className="grid size-8 place-items-center rounded-xl bg-primary/10 text-primary">
-                      <ClipboardCheck className="size-4" />
-                    </span>
-                    <div>
-                      <h2 className="font-display text-xl font-semibold">
-                        Check your understanding
-                      </h2>
-                      <p className="text-xs text-muted-foreground">
-                        Answer each checkpoint to feed your course review schedule.
+          <div className="min-w-0">
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+              <article
+                ref={articleRef}
+                className="document-reading min-w-0"
+                data-document-theme={documentTheme}
+                data-document-table-style={getDocumentThemeDesign(documentTheme).tableStyle}
+                style={documentThemeStyle(documentTheme, "screen", course.color)}
+              >
+                <div className="mx-auto w-full max-w-[74ch] px-5 py-6 sm:px-8 sm:py-8">
+                  <div className="border-b border-border/70 pb-6">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="outline">Module {course.modules.indexOf(module) + 1}</Badge>
+                      {lesson.objectives.length > 0 && (
+                        <span className="text-xs text-muted-foreground">
+                          {lesson.objectives.length} learning objectives
+                        </span>
+                      )}
+                    </div>
+                    {lesson.summary ? (
+                      <p className="mt-3 max-w-3xl text-sm leading-7 text-muted-foreground">
+                        <MathText text={lesson.summary} />
                       </p>
+                    ) : (
+                      <p className="mt-3 text-sm text-muted-foreground">
+                        Read the lesson, check your understanding, then mark it complete.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-6">
+                    {/* Objectives — flowing section, no card (module reader parity).
+                  The outline links here via #objectives. */}
+                    {lesson.objectives.length > 0 && (
+                      <section className="mb-8">
+                        <h2
+                          id="objectives"
+                          className="scroll-mt-24 font-display text-lg font-semibold"
+                        >
+                          Objectives
+                        </h2>
+                        <ul className="mt-2 space-y-1.5 pl-1 text-sm">
+                          {lesson.objectives.map((objective) => (
+                            <li key={objective} className="flex items-start gap-2">
+                              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
+                              <span className="min-w-0">
+                                <MathText text={objective} />
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
+
+                    {lesson.blocks.length === 0 ? (
+                      <div className="py-10 text-center">
+                        <Sparkles className="mx-auto size-7 text-primary" />
+                        <h2 className="mt-3 font-display text-lg font-semibold">
+                          This lesson is a shell
+                        </h2>
+                        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
+                          Add content in the editor, or generate a lesson pack with Course Forge and
+                          import it.
+                        </p>
+                        <Button asChild variant="outline" className="mt-4">
+                          <Link to="/courses/$courseId/edit" params={{ courseId: course.id }}>
+                            Open editor
+                          </Link>
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-5">
+                        {lesson.blocks.map((block) => (
+                          <LessonBlock
+                            key={block.id}
+                            block={block}
+                            accent={course.color}
+                            theme={documentTheme}
+                            // Same per-block prefix the outline extraction uses,
+                            // so rendered heading ids match the outline exactly.
+                            // Callout/example bodies render without a prefix,
+                            // exactly like the module reader.
+                            headingPrefix={
+                              block.type === "markdown"
+                                ? `course-${courseId}-lesson-${lessonId}-block-${block.id}`
+                                : undefined
+                            }
+                            highlights={highlightsForBlock(block.id)}
+                            onAddHighlight={(anchor) => addBlockHighlight(block.id, anchor)}
+                            onRemoveHighlight={removeHighlight}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {checkpointQuestions.length > 0 && (
+                      <section className="mt-10 border-t border-border pt-8">
+                        <div className="mb-4 flex items-center gap-2">
+                          <span className="grid size-8 place-items-center rounded-xl bg-primary/10 text-primary">
+                            <ClipboardCheck className="size-4" />
+                          </span>
+                          <div>
+                            <h2 className="font-display text-xl font-semibold">
+                              Check your understanding
+                            </h2>
+                            <p className="text-xs text-muted-foreground">
+                              Answer each checkpoint to feed your course review schedule.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="space-y-8">
+                          {checkpointQuestions.map((question, index) => (
+                            <Checkpoint
+                              key={question.id}
+                              index={index}
+                              question={question}
+                              mathMode={Boolean(course.isSTEM || course.needsEquations)}
+                              onAnswered={(correct, grade) =>
+                                recordCourseQuestion(
+                                  course.id,
+                                  lesson.id,
+                                  question.id,
+                                  correct,
+                                  grade,
+                                )
+                              }
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    )}
+
+                    <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+                      {previous ? (
+                        <Button asChild variant="outline" size="sm">
+                          <Link
+                            to="/courses/$courseId/lessons/$lessonId"
+                            params={{ courseId: course.id, lessonId: previous.lesson.id }}
+                          >
+                            <ArrowLeft className="size-4" />
+                            <span className="max-w-[16rem] truncate">
+                              <MathText text={previous.lesson.title} />
+                            </span>
+                          </Link>
+                        </Button>
+                      ) : (
+                        <span className="hidden sm:block" />
+                      )}
+                      <Button onClick={finishLesson} size="sm">
+                        {next ? "Complete & next" : "Complete lesson"}
+                        <ArrowRight className="size-4" />
+                      </Button>
                     </div>
                   </div>
-                  <div className="space-y-8">
-                    {checkpointQuestions.map((question, index) => (
-                      <Checkpoint
-                        key={question.id}
-                        index={index}
-                        question={question}
-                        mathMode={Boolean(course.isSTEM || course.needsEquations)}
-                        onAnswered={(correct, grade) =>
-                          recordCourseQuestion(course.id, lesson.id, question.id, correct, grade)
-                        }
-                      />
-                    ))}
+                </div>
+              </article>
+
+              <aside className="space-y-8 xl:sticky xl:top-24 xl:self-start">
+                <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
+                  <div className="flex items-center gap-2">
+                    <NotebookPen className="size-4 text-primary" />
+                    <h2 className="font-display text-base font-semibold">Lesson notebook</h2>
+                  </div>
+                  {notebook ? (
+                    <>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                        {notebook.title} · {notebook.pageIds.length} pages
+                      </p>
+                      <Button asChild variant="outline" size="sm" className="mt-3 w-full">
+                        <Link to="/notes/$notebookId" params={{ notebookId: notebook.id }}>
+                          Open notebook <ArrowRight className="size-3.5" />
+                        </Link>
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                        Create a linked notebook for handwriting, PDFs and study pages.
+                      </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-3 w-full"
+                        onClick={createNotebook}
+                        disabled={creatingNotebook}
+                      >
+                        <NotebookPen className="size-3.5" />
+                        {creatingNotebook ? "Creating…" : "Create notebook"}
+                      </Button>
+                    </>
+                  )}
+                </section>
+
+                <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
+                  <h2 className="font-display text-base font-semibold">Quick notes</h2>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                    Saved with this lesson. Use the notebook for handwriting and pages.
+                  </p>
+                  <Textarea
+                    value={notes}
+                    onChange={(event) => saveNotes(event.target.value)}
+                    placeholder="Write a summary, questions to ask, or what to review…"
+                    className="mt-3 min-h-48 bg-surface/40"
+                  />
+                </section>
+
+                <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
+                  <h2 className="font-display text-base font-semibold">Lesson progress</h2>
+                  <div className="mt-3 space-y-2.5 text-sm">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground">Status</span>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "capitalize",
+                          complete && "border-success/30 bg-success/10 text-success",
+                        )}
+                      >
+                        {lessonState.status.replace("-", " ")}
+                      </Badge>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-muted-foreground">Checkpoints</span>
+                      <span className="font-medium">{lesson.questions.length}</span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-muted-foreground">Module</span>
+                      <span className="max-w-[11rem] truncate text-right font-medium">
+                        <MathText text={module.title} />
+                      </span>
+                    </div>
                   </div>
                 </section>
-              )}
-
-              <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-                {previous ? (
-                  <Button asChild variant="outline" size="sm">
-                    <Link
-                      to="/courses/$courseId/lessons/$lessonId"
-                      params={{ courseId: course.id, lessonId: previous.lesson.id }}
-                    >
-                      <ArrowLeft className="size-4" />
-                      <span className="max-w-[16rem] truncate">
-                        <MathText text={previous.lesson.title} />
-                      </span>
-                    </Link>
-                  </Button>
-                ) : (
-                  <span className="hidden sm:block" />
-                )}
-                <Button onClick={finishLesson} size="sm">
-                  {next ? "Complete & next" : "Complete lesson"}
-                  <ArrowRight className="size-4" />
-                </Button>
-              </div>
+              </aside>
             </div>
-            </div>
-          </article>
-
-          <aside className="space-y-8 xl:sticky xl:top-24 xl:self-start">
-            {lesson.objectives.length > 0 && (
-              <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="size-4 text-primary" />
-                  <h2 className="font-display text-base font-semibold">In this lesson</h2>
-                </div>
-                <ul className="mt-3 space-y-2.5 pl-1.5 text-sm leading-6 text-muted-foreground">
-                  {lesson.objectives.map((objective) => (
-                    <li key={objective} className="flex gap-2">
-                      <span className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
-                      <span className="min-w-0">
-                        <MathText text={objective} />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
-              <div className="flex items-center gap-2">
-                <NotebookPen className="size-4 text-primary" />
-                <h2 className="font-display text-base font-semibold">Lesson notebook</h2>
-              </div>
-              {notebook ? (
-                <>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                    {notebook.title} · {notebook.pageIds.length} pages
-                  </p>
-                  <Button asChild variant="outline" size="sm" className="mt-3 w-full">
-                    <Link to="/notes/$notebookId" params={{ notebookId: notebook.id }}>
-                      Open notebook <ArrowRight className="size-3.5" />
-                    </Link>
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                    Create a linked notebook for handwriting, PDFs and study pages.
-                  </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="mt-3 w-full"
-                    onClick={createNotebook}
-                    disabled={creatingNotebook}
-                  >
-                    <NotebookPen className="size-3.5" />
-                    {creatingNotebook ? "Creating…" : "Create notebook"}
-                  </Button>
-                </>
-              )}
-            </section>
-
-            <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
-              <h2 className="font-display text-base font-semibold">Quick notes</h2>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Saved with this lesson. Use the notebook for handwriting and pages.
-              </p>
-              <Textarea
-                value={notes}
-                onChange={(event) => saveNotes(event.target.value)}
-                placeholder="Write a summary, questions to ask, or what to review…"
-                className="mt-3 min-h-48 bg-surface/40"
-              />
-            </section>
-
-            <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
-              <h2 className="font-display text-base font-semibold">Lesson progress</h2>
-              <div className="mt-3 space-y-2.5 text-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-muted-foreground">Status</span>
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "capitalize",
-                      complete && "border-success/30 bg-success/10 text-success",
-                    )}
-                  >
-                    {lessonState.status.replace("-", " ")}
-                  </Badge>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Checkpoints</span>
-                  <span className="font-medium">{lesson.questions.length}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Module</span>
-                  <span className="max-w-[11rem] truncate text-right font-medium">
-                    <MathText text={module.title} />
-                  </span>
-                </div>
-              </div>
-            </section>
-          </aside>
+          </div>
         </div>
       </div>
     </AppPage>
@@ -711,6 +873,7 @@ function LessonBlock({
   block,
   accent,
   theme,
+  headingPrefix,
   highlights,
   onAddHighlight,
   onRemoveHighlight,
@@ -718,6 +881,9 @@ function LessonBlock({
   block: CourseBlock;
   accent: string;
   theme: ExamTheme;
+  /** Per-block heading prefix for plain markdown blocks; undefined for
+      callout/example bodies (module reader parity). */
+  headingPrefix?: string;
   highlights: ReadingHighlight[];
   onAddHighlight: (anchor: ReadingHighlightAnchor) => void;
   onRemoveHighlight: (id: string) => void;
@@ -778,6 +944,7 @@ function LessonBlock({
       markdown={block.markdown ?? ""}
       accent={accent}
       theme={theme}
+      headingPrefix={headingPrefix}
       highlights={highlights}
       suggestedHighlights={block.highlightedText}
       onAddHighlight={onAddHighlight}
@@ -790,6 +957,7 @@ function Markdown({
   markdown,
   accent,
   theme,
+  headingPrefix,
   highlights,
   suggestedHighlights,
   onAddHighlight,
@@ -798,6 +966,7 @@ function Markdown({
   markdown: string;
   accent: string;
   theme: ExamTheme;
+  headingPrefix?: string;
   highlights: ReadingHighlight[];
   suggestedHighlights?: string[];
   onAddHighlight: (anchor: ReadingHighlightAnchor) => void;
@@ -808,6 +977,7 @@ function Markdown({
       markdown={markdown}
       accent={accent}
       theme={theme}
+      headingPrefix={headingPrefix}
       highlights={highlights}
       suggestedHighlights={suggestedHighlights}
       onAddHighlight={onAddHighlight}

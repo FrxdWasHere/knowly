@@ -124,6 +124,53 @@ describe("extractModuleHeadings", () => {
     );
     expect(headings.map((h) => h.text)).toEqual(["The cell and its parts", "A link heading"]);
   });
+
+  it("counts an indented setext underline (renderer counts it too)", () => {
+    const headings = extractModuleHeadings("Title\n  ===\n\nText.\n\n## After", PREFIX);
+    expect(headings.map((h) => [h.level, h.text])).toEqual([
+      [1, "Title"],
+      [2, "After"],
+    ]);
+  });
+
+  it("counts a blockquote setext underline without a space after >", () => {
+    const headings = extractModuleHeadings("> Foo\n>===\n\n## After", PREFIX);
+    expect(headings.map((h) => [h.level, h.text])).toEqual([
+      [1, "Foo"],
+      [2, "After"],
+    ]);
+  });
+
+  it("does not count a heading-looking line inside a longer fence run", () => {
+    const headings = extractModuleHeadings(
+      "# Title\n\n````\n```\n# Not a heading\n```\n````\n\n## After",
+      PREFIX,
+    );
+    expect(headings.map((h) => h.text)).toEqual(["Title", "After"]);
+  });
+
+  it("does not count a heading-looking line inside a raw HTML block", () => {
+    // No blank lines inside the <div> — the whole block is one HTML
+    // block, so the ## line is text, not a heading.
+    const headings = extractModuleHeadings(
+      "# Title\n\n<div>\n## Inside HTML\n</div>\n\n## After",
+      PREFIX,
+    );
+    expect(headings.map((h) => h.text)).toEqual(["Title", "After"]);
+  });
+
+  it("keeps math source in the label, like the old strip-$ rule", () => {
+    const headings = extractModuleHeadings("## Energy $E = mc^2$ in brief", PREFIX);
+    expect(headings.map((h) => h.text)).toEqual(["Energy E = mc^2 in brief"]);
+  });
+
+  it("joins a multi-line setext heading into one label", () => {
+    const headings = extractModuleHeadings("Foo\nbar\n===\n\n## After", PREFIX);
+    expect(headings.map((h) => [h.level, h.text])).toEqual([
+      [1, "Foo bar"],
+      [2, "After"],
+    ]);
+  });
 });
 
 describe("computeHeadingFractions — feature 134, per-section progress", () => {
