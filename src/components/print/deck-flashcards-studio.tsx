@@ -7,16 +7,20 @@ import {
   CUSTOM_PAPER_DEFAULT,
   FONT_SCALE_OPTIONS,
   PAPER_SIZE_OPTIONS,
+  fontPxToPt,
   getPaperDims,
   marginsAreUniform,
+  normalizeFontSizePt,
   resolvePrintMargins,
 } from "@/lib/print-options";
 import { PRINT_MARGIN_DEFAULT_MM } from "@/components/print/course-paper";
 import { CustomPaperControl } from "@/components/print/custom-paper-control";
+import { FontSizeDropdown } from "@/components/print/font-size-dropdown";
 import {
   DeckFlashcardsPaper,
   defaultDeckFlashcardsOptions,
   effectiveCardsPerSheet,
+  flashcardFontPx,
   flashcardSheetCount,
   normalizeFlashcardsPaper,
   STORAGE_KEY_DECK_FLASHCARDS_PRINT,
@@ -96,9 +100,13 @@ function loadOptionsSync(): DeckFlashcardsOptions {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY_DECK_FLASHCARDS_PRINT);
     if (!raw) return defaultDeckFlashcardsOptions;
+    const parsed = JSON.parse(raw) as DeckFlashcardsOptions;
     return {
       ...defaultDeckFlashcardsOptions,
-      ...(JSON.parse(raw) as DeckFlashcardsOptions),
+      ...parsed,
+      // A corrupt or out-of-range saved point size falls back to the
+      // fontScale mapping instead of printing at a wild size.
+      fontSizePt: normalizeFontSizePt(parsed.fontSizePt),
     };
   } catch {
     return defaultDeckFlashcardsOptions;
@@ -374,11 +382,23 @@ export function DeckFlashcardsStudio({ deck }: { deck: Deck }) {
                   {FONT_SCALE_OPTIONS.map((scale) => (
                     <Chip
                       key={scale.id}
-                      active={(options.fontScale ?? "normal") === scale.id}
-                      onClick={() => patch({ fontScale: scale.id })}
+                      active={
+                        (options.fontScale ?? "normal") === scale.id &&
+                        options.fontSizePt === undefined
+                      }
+                      onClick={() => patch({ fontScale: scale.id, fontSizePt: undefined })}
                       label={scale.label}
                     />
                   ))}
+                </div>
+                <div className="mt-3">
+                  <FontSizeDropdown
+                    fontSizePt={options.fontSizePt}
+                    scalePt={fontPxToPt(
+                      flashcardFontPx(paper, options.fontScale ?? "normal"),
+                    )}
+                    onPtChange={(fontSizePt) => patch({ fontSizePt })}
+                  />
                 </div>
                 <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                   Card type also scales with the paper — A7 reads smaller than A4.

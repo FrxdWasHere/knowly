@@ -34,6 +34,11 @@ export interface ExamOptions {
   printStyle?: "design" | "friendly";
   fontFamily: ExamFont;
   fontSize: "small" | "normal" | "large";
+  /**
+   * Word-style point size that wins over `fontSize` when set. Unset means
+   * the old small/normal/large mapping applies unchanged.
+   */
+  fontSizePt?: number;
   headerAlign: "left" | "center";
   numberStyle: "dot" | "q" | "paren";
   optionCase: "upper" | "lower";

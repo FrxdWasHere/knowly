@@ -47,6 +47,7 @@ import {
   isClassicTheme,
   normalizePrintColumns,
   normalizeSpacing,
+  printFontPx,
   printMarginsToPx,
   resolvePrintMargins,
   type CustomPaperSize,
@@ -93,6 +94,11 @@ export interface ModulePrintOptions {
    */
   typeface: PaperTypeface;
   fontScale: PaperFontScale;
+  /**
+   * Word-style point size that wins over `fontScale` when set. Unset means
+   * the old fontScale mapping applies unchanged.
+   */
+  fontSizePt?: number;
   spacing: PaperSpacing;
   footerStyle: PaperFooterStyle;
   runningHeader: boolean;
@@ -798,7 +804,7 @@ export function ModulePaper({
   const columns = normalizePrintColumns(options.columns);
   const measureWidth = columnWidth(contentWidth, columns);
   const flowHeight = columnFlowHeight(contentHeight, columns);
-  const fontPx = options.fontScale === "small" ? 11.5 : options.fontScale === "large" ? 13.5 : 12.5;
+  const fontPx = printFontPx(options.fontScale, options.fontSizePt);
   const spacing = normalizeSpacing(options.spacing);
   const spacingFactor = spacing / 100;
   const lineHeight = 1.55 * spacingFactor;

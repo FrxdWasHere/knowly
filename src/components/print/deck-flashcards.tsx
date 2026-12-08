@@ -31,9 +31,11 @@ import { TYPE_LABELS } from "@/lib/answers";
 import {
   CUSTOM_PAPER_DEFAULT,
   cssPadding,
+  fontPtToPx,
   footerBottomOffset,
   footerFloor,
   getPaperDims,
+  normalizeFontSizePt,
   printMarginsToPx,
   resolvePrintMargins,
   type CustomPaperSize,
@@ -61,6 +63,12 @@ export interface DeckFlashcardsOptions {
   palette?: ExamPaletteId | "theme";
   printStyle?: "design" | "friendly";
   fontScale?: PaperFontScale;
+  /**
+   * Word-style point size that wins over `fontScale` (and the paper base
+   * size) when set. Unset means the old paper + fontScale mapping applies
+   * unchanged.
+   */
+  fontSizePt?: number;
   /** Feature 124 — print only a subset of the deck. */
   subset?: FlashcardSubset;
   /** Feature 124 — only one question type (or "all"). */
@@ -115,9 +123,17 @@ export function normalizeFlashcardsPaper(value: unknown): PaperSizeId {
 /**
  * Body size follows the sheet: A7 cards read at 11px, A6 at 11.5px, A5 and
  * up at 12.5px (landscape keeps its portrait paper's size). The font-scale
- * option then nudges it one point either way.
+ * option then nudges it one point either way. A chosen point size wins
+ * outright over both — and an old save with no point size reads exactly
+ * as it always did.
  */
-export function flashcardFontPx(paper: PaperSizeId, fontScale?: PaperFontScale): number {
+export function flashcardFontPx(
+  paper: PaperSizeId,
+  fontScale?: PaperFontScale,
+  fontSizePt?: number,
+): number {
+  const pt = normalizeFontSizePt(fontSizePt);
+  if (pt !== undefined) return fontPtToPx(pt);
   const base = paper === "a7" ? 11 : paper === "a6" ? 11.5 : 12.5;
   if (fontScale === "small") return base - 1;
   if (fontScale === "large") return base + 1;
@@ -1009,7 +1025,7 @@ export function DeckFlashcardsPaper({
 }) {
   const paper = normalizeFlashcardsPaper(options.paper);
   const dims = getPaperDims(paper, options.orientation, options.customPaper);
-  const fontPx = flashcardFontPx(paper, options.fontScale);
+  const fontPx = flashcardFontPx(paper, options.fontScale, options.fontSizePt);
   const skin = paperThemeVars(options.theme, options.palette, deck.color);
 
   /* Same legibility probe as CoursePaper: measure the accent against white

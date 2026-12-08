@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { defaultCoursePrintOptions } from "@/lib/print-options";
-import { docxTypeScale, resolveDocxDesign, resolveDocxExamAppearance } from "./docx-paper-design";
+import {
+  DOCX_FONT_SIZE_HALF_POINTS,
+  docxBodyFontSizeHalfPoints,
+  docxTypeScale,
+  resolveDocxDesign,
+  resolveDocxExamAppearance,
+} from "./docx-paper-design";
 import { examOptionLabel, examQuestionLabel, EXAM_THEMES, THEME_PALETTES } from "./exam-print";
 
 describe("resolveDocxExamAppearance", () => {
@@ -35,6 +41,37 @@ describe("resolveDocxExamAppearance", () => {
     // no embedded fonts, so every export defaults to Calibri.
     expect(appearance.fontFamily).toBe("Calibri");
     expect(appearance.fontSizeHalfPoints).toBe(22);
+  });
+
+  it("a chosen exam point size wins in Word: pt × 2 half-points", () => {
+    const appearance = resolveDocxExamAppearance(
+      {
+        theme: "classic",
+        palette: "theme",
+        printStyle: "design",
+        fontFamily: "default",
+        fontSize: "small",
+        fontSizePt: 12,
+      },
+      defaultCoursePrintOptions,
+    );
+    expect(appearance.fontSizeHalfPoints).toBe(24);
+  });
+
+  it("docxBodyFontSizeHalfPoints keeps the old mapping without a point size", () => {
+    // Backward compat: an old save exports byte-identically to before.
+    expect(docxBodyFontSizeHalfPoints("small")).toBe(
+      DOCX_FONT_SIZE_HALF_POINTS.small,
+    );
+    expect(docxBodyFontSizeHalfPoints("normal")).toBe(20);
+    expect(docxBodyFontSizeHalfPoints("large")).toBe(22);
+    expect(docxBodyFontSizeHalfPoints("normal", undefined)).toBe(20);
+    // A point size wins: 12pt is 24 half-points, 9pt is 18.
+    expect(docxBodyFontSizeHalfPoints("small", 12)).toBe(24);
+    expect(docxBodyFontSizeHalfPoints("large", 9)).toBe(18);
+    expect(docxBodyFontSizeHalfPoints("normal", 10.5)).toBe(21);
+    // A non-numeric saved size falls back to the preset.
+    expect(docxBodyFontSizeHalfPoints("normal", Number.NaN)).toBe(20);
   });
 
   it("resolves every supported theme and compatible palette for Word", () => {

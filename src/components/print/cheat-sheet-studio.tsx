@@ -1,19 +1,23 @@
 import { FileDown, Printer, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
 import {
   CheatSheetSheet,
   cheatSheetDocxSpacing,
+  cheatSheetFontPx,
   CHEAT_SHEET_PRINT_STORAGE_KEY,
   DEFAULT_CHEAT_SHEET_PRINT_OPTIONS,
   loadStoredCheatSheetPrint,
+  type CheatSheetMeasuredFit,
   type CheatSheetPrintOptions,
 } from "@/components/cheat-sheet/cheat-sheet-sheet";
 import {
   CUSTOM_PAPER_DEFAULT,
   defaultCoursePrintOptions,
   FONT_SCALE_OPTIONS,
+  fontPxToPt,
+  formatFontSizePt,
   getPaperDims,
   marginsAreUniform,
   PAPER_COLUMN_OPTIONS,
@@ -22,12 +26,14 @@ import {
 } from "@/lib/print-options";
 import { PRINT_MARGIN_DEFAULT_MM } from "@/components/print/course-paper";
 import { CustomPaperControl } from "@/components/print/custom-paper-control";
+import { FontSizeDropdown } from "@/components/print/font-size-dropdown";
 import { MarginControl } from "@/components/print/print-margin-control";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu, type PrintStyle } from "@/components/print/print-style-menu";
 import { Button } from "@/components/ui/button";
-import { cheatSheetExceedsPageBudget, cheatSheetStats, estimateCheatSheetFit, type CheatSheet } from "@/lib/cheat-sheets";
+import { Switch } from "@/components/ui/switch";
+import { cheatSheetExceedsPageBudget, cheatSheetStats, type CheatSheet } from "@/lib/cheat-sheets";
 import type { ExamTheme } from "@/lib/exam-print";
 import { cn } from "@/lib/utils";
 import { useKnowly } from "@/store/knowly";
@@ -120,16 +126,12 @@ export function CheatSheetPrintStudio({
     setPrintOptions((current) => ({ ...current, theme: next }));
   };
 
-  // Feature 133: fits-on-one-page check — an estimate (not a measurement)
-  // of the rendered sheet against one A4 page at the chosen margin.
-  const fit = useMemo(
-    () =>
-      estimateCheatSheetFit(sheet, {
-        compact: printOptions.compact,
-        margin: printOptions.margin,
-      }),
-    [sheet, printOptions.compact, printOptions.margin],
-  );
+  // Feature 133, measured: the sheet reports its real rendered fit
+  // (content height vs page height, after auto-scaling) — the warning
+  // below reads this, not the old text-length estimate, so it is honest
+  // about the paper, margins and sizes actually chosen. Null until the
+  // sheet's first measurement lands.
+  const [measuredFit, setMeasuredFit] = useState<CheatSheetMeasuredFit | null>(null);
 
   const handlePrint = () => {
     const previousTitle = document.title;
@@ -172,9 +174,13 @@ export function CheatSheetPrintStudio({
           // paper, orientation, text size and density come from the print
           // options; the typeface and footer stay the course defaults
           // (there is no typeface or footer option on cheat sheets).
+          // The Word file uses the CHOSEN size, not the auto-scale factor:
+          // Word reflows anyway, so a scaled-to-fill size would be wrong
+          // there.
           paper: printOptions.paper,
           orientation: printOptions.orientation,
           fontScale: printOptions.fontSize,
+          fontSizePt: printOptions.fontSizePt,
           typeface: defaultCoursePrintOptions.typeface,
           spacing: cheatSheetDocxSpacing(printOptions.spacing),
           footerStyle: defaultCoursePrintOptions.footerStyle,
@@ -357,15 +363,29 @@ export function CheatSheetPrintStudio({
                 {FONT_SCALE_OPTIONS.map((scale) => (
                   <Pill
                     key={scale.id}
-                    active={printOptions.fontSize === scale.id}
+                    active={
+                      printOptions.fontSize === scale.id &&
+                      printOptions.fontSizePt === undefined
+                    }
                     onClick={() =>
-                      setPrintOptions((current) => ({ ...current, fontSize: scale.id }))
+                      setPrintOptions((current) => ({
+                        ...current,
+                        fontSize: scale.id,
+                        fontSizePt: undefined,
+                      }))
                     }
                   >
                     {scale.label}
                   </Pill>
                 ))}
               </div>
+              <FontSizeDropdown
+                fontSizePt={printOptions.fontSizePt}
+                scalePt={fontPxToPt(cheatSheetFontPx(printOptions.fontSize))}
+                onPtChange={(fontSizePt) =>
+                  setPrintOptions((current) => ({ ...current, fontSizePt }))
+                }
+              />
             </div>
             <div className="space-y-2">
               <span className="text-xs font-medium">Print margins</span>
@@ -390,26 +410,56 @@ export function CheatSheetPrintStudio({
               </p>
             </div>
 
-            {/* Feature 133: fits-on-one-page mode — warn before printing,
-                one-click Compact to pull an overflowing sheet back. */}
+            {/* Feature 133: fits-on-one-page — measured, not estimated.
+                The sheet reports its real rendered height against the
+                chosen paper, margins and sizes, after auto-scaling. */}
             <div className="space-y-2">
               <span className="text-xs font-medium">Fits on one page</span>
-              {fit.fitsOnePage ? (
+              {measuredFit === null ? (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Measuring the sheet…
+                </p>
+              ) : measuredFit.fitsOnePage ? (
                 <p className="text-xs leading-5 text-muted-foreground">
                   Fits on one page
                   {printOptions.compact ? " in Compact mode" : ""} — about{" "}
-                  {Math.round(fit.estimatedHeightMm)}mm of {Math.round(fit.pageHeightMm)}mm.
+                  {Math.round((measuredFit.contentHeightPx * 25.4) / 96)}mm of{" "}
+                  {Math.round((measuredFit.availableHeightPx * 25.4) / 96)}mm
+                  {measuredFit.autoScale && measuredFit.scaleFactor !== 1
+                    ? `, type auto-scaled to ${measuredFit.scaleFactor}× (${formatFontSizePt(fontPxToPt(cheatSheetFontPx(printOptions.fontSize, printOptions.fontSizePt) * measuredFit.scaleFactor))} pt effective)`
+                    : ""}
+                  .
                 </p>
               ) : (
                 <p className="text-xs leading-5 text-muted-foreground">
                   <span className="font-semibold text-foreground">
-                    {fit.sectionsOver.length}{" "}
-                    {fit.sectionsOver.length === 1 ? "section" : "sections"} over one page
+                    Still over one page
                   </span>{" "}
-                  — {fit.sectionsOver.join(", ")} would spill onto page {fit.estimatedPages}.
-                  Compact shrinks the type and gaps to pull it back.
+                  — about {Math.round((measuredFit.contentHeightPx * 25.4) / 96)}mm
+                  of {Math.round((measuredFit.availableHeightPx * 25.4) / 96)}mm
+                  {measuredFit.autoScale
+                    ? " even at the smallest auto-scale (0.7×)"
+                    : " with auto-scale off"}
+                  . Compact shrinks the type and gaps to pull it back, or split
+                  the sheet.
                 </p>
               )}
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium">Auto-scale to fill the page</p>
+                  <p className="text-[11px] leading-4 text-muted-foreground">
+                    Scales the type up to fill dead space, or down to fit on one
+                    page (0.7×–1.5×).
+                  </p>
+                </div>
+                <Switch
+                  checked={printOptions.autoScale !== false}
+                  onCheckedChange={(value) =>
+                    setPrintOptions((current) => ({ ...current, autoScale: value }))
+                  }
+                  aria-label="Auto-scale to fill the page"
+                />
+              </div>
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -435,7 +485,7 @@ export function CheatSheetPrintStudio({
                 )}
               </div>
               <p className="text-[11px] leading-4 text-muted-foreground">
-                An estimate from the sheet&apos;s text — the printer is the final judge.
+                Measured from the rendered sheet — the printer is the final judge.
               </p>
             </div>
           </div>
@@ -484,7 +534,10 @@ export function CheatSheetPrintStudio({
               columns={printOptions.columns}
               spacing={printOptions.spacing}
               fontSize={printOptions.fontSize}
+              fontSizePt={printOptions.fontSizePt}
               compact={printOptions.compact}
+              autoScale={printOptions.autoScale}
+              onFitChange={setMeasuredFit}
             />
           </div>
         </div>

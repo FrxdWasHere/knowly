@@ -50,6 +50,7 @@ import {
   buildDocxPaperArt,
   DOCX_DOCUMENT_FONT,
   DOCX_FONT_SIZE_HALF_POINTS,
+  docxBodyFontSizeHalfPoints,
   docxTypeScale,
   resolveDocxExamAppearance,
   resolveDocxDesign,
@@ -1735,7 +1736,9 @@ function coverChildren(
   // size — the title/subject/stats keep their display treatment (a cover
   // is a poster), but they now move with the font-size option instead of
   // being flat point sizes that ignore it.
-  const scale = docxTypeScale(DOCX_FONT_SIZE_HALF_POINTS[options.fontScale]);
+  const scale = docxTypeScale(
+    docxBodyFontSizeHalfPoints(options.fontScale, options.fontSizePt),
+  );
   const out: (Paragraph | Table)[] = [];
 
   out.push(
@@ -1934,7 +1937,10 @@ export async function courseDocxBlob(
   const modules = course.modules ?? [];
   // Body size + shared scale for this export: question numbers, metas,
   // TOC furniture and code blocks all derive from it.
-  const bodyFontSizeHalfPoints = DOCX_FONT_SIZE_HALF_POINTS[options.fontScale];
+  const bodyFontSizeHalfPoints = docxBodyFontSizeHalfPoints(
+    options.fontScale,
+    options.fontSizePt,
+  );
   const scale = docxTypeScale(bodyFontSizeHalfPoints);
 
   onStatus?.("Gathering course content…");
@@ -2204,7 +2210,10 @@ export async function courseDocxBlob(
           signal,
           imageBudget,
           maxImageBytes,
-          bodyFontSizeHalfPoints: DOCX_FONT_SIZE_HALF_POINTS[options.fontScale],
+          bodyFontSizeHalfPoints: docxBodyFontSizeHalfPoints(
+            options.fontScale,
+            options.fontSizePt,
+          ),
         }),
       );
       renderedQuestions += lesson.questions?.length ?? 0;
@@ -2487,6 +2496,8 @@ export interface ModuleDocxOptions {
   paper: PaperSizeId;
   orientation: PaperOrientation;
   fontScale: PaperFontScale;
+  /** Word-style point size that wins over `fontScale` when set. */
+  fontSizePt?: number;
   typeface: PaperTypeface;
   spacing: PaperSpacing;
   footerStyle: PaperFooterStyle;
@@ -2535,7 +2546,10 @@ export async function moduleDocxBlob(
   const moduleQuestions = module.questions ?? [];
   const moduleBlocks = module.blocks ?? [];
   // Body size + shared scale for this export.
-  const bodyFontSizeHalfPoints = DOCX_FONT_SIZE_HALF_POINTS[options.fontScale];
+  const bodyFontSizeHalfPoints = docxBodyFontSizeHalfPoints(
+    options.fontScale,
+    options.fontSizePt,
+  );
   const scale = docxTypeScale(bodyFontSizeHalfPoints);
 
   onStatus?.("Gathering module content…");
@@ -2617,7 +2631,10 @@ export async function moduleDocxBlob(
       signal,
       imageBudget,
       maxImageBytes,
-      bodyFontSizeHalfPoints: DOCX_FONT_SIZE_HALF_POINTS[options.fontScale],
+      bodyFontSizeHalfPoints: docxBodyFontSizeHalfPoints(
+        options.fontScale,
+        options.fontSizePt,
+      ),
     }),
   );
   await yieldToEventLoop();
@@ -2732,6 +2749,8 @@ export interface CheatSheetDocxOptions {
   paper: PaperSizeId;
   orientation: PaperOrientation;
   fontScale: PaperFontScale;
+  /** Word-style point size that wins over `fontScale` when set. */
+  fontSizePt?: number;
   typeface: PaperTypeface;
   spacing: PaperSpacing;
   footerStyle: PaperFooterStyle;
@@ -2852,7 +2871,9 @@ export async function cheatSheetDocxBlob(
     .flatMap((s) => s?.points ?? [])
     .filter((p) => p?.text?.trim()).length;
   // Body size + shared scale for this export.
-  const scale = docxTypeScale(DOCX_FONT_SIZE_HALF_POINTS[options.fontScale ?? "normal"]);
+  const scale = docxTypeScale(
+    docxBodyFontSizeHalfPoints(options.fontScale ?? "normal", options.fontSizePt),
+  );
 
   onStatus?.("Gathering cheat sheet content…");
   reportPreflight(estimateCheatSheetDocx(sheet), onStatus);
@@ -2949,7 +2970,10 @@ function examQuestionChildren(
   // the emphasis) — the course-side `questionChildren` had this number
   // hard-coded at 24pt next to 10pt text, and the exam side must not
   // drift the same way. Explicit and equal to the stem's effective size.
-  const bodyFontSizeHalfPoints = DOCX_FONT_SIZE_HALF_POINTS[options.fontSize];
+  const bodyFontSizeHalfPoints = docxBodyFontSizeHalfPoints(
+    options.fontSize,
+    options.fontSizePt,
+  );
   // RTL follows the stem: an RTL question's options right-align with it (L4).
   const questionRtl = rtlProps(question.question);
   // Stored data is not always well-formed: coerce list fields to arrays so
@@ -3447,6 +3471,7 @@ export async function examDocxBlob(
     options: {
       ...coursePrintOptions,
       fontScale: options.fontSize,
+      fontSizePt: options.fontSizePt,
       spacing: options.spacing === "roomy" ? 114 : 90,
     },
     design,
@@ -3628,7 +3653,9 @@ export async function deckFlashcardsDocxBlob(
   }
   const pairs = Array.from(byId.values());
   // Body size + shared scale for this export (card headers are small labels).
-  const scale = docxTypeScale(DOCX_FONT_SIZE_HALF_POINTS[options.fontScale ?? "normal"]);
+  const scale = docxTypeScale(
+    docxBodyFontSizeHalfPoints(options.fontScale ?? "normal", options.fontSizePt),
+  );
 
   onStatus?.("Building flashcards…");
   reportPreflight(estimateDeckFlashcardsDocx(deck), onStatus);
@@ -3791,6 +3818,7 @@ export async function deckFlashcardsDocxBlob(
       paper: options.paper,
       orientation: options.orientation,
       fontScale: options.fontScale ?? "normal",
+      fontSizePt: options.fontSizePt,
     },
     design,
     art,
@@ -3944,6 +3972,8 @@ async function assembleDocx({
     paper: PaperSizeId;
     orientation: PaperOrientation;
     fontScale: PaperFontScale;
+    /** Word-style point size that wins over `fontScale` when set. */
+    fontSizePt?: number;
     typeface: PaperTypeface;
     spacing: PaperSpacing;
     footerStyle: PaperFooterStyle;
@@ -3961,7 +3991,10 @@ async function assembleDocx({
 }): Promise<Blob> {
   const dims = getPaperDims(options.paper, options.orientation);
   const contentWidth = px(dims.width - PRINT_MARGIN_PX * 2);
-  const bodyFontSizeHalfPoints = DOCX_FONT_SIZE_HALF_POINTS[options.fontScale];
+  const bodyFontSizeHalfPoints = docxBodyFontSizeHalfPoints(
+    options.fontScale,
+    options.fontSizePt,
+  );
   // One document font for every export (see DOCX_DOCUMENT_FONT): the
   // saved typeface and the theme's body/heading fonts never reach the
   // .docx — the classic theme's body font is even the literal CSS var

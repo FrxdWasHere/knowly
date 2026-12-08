@@ -63,12 +63,15 @@ import {
 import { TYPE_LABELS } from "@/lib/answers";
 import {
   CUSTOM_PAPER_DEFAULT,
+  examFontPx,
+  fontPxToPt,
   loadExamPrintPrefs,
   PAPER_SIZE_OPTIONS,
   PRINT_MARGIN_HALF_INCH_MM,
   resolvePrintMargins,
   saveExamPrintPrefs,
 } from "@/lib/print-options";
+import { FontSizeDropdown } from "@/components/print/font-size-dropdown";
 import type { GeneratedBulkPaper } from "@/lib/exam-bulk";
 import { validateDeckJson, validateQuestionsJson } from "@/lib/schema";
 import { buildPrintExamShareSnapshot } from "@/lib/share-content";
@@ -448,16 +451,23 @@ function PrintExamPage() {
   const set = (patch: Partial<ExamOptions>) => setOptions((o) => ({ ...o, ...patch }));
 
   // The builder keeps nothing in localStorage except these paper choices:
-  // a reload restores the paper size and margins, while titles and
-  // subjects still start fresh.
+  // a reload restores the paper size, margins and point size, while titles
+  // and subjects still start fresh.
   useEffect(() => {
     saveExamPrintPrefs({
       paper: options.paper,
       orientation: options.orientation,
       margins: options.margins,
       customPaper: options.customPaper,
+      fontSizePt: options.fontSizePt,
     });
-  }, [options.paper, options.orientation, options.margins, options.customPaper]);
+  }, [
+    options.paper,
+    options.orientation,
+    options.margins,
+    options.customPaper,
+    options.fontSizePt,
+  ]);
 
   const [mode, setMode] = useState<"single" | "bulk">("single");
   const [bulkPapers, setBulkPapers] = useState<GeneratedBulkPaper[] | null>(null);
@@ -1160,20 +1170,27 @@ function PrintExamPage() {
             </div>
             {/* No font picker: every paper prints in the default font (see
                 ExamPaper); fontFamily stays on saved papers and the Word
-                export, but no longer changes the paper. */}
+                export, but no longer changes the paper. The chips pick a
+                preset size; the dropdown picks an exact point size, which
+                wins while it is set — picking a chip clears it again. */}
             <div className="space-y-2">
               <Label className="text-xs">Text size</Label>
               <div className="flex flex-wrap gap-1.5">
                 {(["small", "normal", "large"] as const).map((v) => (
                   <Chip
                     key={v}
-                    active={options.fontSize === v}
-                    onClick={() => set({ fontSize: v })}
+                    active={options.fontSize === v && options.fontSizePt === undefined}
+                    onClick={() => set({ fontSize: v, fontSizePt: undefined })}
                   >
                     <span className="capitalize">{v}</span>
                   </Chip>
                 ))}
               </div>
+              <FontSizeDropdown
+                fontSizePt={options.fontSizePt}
+                scalePt={fontPxToPt(examFontPx(options.fontSize))}
+                onPtChange={(fontSizePt) => set({ fontSizePt })}
+              />
             </div>
             <div className="space-y-2">
               <Label className="text-xs">Title position</Label>

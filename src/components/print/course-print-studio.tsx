@@ -32,13 +32,17 @@ import {
   SPACING_STEP,
   STORAGE_KEY_COURSE_PRINT,
   defaultCoursePrintOptions,
+  fontPxToPt,
   getPaperDims,
+  normalizeFontSizePt,
   normalizeSpacing,
+  printFontPx,
   resolvePrintMargins,
   type CoursePrintOptions,
 } from "@/lib/print-options";
 import { CoursePaper } from "@/components/print/course-paper";
 import { CustomPaperControl } from "@/components/print/custom-paper-control";
+import { FontSizeDropdown } from "@/components/print/font-size-dropdown";
 import { MarginControl } from "@/components/print/print-margin-control";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
@@ -115,7 +119,14 @@ async function loadOptions(): Promise<CoursePrintOptions> {
     const storage = await import("@/lib/storage");
     const raw = await storage.getItem(STORAGE_KEY_COURSE_PRINT);
     if (!raw) return defaultCoursePrintOptions;
-    return { ...defaultCoursePrintOptions, ...(JSON.parse(raw) as CoursePrintOptions) };
+    const parsed = JSON.parse(raw) as CoursePrintOptions;
+    return {
+      ...defaultCoursePrintOptions,
+      ...parsed,
+      // A corrupt or out-of-range saved point size falls back to the
+      // fontScale mapping instead of printing at a wild size.
+      fontSizePt: normalizeFontSizePt(parsed.fontSizePt),
+    };
   } catch {
     return defaultCoursePrintOptions;
   }
@@ -127,7 +138,12 @@ function loadOptionsSync(): CoursePrintOptions {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY_COURSE_PRINT);
     if (!raw) return defaultCoursePrintOptions;
-    return { ...defaultCoursePrintOptions, ...(JSON.parse(raw) as CoursePrintOptions) };
+    const parsed = JSON.parse(raw) as CoursePrintOptions;
+    return {
+      ...defaultCoursePrintOptions,
+      ...parsed,
+      fontSizePt: normalizeFontSizePt(parsed.fontSizePt),
+    };
   } catch {
     return defaultCoursePrintOptions;
   }
@@ -463,16 +479,28 @@ export function CoursePrintStudio({ course }: { course: Course }) {
             <OptionGroup icon={<Type className="size-4 text-primary" />} label="Typography">
               {/* One font: the paper always prints in the default font, so
                   there is no typeface picker here any more. The saved
-                  typeface field stays for old saves and the Word export. */}
+                  typeface field stays for old saves and the Word export.
+                  The chips pick a preset size; the dropdown picks an exact
+                  point size, which wins while it is set — picking a chip
+                  clears it again. */}
               <div className="flex flex-wrap gap-1.5">
                 {FONT_SCALE_OPTIONS.map((scale) => (
                   <Chip
                     key={scale.id}
-                    active={options.fontScale === scale.id}
-                    onClick={() => patch({ fontScale: scale.id })}
+                    active={
+                      options.fontScale === scale.id && options.fontSizePt === undefined
+                    }
+                    onClick={() => patch({ fontScale: scale.id, fontSizePt: undefined })}
                     label={scale.label}
                   />
                 ))}
+              </div>
+              <div className="mt-3">
+                <FontSizeDropdown
+                  fontSizePt={options.fontSizePt}
+                  scalePt={fontPxToPt(printFontPx(options.fontScale))}
+                  onPtChange={(fontSizePt) => patch({ fontSizePt })}
+                />
               </div>
               <div className="mt-3">
                 <div className="mb-1.5 flex items-baseline justify-between">

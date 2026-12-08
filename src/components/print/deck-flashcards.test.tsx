@@ -182,6 +182,16 @@ describe("paper sizes — A7 is the smallest, A3 the largest", () => {
     expect(flashcardFontPx("a6", "small")).toBe(10.5);
   });
 
+  it("a chosen point size wins over the paper base and the preset", () => {
+    // 12pt is 16px whatever the paper or preset — and an old save with
+    // no point size reads exactly as it always did (see above).
+    expect(flashcardFontPx("a7", "small", 12)).toBe(16);
+    expect(flashcardFontPx("a6", "normal", 12)).toBe(16);
+    expect(flashcardFontPx("a4", "large", 9)).toBe(12);
+    expect(flashcardFontPx("a6", "normal", undefined)).toBe(11.5);
+    expect(flashcardFontPx("a6", "normal", Number.NaN)).toBe(11.5);
+  });
+
   it("the injected stylesheet carries the A7 @page size", () => {
     const deck = makeDeck([
       makeQuestion({ id: "q-1", type: "flashcard", question: "Q?", answer: "A" }),
