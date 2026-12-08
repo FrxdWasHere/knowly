@@ -45,7 +45,13 @@ import {
 } from "@/lib/shared-view-tools";
 
 export type { SharedModuleTool } from "@/lib/shared-view-tools";
-import { NAV_GROUPS, isNavItemActive, type NavGroup, type NavItem } from "@/lib/navigation";
+import {
+  NAV_GROUPS,
+  getMobilePrimaryNavItems,
+  isNavItemActive,
+  type NavGroup,
+  type NavItem,
+} from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { isFullBleedRoute } from "@/lib/full-bleed";
 import { Button } from "@/components/ui/button";
@@ -57,7 +63,7 @@ import {
 } from "@/lib/social";
 import { useWallpaperUrl } from "@/hooks/use-wallpaper-url";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
 import { FontSizeStepper } from "@/components/font-size-stepper";
 import { CopyrightNotice } from "@/components/copyright-notice";
@@ -466,6 +472,65 @@ export function AppShell({
         ? "p-5 sm:p-7 lg:p-10"
         : "p-4 sm:p-5 lg:p-8";
   const wallpaper = useWallpaperUrl(state.settings.wallpaper);
+  /** Mobile "More" popover: controlled, so it can close on an outside tap,
+   *  Escape, or navigation. The old bare details element only closed when a
+   *  link inside it was tapped, and its fixed panel could sit over content
+   *  with no visible dismiss once the (non-sticky) nav bar scrolled away. */
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
+  // Navigating (pill or menu link) closes the menu.
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [pathname]);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      // Taps inside the panel (including the text-size stepper) or on the
+      // trigger itself are not "outside" — the trigger's click toggles.
+      if (moreMenuRef.current?.contains(target)) return;
+      if (moreTriggerRef.current?.contains(target)) return;
+      setMoreOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setMoreOpen(false);
+      moreTriggerRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [moreOpen]);
+  /**
+   * Mobile pills: the daily-loop destinations from navigation.ts, limited
+   * to groups the user hasn't hidden. The shared (limited) view has its
+   * own small nav — keep the old behaviour there (first item of the first
+   * two groups), and use it as the fallback if every primary group is
+   * hidden.
+   */
+  const mobilePrimaryItems =
+    typeof sharedView === "object" || sharedView === true
+      ? visibleNavGroups.slice(0, 2).flatMap((group) => group.items.slice(0, 1))
+      : (() => {
+          const visible = getMobilePrimaryNavItems().filter((item) =>
+            visibleNavGroups.some((group) =>
+              group.items.some((groupItem) => groupItem.to === item.to),
+            ),
+          );
+          return visible.length > 0
+            ? visible
+            : visibleNavGroups.slice(0, 2).flatMap((group) => group.items.slice(0, 1));
+        })();
+  const mobileTotalItems = visibleNavGroups.reduce(
+    (count, group) => count + group.items.length,
+    0,
+  );
+  const showMobileMore = mobileTotalItems > mobilePrimaryItems.length;
   const mobilePillClass =
     "press inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[2px] border-border bg-surface px-3 py-2 text-xs font-bold shadow-[2px_2px_0_0_var(--shadow-ink)] transition-colors data-[status=active]:bg-block-lemon data-[status=active]:text-ink";
   const mobileMoreItemClass =
@@ -894,87 +959,88 @@ export function AppShell({
         {activeCourse ? (
           <CourseMobileBar course={activeCourse} pathname={pathname} search={search} />
         ) : (
-          <nav
-            aria-label="Main navigation"
-            className="print-hide relative flex gap-1 overflow-x-auto border-b-[3px] border-border bg-surface px-2.5 py-2 md:hidden"
-          >
-            {visibleNavGroups.slice(0, 2).map((group, groupIndex) => (
-              <div key={group.id} className="flex items-center gap-1.5">
-                {groupIndex > 0 && (
-                  <span aria-hidden className="h-5 w-px shrink-0 bg-sidebar-border" />
-                )}
-                {group.items[0] &&
-                  renderMobileItem(
-                    group.items[0],
-                    `${group.id}-${group.items[0].to}-${group.items[0].label}`,
-                    mobilePillClass,
-                  )}
-              </div>
-            ))}
-            {visibleNavGroups.some(
-              (group, groupIndex) => groupIndex > 1 || group.items.length > 1,
-            ) && (
-              <details
-                className="shrink-0"
+          <div className="print-hide relative md:hidden">
+            <nav
+              aria-label="Main navigation"
+              className="relative flex gap-1 overflow-x-auto border-b-[3px] border-border bg-surface px-2.5 py-2"
+            >
+              {mobilePrimaryItems.map((item) =>
+                renderMobileItem(item, `${item.to}-${item.label}`, mobilePillClass),
+              )}
+              {showMobileMore && (
+                <button
+                  ref={moreTriggerRef}
+                  type="button"
+                  aria-expanded={moreOpen}
+                  aria-controls="mobile-more-menu"
+                  aria-label="More navigation options"
+                  onClick={() => setMoreOpen((open) => !open)}
+                  className={cn(mobilePillClass, "px-2.5")}
+                >
+                  More
+                  <ChevronDown
+                    className={cn(
+                      "size-3.5 transition-transform",
+                      moreOpen && "rotate-180",
+                    )}
+                  />
+                </button>
+              )}
+            </nav>
+            {moreOpen && (
+              <div
+                ref={moreMenuRef}
+                id="mobile-more-menu"
                 onClick={(event) => {
                   if (!(event.target instanceof Element)) return;
                   // The text-size stepper lives in this menu and needs
                   // several taps in a row — keep the menu open for it.
                   if (event.target.closest("[data-keep-menu-open]")) return;
                   if (event.target.closest("a, button")) {
-                    event.currentTarget.open = false;
+                    setMoreOpen(false);
                   }
                 }}
+                className="absolute right-2.5 top-[calc(100%+0.5rem)] z-50 max-h-[calc(100dvh-5rem)] w-[min(22rem,calc(100vw-1.25rem))] overflow-y-auto rounded-xl border-2 border-border bg-surface p-2 text-foreground shadow-[4px_4px_0_0_var(--shadow-ink)]"
               >
-                <summary
-                  aria-label="More navigation options"
-                  className={`${mobilePillClass} px-2.5 list-none [&::-webkit-details-marker]:hidden`}
-                >
-                  More
-                  <ChevronDown className="size-3.5" />
-                </summary>
-                <div className="fixed right-3 top-[4.25rem] z-50 max-h-[calc(100dvh-5rem)] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border-2 border-border bg-surface p-2 text-foreground shadow-[4px_4px_0_0_var(--shadow-ink)]">
-                  {visibleNavGroups.map((group, groupIndex) => {
-                    const menuItems = groupIndex < 2 ? group.items.slice(1) : group.items;
-                    if (!menuItems.length) return null;
-                    return (
-                      <section key={group.id} className="py-1">
-                        <h2 className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                          {group.label}
-                        </h2>
-                        <div className="space-y-0.5">
-                          {menuItems.map((item) =>
-                            renderMobileItem(
-                              item,
-                              `${group.id}-${item.to}-${item.label}`,
-                              mobileMoreItemClass,
-                            ),
-                          )}
-                        </div>
-                      </section>
-                    );
-                  })}
-                  {/* App text size, same setting as Settings → Appearance →
-                      Font scale. A− / A+ here so it is one tap away on a
-                      phone instead of buried in Settings. */}
-                  <section className="border-t border-sidebar-border py-1">
-                    <h2 className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Text size
-                    </h2>
-                    <div className="px-3 py-1">
-                      <FontSizeStepper
-                        value={state.settings.fontScale}
-                        onChange={(fontScale) => updateSettings({ fontScale })}
-                      />
-                      <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
-                        App text size — also in Settings → Appearance.
-                      </p>
-                    </div>
-                  </section>
-                </div>
-              </details>
+                {visibleNavGroups.map((group) => {
+                  if (!group.items.length) return null;
+                  return (
+                    <section key={group.id} className="py-1">
+                      <h2 className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        {group.label}
+                      </h2>
+                      <div className="space-y-0.5">
+                        {group.items.map((item) =>
+                          renderMobileItem(
+                            item,
+                            `${group.id}-${item.to}-${item.label}`,
+                            mobileMoreItemClass,
+                          ),
+                        )}
+                      </div>
+                    </section>
+                  );
+                })}
+                {/* App text size, same setting as Settings → Appearance →
+                    Font scale. A− / A+ here so it is one tap away on a
+                    phone instead of buried in Settings. */}
+                <section className="border-t border-sidebar-border py-1">
+                  <h2 className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Text size
+                  </h2>
+                  <div className="px-3 py-1">
+                    <FontSizeStepper
+                      value={state.settings.fontScale}
+                      onChange={(fontScale) => updateSettings({ fontScale })}
+                    />
+                    <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                      App text size — also in Settings → Appearance.
+                    </p>
+                  </div>
+                </section>
+              </div>
             )}
-          </nav>
+          </div>
         )}
 
         <main

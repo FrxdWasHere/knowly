@@ -117,6 +117,30 @@ export function isNavItemActive(
 }
 
 /**
+ * The destinations pinned as always-visible pills on the mobile nav bar.
+ * Chosen by usage, not by sidebar order: the daily loop — Dashboard,
+ * Daily Review, Deck Library, Chat. Everything else lives behind the
+ * "More" popover. The old bar showed only the first item of the first
+ * two sidebar groups (Dashboard + Prompt Studio), which hid the
+ * destinations people actually tap every day.
+ */
+export const MOBILE_PRIMARY_ROUTES = ["/dashboard", "/review", "/decks", "/chat"] as const;
+
+/** The nav items behind `MOBILE_PRIMARY_ROUTES`, in pill order. */
+export function getMobilePrimaryNavItems(): NavItem[] {
+  const byTo = new Map<string, NavItem>();
+  for (const group of NAV_GROUPS) {
+    for (const item of group.items) {
+      if (!byTo.has(item.to)) byTo.set(item.to, item);
+    }
+  }
+  return MOBILE_PRIMARY_ROUTES.flatMap((to) => {
+    const item = byTo.get(to);
+    return item ? [item] : [];
+  });
+}
+
+/**
  * Every sidebar section and its items. The order they appear in is controlled by
  * `DEFAULT_SIDEBAR_GROUPS` (and each user's saved `settings.sidebarGroups`), so this
  * array only declares what lives inside each section.
