@@ -976,8 +976,11 @@ body {
   }
 }
 
-/* Shared workspace rhythm; public pages retain their editorial composition. */
-.workspace main > * {
+/* Shared workspace rhythm; public pages retain their editorial composition.
+ * Full-bleed pages (e.g. /chat) are excluded: their <main> carries
+ * data-full-bleed, and capping its child at 1440px would frame the page
+ * as a centered box instead of letting it run edge-to-edge. */
+.workspace main:not([data-full-bleed]) > * {
   width: 100%;
   max-width: 1440px;
   margin-inline: auto;

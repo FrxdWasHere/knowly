@@ -957,6 +957,7 @@ export function AppShell({
 
         <main
           key={pathname}
+          data-full-bleed={fullBleed ? true : undefined}
           className={cn(
             "anim-fade-up flex-1",
             fullBleed ? "flex min-h-0 flex-col p-0" : pad,
