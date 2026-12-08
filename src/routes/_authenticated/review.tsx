@@ -13,6 +13,7 @@ import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import {
   isUnknownReviewDeck,
+  reviewEmptyStateMessage,
   reviewReturnDestination,
   reviewReturnLabel,
 } from "@/lib/review-navigation";
@@ -366,14 +367,10 @@ function ReviewSession() {
           {weakMode ? "No weak spots found" : "Nothing due right now"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          {weakMode
-            ? deckFilter?.startsWith("shared-")
-              ? "This shared deck has no review history yet. Study it first, and cards you find difficult will show up here."
-              : "Nothing in your library is lapsing or shaky right now. Study more cards and any trouble spots will show up here."
-            : "Nothing is due right now. Come back when the next card is ready, or study a deck ahead of time."}
+          {reviewEmptyStateMessage(deckFilter, weakMode)}
         </p>
         <div className="mt-7 flex justify-center gap-2">
-          {deckFilter?.startsWith("shared-") ? (
+          {deckFilter ? (
             <>
               <Button
                 onClick={() =>
