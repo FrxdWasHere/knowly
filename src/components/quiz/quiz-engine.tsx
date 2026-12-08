@@ -54,6 +54,7 @@ import { gradeFromOutcome, isCardActive, type SrsCard, type SrsGrade } from "@/l
 import { questionTypes } from "@/lib/schema";
 import { cn } from "@/lib/utils";
 import { createId } from "@/lib/id";
+import { deckToolReturnDestination, quizSaveExitDestination } from "@/lib/deck-tool-navigation";
 import { openImportPanel } from "@/lib/import-panel";
 import {
   groupQuestionsBySubtopic,
@@ -170,8 +171,12 @@ export function QuizEngine({
       void navigate({ to: "/question-bank" });
       return;
     }
-    if (lockedDeckId?.startsWith("shared-")) {
-      void navigate({ to: "/decks/$deckId", params: { deckId: lockedDeckId } });
+    // Any locked deck returns to its deck page — a library copy from a
+    // share link (`shared-<token>`) is just a deck in the library, so
+    // there is no prefix check here. A general quiz returns home.
+    const dest = deckToolReturnDestination(lockedDeckId);
+    if (dest.to === "/decks/$deckId") {
+      void navigate({ to: "/decks/$deckId", params: { deckId: dest.deckId } });
       return;
     }
     void navigate({ to: "/dashboard" });
@@ -552,10 +557,14 @@ export function QuizEngine({
           setResumeSession(null);
           if (mock) {
             navigate({ to: "/question-bank" });
-          } else if (lockedDeckId?.startsWith("shared-")) {
-            navigate({ to: "/decks/$deckId", params: { deckId: lockedDeckId } });
           } else {
-            navigate({ to: "/decks" });
+            // Any locked deck returns to its deck page — no prefix check.
+            const dest = quizSaveExitDestination(lockedDeckId);
+            if (dest.to === "/decks/$deckId") {
+              navigate({ to: "/decks/$deckId", params: { deckId: dest.deckId } });
+            } else {
+              navigate({ to: "/decks" });
+            }
           }
         }}
         onFinish={(answers, durationMs, bestCombo, xpEarned, hintsUsed = 0) => {

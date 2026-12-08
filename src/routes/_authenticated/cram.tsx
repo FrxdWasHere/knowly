@@ -11,6 +11,7 @@ import { TYPE_LABELS, formatDuration, shuffleArray } from "@/lib/answers";
 import { displayAnswer } from "@/lib/interactive";
 import { xpForAnswer } from "@/lib/gamification";
 import { cardStage, isCardActive, weakness, type SrsCard } from "@/lib/srs";
+import { deckToolReturnDestination } from "@/lib/deck-tool-navigation";
 import { cn } from "@/lib/utils";
 import type { AnswerRecord, Deck, Question } from "@/lib/types";
 
@@ -128,11 +129,17 @@ function CramPage() {
         xpEnabled={state.settings.xpEnabled}
         onRecord={recordSession}
         onExit={() => setQueue(null)}
-        onHome={() =>
-          deckId?.startsWith("shared-")
-            ? navigate({ to: "/decks/$deckId", params: { deckId } })
-            : navigate({ to: "/dashboard" })
-        }
+        onHome={() => {
+          // Any deck-scoped cram returns to its deck page — a library
+          // copy from a share link (`shared-<token>`) is just a deck in
+          // the library, so there is no prefix check here.
+          const dest = deckToolReturnDestination(deckId);
+          if (dest.to === "/decks/$deckId") {
+            navigate({ to: "/decks/$deckId", params: { deckId: dest.deckId } });
+          } else {
+            navigate({ to: "/dashboard" });
+          }
+        }}
       />
     );
   }

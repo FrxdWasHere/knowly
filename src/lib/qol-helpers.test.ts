@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { deckExportFilename } from "./deck-export";
 import {
   isUnknownReviewDeck,
+  reviewEmptyStateMessage,
   reviewReturnDestination,
   reviewReturnLabel,
 } from "./review-navigation";
@@ -51,8 +52,45 @@ describe("isUnknownReviewDeck", () => {
     expect(isUnknownReviewDeck("a", ["a", "b"])).toBe(false);
   });
 
-  it("exempts shared decks and the general case", () => {
-    expect(isUnknownReviewDeck("shared-x", [])).toBe(false);
+  it("flags a shared- id that matches no deck — no prefix exemption", () => {
+    // The share flow adds the viewer copy to the library before
+    // navigating here, so a shared- id in the library is found by the
+    // id check; one that isn't is genuinely missing, like any other
+    // deleted deck.
+    expect(isUnknownReviewDeck("shared-x", [])).toBe(true);
+    expect(isUnknownReviewDeck("shared-x", ["shared-x"])).toBe(false);
+  });
+
+  it("does not flag the general case", () => {
     expect(isUnknownReviewDeck(undefined, [])).toBe(false);
+  });
+});
+
+describe("reviewEmptyStateMessage", () => {
+  it("names the deck in weak mode for any deck id, shared- included", () => {
+    expect(reviewEmptyStateMessage("deck-1", true)).toBe(
+      "This deck has no review history yet. Study it first, and cards you find difficult will show up here.",
+    );
+    expect(reviewEmptyStateMessage("shared-abc", true)).toBe(
+      "This deck has no review history yet. Study it first, and cards you find difficult will show up here.",
+    );
+  });
+
+  it("keeps the general weak-mode message when no deck is scoped", () => {
+    expect(reviewEmptyStateMessage(undefined, true)).toBe(
+      "Nothing in your library is lapsing or shaky right now. Study more cards and any trouble spots will show up here.",
+    );
+  });
+
+  it("uses the same nothing-due message with or without a deck", () => {
+    expect(reviewEmptyStateMessage("deck-1", false)).toBe(
+      "Nothing is due right now. Come back when the next card is ready, or study a deck ahead of time.",
+    );
+    expect(reviewEmptyStateMessage("shared-abc", false)).toBe(
+      "Nothing is due right now. Come back when the next card is ready, or study a deck ahead of time.",
+    );
+    expect(reviewEmptyStateMessage(undefined, false)).toBe(
+      "Nothing is due right now. Come back when the next card is ready, or study a deck ahead of time.",
+    );
   });
 });
