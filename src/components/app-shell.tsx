@@ -54,6 +54,7 @@ import {
 } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { isFullBleedRoute } from "@/lib/full-bleed";
+import { isPopupWindow } from "@/lib/popout";
 import { Button } from "@/components/ui/button";
 import { NotificationBadge } from "@/components/social/notification-badge";
 import {
@@ -531,6 +532,17 @@ export function AppShell({
     0,
   );
   const showMobileMore = mobileTotalItems > mobilePrimaryItems.length;
+  // Pop-out windows (`?popup=1`, raw query string — see src/lib/popout.ts)
+  // render just the page: no sidebar, no sticky header, no mobile nav, no
+  // footer, no ImportPanel / CommandPalette / DeveloperDashboard. Each
+  // page's own PageHeader/custom header survives because it renders
+  // inside `children`. Mirrors how `fullBleed` already branches `main`'s
+  // classes. Keep this after every hook in the component, so the early
+  // return cannot break hook order.
+  const popup = isPopupWindow();
+  if (popup) {
+    return <main>{children}</main>;
+  }
   const mobilePillClass =
     "press inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[2px] border-border bg-surface px-3 py-2 text-xs font-bold shadow-[2px_2px_0_0_var(--shadow-ink)] transition-colors data-[status=active]:bg-block-lemon data-[status=active]:text-ink";
   const mobileMoreItemClass =

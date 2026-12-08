@@ -4,6 +4,7 @@ import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
 import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
+import { isPopupWindow } from "@/lib/popout";
 import { AppShell } from "./app-shell";
 
 export function AppPage({ children }: { children: ReactNode }) {
@@ -28,7 +29,11 @@ export function AppPage({ children }: { children: ReactNode }) {
       }),
       onboardingComplete: state.onboardingComplete,
     });
-    if (destination === "/onboarding") {
+    // A pop-out window inherits the main window's already-completed
+    // onboarding; never redirect it away from its content (a redirect
+    // loop if the popup itself can't complete onboarding). If the user
+    // is genuinely not onboarded, the popup shows the normal page.
+    if (destination === "/onboarding" && !isPopupWindow()) {
       const returnTo = `${window.location.pathname}${window.location.search}`;
       navigate({ to: "/onboarding", search: { returnTo }, replace: true });
     }
