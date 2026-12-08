@@ -620,6 +620,13 @@ export interface Settings {
   developerMode: boolean;
   // dashboard
   hiddenWidgets: string[];
+  /** Panel order + manual width overrides; empty means the shipped layout. */
+  dashboardLayout: import("./dashboard-layout").DashboardLayout;
+  /**
+   * Explicit launcher selection (candidate ids, in order). Empty means
+   * no custom selection: the launcher ranks itself by usage instead.
+   */
+  launcherApps: string[];
 }
 
 export interface PromptTemplate {

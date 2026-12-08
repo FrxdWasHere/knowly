@@ -136,6 +136,8 @@ export const DEFAULT_SETTINGS: Settings = {
   achievementPopups: true,
   developerMode: false,
   hiddenWidgets: [],
+  dashboardLayout: { order: [], spans: {} },
+  launcherApps: [],
 };
 
 export const DEFAULT_PROGRESS: Progress = {

@@ -15,8 +15,12 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Activity, EyeOff, Swords, Trophy } from "lucide-react";
+import { Activity, EyeOff, GripVertical, RotateCcw, Swords, Trophy } from "lucide-react";
 import { useKnowly } from "@/store/knowly";
+import {
+  type DashboardPanelChrome,
+  type DashboardPanelId,
+} from "@/lib/dashboard-layout";
 import { getCurrentUserId, isSocialConfigured } from "@/lib/social/social-client";
 import { getLeagueStandings, syncWeeklyXp, currentWeekStart } from "@/lib/social/leagues";
 import type { LeagueStandingWithProfile } from "@/lib/social/leagues";
@@ -37,6 +41,7 @@ function SocialWidget({
   children,
   className,
   onHide,
+  chrome,
 }: {
   id: string;
   title: string;
@@ -44,28 +49,65 @@ function SocialWidget({
   children: ReactNode;
   className?: string;
   onHide: (id: string) => void;
+  /** Grid position, width and drag/resize handles from the dashboard layout. */
+  chrome: DashboardPanelChrome;
 }) {
   return (
     <section
+      data-dashboard-panel={id}
+      style={{ order: chrome.order }}
       className={cn(
         "panel group relative min-w-0 rounded-2xl border border-border/70 p-4 shadow-sm hover:shadow-md",
+        chrome.spanClass,
+        chrome.dragging && "pointer-events-none z-20 opacity-60 shadow-lg",
         className,
       )}
     >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-          <Icon className="size-4 text-primary" />
-          {title}
-        </h2>
-        <button
-          aria-label={`Hide ${title} widget`}
-          onClick={() => onHide(id)}
-          className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground opacity-100 transition-colors hover:bg-black/5 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10"
-        >
-          <EyeOff className="size-3.5" />
-        </button>
+        <div className="flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            {...chrome.gripProps}
+            className="grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10"
+          >
+            <GripVertical className="size-4" />
+          </button>
+          <h2 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+            <Icon className="size-4 text-primary" />
+            {title}
+          </h2>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {chrome.manualSize && (
+            <button
+              type="button"
+              aria-label={`Reset ${title} to auto size`}
+              title="Reset to auto size"
+              onClick={chrome.onResetSize}
+              className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10"
+            >
+              <RotateCcw className="size-3.5" />
+            </button>
+          )}
+          <button
+            aria-label={`Hide ${title} widget`}
+            onClick={() => onHide(id)}
+            className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground opacity-100 transition-colors hover:bg-black/5 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10"
+          >
+            <EyeOff className="size-3.5" />
+          </button>
+        </div>
       </div>
       {children}
+      {chrome.resizeProps && (
+        <button
+          type="button"
+          {...chrome.resizeProps}
+          className="absolute bottom-1 right-1 hidden size-6 cursor-ew-resize touch-none place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-black/5 group-hover:opacity-100 group-focus-within:opacity-100 xl:grid dark:hover:bg-white/10"
+        >
+          <span className="block size-2.5 border-b-2 border-r-2 border-current" aria-hidden />
+        </button>
+      )}
     </section>
   );
 }
@@ -73,9 +115,12 @@ function SocialWidget({
 export function DashboardSocialCards({
   show,
   hide,
+  chromeFor,
 }: {
   show: (id: string) => boolean;
   hide: (id: string) => void;
+  /** Per-panel layout chrome (order, span, drag/resize handles) from the dashboard. */
+  chromeFor: (id: DashboardPanelId) => DashboardPanelChrome;
 }) {
   const { state } = useKnowly();
   const [configured] = useState(() => isSocialConfigured());
@@ -156,7 +201,8 @@ export function DashboardSocialCards({
           title="Weekly league"
           icon={Trophy}
           onHide={hide}
-          className="md:col-span-2 xl:col-span-4 anim-fade-up"
+          chrome={chromeFor("league")}
+          className="anim-fade-up"
         >
           {signedIn === false ? (
             signInNote
@@ -186,7 +232,8 @@ export function DashboardSocialCards({
           title="Friends activity"
           icon={Activity}
           onHide={hide}
-          className="md:col-span-2 xl:col-span-4 anim-fade-up"
+          chrome={chromeFor("social-feed")}
+          className="anim-fade-up"
         >
           {signedIn === false ? (
             signInNote
@@ -212,7 +259,8 @@ export function DashboardSocialCards({
           title="Duels"
           icon={Swords}
           onHide={hide}
-          className="md:col-span-2 xl:col-span-4 anim-fade-up"
+          chrome={chromeFor("duels")}
+          className="anim-fade-up"
         >
           {signedIn === false ? (
             signInNote

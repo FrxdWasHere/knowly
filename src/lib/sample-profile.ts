@@ -119571,6 +119571,8 @@ quizResult(
     sidebarCollapsed: false,
     developerMode: false,
     hiddenWidgets: [],
+    dashboardLayout: { order: [], spans: {} },
+    launcherApps: [],
   };
 
   const readingHighlights: ReadingHighlight[] = [
