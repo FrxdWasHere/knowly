@@ -1,17 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { defaultExamOptions } from "./exam-print";
 import {
+  createViewerCheatSheetCopy,
   createViewerDeckCopy,
   createViewerModuleCopy,
+  buildCheatSheetShareSnapshot,
   buildCourseShareSnapshot,
   buildDeckShareSnapshot,
+  buildLessonShareSnapshot,
   buildModuleShareSnapshot,
   buildPrintExamShareSnapshot,
   normalizeInviteEmails,
   parseShareSnapshot,
 } from "./share-content";
 import { buildLearningPath } from "./learning-paths";
-import type { Course, Deck, Module, Question } from "./types";
+import type { CheatSheet } from "./cheat-sheets";
+import type { Course, CourseLesson, Deck, Module, Question } from "./types";
 
 const matchingQuestion: Question = {
   id: "matching-1",
@@ -539,5 +543,245 @@ describe("share content", () => {
     expect(copy.module.tags).toEqual(["shared"]);
     expect(copy.module.blocks).toHaveLength(1);
     expect(copy.module.questions).toHaveLength(0);
+  });
+
+  it("round-trips a standalone lesson snapshot, including its id for deep-linking", () => {
+    const lesson: CourseLesson = {
+      id: "lesson-1",
+      title: "Cell membranes",
+      summary: "How membranes control what enters.",
+      objectives: ["Explain selective permeability."],
+      estimatedMinutes: 20,
+      blocks: [
+        {
+          id: "block-1",
+          type: "markdown",
+          markdown: "A cell membrane controls what enters and leaves the cell.",
+        },
+      ],
+      questions: [matchingQuestion],
+      linkedDeckIds: ["deck-1"],
+    };
+
+    const parsed = parseShareSnapshot(
+      buildLessonShareSnapshot(lesson, "Cell biology", "classic"),
+    );
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.resourceType).toBe("lesson");
+    expect(parsed?.lessonId).toBe("lesson-1");
+    expect(parsed?.title).toBe("Cell membranes");
+    expect(parsed?.subject).toBe("Cell biology");
+    expect(parsed?.description).toBe("How membranes control what enters.");
+    expect(parsed?.objectives).toEqual(["Explain selective permeability."]);
+    expect(parsed?.estimatedMinutes).toBe(20);
+    expect(parsed?.theme).toBe("classic");
+    expect(parsed?.blocks).toHaveLength(1);
+    expect(parsed?.blocks?.[0]?.markdown).toBe(
+      "A cell membrane controls what enters and leaves the cell.",
+    );
+    expect(parsed?.questions).toHaveLength(1);
+    expect(parsed?.questions?.[0]?.id).toBe("matching-1");
+    // linkedDeckIds are NOT carried by the lesson schema.
+    expect(parsed).not.toHaveProperty("linkedDeckIds");
+  });
+
+  it("carries nested lesson ids in course snapshots", () => {
+    const course: Course = {
+      id: "course-1",
+      title: "Cell biology",
+      subject: "Biology",
+      description: "Explore how cells work.",
+      level: "Introductory",
+      color: "#3158a7",
+      emoji: "🧬",
+      tags: [],
+      objectives: [],
+      estimatedMinutes: 45,
+      sources: [],
+      modules: [
+        {
+          id: "unit-1",
+          title: "Membranes",
+          objectives: [],
+          lessons: [
+            {
+              id: "lesson-9",
+              title: "Cell membranes",
+              objectives: [],
+              blocks: [],
+              questions: [],
+              linkedDeckIds: [],
+            },
+          ],
+          linkedDeckIds: [],
+        },
+      ],
+      linkedDeckIds: [],
+      createdAt: 1,
+      updatedAt: 1,
+    };
+
+    const parsed = parseShareSnapshot(buildCourseShareSnapshot(course));
+    expect(parsed?.modules?.[0]?.lessons[0]?.id).toBe("lesson-9");
+  });
+
+  it("round-trips a cheat-sheet snapshot with its sections and points", () => {
+    const sheet: CheatSheet = {
+      id: "cs-1",
+      title: "Photosynthesis",
+      subject: "Biology",
+      color: "#2f9e44",
+      sections: [
+        {
+          id: "css-1",
+          title: "Light reactions",
+          points: [
+            { id: "csp-1", text: "**Chlorophyll** absorbs light." },
+            { id: "csp-2", text: "Water is split, releasing oxygen." },
+          ],
+        },
+        { id: "css-2", title: "Calvin cycle", points: [{ id: "csp-3", text: "CO2 is fixed." }] },
+      ],
+      createdAt: 1,
+      updatedAt: 1,
+    };
+
+    const parsed = parseShareSnapshot(buildCheatSheetShareSnapshot(sheet));
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.resourceType).toBe("cheat_sheet");
+    expect(parsed?.title).toBe("Photosynthesis");
+    expect(parsed?.subject).toBe("Biology");
+    expect(parsed?.color).toBe("#2f9e44");
+    expect(parsed?.sections).toEqual(sheet.sections);
+    expect(parsed).not.toHaveProperty("questions");
+    expect(parsed).not.toHaveProperty("blocks");
+  });
+
+  it("creates a viewer copy of a shared cheat sheet in the library", () => {
+    const sheet: CheatSheet = {
+      id: "cs-1",
+      title: "Photosynthesis",
+      subject: "Biology",
+      color: "#2f9e44",
+      sections: [
+        {
+          id: "css-1",
+          title: "Light reactions",
+          points: [{ id: "csp-1", text: "**Chlorophyll** absorbs light." }],
+        },
+      ],
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const result = createViewerCheatSheetCopy(
+      {
+        title: sheet.title,
+        resourceType: "cheat_sheet",
+        payload: buildCheatSheetShareSnapshot(sheet),
+      },
+      "shared-cheat-copy",
+      123,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.sheet.id).toBe("shared-cheat-copy");
+    expect(result.sheet.title).toBe("Photosynthesis");
+    expect(result.sheet.subject).toBe("Biology");
+    expect(result.sheet.color).toBe("#2f9e44");
+    expect(result.sheet.createdAt).toBe(123);
+    expect(result.sheet.updatedAt).toBe(123);
+    expect(result.sheet.sections).toEqual(sheet.sections);
+  });
+
+  it("rejects a non-cheat-sheet resource and an empty cheat sheet for viewer copies", () => {
+    const deck: Deck = {
+      id: "deck-1",
+      title: "Biology",
+      subject: "Biology",
+      color: "#3158a7",
+      tags: [],
+      createdAt: 1,
+      favorite: false,
+      questions: [matchingQuestion],
+      masteredIds: [],
+      bookmarks: [],
+      notes: {},
+    };
+    const wrongType = createViewerCheatSheetCopy(
+      {
+        title: deck.title,
+        resourceType: "deck",
+        payload: buildDeckShareSnapshot(deck),
+      },
+      "shared-cheat-copy",
+      123,
+    );
+    expect(wrongType.ok).toBe(false);
+    if (wrongType.ok) return;
+    expect(wrongType.error).toBe("Only shared cheat sheets can be added to your library.");
+
+    const empty = createViewerCheatSheetCopy(
+      {
+        title: "Empty sheet",
+        resourceType: "cheat_sheet",
+        payload: buildCheatSheetShareSnapshot({
+          id: "cs-empty",
+          title: "Empty sheet",
+          subject: "",
+          color: "#6d8cff",
+          sections: [],
+          createdAt: 1,
+          updatedAt: 1,
+        }),
+      },
+      "shared-cheat-copy",
+      123,
+    );
+    expect(empty.ok).toBe(false);
+    if (empty.ok) return;
+    expect(empty.error).toBe("The cheat sheet does not contain any sections.");
+  });
+
+  it("rejects malformed lesson and cheat-sheet snapshots", () => {
+    expect(
+      parseShareSnapshot({
+        version: 1,
+        resourceType: "lesson",
+        blocks: [],
+        questions: [],
+      }),
+    ).toBeNull();
+    expect(
+      parseShareSnapshot({
+        version: 1,
+        resourceType: "cheat_sheet",
+        title: "Bad sections",
+        sections: [{ id: "css-1", title: "Broken", points: "not an array" }],
+      }),
+    ).toBeNull();
+    expect(
+      parseShareSnapshot({ version: 1, resourceType: "cheat_sheet" }),
+    ).toBeNull();
+  });
+
+  it("still parses old course links whose nested lessons have no id", () => {
+    const parsed = parseShareSnapshot({
+      version: 1,
+      resourceType: "course",
+      title: "Old course",
+      modules: [
+        {
+          title: "Unit",
+          objectives: [],
+          lessons: [{ title: "Lesson without id", objectives: [], blocks: [], questions: [] }],
+        },
+      ],
+    });
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.modules?.[0]?.lessons[0]?.id).toBeUndefined();
   });
 });

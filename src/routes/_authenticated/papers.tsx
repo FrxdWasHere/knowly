@@ -4,6 +4,8 @@ import { Award, ClipboardList, FileText, Pencil, Printer, Trash2 } from "lucide-
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
+import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
+import { buildPrintExamShareSnapshot } from "@/lib/share-content";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -209,6 +211,17 @@ function PaperCard({
           </div>
         </div>
         <div className="flex shrink-0 gap-2">
+          <SendToChatButton
+            resourceType="print_exam"
+            resourceId={paper.id}
+            title={paper.title}
+            payload={buildPrintExamShareSnapshot(
+              paper.title,
+              paper.options.subject,
+              paper.questions,
+              paper.options,
+            )}
+          />
           <Button asChild size="sm">
             <Link to="/print" search={{ paper: paper.id }}>
               <Printer /> Reprint

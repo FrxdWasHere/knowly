@@ -29,6 +29,7 @@
  * and the activity feed all serve demo seed data the same way.
  */
 import { createId } from "../id";
+import type { SharedResource } from "../share-content";
 import {
   getCurrentUserId,
   socialError,
@@ -94,6 +95,13 @@ export interface DemoSocialData {
   roomMembers: StudyRoomMember[];
   feed: ActivityEvent[];
   streakRaces: StreakRace[];
+  /**
+   * Send-to-chat shares: SharedResource blobs keyed by id, so a demo
+   * chat message can open the shared content after a reload without
+   * Supabase. Old blobs have none — the getters treat a missing map
+   * as empty, so a stale blob never crashes the demo.
+   */
+  demoShares?: Record<string, SharedResource>;
 }
 
 const DEMO_SOCIAL_KEY = "knowly.demo-social.v1";
@@ -662,6 +670,35 @@ export function demoSendMessage(
     if (thread) thread.updated_at = message.created_at;
   });
   return { ok: true, data: message };
+}
+
+/* ------------------------------------------------------------------ */
+/* Send-to-chat demo shares                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Store a shared resource in the demo blob so a demo chat message can
+ * open it later — even after a reload — without Supabase. Returns the
+ * fresh id the message body references as `knowly-share:demo:<id>`.
+ * Returns "" when no demo dataset is stored (nothing to store into);
+ * callers only reach here while demo-social is active, so that case
+ * means the blob was cleared mid-flow.
+ */
+export function demoSaveShare(resource: SharedResource): string {
+  const data = readStorage();
+  if (!data) return "";
+  const id = createId("share");
+  updateDemoSocial((d) => {
+    d.demoShares = { ...(d.demoShares ?? {}), [id]: resource };
+  });
+  return id;
+}
+
+/** Read a stored demo share back by id (null when unknown / no dataset). */
+export function demoGetShare(id: string): SharedResource | null {
+  const data = readStorage();
+  if (!data) return null;
+  return data.demoShares?.[id] ?? null;
 }
 
 export function demoDeleteMessage(messageId: string): SocialResult<null> {

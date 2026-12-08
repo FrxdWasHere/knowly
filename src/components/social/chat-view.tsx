@@ -60,15 +60,26 @@ import {
   Plus,
   Search,
   Send,
+  Share2,
   Trash2,
   UserMinus,
   Users,
 } from "lucide-react";
 import { SocialAvatar } from "@/components/social/social-avatar";
 import { VerifiedBadge } from "@/components/social/profile-chip";
+import { SharedResourceView } from "@/components/share/shared-resource-view";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { splitShareMessage } from "@/lib/send-to-chat";
+import type { ShareResourceType, SharedResource } from "@/lib/share-content";
+import { demoGetShare } from "@/lib/social/demo-social";
 import {
   dmOtherMemberId,
   insertMention,
@@ -152,14 +163,153 @@ export function groupTileColor(threadId: string): string {
   return GROUP_TILE_COLORS[hash % GROUP_TILE_COLORS.length];
 }
 
+const SHARE_RESOURCE_LABELS: Record<ShareResourceType, string> = {
+  deck: "deck",
+  module: "module",
+  course: "course",
+  practice_quiz: "practice quiz",
+  print_exam: "print exam",
+  lesson: "lesson",
+  cheat_sheet: "cheat sheet",
+};
+
+/**
+ * Optional share-card behaviour for `renderMessageBody`. Omit it and a
+ * `/share/<token>` card still opens through a plain anchor; omit
+ * `onOpenDemoShare` and a demo card shows without an Open button (its
+ * resource is only openable where the dialog state lives — see
+ * `ChatMessageRow`).
+ */
+export interface MessageShareHandlers {
+  /** Open a /share/<token> link in-app instead of a plain anchor. */
+  onOpenShare?: (token: string, url: string) => void;
+  /** Open a demo share (resolved resource, or null when it is gone). */
+  onOpenDemoShare?: (id: string, resource: SharedResource | null) => void;
+  /** The demo share this body references, resolved by the caller. */
+  demoShare?: SharedResource | null;
+}
+
+/**
+ * A share card inside a message: the shared title with an Open button.
+ * A span, not a div — message bodies render inside a <p>, so a block
+ * element would break out of it.
+ */
+function ShareMessageCard({
+  title,
+  label,
+  url,
+  token,
+  onOpenShare,
+  onOpenDemoShare,
+}: {
+  title: string;
+  label: string;
+  url?: string;
+  token?: string;
+  onOpenShare?: (token: string, url: string) => void;
+  /** Undefined when there is nothing openable (demo share gone). */
+  onOpenDemoShare?: () => void;
+}) {
+  return (
+    <span className="mt-1 flex w-full max-w-md items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-left">
+      <Share2 className="size-4 shrink-0 text-primary" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">{title}</span>
+        <span className="block text-xs text-muted-foreground">{label}</span>
+      </span>
+      {url && token ? (
+        onOpenShare ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => onOpenShare(token, url)}
+          >
+            Open
+          </Button>
+        ) : (
+          <Button type="button" size="sm" variant="outline" asChild>
+            <a href={url}>Open</a>
+          </Button>
+        )
+      ) : onOpenDemoShare ? (
+        <Button type="button" size="sm" variant="outline" onClick={onOpenDemoShare}>
+          Open
+        </Button>
+      ) : (
+        <span className="shrink-0 text-xs text-muted-foreground">Unavailable</span>
+      )}
+    </span>
+  );
+}
+
 /**
  * Render a message body with @mention chips: an "@username" that matches
  * a member's username (case-insensitive) becomes a highlighted chip;
  * anything else stays plain text. The chip is a button that opens the
  * mentioned person's profile when `onMentionClick` is provided. A
  * mention that matches nobody is never faked into a chip.
+ *
+ * Share content: a `/share/<token>` URL or a `knowly-share:demo:<id>`
+ * marker line is never shown as raw text — the remaining lines render
+ * with mentions as usual, and a clickable card ("Shared <type>:
+ * <title>" with an Open button) is appended instead. The demo card
+ * opens the stored share in a dialog (via `onOpenDemoShare`); the
+ * link card navigates to `/share/<token>`.
  */
 export function renderMessageBody(
+  body: string,
+  profilesByUsername: Map<string, PublicProfileSummary | SocialProfile>,
+  onMentionClick?: (userId: string, event: React.MouseEvent) => void,
+  share?: MessageShareHandlers,
+): React.ReactNode[] {
+  const parts = splitShareMessage(body);
+  const nodes = renderMentionText(parts.text, profilesByUsername, onMentionClick);
+  // The card's title is the body's last readable line — the resource
+  // title `sendContentToChat` composes — unless the demo share itself
+  // was resolved, which carries the real title and type.
+  const titleLine =
+    parts.text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .pop() ?? null;
+  if (parts.shareLink) {
+    nodes.push(
+      <ShareMessageCard
+        key="share-card"
+        title={titleLine ?? "Shared content"}
+        label="Shared link — tap Open to view it"
+        url={parts.shareLink.url}
+        token={parts.shareLink.token}
+        onOpenShare={share?.onOpenShare}
+      />,
+    );
+  }
+  if (parts.demoShareId) {
+    const resource = share?.demoShare ?? null;
+    nodes.push(
+      <ShareMessageCard
+        key="demo-share-card"
+        title={resource?.title ?? titleLine ?? "Shared content"}
+        label={
+          resource
+            ? `Shared ${SHARE_RESOURCE_LABELS[resource.resourceType]} — tap Open to view it`
+            : "Shared content"
+        }
+        onOpenDemoShare={
+          resource
+            ? () => share?.onOpenDemoShare?.(parts.demoShareId ?? "", resource)
+            : undefined
+        }
+      />,
+    );
+  }
+  return nodes.length > 0 ? nodes : [body];
+}
+
+/** The @mention half of `renderMessageBody`, over plain text. */
+function renderMentionText(
   body: string,
   profilesByUsername: Map<string, PublicProfileSummary | SocialProfile>,
   onMentionClick?: (userId: string, event: React.MouseEvent) => void,
@@ -790,6 +940,7 @@ function ChatMessageRow({
   profilesByUsernameMap,
   onAvatarClick,
   onMentionClick,
+  onOpenShare,
 }: {
   message: ChatMessage;
   mine: boolean;
@@ -800,10 +951,22 @@ function ChatMessageRow({
   /** Clicking the run-start avatar opens the sender's profile card. */
   onAvatarClick?: (userId: string, event: React.MouseEvent) => void;
   onMentionClick?: (userId: string, event: React.MouseEvent) => void;
+  /** Open a /share/<token> card in-app; a plain anchor when omitted. */
+  onOpenShare?: (token: string, url: string) => void;
 }) {
   // "Someone", not "Friend": a missing profile means the person is
   // unknown to the viewer (no row yet), not a known friend.
   const displayName = sender?.display_name ?? (mine ? "You" : "Someone");
+  // A demo share in this message opens in a dialog over the chat — the
+  // resource lives in the demo blob, not behind a /share/<token> route.
+  // Resolved synchronously here (a localStorage read); null when the
+  // blob is gone, in which case the card renders without an Open button.
+  const [demoShare, setDemoShare] = useState<{
+    id: string;
+    resource: SharedResource;
+  } | null>(null);
+  const demoShareId = splitShareMessage(message.body).demoShareId;
+  const demoShareResource = demoShareId ? demoGetShare(demoShareId) : null;
   return (
     <div className="group relative flex gap-3 px-4 py-0.5 hover:bg-surface-2/50">
       <div className="w-10 shrink-0">
@@ -853,7 +1016,13 @@ function ChatMessageRow({
           </p>
         )}
         <p className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground">
-          {renderMessageBody(message.body, profilesByUsernameMap, onMentionClick)}
+          {renderMessageBody(message.body, profilesByUsernameMap, onMentionClick, {
+            demoShare: demoShareResource,
+            onOpenShare,
+            onOpenDemoShare: (id, resource) => {
+              if (resource) setDemoShare({ id, resource });
+            },
+          })}
         </p>
       </div>
       {mine && (
@@ -872,6 +1041,16 @@ function ChatMessageRow({
           <Trash2 className="size-3" aria-hidden />
           <span className="hidden sm:inline">Delete</span>
         </button>
+      )}
+      {demoShare && (
+        <Dialog open onOpenChange={(nextOpen) => !nextOpen && setDemoShare(null)}>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle className="break-words">{demoShare.resource.title}</DialogTitle>
+            </DialogHeader>
+            <SharedResourceView resource={demoShare.resource} shareId={`demo-${demoShare.id}`} />
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );
@@ -894,6 +1073,7 @@ export function ChatMessageList({
   hasOlder = false,
   loadingOlder = false,
   onLoadOlder,
+  onOpenShare,
 }: {
   messages: ChatMessage[];
   myId: string;
@@ -908,6 +1088,8 @@ export function ChatMessageList({
   loadingOlder?: boolean;
   /** Load the next older page of messages. */
   onLoadOlder?: () => void;
+  /** Open a /share/<token> card in-app; a plain anchor when omitted. */
+  onOpenShare?: (token: string, url: string) => void;
 }) {
   const byUsername = profilesByUsername(profiles.values());
   return (
@@ -962,6 +1144,7 @@ export function ChatMessageList({
                 profilesByUsernameMap={byUsername}
                 onAvatarClick={onAvatarClick}
                 onMentionClick={onAvatarClick}
+                onOpenShare={onOpenShare}
               />
             </div>
           );

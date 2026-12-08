@@ -56,6 +56,8 @@ const RESOURCE_LABELS: Record<ShareResourceType, string> = {
   course: "course",
   practice_quiz: "practice quiz",
   print_exam: "print exam",
+  lesson: "lesson",
+  cheat_sheet: "cheat sheet",
 };
 
 export function ShareButton({

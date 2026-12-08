@@ -31,6 +31,7 @@ import { ModulePrintStudio } from "@/components/print/module-print-studio";
 import { DeckFlashcardsStudio } from "@/components/print/deck-flashcards-studio";
 import { CheatSheetPrintStudio } from "@/components/print/cheat-sheet-studio";
 import { ShareButton } from "@/components/share/share-button";
+import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -644,19 +645,34 @@ function PrintExamPage() {
             mode === "single" ? (
               <div className="flex flex-wrap gap-2">
                 {paperQuestions.length > 0 && (
-                  <ShareButton
-                    resourceType="print_exam"
-                    resourceId={fromPaper?.id ?? draftShareId}
-                    title={options.title || "Practice Exam"}
-                    payload={buildPrintExamShareSnapshot(
-                      options.title || "Practice Exam",
-                      options.subject,
-                      paperQuestions,
-                      options,
-                    )}
-                    variant="outline"
-                    size="default"
-                  />
+                  <>
+                    <ShareButton
+                      resourceType="print_exam"
+                      resourceId={fromPaper?.id ?? draftShareId}
+                      title={options.title || "Practice Exam"}
+                      payload={buildPrintExamShareSnapshot(
+                        options.title || "Practice Exam",
+                        options.subject,
+                        paperQuestions,
+                        options,
+                      )}
+                      variant="outline"
+                      size="default"
+                    />
+                    <SendToChatButton
+                      resourceType="print_exam"
+                      resourceId={fromPaper?.id ?? draftShareId}
+                      title={options.title || "Practice Exam"}
+                      payload={buildPrintExamShareSnapshot(
+                        options.title || "Practice Exam",
+                        options.subject,
+                        paperQuestions,
+                        options,
+                      )}
+                      variant="outline"
+                      size="default"
+                    />
+                  </>
                 )}
                 <Button
                   variant="outline"
@@ -1405,17 +1421,30 @@ function PrintExamPage() {
                     Click a paper to preview it
                   </span>
                   {bulkPreviewPaper && (
-                    <ShareButton
-                      resourceType="print_exam"
-                      resourceId={bulkPreviewPaper.paperId}
-                      title={bulkPreviewPaper.title}
-                      payload={buildPrintExamShareSnapshot(
-                        bulkPreviewPaper.title,
-                        options.subject,
-                        bulkPreviewPaper.questions,
-                        { ...options, title: bulkPreviewPaper.title },
-                      )}
-                    />
+                    <>
+                      <ShareButton
+                        resourceType="print_exam"
+                        resourceId={bulkPreviewPaper.paperId}
+                        title={bulkPreviewPaper.title}
+                        payload={buildPrintExamShareSnapshot(
+                          bulkPreviewPaper.title,
+                          options.subject,
+                          bulkPreviewPaper.questions,
+                          { ...options, title: bulkPreviewPaper.title },
+                        )}
+                      />
+                      <SendToChatButton
+                        resourceType="print_exam"
+                        resourceId={bulkPreviewPaper.paperId}
+                        title={bulkPreviewPaper.title}
+                        payload={buildPrintExamShareSnapshot(
+                          bulkPreviewPaper.title,
+                          options.subject,
+                          bulkPreviewPaper.questions,
+                          { ...options, title: bulkPreviewPaper.title },
+                        )}
+                      />
+                    </>
                   )}
                 </div>
               )}

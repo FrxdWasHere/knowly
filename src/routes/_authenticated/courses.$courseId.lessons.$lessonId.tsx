@@ -20,6 +20,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
+import { ShareButton } from "@/components/share/share-button";
+import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
+import { buildLessonShareSnapshot } from "@/lib/share-content";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -424,6 +427,18 @@ function CourseLessonPage() {
             <DocumentThemePicker
               value={documentTheme}
               onChange={(theme) => updateSettings({ documentTheme: theme })}
+            />
+            <ShareButton
+              resourceType="lesson"
+              resourceId={lesson.id}
+              title={lesson.title}
+              payload={buildLessonShareSnapshot(lesson, course.title, documentTheme)}
+            />
+            <SendToChatButton
+              resourceType="lesson"
+              resourceId={lesson.id}
+              title={lesson.title}
+              payload={buildLessonShareSnapshot(lesson, course.title, documentTheme)}
             />
             <Button asChild variant="ghost" size="sm">
               <Link to="/courses/$courseId/edit" params={{ courseId: course.id }}>

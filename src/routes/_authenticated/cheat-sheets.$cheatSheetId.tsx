@@ -14,6 +14,9 @@ import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CheatSheetPrintStudio } from "@/components/print/cheat-sheet-studio";
+import { ShareButton } from "@/components/share/share-button";
+import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
+import { buildCheatSheetShareSnapshot } from "@/lib/share-content";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -113,6 +116,18 @@ function CheatSheetEditorPage() {
         headerDescription="A dense reference card, not a notebook: short sections, tight key points, one page to print. Use **bold** for the key term in a point."
         headerExtraActions={
           <>
+            <ShareButton
+              resourceType="cheat_sheet"
+              resourceId={draft.id}
+              title={draft.title}
+              payload={buildCheatSheetShareSnapshot(draft)}
+            />
+            <SendToChatButton
+              resourceType="cheat_sheet"
+              resourceId={draft.id}
+              title={draft.title}
+              payload={buildCheatSheetShareSnapshot(draft)}
+            />
             <Button variant="outline" asChild>
               <Link to="/cheat-sheets/forge">
                 <Wand2 /> Make one from Prompt Forge

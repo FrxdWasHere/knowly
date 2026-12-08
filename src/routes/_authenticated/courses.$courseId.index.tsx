@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ShareButton } from "@/components/share/share-button";
+import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
 import { MathText } from "@/components/math/math-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -136,6 +137,15 @@ function CourseOverviewPage() {
                 </Link>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <ShareButton
+                    resourceType="course"
+                    resourceId={course.id}
+                    title={course.title}
+                    payload={buildCourseShareSnapshot(
+                      course,
+                      state.settings.documentTheme ?? "classic",
+                    )}
+                  />
+                  <SendToChatButton
                     resourceType="course"
                     resourceId={course.id}
                     title={course.title}

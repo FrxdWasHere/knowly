@@ -593,3 +593,53 @@ describe("ChatMessageList load-older (Item 71)", () => {
     expect(html).not.toContain("Load older messages");
   });
 });
+
+describe("renderMessageBody share cards", () => {
+  const byUsername = profilesByUsername(profiles.values());
+
+  function render(body: string, share?: Parameters<typeof renderMessageBody>[3]): string {
+    return renderToStaticMarkup(<p>{renderMessageBody(body, byUsername, undefined, share)}</p>);
+  }
+
+  it("renders a /share/<token> URL as a card, not raw text", () => {
+    const html = render("Bio Deck\nhttps://sols-knowly.vercel.app/share/abc123token");
+    expect(html).toContain("Bio Deck");
+    expect(html).toContain("Open");
+    expect(html).toContain('href="https://sols-knowly.vercel.app/share/abc123token"');
+    expect(html).not.toContain(">https://sols-knowly.vercel.app/share/abc123token<");
+    expect(html).toContain("Shared link");
+  });
+
+  it("keeps @mention chips working alongside a share card", () => {
+    const html = render("hey @jade, check this\nBio Deck\nhttps://example.test/share/abc");
+    expect(html).toContain("bg-primary/15");
+    expect(html).toContain("@jade");
+    expect(html).toContain("Open");
+  });
+
+  it("renders a demo marker as a card and never shows the marker line", () => {
+    const html = render("Bio Deck\nknowly-share:demo:share-abc", {
+      demoShare: {
+        title: "Bio Deck",
+        resourceType: "deck",
+        payload: { version: 1, resourceType: "deck", title: "Bio Deck" },
+      },
+    });
+    expect(html).toContain("Bio Deck");
+    expect(html).toContain("Shared deck");
+    expect(html).toContain("Open");
+    expect(html).not.toContain("knowly-share:demo");
+  });
+
+  it("renders a demo card without an Open button when the share is gone", () => {
+    const html = render("Bio Deck\nknowly-share:demo:share-gone", { demoShare: null });
+    expect(html).toContain("Bio Deck");
+    expect(html).toContain("Unavailable");
+    expect(html).not.toContain("knowly-share:demo");
+    expect(html).not.toContain(">Open<");
+  });
+
+  it("leaves a plain message with no share reference untouched", () => {
+    expect(render("just a message")).toBe("<p>just a message</p>");
+  });
+});

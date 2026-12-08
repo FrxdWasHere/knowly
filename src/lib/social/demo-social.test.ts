@@ -20,6 +20,7 @@ import {
   demoGetHeadToHead,
   demoGetLeagueStandings,
   demoGetMyWeeklyEntry,
+  demoGetShare,
   demoGetStreakRace,
   demoGetStudyRoom,
   demoLeaveStudyRoom,
@@ -33,6 +34,7 @@ import {
   demoListThreads,
   demoRemoveGroupMember,
   demoRenameGroup,
+  demoSaveShare,
   demoStartFocus,
   demoUnblockUser,
   getDemoSocial,
@@ -384,5 +386,40 @@ describe("demo group management (Item 67)", () => {
     expect(demoRenameGroup("nope", "Name").ok).toBe(false);
     expect(demoDeleteGroupThread("nope").ok).toBe(false);
     expect(demoRemoveGroupMember("nope", "user-b").ok).toBe(false);
+  });
+});
+
+describe("send-to-chat demo shares", () => {
+  const resource = {
+    title: "Bio Deck",
+    resourceType: "deck" as const,
+    payload: { version: 1 as const, resourceType: "deck" as const, title: "Bio Deck" },
+  };
+
+  it("round-trips a share through the blob and survives a reload", () => {
+    const id = demoSaveShare(resource);
+    expect(id.startsWith("share-")).toBe(true);
+    expect(demoGetShare(id)).toEqual(resource);
+    // A reload re-reads the same localStorage blob: the share is still there.
+    const reloaded = getDemoSocial();
+    expect(reloaded?.demoShares?.[id]).toEqual(resource);
+    expect(demoGetShare(id)).toEqual(resource);
+  });
+
+  it("keeps several shares side by side and returns null for unknown ids", () => {
+    const first = demoSaveShare(resource);
+    const second = demoSaveShare({ ...resource, title: "Chem Deck" });
+    expect(first).not.toBe(second);
+    expect(demoGetShare(first)?.title).toBe("Bio Deck");
+    expect(demoGetShare(second)?.title).toBe("Chem Deck");
+    expect(demoGetShare("share-nope")).toBeNull();
+  });
+
+  it("stores into a blob that predates demoShares", () => {
+    // buildSampleSocial seeds have no demoShares map — saving must not crash.
+    expect(getDemoSocial()?.demoShares).toBeUndefined();
+    const id = demoSaveShare(resource);
+    expect(id.length).toBeGreaterThan(0);
+    expect(demoGetShare(id)).toEqual(resource);
   });
 });

@@ -3,11 +3,13 @@ import type {
   Course,
   CourseAssessment,
   CourseBlock,
+  CourseLesson,
   Deck,
   LearningPath,
   Module,
   Question,
 } from "@/lib/types";
+import type { CheatSheet } from "@/lib/cheat-sheets";
 import type { ExamOptions, ExamTheme } from "@/lib/exam-print";
 import { shuffleArray } from "@/lib/answers";
 import { createId } from "@/lib/id";
@@ -19,6 +21,8 @@ export const SHARE_RESOURCE_TYPES = [
   "course",
   "practice_quiz",
   "print_exam",
+  "lesson",
+  "cheat_sheet",
 ] as const;
 
 export type ShareResourceType = (typeof SHARE_RESOURCE_TYPES)[number];
@@ -76,12 +80,22 @@ const sharedAssessmentSchema = z.object({
 });
 
 const sharedLessonSchema = z.object({
+  // Optional so course links shared before the lesson type existed still
+  // parse: those nested lessons were stored without an id. New builders
+  // always include it.
+  id: z.string().optional(),
   title: z.string(),
   summary: z.string().optional(),
   objectives: z.array(z.string()),
   estimatedMinutes: z.number().optional(),
   blocks: z.array(sharedBlockSchema),
   questions: z.array(sharedQuestionSchema),
+});
+
+const sharedCheatSheetSectionSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  points: z.array(z.object({ id: z.string(), text: z.string() })),
 });
 
 const sharedCourseModuleSchema = z.object({
@@ -170,6 +184,10 @@ const shareSnapshotSchema = z.object({
   needsEquations: z.boolean().optional(),
   needsGraphs: z.boolean().optional(),
   theme: z.string().optional(),
+  /** Standalone lesson snapshots: the source lesson id, for deep-linking back. */
+  lessonId: z.string().optional(),
+  /** Cheat-sheet snapshots: titled sections of key points. */
+  sections: z.array(sharedCheatSheetSectionSchema).optional(),
   learningPath: sharedLearningPathSchema.optional(),
   stages: z.array(sharedStageSchema).optional(),
   blocks: z.array(sharedBlockSchema).optional(),
@@ -192,6 +210,8 @@ const shareSnapshotSchema = z.object({
 
 export type SharedQuestion = z.infer<typeof sharedQuestionSchema>;
 export type SharedBlock = z.infer<typeof sharedBlockSchema>;
+export type SharedLesson = z.infer<typeof sharedLessonSchema>;
+export type SharedCheatSheetSection = z.infer<typeof sharedCheatSheetSectionSchema>;
 export type ShareSnapshot = z.infer<typeof shareSnapshotSchema>;
 
 export interface SharedResource {
@@ -209,6 +229,13 @@ export type ViewerDeckCopyResult =
 
 export type ViewerModuleCopyResult =
   | { ok: true; module: Module; skippedQuestionCount: number }
+  | {
+      ok: false;
+      error: string;
+    };
+
+export type ViewerCheatSheetCopyResult =
+  | { ok: true; sheet: CheatSheet }
   | {
       ok: false;
       error: string;
@@ -468,6 +495,41 @@ export function createViewerModuleCopy(
   };
 }
 
+export function createViewerCheatSheetCopy(
+  resource: SharedResource,
+  id: string,
+  createdAt = Date.now(),
+): ViewerCheatSheetCopyResult {
+  if (resource.resourceType !== "cheat_sheet" || resource.payload.resourceType !== "cheat_sheet") {
+    return { ok: false, error: "Only shared cheat sheets can be added to your library." };
+  }
+
+  const sections = resource.payload.sections ?? [];
+  if (!sections.length) {
+    return { ok: false, error: "The cheat sheet does not contain any sections." };
+  }
+
+  // Section/point ids stay as shared: they are only meaningful inside
+  // this sheet, and nothing else references them — unlike deck/module
+  // questions, there are no checkpoint links to remap.
+  return {
+    ok: true,
+    sheet: {
+      id,
+      title: resource.title,
+      subject: resource.payload.subject ?? "",
+      color: resource.payload.color ?? "#6d8cff",
+      sections: sections.map((section) => ({
+        id: section.id,
+        title: section.title,
+        points: section.points.map((point) => ({ id: point.id, text: point.text })),
+      })),
+      createdAt,
+      updatedAt: createdAt,
+    },
+  };
+}
+
 function publicQuestion(question: Question, includeAnswer = true): SharedQuestion {
   const shared: SharedQuestion = {
     id: question.id,
@@ -626,6 +688,7 @@ export function buildCourseShareSnapshot(course: Course, theme?: ExamTheme): Sha
       summary: courseModule.summary,
       objectives: [...courseModule.objectives],
       lessons: courseModule.lessons.map((lesson) => ({
+        id: lesson.id,
         title: lesson.title,
         summary: lesson.summary,
         objectives: [...lesson.objectives],
@@ -636,6 +699,44 @@ export function buildCourseShareSnapshot(course: Course, theme?: ExamTheme): Sha
       quiz: courseModule.quiz ? publicAssessment(courseModule.quiz) : undefined,
     })),
     finalExam: course.finalExam ? publicAssessment(course.finalExam) : undefined,
+  };
+}
+
+export function buildLessonShareSnapshot(
+  lesson: CourseLesson,
+  courseTitle?: string,
+  theme?: ExamTheme,
+): ShareSnapshot {
+  return {
+    version: 1,
+    resourceType: "lesson",
+    title: lesson.title,
+    subject: courseTitle,
+    description: lesson.summary,
+    objectives: [...lesson.objectives],
+    estimatedMinutes: lesson.estimatedMinutes,
+    theme,
+    // Deep-link back to the source lesson. linkedDeckIds are NOT carried:
+    // the lesson schema has no field for them, and a viewer copy of a
+    // lesson has no standalone library home to link decks from.
+    lessonId: lesson.id,
+    blocks: lesson.blocks.map(publicBlock),
+    questions: lesson.questions.map((question) => publicQuestion(question)),
+  };
+}
+
+export function buildCheatSheetShareSnapshot(sheet: CheatSheet): ShareSnapshot {
+  return {
+    version: 1,
+    resourceType: "cheat_sheet",
+    title: sheet.title,
+    subject: sheet.subject || undefined,
+    color: sheet.color,
+    sections: sheet.sections.map((section) => ({
+      id: section.id,
+      title: section.title,
+      points: section.points.map((point) => ({ id: point.id, text: point.text })),
+    })),
   };
 }
 
