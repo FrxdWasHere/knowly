@@ -29,13 +29,15 @@ export function AppPage({ children }: { children: ReactNode }) {
       }),
       onboardingComplete: state.onboardingComplete,
     });
-    // A pop-out window inherits the main window's already-completed
-    // onboarding; never redirect it away from its content (a redirect
-    // loop if the popup itself can't complete onboarding). If the user
-    // is genuinely not onboarded, the popup shows the normal page.
-    if (destination === "/onboarding" && !isPopupWindow()) {
-      const returnTo = `${window.location.pathname}${window.location.search}`;
-      navigate({ to: "/onboarding", search: { returnTo }, replace: true });
+    if (destination === "/onboarding") {
+      // A pop-out window inherits the main window's already-completed
+      // onboarding; never redirect it away from its content (a redirect
+      // loop if the popup itself can't complete onboarding). If the user
+      // is genuinely not onboarded, the popup shows the normal page.
+      if (!isPopupWindow()) {
+        const returnTo = `${window.location.pathname}${window.location.search}`;
+        navigate({ to: "/onboarding", search: { returnTo }, replace: true });
+      }
     }
   }, [hydrated, user, isDemoSession, configured, cloudStatus, state.onboardingComplete, navigate]);
 

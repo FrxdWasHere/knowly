@@ -47,6 +47,7 @@ import { toast } from "sonner";
 import type { Module } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PopoutButton } from "@/components/popout-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   Dialog,
@@ -2278,6 +2279,8 @@ function NotebookEditorPage() {
             </Link>
           )}
         </div>
+
+        <PopoutButton />
       </header>
 
       <ToolRibbon

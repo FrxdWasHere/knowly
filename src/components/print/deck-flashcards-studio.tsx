@@ -33,6 +33,7 @@ import { MarginControl } from "@/components/print/print-margin-control";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
 import { Button } from "@/components/ui/button";
+import { PopoutButton } from "@/components/popout-button";
 import { Switch } from "@/components/ui/switch";
 import type { Deck, QuestionType } from "@/lib/types";
 import { TYPE_LABELS } from "@/lib/answers";
@@ -218,6 +219,7 @@ export function DeckFlashcardsStudio({
             description={`${deck.title} · ${filteredCards} card${filteredCards === 1 ? "" : "s"} selected · ${filteredSheets} page${filteredSheets === 1 ? "" : "s"}.`}
             action={
               <div className="flex flex-wrap items-center gap-2.5">
+                <PopoutButton />
                 <Button
                   variant="outline"
                   onClick={() => void handleExportDocx()}

@@ -1,6 +1,6 @@
 import { SquareArrowOutUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { isPopoutSupported, openPopupWindow } from "@/lib/popout";
+import { isPopupWindow, isPopoutSupported, openPopupWindow } from "@/lib/popout";
 
 /**
  * Pop-out button: opens the current page in a small standalone window
@@ -8,7 +8,8 @@ import { isPopoutSupported, openPopupWindow } from "@/lib/popout";
  * shape — outline `Button size="sm"` with a lucide icon — and belongs
  * in a page's existing `PageHeader` action slot, never a new global
  * toolbar. Renders nothing where pop-out is unsupported (desktop:
- * Tauri denies `window.open`, so the button would be dead).
+ * Tauri denies `window.open`, so the button would be dead), and nothing
+ * inside a popup window itself (popping a popup out again is pointless).
  */
 export function PopoutButton({
   className,
@@ -17,7 +18,7 @@ export function PopoutButton({
   className?: string;
   label?: string;
 }) {
-  if (!isPopoutSupported()) return null;
+  if (!isPopoutSupported() || isPopupWindow()) return null;
   return (
     <Button
       type="button"

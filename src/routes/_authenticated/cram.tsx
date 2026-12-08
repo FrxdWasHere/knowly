@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Check, Eye, Flame, RotateCcw, Timer, X, Zap } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
+import { PopoutButton } from "@/components/popout-button";
 import { MathText } from "@/components/math/math-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -164,6 +165,7 @@ function CramPage() {
       <PageHeader
         title="Cram Mode"
         description="A schedule-free blitz for the night before an exam. Answer fast, keep the combo alive — your spaced repetition dates stay untouched."
+        action={<PopoutButton />}
       />
 
       <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">

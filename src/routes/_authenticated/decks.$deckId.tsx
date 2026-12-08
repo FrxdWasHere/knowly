@@ -34,6 +34,7 @@ import { displayAnswer } from "@/lib/interactive";
 import { LabelChips, LabelPickerDialog } from "@/components/binder/label-picker";
 import { ShareButton } from "@/components/share/share-button";
 import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
+import { PopoutButton } from "@/components/popout-button";
 import { TYPE_LABELS } from "@/lib/answers";
 import { buildDeckShareSnapshot } from "@/lib/share-content";
 import { cardStage, deckSrs, formatDue, formatInterval, STAGE_META } from "@/lib/srs";
@@ -231,6 +232,7 @@ function DeckDetail() {
               title={deck.title}
               payload={buildDeckShareSnapshot(deck, state.settings.documentTheme)}
             />
+            <PopoutButton />
             {isSocialConfigured() && user ? (
               published ? (
                 <Button

@@ -364,6 +364,7 @@ describe("ChatHeaderBar", () => {
     expect(html).toContain("Direct message");
     expect(html).toContain('aria-label="Search loaded messages in this conversation"');
     expect(html).toContain('aria-label="Hide member list"');
+    expect(html).toContain('aria-label="Open in popup window"');
   });
 
   it("shows the search result count while filtering", () => {

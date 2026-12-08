@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Brain, CheckCircle2, Eye, RotateCcw, Sparkles } from "lucide-react";
 import { AppPage } from "@/components/app-page";
+import { PopoutButton } from "@/components/popout-button";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -479,6 +480,7 @@ function ReviewSession() {
           {deckFilter ? "Back to deck" : weakMode ? "Weak spots drill" : "Daily review"}
         </Button>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <PopoutButton />
           <span className="inline-flex items-center gap-1.5 text-primary">
             <Brain className="size-3.5" /> {total - index} left
           </span>

@@ -4,6 +4,7 @@ import { ArrowLeft, Check, CheckCircle2, FileQuestion, RotateCcw, Trophy, X } fr
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
+import { PopoutButton } from "@/components/popout-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -120,11 +121,14 @@ function CourseQuizPage() {
           title={selected?.title || "Course quiz"}
           description="No questions are available in this assessment yet."
           action={
-            <Button asChild variant="outline">
-              <Link to="/courses/$courseId" params={{ courseId: course.id }}>
-                <ArrowLeft className="size-4" /> Back to course
-              </Link>
-            </Button>
+            <>
+              <Button asChild variant="outline">
+                <Link to="/courses/$courseId" params={{ courseId: course.id }}>
+                  <ArrowLeft className="size-4" /> Back to course
+                </Link>
+              </Button>
+              <PopoutButton />
+            </>
           }
         />
         <div className="panel p-10 text-center text-sm text-muted-foreground">

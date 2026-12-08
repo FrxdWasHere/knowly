@@ -59,4 +59,17 @@ describe("PopoutButton", () => {
     stubWindow(true);
     expect(renderToStaticMarkup(<PopoutButton />)).toBe("");
   });
+
+  it("renders nothing inside a popup window (no popping a popup out again)", () => {
+    vi.stubGlobal("window", {
+      location: {
+        origin: "https://sols-knowly.vercel.app",
+        href: "https://sols-knowly.vercel.app/decks/abc?popup=1",
+        search: "?popup=1",
+        hostname: "sols-knowly.vercel.app",
+      },
+      open: vi.fn(),
+    });
+    expect(renderToStaticMarkup(<PopoutButton />)).toBe("");
+  });
 });

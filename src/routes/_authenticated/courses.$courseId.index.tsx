@@ -27,6 +27,7 @@ import { AppPage } from "@/components/app-page";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ShareButton } from "@/components/share/share-button";
 import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
+import { PopoutButton } from "@/components/popout-button";
 import { MathText } from "@/components/math/math-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -154,6 +155,7 @@ function CourseOverviewPage() {
                       state.settings.documentTheme ?? "classic",
                     )}
                   />
+                  <PopoutButton />
                   <Button asChild variant="ghost" size="sm">
                     <Link to="/courses/$courseId/print" params={{ courseId: course.id }}>
                       <Printer className="size-3.5" /> Print course
