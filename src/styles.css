@@ -2101,6 +2101,30 @@ body {
     color-mix(in srgb, var(--exam-accent) 28%, transparent)
   );
 }
+/* Multi-card flashcard sheets tile the single-card design: the themed
+   sheet art (the accent bar above, plus the paper wash) lives on each
+   tile, not on the sheet — otherwise only the top row shows it. The
+   sheet itself is a plain canvas in this mode, so the design can never
+   paint twice on the top row. The --paper-wash variables are still set
+   per theme on the sheet above and inherit down to the tiles. */
+.paper-skin .print-page.multi-card-sheet {
+  background-image: none;
+}
+.paper-skin .print-page.multi-card-sheet::before {
+  display: none;
+}
+/* The tile bar is the sheet bar's height (3px on terminal, like the
+   sheet rule below it). */
+.paper-skin .deck-flashcard-tile-bar {
+  height: 5px;
+}
+.paper-skin.paper-theme-terminal .deck-flashcard-tile-bar {
+  height: 3px;
+}
+/* Print-friendly strips the wash (like the sheet) but keeps the bar. */
+.print-friendly.paper-skin .deck-flashcard-tile {
+  background-image: none !important;
+}
 .paper-skin.paper-theme-classic .print-page {
   --paper-wash: linear-gradient(180deg, var(--exam-soft), #fff 175px);
 }

@@ -62,6 +62,8 @@ export interface SheetLayoutInput {
   cardHmm: number;
   /** How many cards the user asked for on one sheet. */
   cardsPerPage: number;
+  /** Gap between cards in mm (0 = edge-to-edge tiling). */
+  gapMm?: number;
 }
 
 export interface MultiCardSheetLayout {
@@ -75,6 +77,12 @@ export interface MultiCardSheetLayout {
   maxFit: number;
   /** The requested count, clamped into 1..maxFit. */
   cardsPerPage: number;
+  /** Gap between cards, as requested (mm, 0 = edge-to-edge tiling). */
+  gapMm: number;
+  /** Gap actually rendered (mm) — the requested gap scaled by `scale`,
+   *  so cells plus gaps still tile the grid exactly when the fit guard
+   *  shrinks a card that is larger than the sheet. */
+  renderedGapMm: number;
   /** Grid the count packs into (squarest that holds it). */
   gridCols: number;
   gridRows: number;
@@ -147,21 +155,25 @@ export function roundMm(n: number): number {
 
 export function computeSheetLayout(input: SheetLayoutInput): MultiCardSheetLayout {
   const { sheetWmm, sheetHmm, cardWmm, cardHmm } = input;
+  // The gap eats sheet space too: n cards across need n card widths
+  // plus n−1 gaps, so the fit is (sheet + gap) / (card + gap).
+  const gapMm = Math.max(0, input.gapMm ?? 0);
   // A card larger than the sheet still prints 1-up, scaled down to fit —
   // never zero columns, never a divide by zero. This fit guard is the
   // only shrink in the model: margins never shrink the grid (they inset
   // each card's content inside its own cell instead), so a tile always
   // renders at true size exactly like a single card.
-  const maxCols = Math.max(1, Math.floor(sheetWmm / cardWmm));
-  const maxRows = Math.max(1, Math.floor(sheetHmm / cardHmm));
+  const maxCols = Math.max(1, Math.floor((sheetWmm + gapMm) / (cardWmm + gapMm)));
+  const maxRows = Math.max(1, Math.floor((sheetHmm + gapMm) / (cardHmm + gapMm)));
   const maxFit = maxCols * maxRows;
   const cardsPerPage = Math.min(Math.max(1, Math.floor(input.cardsPerPage) || 1), maxFit);
   const { cols: gridCols, rows: gridRows } = packGrid(cardsPerPage, maxCols, maxRows);
-  const gridWmm = gridCols * cardWmm;
-  const gridHmm = gridRows * cardHmm;
+  const gridWmm = gridCols * cardWmm + (gridCols - 1) * gapMm;
+  const gridHmm = gridRows * cardHmm + (gridRows - 1) * gapMm;
   const scale = Math.min(1, sheetWmm / cardWmm, sheetHmm / cardHmm);
   const renderedCardWmm = roundMm(cardWmm * scale);
   const renderedCardHmm = roundMm(cardHmm * scale);
+  const renderedGapMm = roundMm(gapMm * scale);
   const gridWScaled = gridWmm * scale;
   const gridHScaled = gridHmm * scale;
   return {
@@ -173,6 +185,8 @@ export function computeSheetLayout(input: SheetLayoutInput): MultiCardSheetLayou
     maxRows,
     maxFit,
     cardsPerPage,
+    gapMm,
+    renderedGapMm,
     gridCols,
     gridRows,
     scale,
@@ -248,13 +262,24 @@ export interface CutLinePositions {
  * Full-bleed dashed dividers at the boundaries of occupied cells: a
  * vertical line at the boundary between columns c−1 and c when any
  * occupied cell sits in either column, likewise horizontal. On a partial
- * sheet the wholly empty rows/columns get no lines.
+ * sheet the wholly empty rows/columns get no lines. With a gap between
+ * cards the divider runs down the centre of the gap — cutting there
+ * leaves the gap split evenly between the two cards — and with no gap
+ * it sits on the cell join, exactly as before.
  */
 export function cutLinePositions(
   occupied: readonly boolean[],
   layout: MultiCardSheetLayout,
 ): CutLinePositions {
-  const { gridCols, gridRows, offsetXmm, offsetYmm, renderedCardWmm, renderedCardHmm } = layout;
+  const {
+    gridCols,
+    gridRows,
+    offsetXmm,
+    offsetYmm,
+    renderedCardWmm,
+    renderedCardHmm,
+    renderedGapMm,
+  } = layout;
   const verticalMm: number[] = [];
   for (let c = 1; c < gridCols; c++) {
     let touches = false;
@@ -263,7 +288,10 @@ export function cutLinePositions(
         touches = true;
       }
     }
-    if (touches) verticalMm.push(roundMm(offsetXmm + c * renderedCardWmm));
+    if (touches)
+      verticalMm.push(
+        roundMm(offsetXmm + c * renderedCardWmm + (c - 1) * renderedGapMm + renderedGapMm / 2),
+      );
   }
   const horizontalMm: number[] = [];
   for (let r = 1; r < gridRows; r++) {
@@ -273,7 +301,10 @@ export function cutLinePositions(
         touches = true;
       }
     }
-    if (touches) horizontalMm.push(roundMm(offsetYmm + r * renderedCardHmm));
+    if (touches)
+      horizontalMm.push(
+        roundMm(offsetYmm + r * renderedCardHmm + (r - 1) * renderedGapMm + renderedGapMm / 2),
+      );
   }
   return { verticalMm, horizontalMm };
 }
