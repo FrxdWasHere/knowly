@@ -900,36 +900,87 @@ export function partitionAnswerKeyUnits(pageUnits: ModuleUnit[]): {
   return { header: pageUnits.slice(0, split), rest: pageUnits.slice(split) };
 }
 
-async function loadExtraPages(key: string): Promise<string[]> {
-  try {
-    const storage = await import("@/lib/storage");
-    const raw = await storage.getItem(key);
-    if (raw) {
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.every((p) => typeof p === "string") && parsed.length) {
-        return parsed as string[];
-      }
+function parseExtraPages(raw: string | null): string[] {
+  if (raw) {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.every((p) => typeof p === "string") && parsed.length) {
+      return parsed as string[];
     }
-  } catch {
-    /* storage unavailable or corrupt — start empty */
   }
   return [""];
 }
 
-// Sync version for useState initializer
-function loadExtraPageSync(key: string): string[] {
+const hasTypedPage = (pages: string[]) => pages.some((p) => p.trim());
+
+/** Stored typed pages from the storage layer (IndexedDB). */
+export async function loadExtraPages(key: string): Promise<string[]> {
   try {
-    const raw = window.localStorage.getItem(key);
-    if (raw) {
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.every((p) => typeof p === "string") && parsed.length) {
-        return parsed as string[];
-      }
-    }
+    const storage = await import("@/lib/storage");
+    return parseExtraPages(await storage.getItem(key));
   } catch {
     /* storage unavailable or corrupt — start empty */
+    return [""];
   }
-  return [""];
+}
+
+// Sync version for useState initializer. Exported for the round-trip tests.
+export function loadModuleExtraPagesSync(key: string): string[] {
+  try {
+    return parseExtraPages(window.localStorage.getItem(key));
+  } catch {
+    /* storage unavailable or corrupt — start empty */
+    return [""];
+  }
+}
+
+/**
+ * Persist typed extra pages. The localStorage mirror is what the sync
+ * load reads on the next mount — the storage layer writes IndexedDB,
+ * which a sync load cannot see — so without it typed pages vanished
+ * on reload and the mount-time persist then deleted the IndexedDB
+ * copy too. Blank pages remove the key from both stores.
+ * Exported for the round-trip tests.
+ */
+export async function persistModuleExtraPages(key: string, pages: string[]): Promise<void> {
+  const blank = !hasTypedPage(pages);
+  try {
+    if (blank) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, JSON.stringify(pages));
+  } catch {
+    /* ignore quota / privacy-mode errors */
+  }
+  try {
+    const storage = await import("@/lib/storage");
+    if (blank) await storage.removeItem(key);
+    else await storage.setItem(key, JSON.stringify(pages));
+    notifyCloudLocalContentChanged();
+  } catch {
+    /* ignore quota / privacy-mode errors */
+  }
+}
+
+/**
+ * One-time rescue for pages typed before the localStorage mirror
+ * existed: they live only in IndexedDB, invisible to the sync load.
+ * Returns the stored pages when the sync load came back blank and
+ * IndexedDB holds typed text; null when there is nothing to rescue.
+ * The component gates its persist effect until this settles, so a
+ * blank mount can never delete the stored copy before it is read.
+ * Exported for the round-trip tests.
+ */
+export async function loadModuleExtraPagesForHydration(key: string): Promise<string[] | null> {
+  if (hasTypedPage(loadModuleExtraPagesSync(key))) return null;
+  const stored = await loadExtraPages(key);
+  return hasTypedPage(stored) ? stored : null;
+}
+
+/**
+ * Adopt rescued pages only if the user has not typed anything in the
+ * meantime; text typed while hydration was in flight always wins.
+ * Exported for the round-trip tests.
+ */
+export function adoptHydratedExtraPages(current: string[], rescued: string[]): string[] {
+  return hasTypedPage(current) ? current : rescued;
 }
 
 /* --------------------------------------------------------------------- *
@@ -1018,7 +1069,7 @@ export function ModulePaper({
   }, [skin.accent]);
 
   const pagesKey = `${STORAGE_KEY_MODULE_PAGES}.${module.id}`;
-  const [editPages, setEditPages] = useState<string[]>(() => loadExtraPageSync(pagesKey));
+  const [editPages, setEditPages] = useState<string[]>(() => loadModuleExtraPagesSync(pagesKey));
   const [activeTextareaIndex, setActiveTextareaIndex] = useState<number>(0);
   const deferredEditPages = useDeferredValue(editPages);
 
@@ -1027,25 +1078,38 @@ export function ModulePaper({
   useEffect(() => {
     if (loadedKey.current !== pagesKey) {
       loadedKey.current = pagesKey;
-      setEditPages(loadExtraPageSync(pagesKey));
+      setEditPages(loadModuleExtraPagesSync(pagesKey));
       setActiveTextareaIndex(0);
     }
+  }, [pagesKey]);
+
+  // Rescue pages typed before the localStorage mirror existed (they
+  // live only in IndexedDB). The persist effect below stays gated
+  // until hydration settles for this key, so a blank mount — or a
+  // module switch — can never delete the stored copy before it has
+  // been read.
+  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const rescued = await loadModuleExtraPagesForHydration(pagesKey);
+      if (cancelled) return;
+      if (rescued) {
+        setEditPages((current) => adoptHydratedExtraPages(current, rescued));
+      }
+      setHydratedKey(pagesKey);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [pagesKey]);
 
   // persist typed pages so a remount or option change never loses them
   useEffect(() => {
     if (loadedKey.current !== pagesKey) return;
-    void (async () => {
-      try {
-        const storage = await import("@/lib/storage");
-        if (editPages.every((p) => !p.trim())) await storage.removeItem(pagesKey);
-        else await storage.setItem(pagesKey, JSON.stringify(editPages));
-        notifyCloudLocalContentChanged();
-      } catch {
-        /* ignore quota / privacy-mode errors */
-      }
-    })();
-  }, [editPages, pagesKey]);
+    if (hydratedKey !== pagesKey) return;
+    void persistModuleExtraPages(pagesKey, editPages);
+  }, [editPages, pagesKey, hydratedKey]);
 
   const units = useMemo(
     () => buildUnits(module, options, deferredEditPages, Math.round(contentHeight / 3)),
