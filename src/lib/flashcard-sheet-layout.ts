@@ -1,35 +1,38 @@
 /**
  * Flashcard sheet layout — pure geometry for multi-card sheets.
  *
- * A sheet and a card are independent sizes: the sheet (e.g. A4) holds a
- * grid of cards (e.g. A6), each at true physical size. The grid is
- * centred on the whole sheet — margins never move it and never shrink
- * it: the margin setting insets each card's content inside its own
- * cell (see `resolveMultiCardMargins`), it is not a sheet inset. Cut
- * guides are a cosmetic overlay only and never enter this math at all.
- * Everything here is in millimetres and has no React dependency, so
- * the studio and the paper both read the same math and the tests can
- * assert the exact fit (A4 + 4× A6 landscape tiles 2×2, 296×210 of
- * 297×210) without rendering anything.
+ * Multi-card mode is N-up imposition: the user picks a sheet and a
+ * count (2, 4 or 6), and the card size is derived by dividing the
+ * sheet — A4 landscape 4-up is four 148.5×105mm cards tiling the
+ * sheet exactly, with no leftover strip and no fit-clamping. Which
+ * counts a sheet may offer is policy, not geometry, so it lives here
+ * too (`multiCardAllowedCounts`): one resolver, so the studio, the
+ * renderer and any saved-value normalisation cannot disagree about
+ * what is allowed. The older independent-card-size model survives
+ * only for the custom-card path (`computeSheetLayout`), where sheet
+ * and card really are independent sizes and the count fit-clamps to
+ * what fits at true physical size.
+ *
+ * Either way the grid is centred on the whole sheet — margins never
+ * move it and never shrink it: the margin setting insets each card's
+ * content inside its own cell (see `resolveMultiCardMargins`), it is
+ * not a sheet inset. Cut guides are a cosmetic overlay only and
+ * never enter this math at all. Everything here is in millimetres
+ * and has no React dependency, so the studio and the paper both read
+ * the same math and the tests can assert the exact tiling without
+ * rendering anything.
  *
  * Dimensions are nominal millimetres from the paper table, not px
  * derived from `getPaperDims`: the px table rounds to whole pixels, and
  * that rounding is enough to make 2× 105mm read as 210.08mm and lose a
  * row. Nominal sizes tile exactly, as a printer sees them.
  */
+import { normalizeCustomPaperSize, PAPER_MM } from "@/lib/print-options";
 import type { CustomPaperSize, PaperOrientation, PaperSizeId } from "@/lib/print-options";
 
-/** Nominal portrait size in mm. Letter/legal/B5 in exact mm. */
-export const PAPER_MM: Record<Exclude<PaperSizeId, "custom">, { w: number; h: number }> = {
-  a7: { w: 74, h: 105 },
-  a6: { w: 105, h: 148 },
-  a5: { w: 148, h: 210 },
-  a4: { w: 210, h: 297 },
-  a3: { w: 297, h: 420 },
-  letter: { w: 215.9, h: 279.4 },
-  legal: { w: 215.9, h: 355.6 },
-  b5: { w: 176, h: 250 },
-};
+// Re-exported so existing importers keep working now that the paper
+// table itself lives with the other print options.
+export { PAPER_MM } from "@/lib/print-options";
 
 /** Millimetres → CSS px at 96dpi. */
 export function mmToPx(mm: number): number {
@@ -44,7 +47,11 @@ export function paperDimsMm(
 ): { widthMm: number; heightMm: number } {
   let dims: { w: number; h: number };
   if (paper === "custom") {
-    const size = customPaper ?? { width: 210, height: 297, unit: "mm" as const };
+    // Through the same normaliser getPaperDims uses, so a 0, negative
+    // or out-of-range custom side falls back / clamps identically in
+    // mm and in px — raw values here once let the two disagree about
+    // the sheet the user was printing on.
+    const size = normalizeCustomPaperSize(customPaper);
     const toMm = (n: number) => (size.unit === "in" ? n * 25.4 : n);
     dims = { w: toMm(size.width), h: toMm(size.height) };
   } else {
@@ -110,34 +117,52 @@ export interface MultiCardSheetLayout {
 }
 
 /**
- * Pick the squarest (cols, rows) holding at least `count` cells inside
- * `maxCols` × `maxRows`: fewest wasted cells first is wrong — a 1×6
- * strip wastes nothing but is not a grid — so squareness (|cols−rows|)
- * wins, then waste, then the wider grid on a tie (a landscape sheet
- * reads left-to-right first).
+ * Pick the (cols, rows) holding at least `count` cells inside
+ * `maxCols` × `maxRows` — custom-card path only; N-up mode derives
+ * its grid from the count directly (`multiCardGrid`). Fewest wasted
+ * cells wins first: an empty cell in the middle of the sheet is
+ * worse than a strip, so 2 cards in a 2×2 fit pack 2×1 and 6 in a
+ * 3×3 fit pack 3×2, not a square with holes. Squareness
+ * (|cols−rows|) breaks waste ties, which is what stops the strip
+ * when a real grid wastes no more — 6 in a 6×6 fit is 3×2, not 6×1,
+ * and 4 in a 4×4 fit is 2×2 — then the wider grid wins a remaining
+ * tie (a landscape sheet reads left-to-right first).
  */
 export function packGrid(
   count: number,
   maxCols: number,
   maxRows: number,
 ): { cols: number; rows: number } {
+  // Sanitise and cap before looping: a grid never needs more columns
+  // or rows than it has cards, so capping both loops at `count` loses
+  // no candidate — and it is the belt to computeSheetLayout's braces,
+  // because an infinite maxCols (a 0mm card) once looped here forever.
+  const safeCount = Number.isFinite(count) ? Math.max(1, Math.floor(count)) : 1;
+  const colCap = Math.min(
+    Number.isFinite(maxCols) ? Math.max(1, Math.floor(maxCols)) : safeCount,
+    safeCount,
+  );
+  const rowCap = Math.min(
+    Number.isFinite(maxRows) ? Math.max(1, Math.floor(maxRows)) : safeCount,
+    safeCount,
+  );
   let best: { cols: number; rows: number } | null = null;
-  for (let cols = 1; cols <= maxCols; cols++) {
-    for (let rows = 1; rows <= maxRows; rows++) {
-      if (cols * rows < count) continue;
+  for (let cols = 1; cols <= colCap; cols++) {
+    for (let rows = 1; rows <= rowCap; rows++) {
+      if (cols * rows < safeCount) continue;
       const candidate = { cols, rows };
       if (best === null) {
         best = candidate;
         continue;
       }
       const score = (g: { cols: number; rows: number }) =>
-        [Math.abs(g.cols - g.rows), g.cols * g.rows - count, -g.cols] as const;
-      const [aDiff, aWaste, aNegCols] = score(candidate);
-      const [bDiff, bWaste, bNegCols] = score(best);
+        [g.cols * g.rows - safeCount, Math.abs(g.cols - g.rows), -g.cols] as const;
+      const [aWaste, aDiff, aNegCols] = score(candidate);
+      const [bWaste, bDiff, bNegCols] = score(best);
       if (
-        aDiff < bDiff ||
-        (aDiff === bDiff && aWaste < bWaste) ||
-        (aDiff === bDiff && aWaste === bWaste && aNegCols < bNegCols)
+        aWaste < bWaste ||
+        (aWaste === bWaste && aDiff < bDiff) ||
+        (aWaste === bWaste && aDiff === bDiff && aNegCols < bNegCols)
       ) {
         best = candidate;
       }
@@ -154,10 +179,22 @@ export function roundMm(n: number): number {
 }
 
 export function computeSheetLayout(input: SheetLayoutInput): MultiCardSheetLayout {
-  const { sheetWmm, sheetHmm, cardWmm, cardHmm } = input;
+  // Sanitise before any division: a 0mm card with a 0mm gap once made
+  // maxCols Infinity and hung packGrid, and a NaN side poisoned every
+  // derived number. A corrupt sheet falls back to the card's size (or
+  // A4 when the card is corrupt too) and a corrupt card is treated as
+  // sheet-sized — either way the result is a safe, finite 1-up layout
+  // instead of a hang. Valid inputs pass through untouched.
+  const positive = (n: number) => Number.isFinite(n) && n > 0;
+  const sheetValid = positive(input.sheetWmm) && positive(input.sheetHmm);
+  const cardValid = positive(input.cardWmm) && positive(input.cardHmm);
+  const sheetWmm = sheetValid ? input.sheetWmm : cardValid ? input.cardWmm : PAPER_MM.a4.w;
+  const sheetHmm = sheetValid ? input.sheetHmm : cardValid ? input.cardHmm : PAPER_MM.a4.h;
+  const cardWmm = cardValid ? input.cardWmm : sheetWmm;
+  const cardHmm = cardValid ? input.cardHmm : sheetHmm;
   // The gap eats sheet space too: n cards across need n card widths
   // plus n−1 gaps, so the fit is (sheet + gap) / (card + gap).
-  const gapMm = Math.max(0, input.gapMm ?? 0);
+  const gapMm = Number.isFinite(input.gapMm) ? Math.max(0, input.gapMm ?? 0) : 0;
   // A card larger than the sheet still prints 1-up, scaled down to fit —
   // never zero columns, never a divide by zero. This fit guard is the
   // only shrink in the model: margins never shrink the grid (they inset
@@ -203,6 +240,159 @@ export function computeSheetLayout(input: SheetLayoutInput): MultiCardSheetLayou
   };
 }
 
+/* --------------------------------------------------------------------- *
+ * N-up multi-card policy — sheet + count in, card size derived
+ * --------------------------------------------------------------------- */
+
+/** The counts multi-card mode imposes. 1-up is single-card print, not
+ *  a multi-card count, so it is deliberately not in this union. */
+export type MultiCardCount = 2 | 4 | 6;
+
+/**
+ * Which N-up counts a sheet may offer — the single source of truth,
+ * so the studio's choices, the renderer and saved-value normalisation
+ * all read the same policy. The floor is a usable card: A6/A7 sheets
+ * are already card-sized, so dividing one only makes confetti and
+ * they offer nothing; A5 halves into two A6-ish cards but quarters
+ * would be too small to study from; A4-and-up sheets take 4 or 6.
+ * A custom sheet is judged by area alone — at least an A5's worth of
+ * paper earns the full 2/4/6, anything smaller offers nothing —
+ * because a custom size has no name to key a table off.
+ */
+export function multiCardAllowedCounts(
+  sheetPaper: PaperSizeId,
+  customPaper?: CustomPaperSize,
+): number[] {
+  switch (sheetPaper) {
+    case "a5":
+      return [2];
+    case "a4":
+    case "a3":
+    case "letter":
+    case "legal":
+    case "b5":
+      return [4, 6];
+    case "a6":
+    case "a7":
+      return [];
+    case "custom": {
+      const { widthMm, heightMm } = paperDimsMm("custom", "portrait", customPaper);
+      return widthMm * heightMm >= PAPER_MM.a5.w * PAPER_MM.a5.h ? [2, 4, 6] : [];
+    }
+  }
+}
+
+/**
+ * The grid a count imposes on a sheet of the given shape. The long
+ * edge takes the larger share — 6-up is 2×3 on a portrait sheet and
+ * 3×2 on a landscape one, 2-up halves along the long edge — so cards
+ * keep roughly the sheet's own proportions instead of turning into
+ * strips. `count` is expected to be an allowed 2, 4 or 6 (run saved
+ * values through `normalizeMultiCardCount` first); anything else
+ * falls back to the 4-up grid rather than inventing a shape.
+ */
+export function multiCardGrid(
+  count: number,
+  sheetWmm: number,
+  sheetHmm: number,
+): { cols: number; rows: number } {
+  const portraitLike = sheetHmm >= sheetWmm;
+  if (count === 2) return portraitLike ? { cols: 1, rows: 2 } : { cols: 2, rows: 1 };
+  if (count === 6) return portraitLike ? { cols: 2, rows: 3 } : { cols: 3, rows: 2 };
+  return { cols: 2, rows: 2 };
+}
+
+/**
+ * Map a saved or requested count onto the counts a sheet actually
+ * allows: the nearest allowed count wins, ties go to the larger (a
+ * saved 5 on a 4/6 sheet meant "as many as possible", not fewer), and
+ * a missing or non-finite count defaults to 4 before matching — the
+ * old multi-card default — so an old save lands somewhere sensible
+ * instead of nowhere. No allowed counts means multi-card is off for
+ * this sheet, reported as 0.
+ */
+export function normalizeMultiCardCount(count: unknown, allowed: readonly number[]): number {
+  if (allowed.length === 0) return 0;
+  const target = typeof count === "number" && Number.isFinite(count) ? count : 4;
+  let best = allowed[0]!;
+  for (const candidate of allowed) {
+    const distance = Math.abs(candidate - target);
+    const bestDistance = Math.abs(best - target);
+    if (distance < bestDistance || (distance === bestDistance && candidate > best)) {
+      best = candidate;
+    }
+  }
+  return best;
+}
+
+/**
+ * N-up layout: divide the sheet into the count's grid and let the
+ * card size be whatever falls out, so the cards tile the sheet
+ * exactly — no leftover strip, no fit-clamp, scale always 1. The gap
+ * comes out of the card size (cards plus gaps still sum to the sheet
+ * exactly) and is clamped so no card side drops below 20mm: a gap
+ * that ate the card would leave nothing to print on. Returned as a
+ * plain MultiCardSheetLayout so downstream rendering consumes it
+ * unchanged — maxFit and cardsPerPage are the count itself, the grid
+ * fills the whole sheet, and the offset is 0 because there is no
+ * leftover space to centre.
+ *
+ * `cardWmm`/`cardHmm` are the exact unrounded derived sizes, so
+ * cols × cardW + (cols−1) × gap reproduces the sheet width to float
+ * precision; the rendered pair is the same size at 2dp, matching how
+ * computeSheetLayout reports rendered sizes. The gap is rounded to
+ * 2dp before dividing, so gapMm, renderedGapMm and the tiling all
+ * agree on one number.
+ */
+export function computeNUpLayout(input: {
+  sheetWmm: number;
+  sheetHmm: number;
+  count: number;
+  gapMm?: number;
+}): MultiCardSheetLayout {
+  // Same hang/NaN guard as computeSheetLayout: a corrupt sheet falls
+  // back to A4 and a corrupt count to the 4-up default, so the layout
+  // is always finite and the grid always holds exactly cardsPerPage.
+  const positive = (n: number) => Number.isFinite(n) && n > 0;
+  const sheetWmm = positive(input.sheetWmm) ? input.sheetWmm : PAPER_MM.a4.w;
+  const sheetHmm = positive(input.sheetHmm) ? input.sheetHmm : PAPER_MM.a4.h;
+  const count = normalizeMultiCardCount(input.count, [2, 4, 6]);
+  const { cols, rows } = multiCardGrid(count, sheetWmm, sheetHmm);
+  const requestedGap = Number.isFinite(input.gapMm) ? Math.max(0, input.gapMm ?? 0) : 0;
+  // Largest gap that still leaves every card at least 20mm a side;
+  // on a sheet too small even for that, the gap simply gives up to 0.
+  const maxGapFor = (sheetMm: number, cells: number) =>
+    cells > 1 ? (sheetMm - cells * 20) / (cells - 1) : Number.POSITIVE_INFINITY;
+  const gapMm = roundMm(
+    Math.max(0, Math.min(requestedGap, maxGapFor(sheetWmm, cols), maxGapFor(sheetHmm, rows))),
+  );
+  const cardWmm = (sheetWmm - (cols - 1) * gapMm) / cols;
+  const cardHmm = (sheetHmm - (rows - 1) * gapMm) / rows;
+  return {
+    sheetWmm,
+    sheetHmm,
+    cardWmm,
+    cardHmm,
+    maxCols: cols,
+    maxRows: rows,
+    maxFit: count,
+    cardsPerPage: count,
+    gapMm,
+    renderedGapMm: gapMm,
+    gridCols: cols,
+    gridRows: rows,
+    scale: 1,
+    renderedCardWmm: roundMm(cardWmm),
+    renderedCardHmm: roundMm(cardHmm),
+    gridWmm: roundMm(sheetWmm),
+    gridHmm: roundMm(sheetHmm),
+    offsetXmm: 0,
+    offsetYmm: 0,
+    printableWmm: roundMm(sheetWmm),
+    printableHmm: roundMm(sheetHmm),
+  };
+}
+
 /** Feasible per-page counts (1 always offered) up to maxFit. */
 export const CARDS_PER_PAGE_CHOICES = [1, 2, 4, 6, 8, 9, 12] as const;
 
@@ -213,10 +403,29 @@ export function availableCardsPerPage(maxFit: number): number[] {
 export type DuplexFlip = "long" | "short";
 
 /**
- * Mirror one grid cell across the flip axis. Long-edge flip turns the
- * sheet over around its horizontal axis (rows swap); short-edge flip
- * around its vertical axis (columns swap). Only the cell position is
- * mirrored — the back content itself renders normally, never mirrored.
+ * Whether a duplex flip swaps rows (rather than columns). "Long edge"
+ * and "short edge" name the sheet's edges, not fixed axes, so the
+ * axis a flip turns around depends on orientation: a portrait sheet's
+ * long edges are its vertical sides, so long-edge flip turns it like
+ * a book page around a vertical axis and columns swap, while its
+ * short-edge flip turns around a horizontal axis and rows swap. A
+ * landscape sheet is the reverse on both. Rows therefore swap
+ * exactly when (long && landscape) || (short && portrait) — hard-
+ * coding long→rows was only ever right for landscape sheets and put
+ * every portrait back on the wrong card.
+ */
+function flipSwapsRows(flip: DuplexFlip, orientation: PaperOrientation): boolean {
+  return (
+    (flip === "long" && orientation === "landscape") ||
+    (flip === "short" && orientation === "portrait")
+  );
+}
+
+/**
+ * Mirror one grid cell across the flip axis, so the back printed in
+ * the mirrored cell lands physically behind the front cell once the
+ * sheet is flipped. Only the cell position is mirrored — the back
+ * content itself renders normally, never mirrored.
  */
 export function mirrorCell(
   col: number,
@@ -224,8 +433,9 @@ export function mirrorCell(
   gridCols: number,
   gridRows: number,
   flip: DuplexFlip,
+  orientation: PaperOrientation,
 ): { col: number; row: number } {
-  return flip === "long"
+  return flipSwapsRows(flip, orientation)
     ? { col, row: gridRows - 1 - row }
     : { col: gridCols - 1 - col, row };
 }
@@ -245,9 +455,10 @@ export function mirrorCellIndex(
   gridCols: number,
   gridRows: number,
   flip: DuplexFlip,
+  orientation: PaperOrientation,
 ): number {
   const { col, row } = indexToCell(index, gridCols);
-  const mirrored = mirrorCell(col, row, gridCols, gridRows, flip);
+  const mirrored = mirrorCell(col, row, gridCols, gridRows, flip, orientation);
   return cellIndex(mirrored.col, mirrored.row, gridCols);
 }
 
@@ -310,25 +521,28 @@ export function cutLinePositions(
 }
 
 /**
- * Map cut-line positions across the flip: a long-edge flip mirrors
- * horizontal lines top↔bottom (vertical lines sit on the same x); a
- * short-edge flip mirrors vertical lines left↔right. Front and back
- * cut lines must coincide under this transform, or the backs would not
- * line up with the fronts after flipping the sheet.
+ * Map cut-line positions across the flip. The axis that actually
+ * flips is the one whose lines move: when rows swap, horizontal
+ * lines mirror top↔bottom (y → sheetH − y) and vertical lines sit
+ * on the same x; when columns swap, vertical lines mirror
+ * left↔right and horizontal lines stay. Which case applies depends
+ * on orientation as well as flip (see `flipSwapsRows`). Front and
+ * back cut lines must coincide under this transform, or the backs
+ * would not line up with the fronts after flipping the sheet.
  */
 export function mirrorCutLines(
   lines: CutLinePositions,
   sheetWmm: number,
   sheetHmm: number,
   flip: DuplexFlip,
+  orientation: PaperOrientation,
 ): CutLinePositions {
-  const verticalMm =
-    flip === "short"
-      ? lines.verticalMm.map((x) => roundMm(sheetWmm - x)).sort((a, b) => a - b)
-      : [...lines.verticalMm].sort((a, b) => a - b);
-  const horizontalMm =
-    flip === "long"
-      ? lines.horizontalMm.map((y) => roundMm(sheetHmm - y)).sort((a, b) => a - b)
-      : [...lines.horizontalMm].sort((a, b) => a - b);
+  const swapsRows = flipSwapsRows(flip, orientation);
+  const verticalMm = swapsRows
+    ? [...lines.verticalMm].sort((a, b) => a - b)
+    : lines.verticalMm.map((x) => roundMm(sheetWmm - x)).sort((a, b) => a - b);
+  const horizontalMm = swapsRows
+    ? lines.horizontalMm.map((y) => roundMm(sheetHmm - y)).sort((a, b) => a - b)
+    : [...lines.horizontalMm].sort((a, b) => a - b);
   return { verticalMm, horizontalMm };
 }

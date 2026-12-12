@@ -19,7 +19,11 @@ import {
   isBlankPixelData,
   normalizePrintImageDpi,
   PRINT_PINNED_CUSTOM_PROPERTIES,
+  PRINT_SHEET_CUSTOM_PROPERTIES,
+  rasterizeSheetElements,
+  resolveRuntimeColorMix,
   toXhtmlFragment,
+  withPaperSkinWrapper,
   withRootInlineVars,
 } from "./print-rasterize";
 
@@ -139,6 +143,67 @@ describe("buildPrintSheetSvg", () => {
     expect(svg).toContain("url(https://example.test/decks/1/img/bg.png)");
   });
 
+  it("wraps the clone in the paper-skin ancestor so wash and bar selectors match", () => {
+    const svg = buildPrintSheetSvg({
+      sheetHtml,
+      stylesheetCss: [
+        ".paper-skin .print-page { background-image: var(--paper-wash, none); }",
+        ".paper-skin.paper-theme-classic .print-page { --paper-wash: linear-gradient(180deg, var(--exam-soft), #fff 175px); }",
+      ],
+      customProperties: { "--exam-accent-print": "#3b5bdb", "--exam-soft": "#eef2ff" },
+      widthPx: 396,
+      heightPx: 559,
+      skin: { themeId: "classic" },
+    });
+    // The ancestor the ancestor selectors need, sized exactly to the sheet…
+    expect(svg).toContain(
+      `<div xmlns="http://www.w3.org/1999/xhtml" class="paper-skin paper-theme-classic" data-document-theme="classic" style="width: 396px; height: 559px"><div class="print-page deck-flashcards"`,
+    );
+    // …with the wash rule inlined for it to match against.
+    expect(svg).toContain("--paper-wash: linear-gradient(180deg, var(--exam-soft), #fff 175px)");
+  });
+
+  it("carries print-friendly onto the wrapper so the wash stays stripped", () => {
+    const svg = buildPrintSheetSvg({
+      sheetHtml,
+      stylesheetCss: [],
+      customProperties: {},
+      widthPx: 100,
+      heightPx: 100,
+      skin: { themeId: "neon", friendly: true },
+    });
+    expect(svg).toContain(`class="paper-skin paper-theme-neon print-friendly"`);
+  });
+
+  it("resolves color-mix over the copied accent so Chromium 109 keeps the bar and wash", () => {
+    const tileHtml =
+      `<div class="print-page deck-flashcards multi-card-sheet">` +
+      `<div class="deck-flashcard-tile" style="background-image: var(--paper-wash, none);">` +
+      `<div class="deck-flashcard-tile-bar" style="background: linear-gradient(90deg, var(--exam-accent), color-mix(in srgb, var(--exam-accent) 28%, transparent));"></div>` +
+      `</div></div>`;
+    const svg = buildPrintSheetSvg({
+      sheetHtml: tileHtml,
+      stylesheetCss: [
+        ".paper-skin .print-page::before { background: linear-gradient(90deg, var(--exam-accent), color-mix(in srgb, var(--exam-accent) 28%, transparent)); }",
+        ".paper-skin.paper-theme-module .print-page { --paper-wash: radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--exam-accent) 9%, transparent), transparent 44%); }",
+      ],
+      customProperties: {
+        "--exam-accent-print": "#3b5bdb",
+        // No palette: soft/border arrive as raw mixes and must not poison
+        // the gradients that reference them.
+        "--exam-soft": "color-mix(in srgb, #3b5bdb 8%, #ffffff)",
+      },
+      widthPx: 100,
+      heightPx: 100,
+      skin: { themeId: "module" },
+    });
+    // Sheet bar, tile bar and wash all reach the picture as rgba().
+    expect(svg).not.toContain("color-mix(");
+    expect(svg).toContain("rgba(59, 91, 219, 0.28)");
+    expect(svg).toContain("rgba(59, 91, 219, 0.09)");
+    expect(svg).toMatch(/--exam-soft: #[0-9a-f]{6}/);
+  });
+
   it("omits the style block when there is no CSS at all", () => {
     const svg = buildPrintSheetSvg({
       sheetHtml,
@@ -155,6 +220,22 @@ describe("toXhtmlFragment", () => {
   it("self-closes void elements and escapes bare ampersands", () => {
     const out = toXhtmlFragment(`<p>Fish &amp; Chips & Salsa<br><img src="a.png"></p>`);
     expect(out).toBe(`<p>Fish &amp; Chips &amp; Salsa<br/><img src="a.png"/></p>`);
+  });
+
+  it("rewrites named entities to numeric form XML accepts", () => {
+    expect(toXhtmlFragment(`<p>A&nbsp;B &copy; C &mdash; D</p>`)).toBe(
+      `<p>A&#160;B &#169; C &#8212; D</p>`,
+    );
+    // An unknown name stays valid XML (and prints literally) rather than
+    // breaking the whole image.
+    expect(toXhtmlFragment(`<p>&nosuchentity;</p>`)).toBe(`<p>&amp;nosuchentity;</p>`);
+  });
+
+  it("does not end a void tag at a > inside an attribute value", () => {
+    expect(toXhtmlFragment(`<p><img alt="a > b" src="x.png"><br></p>`)).toBe(
+      `<p><img alt="a > b" src="x.png"/><br/></p>`,
+    );
+    expect(toXhtmlFragment(`<!-- <br> --><hr>`)).toBe(`<!-- <br> --><hr/>`);
   });
 
   it("leaves already self-closed tags and entities alone", () => {
@@ -302,5 +383,82 @@ describe("PRINT_PINNED_CUSTOM_PROPERTIES", () => {
     expect(PRINT_PINNED_CUSTOM_PROPERTIES["--exam-accent"]).toBe(
       "var(--exam-accent-print, #3b5bdb)",
     );
+  });
+});
+
+describe("withPaperSkinWrapper", () => {
+  it("drops a theme id that is not a plain class suffix", () => {
+    const out = withPaperSkinWrapper(`<div>x</div>`, { themeId: `a" onload="b` }, 10, 20);
+    expect(out).toContain(`class="paper-skin"`);
+    expect(out).not.toContain("onload");
+    expect(out).not.toContain("data-document-theme");
+  });
+});
+
+describe("resolveRuntimeColorMix", () => {
+  it("resolves through variable chains and leaves the unresolvable alone", () => {
+    const vars = {
+      "--exam-accent": "var(--exam-accent-print, #3b5bdb)",
+      "--exam-accent-print": "#3b5bdb",
+    };
+    expect(
+      resolveRuntimeColorMix("color-mix(in srgb, var(--exam-accent) 28%, transparent)", vars),
+    ).toBe("rgba(59, 91, 219, 0.28)");
+    expect(
+      resolveRuntimeColorMix("color-mix(in srgb, var(--missing) 28%, transparent)", vars),
+    ).toBe("color-mix(in srgb, var(--missing) 28%, transparent)");
+    // Other colour spaces are the build pipeline's job, not this one's.
+    expect(
+      resolveRuntimeColorMix("color-mix(in oklab, var(--exam-accent) 28%, transparent)", vars),
+    ).toBe("color-mix(in oklab, var(--exam-accent) 28%, transparent)");
+    // A self-mixing variable terminates instead of recursing forever.
+    expect(
+      resolveRuntimeColorMix("color-mix(in srgb, var(--loop) 28%, transparent)", {
+        "--loop": "color-mix(in srgb, var(--loop) 50%, #ffffff)",
+      }),
+    ).toBe("color-mix(in srgb, var(--loop) 28%, transparent)");
+  });
+});
+
+describe("PRINT_SHEET_CUSTOM_PROPERTIES", () => {
+  it("copies the document vars the skin sets inline, not the sheet-set wash", () => {
+    expect(PRINT_SHEET_CUSTOM_PROPERTIES).toContain("--document-accent");
+    expect(PRINT_SHEET_CUSTOM_PROPERTIES).toContain("--document-highlight");
+    // Set on the sheet by the theme rules, never on the wrapper this
+    // list is read from — the recreated ancestor supplies it instead.
+    expect(PRINT_SHEET_CUSTOM_PROPERTIES).not.toContain("--paper-wash");
+  });
+});
+
+describe("rasterizeSheetElements", () => {
+  it("runs one sheet at a time, keeps order, and falls back per sheet", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const sheets = [0, 1, 2, 3].map((index) => ({ index }) as unknown as HTMLElement);
+    const results = await rasterizeSheetElements(
+      sheets,
+      {} as HTMLElement,
+      { width: 100, height: 100 },
+      200,
+      async (sheet) => {
+        const index = (sheet as unknown as { index: number }).index;
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        // Later sheets finish faster: order must still be sheet order,
+        // and no two may overlap however fast they would complete.
+        await new Promise((resolve) => setTimeout(resolve, (4 - index) * 2));
+        inFlight -= 1;
+        if (index === 2) throw new Error("Flattening failed");
+        return { dataUrl: `data:image/png;sheet-${index}`, blank: false };
+      },
+    );
+    expect(peak).toBe(1);
+    expect(results.map((result) => result.dataUrl)).toEqual([
+      "data:image/png;sheet-0",
+      "data:image/png;sheet-1",
+      null,
+      "data:image/png;sheet-3",
+    ]);
+    expect(results[2]?.blank).toBe(true);
   });
 });

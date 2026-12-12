@@ -22,6 +22,7 @@ import {
   buildFlashcardSheets,
   DeckFlashcardsPaper,
   defaultDeckFlashcardsOptions,
+  defaultDuplexFlipFor,
   effectiveCardsPerPage,
   flashcardDisplay,
   flashcardSheetCount,
@@ -92,6 +93,8 @@ function flashcardDeck(count: number): Deck {
   );
 }
 
+// Derived N-up by default (no cardSizeMode): A4 landscape, 4-up, so
+// each card is exactly half the sheet each way — 148.5×105mm.
 const MULTI: DeckFlashcardsOptions = {
   ...defaultDeckFlashcardsOptions,
   multiCard: true,
@@ -111,8 +114,8 @@ async function documentXml(blob: Blob): Promise<string> {
   return entry!.async("string");
 }
 
-describe("grid math — sheet and card sizes are independent", () => {
-  it("A4 + 4× A6 landscape tiles exactly: 2×2, 296×210 of 297×210, at true size", () => {
+describe("grid math — derived N-up divides the sheet; custom sizes are independent", () => {
+  it("A4 landscape 4-up tiles exactly: 2×2 cards of 148.5×105, no slack", () => {
     const layout = resolveMultiCardLayout(MULTI)!;
     expect(layout.maxCols).toBe(2);
     expect(layout.maxRows).toBe(2);
@@ -120,11 +123,24 @@ describe("grid math — sheet and card sizes are independent", () => {
     expect(layout.cardsPerPage).toBe(4);
     expect(layout.gridCols).toBe(2);
     expect(layout.gridRows).toBe(2);
-    expect(layout.gridWmm).toBe(296);
+    // The grid IS the sheet — derived cards leave no leftover strip.
+    expect(layout.gridWmm).toBe(297);
     expect(layout.gridHmm).toBe(210);
     expect(layout.sheetWmm).toBe(297);
     expect(layout.sheetHmm).toBe(210);
     expect(layout.scale).toBe(1);
+    expect(layout.renderedCardWmm).toBe(148.5);
+    expect(layout.renderedCardHmm).toBe(105);
+    expect(layout.offsetXmm).toBe(0);
+    expect(layout.offsetYmm).toBe(0);
+  });
+
+  it("custom mode keeps the old independent geometry: A4 + 4× A6 landscape is 296×210, centred", () => {
+    const layout = resolveMultiCardLayout({ ...MULTI, cardSizeMode: "custom" })!;
+    expect(layout.maxFit).toBe(4);
+    expect(layout.cardsPerPage).toBe(4);
+    expect(layout.gridWmm).toBe(296);
+    expect(layout.gridHmm).toBe(210);
     expect(layout.renderedCardWmm).toBe(148);
     expect(layout.renderedCardHmm).toBe(105);
     // Centred in the 1mm of slack.
@@ -137,24 +153,40 @@ describe("grid math — sheet and card sizes are independent", () => {
     expect(paperDimsMm("a4", "portrait")).toEqual({ widthMm: 210, heightMm: 297 });
   });
 
-  it("packGrid picks the squarest grid that holds the count", () => {
+  it("packGrid picks the least-wasteful grid that holds the count", () => {
     expect(packGrid(4, 2, 2)).toEqual({ cols: 2, rows: 2 });
-    // Squareness wins over waste: 6 cards in a 3×3 grid (3 empty cells)
-    // beats a full 3×2 strip, and 2 cards in a 2×2 grid beats 2×1.
-    expect(packGrid(6, 3, 3)).toEqual({ cols: 3, rows: 3 });
-    expect(packGrid(2, 2, 2)).toEqual({ cols: 2, rows: 2 });
+    // Waste wins first: a full grid with no empty cells beats a
+    // squarer grid that strands some — 6 cards pack 3×2, not 3×3,
+    // and 2 cards pack 2×1, not 2×2. Squareness only breaks waste
+    // ties (8 in a 3×3 wastes one cell however it packs).
+    expect(packGrid(6, 3, 3)).toEqual({ cols: 3, rows: 2 });
+    expect(packGrid(2, 2, 2)).toEqual({ cols: 2, rows: 1 });
     expect(packGrid(1, 2, 2)).toEqual({ cols: 1, rows: 1 });
     expect(packGrid(9, 3, 3)).toEqual({ cols: 3, rows: 3 });
     expect(packGrid(8, 3, 3)).toEqual({ cols: 3, rows: 3 });
   });
 
-  it("clamps a count above maxFit and reports it", () => {
-    const clamped = { ...MULTI, cardsPerPage: 12 };
+  it("custom mode clamps a count above maxFit and reports it", () => {
+    const clamped = { ...MULTI, cardSizeMode: "custom" as const, cardsPerPage: 12 };
     const layout = resolveMultiCardLayout(clamped)!;
     expect(layout.cardsPerPage).toBe(4);
     expect(multiCardCountWasClamped(clamped)).toBe(true);
-    expect(multiCardCountWasClamped(MULTI)).toBe(false);
-    expect(availableMultiCardCounts(MULTI)).toEqual([1, 2, 4]);
+    expect(multiCardCountWasClamped({ ...MULTI, cardSizeMode: "custom" })).toBe(false);
+    expect(availableMultiCardCounts({ ...MULTI, cardSizeMode: "custom" })).toEqual([1, 2, 4]);
+  });
+
+  it("derived mode normalises the count onto the sheet's counts and never reports a clamp", () => {
+    // A4 offers 4 or 6; a saved 12 lands on the nearest, 6 — the card
+    // size absorbs it, so nothing was clamped to fit.
+    const over = { ...MULTI, cardsPerPage: 12 };
+    expect(resolveMultiCardLayout(over)!.cardsPerPage).toBe(6);
+    expect(multiCardCountWasClamped(over)).toBe(false);
+    expect(availableMultiCardCounts(MULTI)).toEqual([4, 6]);
+    // Nearest wins, ties go larger: 5 → 6, 3 → 4, 1 → 4.
+    expect(effectiveCardsPerPage({ ...MULTI, cardsPerPage: 5 })).toBe(6);
+    expect(effectiveCardsPerPage({ ...MULTI, cardsPerPage: 3 })).toBe(4);
+    expect(effectiveCardsPerPage({ ...MULTI, cardsPerPage: 1 })).toBe(4);
+    expect(effectiveCardsPerPage({ ...MULTI, cardsPerPage: undefined })).toBe(4);
   });
 
   it("margins never move the grid or shrink the cards — the layout is identical with or without them", () => {
@@ -182,7 +214,7 @@ describe("grid math — sheet and card sizes are independent", () => {
     ).toEqual({ top: 6, right: 6, bottom: 6, left: 6 });
   });
 
-  it("a card larger than the sheet still prints 1-up, scaled down", () => {
+  it("a card larger than the sheet still prints 1-up, scaled down (derived A7 falls back to custom)", () => {
     const layout = resolveMultiCardLayout({
       ...MULTI,
       sheetPaper: "a7",
@@ -200,12 +232,28 @@ describe("the A7/A6 gate bug — per-page is available on every sheet size in mu
   it("effectiveCardsPerPage is 4 on A4 in multi-card mode", () => {
     expect(isMultiCard(MULTI)).toBe(true);
     expect(effectiveCardsPerPage(MULTI)).toBe(4);
-    // US Letter landscape holds 1×2 A6-landscape cards, so it clamps to 2.
-    expect(effectiveCardsPerPage({ ...MULTI, sheetPaper: "letter" })).toBe(2);
-    // A3 portrait holds 2×4, so 8 fits there.
+    // Derived Letter offers 4 or 6 like A4 — the sheet divides, so
+    // the old 1×2 fit-clamp to 2 is gone in derived mode…
+    expect(availableMultiCardCounts({ ...MULTI, sheetPaper: "letter" })).toEqual([4, 6]);
+    expect(effectiveCardsPerPage({ ...MULTI, sheetPaper: "letter" })).toBe(4);
+    // …and a saved 8 on A3 normalises to the nearest allowed count, 6.
     expect(
       effectiveCardsPerPage({
         ...MULTI,
+        sheetPaper: "a3",
+        orientation: "portrait",
+        cardsPerPage: 8,
+      }),
+    ).toBe(6);
+    // Custom mode keeps the fit-clamped answers: Letter landscape
+    // holds 1×2 A6-landscape cards, A3 portrait holds 2×4.
+    expect(
+      effectiveCardsPerPage({ ...MULTI, cardSizeMode: "custom", sheetPaper: "letter" }),
+    ).toBe(2);
+    expect(
+      effectiveCardsPerPage({
+        ...MULTI,
+        cardSizeMode: "custom",
         sheetPaper: "a3",
         orientation: "portrait",
         cardsPerPage: 8,
@@ -245,15 +293,28 @@ describe("the A7/A6 gate bug — per-page is available on every sheet size in mu
 });
 
 describe("duplex pagination — (front sheet, back sheet) pairs, mirrored cells", () => {
-  it("mirrorCell swaps rows for long-edge and columns for short-edge", () => {
-    expect(mirrorCell(0, 0, 2, 2, "long")).toEqual({ col: 0, row: 1 });
-    expect(mirrorCell(1, 0, 2, 2, "long")).toEqual({ col: 1, row: 1 });
-    expect(mirrorCell(0, 0, 2, 2, "short")).toEqual({ col: 1, row: 0 });
-    expect(mirrorCell(0, 1, 2, 2, "short")).toEqual({ col: 1, row: 1 });
-    expect(mirrorCellIndex(0, 2, 2, "long")).toBe(2);
-    expect(mirrorCellIndex(0, 2, 2, "short")).toBe(1);
-    expect(mirrorCellIndex(3, 2, 2, "long")).toBe(1);
-    expect(mirrorCellIndex(3, 2, 2, "short")).toBe(2);
+  it("mirrorCell swaps rows or columns by flip AND orientation", () => {
+    // Landscape: long edge is the horizontal axis, so rows swap;
+    // short edge swaps columns. (The pre-fix behaviour, kept.)
+    expect(mirrorCell(0, 0, 2, 2, "long", "landscape")).toEqual({ col: 0, row: 1 });
+    expect(mirrorCell(1, 0, 2, 2, "long", "landscape")).toEqual({ col: 1, row: 1 });
+    expect(mirrorCell(0, 0, 2, 2, "short", "landscape")).toEqual({ col: 1, row: 0 });
+    expect(mirrorCell(0, 1, 2, 2, "short", "landscape")).toEqual({ col: 1, row: 1 });
+    expect(mirrorCellIndex(0, 2, 2, "long", "landscape")).toBe(2);
+    expect(mirrorCellIndex(0, 2, 2, "short", "landscape")).toBe(1);
+    expect(mirrorCellIndex(3, 2, 2, "long", "landscape")).toBe(1);
+    expect(mirrorCellIndex(3, 2, 2, "short", "landscape")).toBe(2);
+    // Portrait: the long edge is vertical, so a long-edge flip swaps
+    // COLUMNS and a short-edge flip swaps rows — the exact opposite.
+    // Ignoring this put every portrait back behind the wrong front.
+    expect(mirrorCell(0, 0, 2, 2, "long", "portrait")).toEqual({ col: 1, row: 0 });
+    expect(mirrorCell(0, 1, 2, 2, "long", "portrait")).toEqual({ col: 1, row: 1 });
+    expect(mirrorCell(0, 0, 2, 2, "short", "portrait")).toEqual({ col: 0, row: 1 });
+    expect(mirrorCell(1, 0, 2, 2, "short", "portrait")).toEqual({ col: 1, row: 1 });
+    expect(mirrorCellIndex(0, 2, 2, "long", "portrait")).toBe(1);
+    expect(mirrorCellIndex(0, 2, 2, "short", "portrait")).toBe(2);
+    expect(mirrorCellIndex(3, 2, 2, "long", "portrait")).toBe(2);
+    expect(mirrorCellIndex(3, 2, 2, "short", "portrait")).toBe(1);
   });
 
   it("emits front/back pairs in order, backs mirrored onto their fronts", () => {
@@ -287,8 +348,12 @@ describe("duplex pagination — (front sheet, back sheet) pairs, mirrored cells"
     expect(ids(plans[3]!.cells)).toEqual([null, null, "q-5", null]);
   });
 
-  it("1-per-sheet behaves exactly as today: front then back per card", () => {
-    const plans = buildFlashcardSheets(flashcardDeck(3), { ...MULTI, cardsPerPage: 1 });
+  it("1-per-sheet (custom mode) behaves exactly as today: front then back per card", () => {
+    const plans = buildFlashcardSheets(flashcardDeck(3), {
+      ...MULTI,
+      cardSizeMode: "custom",
+      cardsPerPage: 1,
+    });
     expect(plans.map((p) => p.kind)).toEqual([
       "front", "back", "front", "back", "front", "back",
     ]);
@@ -310,16 +375,84 @@ describe("duplex pagination — (front sheet, back sheet) pairs, mirrored cells"
     expect(ids(backs[1]!.cells)).toEqual([null, null, "q-5", null]);
   });
 
-  it("duplex flip defaults follow the sheet orientation", () => {
+  it("duplex flip defaults to long edge in both orientations (the printer default)", () => {
+    expect(defaultDuplexFlipFor("portrait")).toBe("long");
+    expect(defaultDuplexFlipFor("landscape")).toBe("long");
     expect(resolveDuplexFlip({ ...MULTI, orientation: "portrait", duplexFlip: undefined })).toBe(
-      "short",
+      "long",
     );
     expect(resolveDuplexFlip({ ...MULTI, orientation: "landscape", duplexFlip: undefined })).toBe(
       "long",
     );
-    expect(resolveDuplexFlip({ ...MULTI, orientation: "portrait", duplexFlip: "long" })).toBe(
-      "long",
+    // An explicit pick still wins.
+    expect(resolveDuplexFlip({ ...MULTI, orientation: "portrait", duplexFlip: "short" })).toBe(
+      "short",
     );
+  });
+
+  it("portrait 2×2: backs land behind their fronts for both flips", () => {
+    const portrait = { ...MULTI, orientation: "portrait" as const };
+    // Long edge on portrait swaps columns…
+    const longPlans = buildFlashcardSheets(flashcardDeck(5), {
+      ...portrait,
+      duplexFlip: "long",
+    });
+    expect(longPlans[0]!.cells.map((c) => c?.question.id)).toEqual(["q-1", "q-2", "q-3", "q-4"]);
+    expect(longPlans[1]!.cells.map((c) => c?.question.id)).toEqual(["q-2", "q-1", "q-4", "q-3"]);
+    // …including the partial sheet: q-5's front at cell 0, its back at
+    // the column mirror, cell 1.
+    const ids = (cells: (typeof longPlans)[number]["cells"]) =>
+      cells.map((c) => (c ? c.question.id : null));
+    expect(ids(longPlans[2]!.cells)).toEqual(["q-5", null, null, null]);
+    expect(ids(longPlans[3]!.cells)).toEqual([null, "q-5", null, null]);
+    // Short edge on portrait swaps rows.
+    const shortPlans = buildFlashcardSheets(flashcardDeck(4), {
+      ...portrait,
+      duplexFlip: "short",
+    });
+    expect(shortPlans[1]!.cells.map((c) => c?.question.id)).toEqual(["q-3", "q-4", "q-1", "q-2"]);
+    // Every back sits at the mirror of its front cell, either flip.
+    for (const [plans, flip] of [
+      [longPlans, "long"],
+      [shortPlans, "short"],
+    ] as const) {
+      plans[0]!.cells.forEach((front, i) => {
+        const mirrored = mirrorCellIndex(i, 2, 2, flip, "portrait");
+        expect(plans[1]!.cells[mirrored]?.question.id).toBe(front?.question.id);
+        expect(plans[1]!.cells[mirrored]?.kind).toBe("back");
+      });
+    }
+    // Fronts-only / backs-only portrait runs align the same way.
+    const backsOnly = buildFlashcardSheets(flashcardDeck(5), {
+      ...portrait,
+      duplexFlip: "long",
+      sides: "back",
+    });
+    expect(ids(backsOnly[0]!.cells)).toEqual(["q-2", "q-1", "q-4", "q-3"]);
+    expect(ids(backsOnly[1]!.cells)).toEqual([null, "q-5", null, null]);
+  });
+
+  it("portrait 1×2 (A5 2-up): long edge keeps the column, short edge swaps the rows", () => {
+    const a5 = {
+      ...MULTI,
+      sheetPaper: "a5" as const,
+      orientation: "portrait" as const,
+      cardsPerPage: 2,
+    };
+    const layout = resolveMultiCardLayout(a5)!;
+    expect(layout.gridCols).toBe(1);
+    expect(layout.gridRows).toBe(2);
+    // Long edge flips around the vertical axis: a 1-column grid maps
+    // onto itself, so each back stays in its front's row.
+    const longPlans = buildFlashcardSheets(flashcardDeck(3), { ...a5, duplexFlip: "long" });
+    expect(longPlans.map((p) => p.kind)).toEqual(["front", "back", "front", "back"]);
+    expect(longPlans[1]!.cells.map((c) => c?.question.id)).toEqual(["q-1", "q-2"]);
+    // Partial sheet: the lone front's back stays in the top cell.
+    expect(longPlans[3]!.cells.map((c) => (c ? c.question.id : null))).toEqual(["q-3", null]);
+    // Short edge flips around the horizontal axis: rows swap.
+    const shortPlans = buildFlashcardSheets(flashcardDeck(3), { ...a5, duplexFlip: "short" });
+    expect(shortPlans[1]!.cells.map((c) => c?.question.id)).toEqual(["q-2", "q-1"]);
+    expect(shortPlans[3]!.cells.map((c) => (c ? c.question.id : null))).toEqual([null, "q-3"]);
   });
 
   it("sheet counts count (front, back) pairs", () => {
@@ -398,21 +531,21 @@ describe("cut lines — front and back coincide under the flip", () => {
     const backLines = plans[3]!.cutLines!;
     // Partial pair: front has one occupied cell (top-left), back has
     // its mirror (bottom-left) — each draws its own right and bottom
-    // edges, and the long-edge mirror of the front's lines is the
-    // back's: vertical unchanged, horizontal 105 → 210−105 = 105.
+    // edges, and the landscape long-edge mirror of the front's lines
+    // is the back's: vertical unchanged, horizontal 105 → 210−105 = 105.
     expect(frontLines).toEqual({ verticalMm: [148.5], horizontalMm: [105] });
     expect(backLines).toEqual({ verticalMm: [148.5], horizontalMm: [105] });
-    expect(mirrorCutLines(frontLines, layout.sheetWmm, layout.sheetHmm, "long")).toEqual(
+    expect(mirrorCutLines(frontLines, layout.sheetWmm, layout.sheetHmm, "long", "landscape")).toEqual(
       backLines,
     );
     // Full pair: mirror the front lines and compare with the back's.
     const fullFront = plans[0]!.cutLines!;
     const fullBack = plans[1]!.cutLines!;
-    expect(mirrorCutLines(fullFront, layout.sheetWmm, layout.sheetHmm, "long")).toEqual(fullBack);
+    expect(mirrorCutLines(fullFront, layout.sheetWmm, layout.sheetHmm, "long", "landscape")).toEqual(fullBack);
     // Short-edge: vertical lines mirror left↔right, horizontal stay.
     const shortPlans = buildFlashcardSheets(flashcardDeck(5), { ...MULTI, duplexFlip: "short" });
     expect(
-      mirrorCutLines(shortPlans[0]!.cutLines!, layout.sheetWmm, layout.sheetHmm, "short"),
+      mirrorCutLines(shortPlans[0]!.cutLines!, layout.sheetWmm, layout.sheetHmm, "short", "landscape"),
     ).toEqual(shortPlans[1]!.cutLines!);
   });
 });
@@ -472,11 +605,11 @@ describe("font — a tile reads at the single-card size, never a grid scale", ()
 });
 
 describe("rendered sheets — footer numbering, cut lines, true-size grid", () => {
-  it("a 1-up multi-card run numbers its footers across the pairs", () => {
+  it("a 1-up multi-card run (custom mode) numbers its footers across the pairs", () => {
     const markup = renderToStaticMarkup(
       <DeckFlashcardsPaper
         deck={flashcardDeck(2)}
-        options={{ ...MULTI, cardsPerPage: 1 }}
+        options={{ ...MULTI, cardSizeMode: "custom", cardsPerPage: 1 }}
       />,
     );
     // 2 cards × (front + back) = 4 sheets; the 1-up grid leaves room
@@ -494,7 +627,7 @@ describe("rendered sheets — footer numbering, cut lines, true-size grid", () =
     );
     expect(markup).not.toContain("page 1 of 2");
     // …but the 1-up grid above the footer band keeps its footer.
-    const oneUp = resolveMultiCardLayout({ ...MULTI, cardsPerPage: 1 })!;
+    const oneUp = resolveMultiCardLayout({ ...MULTI, cardSizeMode: "custom", cardsPerPage: 1 })!;
     expect(multiCardFooterFits(oneUp, 0)).toBe(true);
   });
 
@@ -508,7 +641,7 @@ describe("rendered sheets — footer numbering, cut lines, true-size grid", () =
     expect(markup).toContain('data-cut-line="vertical"');
     expect(markup).toContain('data-cut-line="horizontal"');
     expect(markup).toContain("✂");
-    // Vertical divider at the 148mm join (+0.5mm centring offset).
+    // Vertical divider at the derived 148.5mm join.
     expect(markup).toContain('data-cut-mm="148.5"');
     expect(markup).toContain('data-cut-mm="105"');
   });
@@ -1024,6 +1157,9 @@ describe("multi-card on every paper size — never gated, never broken", () => {
           for (const cardOrientation of ["portrait", "landscape"] as const) {
             const options: DeckFlashcardsOptions = {
               ...MULTI,
+              // Independent sheet/card sizes are the custom escape
+              // hatch now; derived mode ignores the card size.
+              cardSizeMode: "custom",
               sheetPaper,
               cardPaper,
               orientation,
@@ -1073,6 +1209,7 @@ describe("custom card size — the card has its own dims", () => {
   it("uses customCardPaper, never the sheet's custom dims", () => {
     const custom = {
       ...MULTI,
+      cardSizeMode: "custom" as const,
       sheetPaper: "a4" as const,
       orientation: "portrait" as const,
       cardPaper: "custom" as const,
@@ -1100,6 +1237,7 @@ describe("custom card size — the card has its own dims", () => {
         deck={flashcardDeck(4)}
         options={{
           ...MULTI,
+          cardSizeMode: "custom",
           cardPaper: "custom",
           customCardPaper: { width: 100, height: 140, unit: "mm" },
           cardOrientation: "portrait",
@@ -1114,6 +1252,8 @@ describe("custom card size — the card has its own dims", () => {
 describe("card gap — space between cards, cut lines down the middle", () => {
   const GAP = {
     ...MULTI,
+    // The gap geometry below is the independent-card-size path.
+    cardSizeMode: "custom" as const,
     sheetPaper: "a3" as const,
     orientation: "landscape" as const,
     cardGapMm: 5,
@@ -1138,8 +1278,8 @@ describe("card gap — space between cards, cut lines down the middle", () => {
     expect(lines.verticalMm).toEqual([210]);
     expect(lines.horizontalMm).toEqual([148.5]);
     // Mirroring a centred grid maps every gap centre onto itself.
-    expect(mirrorCutLines(lines, 420, 297, "long")).toEqual(lines);
-    expect(mirrorCutLines(lines, 420, 297, "short")).toEqual(lines);
+    expect(mirrorCutLines(lines, 420, 297, "long", "landscape")).toEqual(lines);
+    expect(mirrorCutLines(lines, 420, 297, "short", "landscape")).toEqual(lines);
     // And on a partial sheet the printed front/back pairs agree.
     const plans = buildFlashcardSheets(flashcardDeck(3), GAP);
     expect(plans).toHaveLength(2);
@@ -1150,17 +1290,26 @@ describe("card gap — space between cards, cut lines down the middle", () => {
   it("a gap with no room clamps the count instead of shrinking the cards", () => {
     // A4 landscape is exactly 2× A6 landscape (297 = 2×148 + 1 mm slack),
     // so even a 5 mm gap leaves room for only one card across.
-    const tight = resolveMultiCardLayout({ ...MULTI, cardGapMm: 5 })!;
+    const tight = resolveMultiCardLayout({ ...MULTI, cardSizeMode: "custom", cardGapMm: 5 })!;
     expect(tight.maxFit).toBe(1);
     expect(tight.cardsPerPage).toBe(1);
     expect(tight.scale).toBe(1);
-    expect(multiCardCountWasClamped({ ...MULTI, cardGapMm: 5 })).toBe(true);
+    expect(multiCardCountWasClamped({ ...MULTI, cardSizeMode: "custom", cardGapMm: 5 })).toBe(true);
     // No gap is the old geometry: 296 mm of cards, centred with 0.5 mm spare.
-    const none = resolveMultiCardLayout({ ...MULTI, cardGapMm: 0 })!;
+    const none = resolveMultiCardLayout({ ...MULTI, cardSizeMode: "custom", cardGapMm: 0 })!;
     expect(none.gapMm).toBe(0);
     expect(none.renderedGapMm).toBe(0);
     expect(none.gridWmm).toBe(296);
     expect(none.offsetXmm).toBe(0.5);
+    // Derived mode takes the gap out of the card instead: the count
+    // holds and the sheet still tiles exactly.
+    const derived = resolveMultiCardLayout({ ...MULTI, cardGapMm: 5 })!;
+    expect(derived.cardsPerPage).toBe(4);
+    expect(derived.renderedCardWmm).toBe(146);
+    expect(derived.renderedCardHmm).toBe(102.5);
+    expect(derived.gridWmm).toBe(297);
+    expect(derived.gridHmm).toBe(210);
+    expect(multiCardCountWasClamped({ ...MULTI, cardGapMm: 5 })).toBe(false);
   });
 
   it("renders the gap between tiles and keeps every tile's design", () => {
@@ -1181,6 +1330,112 @@ describe("card gap — space between cards, cut lines down the middle", () => {
     const gap = markup.match(/gap:([\d.]+)px/);
     expect(gap).not.toBeNull();
     expect(parseFloat(gap![1]!)).toBeCloseTo(5 * (96 / 25.4), 2);
+  });
+});
+
+
+describe("derived N-up resolution — counts by sheet, fallback for small sheets", () => {
+  it("A5 offers 2 only; A4 and Letter offer 4 and 6; A6/A7 offer nothing", () => {
+    expect(availableMultiCardCounts({ ...MULTI, sheetPaper: "a5" })).toEqual([2]);
+    expect(availableMultiCardCounts({ ...MULTI, sheetPaper: "a4" })).toEqual([4, 6]);
+    expect(availableMultiCardCounts({ ...MULTI, sheetPaper: "letter" })).toEqual([4, 6]);
+    expect(availableMultiCardCounts({ ...MULTI, sheetPaper: "a3" })).toEqual([4, 6]);
+    expect(availableMultiCardCounts({ ...MULTI, sheetPaper: "a6" })).toEqual([]);
+    expect(availableMultiCardCounts({ ...MULTI, sheetPaper: "a7" })).toEqual([]);
+    // A saved 4 on A5 normalises to the only count A5 allows.
+    expect(effectiveCardsPerPage({ ...MULTI, sheetPaper: "a5", cardsPerPage: 4 })).toBe(2);
+    const a5 = resolveMultiCardLayout({ ...MULTI, sheetPaper: "a5", cardsPerPage: 4 })!;
+    expect(a5.renderedCardWmm).toBe(105);
+    expect(a5.renderedCardHmm).toBe(148);
+  });
+
+  it("a custom sheet is judged by area: A5-sized earns 2/4/6, smaller earns nothing", () => {
+    const big = {
+      ...MULTI,
+      sheetPaper: "custom" as const,
+      customPaper: { width: 210, height: 297, unit: "mm" as const },
+    };
+    expect(availableMultiCardCounts(big)).toEqual([2, 4, 6]);
+    const small = {
+      ...MULTI,
+      sheetPaper: "custom" as const,
+      customPaper: { width: 100, height: 100, unit: "mm" as const },
+    };
+    expect(availableMultiCardCounts(small)).toEqual([]);
+  });
+
+  it("a derived save on an A6 sheet falls back to the custom path, exactly", () => {
+    const derived = { ...MULTI, sheetPaper: "a6" as const };
+    const custom = { ...derived, cardSizeMode: "custom" as const };
+    // Same geometry as the pre-N-up model would have produced…
+    expect(resolveMultiCardLayout(derived)).toEqual(resolveMultiCardLayout(custom));
+    // …and the same sheets, backs mirrored the same way.
+    const ids = (options: DeckFlashcardsOptions) =>
+      buildFlashcardSheets(flashcardDeck(3), options).map((plan) =>
+        plan.cells.map((c) => (c ? `${c.question.id}-${c.kind}` : null)),
+      );
+    expect(ids(derived)).toEqual(ids(custom));
+    // But no derived counts are offered for the sheet, and no clamp
+    // is reported — derived mode has no fit-clamping to report.
+    expect(availableMultiCardCounts(derived)).toEqual([]);
+    expect(multiCardCountWasClamped({ ...derived, cardsPerPage: 12 })).toBe(false);
+  });
+
+  it("6-up divides A4 landscape into 3×2 cards of 99×105", () => {
+    const layout = resolveMultiCardLayout({ ...MULTI, cardsPerPage: 6 })!;
+    expect(layout.gridCols).toBe(3);
+    expect(layout.gridRows).toBe(2);
+    expect(layout.renderedCardWmm).toBe(99);
+    expect(layout.renderedCardHmm).toBe(105);
+    expect(layout.offsetXmm).toBe(0);
+    expect(layout.offsetYmm).toBe(0);
+  });
+});
+
+describe("cut-guide overlay and accent bar — on the card edge, never over the header", () => {
+  it("the overlay sits on the tile edge, not inside the margin-inset face", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={flashcardDeck(4)}
+        options={{
+          ...MULTI,
+          cutGuides: true,
+          margins: { top: 6, right: 6, bottom: 6, left: 6 },
+        }}
+      />,
+    );
+    expect(count(markup, "data-cut-guide-overlay")).toBe(8);
+    // The face itself carries no overlay: with 6mm margins the face is
+    // the content box, and the guide belongs 6mm further out, on the
+    // tile wrapper that spans the whole card.
+    const faceStart = markup.indexOf("<div data-flashcard-face");
+    const faceEnd = markup.indexOf("Card 1 of 4", faceStart);
+    expect(markup.slice(faceStart, faceEnd)).not.toContain("data-cut-guide-overlay");
+    // The overlay precedes its face inside the tile (it is the tile's
+    // child, painted over the tile's full box).
+    expect(markup.indexOf("data-cut-guide-overlay")).toBeLessThan(faceStart);
+  });
+
+  it("every face reserves the accent bar's 5px, single and tile alike", () => {
+    const single = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={flashcardDeck(1)}
+        options={{
+          ...defaultDeckFlashcardsOptions,
+          paper: "a6",
+          orientation: "landscape",
+          margins: { top: 0, right: 0, bottom: 0, left: 0 },
+          marginMm: 0,
+        }}
+      />,
+    );
+    const tiled = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={flashcardDeck(1)} options={MULTI} />,
+    );
+    // At 0 margins the header starts below the 5px bar instead of
+    // underneath it, in both modes — so the faces stay identical.
+    expect(count(single, "padding-top:5px")).toBe(2);
+    expect(count(tiled, "padding-top:5px")).toBe(2);
   });
 });
 
@@ -1212,6 +1467,9 @@ describe("studio — Multi-card sheets on every paper size, legacy option gone",
     for (const sheetPaper of PAPERS) {
       const markup = studioMarkup({
         ...MULTI,
+        // The Card size control is the custom escape hatch's; derived
+        // mode derives it from the sheet and count instead.
+        cardSizeMode: "custom",
         sheetPaper,
         orientation: "landscape",
         ...(sheetPaper === "custom"
@@ -1248,17 +1506,20 @@ describe("studio — Multi-card sheets on every paper size, legacy option gone",
     }
   });
 
-  it("the legacy chips are gone in multi-card mode too", () => {
+  it("the legacy tiling chips are gone in multi-card mode too", () => {
     const markup = studioMarkup({ ...MULTI, sheetPaper: "a4" });
     expect(markup).toContain("Multiple cards per sheet");
+    // Derived N-up legitimately offers "4 per sheet" / "6 per sheet"
+    // now — what must stay gone is the old 1-up tiling chip.
+    expect(markup).toContain("Cards per sheet");
+    expect(markup).toContain("4 per sheet");
     expect(markup).not.toContain("1 per sheet");
-    expect(markup).not.toContain("2 per sheet");
-    expect(markup).not.toContain("4 per sheet");
   });
 
   it("a custom card size shows its own control", () => {
     const markup = studioMarkup({
       ...MULTI,
+      cardSizeMode: "custom",
       sheetPaper: "a4",
       cardPaper: "custom",
       customCardPaper: { width: 100, height: 140, unit: "mm" },
