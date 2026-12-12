@@ -2773,7 +2773,15 @@ export function printStylesheet(
        readableAccent); the fallback is the default accent */
     --exam-accent: var(--exam-accent-print, #3b5bdb);
   }
-  .print-page:last-of-type { break-after: auto; page-break-after: auto; }
+  /* Only the actual last sheet skips the forced break. Each sheet is the
+     sole div inside its .preview-scale wrapper, so :last-of-type on the
+     sheet itself matched every sheet and cancelled break-after: page
+     for all of them — pagination survived on break-inside: avoid plus
+     the half-pixel height alone. The last sheet is the one inside the
+     flow's last wrapper (or, if a consumer ever renders sheets as direct
+     flow children, the flow's last child). */
+  .paper-flow > .preview-scale-wrap:last-child .print-page,
+  .paper-flow > .print-page:last-child { break-after: auto; page-break-after: auto; }
   .measure-pane { display: none !important; }
   /* Two-column flow: never strand a heading at the bottom of a column. */
   .paper-columns h1, .paper-columns h2, .paper-columns h3, .paper-columns h4 { break-after: avoid; }

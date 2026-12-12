@@ -2451,7 +2451,16 @@ export function modulePrintStylesheet(dims: { width: number; height: number }, c
        readableAccent); the fallback is the default accent */
     --exam-accent: var(--exam-accent-print, #3b5bdb);
   }
-  .print-page:last-of-type { break-after: auto; page-break-after: auto; }
+  /* Only the actual last sheet skips the forced break. Each sheet is the
+     sole div inside its .preview-scale wrapper, so :last-of-type on the
+     sheet itself matched every sheet and cancelled break-after: page
+     for all of them — pagination survived on break-inside: avoid plus
+     the half-pixel height alone. The last sheet is the one inside the
+     flow's last wrapper (or, if a consumer ever renders sheets as direct
+     flow children, the flow's last child). Same fix as printStylesheet
+     in course-paper.tsx — keep the two in sync. */
+  .paper-flow > .preview-scale-wrap:last-child .print-page,
+  .paper-flow > .print-page:last-child { break-after: auto; page-break-after: auto; }
   .module-paper { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   /* Dark washes (neon, sunset) print dark, so the ink flips light for
      those themes — the default dark ink would vanish into the wash. The

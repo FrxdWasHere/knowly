@@ -2095,6 +2095,11 @@ body {
   height: 5px;
   z-index: 2;
   pointer-events: none;
+  /* Chromium 109 fallback first: it drops a declaration containing
+     color-mix() whole, which took the bar with it. The plain gradient
+     (accent fading to transparent) paints there; browsers that know
+     color-mix() take the second declaration and keep the 28% tail. */
+  background: linear-gradient(90deg, var(--exam-accent), transparent);
   background: linear-gradient(
     90deg,
     var(--exam-accent),

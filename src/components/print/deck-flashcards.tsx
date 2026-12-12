@@ -11,11 +11,12 @@
  * Determinism: every shuffle on a front uses the question id as seed, so
  * front and back agree and a re-print is identical.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { MathText } from "@/components/math/math-text";
 import { LETTERS, paperThemeVars, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
 import { DEFAULT_DOCUMENT_FONT, documentThemeStyle } from "@/lib/document-themes";
 import { readableAccent } from "@/lib/print-colors";
+import { alphaCssColor } from "@/lib/chromium109-color-mix";
 import { displayAnswerLetter, seededShuffle, shuffleQuestionChoices } from "@/lib/question-display";
 import { isCardActive, isDue } from "@/lib/srs";
 import { mathRanges } from "@/lib/math";
@@ -47,10 +48,13 @@ import {
 } from "@/lib/print-options";
 import {
   availableCardsPerPage,
+  computeNUpLayout,
   computeSheetLayout,
   cutLinePositions,
   mirrorCellIndex,
   mmToPx,
+  multiCardAllowedCounts,
+  normalizeMultiCardCount,
   paperDimsMm,
   type CutLinePositions,
   type DuplexFlip,
@@ -90,28 +94,42 @@ export interface DeckFlashcardsOptions {
   /** Feature 124 — dashed cut lines plus a scissors marker on card edges. */
   cutGuides?: boolean;
   /**
-   * Multi-card sheets — sheet size and card size are independent, so the
-   * per-page control is available for every sheet size. Off
+   * Multi-card sheets — several cards imposed on one sheet. Off
    * (undefined/false) means single-card mode: one face per sheet at
    * true size.
    */
   multiCard?: boolean;
+  /**
+   * How the card size is chosen in multi-card mode. "derived" (the
+   * default) is the N-up model: the user picks the sheet and the count
+   * and the card size falls out of dividing the sheet, so the cards
+   * always tile it exactly. "custom" is the advanced escape hatch —
+   * the old independent card size (`cardPaper` / `customCardPaper` /
+   * `cardOrientation`), fit-clamped onto the sheet. Unset means
+   * derived; a derived save on a sheet too small to divide (A6/A7, a
+   * small custom sheet) falls back to the custom path so it still
+   * prints exactly as it did before the N-up model existed.
+   */
+  cardSizeMode?: "derived" | "custom";
   /** Sheet paper in multi-card mode (A4 default). */
   sheetPaper?: PaperSizeId;
-  /** Target flashcard size in multi-card mode (A6 default). */
+  /** Target flashcard size in custom card-size mode (A6 default). */
   cardPaper?: PaperSizeId;
   /** User-defined card size, used when `cardPaper` is "custom". */
   customCardPaper?: CustomPaperSize;
-  /** Card orientation in multi-card mode (landscape default). */
+  /** Card orientation in custom card-size mode (landscape default). */
   cardOrientation?: PaperOrientation;
-  /** Cards on one sheet in multi-card mode (4 default), clamped to fit. */
+  /** Cards on one sheet in multi-card mode (4 default). Derived mode
+   *  normalises it onto the counts the sheet allows; custom mode
+   *  clamps it to what fits. */
   cardsPerPage?: number;
   /** Gap between cards on a multi-card sheet, in millimetres
    *  (0 default = edge-to-edge tiling; cut lines run down the centre
    *  of the gap). */
   cardGapMm?: number;
-  /** Duplex flip in multi-card mode; unset follows the sheet orientation
-   *  (portrait → short edge, landscape → long edge). */
+  /** Duplex flip in multi-card mode; unset means long edge, the
+   *  printer duplex default, in either orientation (see
+   *  `defaultDuplexFlipFor`). */
   duplexFlip?: DuplexFlip;
   /** Content margin inside each sheet, in millimetres (0–25, Small = 6).
    *  Legacy uniform margin — kept for old saves; `margins` wins when set. */
@@ -130,7 +148,9 @@ export interface DeckFlashcardsOptions {
   imageDpi?: 150 | 200 | 300;
 }
 
-export const STORAGE_KEY_DECK_FLASHCARDS_PRINT = "knowly.deck-flashcards-print.v1";
+export const STORAGE_KEY_DECK_FLASHCARDS_PRINT = "knowly.deck-flashcards-print.v2";
+/** The pre-N-up save key, kept only so the studio can migrate old saves. */
+export const STORAGE_KEY_DECK_FLASHCARDS_PRINT_V1 = "knowly.deck-flashcards-print.v1";
 
 export const defaultDeckFlashcardsOptions: DeckFlashcardsOptions = {
   paper: "a6",
@@ -145,16 +165,16 @@ export const defaultDeckFlashcardsOptions: DeckFlashcardsOptions = {
   cutGuides: false,
   // Multi-card mode is off by default: old saves (no new fields) load
   // exactly as today. Turning it on applies the preset below (A4 sheet,
-  // 4× A6 landscape cards) — see `multiCardPreset` in the studio.
+  // 4-up derived cards) — see `multiCardPreset` in the studio.
   multiCard: false,
+  cardSizeMode: "derived",
   sheetPaper: "a4",
   cardPaper: "a6",
   cardOrientation: "landscape",
   cardsPerPage: 4,
   cardGapMm: 0,
-  // No `duplexFlip` here on purpose: unset means "follow the sheet
-  // orientation" (portrait → short edge, landscape → long edge), so a
-  // portrait sheet never inherits the landscape preset's long edge.
+  // No `duplexFlip` here on purpose: unset means the long-edge
+  // default in either orientation (see `defaultDuplexFlipFor`).
   marginMm: 6,
   // No `margins` here on purpose: the studio loads saved options by
   // spreading them over these defaults, and a per-side setting in the
@@ -190,6 +210,31 @@ export function flashcardFontPx(
   const pt = normalizeFontSizePt(fontSizePt);
   if (pt !== undefined) return fontPtToPx(pt);
   const base = paper === "a7" ? 11 : paper === "a6" ? 11.5 : 12.5;
+  if (fontScale === "small") return base - 1;
+  if (fontScale === "large") return base + 1;
+  return base;
+}
+
+/**
+ * The same body-size ladder for a derived N-up card, whose size is a
+ * pair of millimetres rather than a named paper: the shorter side
+ * decides, mirroring the named sizes (an A7-ish card reads at 11px,
+ * A6-ish at 11.5px, A5-ish and up at 12.5px), the font-scale option
+ * nudges it one point either way, and a chosen point size wins
+ * outright — exactly as `flashcardFontPx` resolves. The studio's
+ * font-size dropdown reads this too, so the size it shows is the size
+ * that prints.
+ */
+export function flashcardFontPxForCardMm(
+  cardWmm: number,
+  cardHmm: number,
+  fontScale?: PaperFontScale,
+  fontSizePt?: number,
+): number {
+  const pt = normalizeFontSizePt(fontSizePt);
+  if (pt !== undefined) return fontPtToPx(pt);
+  const shorter = Math.min(cardWmm, cardHmm);
+  const base = shorter <= 80 ? 11 : shorter <= 120 ? 11.5 : 12.5;
   if (fontScale === "small") return base - 1;
   if (fontScale === "large") return base + 1;
   return base;
@@ -277,7 +322,7 @@ export function buildFlashcardSides(
     .filter((question) => (typeFilter === "all" ? true : question.type === typeFilter))
     .filter((question) => {
       if (subset === "all") return true;
-      if (subset === "bookmarked") return deck.bookmarks.includes(question.id);
+      if (subset === "bookmarked") return (deck.bookmarks ?? []).includes(question.id);
       const card = deck.srs?.[question.id];
       if (subset === "due") return isDue(card, now);
       if (subset === "missed") return (card?.lapses ?? 0) > 0;
@@ -323,7 +368,9 @@ export function flashcardSheetCount(
 }
 
 /* --------------------------------------------------------------------- *
- * Multi-card sheets — sheet size and card size are independent.
+ * Multi-card sheets — N-up imposition by default (sheet + count in,
+ * card size derived), with the independent custom card size kept as
+ * the advanced escape hatch.
  * --------------------------------------------------------------------- */
 
 /** True when the new sheet/card mode is on; old saves (no flag) stay single-card. */
@@ -331,9 +378,18 @@ export function isMultiCard(options: DeckFlashcardsOptions): boolean {
   return options.multiCard === true;
 }
 
-/** The duplex flip a sheet orientation implies when the user has not picked one. */
-export function defaultDuplexFlipFor(orientation: PaperOrientation): DuplexFlip {
-  return orientation === "portrait" ? "short" : "long";
+/**
+ * The duplex flip assumed when the user has not picked one: long edge
+ * in both orientations, because that is what printer duplex defaults
+ * to ("flip on long edge" is the out-of-the-box setting for portrait
+ * and landscape alike). Portrait used to default to short edge here,
+ * which — combined with mirroring that ignored orientation — put
+ * every portrait back behind the wrong front. The orientation is
+ * still taken so callers (and a future per-orientation default) do
+ * not have to change shape.
+ */
+export function defaultDuplexFlipFor(_orientation: PaperOrientation): DuplexFlip {
+  return "long";
 }
 
 /** The flip in force: the user's pick, else the orientation default. */
@@ -361,14 +417,27 @@ export function resolveMultiCardMargins(options: DeckFlashcardsOptions): PrintMa
 }
 
 /**
- * The sheet/card geometry for a multi-card save, or null in single-card mode.
- * Normalises at use, so a save missing any new field still resolves to
- * the preset (A4 sheet, A6 landscape cards, 4 per page).
+ * The N-up counts a derived-mode save may offer, or null when the
+ * save is not derived multi-card at all (single-card mode, or the
+ * custom card-size escape hatch). An empty list means derived mode on
+ * a sheet too small to divide — the layout then falls back to the
+ * custom path so old A6/A7-sheet saves still print as they did.
  */
-export function resolveMultiCardLayout(
-  options: DeckFlashcardsOptions,
-): MultiCardSheetLayout | null {
-  if (!isMultiCard(options)) return null;
+function derivedMultiCardCounts(options: DeckFlashcardsOptions): number[] | null {
+  if (!isMultiCard(options) || options.cardSizeMode === "custom") return null;
+  return multiCardAllowedCounts(
+    normalizeFlashcardsPaper(options.sheetPaper ?? "a4"),
+    options.customPaper,
+  );
+}
+
+/**
+ * The custom card-size geometry: sheet and card are independent sizes
+ * and the requested count is clamped to what fits at true size. This
+ * is the pre-N-up path, kept unchanged for the advanced escape hatch
+ * (and as the derived fallback on sheets too small to divide).
+ */
+function resolveCustomCardLayout(options: DeckFlashcardsOptions): MultiCardSheetLayout {
   const sheet = paperDimsMm(
     normalizeFlashcardsPaper(options.sheetPaper ?? "a4"),
     options.orientation ?? "portrait",
@@ -393,20 +462,63 @@ export function resolveMultiCardLayout(
   });
 }
 
-/** Per-page counts the sheet/card combination can actually offer. */
+/**
+ * The sheet/card geometry for a multi-card save, or null in single-card mode.
+ * Normalises at use, so a save missing any new field still resolves to
+ * the preset (A4 sheet, 4-up). Derived mode divides the sheet by the
+ * normalised count — the cards tile it exactly, with any gap coming
+ * out of the card size — unless the sheet is too small to divide, in
+ * which case the custom path below prints the save exactly as the
+ * pre-N-up model did. Custom mode is that path directly.
+ */
+export function resolveMultiCardLayout(
+  options: DeckFlashcardsOptions,
+): MultiCardSheetLayout | null {
+  if (!isMultiCard(options)) return null;
+  const allowed = derivedMultiCardCounts(options);
+  if (allowed !== null && allowed.length > 0) {
+    const sheet = paperDimsMm(
+      normalizeFlashcardsPaper(options.sheetPaper ?? "a4"),
+      options.orientation ?? "portrait",
+      options.customPaper,
+    );
+    return computeNUpLayout({
+      sheetWmm: sheet.widthMm,
+      sheetHmm: sheet.heightMm,
+      count: normalizeMultiCardCount(options.cardsPerPage, allowed),
+      gapMm: options.cardGapMm ?? 0,
+    });
+  }
+  return resolveCustomCardLayout(options);
+}
+
+/**
+ * Per-page counts the sheet can actually offer. Derived mode offers
+ * exactly the sheet's N-up counts (none when the sheet is too small
+ * to divide, even though such a save still prints via the custom
+ * fallback); custom mode offers what fits the independent card size.
+ */
 export function availableMultiCardCounts(options: DeckFlashcardsOptions): number[] {
+  const allowed = derivedMultiCardCounts(options);
+  if (allowed !== null) return allowed;
   const layout = resolveMultiCardLayout(options);
   return layout ? availableCardsPerPage(layout.maxFit) : [];
 }
 
-/** The per-page count in force in multi-card mode (clamped to fit); 1 in single-card mode. */
+/** The per-page count in force in multi-card mode; 1 in single-card mode. */
 export function effectiveCardsPerPage(options: DeckFlashcardsOptions): number {
   const layout = resolveMultiCardLayout(options);
   return layout ? layout.cardsPerPage : 1;
 }
 
-/** True when the requested count had to be clamped down to fit the sheet. */
+/**
+ * True when the requested count had to be clamped down to fit the
+ * sheet. Derived mode never fit-clamps — the count is normalised onto
+ * the sheet's allowed counts and the card size absorbs the rest — so
+ * only the custom path can report a clamp.
+ */
 export function multiCardCountWasClamped(options: DeckFlashcardsOptions): boolean {
+  if (derivedMultiCardCounts(options) !== null) return false;
   const layout = resolveMultiCardLayout(options);
   if (!layout) return false;
   const requested =
@@ -557,7 +669,14 @@ export function buildFlashcardSheets(
       // this pair's front sheet — reading-order position i mirrors to
       // mirrorCellIndex(i), even on a partial sheet.
       backGroup.forEach((side, i) => {
-        cells[mirrorCellIndex(i, layout.gridCols, layout.gridRows, flip)] = side;
+        const mirrored = mirrorCellIndex(
+          i,
+          layout.gridCols,
+          layout.gridRows,
+          flip,
+          options.orientation ?? "portrait",
+        );
+        cells[mirrored] = side;
       });
       plans.push({
         kind: "back",
@@ -601,8 +720,12 @@ export function multiCardFooterFits(layout: MultiCardSheetLayout, padBottomPx: n
  * the sheet, so it fills its printed page like the HTML sheets do; the
  * HTML sheets that were flattened successfully are hidden by their
  * `data-sheet-index`, while sheets that fell back to HTML (not in
- * `hiddenSheetIndexes`) print as normal. The image pages live outside
- * `.paper-flow`, so the print stylesheet's flow rules never touch them.
+ * `hiddenSheetIndexes`) print as normal. The image pages sit inside
+ * `.paper-flow` at their own sheet's position — right after that
+ * sheet's (print-hidden) HTML — so a sheet that fell back to HTML
+ * prints in plan order between its flattened neighbours instead of
+ * after every image, which is what keeps duplex front/back pairing
+ * intact in a mixed run.
  */
 export function flashcardImagePrintStylesheet(
   dims: { width: number; height: number },
@@ -625,7 +748,12 @@ export function flashcardImagePrintStylesheet(
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
-  .flashcard-image-page:last-of-type { break-after: auto; page-break-after: auto; }
+  /* Only an image page that is truly the last thing in the flow drops
+     its trailing break; one followed by a fallback HTML sheet must
+     keep it, or the two would share a printed page. (:last-of-type
+     cannot say that here — the flow's children are all divs, image
+     pages and sheet wrappers alike.) */
+  .paper-flow > .flashcard-image-page:last-child { break-after: auto; page-break-after: auto; }
   .flashcard-image-page img { display: block; width: 100%; height: 100%; }
 ${hidden ? `${hidden}\n` : ""}}`;
 }
@@ -716,7 +844,7 @@ export function FilledBlanksText({ text, fills }: { text: string; fills: string[
 export function splitFillBlankAnswer(question: Question): string[] | null {
   const blankCount = countBlanks(question.question);
   if (blankCount === 0) return null;
-  const parts = question.answer
+  const parts = (question.answer ?? "")
     .split(ITEM_SEP)
     .map((part) => part.trim())
     .filter(Boolean);
@@ -816,7 +944,7 @@ function NoOptionsNote() {
 }
 
 function AnswerFallback({ question }: { question: Question }) {
-  const text = displayAnswer(question);
+  const text = displayAnswer(question) ?? "";
   return (
     <p className="text-[1.05em] font-medium leading-snug">
       <MathText text={text.trim() ? text : "—"} />
@@ -981,7 +1109,7 @@ function BackBody({ side }: { side: FlashcardSide }) {
             // Never default an invalid stored answer to "False" — a typo
             // would print as a confident wrong answer. Show the raw answer
             // (or an em dash) so bad data is visible instead of wrong.
-            const raw = question.answer.trim();
+            const raw = question.answer?.trim() ?? "";
             const norm = raw.toLowerCase();
             if (norm === "true" || norm === "false") {
               return (
@@ -1124,24 +1252,20 @@ function BackBody({ side }: { side: FlashcardSide }) {
  * Sheet + paper
  * --------------------------------------------------------------------- */
 
-/** One card face: header, question, front/back body. With cut guides on,
- * the face wears a dashed outline and a scissors marker — both painted
- * as overlays on top of the face, never as its own border or padding:
- * toggling the guides must not move or resize anything (the old
- * `p-2` + border on the face itself inset the content by 9px a side
- * whenever the guides were on). */
+/** One card face: header, question, front/back body. The cut-guide
+ * outline is NOT painted here — it belongs on the card edge, and the
+ * face sits inside the card's margin inset, so the sheet paints it on
+ * the tile/sheet wrapper instead (see `CutGuideOverlay`). */
 function FlashcardFace({
   deck,
   side,
   totalCards,
   fontPx,
-  cutGuides,
 }: {
   deck: Deck;
   side: FlashcardSide;
   totalCards: number;
   fontPx: number;
-  cutGuides: boolean;
 }) {
   const isFront = side.kind === "front";
   return (
@@ -1153,20 +1277,16 @@ function FlashcardFace({
         fontFamily: "var(--document-body-font)",
         lineHeight: 1.55,
         color: "var(--document-ink, #1f2937)",
+        // Reserve the accent bar's height: the sheet's ::before (and
+        // each tile's bar) is a 5px overlay across the card's top
+        // edge in both print styles, so at 0 margins the header used
+        // to sit underneath it. Reserving it in the face — identically
+        // for a single card and a tile — keeps the two byte-identical
+        // and the header clear of the bar at every margin. (The
+        // terminal theme's bar is 3px; the extra 2px is invisible.)
+        paddingTop: 5,
       }}
     >
-      {cutGuides && (
-        <div
-          data-cut-guide-overlay
-          aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-sm border border-dashed border-foreground/50"
-        />
-      )}
-      {cutGuides && (
-        <span aria-hidden className="absolute right-1 top-0.5 text-[10px] text-muted-foreground">
-          ✂
-        </span>
-      )}
       <div className="flex items-baseline justify-between gap-3">
         <p
           className="text-[10px] font-semibold uppercase tracking-[0.2em]"
@@ -1209,6 +1329,31 @@ function FlashcardFace({
   );
 }
 
+/**
+ * The cut-guide outline and scissors marker for one card, painted on
+ * the card's own wrapper (a multi-card tile, or the single-card sheet
+ * wrapper) so the dashed line runs down the card edge itself — on the
+ * face it sat on the content box, inset by whatever margin was set,
+ * which is not where anyone cuts. Both nodes are absolute overlays,
+ * never border or padding: toggling the guides must not move or
+ * resize anything (the old `p-2` + border on the face itself inset
+ * the content by 9px a side whenever the guides were on).
+ */
+function CutGuideOverlay() {
+  return (
+    <>
+      <div
+        data-cut-guide-overlay
+        aria-hidden
+        className="pointer-events-none absolute inset-0 rounded-sm border border-dashed border-foreground/50"
+      />
+      <span aria-hidden className="absolute right-1 top-0.5 text-[10px] text-muted-foreground">
+        ✂
+      </span>
+    </>
+  );
+}
+
 function FlashcardSheet({
   deck,
   plan,
@@ -1219,6 +1364,7 @@ function FlashcardSheet({
   scale,
   cutGuides,
   margins,
+  accentHex,
 }: {
   deck: Deck;
   /** The sheet plan: grid cells in reading order (null = empty cell). */
@@ -1231,6 +1377,14 @@ function FlashcardSheet({
   fontPx: number;
   scale: number;
   cutGuides: boolean;
+  /**
+   * The resolved accent colour, threaded down so the tile bar's fade
+   * can be precomputed to rgba(): the color-mix() form is dropped
+   * whole by Chromium 109 (the WebView2 floor), taking the bar with
+   * it. The var(--exam-accent) end of the gradient stays a var so
+   * print pinning still applies.
+   */
+  accentHex: string;
   /**
    * Per-side content margins, already resolved to four sides in mm.
    * Legacy sheets apply them as sheet padding; multi-card sheets
@@ -1273,10 +1427,31 @@ function FlashcardSheet({
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const [fontSize, setFontSize] = useState(fontPx);
   const [clipped, setClipped] = useState(false);
+  // What the fit measurement actually depends on, as one stable string:
+  // the faces' content, the card/sheet geometry they are poured into,
+  // and the margins. Keying the reset on this (not just `fontPx`)
+  // means a sheet whose content, margins or layout changed starts
+  // measuring again from the full size instead of keeping a shrink —
+  // or a clipped flag — earned by different content. A string, not
+  // the plan object: plans are rebuilt on every paper render, so
+  // object identity would reset (and re-shrink) on unrelated renders,
+  // while identical content keeps an identical key and never loops.
+  const fitKey = JSON.stringify([
+    dims.width,
+    dims.height,
+    plan.gridCols,
+    plan.gridRows,
+    plan.layout?.renderedCardWmm ?? null,
+    plan.layout?.renderedCardHmm ?? null,
+    plan.layout?.renderedGapMm ?? null,
+    margins,
+    totalCards,
+    sides.map((side) => [side.kind, side.question, side.display]),
+  ]);
   useEffect(() => {
     setFontSize(fontPx);
     setClipped(false);
-  }, [fontPx]);
+  }, [fontPx, fitKey]);
   useLayoutEffect(() => {
     const sheet = sheetRef.current;
     if (!sheet) return;
@@ -1398,16 +1573,22 @@ function FlashcardSheet({
                       className="deck-flashcard-tile-bar pointer-events-none absolute inset-x-0 top-0"
                       style={{
                         zIndex: 2,
-                        background:
-                          "linear-gradient(90deg, var(--exam-accent), color-mix(in srgb, var(--exam-accent) 28%, transparent))",
+                        // Fade precomputed to rgba() for Chromium 109,
+                        // which drops color-mix() declarations whole;
+                        // the raw mix remains the fallback when the
+                        // accent cannot be parsed.
+                        background: `linear-gradient(90deg, var(--exam-accent), ${
+                          alphaCssColor(accentHex, 28) ??
+                          "color-mix(in srgb, var(--exam-accent) 28%, transparent)"
+                        })`,
                       }}
                     />
+                    {cutGuides && <CutGuideOverlay />}
                     <FlashcardFace
                       deck={deck}
                       side={side}
                       totalCards={totalCards}
                       fontPx={faceFontPx * shrink}
-                      cutGuides={cutGuides}
                     />
                   </div>
                 ) : (
@@ -1419,16 +1600,21 @@ function FlashcardSheet({
             // Single-card mode: one face per sheet, at full size.
             <div
               style={{
+                // Relative in both guide states, so toggling the
+                // guides changes nothing but the overlay nodes. The
+                // wrapper fills the sheet, so the overlay's inset-0
+                // is the card (sheet) edge, outside the margins.
+                position: "relative",
                 padding: cssPadding(padTop, padRight, padBottom, padLeft),
                 height: "100%",
               }}
             >
+              {cutGuides && <CutGuideOverlay />}
               <FlashcardFace
                 deck={deck}
                 side={sides[0]!}
                 totalCards={totalCards}
                 fontPx={faceFontPx * shrink}
-                cutGuides={cutGuides}
               />
             </div>
           )}
@@ -1457,8 +1643,10 @@ function FlashcardSheet({
             </>
           )}
           {clipped && (
+            // Preview-only diagnostic: it must never reach paper, or
+            // the warning itself would print on the clipped card.
             <div
-              className="absolute inset-x-0"
+              className="print-hide absolute inset-x-0"
               style={{
                 bottom: footerBottomOffset(padBottom) + 26,
                 paddingLeft: padLeft,
@@ -1502,6 +1690,7 @@ export function DeckFlashcardsPaper({
   deck,
   options,
   printImagePages,
+  now,
 }: {
   deck: Deck;
   options: DeckFlashcardsOptions;
@@ -1511,19 +1700,40 @@ export function DeckFlashcardsPaper({
    * the normal HTML print — the sheets print exactly as before.
    */
   printImagePages?: readonly (string | null)[] | null;
+  /**
+   * The instant the "due" subset is judged at. The studio passes the
+   * same `now` it gave `flashcardSheetCount`, so the counts it shows
+   * and the sheets below can never disagree about a card that came
+   * due between the two reads. Unset reads the clock at render.
+   */
+  now?: number;
 }) {
-  // Multi-card mode prints on the SHEET paper at the CARD paper's base
-  // type size; single-card mode prints on the card paper itself, as before.
+  // Multi-card mode prints on the SHEET paper; single-card mode prints
+  // on the card paper itself, as before. The base type size follows
+  // the card: a derived N-up card sizes its type from its derived
+  // millimetres, a custom card from its named paper (the fallback on
+  // a sheet too small to divide is the custom path, type included, so
+  // those saves print exactly as they did).
   const multi = isMultiCard(options);
   const paper = normalizeFlashcardsPaper(options.paper);
   const dims = multi
     ? multiCardSheetDims(options)
     : getPaperDims(paper, options.orientation, options.customPaper);
-  const fontPx = flashcardFontPx(
-    multi ? normalizeFlashcardsPaper(options.cardPaper ?? "a6") : paper,
-    options.fontScale,
-    options.fontSizePt,
-  );
+  const layout = multi ? resolveMultiCardLayout(options) : null;
+  const derivedCounts = derivedMultiCardCounts(options);
+  const fontPx =
+    layout && derivedCounts !== null && derivedCounts.length > 0
+      ? flashcardFontPxForCardMm(
+          layout.renderedCardWmm,
+          layout.renderedCardHmm,
+          options.fontScale,
+          options.fontSizePt,
+        )
+      : flashcardFontPx(
+          multi ? normalizeFlashcardsPaper(options.cardPaper ?? "a6") : paper,
+          options.fontScale,
+          options.fontSizePt,
+        );
   const skin = paperThemeVars(options.theme, options.palette, deck.color);
 
   /* Same legibility probe as CoursePaper: measure the accent against white
@@ -1542,7 +1752,7 @@ export function DeckFlashcardsPaper({
   // One plan per printed sheet — (front, back) pairs in multi-card
   // mode, one face per sheet in single-card mode — so the sheet count,
   // the footer numbering and the studio counts all read the same list.
-  const plans = buildFlashcardSheets(deck, options);
+  const plans = buildFlashcardSheets(deck, options, now);
   const totalCards = new Set(
     plans.flatMap((plan) => plan.cells).filter(Boolean).map((side) => side!.question.id),
   ).size;
@@ -1564,15 +1774,24 @@ export function DeckFlashcardsPaper({
 
   // Print-as-image: the sheets that flattened get an <img> page each and
   // their HTML sheet is hidden in print; sheets that fell back (null)
-  // keep their HTML sheet. The image pages are `print-only hidden` —
-  // invisible on screen, shown in print — like the exam route's
-  // print-only copies.
+  // keep their HTML sheet. Each image page is emitted inside the flow
+  // at its own sheet's position, right after that sheet's HTML — the
+  // HTML stays for the preview (and is print-hidden when flattened),
+  // the image page is `print-only hidden` (invisible on screen, shown
+  // in print, like the exam route's print-only copies), and the
+  // printed sequence is plan order either way. Emitting every image
+  // after the whole flow instead would print a fallback sheet before
+  // all the images and break duplex front/back pairing.
   const imageMode = printImagePages != null;
   const flattenedIndexes = imageMode
     ? printImagePages
         .map((dataUrl, index) => (dataUrl ? index : -1))
         .filter((index) => index >= 0)
     : [];
+  // Image pages beyond the plan list (a stale rasterize after the
+  // options changed) still print, after the last sheet, rather than
+  // silently vanishing.
+  const extraImagePages = imageMode ? printImagePages.slice(plans.length) : [];
 
   return (
     <div
@@ -1602,40 +1821,54 @@ export function DeckFlashcardsPaper({
         <style>{flashcardImagePrintStylesheet(dims, flattenedIndexes)}</style>
       )}
       <div ref={stageRef} className="paper-flow flex w-full flex-col items-center gap-7">
-        {plans.map((plan, planIndex) => (
-          <FlashcardSheet
-            key={`sheet-${planIndex}`}
-            deck={deck}
-            plan={plan}
-            sheetIndex={planIndex}
-            totalCards={totalCards}
-            dims={dims}
-            fontPx={fontPx}
-            scale={scale}
-            margins={
-              multi
-                ? resolveMultiCardMargins(options)
-                : resolvePrintMargins(
-                    options.margins,
-                    options.marginMm,
-                    PRINT_MARGIN_DEFAULT_MM,
-                  )
-            }
-            cutGuides={options.cutGuides ?? false}
-          />
-        ))}
+        {plans.map((plan, planIndex) => {
+          const dataUrl = imageMode ? printImagePages[planIndex] : null;
+          return (
+            <Fragment key={`sheet-${planIndex}`}>
+              <FlashcardSheet
+                deck={deck}
+                plan={plan}
+                sheetIndex={planIndex}
+                totalCards={totalCards}
+                dims={dims}
+                fontPx={fontPx}
+                scale={scale}
+                margins={
+                  multi
+                    ? resolveMultiCardMargins(options)
+                    : resolvePrintMargins(
+                        options.margins,
+                        options.marginMm,
+                        PRINT_MARGIN_DEFAULT_MM,
+                      )
+                }
+                cutGuides={options.cutGuides ?? false}
+                accentHex={paperAccent ?? skin.accent}
+              />
+              {dataUrl ? (
+                <div
+                  key={`image-sheet-${planIndex}`}
+                  className="print-only hidden flashcard-image-page"
+                  aria-hidden
+                >
+                  <img src={dataUrl} alt="" />
+                </div>
+              ) : null}
+            </Fragment>
+          );
+        })}
+        {extraImagePages.map((dataUrl, extraIndex) =>
+          dataUrl ? (
+            <div
+              key={`image-sheet-extra-${extraIndex}`}
+              className="print-only hidden flashcard-image-page"
+              aria-hidden
+            >
+              <img src={dataUrl} alt="" />
+            </div>
+          ) : null,
+        )}
       </div>
-      {imageMode && (
-        <div className="print-only hidden flashcard-image-pages" aria-hidden>
-          {printImagePages.map((dataUrl, index) =>
-            dataUrl ? (
-              <div key={`image-sheet-${index}`} className="flashcard-image-page">
-                <img src={dataUrl} alt="" />
-              </div>
-            ) : null,
-          )}
-        </div>
-      )}
     </div>
   );
 }
