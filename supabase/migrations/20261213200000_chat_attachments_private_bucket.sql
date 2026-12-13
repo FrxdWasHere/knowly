@@ -92,8 +92,19 @@ create policy "chat-attachments uploader delete" on storage.objects
   );
 
 -- If knowly-images still has the pre-split chat-attachments branch
--- (old combined file), recreate its three policies with only the
--- banners and group-icons branches. Guarded: is_thread_admin arrives
+-- (old combined file), recreate its three policies: upload/update
+-- keep only the banners and group-icons branches (no new public
+-- chat uploads), while DELETE keeps a legacy chat-attachments
+-- branch (thread members, chat-attachments/<thread-id>/...) so
+-- unsending a pre-split message can still remove its public object
+-- instead of silently leaving it served. The app only deletes its
+-- own messages; this matches the pre-split delete scope.
+--
+-- Deploy order: ship a marker-capable client before/with this
+-- migration. Older clients treat chat-attachment:// markers as
+-- URLs (unreadable) and lose public-bucket chat uploads once the
+-- upload branch closes; re-running this SQL is not a client
+-- rollback. Guarded: is_thread_admin arrives
 -- with the 5.2.3 section of the combined file; without it there is
 -- nothing to recreate yet.
 do $$
@@ -141,6 +152,9 @@ begin
             or ((storage.foldername(name))[1] = 'group-icons'
              and (storage.foldername(name))[2] ~ '^[0-9a-f-]{36}$'
              and public.is_thread_admin((storage.foldername(name))[2]::uuid))
+            or ((storage.foldername(name))[1] = 'chat-attachments'
+             and (storage.foldername(name))[2] ~ '^[0-9a-f-]{36}$'
+             and public.is_thread_member((storage.foldername(name))[2]::uuid))
           )
         );
     $pol$;

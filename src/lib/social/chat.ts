@@ -264,24 +264,32 @@ export async function deleteMessage(messageId: string): Promise<SocialResult<nul
   if (!auth.ok) return auth;
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
-  // SEC-15: fetch the attachment URL first so deleting/unsending a
-  // message also removes the file from the private chat-attachments
-  // bucket instead of leaving an orphaned copy behind.
+  // SEC-15: fetch the attachment reference first and delete the
+  // FILE before the message row. If cleanup cannot verify the
+  // object is gone, keep the message and report failure — the
+  // reference needed to retry survives, and success never claims
+  // an erasure that did not happen.
   const existing = await client
     .from("chat_messages")
     .select("attachment_url")
     .eq("id", messageId)
     .eq("sender_id", auth.userId)
     .maybeSingle();
+  if (existing.error) return wrapQuery(existing);
+  const attachmentUrl = (existing.data as { attachment_url?: string | null } | null)
+    ?.attachment_url;
+  if (attachmentUrl && !(await deleteChatAttachmentFile(attachmentUrl))) {
+    return socialError(
+      "unknown",
+      "Could not delete the attachment file, so the message was kept. Check your connection and try unsending again.",
+    );
+  }
   const result = await client
     .from("chat_messages")
     .delete()
     .eq("id", messageId)
     .eq("sender_id", auth.userId);
   if (result.error) return wrapQuery(result);
-  await deleteChatAttachmentFile(
-    (existing.data as { attachment_url?: string | null } | null)?.attachment_url,
-  );
   return { ok: true, data: null };
 }
 

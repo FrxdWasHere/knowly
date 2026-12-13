@@ -62,12 +62,55 @@ export function getPrivacyPreferences(): PrivacyPreferences {
   }
 }
 
-/** Persists preferences. Never throws (a full localStorage must not break chat). */
-export function savePrivacyPreferences(prefs: PrivacyPreferences): void {
+/**
+ * Persists preferences and reports whether the write landed.
+ * Never throws (a full localStorage must not break chat), but a
+ * failed write returns false so callers do not display an opt-out
+ * as saved when the effective preference never changed. On success
+ * same-tab listeners are notified; other tabs hear the storage
+ * event.
+ */
+export function savePrivacyPreferences(prefs: PrivacyPreferences): boolean {
   try {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined") return false;
     window.localStorage.setItem(PRIVACY_PREFS_KEY, JSON.stringify(prefs));
   } catch (err) {
     console.warn("[Privacy preferences] Could not save preferences:", err);
+    return false;
   }
+  notifyPrivacyPreferencesChanged();
+  return true;
+}
+
+const PRIVACY_PREFS_EVENT = "knowly:privacy-preferences-changed";
+
+function notifyPrivacyPreferencesChanged(): void {
+  try {
+    window.dispatchEvent(new Event(PRIVACY_PREFS_EVENT));
+  } catch {
+    // Notification is best-effort; storage remains the source of truth.
+  }
+}
+
+/**
+ * Subscribe to preference changes from this tab (save) and other
+ * tabs (storage event). The callback receives the freshly read
+ * preferences. Returns an unsubscribe function.
+ */
+export function subscribePrivacyPreferences(
+  callback: (prefs: PrivacyPreferences) => void,
+): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onLocal = () => callback(getPrivacyPreferences());
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === PRIVACY_PREFS_KEY || event.key === null) {
+      callback(getPrivacyPreferences());
+    }
+  };
+  window.addEventListener(PRIVACY_PREFS_EVENT, onLocal);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(PRIVACY_PREFS_EVENT, onLocal);
+    window.removeEventListener("storage", onStorage);
+  };
 }

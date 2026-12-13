@@ -56,6 +56,13 @@ function fakeClient() {
         },
         remove: (paths: string[]) => {
           calls.push(["remove", bucket, paths]);
+          return Promise.resolve({
+            data: paths.map((name) => ({ name })),
+            error: null,
+          });
+        },
+        list: (folder: string) => {
+          calls.push(["list", bucket, folder]);
           return Promise.resolve({ data: [], error: null });
         },
       }),
@@ -158,14 +165,58 @@ describe("forward copy and unsend delete", () => {
   it("deletes from the right bucket for markers and legacy URLs", async () => {
     const { client, calls } = fakeClient();
     mocks.client = client;
-    await deleteChatAttachmentFile(MARKER);
-    await deleteChatAttachmentFile(
-      "https://x.supabase.co/storage/v1/object/public/knowly-images/chat-attachments/t1/a.pdf",
-    );
-    await deleteChatAttachmentFile("https://example.com/a.pdf");
+    await expect(deleteChatAttachmentFile(MARKER)).resolves.toBe(true);
+    await expect(
+      deleteChatAttachmentFile(
+        "https://x.supabase.co/storage/v1/object/public/knowly-images/chat-attachments/t1/a.pdf",
+      ),
+    ).resolves.toBe(true);
+    await expect(deleteChatAttachmentFile("https://example.com/a.pdf")).resolves.toBe(true);
     expect(calls).toEqual([
       ["remove", CHAT_ATTACHMENT_BUCKET, [PATH]],
       ["remove", "knowly-images", ["chat-attachments/t1/a.pdf"]],
     ]);
+  });
+
+  it("reports failure when removal errors or the object survives", async () => {
+    const failing = fakeClient();
+    failing.client.storage.from = (() => ({
+      remove: () => Promise.resolve({ data: null, error: { message: "denied" } }),
+      list: () => Promise.resolve({ data: [], error: null }),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    })) as any;
+    mocks.client = failing.client;
+    await expect(deleteChatAttachmentFile(MARKER)).resolves.toBe(false);
+
+    // Empty remove result + object still listed = RLS silently
+    // refused; must not claim erasure.
+    const surviving = fakeClient();
+    surviving.client.storage.from = (() => ({
+      remove: () => Promise.resolve({ data: [], error: null }),
+      list: () => Promise.resolve({ data: [{ name: "abc123.pdf" }], error: null }),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    })) as any;
+    mocks.client = surviving.client;
+    await expect(deleteChatAttachmentFile(MARKER)).resolves.toBe(false);
+
+    // Empty remove result + object absent = already gone, verified.
+    const gone = fakeClient();
+    gone.client.storage.from = (() => ({
+      remove: () => Promise.resolve({ data: [], error: null }),
+      list: () => Promise.resolve({ data: [], error: null }),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    })) as any;
+    mocks.client = gone.client;
+    await expect(deleteChatAttachmentFile(MARKER)).resolves.toBe(true);
+  });
+
+  it("malformed legacy URLs parse to null and never reject cleanup", async () => {
+    const malformed =
+      "https://x.supabase.co/storage/v1/object/public/knowly-images/chat-attachments/t1/%E0%A4%A.pdf";
+    expect(legacyChatAttachmentPath(malformed)).toBeNull();
+    const { client, calls } = fakeClient();
+    mocks.client = client;
+    await expect(deleteChatAttachmentFile(malformed)).resolves.toBe(true);
+    expect(calls).toEqual([]);
   });
 });

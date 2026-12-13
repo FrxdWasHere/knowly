@@ -63,7 +63,7 @@ export function PauseCardButton({
   };
 
   return (
-    <span className={cn("inline-flex items-center gap-0.5", className)}>
+    <span className={cn("inline-flex items-center gap-3", className)}>
       <button
         type="button"
         onClick={togglePause}

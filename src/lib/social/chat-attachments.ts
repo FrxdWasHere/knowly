@@ -19,7 +19,12 @@
  *
  * Legacy messages (sent before the split) may carry a public
  * `knowly-images/chat-attachments/...` URL; those still render
- * as-is and still delete their object on unsend.
+ * as-is. The split migration keeps a delete-only policy branch for
+ * that prefix so unsend can still remove the legacy object, while
+ * uploads/updates there stay closed. Deploy order matters: ship a
+ * marker-capable client before (or with) the migration — older
+ * clients treat markers as URLs and cannot render them, and their
+ * public-bucket uploads stop working once the policy branch closes.
  */
 import {
   getSocialClient,
@@ -70,7 +75,14 @@ export function legacyChatAttachmentPath(url: string): string | null {
   const marker = `/storage/v1/object/public/${IMAGE_UPLOAD_BUCKET}/`;
   const at = url.indexOf(marker);
   if (at === -1) return null;
-  const path = decodeURIComponent(url.slice(at + marker.length).split("?")[0]);
+  let path: string;
+  try {
+    path = decodeURIComponent(url.slice(at + marker.length).split("?")[0]);
+  } catch {
+    // Malformed percent-encoding in a stored URL: not a path we can
+    // act on, and cleanup must never reject because of it.
+    return null;
+  }
   if (!path.startsWith("chat-attachments/")) return null;
   return path;
 }
@@ -164,28 +176,43 @@ export async function copyChatAttachmentForForward(
 }
 
 /**
- * Best-effort delete of a chat attachment object on message
- * delete/unsend (SEC-15): private-bucket marker or legacy public
- * URL. Never throws; orphan cleanup must not break deletion.
+ * Delete a chat attachment object on message delete/unsend
+ * (SEC-15): private-bucket marker or legacy public URL. Returns
+ * true only when the object is verified gone (or there was nothing
+ * of ours to delete: external/demo values). Callers delete the file
+ * BEFORE the message row and keep the message when this returns
+ * false, so a failed cleanup is visible and retryable instead of
+ * an orphan nobody can reference. Never throws.
  */
 export async function deleteChatAttachmentFile(
   value: string | null | undefined,
-): Promise<void> {
-  if (!value) return;
-  const privatePath = parseChatAttachmentMarker(value);
-  const legacyPath = privatePath ? null : legacyChatAttachmentPath(value);
-  if (!privatePath && !legacyPath) return;
+): Promise<boolean> {
+  if (!value) return true;
   try {
+    const privatePath = parseChatAttachmentMarker(value);
+    const legacyPath = privatePath ? null : legacyChatAttachmentPath(value);
+    if (!privatePath && !legacyPath) return true;
     const client = getSocialClient();
-    if (!client) return;
-    if (privatePath) {
-      await client.storage.from(CHAT_ATTACHMENT_BUCKET).remove([privatePath]);
-      signedUrlCache.delete(privatePath);
-    } else if (legacyPath) {
-      await client.storage.from(IMAGE_UPLOAD_BUCKET).remove([legacyPath]);
-    }
+    if (!client) return false;
+    const bucket = privatePath ? CHAT_ATTACHMENT_BUCKET : IMAGE_UPLOAD_BUCKET;
+    const path = (privatePath ?? legacyPath) as string;
+    const removed = await client.storage.from(bucket).remove([path]);
+    if (removed.error) return false;
+    if (privatePath) signedUrlCache.delete(privatePath);
+    if (Array.isArray(removed.data) && removed.data.length > 0) return true;
+    // Empty result is ambiguous: already gone, or RLS silently
+    // refused (the legacy pre-split trap). Verify absence by
+    // listing the parent folder before claiming erasure.
+    const slash = path.lastIndexOf("/");
+    const folder = slash === -1 ? "" : path.slice(0, slash);
+    const fileName = slash === -1 ? path : path.slice(slash + 1);
+    const listed = await client.storage
+      .from(bucket)
+      .list(folder, { search: fileName, limit: 100 });
+    if (listed.error || !Array.isArray(listed.data)) return false;
+    return !listed.data.some((entry) => entry?.name === fileName);
   } catch {
-    // Orphan cleanup must never break message deletion.
+    return false;
   }
 }
 

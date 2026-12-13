@@ -103,6 +103,7 @@ import {
 import {
   getPrivacyPreferences,
   savePrivacyPreferences,
+  subscribePrivacyPreferences,
   type PrivacyPreferences,
 } from "@/lib/social/privacy-preferences";
 import { ChatPushSetup } from "@/components/social/chat-push-setup";
@@ -384,12 +385,20 @@ function SettingsPage() {
     getPrivacyPreferences,
   );
   const setPrivacyPref = (patch: Partial<PrivacyPreferences>) => {
-    setPrivacyPrefsState((prev) => {
-      const next = { ...prev, ...patch };
-      savePrivacyPreferences(next);
-      return next;
-    });
+    const next = { ...privacyPrefs, ...patch };
+    if (!savePrivacyPreferences(next)) {
+      // Do not show the opt-out as saved when persistence failed:
+      // the switch stays on the effective preference.
+      toast.error("Could not save that privacy setting on this device.");
+      return;
+    }
+    setPrivacyPrefsState(next);
   };
+  // Keep the switches in step with changes from another tab.
+  useEffect(
+    () => subscribePrivacyPreferences((prefs) => setPrivacyPrefsState(prefs)),
+    [],
+  );
   const [chatPermission, setChatPermission] = useState<ChatNotificationPermission>(
     getChatNotificationPermission,
   );

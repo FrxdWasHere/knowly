@@ -13,7 +13,7 @@
  * the row's body paragraph is the whole message. Presentational only;
  * renders with renderToStaticMarkup in tests.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileText } from "lucide-react";
 import { findSticker, formatFileSize } from "@/lib/social/chat-express";
 import type { ChatMessage } from "@/lib/social/types";
@@ -22,33 +22,77 @@ import { isSafeHttpsUrl, isSafeVoiceUrl } from "@/lib/safe-url";
 import {
   parseChatAttachmentMarker,
   resolveChatAttachmentUrl,
+  SIGNED_URL_TTL_SECONDS,
 } from "@/lib/social/chat-attachments";
 
 /**
  * Exchange a stored attachment value for a viewable URL. Private
- * markers resolve to a short-lived signed URL on view (refreshed
- * from cache shortly before expiry); legacy/external/demo values
- * pass through synchronously. Null while a marker is resolving or
- * when it cannot be resolved (not a member, demo, offline).
+ * markers resolve to a short-lived signed URL on view; legacy /
+ * external / demo values pass through synchronously.
+ *
+ * A marker that fails to resolve (offline, transient error) is
+ * retried when connectivity returns and via the placeholder's
+ * retry button, so the attachment appears without leaving the
+ * conversation. A resolved URL is refreshed shortly before its
+ * signed expiry while the message stays mounted, so full-size and
+ * download links never point at an expired signature.
  */
-function useResolvedAttachmentUrl(value: string | null): string | null {
+function useResolvedAttachmentUrl(value: string | null): {
+  url: string | null;
+  failed: boolean;
+  retry: () => void;
+} {
   const isMarker = parseChatAttachmentMarker(value) !== null;
   const [resolved, setResolved] = useState<string | null>(isMarker ? null : value);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const resolvedRef = useRef<string | null>(null);
+  resolvedRef.current = resolved;
+
   useEffect(() => {
     if (!isMarker) {
       setResolved(value);
+      setFailed(false);
       return;
     }
     let cancelled = false;
-    setResolved(null);
-    void resolveChatAttachmentUrl(value).then((url) => {
-      if (!cancelled) setResolved(url);
-    });
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const resolve = () => {
+      // Re-resolve periodically: cache hits are free, and once the
+      // cached signature enters its early-refresh margin the next
+      // resolve mints a fresh one before expiry — however old the
+      // cached URL was when we mounted. Scheduled regardless of
+      // outcome so one failed refresh does not end the chain.
+      refreshTimer = setTimeout(
+        resolve,
+        Math.min(4 * 60 * 1000, SIGNED_URL_TTL_SECONDS * 1000),
+      );
+      void resolveChatAttachmentUrl(value).then((url) => {
+        if (cancelled) return;
+        if (url) {
+          setResolved(url);
+          setFailed(false);
+        } else if (!resolvedRef.current) {
+          setFailed(true);
+        }
+      });
+    };
+    if (attempt === 0) setResolved(null);
+    setFailed(false);
+    resolve();
+    const onOnline = () => {
+      if (!resolvedRef.current) resolve();
+    };
+    window.addEventListener("online", onOnline);
     return () => {
       cancelled = true;
+      if (refreshTimer !== null) clearTimeout(refreshTimer);
+      window.removeEventListener("online", onOnline);
     };
-  }, [value, isMarker]);
-  return resolved;
+  }, [value, isMarker, attempt]);
+
+  return { url: resolved, failed, retry };
 }
 
 export function ChatMessageMedia({ message }: { message: ChatMessage }) {
@@ -56,7 +100,7 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
   const stored = message.attachment_url ?? null;
   const meta = message.attachment_meta;
   const isMarker = parseChatAttachmentMarker(stored) !== null;
-  const url = useResolvedAttachmentUrl(stored);
+  const { url, failed, retry } = useResolvedAttachmentUrl(stored);
 
   if (kind === "text" || !stored) return null;
   // SEC-36: attachment URLs are other users' DB rows — https only
@@ -73,7 +117,16 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
         role="status"
       >
         <FileText className="size-5 shrink-0" aria-hidden />
-        <span className="truncate">{meta?.name ?? "Attachment"}</span>
+        <span className="min-w-0 flex-1 truncate">{meta?.name ?? "Attachment"}</span>
+        {failed && (
+          <button
+            type="button"
+            onClick={retry}
+            className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-surface-2"
+          >
+            Retry
+          </button>
+        )}
       </div>
     );
   }
@@ -132,7 +185,6 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
     return (
       <div className="mt-1.5 max-w-md">
         <VoiceNotePlayer src={url} durationMs={meta?.duration_ms} />
-        referrerPolicy="no-referrer"
       </div>
     );
   }

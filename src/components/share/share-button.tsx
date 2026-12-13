@@ -275,7 +275,23 @@ function ShareDialog({
     setRemoving(true);
     setError(null);
     try {
-      await deleteShareLink(user.id, resourceType, resourceId);
+      // Bound the wait: a stalled request must not trap the user in
+      // the confirmation dialog. The delete may still land after the
+      // timeout; the error copy says so instead of claiming success.
+      await Promise.race([
+        deleteShareLink(user.id, resourceType, resourceId),
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () =>
+              reject(
+                new Error(
+                  "Removing the link is taking too long. It may still be removed — reload to check before creating a new one.",
+                ),
+              ),
+            15_000,
+          ),
+        ),
+      ]);
       setToken(null);
       setCustomSlug("");
       setSavedCustomSlug(null);

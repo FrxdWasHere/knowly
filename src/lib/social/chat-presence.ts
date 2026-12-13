@@ -27,7 +27,10 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { getSocialClient } from "./social-client";
 import { getDemoMyId, hasDemoSocial, isDemoSocialActive } from "./demo-social";
-import { getPrivacyPreferences } from "./privacy-preferences";
+import {
+  getPrivacyPreferences,
+  subscribePrivacyPreferences,
+} from "./privacy-preferences";
 
 /** Realtime channel name for one thread's presence + typing. */
 export function presenceChannelName(threadId: string): string {
@@ -372,6 +375,33 @@ export function subscribeToChatPresence(
     emitTyping();
   };
 
+  // Reconcile tracking with the showPresence preference, including
+  // changes made after subscribing (this tab or another): untrack
+  // when it turns off, track when it turns back on — no reconnect.
+  let subscribed = false;
+  let tracking = false;
+  const reconcilePresence = () => {
+    if (!subscribed) return;
+    const show = getPrivacyPreferences().showPresence;
+    try {
+      if (show && !tracking) {
+        tracking = true;
+        void channel.track({
+          user_id: myId,
+          display_name: displayName,
+          typing: myTyping,
+          online_at: new Date().toISOString(),
+        });
+      } else if (!show && tracking) {
+        tracking = false;
+        void channel.untrack();
+      }
+    } catch {
+      // Tracking failed: presence just stays as it was.
+    }
+  };
+  const unsubscribePrefs = subscribePrivacyPreferences(reconcilePresence);
+
   try {
     channel
       .on("presence", { event: "sync" }, handleSync)
@@ -382,25 +412,18 @@ export function subscribeToChatPresence(
       })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
+          subscribed = true;
           // Privacy opt-out (audit item 6): appear offline — subscribe
           // to see friends, but never track my own presence.
-          if (getPrivacyPreferences().showPresence) {
-            try {
-              void channel.track({
-                user_id: myId,
-                display_name: displayName,
-                typing: false,
-                online_at: new Date().toISOString(),
-              });
-            } catch {
-              // Tracking failed: presence just stays empty.
-            }
-          }
+          reconcilePresence();
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          subscribed = false;
+          tracking = false;
           callbacks.onPresenceUnavailable?.();
         }
       });
   } catch {
+    unsubscribePrefs();
     callbacks.onPresenceUnavailable?.();
     return noopSubscription();
   }
@@ -436,7 +459,7 @@ export function subscribeToChatPresence(
         event: TYPING_EVENT,
         payload: { user_id: myId, display_name: displayName, typing: isTyping, at: now },
       });
-      if (transition && getPrivacyPreferences().showPresence) {
+      if (transition && tracking && getPrivacyPreferences().showPresence) {
         void channel.track({
           user_id: myId,
           display_name: displayName,
@@ -451,6 +474,7 @@ export function subscribeToChatPresence(
 
   return {
     unsubscribe: () => {
+      unsubscribePrefs();
       if (sweepTimer !== null) clearInterval(sweepTimer);
       try {
         if (myTyping) {
@@ -527,6 +551,32 @@ export function subscribeToGlobalChatPresence(
     callbacks.onPresenceSync?.(state);
   };
 
+  // Same reconciliation as the thread channel: preference changes
+  // (this tab or another) untrack/track without a reconnect.
+  let subscribed = false;
+  let tracking = false;
+  const reconcilePresence = () => {
+    if (!subscribed) return;
+    const show = getPrivacyPreferences().showPresence;
+    try {
+      if (show && !tracking) {
+        tracking = true;
+        void channel.track({
+          user_id: myId,
+          display_name: displayName,
+          typing: false,
+          online_at: new Date().toISOString(),
+        });
+      } else if (!show && tracking) {
+        tracking = false;
+        void channel.untrack();
+      }
+    } catch {
+      // Tracking failed: presence just stays as it was.
+    }
+  };
+  const unsubscribePrefs = subscribePrivacyPreferences(reconcilePresence);
+
   try {
     channel
       .on("presence", { event: "sync" }, emitSync)
@@ -534,29 +584,23 @@ export function subscribeToGlobalChatPresence(
       .on("presence", { event: "leave" }, emitSync)
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
+          subscribed = true;
           // Privacy opt-out (audit item 6): appear offline globally.
-          if (getPrivacyPreferences().showPresence) {
-            try {
-              void channel.track({
-                user_id: myId,
-                display_name: displayName,
-                typing: false,
-                online_at: new Date().toISOString(),
-              });
-            } catch {
-              // Tracking failed: presence just stays empty.
-            }
-          }
+          reconcilePresence();
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          subscribed = false;
+          tracking = false;
           callbacks.onPresenceUnavailable?.();
         }
       });
   } catch {
+    unsubscribePrefs();
     callbacks.onPresenceUnavailable?.();
     return () => {};
   }
 
   return () => {
+    unsubscribePrefs();
     try {
       void client.removeChannel(channel);
     } catch {

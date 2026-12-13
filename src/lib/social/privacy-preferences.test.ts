@@ -18,6 +18,7 @@ import {
   getPrivacyPreferences,
   PRIVACY_PREFS_KEY,
   savePrivacyPreferences,
+  subscribePrivacyPreferences,
 } from "./privacy-preferences";
 import { DECLINE_COOLDOWN_DAYS, isDeclineCooldownActive } from "./friendships";
 import { isMissingDeleteAccountFunctionError } from "../account-deletion";
@@ -35,6 +36,61 @@ describe("privacy preferences", () => {
     expect(prefs.joinLeagues).toBe(false);
     expect(prefs.sendTyping).toBe(true);
     window.localStorage.removeItem(PRIVACY_PREFS_KEY);
+  });
+
+  it("reports a failed write instead of claiming success", () => {
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: () => null,
+        setItem: () => {
+          throw new Error("quota");
+        },
+        removeItem: () => {},
+      },
+      dispatchEvent: () => true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+    expect(
+      savePrivacyPreferences({ ...DEFAULT_PRIVACY_PREFERENCES, showPresence: false }),
+    ).toBe(false);
+  });
+
+  it("notifies subscribers on save and on cross-tab storage events", () => {
+    const listeners = new Map<string, Set<(event: unknown) => void>>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => localStore.get(key) ?? null,
+        setItem: (key: string, value: string) => void localStore.set(key, value),
+        removeItem: (key: string) => void localStore.delete(key),
+      },
+      dispatchEvent: (event: { type: string }) => {
+        for (const fn of listeners.get(event.type) ?? []) fn(event);
+        return true;
+      },
+      addEventListener: (type: string, fn: (event: unknown) => void) => {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type)?.add(fn);
+      },
+      removeEventListener: (type: string, fn: (event: unknown) => void) => {
+        listeners.get(type)?.delete(fn);
+      },
+    });
+    const seen: boolean[] = [];
+    const unsubscribe = subscribePrivacyPreferences((prefs) => seen.push(prefs.showPresence));
+    expect(
+      savePrivacyPreferences({ ...DEFAULT_PRIVACY_PREFERENCES, showPresence: false }),
+    ).toBe(true);
+    // Another tab writes directly, then the storage event arrives.
+    localStore.set(
+      PRIVACY_PREFS_KEY,
+      JSON.stringify({ ...DEFAULT_PRIVACY_PREFERENCES, showPresence: true }),
+    );
+    for (const fn of listeners.get("storage") ?? []) fn({ key: PRIVACY_PREFS_KEY });
+    expect(seen).toEqual([false, true]);
+    unsubscribe();
+    savePrivacyPreferences({ ...DEFAULT_PRIVACY_PREFERENCES, showPresence: false });
+    expect(seen).toEqual([false, true]);
   });
 
   it("repairs a corrupt blob to defaults", () => {
