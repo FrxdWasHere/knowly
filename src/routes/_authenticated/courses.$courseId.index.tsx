@@ -274,8 +274,8 @@ function CourseOverviewPage() {
             </div>
             <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
               <div
-                className="h-full rounded-full transition-paper duration-(--motion-entrance)"
-                style={{ width: `${stats.percent}%`, background: course.color }}
+                className="h-full w-full origin-left rounded-full transition-transform duration-(--motion-entrance) ease-(--ease-out-paper)"
+                style={{ transform: `scaleX(${stats.percent / 100})`, background: course.color }}
               />
             </div>
             <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">

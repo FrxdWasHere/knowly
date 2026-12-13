@@ -846,8 +846,8 @@ function PrintExamPage() {
                   <div className="space-y-1">
                     <div className="h-2 w-full overflow-hidden rounded-full bg-border">
                       <div
-                        className="h-full bg-primary transition-paper duration-(--motion-emphasized) ease-out"
-                        style={{ width: `${percent}%` }}
+                        className="h-full w-full origin-left bg-primary transition-transform duration-(--motion-emphasized) ease-(--ease-out-paper)"
+                        style={{ transform: `scaleX(${percent / 100})` }}
                       />
                     </div>
                     <div className="text-right text-xs text-muted-foreground tabular-nums">

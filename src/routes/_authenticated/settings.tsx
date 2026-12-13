@@ -1555,11 +1555,11 @@ function SettingsPage() {
             >
               <div
                 className={cn(
-                  "h-full rounded-full transition-[width]",
+                  "h-full w-full origin-left rounded-full transition-transform duration-(--motion-standard)",
                   (usage?.percent ?? 0) >= 80 ? "bg-destructive" : "bg-primary",
                 )}
                 style={{
-                  width: `${usage?.percent ?? Math.min(100, ((usage?.usedBytes ?? 0) / 5_000_000) * 100)}%`,
+                  transform: `scaleX(${(usage?.percent ?? Math.min(100, ((usage?.usedBytes ?? 0) / 5_000_000) * 100)) / 100})`,
                 }}
               />
             </div>

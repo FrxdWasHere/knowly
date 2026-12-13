@@ -562,9 +562,9 @@ function CourseLessonPage() {
           </span>
           <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2">
             <div
-              className="h-full rounded-full transition-paper duration-(--motion-entrance)"
+              className="h-full w-full origin-left rounded-full transition-transform duration-(--motion-entrance) ease-(--ease-out-paper)"
               style={{
-                width: `${coursePercent}%`,
+                transform: `scaleX(${coursePercent / 100})`,
                 background: course.color,
               }}
             />

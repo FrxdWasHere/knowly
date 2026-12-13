@@ -131,8 +131,8 @@ export function ArenaDemo() {
           aria-label="Forgetting Curve boss health"
         >
           <div
-            className="h-full rounded-full bg-destructive transition-paper duration-(--motion-entrance)"
-            style={{ width: `${bossPct}%` }}
+            className="h-full w-full origin-left rounded-full transition-transform duration-(--motion-entrance) ease-(--ease-out-paper) bg-destructive"
+            style={{ transform: `scaleX(${bossPct / 100})` }}
           />
         </div>
       </div>

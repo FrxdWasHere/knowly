@@ -359,8 +359,8 @@ export function DeckArena({ deckId }: { deckId: string }) {
 
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-secondary">
         <div
-          className="h-full rounded-full bg-primary transition-paper duration-(--motion-entrance) ease-out"
-          style={{ width: `${progress}%` }}
+          className="h-full w-full origin-left rounded-full transition-transform duration-(--motion-entrance) ease-(--ease-out-paper) bg-primary"
+          style={{ transform: `scaleX(${progress / 100})` }}
         />
       </div>
 

@@ -727,7 +727,7 @@ body {
 @utility transition-paper {
   transition-property: background-color, border-color, color, fill, stroke,
     opacity, box-shadow, transform;
-  /* A duration-*/ease-* utility alongside sets --tw-duration/--tw-ease
+  /* A duration or ease utility alongside sets --tw-duration/--tw-ease
    * and wins through these vars regardless of cascade order. */
   transition-duration: var(--tw-duration, var(--motion-standard));
   transition-timing-function: var(--tw-ease, var(--ease-standard));

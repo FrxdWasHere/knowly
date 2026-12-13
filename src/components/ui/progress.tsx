@@ -26,8 +26,8 @@ const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(
         {...props}
       >
         <div
-          className="h-full rounded-full bg-primary transition-[width] duration-300"
-          style={{ width: `${pct}%` }}
+          className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-(--motion-emphasized) ease-(--ease-out-paper)"
+          style={{ transform: `scaleX(${pct / 100})` }}
         />
       </div>
     );

@@ -380,8 +380,8 @@ export function DeveloperDashboard() {
               {storageUsage?.percent != null && (
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
                   <div
-                    className="h-full rounded-full bg-primary transition-[width]"
-                    style={{ width: `${storageUsage.percent}%` }}
+                    className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-(--motion-standard)"
+                    style={{ transform: `scaleX(${storageUsage.percent / 100})` }}
                   />
                 </div>
               )}

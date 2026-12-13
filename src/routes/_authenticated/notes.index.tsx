@@ -392,8 +392,8 @@ function NotesLibraryPage() {
             aria-valuemax={pdfProgress.total}
           >
             <div
-              className="h-full rounded-full bg-primary transition-[width]"
-              style={{ width: `${(pdfProgress.page / Math.max(1, pdfProgress.total)) * 100}%` }}
+              className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-(--motion-standard)"
+              style={{ transform: `scaleX(${pdfProgress.page / Math.max(1, pdfProgress.total)})` }}
             />
           </div>
         </div>

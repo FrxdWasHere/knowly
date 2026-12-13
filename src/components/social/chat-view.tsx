@@ -586,7 +586,7 @@ function RailIcon({
         aria-current={selected || undefined}
         title={title}
         className={cn(
-          "block shrink-0 transition-transform hover:scale-[1.03]",
+          "block shrink-0 transition-shadow hover:ring-2 hover:ring-primary/50",
           shape === "circle" ? "rounded-full" : "rounded-2xl",
           selected && "ring-2 ring-primary",
         )}

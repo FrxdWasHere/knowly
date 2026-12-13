@@ -949,7 +949,7 @@ function Onboarding() {
             className="h-2 w-20 overflow-hidden rounded-full bg-border/70 sm:w-32"
           >
             <div
-              className="h-full origin-left rounded-full bg-primary transition-transform duration-700 ease-out"
+              className="h-full origin-left rounded-full bg-primary transition-transform duration-[calc(700ms/var(--speed,1))] ease-(--ease-out-paper)"
               style={{ transform: `scaleX(${progress / 100})` }}
             />
           </div>
@@ -1030,7 +1030,7 @@ function Onboarding() {
                         strokeWidth="3"
                         strokeLinecap="round"
                         strokeDasharray={`${Math.max(1, progress * 0.974)} 100`}
-                        className="transition-paper duration-(--motion-entrance) ease-out"
+                        className="transition-[stroke-dasharray] duration-(--motion-entrance) ease-(--ease-out-paper)"
                       />
                     </svg>
                     <span className="text-[10px] font-semibold tabular-nums text-foreground">

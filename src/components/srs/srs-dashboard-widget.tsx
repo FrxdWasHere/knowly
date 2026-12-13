@@ -120,10 +120,10 @@ export function SrsDashboardWidget({ decks, dailyNewCardCap }: { decks: Deck[]; 
                 <span className="text-[10px] text-muted-foreground">{d.count || ""}</span>
                 <div
                   className={cn(
-                    "w-full min-w-3 rounded-t-md transition-paper duration-(--motion-entrance)",
+                    "h-12 w-full min-w-3 origin-bottom rounded-t-md transition-transform duration-(--motion-entrance) ease-(--ease-out-paper)",
                     d.isToday ? "bg-primary" : "bg-primary/35",
                   )}
-                  style={{ height: `${Math.max(3, (d.count / peak) * 48)}px` }}
+                  style={{ transform: `scaleY(${Math.max(3 / 48, d.count / peak)})` }}
                   title={`${d.count} card${d.count === 1 ? "" : "s"} on ${d.key}`}
                 />
                 <span

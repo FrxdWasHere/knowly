@@ -800,8 +800,8 @@ export function AppShell({
                   </div>
                   <div className="mt-2 h-2 overflow-hidden rounded-full border-[2px] border-border bg-surface-2">
                     <div
-                      className="h-full rounded-full bg-primary transition-paper duration-700 ease-out"
-                      style={{ width: `${pct}%` }}
+                      className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-[calc(700ms/var(--speed,1))] ease-(--ease-out-paper)"
+                      style={{ transform: `scaleX(${pct / 100})` }}
                     />
                   </div>
                 </div>
@@ -1143,8 +1143,8 @@ function CourseSidebar({
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-sidebar-accent">
             <div
-              className="h-full rounded-full transition-paper duration-(--motion-entrance)"
-              style={{ width: `${stats.percent}%`, background: course.color }}
+              className="h-full w-full origin-left rounded-full transition-transform duration-(--motion-entrance) ease-(--ease-out-paper)"
+              style={{ transform: `scaleX(${stats.percent / 100})`, background: course.color }}
             />
           </div>
         </div>
