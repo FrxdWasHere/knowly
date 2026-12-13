@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  ArrowDown,
+  ArrowUp,
   AtSign,
   BarChart3,
   Bell,
   BookOpen,
   CalendarCheck,
+  ChevronRight,
   Cloud,
   Contrast,
   Download,
@@ -16,28 +19,25 @@ import {
   HardDrive,
   ImagePlus,
   Keyboard,
+  KeyRound,
   Lightbulb,
   ListChecks,
-  KeyRound,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   Shuffle,
   SlidersHorizontal,
+  Sprout,
   Target,
   Timer,
   Trash2,
   Trophy,
   Type,
+  type LucideIcon,
   Upload,
   UserRound,
   Users,
   X,
   Zap,
-  ChevronRight,
-  ArrowUp,
-  ArrowDown,
-  type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
@@ -290,7 +290,7 @@ function Segmented<T extends string>({
               aria-pressed={active}
               onClick={() => onChange(o.value)}
               className={cn(
-                "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] transition-all",
+                "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] transition",
                 active
                   ? "bg-background font-medium shadow-sm"
                   : "text-muted-foreground hover:text-foreground",
@@ -739,7 +739,7 @@ function SettingsPage() {
                   }}
                   aria-pressed={s.avatarEmoji === e && !avatarUrl}
                   className={cn(
-                    "press grid size-10 place-items-center rounded-xl border border-transparent text-lg transition-all hover:scale-110",
+                    "press grid size-10 place-items-center rounded-xl border border-transparent text-lg transition",
                     s.avatarEmoji === e && !avatarUrl && "scale-110 border-primary bg-primary/15",
                   )}
                 >
@@ -750,7 +750,7 @@ function SettingsPage() {
                 type="button"
                 onClick={() => avatarRef.current?.click()}
                 className={cn(
-                  "press inline-flex items-center gap-1.5 px-3 h-10 rounded-lg border-2 border-border bg-surface text-sm font-semibold transition-all hover:shadow-[3px_3px_0_0_var(--shadow-ink)] hover:-translate-x-0.5 hover:-translate-y-0.5",
+                  "press inline-flex items-center gap-1.5 px-3 h-10 rounded-lg border-2 border-border bg-surface text-sm font-semibold transition hover:shadow-[3px_3px_0_0_var(--shadow-ink)] hover:-translate-x-0.5 hover:-translate-y-0.5",
                   avatarUrl && "border-primary bg-primary/10",
                 )}
                 title="Upload a custom image"
@@ -1330,7 +1330,7 @@ function SettingsPage() {
             />
           </SliderBlock>
           <SliderBlock
-            icon={Sparkles}
+            icon={Sprout}
             tint="--chart-3"
             label="New cards per review"
             value={`${s.srs.dailyNewCardCap ?? 20} cards`}
@@ -1536,7 +1536,7 @@ function SettingsPage() {
           <Group title="The Knowledge Attic">
             <div className="flex gap-3 px-4 py-4">
               <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-                <Sparkles className="size-4" aria-hidden="true" />
+                <KeyRound className="size-4" aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="font-medium">You found a secret hatch!</p>

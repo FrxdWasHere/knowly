@@ -285,7 +285,7 @@ function DeckDetail() {
                 <Play /> {learningPathStats?.currentStage ? "Continue path" : "Study"}
               </Link>
             </Button>
-            <Button className="press anim-glow" asChild>
+            <Button className="press" asChild>
               <Link to="/arena/$deckId" params={{ deckId: deck.id }}>
                 <Swords /> Arena mode
               </Link>
@@ -449,7 +449,7 @@ function DeckDetail() {
           )}
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
             <div
-              className="h-full rounded-full bg-primary transition-all"
+              className="h-full rounded-full bg-primary transition"
               style={{ width: `${learningPathStats.masteryPct}%` }}
             />
           </div>
@@ -482,7 +482,7 @@ function DeckDetail() {
                     </span>
                     <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-secondary">
                       <span
-                        className="block h-full rounded-full bg-primary transition-all"
+                        className="block h-full rounded-full bg-primary transition"
                         style={{ width: `${stage.masteryPct}%` }}
                       />
                     </span>
@@ -593,7 +593,7 @@ function DeckDetail() {
         >
           <span className="text-center">
             <span className="block font-display text-lg font-bold leading-none">{srs.due}</span>
-            <span className="block text-[9px] text-muted-foreground">due</span>
+            <span className="block text-[10px] text-muted-foreground">due</span>
           </span>
         </SrsRing>
         <div className="min-w-48 flex-1">

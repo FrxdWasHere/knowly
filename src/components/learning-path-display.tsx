@@ -9,13 +9,14 @@ import {
   GraduationCap,
   Layers,
   LayoutDashboard,
+  Lightbulb,
   ListCheck,
   Lock,
   Map,
   Play,
   RotateCcw,
+  Route,
   SkipForward,
-  Sparkles,
   Trophy,
   UserCheck,
   Zap,
@@ -68,7 +69,7 @@ export function LearningPathDisplay({ deckId, className }: LearningPathDisplayPr
         <div className="flex items-start justify-between">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <Sparkles className="size-5 text-primary" />
+              <Route className="size-5 text-primary" />
               <h2 className="font-display text-xl font-semibold">Learning Path</h2>
               <Badge variant="outline" className="text-xs">
                 Deck: {deck.title}
@@ -188,7 +189,7 @@ function StageCard({
   );
 
   return (
-    <Card className={cn("overflow-hidden transition-all", isActive && "ring-2 ring-primary")}>
+    <Card className={cn("overflow-hidden transition", isActive && "ring-2 ring-primary")}>
       {/* Stage header */}
       <div
         className="flex items-center gap-4 p-4 cursor-pointer hover:bg-surface-2/50"
@@ -236,7 +237,7 @@ function StageCard({
         <div className="border-t border-border p-4 bg-surface-2/30">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <h5 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+              <h5 className="text-xs font-semibold text-muted-foreground mb-2">
                 Concepts
               </h5>
               <div className="flex flex-wrap gap-1">
@@ -249,7 +250,7 @@ function StageCard({
             </div>
 
             <div>
-              <h5 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+              <h5 className="text-xs font-semibold text-muted-foreground mb-2">
                 Activities ({activities.length})
               </h5>
               <div className="space-y-1">
@@ -314,7 +315,7 @@ function ActivityTypeIcon({ type }: { type?: ActivityType }) {
     "review-session": <ListCheck className="size-3.5" />,
     "practice-quiz": <LayoutDashboard className="size-3.5" />,
     "scenario-based": <Map className="size-3.5" />,
-    "problem-solving": <Sparkles className="size-3.5" />,
+    "problem-solving": <Lightbulb className="size-3.5" />,
     "concept-mapping": <Map className="size-3.5" />,
     "self-assessment": <UserCheck className="size-3.5" />,
     "mastery-check": <GraduationCap className="size-3.5" />,
@@ -343,7 +344,7 @@ function StatCard({
     <Card className="p-4">
       <div className="flex items-center gap-2 text-primary mb-2">
         <Icon className="size-4" />
-        <span className="text-xs font-semibold uppercase tracking-wider">{label}</span>
+        <span className="text-xs font-semibold">{label}</span>
       </div>
       <div className="font-display text-xl font-bold">{value}</div>
       {subValue && <div className="text-xs text-muted-foreground">{subValue}</div>}

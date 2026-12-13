@@ -276,7 +276,7 @@ export function AvatarCropDialog({
               size="sm"
               onClick={handleReset}
               disabled={isProcessing}
-              className="flex-1 transition-all duration-200 hover:scale-105 active:scale-95"
+              className="flex-1 transition duration-200 active:scale-95"
             >
               <RotateCcw className="w-4 h-4 mr-2" />
               Reset
@@ -289,7 +289,7 @@ export function AvatarCropDialog({
                 onCancel?.();
               }}
               disabled={isProcessing}
-              className="flex-1 transition-all duration-200 hover:scale-105 active:scale-95"
+              className="flex-1 transition duration-200 active:scale-95"
             >
               Cancel
             </Button>
@@ -297,7 +297,7 @@ export function AvatarCropDialog({
               size="sm"
               onClick={handleCrop}
               disabled={!imageLoaded || isProcessing}
-              className="flex-1 transition-all duration-200 hover:scale-105 active:scale-95"
+              className="flex-1 transition duration-200 active:scale-95"
             >
               {isProcessing ? "Cropping..." : "Apply"}
             </Button>

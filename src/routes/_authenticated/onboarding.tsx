@@ -8,7 +8,9 @@ import {
   Bot,
   FileJson,
   DatabaseBackup,
+  Gift,
   GraduationCap,
+  Lightbulb,
   ArrowRight,
   ArrowLeft,
   ShieldCheck,
@@ -23,7 +25,6 @@ import {
   Palette,
   Plus,
   Clock,
-  Sparkles,
   X,
   Users,
   UserPlus,
@@ -210,7 +211,7 @@ export const STEP_META = [
   { label: "Find friends", icon: Users },
   { label: "Subjects & plan", icon: BarChart3 },
   { label: "How it works", icon: Bot },
-  { label: "What you get", icon: Sparkles },
+  { label: "What you get", icon: Gift },
   { label: "Look & feel", icon: Palette },
   { label: "Your library", icon: FileJson },
   { label: "Your first move", icon: Swords },
@@ -241,7 +242,7 @@ function Chip({
     <button
       onClick={onClick}
       className={cn(
-        "press rounded-full border border-border px-3 py-1.5 text-xs transition-all duration-200 hover:border-primary/60",
+        "press rounded-full border border-border px-3 py-1.5 text-xs transition duration-200 hover:border-primary/60",
         active && "border-primary bg-primary/15 text-primary",
       )}
     >
@@ -923,23 +924,6 @@ function Onboarding() {
 
   return (
     <div className="relative flex h-dvh min-h-dvh flex-col overflow-hidden bg-background">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_18%_20%,color-mix(in_oklab,var(--primary)_12%,transparent),transparent_38%),radial-gradient(ellipse_at_85%_75%,color-mix(in_oklab,var(--accent)_10%,transparent),transparent_42%)] bg-[length:180%_180%] motion-safe:anim-aurora"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -left-20 top-24 size-64 rounded-full bg-block-lemon/30 blur-3xl motion-safe:anim-float"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -right-20 bottom-16 size-72 rounded-full bg-block-sky/20 blur-3xl motion-safe:anim-float-fast"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-[0.045] [background-image:radial-gradient(circle_at_1px_1px,currentColor_1px,transparent_0)] [background-size:22px_22px] motion-safe:anim-grid-drift"
-      />
-
       <header className="relative z-20 flex min-h-16 shrink-0 items-center justify-between gap-4 border-b border-border/70 bg-background/75 px-4 backdrop-blur-md sm:px-7">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-border bg-block-lemon shadow-[2px_2px_0_0_var(--shadow-ink)]">
@@ -947,7 +931,7 @@ function Onboarding() {
           </span>
           <div className="min-w-0">
             <p className="font-display text-base font-bold leading-tight tracking-tight">Knowly</p>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+            <p className="text-xs font-semibold text-muted-foreground">
               Your study space
             </p>
           </div>
@@ -965,8 +949,8 @@ function Onboarding() {
             className="h-2 w-20 overflow-hidden rounded-full bg-border/70 sm:w-32"
           >
             <div
-              className="h-full rounded-full bg-[linear-gradient(90deg,var(--primary),var(--accent))] transition-[width] duration-700 ease-out"
-              style={{ width: `${progress}%` }}
+              className="h-full origin-left rounded-full bg-primary transition-transform duration-700 ease-out"
+              style={{ transform: `scaleX(${progress / 100})` }}
             />
           </div>
           <span className="text-xs font-bold tabular-nums text-foreground">
@@ -984,20 +968,11 @@ function Onboarding() {
             <aside className="relative hidden flex-col overflow-hidden border-r border-border/60 bg-surface-2/65 p-8 text-foreground lg:flex">
               <div
                 aria-hidden
-                className="absolute -right-10 -top-10 size-32 rotate-12 rounded-2xl border-[3px] border-border bg-block-lemon opacity-80 motion-safe:anim-float"
-              />
-              <div
-                aria-hidden
-                className="absolute -bottom-12 -left-10 size-28 -rotate-12 rounded-2xl border-[3px] border-border bg-block-sky opacity-80 motion-safe:anim-float-fast"
-              />
-              <div
-                aria-hidden
                 className="absolute inset-0 opacity-[0.06] [background-image:radial-gradient(circle_at_1px_1px,currentColor_1px,transparent_0)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_78%)]"
               />
 
               <div className="relative flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.22em] text-muted-foreground">
-                  <Sparkles className="size-3.5" />
+                <div className="text-xs font-semibold text-muted-foreground">
                   Knowly · Setup
                 </div>
                 <span className="rounded-full border border-border bg-foreground/[0.04] px-2.5 py-1 text-[10px] font-medium tabular-nums text-muted-foreground">
@@ -1007,15 +982,7 @@ function Onboarding() {
 
               <div className="relative mt-4 flex flex-1 flex-col items-center justify-center sm:mt-6">
                 <div className="relative">
-                  <div
-                    aria-hidden
-                    className="absolute inset-0 scale-125 rounded-full bg-primary/25 blur-2xl"
-                  />
-                  <div className="relative grid size-16 place-items-center rounded-[1.25rem] border border-primary/20 bg-primary/10 shadow-lg sm:size-24 sm:rounded-[1.75rem] lg:size-32 lg:rounded-[2rem]">
-                    <div
-                      aria-hidden
-                      className="absolute inset-2.5 rounded-[1rem] border border-primary/15 sm:inset-3 sm:rounded-[1.35rem] lg:rounded-[1.45rem]"
-                    />
+                  <div className="relative grid size-16 place-items-center rounded-[1.25rem] border-[3px] border-border bg-block-lemon text-ink shadow-[5px_5px_0_0_var(--shadow-ink)] sm:size-24 sm:rounded-[1.75rem] lg:size-32 lg:rounded-[2rem]">
                     <StepIcon className="relative size-7 sm:size-10 lg:size-14" strokeWidth={1.4} />
                   </div>
                   <span className="absolute -left-16 top-1 hidden rounded-full border border-border bg-foreground/5 px-2.5 py-1 text-[10px] font-medium text-foreground/80 shadow-sm sm:block">
@@ -1029,7 +996,7 @@ function Onboarding() {
                   </span>
                 </div>
                 <div className="mt-5 text-center">
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.2em] text-muted-foreground/70">
+                  <p className="text-xs font-semibold text-muted-foreground/70">
                     Now setting up
                   </p>
                   <p className="mt-1 font-display text-lg font-semibold text-foreground">
@@ -1063,7 +1030,7 @@ function Onboarding() {
                         strokeWidth="3"
                         strokeLinecap="round"
                         strokeDasharray={`${Math.max(1, progress * 0.974)} 100`}
-                        className="transition-all duration-500 ease-out"
+                        className="transition duration-500 ease-out"
                       />
                     </svg>
                     <span className="text-[10px] font-semibold tabular-nums text-foreground">
@@ -1079,7 +1046,7 @@ function Onboarding() {
                 </div>
               </div>
 
-              <p className="relative mt-3 hidden text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/70 lg:block">
+              <p className="relative mt-3 hidden text-xs font-semibold text-muted-foreground/70 lg:block">
                 Jump to a step
               </p>
               <nav
@@ -1133,25 +1100,10 @@ function Onboarding() {
             </aside>
 
             <section className="relative flex min-h-0 flex-col overflow-hidden bg-background">
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,color-mix(in_oklab,var(--primary)_10%,transparent),transparent_45%)]"
-              />
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-0 opacity-[0.035] [background-image:radial-gradient(circle_at_1px_1px,currentColor_1px,transparent_0)] [background-size:20px_20px]"
-              />
-              <span
-                aria-hidden
-                className="pointer-events-none absolute -right-1 top-20 font-display text-[9rem] font-black leading-none text-foreground/[0.025]"
-              >
-                {String(step + 1).padStart(2, "0")}
-              </span>
-
               <div className="relative h-1 shrink-0 bg-border/60">
                 <div
-                  className="h-full bg-[linear-gradient(90deg,var(--primary),var(--primary-glow))] shadow-[0_0_10px_var(--primary)] transition-all duration-500 ease-out"
-                  style={{ width: `${progress}%` }}
+                  className="h-full origin-left bg-primary transition-transform duration-500 ease-out"
+                  style={{ transform: `scaleX(${progress / 100})` }}
                 />
               </div>
 
@@ -1162,7 +1114,7 @@ function Onboarding() {
                       <StepIcon className="size-5" />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
+                      <p className="text-xs font-semibold text-primary">
                         {STEP_META[step].label}
                       </p>
                       <p className="mt-1 truncate text-[11px] text-muted-foreground">
@@ -1189,12 +1141,12 @@ function Onboarding() {
                   {step === 0 && (
                     <div>
                       <span className="anim-pop inline-flex items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary">
-                        <HardDrive className="size-3.5" /> The study superapp
+                        <HardDrive className="size-3.5" /> Made by a student. For students.
                       </span>
                       <h1 className="mt-4 font-display text-3xl leading-tight tracking-tight sm:text-4xl">
                         {settings.displayName
                           ? `Welcome back, ${settings.displayName}.`
-                          : "Welcome to the study superapp."}
+                          : "Everything you study, in one place."}
                       </h1>
                       <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
                         You&apos;ve got a lecture PDF. You&apos;ve got a Google Doc of notes.
@@ -1357,7 +1309,7 @@ function Onboarding() {
                                 setAvatar(null); // Clear image if switching to emoji
                               }}
                               className={cn(
-                                "press grid aspect-square min-h-[44px] size-10 place-items-center rounded-xl border border-transparent text-lg transition-all hover:scale-110",
+                                "press grid aspect-square min-h-[44px] size-10 place-items-center rounded-xl border border-transparent text-lg transition",
                                 settings.avatarEmoji === e &&
                                   !avatarUrl &&
                                   "scale-110 border-primary bg-primary/15",
@@ -1370,7 +1322,7 @@ function Onboarding() {
                             type="button"
                             onClick={() => avatarRef.current?.click()}
                             className={cn(
-                              "press inline-flex items-center gap-1.5 px-3 h-10 rounded-lg border-2 border-border bg-surface text-sm font-semibold transition-all hover:shadow-[3px_3px_0_0_var(--shadow-ink)] hover:-translate-x-0.5 hover:-translate-y-0.5",
+                              "press inline-flex items-center gap-1.5 px-3 h-10 rounded-lg border-2 border-border bg-surface text-sm font-semibold transition hover:shadow-[3px_3px_0_0_var(--shadow-ink)] hover:-translate-x-0.5 hover:-translate-y-0.5",
                               avatarUrl && "border-primary bg-primary/10",
                             )}
                             title="Upload a custom image"
@@ -1871,7 +1823,7 @@ function Onboarding() {
                               key={s.label}
                               onClick={() => updateSettings({ dailyGoal: s.goal })}
                               className={cn(
-                                "press hover-lift rounded-xl border border-border bg-background/50 p-3 text-left transition-all",
+                                "press hover-lift rounded-xl border border-border bg-background/50 p-3 text-left transition",
                                 settings.dailyGoal === s.goal && "border-primary bg-primary/12",
                               )}
                             >
@@ -2018,11 +1970,11 @@ function Onboarding() {
                           onClick={() => setLibraryMode("deck")}
                           aria-pressed={libraryMode === "deck"}
                           className={cn(
-                            "press group flex items-center gap-4 rounded-2xl border border-border bg-surface/60 p-5 text-left transition-all",
+                            "press group flex items-center gap-4 rounded-2xl border border-border bg-surface/60 p-5 text-left transition",
                             libraryMode === "deck" && "border-primary bg-primary/12",
                           )}
                         >
-                          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/12 text-primary ring-1 ring-primary/25 transition-transform duration-300 group-hover:scale-110">
+                          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/12 text-primary ring-1 ring-primary/25 transition-transform duration-300">
                             <FileJson className="size-5" />
                           </span>
                           <span>
@@ -2037,11 +1989,11 @@ function Onboarding() {
                           onClick={() => setLibraryMode("backup")}
                           aria-pressed={libraryMode === "backup"}
                           className={cn(
-                            "press group flex items-center gap-4 rounded-2xl border border-border bg-surface/60 p-5 text-left transition-all",
+                            "press group flex items-center gap-4 rounded-2xl border border-border bg-surface/60 p-5 text-left transition",
                             libraryMode === "backup" && "border-primary bg-primary/12",
                           )}
                         >
-                          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/12 text-primary ring-1 ring-primary/25 transition-transform duration-300 group-hover:scale-110">
+                          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/12 text-primary ring-1 ring-primary/25 transition-transform duration-300">
                             <DatabaseBackup className="size-5" />
                           </span>
                           <span>
@@ -2522,10 +2474,10 @@ function Onboarding() {
 
                   <div className="mt-8 flex items-start gap-3 rounded-xl border border-primary/20 bg-primary/[0.06] p-4">
                     <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-                      <Sparkles className="size-4" />
+                      <Lightbulb className="size-4" />
                     </span>
                     <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">
+                      <p className="text-xs font-semibold text-primary">
                         Good to know
                       </p>
                       <p className="mt-1 text-sm leading-6 text-muted-foreground">
@@ -2543,8 +2495,8 @@ function Onboarding() {
                       key={i}
                       className={
                         i === step
-                          ? "h-1.5 w-8 rounded-full bg-primary transition-all duration-300"
-                          : "h-1.5 w-3 rounded-full bg-border transition-all duration-300"
+                          ? "h-1.5 w-8 rounded-full bg-primary transition duration-300"
+                          : "h-1.5 w-3 rounded-full bg-border transition duration-300"
                       }
                     />
                   ))}

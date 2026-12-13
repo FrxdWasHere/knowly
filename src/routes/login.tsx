@@ -10,7 +10,7 @@ import {
   Mail,
   NotebookPen,
   ShieldCheck,
-  Sparkles,
+  RefreshCw,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { CloudLoadErrorPanel } from "@/components/cloud-load-error-panel";
@@ -68,7 +68,7 @@ const HIGHLIGHTS = [
     body: "Decks, courses, modules, papers and notebooks come with you.",
   },
   {
-    icon: Sparkles,
+    icon: RefreshCw,
     tint: "bg-block-mint",
     title: "Everything in step",
     body: "Study on one device, open another and carry on from the same place.",
@@ -286,19 +286,6 @@ function LoginPage() {
   return (
     <main className="relative min-h-screen overflow-hidden bg-background">
       <div aria-hidden className="pointer-events-none absolute inset-0 dot-grid-soft opacity-70" />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -left-24 -top-24 size-72 rotate-12 rounded-[2.5rem] border-[3px] border-border bg-block-lemon/60"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -bottom-28 -right-16 size-80 -rotate-12 rounded-[3rem] border-[3px] border-border bg-block-sky/60"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(60%_100%_at_50%_0%,color-mix(in_oklab,var(--primary)_12%,transparent),transparent_75%)]"
-      />
-
       <div className="relative mx-auto grid min-h-screen w-full max-w-6xl items-center gap-10 px-5 py-8 sm:px-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16 lg:py-14">
         {/* Story side — desktop only, so the form is the first thing on a phone. */}
         <section className="hidden lg:block">
@@ -308,18 +295,13 @@ function LoginPage() {
             </span>
             <div>
               <p className="font-display text-xl font-bold leading-none tracking-tight">Knowly</p>
-              <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
+              <p className="mt-1 text-xs font-semibold text-muted-foreground">
                 Study forge
               </p>
             </div>
           </Link>
 
-          <span className="anim-pop mt-10 inline-flex items-center gap-2 rounded-full border-2 border-border bg-surface px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground shadow-[2px_2px_0_0_var(--shadow-ink)]">
-            <Sparkles className="size-3.5 text-primary" />
-            Your account, your library
-          </span>
-
-          <h1 className="mt-5 font-display text-[clamp(2rem,3.4vw,2.9rem)] font-bold leading-[1.06] tracking-tight">
+          <h1 className="mt-10 font-display text-[clamp(2rem,3.4vw,2.9rem)] font-bold leading-[1.06] tracking-tight">
             Pick up exactly where you left off.
           </h1>
           <p className="mt-4 max-w-md text-sm leading-6 text-muted-foreground">
@@ -354,7 +336,7 @@ function LoginPage() {
               aria-hidden
               className="absolute left-0 top-2 w-64 -rotate-2 rounded-xl border-[3px] border-border bg-block-lemon px-4 py-3 text-ink shadow-[4px_4px_0_0_var(--shadow-ink)]"
             >
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] opacity-70">
+              <p className="text-xs font-semibold opacity-70">
                 Cell biology · 42 cards
               </p>
               <p className="mt-1.5 text-sm font-bold leading-snug">
@@ -365,7 +347,7 @@ function LoginPage() {
               aria-hidden
               className="absolute left-36 top-16 w-56 rotate-2 rounded-xl border-[3px] border-border bg-surface px-4 py-3 shadow-[4px_4px_0_0_var(--shadow-ink)]"
             >
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+              <p className="text-xs font-semibold text-muted-foreground">
                 Answer
               </p>
               <p className="mt-1 flex items-center gap-1.5 text-sm font-bold text-primary">
@@ -383,7 +365,7 @@ function LoginPage() {
             </span>
             <div>
               <p className="font-display text-lg font-bold leading-none tracking-tight">Knowly</p>
-              <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+              <p className="mt-1 text-xs font-semibold text-muted-foreground">
                 Study forge
               </p>
             </div>
@@ -391,7 +373,7 @@ function LoginPage() {
 
           <div className="anim-fade-up panel overflow-hidden">
             <div className="border-b-[3px] border-border bg-surface-2/60 px-5 py-4 sm:px-6">
-              <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+              <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
                 <Lock className="size-3" />
                 Account
               </div>

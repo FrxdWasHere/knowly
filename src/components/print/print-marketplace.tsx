@@ -589,7 +589,7 @@ function ThemeDetails({
           <p className="mt-1 text-xs leading-5 text-muted-foreground">{theme.description}</p>
         </div>
         {isCurrent && (
-          <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+          <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
             In use
           </span>
         )}
@@ -613,7 +613,7 @@ function ThemeDetails({
               style={{ backgroundColor: swatch.value }}
             />
             <p className="mt-1 text-[10px] font-medium">{swatch.label}</p>
-            <p className="truncate text-[9px] uppercase text-muted-foreground">{swatch.value}</p>
+            <p className="truncate text-[10px] uppercase text-muted-foreground">{swatch.value}</p>
           </div>
         ))}
       </div>
@@ -714,7 +714,7 @@ function ThemeCard({
       <span className="relative block aspect-[3/4] w-full overflow-hidden rounded-md border border-border/70 bg-white">
         <ThemePreview theme={examTheme} />
         {isCurrent && (
-          <span className="absolute right-1.5 top-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[9px] font-semibold text-primary-foreground shadow-sm">
+          <span className="absolute right-1.5 top-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground shadow-sm">
             In use
           </span>
         )}
@@ -733,7 +733,7 @@ function ThemeCard({
         {theme.mood.slice(0, 2).map((mood) => (
           <span
             key={mood}
-            className="rounded bg-secondary px-1.5 py-0.5 text-[9px] text-secondary-foreground"
+            className="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-secondary-foreground"
           >
             {mood}
           </span>

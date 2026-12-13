@@ -72,7 +72,7 @@ function SocialWidget({
           >
             <GripVertical className="size-4" />
           </button>
-          <h2 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+          <h2 className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <Icon className="size-4 text-primary" />
             {title}
           </h2>

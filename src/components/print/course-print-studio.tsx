@@ -403,7 +403,7 @@ export function CoursePrintStudio({
                     <div className="space-y-1">
                       <div className="h-2 w-full overflow-hidden rounded-full bg-border">
                         <div
-                          className="h-full bg-gradient-to-r from-primary to-primary-glow transition-all duration-300 ease-out"
+                          className="h-full bg-primary transition duration-300 ease-out"
                           style={{ width: `${percent}%` }}
                         />
                       </div>
@@ -786,7 +786,7 @@ function OptionGroup({
     <div>
       <div className="flex items-center gap-2">
         {icon}
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+        <p className="text-xs font-semibold text-muted-foreground">
           {label}
         </p>
       </div>

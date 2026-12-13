@@ -177,7 +177,7 @@ function CheatSheetEditorPage() {
                       "press size-7 rounded-full border-2 transition-transform",
                       draft.color === c
                         ? "scale-110 border-foreground"
-                        : "border-transparent hover:scale-105",
+                        : "border-transparent",
                     )}
                     style={{ background: c }}
                   />
@@ -188,7 +188,7 @@ function CheatSheetEditorPage() {
         }
         editSections={
           <div className="space-y-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            <p className="text-xs font-semibold text-muted-foreground">
               Sections
             </p>
             {draft.sections.map((section, sectionIndex) => (

@@ -146,7 +146,7 @@ function CheatSheetsPage() {
       />
 
       <div className="panel space-y-3 p-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+        <p className="text-xs font-semibold text-muted-foreground">
           New cheat sheet
         </p>
         <div className="flex flex-wrap items-center gap-2">
@@ -183,7 +183,7 @@ function CheatSheetsPage() {
                   "press size-7 rounded-full border-2 transition-transform",
                   color === c
                     ? "scale-110 border-foreground"
-                    : "border-transparent hover:scale-105",
+                    : "border-transparent",
                 )}
                 style={{ background: c }}
               />

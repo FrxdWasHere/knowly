@@ -330,7 +330,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
             <Heart
               key={i}
               className={cn(
-                "size-5 transition-all duration-300",
+                "size-5 transition duration-300",
                 i < lives
                   ? "fill-destructive text-destructive"
                   : "scale-90 text-muted-foreground/40",
@@ -359,7 +359,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
 
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-secondary">
         <div
-          className="h-full rounded-full bg-primary transition-all duration-500 ease-out"
+          className="h-full rounded-full bg-primary transition duration-500 ease-out"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -416,7 +416,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
                       resolve(checkAnswer(question, opt));
                     }}
                     className={cn(
-                      "press min-h-[44px] rounded-xl border border-border break-words bg-surface-2/60 px-4 py-3 text-left text-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/60",
+                      "press min-h-[44px] rounded-xl border border-border break-words bg-surface-2/60 px-4 py-3 text-left text-sm transition duration-200 hover:-translate-y-0.5 hover:border-primary/60",
                       revealed && isAnswer && "border-success bg-success/15",
                       revealed && chosen && !isAnswer && "border-destructive bg-destructive/15",
                     )}

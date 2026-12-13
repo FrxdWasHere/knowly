@@ -580,7 +580,7 @@ function FriendsPage() {
                     className="mt-3"
                     onClick={() => void copyInviteCode()}
                   >
-                    <Copy /> {codeCopied ? "Copied!" : "Copy code"}
+                    <Copy /> {codeCopied ? "Copied" : "Copy code"}
                   </Button>
                 </div>
                 <div className="flex flex-col items-center gap-2">

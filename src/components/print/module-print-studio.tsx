@@ -551,7 +551,7 @@ export function ModulePrintStudio({
                         "press size-7 rounded-full border-2 transition-transform",
                         options.coverTheme === theme.id
                           ? "scale-110 border-foreground"
-                          : "border-transparent hover:scale-105",
+                          : "border-transparent",
                       )}
                       style={{
                         background: `linear-gradient(135deg, ${theme.colors.primary}, ${theme.colors.accent})`,
@@ -710,7 +710,7 @@ function OptionGroup({
     <div>
       <div className="flex items-center gap-2">
         {icon}
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+        <p className="text-xs font-semibold text-muted-foreground">
           {label}
         </p>
       </div>

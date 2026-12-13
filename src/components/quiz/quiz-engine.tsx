@@ -1108,7 +1108,7 @@ function QuizFeedbackPanel({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {previousQuestion && (
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-semibold text-muted-foreground">
                 Previous question
               </span>
             )}
@@ -1160,7 +1160,7 @@ function QuizFeedbackPanel({
 
           {showExplanation && explanation && (
             <div className="mt-3 border-t border-border/70 pt-3">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <p className="text-xs font-semibold text-muted-foreground">
                 {explanationLabel}
               </p>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -1731,15 +1731,15 @@ function QuizRun({
 
           <div className="grid grid-cols-3 gap-2 sm:gap-4 w-full">
             <div className="rounded-lg border border-border bg-background/50 p-3 sm:p-4">
-              <p className="text-[11px] uppercase text-muted-foreground">Correct</p>
+              <p className="text-xs font-semibold text-muted-foreground">Correct</p>
               <p className="mt-2 font-display text-2xl font-bold text-success">{correctCount}</p>
             </div>
             <div className="rounded-lg border border-border bg-background/50 p-3 sm:p-4">
-              <p className="text-[11px] uppercase text-muted-foreground">Accuracy</p>
+              <p className="text-xs font-semibold text-muted-foreground">Accuracy</p>
               <p className="mt-2 font-display text-2xl font-bold text-primary">{accuracy}%</p>
             </div>
             <div className="rounded-lg border border-border bg-background/50 p-3 sm:p-4">
-              <p className="text-[11px] uppercase text-muted-foreground">Remaining</p>
+              <p className="text-xs font-semibold text-muted-foreground">Remaining</p>
               <p className="mt-2 font-display text-2xl font-bold">{total - answers.length}</p>
             </div>
           </div>
@@ -1878,7 +1878,7 @@ function QuizRun({
       {widgets.progress && settings.showProgressBars && (
         <div className="mb-5 h-1.5 overflow-hidden rounded-full bg-secondary">
           <div
-            className="h-full rounded-full bg-primary transition-all"
+            className="h-full rounded-full bg-primary transition"
             style={{ width: `${(index / total) * 100}%` }}
           />
         </div>
@@ -1888,7 +1888,7 @@ function QuizRun({
         <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {stats.map((s) => (
             <div key={s.label} className="rounded-lg border border-border bg-surface/70 px-3 py-2">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{s.label}</p>
+              <p className="text-xs font-semibold text-muted-foreground">{s.label}</p>
               <p className="font-display text-sm font-bold">{s.value}</p>
             </div>
           ))}
@@ -2046,7 +2046,7 @@ function QuizRun({
         {question.type === "flashcard" && (
           <div className="mt-6 space-y-3">
             <div className="rounded-xl border border-border bg-surface-2/50 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <p className="text-xs font-semibold text-muted-foreground">
                 Answer
               </p>
               <p className="mt-2 text-sm leading-6">

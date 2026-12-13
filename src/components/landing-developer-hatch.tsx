@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { KeyRound, Sparkles } from "lucide-react";
+import { FlaskConical, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -151,7 +151,7 @@ export function LandingDeveloperHatch({
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Sparkles className="size-5 text-primary" />
+              <FlaskConical className="size-5 text-primary" />
               The Knowly study lab
             </DialogTitle>
             <DialogDescription>

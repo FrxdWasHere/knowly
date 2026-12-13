@@ -157,7 +157,7 @@ export function ProfileCard({
 
         {/* About Me — Discord caps this at 190 characters. */}
         <section className="mt-4">
-          <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <h3 className="text-xs font-semibold text-muted-foreground">
             About Me
           </h3>
           <p className="mt-1 text-sm leading-6">
@@ -174,7 +174,7 @@ export function ProfileCard({
         {/* Activity — only when genuinely known; never a fake presence. */}
         {activity ? (
           <section className="mt-4">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            <h3 className="text-xs font-semibold text-muted-foreground">
               {activity.kind === "study-room" ? "Current Activity" : "Recent Activity"}
             </h3>
             <div
@@ -199,7 +199,7 @@ export function ProfileCard({
 
         {/* Social context — member since, friends / mutual friends. */}
         <section className="mt-4">
-          <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <h3 className="text-xs font-semibold text-muted-foreground">
             Member Since
           </h3>
           <p className="mt-1 text-sm">
@@ -220,7 +220,7 @@ export function ProfileCard({
 
         {/* Showcase — Knowly's answer to Discord's roles/badges row. */}
         <section className="mt-4">
-          <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <h3 className="text-xs font-semibold text-muted-foreground">
             Showcase
           </h3>
           <div className="mt-1.5 grid grid-cols-3 divide-x divide-border rounded-2xl border border-border bg-surface">

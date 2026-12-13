@@ -11,7 +11,6 @@ import {
   HardDrive,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -87,7 +86,7 @@ const QUICK_LINKS = [
 function Metric({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="min-w-0 rounded-xl border border-border bg-background/70 p-3">
-      <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <p className="truncate text-xs font-semibold text-muted-foreground">
         {label}
       </p>
       <p className="mt-1 truncate font-display text-lg font-bold tabular-nums">{value}</p>
@@ -470,7 +469,6 @@ export function DeveloperDashboard() {
                   className="justify-start sm:col-span-2"
                   onClick={() => setConfirmAction("demo")}
                 >
-                  <Sparkles />
                   Load demo profile…
                 </Button>
               </div>

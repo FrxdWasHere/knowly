@@ -1362,7 +1362,7 @@ function ChatPage() {
           if (selectedOtherId) openProfile(selectedOtherId, event);
         }}
         aria-label={`View ${selectedOther.display_name}'s profile`}
-        className="shrink-0 rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+        className="shrink-0 rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-primary"
       >
         <SocialAvatar
           avatarEmoji={selectedOther.avatar_emoji}
@@ -1401,7 +1401,7 @@ function ChatPage() {
     <>
       {selectedIsGroup && (
         <div className="space-y-2 border-b border-border px-3 py-3">
-          <h3 className="px-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+          <h3 className="px-1 text-xs font-semibold text-muted-foreground">
             Group settings
           </h3>
           {myThreadRole === "admin" ? (
@@ -1480,7 +1480,7 @@ function ChatPage() {
             <div className="mb-3 space-y-2 border-b border-border pb-3">
               <Label
                 htmlFor="add-member"
-                className="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground"
+                className="block text-xs font-semibold text-muted-foreground"
               >
                 Add a friend
               </Label>
@@ -1590,7 +1590,7 @@ function ChatPage() {
             </div>
 
             <div className="flex shrink-0 items-center justify-between px-4 pb-1">
-              <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+              <h2 className="text-xs font-semibold text-muted-foreground">
                 Direct Messages
               </h2>
               <button
@@ -1644,7 +1644,7 @@ function ChatPage() {
               />
 
               <div className="mt-3 px-2">
-                <h3 className="px-2 pb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                <h3 className="px-2 pb-1 text-xs font-semibold text-muted-foreground">
                   Message a friend
                 </h3>
                 {friendProfiles.length === 0 ? (
@@ -1695,7 +1695,7 @@ function ChatPage() {
                 {showGroupForm ? (
                   <div>
                     <div className="flex items-center justify-between px-2 pb-1">
-                      <h3 className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                      <h3 className="text-xs font-semibold text-muted-foreground">
                         New group (up to 20 people)
                       </h3>
                       <button
@@ -1799,7 +1799,7 @@ function ChatPage() {
                   if (myId) openProfile(myId, event);
                 }}
                 aria-label="View my profile"
-                className="shrink-0 rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+                className="shrink-0 rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-primary"
               >
                 {myProfile ? (
                   <SocialAvatar

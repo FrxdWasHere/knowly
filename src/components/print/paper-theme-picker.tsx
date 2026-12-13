@@ -47,8 +47,8 @@ export function PaperThemePicker({
     <div className="space-y-3">
       {/* Theme display with marketplace button */}
       <div className="flex items-center gap-2 anim-fade-in">
-        <div className="flex-1 min-w-0 transition-all duration-200 hover:shadow-sm">
-          <div className="px-3 py-2 rounded-lg border border-border bg-muted/30 transition-all duration-200 hover:bg-muted/50">
+        <div className="flex-1 min-w-0 transition duration-200 hover:shadow-sm">
+          <div className="px-3 py-2 rounded-lg border border-border bg-muted/30 transition duration-200 hover:bg-muted/50">
             <p className="text-xs font-medium text-foreground truncate">{activeTheme.label}</p>
             <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">
               {activeTheme.description}
@@ -60,7 +60,7 @@ export function PaperThemePicker({
             variant="outline"
             size="sm"
             onClick={onBrowseMarketplace}
-            className="flex-shrink-0 transition-all duration-200 hover:scale-105 active:scale-95"
+            className="flex-shrink-0 transition duration-200 active:scale-95"
           >
             <Sparkles className="w-4 h-4 transition-transform duration-300 group-hover:rotate-12" />
             Browse
@@ -72,7 +72,7 @@ export function PaperThemePicker({
         value={activePalette?.id ?? "theme"}
         onValueChange={(value) => onPalette(value as ExamPaletteId | "theme")}
       >
-        <SelectTrigger className="h-8 text-xs transition-all duration-200 hover:shadow-sm">
+        <SelectTrigger className="h-8 text-xs transition duration-200 hover:shadow-sm">
           <SelectValue />
         </SelectTrigger>
         <SelectContent className="max-h-72 anim-fade-up">

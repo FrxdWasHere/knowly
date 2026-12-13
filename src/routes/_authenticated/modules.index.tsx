@@ -230,7 +230,7 @@ function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: strin
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-surface-2">
             <div
-              className="h-full rounded-full transition-all"
+              className="h-full rounded-full transition"
               style={{ width: `${Math.max(percent, percent ? 6 : 0)}%`, background: module.color }}
             />
           </div>

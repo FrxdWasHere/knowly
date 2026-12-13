@@ -62,7 +62,7 @@ export function QuestionPractice({
       {question.type === "flashcard" ? (
         <div className="space-y-3">
           <div className="rounded-lg border border-border bg-surface-2/50 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <p className="text-xs font-semibold text-muted-foreground">
               Answer
             </p>
             <p className="mt-2 text-sm leading-6">

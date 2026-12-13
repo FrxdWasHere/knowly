@@ -98,7 +98,7 @@ function StatsPage() {
         </div>
         <div className="mt-4 h-2 overflow-hidden rounded-full bg-secondary">
           <div
-            className="h-full rounded-full bg-primary transition-all"
+            className="h-full rounded-full bg-primary transition"
             style={{ width: `${pct}%` }}
           />
         </div>

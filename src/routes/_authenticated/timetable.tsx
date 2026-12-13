@@ -415,13 +415,13 @@ function DayColumn({
       >
         <span
           className={cn(
-            "text-xs font-bold uppercase tracking-wider",
+            "text-xs font-boldr",
             today ? "text-primary" : "text-muted-foreground",
           )}
         >
           {name}
           {today && (
-            <span className="ml-1.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-[9px]">
+            <span className="ml-1.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px]">
               today
             </span>
           )}
@@ -516,12 +516,12 @@ function SlotCard({
       {(deck || course) && (
         <div className="mt-1 flex flex-wrap gap-1">
           {deck && (
-            <Badge variant="outline" className="px-1.5 py-0 text-[9px]">
+            <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
               {deck.title}
             </Badge>
           )}
           {course && (
-            <Badge variant="outline" className="px-1.5 py-0 text-[9px]">
+            <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
               {course.emoji ? `${course.emoji} ` : ""}
               {course.title}
             </Badge>

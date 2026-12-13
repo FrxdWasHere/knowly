@@ -179,7 +179,7 @@ export function QuizReport({
                 strokeDasharray={circumference}
                 strokeDashoffset={ringOffset}
                 className={cn(
-                  "transition-all duration-1000",
+                  "transition duration-1000",
                   result.passed ? "stroke-success" : "stroke-destructive",
                 )}
               />
@@ -234,7 +234,7 @@ export function QuizReport({
 
         {/* Answer timeline strip */}
         <div className="mt-8">
-          <p className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground">
+          <p className="mb-2 text-xs font-semibold text-muted-foreground">
             Answer timeline
           </p>
           <div className="flex flex-wrap gap-1">
@@ -307,7 +307,7 @@ export function QuizReport({
           </Button>
           <Button variant="outline" onClick={copyReport}>
             {copied ? <CheckCheck className="text-success" /> : <Copy />}
-            {copied ? "Copied!" : "Copy report"}
+            {copied ? "Copied" : "Copy report"}
           </Button>
           <Button variant="outline" onClick={onBackToSetup}>
             <SlidersHorizontal /> Change quiz settings
@@ -324,7 +324,7 @@ export function QuizReport({
           <div className="panel anim-pop flex items-start gap-3 p-5">
             <Trophy className="mt-0.5 size-5 shrink-0 text-success" />
             <div>
-              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+              <p className="text-xs font-semibold text-muted-foreground">
                 Strongest concept
               </p>
               <p className="text-sm font-semibold">{strongest[0]}</p>
@@ -338,7 +338,7 @@ export function QuizReport({
           <div className="panel anim-pop flex items-start gap-3 p-5">
             <TrendingDown className="mt-0.5 size-5 shrink-0 text-destructive" />
             <div>
-              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+              <p className="text-xs font-semibold text-muted-foreground">
                 Weakest concept
               </p>
               <p className="text-sm font-semibold">{weakest[0]}</p>
@@ -351,7 +351,7 @@ export function QuizReport({
         <div className="panel anim-pop flex items-start gap-3 p-5">
           <TrendingUp className="mt-0.5 size-5 shrink-0 text-primary" />
           <div>
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Pace</p>
+            <p className="text-xs font-semibold text-muted-foreground">Pace</p>
             <p className="text-sm font-semibold">
               {answered > 0
                 ? `${(fastest / 1000).toFixed(1)}s – ${(slowest / 1000).toFixed(1)}s`
@@ -390,7 +390,7 @@ export function QuizReport({
                 <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
                   <div
                     className={cn(
-                      "h-full rounded-full transition-all duration-700",
+                      "h-full rounded-full transition duration-700",
                       pct >= 80 ? "bg-success" : pct >= 50 ? "bg-primary" : "bg-destructive",
                     )}
                     style={{ width: `${pct}%` }}
@@ -438,7 +438,7 @@ function Breakdown({
               <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
                 <div
                   className={cn(
-                    "h-full rounded-full transition-all duration-700",
+                    "h-full rounded-full transition duration-700",
                     pct >= 80 ? "bg-success" : pct >= 50 ? "bg-primary" : "bg-destructive",
                   )}
                   style={{ width: `${pct}%` }}

@@ -140,7 +140,7 @@ export function HeatmapDemo() {
             <button
               type="button"
               onClick={() => setState((s) => drillHeatmapCell(s, selected.id))}
-              className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-2 border-border bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition-all hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-2 border-border bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Target className="size-3.5" aria-hidden />
               Drill this

@@ -194,7 +194,7 @@ export function RaceCard({
             <ProfileChip profiles={profiles} userId={opponentId} myId={myId} size="sm" />
           </span>
         </p>
-        <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <span className="rounded-full border border-border px-2 py-0.5 text-xs font-semibold text-muted-foreground">
           {race.status}
         </span>
       </div>

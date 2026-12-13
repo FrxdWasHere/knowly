@@ -47,7 +47,7 @@ export function LegalPage({
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-6 py-16 sm:py-24">
-        <p className="text-xs font-semibold uppercase text-primary">{eyebrow}</p>
+        <p className="text-xs font-semibold text-primary">{eyebrow}</p>
         <h1 className="mt-4 font-display text-4xl font-bold sm:text-6xl">{title}</h1>
         <p className="mt-6 text-lg leading-8 text-muted-foreground">{intro}</p>
         <p className="mt-5 text-xs text-muted-foreground">Effective November 25, 2026</p>

@@ -329,7 +329,7 @@ function CourseEditorPage() {
                     aria-label={`Use ${color}`}
                     onClick={() => patch({ color })}
                     className={cn(
-                      "size-8 rounded-full ring-2 ring-offset-2 ring-offset-background transition-transform hover:scale-110",
+                      "size-8 rounded-full ring-2 ring-offset-2 ring-offset-background transition-transform",
                       draft.color === color ? "ring-primary" : "ring-transparent",
                     )}
                     style={{ background: color }}

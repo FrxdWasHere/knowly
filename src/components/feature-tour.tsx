@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -80,29 +80,16 @@ export function FeatureTour({
       <DialogContent className="max-w-4xl overflow-hidden p-0">
         <div className="grid sm:grid-cols-[0.82fr_1.18fr]">
           <div className="relative flex min-h-52 flex-col overflow-hidden bg-surface-2 p-6 text-foreground sm:min-h-[460px] sm:p-7">
-            <div
-              aria-hidden
-              className="absolute -right-24 -top-20 size-72 rounded-full bg-primary/50 blur-3xl"
-            />
-            <div
-              aria-hidden
-              className="absolute -bottom-24 -left-20 size-64 rounded-full bg-accent/30 blur-3xl"
-            />
-            <div className="relative flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.22em] text-muted-foreground">
-              <Sparkles className="size-3.5" />
+            <div className="relative text-xs font-semibold text-muted-foreground">
               {product}
             </div>
             <div className="relative mt-8 flex flex-1 items-center justify-center sm:mt-0">
-              <div className="relative grid size-32 place-items-center rounded-[2rem] border border-primary/20 bg-primary/10 shadow-xl">
-                <div
-                  aria-hidden
-                  className="absolute inset-3 rounded-[1.45rem] border border-primary/15"
-                />
+              <div className="relative grid size-32 place-items-center rounded-[2rem] border-[3px] border-border bg-block-lemon text-ink shadow-[5px_5px_0_0_var(--shadow-ink)]">
                 <Icon className="relative size-14" strokeWidth={1.4} />
               </div>
             </div>
             <div className="relative mt-6 sm:mt-auto">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground/80">
+              <p className="text-xs font-semibold text-muted-foreground/80">
                 Step {index + 1} of {steps.length}
               </p>
               <p className="mt-2 hidden max-w-[15rem] text-sm leading-6 text-muted-foreground sm:block">
@@ -113,7 +100,7 @@ export function FeatureTour({
 
           <div className="flex min-h-0 flex-col p-5 sm:min-h-[460px] sm:p-8">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
+              <p className="text-xs font-semibold text-primary">
                 {step.eyebrow}
               </p>
             </div>
@@ -147,7 +134,7 @@ export function FeatureTour({
                     aria-label={`Go to step ${dotIndex + 1}`}
                     onClick={() => setIndex(dotIndex)}
                     className={cn(
-                      "h-1.5 rounded-full transition-all",
+                      "h-1.5 rounded-full transition",
                       dotIndex === index
                         ? "w-7 bg-primary"
                         : "w-1.5 bg-border hover:bg-muted-foreground/40",

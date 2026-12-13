@@ -177,7 +177,7 @@ function Widget({
               "border-2 border-border text-ink shadow-[3px_3px_0_0_var(--shadow-ink)]",
               BLOCK_TONES[tone],
             )
-          : "panel border border-border/70 shadow-sm hover:shadow-md",
+          : "panel",
         chrome.spanClass,
         // While dragging, the panel lets the pointer see through it so
         // elementFromPoint finds the panel underneath (the grip itself
@@ -202,7 +202,7 @@ function Widget({
           </button>
           <h2
             className={cn(
-              "flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em]",
+              "flex items-center gap-2 text-xs font-semibold",
               tone ? "text-ink/75" : "text-muted-foreground",
             )}
           >
@@ -548,6 +548,11 @@ function Dashboard() {
   const unlocked = ACHIEVEMENTS.filter((a) => progress.unlockedAchievements.includes(a.id));
 
   const hello = `${greeting()}, ${settings.displayName || "there"}`;
+  const todayTitle = new Intl.DateTimeFormat("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(new Date());
   const goalMet = todayCount >= settings.dailyGoal;
   const rows = subjectRows(settings.focusSubjects, decks, courses, courseProgress);
   const contextLine = [settings.gradeLevel, settings.school].filter(Boolean).join(" · ");
@@ -585,7 +590,7 @@ function Dashboard() {
     if (notesLoading) {
       return (
         <div className="mx-auto max-w-3xl">
-          <PageHeader title={hello} description="Loading your library…" />
+          <PageHeader title={todayTitle} description="Loading your library…" />
           <p className="text-sm text-muted-foreground">Checking what you have so far…</p>
         </div>
       );
@@ -593,7 +598,7 @@ function Dashboard() {
     return (
       <div className="mx-auto max-w-3xl">
         <PageHeader
-          title={hello}
+          title={todayTitle}
           description={
             settings.focusSubjects.length
               ? `Nothing here yet. Start with ${settings.focusSubjects.slice(0, 3).join(", ")} — copy Knowly's instructions into the AI you already use, then bring the finished content back here.`
@@ -608,7 +613,7 @@ function Dashboard() {
 
   return (
     <div className="dashboard-root">
-      <div className="anim-fade-up mb-5 flex flex-col gap-3 rounded-2xl border border-border/70 bg-surface/70 p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div className="panel mb-5 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="shrink-0">
             {avatarUrl ? (
@@ -624,11 +629,8 @@ function Dashboard() {
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">
-              Your learning space
-            </p>
-            <h1 className="mt-0.5 break-words font-display text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
-              {hello}
+            <h1 className="break-words font-display text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
+              {todayTitle}
             </h1>
             {(() => {
               const desc = [
@@ -640,11 +642,11 @@ function Dashboard() {
               ]
                 .filter(Boolean)
                 .join(" · ");
-              return desc ? (
+              return (
                 <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground sm:text-sm">
-                  {desc}
+                  {hello}.{desc ? ` ${desc}` : ""}
                 </p>
-              ) : null;
+              );
             })()}
           </div>
         </div>
@@ -698,7 +700,7 @@ function Dashboard() {
             icon={LayoutGrid}
             onHide={hide}
             chrome={chromeFor("launcher")}
-            className="anim-fade-up"
+           
             actions={
               launcherDraft === null ? (
                 <button
@@ -743,7 +745,7 @@ function Dashboard() {
             icon={Brain}
             onHide={hide}
             chrome={chromeFor("srs")}
-            className="anim-fade-up"
+           
           >
             <SrsDashboardWidget
               decks={decks}
@@ -759,7 +761,7 @@ function Dashboard() {
             icon={Play}
             onHide={hide}
             chrome={chromeFor("continue")}
-            className="anim-fade-up"
+           
           >
             <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
               <div className="min-w-0">
@@ -769,7 +771,7 @@ function Dashboard() {
               <div className="flex shrink-0 flex-wrap gap-2">
                 {target.kind === "deck" ? (
                   <>
-                    <Button asChild className="min-h-[44px] anim-fade-up press">
+                    <Button asChild className="min-h-[44px] press">
                       <Link
                         to="/study/$deckId"
                         params={{ deckId: target.deckId }}
@@ -782,18 +784,18 @@ function Dashboard() {
                         Study
                       </Link>
                     </Button>
-                    <Button variant="outline" asChild className="min-h-[44px] anim-fade-up press">
+                    <Button variant="outline" asChild className="min-h-[44px] press">
                       <Link to="/quiz">Quiz</Link>
                     </Button>
                   </>
                 ) : target.kind === "course" ? (
-                  <Button asChild className="min-h-[44px] anim-fade-up press">
+                  <Button asChild className="min-h-[44px] press">
                     <Link to="/courses/$courseId" params={{ courseId: target.courseId }}>
                       Open course
                     </Link>
                   </Button>
                 ) : (
-                  <Button asChild className="min-h-[44px] anim-fade-up press">
+                  <Button asChild className="min-h-[44px] press">
                     <Link to="/modules/$moduleId" params={{ moduleId: target.moduleId }}>
                       Open module
                     </Link>
@@ -804,7 +806,7 @@ function Dashboard() {
             {target.progress && settings.showProgressBars && (
               <div className="mt-4 h-2.5 overflow-hidden rounded-full border-[2px] border-border bg-surface-2">
                 <div
-                  className="h-full rounded-full bg-primary anim-fade-up"
+                  className="h-full rounded-full bg-primary"
                   style={{
                     width: `${(target.progress.done / Math.max(1, target.progress.total)) * 100}%`,
                   }}
@@ -821,10 +823,10 @@ function Dashboard() {
             icon={Target}
             onHide={hide}
             chrome={chromeFor("goal")}
-            className="widget-sky anim-fade-up"
+            className="widget-sky"
             tone="sky"
           >
-            <p className="font-display text-3xl font-bold tabular-nums anim-pop">
+            <p className="font-display text-3xl font-bold tabular-nums">
               {todayCount}
               <span className="text-base text-ink/60">
                 {" "}
@@ -834,7 +836,7 @@ function Dashboard() {
             {settings.showProgressBars && (
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/15">
                 <div
-                  className="h-full rounded-full bg-ink anim-fade-up"
+                  className="h-full rounded-full bg-ink"
                   style={{ width: `${goalPct}%` }}
                 />
               </div>
@@ -859,9 +861,9 @@ function Dashboard() {
             icon={BookOpen}
             onHide={hide}
             chrome={chromeFor("subjects")}
-            className="anim-fade-up"
+           
           >
-            <div className="grid gap-3 sm:grid-cols-2 stagger">
+            <div className="grid gap-3 sm:grid-cols-2">
               {rows.map((s) => {
                 const bar = subjectRowProgress(s);
                 return (
@@ -869,7 +871,7 @@ function Dashboard() {
                     key={s.subject}
                     to="/decks"
                     search={{ q: s.subject }}
-                    className="rounded-xl border border-border/70 bg-surface p-2.5 transition-all hover:border-primary/40 hover:bg-surface-hover anim-fade-up press"
+                    className="rounded-xl border border-border/70 bg-surface p-2.5 transition hover:border-primary/40 hover:bg-surface-hover press"
                   >
                     <p className="text-sm font-bold">{s.subject}</p>
                     <p className="mt-1 text-xs font-medium text-muted-foreground">
@@ -897,11 +899,11 @@ function Dashboard() {
             icon={Zap}
             onHide={hide}
             chrome={chromeFor("level")}
-            className="widget-grape anim-fade-up"
+            className="widget-grape"
             tone="grape"
           >
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0">
-              <span className="font-display text-3xl font-bold tabular-nums anim-pop">
+              <span className="font-display text-3xl font-bold tabular-nums">
                 Lv {level}
               </span>
               <span className="text-xs font-bold text-ink/70">
@@ -929,10 +931,10 @@ function Dashboard() {
             icon={Flame}
             onHide={hide}
             chrome={chromeFor("streak")}
-            className="widget-coral anim-fade-up"
+            className="widget-coral"
             tone="coral"
           >
-            <p className="font-display text-3xl font-bold tabular-nums anim-pop">
+            <p className="font-display text-3xl font-bold tabular-nums">
               {progress.streak} days
             </p>
             <p className="mt-2 text-xs font-bold text-ink/70">
@@ -948,17 +950,17 @@ function Dashboard() {
             icon={Clock}
             onHide={hide}
             chrome={chromeFor("due")}
-            className="widget-lemon anim-fade-up"
+            className="widget-lemon"
             tone="lemon"
           >
-            <p className="font-display text-3xl font-bold tabular-nums anim-pop">{dueNow}</p>
+            <p className="font-display text-3xl font-bold tabular-nums">{dueNow}</p>
             <p className="mt-2 text-xs font-bold text-ink/70">
               due now · {unmastered} still unmastered · {accuracy}% lifetime accuracy
             </p>
             {dueNow > 0 && (
               <Link
                 to="/review"
-                className="mt-2 inline-block text-xs font-bold text-ink underline underline-offset-4 anim-fade-up hover:anim-float"
+                className="mt-2 inline-block text-xs font-bold text-ink underline underline-offset-4"
               >
                 Start review →
               </Link>
@@ -973,14 +975,14 @@ function Dashboard() {
             icon={BarChart3}
             onHide={hide}
             chrome={chromeFor("activity")}
-            className="anim-fade-up"
+           
           >
             {history.length ? (
-              <ul className="space-y-2 stagger">
+              <ul className="space-y-2">
                 {history.slice(0, 5).map((h) => (
                   <li
                     key={h.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface-2 px-3 py-1.5 text-sm anim-fade-up transition-colors hover:bg-surface-hover press"
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface-2 px-3 py-1.5 text-sm transition-colors hover:bg-surface-hover press"
                   >
                     <span className="truncate">
                       <span className="font-bold capitalize">{h.mode}</span> ·{" "}
@@ -1005,14 +1007,14 @@ function Dashboard() {
             icon={TrendingDown}
             onHide={hide}
             chrome={chromeFor("weak")}
-            className="widget-pink anim-fade-up"
+            className="widget-pink"
           >
             {weak.length ? (
-              <ul className="space-y-2 text-sm stagger">
+              <ul className="space-y-2 text-sm">
                 {weak.map((w) => (
                   <li
                     key={w.concept}
-                    className="flex items-center justify-between gap-2 anim-fade-up"
+                    className="flex items-center justify-between gap-2"
                   >
                     <span className="truncate">
                       <MathText text={w.concept} />
@@ -1040,9 +1042,9 @@ function Dashboard() {
             icon={Library}
             onHide={hide}
             chrome={chromeFor("decks")}
-            className="anim-fade-up"
+           
           >
-            <div className="grid gap-3 sm:grid-cols-2 stagger">
+            <div className="grid gap-3 sm:grid-cols-2">
               {[...decks]
                 .sort((a, b) => (b.lastStudiedAt ?? b.createdAt) - (a.lastStudiedAt ?? a.createdAt))
                 .slice(0, 4)
@@ -1051,7 +1053,7 @@ function Dashboard() {
                     key={d.id}
                     to="/decks/$deckId"
                     params={{ deckId: d.id }}
-                    className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-all hover:border-primary/40 hover:bg-surface-hover anim-fade-up press"
+                    className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition hover:border-primary/40 hover:bg-surface-hover press"
                   >
                     <span
                       className="size-9 shrink-0 rounded-lg border-[2px] border-border"
@@ -1077,9 +1079,9 @@ function Dashboard() {
             icon={GraduationCap}
             onHide={hide}
             chrome={chromeFor("courses")}
-            className="anim-fade-up"
+           
           >
-            <div className="grid gap-3 sm:grid-cols-2 stagger">
+            <div className="grid gap-3 sm:grid-cols-2">
               {courseList.map((c) => {
                 const stats = courseStats(c, courseProgress[c.id]);
                 return (
@@ -1087,7 +1089,7 @@ function Dashboard() {
                     key={c.id}
                     to="/courses/$courseId"
                     params={{ courseId: c.id }}
-                    className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-all hover:border-primary/40 hover:bg-surface-hover anim-fade-up press"
+                    className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition hover:border-primary/40 hover:bg-surface-hover press"
                   >
                     <span className="grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-lg">
                       {c.emoji || "📘"}
@@ -1107,7 +1109,7 @@ function Dashboard() {
                   key={m.id}
                   to="/modules/$moduleId"
                   params={{ moduleId: m.id }}
-                  className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-all hover:border-primary/40 hover:bg-surface-hover anim-fade-up press"
+                  className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition hover:border-primary/40 hover:bg-surface-hover press"
                 >
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-lg">
                     {m.emoji || "📦"}
@@ -1123,7 +1125,7 @@ function Dashboard() {
             </div>
             <Link
               to="/courses"
-              className="mt-3 inline-block text-xs text-primary hover:underline anim-fade-up"
+              className="mt-3 inline-block text-xs text-primary hover:underline"
             >
               View all courses →
             </Link>
@@ -1137,13 +1139,13 @@ function Dashboard() {
             icon={FileText}
             onHide={hide}
             chrome={chromeFor("papers")}
-            className="anim-fade-up"
+           
           >
-            <ul className="space-y-2 stagger">
+            <ul className="space-y-2">
               {paperList.map((p) => {
                 const best = bestSitting(p);
                 return (
-                  <li key={p.id} className="anim-fade-up">
+                  <li key={p.id}>
                     <Link
                       to="/papers"
                       className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface-2 px-3 py-1.5 text-sm transition-colors hover:bg-surface-hover press"
@@ -1168,15 +1170,15 @@ function Dashboard() {
             icon={Trophy}
             onHide={hide}
             chrome={chromeFor("achievements")}
-            className="anim-fade-up"
+           
           >
-            <p className="font-display text-2xl font-bold anim-pop">
+            <p className="font-display text-2xl font-bold">
               {unlocked.length}
               <span className="text-base text-muted-foreground"> / {ACHIEVEMENTS.length}</span>
             </p>
             <Link
               to="/achievements"
-              className="mt-2 inline-block text-xs text-primary hover:underline anim-fade-up"
+              className="mt-2 inline-block text-xs text-primary hover:underline"
             >
               View all →
             </Link>
@@ -1190,22 +1192,22 @@ function Dashboard() {
             icon={BarChart3}
             onHide={hide}
             chrome={chromeFor("stats")}
-            className="anim-fade-up"
+           
           >
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm stagger">
-              <div className="anim-fade-up">
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+              <div>
                 <dt className="text-xs text-muted-foreground">Answered</dt>
                 <dd className="font-semibold">{progress.totalAnswered}</dd>
               </div>
-              <div className="anim-fade-up">
+              <div>
                 <dt className="text-xs text-muted-foreground">Correct</dt>
                 <dd className="font-semibold text-success">{progress.totalCorrect}</dd>
               </div>
-              <div className="anim-fade-up">
+              <div>
                 <dt className="text-xs text-muted-foreground">Quizzes</dt>
                 <dd className="font-semibold">{progress.quizzesCompleted}</dd>
               </div>
-              <div className="anim-fade-up">
+              <div>
                 <dt className="text-xs text-muted-foreground">Best combo</dt>
                 <dd className="font-semibold">{progress.bestCombo}</dd>
               </div>
@@ -1220,17 +1222,17 @@ function Dashboard() {
             icon={CalendarDays}
             onHide={hide}
             chrome={chromeFor("schedule")}
-            className="anim-fade-up"
+           
           >
             {todayList.length ? (
-              <ul className="space-y-2 stagger">
+              <ul className="space-y-2">
                 {todayList.map((s) => {
                   const mark =
                     current?.slot.id === s.id ? (current.kind === "now" ? "Now" : "Next") : null;
                   return (
                     <li
                       key={s.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface-2 px-3 py-1.5 text-sm anim-fade-up"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface-2 px-3 py-1.5 text-sm"
                     >
                       <span className="truncate">
                         <span className="font-bold">{s.title}</span>
@@ -1267,15 +1269,15 @@ function Dashboard() {
             icon={NotebookPen}
             onHide={hide}
             chrome={chromeFor("notebooks")}
-            className="anim-fade-up"
+           
           >
-            <div className="grid gap-3 sm:grid-cols-2 stagger">
+            <div className="grid gap-3 sm:grid-cols-2">
               {notebookList.map((n) => (
                 <Link
                   key={n.id}
                   to="/notes/$notebookId"
                   params={{ notebookId: n.id }}
-                  className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-all hover:border-primary/40 hover:bg-surface-hover anim-fade-up press"
+                  className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition hover:border-primary/40 hover:bg-surface-hover press"
                 >
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-lg">
                     {n.emoji || "📓"}
@@ -1292,7 +1294,7 @@ function Dashboard() {
             </div>
             <Link
               to="/notes"
-              className="mt-3 inline-block text-xs text-primary hover:underline anim-fade-up"
+              className="mt-3 inline-block text-xs text-primary hover:underline"
             >
               View all notebooks →
             </Link>

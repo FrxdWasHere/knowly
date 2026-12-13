@@ -517,7 +517,7 @@ function CramRun({
 
       <div className="mb-6 h-1.5 overflow-hidden rounded-full bg-secondary">
         <div
-          className="h-full rounded-full bg-primary transition-all"
+          className="h-full rounded-full bg-primary transition"
           style={{ width: `${(index / total) * 100}%` }}
         />
       </div>

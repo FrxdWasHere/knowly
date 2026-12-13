@@ -107,7 +107,7 @@ export function ChatSearchPanel({
 
       {contacts.length > 0 && (
         <div className="pt-3">
-          <h3 className="px-1 pb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+          <h3 className="px-1 pb-1 text-xs font-semibold text-muted-foreground">
             People — {contacts.length}
           </h3>
           <ul className="space-y-0.5">
@@ -134,7 +134,7 @@ export function ChatSearchPanel({
 
       {hits.length > 0 && (
         <div className="pt-3">
-          <h3 className="px-1 pb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+          <h3 className="px-1 pb-1 text-xs font-semibold text-muted-foreground">
             Messages — {hits.length}
           </h3>
           <ul className="max-h-80 space-y-0.5 overflow-y-auto">

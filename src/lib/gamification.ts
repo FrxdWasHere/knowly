@@ -217,7 +217,7 @@ export const ACHIEVEMENTS: Achievement[] = [
     id: "perfect",
     name: "Perfect Quiz",
     description: "Finish a quiz with 100% accuracy.",
-    icon: "Sparkles",
+    icon: "Gem",
     check: (p) => p.perfectQuizzes >= 1,
   },
   {

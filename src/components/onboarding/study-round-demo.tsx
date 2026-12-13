@@ -90,7 +90,7 @@ export function StudyRoundDemo() {
             setState(resetStudyRound());
             setExplainNudge(false);
           }}
-          className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-border bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition-all hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-border bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <RotateCcw className="size-4" aria-hidden />
           Play again
@@ -209,7 +209,7 @@ export function StudyRoundDemo() {
                 setState((s) => advanceStudyCard(s, DEMO_STUDY_CARDS.length));
                 setExplainNudge(false);
               }}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-border bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition-all hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-border bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Play className="size-4" aria-hidden />
               {state.cardIndex + 1 >= DEMO_STUDY_CARDS.length ? "See recap" : "Next card"}

@@ -6,6 +6,7 @@ import { PopoutButton } from "@/components/popout-button";
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   BookOpenCheck,
   Check,
   CheckCircle2,
@@ -13,12 +14,12 @@ import {
   ChevronRight,
   ClipboardCheck,
   Clock3,
+  Info,
   Lightbulb,
   List,
   NotebookPen,
   Pencil,
   RotateCcw,
-  Sparkles,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -556,12 +557,12 @@ function CourseLessonPage() {
         </header>
 
         <div className="mb-6 flex items-center gap-3 border-b border-border/70 pb-4">
-          <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          <span className="shrink-0 text-xs font-semibold text-muted-foreground">
             Course progress
           </span>
           <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2">
             <div
-              className="h-full rounded-full transition-all duration-500"
+              className="h-full rounded-full transition duration-500"
               style={{
                 width: `${coursePercent}%`,
                 background: course.color,
@@ -685,7 +686,7 @@ function CourseLessonPage() {
 
                     {lesson.blocks.length === 0 ? (
                       <div className="py-10 text-center">
-                        <Sparkles className="mx-auto size-7 text-primary" />
+                        <BookOpen className="mx-auto size-7 text-primary" />
                         <h2 className="mt-3 font-display text-lg font-semibold">
                           This lesson is a shell
                         </h2>
@@ -910,7 +911,7 @@ function LessonBlock({
     );
   }
   if (block.type === "callout" || block.type === "example") {
-    const Icon = block.type === "example" ? Lightbulb : Sparkles;
+    const Icon = block.type === "example" ? Lightbulb : Info;
     return (
       <div
         className={cn(
@@ -1035,7 +1036,7 @@ function Checkpoint({
 
   return (
     <div className="border-t border-border/70 pt-6 first:border-t-0 first:pt-0">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <p className="text-xs font-semibold text-muted-foreground">
         Checkpoint {index + 1}
       </p>
       <div className="mt-2.5 flex flex-wrap items-center gap-2">

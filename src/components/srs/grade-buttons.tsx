@@ -29,7 +29,7 @@ export function GradeButtons({
           type="button"
           onClick={() => onGrade(g.id)}
           className={cn(
-            "press group min-h-[44px] rounded-xl border px-3 py-3 text-left transition-all hover:-translate-y-0.5",
+            "press group min-h-[44px] rounded-xl border px-3 py-3 text-left transition hover:-translate-y-0.5",
             g.className,
           )}
         >

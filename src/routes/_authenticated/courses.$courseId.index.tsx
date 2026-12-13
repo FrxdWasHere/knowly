@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpenCheck,
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   Clock3,
@@ -15,9 +16,8 @@ import {
   NotebookPen,
   Pencil,
   Play,
-  Printer,
   Plus,
-  Sparkles,
+  Printer,
   Target,
   Trash2,
   Trophy,
@@ -149,7 +149,7 @@ function CourseOverviewPage() {
                   {course.emoji || "📘"}
                 </span>
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted-foreground">
                     <span>
                       <MathText text={course.subject} />
                     </span>
@@ -274,7 +274,7 @@ function CourseOverviewPage() {
             </div>
             <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
               <div
-                className="h-full rounded-full transition-all duration-500"
+                className="h-full rounded-full transition duration-500"
                 style={{ width: `${stats.percent}%`, background: course.color }}
               />
             </div>
@@ -364,7 +364,7 @@ function CourseOverviewPage() {
                         <div className="mt-2 flex max-w-xs items-center gap-2">
                           <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2">
                             <div
-                              className="block h-full rounded-full transition-all"
+                              className="block h-full rounded-full transition"
                               style={{
                                 width: `${modulePercent}%`,
                                 background: course.color,
@@ -426,7 +426,7 @@ function CourseOverviewPage() {
                                     <MathText text={lesson.title} />
                                   </span>
                                   {isNext && (
-                                    <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-primary">
+                                    <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary">
                                       Next
                                     </span>
                                   )}
@@ -504,7 +504,7 @@ function CourseOverviewPage() {
                       <GraduationCap className="size-5" />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">
+                      <p className="text-xs font-semibold text-primary">
                         Final assessment
                       </p>
                       <h2 className="mt-0.5 truncate font-display text-lg font-semibold">
@@ -643,7 +643,7 @@ function CourseOverviewPage() {
 
             <section className="border-l-4 border-primary/50 bg-primary/[0.04] py-4 pl-4 pr-3">
               <div className="flex items-center gap-2 text-sm font-semibold">
-                <Sparkles className="size-4 text-primary" /> Study rhythm
+                <CalendarClock className="size-4 text-primary" /> Study rhythm
               </div>
               <p className="mt-2 text-xs leading-5 text-muted-foreground">
                 {stats.due > 0

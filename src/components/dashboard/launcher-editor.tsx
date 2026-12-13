@@ -115,7 +115,7 @@ export function LauncherEditor({
       </ul>
 
       <div>
-        <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+        <p className="mb-2 text-xs font-semibold text-muted-foreground">
           Add apps {atCap ? `· ${LAUNCHER_MAX_ICONS} of ${LAUNCHER_MAX_ICONS} — remove one to add another` : `· ${selected.length} of ${LAUNCHER_MAX_ICONS}`}
         </p>
         {available.length === 0 ? (

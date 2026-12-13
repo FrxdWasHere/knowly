@@ -15,7 +15,7 @@ export function QuestionTutorPanel({
   return (
     <div className="mt-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
       <div className="flex items-start justify-between gap-2">
-        <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-primary">
+        <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
           <GraduationCap className="size-3.5" /> Tutor
         </p>
         <button
@@ -36,7 +36,7 @@ export function QuestionTutorPanel({
 
       {tutor?.simple && (
         <div className="mt-3">
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+          <p className="text-xs font-semibold text-muted-foreground">
             In plain words
           </p>
           <p className="mt-1 text-sm">
@@ -47,7 +47,7 @@ export function QuestionTutorPanel({
 
       {tutor?.mnemonic && (
         <div className="mt-3">
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Remember it</p>
+          <p className="text-xs font-semibold text-muted-foreground">Remember it</p>
           <p className="mt-1 text-sm font-medium text-primary">
             <MathText text={tutor.mnemonic} />
           </p>
@@ -56,7 +56,7 @@ export function QuestionTutorPanel({
 
       {tutor?.example && (
         <div className="mt-3">
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Example</p>
+          <p className="text-xs font-semibold text-muted-foreground">Example</p>
           <p className="mt-1 text-sm text-muted-foreground">
             <MathText text={tutor.example} />
           </p>

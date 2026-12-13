@@ -170,7 +170,7 @@ export function MultiPaperConfig({
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {Array.from({ length: numberOfPapers }, (_, i) => (
               <label key={i} className="space-y-1">
-                <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
+                <span className="block text-xs font-semibold text-muted-foreground">
                   Paper {i + 1}
                 </span>
                 <Input
