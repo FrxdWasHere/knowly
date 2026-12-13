@@ -323,7 +323,7 @@ export function LoginFeatureShowcase() {
               aria-label={`${index + 1} of ${LOGIN_FEATURE_CARDS.length}: ${card.title}`}
               aria-hidden={!isActive}
               className={cn(
-                "absolute left-0 top-0 w-[calc(100%-28px)] rounded-2xl border-[3px] border-black p-4 text-black shadow-[6px_6px_0_0_var(--shadow-ink)] transition-[transform,opacity] duration-300 ease-out sm:p-5",
+                "absolute left-0 top-0 w-[calc(100%-28px)] rounded-2xl border-[3px] border-black p-4 text-black shadow-[6px_6px_0_0_var(--shadow-ink)] transition-[transform,opacity] duration-(--motion-emphasized) ease-out sm:p-5",
                 card.tone,
                 isActive ? "pointer-events-auto" : "pointer-events-none",
                 isVisible ? "opacity-100" : "opacity-0",

@@ -846,7 +846,7 @@ function PrintExamPage() {
                   <div className="space-y-1">
                     <div className="h-2 w-full overflow-hidden rounded-full bg-border">
                       <div
-                        className="h-full bg-primary transition duration-300 ease-out"
+                        className="h-full bg-primary transition-paper duration-(--motion-emphasized) ease-out"
                         style={{ width: `${percent}%` }}
                       />
                     </div>

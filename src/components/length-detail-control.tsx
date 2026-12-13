@@ -21,7 +21,7 @@ function LengthPresetButton({ preset, active, onSelect }: LengthPresetButtonProp
       size="sm"
       onClick={() => onSelect(preset)}
       className={cn(
-        "h-auto min-h-12 flex-col items-start gap-0 rounded-lg px-3 py-2 text-left transition duration-200",
+        "h-auto min-h-12 flex-col items-start gap-0 rounded-lg px-3 py-2 text-left transition-paper duration-(--motion-standard)",
         active && "ring-2 ring-primary ring-offset-2",
       )}
     >

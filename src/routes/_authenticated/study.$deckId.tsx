@@ -1111,7 +1111,7 @@ function RoundsSession() {
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
             <div
-              className="h-full rounded-full bg-warning transition"
+              className="h-full rounded-full bg-warning transition-paper"
               style={{ width: `${bossMax ? (bossHp / bossMax) * 100 : 0}%` }}
             />
           </div>
@@ -1121,7 +1121,7 @@ function RoundsSession() {
       {settings.showProgressBars && !isBoss && (
         <div className="mb-5 h-1.5 overflow-hidden rounded-full bg-secondary">
           <div
-            className="h-full rounded-full bg-primary transition"
+            className="h-full rounded-full bg-primary transition-paper"
             style={{ width: `${roundPct}%` }}
           />
         </div>

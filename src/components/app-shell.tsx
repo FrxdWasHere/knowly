@@ -98,7 +98,7 @@ function resolveNavGroups(
 
 const navLinkClass = (active: boolean) =>
   cn(
-    "press group relative mb-1 flex items-center gap-2.5 overflow-hidden rounded-xl border-[2px] px-2.5 py-2 text-sm transition duration-150",
+    "press group relative mb-1 flex items-center gap-2.5 overflow-hidden rounded-xl border-[2px] px-2.5 py-2 text-sm transition-paper duration-(--motion-fast)",
     active
       ? "border-border bg-block-lemon text-ink shadow-[3px_3px_0_0_var(--shadow-ink)]"
       : "border-transparent text-sidebar-foreground/75 hover:border-border hover:bg-surface-2 hover:text-sidebar-accent-foreground",
@@ -106,7 +106,7 @@ const navLinkClass = (active: boolean) =>
 
 const navIconClass = (active: boolean) =>
   cn(
-    "grid size-7 shrink-0 place-items-center rounded-lg border-[2px] transition-colors duration-150",
+    "grid size-7 shrink-0 place-items-center rounded-lg border-[2px] transition-colors duration-(--motion-fast)",
     active
       ? "border-border bg-surface text-foreground"
       : "border-transparent bg-transparent text-sidebar-foreground/80 group-hover:border-border group-hover:bg-surface group-hover:text-foreground",
@@ -609,7 +609,7 @@ export function AppShell({
       )}
       <aside
         className={cn(
-          "sticky top-0 z-10 hidden h-screen shrink-0 flex-col overflow-hidden border-r-[3px] border-sidebar-border bg-sidebar transition-[width] duration-200 md:flex",
+          "sticky top-0 z-10 hidden h-screen shrink-0 flex-col overflow-hidden border-r-[3px] border-sidebar-border bg-sidebar transition-[width] duration-(--motion-standard) md:flex",
           courseMode ? "w-64 lg:w-[304px]" : collapsed ? "w-[76px]" : "md:w-56 lg:w-64",
         )}
       >
@@ -743,7 +743,7 @@ export function AppShell({
                           )}
                           <ChevronDown
                             className={cn(
-                              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-300 group-hover/head:text-muted-foreground",
+                              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--motion-emphasized) group-hover/head:text-muted-foreground",
                               closed && "-rotate-90",
                             )}
                           />
@@ -800,7 +800,7 @@ export function AppShell({
                   </div>
                   <div className="mt-2 h-2 overflow-hidden rounded-full border-[2px] border-border bg-surface-2">
                     <div
-                      className="h-full rounded-full bg-primary transition duration-700 ease-out"
+                      className="h-full rounded-full bg-primary transition-paper duration-700 ease-out"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -1143,7 +1143,7 @@ function CourseSidebar({
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-sidebar-accent">
             <div
-              className="h-full rounded-full transition duration-500"
+              className="h-full rounded-full transition-paper duration-(--motion-entrance)"
               style={{ width: `${stats.percent}%`, background: course.color }}
             />
           </div>
@@ -1284,7 +1284,7 @@ export function CourseOutline({
                 </span>
                 <ChevronDown
                   className={cn(
-                    "size-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
+                    "size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--motion-standard)",
                     open && "rotate-180",
                   )}
                 />

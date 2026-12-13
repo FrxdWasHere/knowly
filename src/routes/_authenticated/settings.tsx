@@ -297,7 +297,7 @@ function Segmented<T extends string>({
               aria-pressed={active}
               onClick={() => onChange(o.value)}
               className={cn(
-                "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] transition",
+                "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] transition-paper",
                 active
                   ? "bg-background font-medium shadow-sm"
                   : "text-muted-foreground hover:text-foreground",
@@ -758,7 +758,7 @@ function SettingsPage() {
                   }}
                   aria-pressed={s.avatarEmoji === e && !avatarUrl}
                   className={cn(
-                    "press grid size-10 place-items-center rounded-xl border border-transparent text-lg transition",
+                    "press grid size-10 place-items-center rounded-xl border border-transparent text-lg transition-paper",
                     s.avatarEmoji === e && !avatarUrl && "scale-110 border-primary bg-primary/15",
                   )}
                 >
@@ -769,7 +769,7 @@ function SettingsPage() {
                 type="button"
                 onClick={() => avatarRef.current?.click()}
                 className={cn(
-                  "press inline-flex items-center gap-1.5 px-3 h-10 rounded-lg border-2 border-border bg-surface text-sm font-semibold transition hover:shadow-[3px_3px_0_0_var(--shadow-ink)] hover:-translate-x-0.5 hover:-translate-y-0.5",
+                  "press inline-flex items-center gap-1.5 px-3 h-10 rounded-lg border-2 border-border bg-surface text-sm font-semibold transition-paper hover:shadow-[3px_3px_0_0_var(--shadow-ink)] hover:-translate-x-0.5 hover:-translate-y-0.5",
                   avatarUrl && "border-primary bg-primary/10",
                 )}
                 title="Upload a custom image"

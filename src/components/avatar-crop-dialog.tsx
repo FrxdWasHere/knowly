@@ -235,7 +235,7 @@ export function AvatarCropDialog({
               onMouseLeave={handleMouseUp}
               onWheel={handleWheel}
               className={cn(
-                "w-full aspect-square cursor-move transition-opacity duration-200",
+                "w-full aspect-square cursor-move transition-opacity duration-(--motion-standard)",
                 isDragging ? "opacity-90" : "opacity-100",
                 "select-none"
               )}
@@ -276,7 +276,7 @@ export function AvatarCropDialog({
               size="sm"
               onClick={handleReset}
               disabled={isProcessing}
-              className="flex-1 transition duration-200 active:scale-95"
+              className="flex-1 transition-paper duration-(--motion-standard) active:scale-95"
             >
               <RotateCcw className="w-4 h-4 mr-2" />
               Reset
@@ -289,7 +289,7 @@ export function AvatarCropDialog({
                 onCancel?.();
               }}
               disabled={isProcessing}
-              className="flex-1 transition duration-200 active:scale-95"
+              className="flex-1 transition-paper duration-(--motion-standard) active:scale-95"
             >
               Cancel
             </Button>
@@ -297,7 +297,7 @@ export function AvatarCropDialog({
               size="sm"
               onClick={handleCrop}
               disabled={!imageLoaded || isProcessing}
-              className="flex-1 transition duration-200 active:scale-95"
+              className="flex-1 transition-paper duration-(--motion-standard) active:scale-95"
             >
               {isProcessing ? "Cropping..." : "Apply"}
             </Button>

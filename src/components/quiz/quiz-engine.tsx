@@ -1878,7 +1878,7 @@ function QuizRun({
       {widgets.progress && settings.showProgressBars && (
         <div className="mb-5 h-1.5 overflow-hidden rounded-full bg-secondary">
           <div
-            className="h-full rounded-full bg-primary transition"
+            className="h-full rounded-full bg-primary transition-paper"
             style={{ width: `${(index / total) * 100}%` }}
           />
         </div>

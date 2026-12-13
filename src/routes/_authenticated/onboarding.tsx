@@ -242,7 +242,7 @@ function Chip({
     <button
       onClick={onClick}
       className={cn(
-        "press rounded-full border border-border px-3 py-1.5 text-xs transition duration-200 hover:border-primary/60",
+        "press rounded-full border border-border px-3 py-1.5 text-xs transition-paper duration-(--motion-standard) hover:border-primary/60",
         active && "border-primary bg-primary/15 text-primary",
       )}
     >
@@ -1030,7 +1030,7 @@ function Onboarding() {
                         strokeWidth="3"
                         strokeLinecap="round"
                         strokeDasharray={`${Math.max(1, progress * 0.974)} 100`}
-                        className="transition duration-500 ease-out"
+                        className="transition-paper duration-(--motion-entrance) ease-out"
                       />
                     </svg>
                     <span className="text-[10px] font-semibold tabular-nums text-foreground">
@@ -1102,7 +1102,7 @@ function Onboarding() {
             <section className="relative flex min-h-0 flex-col overflow-hidden bg-background">
               <div className="relative h-1 shrink-0 bg-border/60">
                 <div
-                  className="h-full origin-left bg-primary transition-transform duration-500 ease-out"
+                  className="h-full origin-left bg-primary transition-transform duration-(--motion-entrance) ease-out"
                   style={{ transform: `scaleX(${progress / 100})` }}
                 />
               </div>
@@ -1309,7 +1309,7 @@ function Onboarding() {
                                 setAvatar(null); // Clear image if switching to emoji
                               }}
                               className={cn(
-                                "press grid aspect-square min-h-[44px] size-10 place-items-center rounded-xl border border-transparent text-lg transition",
+                                "press grid aspect-square min-h-[44px] size-10 place-items-center rounded-xl border border-transparent text-lg transition-paper",
                                 settings.avatarEmoji === e &&
                                   !avatarUrl &&
                                   "scale-110 border-primary bg-primary/15",
@@ -1322,7 +1322,7 @@ function Onboarding() {
                             type="button"
                             onClick={() => avatarRef.current?.click()}
                             className={cn(
-                              "press inline-flex items-center gap-1.5 px-3 h-10 rounded-lg border-2 border-border bg-surface text-sm font-semibold transition hover:shadow-[3px_3px_0_0_var(--shadow-ink)] hover:-translate-x-0.5 hover:-translate-y-0.5",
+                              "press inline-flex items-center gap-1.5 px-3 h-10 rounded-lg border-2 border-border bg-surface text-sm font-semibold transition-paper hover:shadow-[3px_3px_0_0_var(--shadow-ink)] hover:-translate-x-0.5 hover:-translate-y-0.5",
                               avatarUrl && "border-primary bg-primary/10",
                             )}
                             title="Upload a custom image"
@@ -1823,7 +1823,7 @@ function Onboarding() {
                               key={s.label}
                               onClick={() => updateSettings({ dailyGoal: s.goal })}
                               className={cn(
-                                "press hover-lift rounded-xl border border-border bg-background/50 p-3 text-left transition",
+                                "press hover-lift rounded-xl border border-border bg-background/50 p-3 text-left transition-paper",
                                 settings.dailyGoal === s.goal && "border-primary bg-primary/12",
                               )}
                             >
@@ -1970,11 +1970,11 @@ function Onboarding() {
                           onClick={() => setLibraryMode("deck")}
                           aria-pressed={libraryMode === "deck"}
                           className={cn(
-                            "press group flex items-center gap-4 rounded-2xl border border-border bg-surface/60 p-5 text-left transition",
+                            "press group flex items-center gap-4 rounded-2xl border border-border bg-surface/60 p-5 text-left transition-paper",
                             libraryMode === "deck" && "border-primary bg-primary/12",
                           )}
                         >
-                          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/12 text-primary ring-1 ring-primary/25 transition-transform duration-300">
+                          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/12 text-primary ring-1 ring-primary/25 transition-transform duration-(--motion-emphasized)">
                             <FileJson className="size-5" />
                           </span>
                           <span>
@@ -1989,11 +1989,11 @@ function Onboarding() {
                           onClick={() => setLibraryMode("backup")}
                           aria-pressed={libraryMode === "backup"}
                           className={cn(
-                            "press group flex items-center gap-4 rounded-2xl border border-border bg-surface/60 p-5 text-left transition",
+                            "press group flex items-center gap-4 rounded-2xl border border-border bg-surface/60 p-5 text-left transition-paper",
                             libraryMode === "backup" && "border-primary bg-primary/12",
                           )}
                         >
-                          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/12 text-primary ring-1 ring-primary/25 transition-transform duration-300">
+                          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/12 text-primary ring-1 ring-primary/25 transition-transform duration-(--motion-emphasized)">
                             <DatabaseBackup className="size-5" />
                           </span>
                           <span>
@@ -2495,8 +2495,8 @@ function Onboarding() {
                       key={i}
                       className={
                         i === step
-                          ? "h-1.5 w-8 rounded-full bg-primary transition duration-300"
-                          : "h-1.5 w-3 rounded-full bg-border transition duration-300"
+                          ? "h-1.5 w-8 rounded-full bg-primary transition-paper duration-(--motion-emphasized)"
+                          : "h-1.5 w-3 rounded-full bg-border transition-paper duration-(--motion-emphasized)"
                       }
                     />
                   ))}
@@ -2523,7 +2523,7 @@ function Onboarding() {
                     {step < last ? (
                       <Button size="sm" className="press group" onClick={() => go(step + 1)}>
                         Continue
-                        <ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-1" />
+                        <ArrowRight className="size-4 transition-transform duration-(--motion-emphasized) group-hover:translate-x-1" />
                       </Button>
                     ) : (
                       <span className="px-1 text-[11px] text-muted-foreground">You're all set</span>

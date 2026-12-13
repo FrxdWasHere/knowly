@@ -364,7 +364,7 @@ function CourseQuizPage() {
       <div className="mx-auto max-w-3xl">
         <div className="mb-4 h-2 overflow-hidden rounded-full bg-surface-2">
           <div
-            className="h-full rounded-full bg-primary transition"
+            className="h-full rounded-full bg-primary transition-paper"
             style={{ width: `${((index + 1) / total) * 100}%` }}
           />
         </div>

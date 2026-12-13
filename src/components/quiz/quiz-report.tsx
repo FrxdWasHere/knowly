@@ -179,7 +179,7 @@ export function QuizReport({
                 strokeDasharray={circumference}
                 strokeDashoffset={ringOffset}
                 className={cn(
-                  "transition duration-1000",
+                  "transition-paper duration-1000",
                   result.passed ? "stroke-success" : "stroke-destructive",
                 )}
               />
@@ -390,7 +390,7 @@ export function QuizReport({
                 <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
                   <div
                     className={cn(
-                      "h-full rounded-full transition duration-700",
+                      "h-full rounded-full transition-paper duration-700",
                       pct >= 80 ? "bg-success" : pct >= 50 ? "bg-primary" : "bg-destructive",
                     )}
                     style={{ width: `${pct}%` }}
@@ -438,7 +438,7 @@ function Breakdown({
               <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
                 <div
                   className={cn(
-                    "h-full rounded-full transition duration-700",
+                    "h-full rounded-full transition-paper duration-700",
                     pct >= 80 ? "bg-success" : pct >= 50 ? "bg-primary" : "bg-destructive",
                   )}
                   style={{ width: `${pct}%` }}

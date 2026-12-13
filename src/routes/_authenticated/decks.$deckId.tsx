@@ -449,7 +449,7 @@ function DeckDetail() {
           )}
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
             <div
-              className="h-full rounded-full bg-primary transition"
+              className="h-full rounded-full bg-primary transition-paper"
               style={{ width: `${learningPathStats.masteryPct}%` }}
             />
           </div>
@@ -482,7 +482,7 @@ function DeckDetail() {
                     </span>
                     <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-secondary">
                       <span
-                        className="block h-full rounded-full bg-primary transition"
+                        className="block h-full rounded-full bg-primary transition-paper"
                         style={{ width: `${stage.masteryPct}%` }}
                       />
                     </span>

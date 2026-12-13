@@ -89,7 +89,7 @@ export function SrsRingsDemo() {
                     strokeWidth="6"
                     strokeLinecap="round"
                     strokeDasharray={`${fill * circumference} ${circumference}`}
-                    className={cn("transition duration-500", RING_COLORS[ring.id])}
+                    className={cn("transition-paper duration-(--motion-entrance)", RING_COLORS[ring.id])}
                     stroke="currentColor"
                   />
                 </svg>

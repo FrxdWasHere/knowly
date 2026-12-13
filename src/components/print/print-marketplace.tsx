@@ -422,7 +422,7 @@ export function PrintMarketplace({
               placeholder="Search themes, moods, styles…"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-9 text-sm transition-shadow duration-200 focus:outline-none focus:ring-2 focus:ring-primary/40"
+              className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-9 text-sm transition-shadow duration-(--motion-standard) focus:outline-none focus:ring-2 focus:ring-primary/40"
             />
             {searchQuery && (
               <button
@@ -704,7 +704,7 @@ function ThemeCard({
       onClick={onSelect}
       aria-pressed={isSelected}
       className={cn(
-        "group relative flex flex-col gap-2 rounded-xl border bg-card p-2.5 text-left transition duration-200",
+        "group relative flex flex-col gap-2 rounded-xl border bg-card p-2.5 text-left transition-paper duration-(--motion-standard)",
         "hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         isSelected && "border-primary ring-1 ring-primary/40",

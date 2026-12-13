@@ -19,7 +19,7 @@ function TileBody({ icon, dueCount }: { icon: LauncherIconDef; dueCount?: number
     <>
       <span
         className={cn(
-          "relative grid size-14 place-items-center rounded-[24%] border-2 border-border text-ink shadow-[2px_2px_0_0_var(--shadow-ink)] transition group-hover:-translate-y-0.5 group-hover:shadow-[3px_3px_0_0_var(--shadow-ink)] group-active:translate-x-0 group-active:translate-y-0 group-active:shadow-none sm:size-16",
+          "relative grid size-14 place-items-center rounded-[24%] border-2 border-border text-ink shadow-[2px_2px_0_0_var(--shadow-ink)] transition-paper group-hover:-translate-y-0.5 group-hover:shadow-[3px_3px_0_0_var(--shadow-ink)] group-active:translate-x-0 group-active:translate-y-0 group-active:shadow-none sm:size-16",
           icon.tone,
         )}
       >

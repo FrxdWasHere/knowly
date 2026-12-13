@@ -189,7 +189,7 @@ function StageCard({
   );
 
   return (
-    <Card className={cn("overflow-hidden transition", isActive && "ring-2 ring-primary")}>
+    <Card className={cn("overflow-hidden transition-paper", isActive && "ring-2 ring-primary")}>
       {/* Stage header */}
       <button
         type="button"

@@ -506,7 +506,7 @@ function ReviewSession() {
 
       <div className="mb-6 h-1.5 overflow-hidden rounded-full bg-secondary">
         <div
-          className="h-full rounded-full bg-primary transition"
+          className="h-full rounded-full bg-primary transition-paper"
           style={{ width: `${progress}%` }}
         />
       </div>

@@ -134,7 +134,7 @@ export function FeatureTour({
                     aria-label={`Go to step ${dotIndex + 1}`}
                     onClick={() => setIndex(dotIndex)}
                     className={cn(
-                      "h-1.5 rounded-full transition",
+                      "h-1.5 rounded-full transition-paper",
                       dotIndex === index
                         ? "w-7 bg-primary"
                         : "w-1.5 bg-border hover:bg-muted-foreground/40",

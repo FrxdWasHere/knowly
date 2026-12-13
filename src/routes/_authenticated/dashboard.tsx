@@ -871,7 +871,7 @@ function Dashboard() {
                     key={s.subject}
                     to="/decks"
                     search={{ q: s.subject }}
-                    className="rounded-xl border border-border/70 bg-surface p-2.5 transition hover:border-primary/40 hover:bg-surface-hover press"
+                    className="rounded-xl border border-border/70 bg-surface p-2.5 transition-paper hover:border-primary/40 hover:bg-surface-hover press"
                   >
                     <p className="text-sm font-bold">{s.subject}</p>
                     <p className="mt-1 text-xs font-medium text-muted-foreground">
@@ -1053,7 +1053,7 @@ function Dashboard() {
                     key={d.id}
                     to="/decks/$deckId"
                     params={{ deckId: d.id }}
-                    className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition hover:border-primary/40 hover:bg-surface-hover press"
+                    className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-paper hover:border-primary/40 hover:bg-surface-hover press"
                   >
                     <span
                       className="size-9 shrink-0 rounded-lg border-[2px] border-border"
@@ -1089,7 +1089,7 @@ function Dashboard() {
                     key={c.id}
                     to="/courses/$courseId"
                     params={{ courseId: c.id }}
-                    className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition hover:border-primary/40 hover:bg-surface-hover press"
+                    className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-paper hover:border-primary/40 hover:bg-surface-hover press"
                   >
                     <span className="grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-lg">
                       {c.emoji || "📘"}
@@ -1109,7 +1109,7 @@ function Dashboard() {
                   key={m.id}
                   to="/modules/$moduleId"
                   params={{ moduleId: m.id }}
-                  className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition hover:border-primary/40 hover:bg-surface-hover press"
+                  className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-paper hover:border-primary/40 hover:bg-surface-hover press"
                 >
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-lg">
                     {m.emoji || "📦"}
@@ -1277,7 +1277,7 @@ function Dashboard() {
                   key={n.id}
                   to="/notes/$notebookId"
                   params={{ notebookId: n.id }}
-                  className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition hover:border-primary/40 hover:bg-surface-hover press"
+                  className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-paper hover:border-primary/40 hover:bg-surface-hover press"
                 >
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-lg">
                     {n.emoji || "📓"}

@@ -2490,7 +2490,7 @@ function NotebookEditorPage() {
                     type="button"
                     onClick={() => setCurrentId(page.id)}
                     className={cn(
-                      "relative block w-full overflow-hidden rounded-lg border-2 bg-card shadow-sm transition",
+                      "relative block w-full overflow-hidden rounded-lg border-2 bg-card shadow-sm transition-paper",
                       active
                         ? "border-primary ring-2 ring-primary/20"
                         : "border-border hover:border-primary/40",

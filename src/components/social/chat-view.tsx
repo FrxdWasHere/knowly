@@ -574,7 +574,7 @@ function RailIcon({
     <div className="relative shrink-0">
       <span
         className={cn(
-          "absolute -left-3 top-1/2 w-1 -translate-y-1/2 rounded-r-full bg-foreground transition",
+          "absolute -left-3 top-1/2 w-1 -translate-y-1/2 rounded-r-full bg-foreground transition-paper",
           selected ? "h-10" : unread ? "h-2.5" : "h-0",
         )}
         aria-hidden

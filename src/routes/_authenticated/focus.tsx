@@ -244,7 +244,7 @@ function FocusPage() {
                 strokeDasharray={circ}
                 strokeDashoffset={circ * (1 - pct)}
                 className={cn(
-                  "transition-[stroke-dashoffset] duration-500",
+                  "transition-[stroke-dashoffset] duration-(--motion-entrance)",
                   phase === "focus" ? "stroke-primary" : "stroke-[var(--success)]",
                 )}
               />

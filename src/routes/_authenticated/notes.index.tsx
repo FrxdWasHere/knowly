@@ -560,7 +560,7 @@ function NotebookCard({
   onDelete: () => void;
 }) {
   return (
-    <div className="panel group flex min-w-0 flex-col overflow-hidden transition hover:-translate-y-0.5 hover:border-primary/30">
+    <div className="panel group flex min-w-0 flex-col overflow-hidden transition-paper hover:-translate-y-0.5 hover:border-primary/30">
       <Link
         to="/notes/$notebookId"
         params={{ notebookId: notebook.id }}

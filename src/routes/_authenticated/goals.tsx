@@ -189,7 +189,7 @@ function GoalsPage() {
                 strokeDasharray={CIRC}
                 strokeDashoffset={CIRC * (1 - goalPct / 100)}
                 className={cn(
-                  "transition duration-700 ease-out",
+                  "transition-paper duration-700 ease-out",
                   goalMet ? "stroke-success" : "stroke-primary",
                 )}
               />
@@ -388,7 +388,7 @@ function GoalsPage() {
                   {!achieved && (
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
                       <div
-                        className="h-full rounded-full bg-primary transition duration-700"
+                        className="h-full rounded-full bg-primary transition-paper duration-700"
                         style={{ width: `${Math.max(3, pct)}%` }}
                       />
                     </div>
@@ -429,7 +429,7 @@ function GoalsPage() {
                   {!achieved && (
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
                       <div
-                        className="h-full rounded-full bg-primary transition duration-700"
+                        className="h-full rounded-full bg-primary transition-paper duration-700"
                         style={{ width: `${Math.max(3, pct)}%` }}
                       />
                     </div>

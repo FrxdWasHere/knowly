@@ -3159,7 +3159,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => void reloadExternalState()}
-              className="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-lg border-2 border-border bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground shadow-[2px_2px_0_0_var(--shadow-ink)] transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
+              className="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-lg border-2 border-border bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground shadow-[2px_2px_0_0_var(--shadow-ink)] transition-paper hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
             >
               Reload
             </button>
@@ -3172,7 +3172,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
                   : undefined
               }
               onClick={() => void keepLocalState()}
-              className="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-lg border-2 border-border bg-surface px-3 py-1.5 text-sm font-bold text-foreground shadow-[2px_2px_0_0_var(--shadow-ink)] transition hover:bg-block-lemon hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none"
+              className="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-lg border-2 border-border bg-surface px-3 py-1.5 text-sm font-bold text-foreground shadow-[2px_2px_0_0_var(--shadow-ink)] transition-paper hover:bg-block-lemon hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none"
             >
               Keep mine
             </button>

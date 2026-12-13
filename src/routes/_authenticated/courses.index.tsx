@@ -211,7 +211,7 @@ function CourseCard({ course }: { course: Course }) {
   const next = nextLesson(course, progress);
 
   return (
-    <div className="panel group flex min-w-0 flex-col overflow-hidden transition duration-200 hover:-translate-y-0.5 hover:border-primary/35">
+    <div className="panel group flex min-w-0 flex-col overflow-hidden transition-paper duration-(--motion-standard) hover:-translate-y-0.5 hover:border-primary/35">
       <div className="h-1.5 w-full" style={{ background: course.color }} />
       <div className="flex flex-1 flex-col p-5">
         <div className="flex items-start gap-3">
@@ -276,7 +276,7 @@ function CourseCard({ course }: { course: Course }) {
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-surface-2">
             <div
-              className="h-full rounded-full transition"
+              className="h-full rounded-full transition-paper"
               style={{ width: `${stats.percent}%`, background: course.color }}
             />
           </div>

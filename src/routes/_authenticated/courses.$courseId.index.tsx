@@ -274,7 +274,7 @@ function CourseOverviewPage() {
             </div>
             <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
               <div
-                className="h-full rounded-full transition duration-500"
+                className="h-full rounded-full transition-paper duration-(--motion-entrance)"
                 style={{ width: `${stats.percent}%`, background: course.color }}
               />
             </div>
@@ -364,7 +364,7 @@ function CourseOverviewPage() {
                         <div className="mt-2 flex max-w-xs items-center gap-2">
                           <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2">
                             <div
-                              className="block h-full rounded-full transition"
+                              className="block h-full rounded-full transition-paper"
                               style={{
                                 width: `${modulePercent}%`,
                                 background: course.color,
@@ -378,7 +378,7 @@ function CourseOverviewPage() {
                       </div>
                       <ChevronDown
                         className={cn(
-                          "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
+                          "size-4 shrink-0 text-muted-foreground transition-transform duration-(--motion-standard)",
                           open && "rotate-180",
                         )}
                       />

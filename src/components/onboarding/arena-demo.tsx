@@ -75,7 +75,7 @@ export function ArenaDemo() {
         <button
           type="button"
           onClick={() => setState(resetArena())}
-          className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-border bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-border bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition-paper hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <RotateCcw className="size-4" aria-hidden />
           Play again
@@ -131,7 +131,7 @@ export function ArenaDemo() {
           aria-label="Forgetting Curve boss health"
         >
           <div
-            className="h-full rounded-full bg-destructive transition duration-500"
+            className="h-full rounded-full bg-destructive transition-paper duration-(--motion-entrance)"
             style={{ width: `${bossPct}%` }}
           />
         </div>

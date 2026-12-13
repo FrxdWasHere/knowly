@@ -120,7 +120,7 @@ export function SrsDashboardWidget({ decks, dailyNewCardCap }: { decks: Deck[]; 
                 <span className="text-[10px] text-muted-foreground">{d.count || ""}</span>
                 <div
                   className={cn(
-                    "w-full min-w-3 rounded-t-md transition duration-500",
+                    "w-full min-w-3 rounded-t-md transition-paper duration-(--motion-entrance)",
                     d.isToday ? "bg-primary" : "bg-primary/35",
                   )}
                   style={{ height: `${Math.max(3, (d.count / peak) * 48)}px` }}

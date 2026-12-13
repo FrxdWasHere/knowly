@@ -212,7 +212,7 @@ function Landing() {
               type="button"
               onClick={openApp}
               disabled={authLoading}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border-2 border-black bg-primary px-3 py-2 text-sm font-bold text-white shadow-[3px_3px_0_0_var(--shadow-ink)] transition hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[4px_4px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60 sm:gap-2 sm:px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border-2 border-black bg-primary px-3 py-2 text-sm font-bold text-white shadow-[3px_3px_0_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[4px_4px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60 sm:gap-2 sm:px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {authLoading ? "Loading…" : "Try Knowly"}
               <ArrowUpRight className="size-4" />
@@ -289,7 +289,7 @@ function Landing() {
                   type="button"
                   onClick={openApp}
                   disabled={authLoading}
-                  className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-primary px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_var(--shadow-ink)] transition hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[5px_5px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-primary px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[5px_5px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   {authLoading ? "Loading…" : "Start studying"}
                   <ArrowRight className="size-4" />
@@ -479,7 +479,7 @@ function Landing() {
               type="button"
               onClick={openApp}
               disabled={authLoading}
-              className="inline-flex w-fit shrink-0 items-center gap-2 rounded-lg border-2 border-black bg-primary px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_var(--shadow-ink)] transition hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[5px_5px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60"
+              className="inline-flex w-fit shrink-0 items-center gap-2 rounded-lg border-2 border-black bg-primary px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[5px_5px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60"
             >
               {authLoading ? "Loading…" : "Try Knowly"}
               <ArrowUpRight className="size-4" />
