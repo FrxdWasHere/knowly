@@ -133,3 +133,18 @@ describe("print stylesheets — content never crosses the footer", () => {
     expect(css).toContain("overflow: hidden !important;");
   });
 });
+
+describe("print stylesheets — trailing sheet break", () => {
+  it("identifies the last sheet by a following sheet, not by last child", () => {
+    for (const css of [printStylesheet(A4), modulePrintStylesheet(A4, 900)]) {
+      expect(css).toContain(
+        ".paper-flow > .preview-scale-wrap:not(:has(~ .preview-scale-wrap, ~ .print-page)) .print-page",
+      );
+      expect(css).toContain(
+        ".paper-flow > .print-page:not(:has(~ .preview-scale-wrap, ~ .print-page))",
+      );
+      expect(css).not.toContain(".preview-scale-wrap:last-child .print-page");
+      expect(css).not.toContain(".paper-flow > .print-page:last-child");
+    }
+  });
+});

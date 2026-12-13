@@ -71,7 +71,16 @@ export interface SheetLayoutInput {
   cardsPerPage: number;
   /** Gap between cards in mm (0 = edge-to-edge tiling). */
   gapMm?: number;
+  /**
+   * Grid ranking. Current custom layouts waste no cells before squaring
+   * the grid; layouts migrated from a v1 save retain the pre-N-up
+   * squarest-first ranking so their placement and cut boundaries do
+   * not move during migration.
+   */
+  packGridRanking?: PackGridRanking;
 }
+
+export type PackGridRanking = "waste-first" | "legacy-squarest";
 
 export interface MultiCardSheetLayout {
   sheetWmm: number;
@@ -132,6 +141,7 @@ export function packGrid(
   count: number,
   maxCols: number,
   maxRows: number,
+  ranking: PackGridRanking = "waste-first",
 ): { cols: number; rows: number } {
   // Sanitise and cap before looping: a grid never needs more columns
   // or rows than it has cards, so capping both loops at `count` loses
@@ -156,7 +166,9 @@ export function packGrid(
         continue;
       }
       const score = (g: { cols: number; rows: number }) =>
-        [g.cols * g.rows - safeCount, Math.abs(g.cols - g.rows), -g.cols] as const;
+        ranking === "legacy-squarest"
+          ? ([Math.abs(g.cols - g.rows), g.cols * g.rows - safeCount, -g.cols] as const)
+          : ([g.cols * g.rows - safeCount, Math.abs(g.cols - g.rows), -g.cols] as const);
       const [aWaste, aDiff, aNegCols] = score(candidate);
       const [bWaste, bDiff, bNegCols] = score(best);
       if (
@@ -204,7 +216,12 @@ export function computeSheetLayout(input: SheetLayoutInput): MultiCardSheetLayou
   const maxRows = Math.max(1, Math.floor((sheetHmm + gapMm) / (cardHmm + gapMm)));
   const maxFit = maxCols * maxRows;
   const cardsPerPage = Math.min(Math.max(1, Math.floor(input.cardsPerPage) || 1), maxFit);
-  const { cols: gridCols, rows: gridRows } = packGrid(cardsPerPage, maxCols, maxRows);
+  const { cols: gridCols, rows: gridRows } = packGrid(
+    cardsPerPage,
+    maxCols,
+    maxRows,
+    input.packGridRanking,
+  );
   const gridWmm = gridCols * cardWmm + (gridCols - 1) * gapMm;
   const gridHmm = gridRows * cardHmm + (gridRows - 1) * gapMm;
   const scale = Math.min(1, sheetWmm / cardWmm, sheetHmm / cardHmm);
@@ -401,6 +418,23 @@ export function availableCardsPerPage(maxFit: number): number[] {
 }
 
 export type DuplexFlip = "long" | "short";
+
+/**
+ * The orientation of the final sheet, from its actual dimensions. A
+ * custom sheet's width/height can already describe a landscape sheet
+ * while the saved orientation label says portrait (or vice versa);
+ * duplex edge names follow the physical sheet, so the label is only
+ * a tie-breaker for a square sheet.
+ */
+export function sheetOrientationForDims(
+  sheetWmm: number,
+  sheetHmm: number,
+  fallback: PaperOrientation,
+): PaperOrientation {
+  if (sheetWmm > sheetHmm) return "landscape";
+  if (sheetHmm > sheetWmm) return "portrait";
+  return fallback;
+}
 
 /**
  * Whether a duplex flip swaps rows (rather than columns). "Long edge"

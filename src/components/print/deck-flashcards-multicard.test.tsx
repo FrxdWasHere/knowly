@@ -34,6 +34,8 @@ import {
   resolveDuplexFlip,
   resolveMultiCardLayout,
   resolveMultiCardMargins,
+  STORAGE_KEY_DECK_FLASHCARDS_PRINT,
+  STORAGE_KEY_DECK_FLASHCARDS_PRINT_V1,
   type DeckFlashcardsOptions,
 } from "./deck-flashcards";
 import {
@@ -45,7 +47,11 @@ import {
   packGrid,
   paperDimsMm,
 } from "@/lib/flashcard-sheet-layout";
-import { DeckFlashcardsStudio } from "./deck-flashcards-studio";
+import {
+  DeckFlashcardsStudio,
+  parseDeckFlashcardsOptions,
+  readDeckFlashcardsOptionsRaw,
+} from "./deck-flashcards-studio";
 import { deckFlashcardsDocxBlob } from "@/lib/docx-export";
 import { displayAnswerLetter } from "@/lib/question-display";
 import type { Deck, Question, QuestionType } from "@/lib/types";
@@ -1527,5 +1533,128 @@ describe("studio — Multi-card sheets on every paper size, legacy option gone",
     });
     expect(markup).toContain("Custom card size");
     expect(markup).toContain("multi-card-sheet");
+  });
+});
+
+describe("CodeRabbit review regressions", () => {
+  it("migrates a v1 save to derived only when the whole layout already matches", () => {
+    const exact = parseDeckFlashcardsOptions(
+      JSON.stringify({
+        multiCard: true,
+        sheetPaper: "a5",
+        orientation: "portrait",
+        cardPaper: "a6",
+        cardOrientation: "landscape",
+        cardsPerPage: 2,
+        cardGapMm: 0,
+      }),
+    );
+    expect(exact.cardSizeMode).toBe("derived");
+    expect(exact.legacyPackGrid).toBe(false);
+
+    const differentCard = parseDeckFlashcardsOptions(
+      JSON.stringify({
+        multiCard: true,
+        sheetPaper: "a4",
+        orientation: "landscape",
+        cardPaper: "a7",
+        cardOrientation: "landscape",
+        cardsPerPage: 4,
+        cardGapMm: 0,
+      }),
+    );
+    expect(differentCard.cardSizeMode).toBe("custom");
+    expect(differentCard.legacyPackGrid).toBe(true);
+    expect(resolveMultiCardLayout(differentCard)).toMatchObject({
+      cardsPerPage: 4,
+      renderedCardWmm: 105,
+      renderedCardHmm: 74,
+    });
+  });
+
+  it("preserves legacy placement for migrated custom layouts, not user-chosen custom", () => {
+    const migrated = parseDeckFlashcardsOptions(
+      JSON.stringify({
+        multiCard: true,
+        sheetPaper: "a4",
+        orientation: "portrait",
+        cardPaper: "custom",
+        customCardPaper: { width: 90, height: 110, unit: "mm" },
+        cardOrientation: "portrait",
+        cardsPerPage: 2,
+        cardGapMm: 0,
+      }),
+    );
+    expect(migrated).toMatchObject({ cardSizeMode: "custom", legacyPackGrid: true });
+    expect(resolveMultiCardLayout(migrated)).toMatchObject({
+      gridCols: 2,
+      gridRows: 2,
+      offsetXmm: 15,
+      offsetYmm: 38.5,
+    });
+
+    const userChosen = parseDeckFlashcardsOptions(
+      JSON.stringify({ ...migrated, legacyPackGrid: false }),
+    );
+    expect(resolveMultiCardLayout(userChosen)).toMatchObject({
+      gridCols: 2,
+      gridRows: 1,
+      offsetXmm: 15,
+      offsetYmm: 93.5,
+    });
+  });
+
+  it("reads an IndexedDB-only v1 record through shared storage, with local fallback", async () => {
+    const stored = new Map([[STORAGE_KEY_DECK_FLASHCARDS_PRINT_V1, '{"source":"v1-from-idb"}']]);
+    await expect(
+      readDeckFlashcardsOptionsRaw(
+        async (key) => stored.get(key) ?? null,
+        () => null,
+      ),
+    ).resolves.toBe('{"source":"v1-from-idb"}');
+
+    await expect(
+      readDeckFlashcardsOptionsRaw(
+        async () => {
+          throw new Error("IndexedDB unavailable");
+        },
+        (key) => (key === STORAGE_KEY_DECK_FLASHCARDS_PRINT_V1 ? '{"source":"v1-local"}' : null),
+      ),
+    ).resolves.toBe('{"source":"v1-local"}');
+
+    await expect(
+      readDeckFlashcardsOptionsRaw(
+        async (key) => (key === STORAGE_KEY_DECK_FLASHCARDS_PRINT ? '{"source":"v2"}' : null),
+        (key) => (key === STORAGE_KEY_DECK_FLASHCARDS_PRINT_V1 ? '{"source":"v1-local"}' : null),
+      ),
+    ).resolves.toBe('{"source":"v2"}');
+
+    await expect(
+      readDeckFlashcardsOptionsRaw(
+        async (key) =>
+          key === STORAGE_KEY_DECK_FLASHCARDS_PRINT_V1 ? '{"source":"v1"}' : null,
+        (key) => (key === STORAGE_KEY_DECK_FLASHCARDS_PRINT ? "{broken" : null),
+      ),
+    ).resolves.toBe('{"source":"v1"}');
+  });
+
+  it("mirrors backs by final custom-sheet dimensions, not the orientation label", () => {
+    const plans = buildFlashcardSheets(flashcardDeck(4), {
+      ...defaultDeckFlashcardsOptions,
+      multiCard: true,
+      cardSizeMode: "derived",
+      sheetPaper: "custom",
+      customPaper: { width: 297, height: 210, unit: "mm" },
+      orientation: "portrait",
+      cardsPerPage: 4,
+      duplexFlip: "long",
+    });
+    expect(plans[0]?.layout).toMatchObject({ sheetWmm: 297, sheetHmm: 210 });
+    expect(plans[1]?.cells.map((cell) => cell?.question.id)).toEqual([
+      "q-3",
+      "q-4",
+      "q-1",
+      "q-2",
+    ]);
   });
 });

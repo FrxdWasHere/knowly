@@ -21,6 +21,8 @@ import {
   PRINT_PINNED_CUSTOM_PROPERTIES,
   PRINT_SHEET_CUSTOM_PROPERTIES,
   rasterizeSheetElements,
+  resolveColorMixInInlineStyles,
+  resolveColorMixInStylesheet,
   resolveRuntimeColorMix,
   toXhtmlFragment,
   withPaperSkinWrapper,
@@ -337,11 +339,28 @@ describe("applyPrintInkFlip", () => {
     expect(applyPrintInkFlip(base, "neon", false)).toEqual({
       "--document-ink": "#f1f5f9",
       "--document-muted": "#cbd5e1",
+      "--foreground": "#f1f5f9",
+      "--card-foreground": "#f1f5f9",
+      "--muted": "color-mix(in srgb, #f1f5f9 12%, transparent)",
+      "--muted-foreground": "#cbd5e1",
     });
     expect(applyPrintInkFlip(base, "sunset", false)["--document-ink"]).toBe("#f1f5f9");
-    expect(applyPrintInkFlip(base, "neon", true)).toEqual(base);
-    expect(applyPrintInkFlip(base, "classic", false)).toEqual(base);
-    expect(applyPrintInkFlip(base, undefined, false)).toEqual(base);
+    expect(applyPrintInkFlip(base, "neon", true)).toEqual({
+      "--document-ink": "#1f2937",
+      "--document-muted": "#6b7280",
+      "--foreground": "#1f2937",
+      "--card-foreground": "#1f2937",
+      "--muted": "#eef1f5",
+      "--muted-foreground": "#6b7280",
+    });
+    expect(applyPrintInkFlip(base, "classic", false)).toEqual({
+      ...base,
+      "--foreground": "#291b2e",
+      "--card-foreground": "#291b2e",
+      "--muted": "color-mix(in srgb, #291b2e 12%, transparent)",
+      "--muted-foreground": "#596273",
+    });
+    expect(applyPrintInkFlip(base, undefined, false)["--foreground"]).toBe("#291b2e");
   });
 });
 
@@ -392,6 +411,79 @@ describe("withPaperSkinWrapper", () => {
     expect(out).toContain(`class="paper-skin"`);
     expect(out).not.toContain("onload");
     expect(out).not.toContain("data-document-theme");
+  });
+});
+
+describe("scoped color-mix resolution", () => {
+  const vars = { "--exam-accent": "#336699" };
+  const literal = "color-mix(in srgb, #336699 50%, transparent)";
+
+  it("preserves text and unrelated attributes while resolving inline styles", () => {
+    const html =
+      `<div title="${literal}" style="color: ${literal}"><p>${literal}</p></div>`;
+    const out = resolveColorMixInInlineStyles(html, vars);
+    expect(out).toContain(`title="${literal}"`);
+    expect(out).toContain(`<p>${literal}</p>`);
+    expect(out).toContain("style=\"color: rgba(51, 102, 153, 0.5)\"");
+  });
+
+  it("preserves stylesheet strings and selectors while resolving declarations", () => {
+    const css = `.x { content: "${literal}"; color: ${literal}; }`;
+    const out = resolveColorMixInStylesheet(css, vars);
+    expect(out).toContain(`content: "${literal}"`);
+    expect(out).toContain("color: rgba(51, 102, 153, 0.5)");
+  });
+
+  it("buildPrintSheetSvg does not rewrite visible card text", () => {
+    const svg = buildPrintSheetSvg({
+      sheetHtml: `<div class="print-page" style="color: ${literal}"><p>${literal}</p></div>`,
+      stylesheetCss: [`.x { content: "${literal}"; color: ${literal}; }`],
+      customProperties: {},
+      widthPx: 100,
+      heightPx: 100,
+    });
+    expect(svg).toContain(`<p>${literal}</p>`);
+    expect(svg).toContain(`content: "${literal}"`);
+    expect(svg).toContain("rgba(51, 102, 153, 0.5)");
+  });
+});
+
+describe("effective raster ink palette", () => {
+  it("derives foreground and muted utilities from dark-wash document ink", () => {
+    const svg = buildPrintSheetSvg({
+      sheetHtml: `<div class="print-page">x</div>`,
+      stylesheetCss: [],
+      customProperties: {
+        "--document-ink": "#f1f5f9",
+        "--document-muted": "#cbd5e1",
+      },
+      widthPx: 100,
+      heightPx: 100,
+      skin: { themeId: "neon" },
+    });
+    expect(svg).toContain("--foreground: #f1f5f9");
+    expect(svg).toContain("--card-foreground: #f1f5f9");
+    expect(svg).toContain("--muted-foreground: #cbd5e1");
+    expect(svg).toContain("--muted: rgba(241, 245, 249, 0.12)");
+  });
+
+  it("keeps dark ink in friendly mode even if collected ink is light", () => {
+    const svg = buildPrintSheetSvg({
+      sheetHtml: `<div class="print-page">x</div>`,
+      stylesheetCss: [],
+      customProperties: {
+        "--document-ink": "#f1f5f9",
+        "--document-muted": "#cbd5e1",
+      },
+      widthPx: 100,
+      heightPx: 100,
+      skin: { themeId: "neon", friendly: true },
+    });
+    expect(svg).toContain("--document-ink: #1f2937");
+    expect(svg).toContain("--foreground: #1f2937");
+    expect(svg).toContain("--card-foreground: #1f2937");
+    expect(svg).toContain("--muted-foreground: #6b7280");
+    expect(svg).toContain("--muted: #eef1f5");
   });
 });
 
@@ -460,5 +552,28 @@ describe("rasterizeSheetElements", () => {
       "data:image/png;sheet-3",
     ]);
     expect(results[2]?.blank).toBe(true);
+  });
+
+  it("stops before the next sheet when superseded", async () => {
+    const controller = new AbortController();
+    const sheets = [0, 1, 2].map((index) => ({ index }) as unknown as HTMLElement);
+    const seen: number[] = [];
+    await expect(
+      rasterizeSheetElements(
+        sheets,
+        {} as HTMLElement,
+        { width: 100, height: 100 },
+        200,
+        async (sheet, _skin, _dims, _dpi, signal) => {
+          const index = (sheet as unknown as { index: number }).index;
+          seen.push(index);
+          expect(signal).toBe(controller.signal);
+          controller.abort();
+          return { dataUrl: `data:image/png;sheet-${index}`, blank: false };
+        },
+        controller.signal,
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(seen).toEqual([0]);
   });
 });

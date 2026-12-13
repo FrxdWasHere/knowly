@@ -56,6 +56,7 @@ import {
   multiCardAllowedCounts,
   normalizeMultiCardCount,
   paperDimsMm,
+  sheetOrientationForDims,
   type CutLinePositions,
   type DuplexFlip,
   type MultiCardSheetLayout,
@@ -111,6 +112,14 @@ export interface DeckFlashcardsOptions {
    * prints exactly as it did before the N-up model existed.
    */
   cardSizeMode?: "derived" | "custom";
+  /**
+   * Set only for a custom layout migrated from a pre-N-up v1 save.
+   * It retains that era's squarest-first grid packing, so migration
+   * does not move fronts, backs, or cut boundaries. Any later
+   * geometry pick in the studio clears it and returns the layout to
+   * the current waste-first ranking.
+   */
+  legacyPackGrid?: boolean;
   /** Sheet paper in multi-card mode (A4 default). */
   sheetPaper?: PaperSizeId;
   /** Target flashcard size in custom card-size mode (A6 default). */
@@ -459,6 +468,7 @@ function resolveCustomCardLayout(options: DeckFlashcardsOptions): MultiCardSheet
     cardHmm: card.heightMm,
     cardsPerPage: options.cardsPerPage ?? 4,
     gapMm: options.cardGapMm ?? 0,
+    packGridRanking: options.legacyPackGrid ? "legacy-squarest" : "waste-first",
   });
 }
 
@@ -674,7 +684,11 @@ export function buildFlashcardSheets(
           layout.gridCols,
           layout.gridRows,
           flip,
-          options.orientation ?? "portrait",
+          sheetOrientationForDims(
+            layout.sheetWmm,
+            layout.sheetHmm,
+            options.orientation ?? "portrait",
+          ),
         );
         cells[mirrored] = side;
       });

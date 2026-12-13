@@ -2778,10 +2778,12 @@ export function printStylesheet(
      sheet itself matched every sheet and cancelled break-after: page
      for all of them — pagination survived on break-inside: avoid plus
      the half-pixel height alone. The last sheet is the one inside the
-     flow's last wrapper (or, if a consumer ever renders sheets as direct
-     flow children, the flow's last child). */
-  .paper-flow > .preview-scale-wrap:last-child .print-page,
-  .paper-flow > .print-page:last-child { break-after: auto; page-break-after: auto; }
+     wrapper with no following sheet sibling (or, if a consumer ever
+     renders sheets as direct flow children, the direct sheet with no
+     following sheet sibling), so a trailing non-sheet panel cannot
+     defeat the match. */
+  .paper-flow > .preview-scale-wrap:not(:has(~ .preview-scale-wrap, ~ .print-page)) .print-page,
+  .paper-flow > .print-page:not(:has(~ .preview-scale-wrap, ~ .print-page)) { break-after: auto; page-break-after: auto; }
   .measure-pane { display: none !important; }
   /* Two-column flow: never strand a heading at the bottom of a column. */
   .paper-columns h1, .paper-columns h2, .paper-columns h3, .paper-columns h4 { break-after: avoid; }

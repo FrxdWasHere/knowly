@@ -12,6 +12,7 @@ import {
   packGrid,
   PAPER_MM as PAPER_MM_REEXPORT,
   paperDimsMm,
+  sheetOrientationForDims,
   type DuplexFlip,
 } from "./flashcard-sheet-layout";
 import {
@@ -330,6 +331,33 @@ describe("packGrid scoring", () => {
     expect(packGrid(9, 3, 3)).toEqual({ cols: 3, rows: 3 });
   });
 
+  it("keeps the pre-N-up squarest ranking only when asked for it", () => {
+    expect(packGrid(2, 2, 2, "legacy-squarest")).toEqual({ cols: 2, rows: 2 });
+    expect(packGrid(2, 2, 2)).toEqual({ cols: 2, rows: 1 });
+
+    const legacy = computeSheetLayout({
+      sheetWmm: 210,
+      sheetHmm: 297,
+      cardWmm: 90,
+      cardHmm: 110,
+      cardsPerPage: 2,
+      packGridRanking: "legacy-squarest",
+    });
+    expect([legacy.gridCols, legacy.gridRows, legacy.offsetXmm, legacy.offsetYmm]).toEqual([
+      2, 2, 15, 38.5,
+    ]);
+    const current = computeSheetLayout({
+      sheetWmm: 210,
+      sheetHmm: 297,
+      cardWmm: 90,
+      cardHmm: 110,
+      cardsPerPage: 2,
+    });
+    expect([current.gridCols, current.gridRows, current.offsetXmm, current.offsetYmm]).toEqual([
+      2, 1, 15, 93.5,
+    ]);
+  });
+
   it("still squares the grid when waste ties", () => {
     // 6×1 and 1×6 waste nothing too; squareness rejects the strip.
     expect(packGrid(6, 6, 6)).toEqual({ cols: 3, rows: 2 });
@@ -352,5 +380,14 @@ describe("paperDimsMm custom normalisation", () => {
     // And above the ceiling: clamped to 1200mm.
     const huge = { width: 5000, height: 297, unit: "mm" as const };
     expect(paperDimsMm("custom", "portrait", huge).widthMm).toBe(1200);
+  });
+});
+
+describe("sheetOrientationForDims", () => {
+  it("follows final sheet dimensions, using the label only for a square", () => {
+    expect(sheetOrientationForDims(297, 210, "portrait")).toBe("landscape");
+    expect(sheetOrientationForDims(210, 297, "landscape")).toBe("portrait");
+    expect(sheetOrientationForDims(200, 200, "landscape")).toBe("landscape");
+    expect(sheetOrientationForDims(200, 200, "portrait")).toBe("portrait");
   });
 });

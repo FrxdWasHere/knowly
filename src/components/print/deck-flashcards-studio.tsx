@@ -28,7 +28,14 @@ import {
   type PaperSizeId,
 } from "@/lib/print-options";
 import { EXAM_PALETTES, EXAM_THEMES } from "@/lib/exam-print";
-import { multiCardAllowedCounts, normalizeMultiCardCount } from "@/lib/flashcard-sheet-layout";
+import {
+  computeNUpLayout,
+  computeSheetLayout,
+  multiCardAllowedCounts,
+  normalizeMultiCardCount,
+  paperDimsMm,
+  type MultiCardSheetLayout,
+} from "@/lib/flashcard-sheet-layout";
 import { PRINT_MARGIN_DEFAULT_MM } from "@/components/print/course-paper";
 import { CustomPaperControl } from "@/components/print/custom-paper-control";
 import { FontSizeDropdown } from "@/components/print/font-size-dropdown";
@@ -149,19 +156,33 @@ function waitForPaint(): Promise<void> {
   );
 }
 
-// Sync version for useState. Every field is validated on the way in: a
-// corrupt or half-written save must never strand the studio on a chip
-// with no active state or NaN geometry, so anything unrecognised falls
-// back to that field's default rather than flowing through.
-function loadOptionsSync(): DeckFlashcardsOptions {
-  if (typeof window === "undefined") return defaultDeckFlashcardsOptions;
+function layoutsMatchForMigration(
+  oldLayout: MultiCardSheetLayout,
+  derivedLayout: MultiCardSheetLayout,
+): boolean {
+  const close = (a: number, b: number) => Math.abs(a - b) <= 0.011;
+  return (
+    oldLayout.cardsPerPage === derivedLayout.cardsPerPage &&
+    close(oldLayout.renderedCardWmm, derivedLayout.renderedCardWmm) &&
+    close(oldLayout.renderedCardHmm, derivedLayout.renderedCardHmm) &&
+    close(oldLayout.renderedGapMm, derivedLayout.renderedGapMm) &&
+    oldLayout.gridCols === derivedLayout.gridCols &&
+    oldLayout.gridRows === derivedLayout.gridRows &&
+    close(oldLayout.gridWmm, derivedLayout.gridWmm) &&
+    close(oldLayout.gridHmm, derivedLayout.gridHmm) &&
+    close(oldLayout.offsetXmm, derivedLayout.offsetXmm) &&
+    close(oldLayout.offsetYmm, derivedLayout.offsetYmm) &&
+    close(oldLayout.scale, derivedLayout.scale)
+  );
+}
+
+// Every field is validated on the way in: a corrupt or half-written
+// save must never strand the studio on a chip with no active state or
+// NaN geometry, so anything unrecognised falls back to that field's
+// default rather than flowing through.
+export function parseDeckFlashcardsOptions(raw: string | null): DeckFlashcardsOptions {
+  if (!raw) return defaultDeckFlashcardsOptions;
   try {
-    // v2 is the live key; a v1 save (written before the N-up model)
-    // migrates on load and is re-saved as v2 by the save effect.
-    const raw =
-      window.localStorage.getItem(STORAGE_KEY_DECK_FLASHCARDS_PRINT) ||
-      window.localStorage.getItem(STORAGE_KEY_DECK_FLASHCARDS_PRINT_V1);
-    if (!raw) return defaultDeckFlashcardsOptions;
     const parsed = JSON.parse(raw) as unknown;
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
       return defaultDeckFlashcardsOptions;
@@ -199,14 +220,29 @@ function loadOptionsSync(): DeckFlashcardsOptions {
               : nearest,
           ).mm
         : 0;
+    const orientation =
+      save.orientation === "portrait" || save.orientation === "landscape"
+        ? save.orientation
+        : defaults.orientation;
+    const cardOrientation = save.cardOrientation === "portrait" ? "portrait" : "landscape";
+    const customCardPaper =
+      save.customCardPaper !== undefined
+        ? normalizeCustomPaperSize(save.customCardPaper)
+        : undefined;
     // Card-size mode: a v2 save says outright. A v1 multi-card save
-    // migrates to derived only when its geometry already is an N-up
-    // division (eligible sheet, allowed count, no custom card);
-    // anything else keeps its exact old geometry as custom mode.
+    // migrates to derived only when the old effective layout already
+    // is the derived layout — same effective count, rendered card
+    // dimensions, gap, grid shape, and placement. Merely naming an
+    // eligible sheet and an allowed count is not enough: an A6 card
+    // on A4, for example, is half a millimetre narrower than the
+    // derived card and sits half a millimetre from the sheet edge.
+    // Anything that differs keeps its exact old geometry as custom
+    // mode, including the pre-N-up grid ranking.
     let cardSizeMode: DeckFlashcardsOptions["cardSizeMode"] =
       save.cardSizeMode === "derived" || save.cardSizeMode === "custom"
         ? save.cardSizeMode
         : undefined;
+    const migratedFromV1 = cardSizeMode === undefined;
     if (cardSizeMode === undefined && !multiCard) {
       // Single-card saves carry no mode decision; derived is the
       // standing default the preset would apply anyway.
@@ -214,9 +250,35 @@ function loadOptionsSync(): DeckFlashcardsOptions {
     }
     if (cardSizeMode === undefined && multiCard) {
       const allowed = multiCardAllowedCounts(sheetPaper, customPaper);
-      cardSizeMode =
-        cardPaper !== "custom" && allowed.includes(cardsPerPage) ? "derived" : "custom";
+      if (allowed.length === 0) {
+        cardSizeMode = "custom";
+      } else {
+        const sheet = paperDimsMm(sheetPaper, orientation, customPaper);
+        const card = paperDimsMm(cardPaper, cardOrientation, customCardPaper);
+        const oldLayout = computeSheetLayout({
+          sheetWmm: sheet.widthMm,
+          sheetHmm: sheet.heightMm,
+          cardWmm: card.widthMm,
+          cardHmm: card.heightMm,
+          cardsPerPage,
+          gapMm: cardGapMm,
+          packGridRanking: "legacy-squarest",
+        });
+        const derivedLayout = computeNUpLayout({
+          sheetWmm: sheet.widthMm,
+          sheetHmm: sheet.heightMm,
+          count: normalizeMultiCardCount(cardsPerPage, allowed),
+          gapMm: cardGapMm,
+        });
+        cardSizeMode = layoutsMatchForMigration(oldLayout, derivedLayout)
+          ? "derived"
+          : "custom";
+      }
     }
+    const legacyPackGrid =
+      multiCard &&
+      cardSizeMode === "custom" &&
+      (migratedFromV1 || save.legacyPackGrid === true);
     // Derived mode is only meaningful on an eligible sheet: a save
     // that pairs it with A6/A7 (or a too-small custom sheet) falls
     // back to custom, which preserves the geometry it describes.
@@ -233,10 +295,7 @@ function loadOptionsSync(): DeckFlashcardsOptions {
     }
     return {
       paper: normalizeFlashcardsPaper(save.paper ?? defaults.paper),
-      orientation:
-        save.orientation === "portrait" || save.orientation === "landscape"
-          ? save.orientation
-          : defaults.orientation,
+      orientation,
       theme: EXAM_THEMES.some((theme) => theme.id === save.theme)
         ? (save.theme as DeckFlashcardsOptions["theme"])
         : defaults.theme,
@@ -268,13 +327,11 @@ function loadOptionsSync(): DeckFlashcardsOptions {
       cutGuides: save.cutGuides === true,
       multiCard,
       cardSizeMode,
+      legacyPackGrid,
       sheetPaper,
       cardPaper,
-      customCardPaper:
-        save.customCardPaper !== undefined
-          ? normalizeCustomPaperSize(save.customCardPaper)
-          : undefined,
-      cardOrientation: save.cardOrientation === "portrait" ? "portrait" : "landscape",
+      customCardPaper,
+      cardOrientation,
       cardsPerPage: normalizedCardsPerPage,
       cardGapMm,
       duplexFlip:
@@ -301,6 +358,67 @@ function loadOptionsSync(): DeckFlashcardsOptions {
   }
 }
 
+function hasUsableOptionsRecord(raw: string | null): raw is string {
+  if (!raw) return false;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+  } catch {
+    return false;
+  }
+}
+
+function loadOptionsSync(): {
+  options: DeckFlashcardsOptions;
+  foundLocalRecord: boolean;
+} {
+  if (typeof window === "undefined") {
+    return { options: defaultDeckFlashcardsOptions, foundLocalRecord: true };
+  }
+  try {
+    const raw =
+      window.localStorage.getItem(STORAGE_KEY_DECK_FLASHCARDS_PRINT) ||
+      window.localStorage.getItem(STORAGE_KEY_DECK_FLASHCARDS_PRINT_V1);
+    return {
+      options: parseDeckFlashcardsOptions(raw),
+      foundLocalRecord: hasUsableOptionsRecord(raw),
+    };
+  } catch {
+    return { options: defaultDeckFlashcardsOptions, foundLocalRecord: false };
+  }
+}
+
+/**
+ * Read a saved record through the same shared storage layer that
+ * writes it. Older saves can exist only in IndexedDB, because the
+ * shared layer writes there when available and uses localStorage
+ * only as a fallback. localStorage is consulted after the shared
+ * layer for each key, and v2 still wins over v1.
+ */
+export async function readDeckFlashcardsOptionsRaw(
+  readStorage: (key: string) => Promise<string | null> = async (key) =>
+    (await import("@/lib/storage")).getItem(key),
+  readLocal: (key: string) => string | null = (key) => {
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+): Promise<string | null> {
+  for (const key of [STORAGE_KEY_DECK_FLASHCARDS_PRINT, STORAGE_KEY_DECK_FLASHCARDS_PRINT_V1]) {
+    try {
+      const stored = await readStorage(key);
+      if (hasUsableOptionsRecord(stored)) return stored;
+    } catch {
+      // Fall through to the localStorage copy for this key.
+    }
+    const local = readLocal(key);
+    if (hasUsableOptionsRecord(local)) return local;
+  }
+  return null;
+}
+
 /**
  * One-tap multi-card preset — A4 landscape sheet divided 4-up in
  * derived mode, long-edge flip, no margins (true size), cut guides
@@ -313,6 +431,7 @@ function loadOptionsSync(): DeckFlashcardsOptions {
 const MULTI_CARD_PRESET: Partial<DeckFlashcardsOptions> = {
   multiCard: true,
   cardSizeMode: "derived",
+  legacyPackGrid: false,
   sheetPaper: "a4",
   orientation: "landscape",
   cardPaper: "a6",
@@ -337,7 +456,10 @@ export function DeckFlashcardsStudio({
   sidebarTop?: ReactNode;
 }) {
   const { state, updateSettings } = useKnowly();
-  const [options, setOptions] = useState<DeckFlashcardsOptions>(loadOptionsSync);
+  const [initialLoad] = useState(loadOptionsSync);
+  const [options, setOptions] = useState<DeckFlashcardsOptions>(initialLoad.options);
+  const [optionsHydrated, setOptionsHydrated] = useState(initialLoad.foundLocalRecord);
+  const optionsEditedRef = useRef(false);
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
   const [docxWorking, setDocxWorking] = useState(false);
   const [rasterizing, setRasterizing] = useState(false);
@@ -359,6 +481,7 @@ export function DeckFlashcardsStudio({
    * the print dialog.
    */
   const printRunRef = useRef(0);
+  const activePrintRef = useRef<{ run: number; controller: AbortController } | null>(null);
   // Normalise at use, so an old or corrupt saved paper still prints.
   const paper = normalizeFlashcardsPaper(options.paper);
   const multi = isMultiCard(options);
@@ -384,12 +507,38 @@ export function DeckFlashcardsStudio({
     : getPaperDims(paper, options.orientation, options.customPaper);
   const cardPaper = normalizeFlashcardsPaper(options.cardPaper ?? "a6");
 
+  // No local record does not mean no saved record: older saves may
+  // exist only in IndexedDB. Until that read finishes, the save
+  // effect below stays gated so defaults cannot take precedence over
+  // an unread v1 record. A pick made in the meantime wins over the
+  // hydrated record.
+  useEffect(() => {
+    if (optionsHydrated) return;
+    let cancelled = false;
+    void (async () => {
+      const raw = await readDeckFlashcardsOptionsRaw();
+      if (cancelled) return;
+      if (raw && !optionsEditedRef.current) {
+        setOptions(parseDeckFlashcardsOptions(raw));
+      }
+      setOptionsHydrated(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [optionsHydrated]);
+
   // Print seam for the print-as-image agent: branch on its toggle here,
   // instead of calling window.print() from the button directly.
   const handlePrint = async () => {
-    // Starting a print supersedes any raster run still in flight.
+    // Starting a print supersedes any raster run still in flight and
+    // stops its remaining sheet work, rather than merely ignoring
+    // the pages it would have produced.
+    activePrintRef.current?.controller.abort();
+    activePrintRef.current = null;
     const run = ++printRunRef.current;
-    const isCurrent = () => printRunRef.current === run;
+    const controller = new AbortController();
+    const isCurrent = () => printRunRef.current === run && !controller.signal.aborted;
     if (!options.printAsImage) {
       window.print();
       return;
@@ -401,6 +550,7 @@ export function DeckFlashcardsStudio({
       window.print();
       return;
     }
+    activePrintRef.current = { run, controller };
     setRasterizing(true);
     try {
       const { rasterizeSheetElements } = await import("@/lib/print-rasterize");
@@ -409,6 +559,8 @@ export function DeckFlashcardsStudio({
         skin as HTMLElement,
         dims,
         options.imageDpi ?? 200,
+        undefined,
+        controller.signal,
       );
       // The deck or options changed mid-raster (or a newer print
       // started): these pages describe sheets that no longer exist.
@@ -444,7 +596,10 @@ export function DeckFlashcardsStudio({
       // must not re-enable the button under its replacement. (When
       // invalidation came from an options/deck change with no
       // replacement, that effect clears it instead.)
-      if (isCurrent()) setRasterizing(false);
+      if (activePrintRef.current?.run === run) {
+        activePrintRef.current = null;
+        setRasterizing(false);
+      }
     }
   };
 
@@ -472,10 +627,12 @@ export function DeckFlashcardsStudio({
         warnings,
         { signal: controller.signal },
       );
+      if (exportAbortRef.current !== controller || controller.signal.aborted) return;
       const result = await downloadBlob(
         blob,
         `${sanitizeDocxFilename(deck.title, "flashcards")} — flashcards.docx`,
       );
+      if (exportAbortRef.current !== controller || controller.signal.aborted) return;
       if (result === "cancelled") return;
       toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
         description: warningsToastDescription(warnings),
@@ -499,8 +656,30 @@ export function DeckFlashcardsStudio({
     }
   };
 
-  const patch = (changes: Partial<DeckFlashcardsOptions>) =>
-    setOptions((current) => ({ ...current, ...changes }));
+  const patch = (changes: Partial<DeckFlashcardsOptions>) => {
+    optionsEditedRef.current = true;
+    const geometryKeys: (keyof DeckFlashcardsOptions)[] = [
+      "paper",
+      "orientation",
+      "multiCard",
+      "cardSizeMode",
+      "sheetPaper",
+      "cardPaper",
+      "customPaper",
+      "customCardPaper",
+      "cardOrientation",
+      "cardsPerPage",
+      "cardGapMm",
+    ];
+    const clearsLegacyPackGrid =
+      changes.legacyPackGrid === undefined &&
+      geometryKeys.some((key) => Object.hasOwn(changes, key));
+    setOptions((current) => ({
+      ...current,
+      ...changes,
+      ...(clearsLegacyPackGrid ? { legacyPackGrid: false } : {}),
+    }));
+  };
 
   /**
    * Sheet picker: in derived mode the count re-normalises against the
@@ -579,6 +758,7 @@ export function DeckFlashcardsStudio({
    * resetting options alone left the old theme in force.
    */
   const handleReset = () => {
+    optionsEditedRef.current = true;
     setOptions(defaultDeckFlashcardsOptions);
     updateSettings({
       documentTheme: defaultDeckFlashcardsOptions.theme ?? "classic",
@@ -623,6 +803,7 @@ export function DeckFlashcardsStudio({
   );
 
   useEffect(() => {
+    if (!optionsHydrated) return;
     // Saving always writes the v2 key. The localStorage mirror is
     // what loadOptionsSync reads synchronously on the next mount —
     // the storage layer writes IndexedDB, which a sync load cannot
@@ -641,7 +822,7 @@ export function DeckFlashcardsStudio({
         // storage may be unavailable; options simply don't persist
       }
     })();
-  }, [options]);
+  }, [options, optionsHydrated]);
 
   // A rasterized picture is only true for the options and deck plan
   // it was made from. Either changing clears the pages, supersedes
@@ -649,6 +830,14 @@ export function DeckFlashcardsStudio({
   // run was holding.
   useEffect(() => {
     printRunRef.current += 1;
+    const activePrint = activePrintRef.current;
+    if (activePrint) {
+      activePrint.controller.abort();
+      activePrintRef.current = null;
+      toast.warning(
+        "Printing didn't run because the cards or print options changed while the sheets were being prepared. Press Print again to use the updated sheets.",
+      );
+    }
     setImagePages(null);
     setRasterizing(false);
   }, [options, planSignature]);
@@ -659,6 +848,8 @@ export function DeckFlashcardsStudio({
   useEffect(
     () => () => {
       printRunRef.current += 1;
+      activePrintRef.current?.controller.abort();
+      activePrintRef.current = null;
       exportAbortRef.current?.abort();
       exportAbortRef.current = null;
     },

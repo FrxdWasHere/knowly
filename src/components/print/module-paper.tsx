@@ -2520,11 +2520,13 @@ export function modulePrintStylesheet(dims: { width: number; height: number }, c
      sheet itself matched every sheet and cancelled break-after: page
      for all of them — pagination survived on break-inside: avoid plus
      the half-pixel height alone. The last sheet is the one inside the
-     flow's last wrapper (or, if a consumer ever renders sheets as direct
-     flow children, the flow's last child). Same fix as printStylesheet
+     wrapper with no following sheet sibling (or, if a consumer ever
+     renders sheets as direct flow children, the direct sheet with no
+     following sheet sibling), so a trailing non-sheet panel cannot
+     defeat the match. Same fix as printStylesheet
      in course-paper.tsx — keep the two in sync. */
-  .paper-flow > .preview-scale-wrap:last-child .print-page,
-  .paper-flow > .print-page:last-child { break-after: auto; page-break-after: auto; }
+  .paper-flow > .preview-scale-wrap:not(:has(~ .preview-scale-wrap, ~ .print-page)) .print-page,
+  .paper-flow > .print-page:not(:has(~ .preview-scale-wrap, ~ .print-page)) { break-after: auto; page-break-after: auto; }
   .module-paper { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   /* Dark washes (neon, sunset) print dark, so the ink flips light for
      those themes — the default dark ink would vanish into the wash. The

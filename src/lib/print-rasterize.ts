@@ -150,12 +150,45 @@ export function applyPrintInkFlip(
   themeId: string | undefined,
   friendly: boolean,
 ): Record<string, string> {
-  if (friendly || (themeId !== "neon" && themeId !== "sunset")) return { ...properties };
-  return {
-    ...properties,
-    "--document-ink": "#f1f5f9",
-    "--document-muted": "#cbd5e1",
-  };
+  const next = { ...properties };
+  if (friendly) {
+    next["--document-ink"] = "#1f2937";
+    next["--document-muted"] = "#6b7280";
+  } else if (themeId === "neon" || themeId === "sunset") {
+    next["--document-ink"] = "#f1f5f9";
+    next["--document-muted"] = "#cbd5e1";
+  }
+  return withEffectivePrintInk(next, friendly);
+}
+
+/**
+ * Utility classes such as `text-foreground` do not read
+ * `--document-ink`; the print stylesheet maps them onto it in print
+ * media, which is inert inside the SVG image. Derive the utility
+ * palette from the effective document ink instead. Friendly mode
+ * strips the dark wash, so it always keeps the dark palette.
+ */
+function withEffectivePrintInk(
+  properties: Readonly<Record<string, string>>,
+  friendly: boolean,
+): Record<string, string> {
+  const next = { ...properties };
+  if (friendly) {
+    next["--document-ink"] = "#1f2937";
+    next["--document-muted"] = "#6b7280";
+    next["--muted"] = "#eef1f5";
+  }
+  const ink = next["--document-ink"];
+  if (ink) {
+    next["--foreground"] = ink;
+    next["--card-foreground"] = ink;
+    if (!friendly) {
+      next["--muted"] = `color-mix(in srgb, ${ink} 12%, transparent)`;
+    }
+  }
+  const muted = next["--document-muted"];
+  if (muted) next["--muted-foreground"] = muted;
+  return next;
 }
 
 /* --------------------------------------------------------------------- *
@@ -436,6 +469,320 @@ function resolveRuntimeColorMixInner(
   );
 }
 
+function mapOutsideCssStringsAndComments(
+  text: string,
+  map: (chunk: string) => string,
+): string {
+  let out = "";
+  let plainStart = 0;
+  let i = 0;
+  while (i < text.length) {
+    const char = text[i]!;
+    const isComment = char === "/" && text[i + 1] === "*";
+    const isString = char === '"' || char === "'";
+    if (!isComment && !isString) {
+      i += 1;
+      continue;
+    }
+    out += map(text.slice(plainStart, i));
+    let end: number;
+    if (isComment) {
+      const close = text.indexOf("*/", i + 2);
+      end = close === -1 ? text.length : close + 2;
+    } else {
+      end = i + 1;
+      while (end < text.length) {
+        if (text[end] === "\\") end += 2;
+        else if (text[end] === char) {
+          end += 1;
+          break;
+        } else end += 1;
+      }
+    }
+    out += text.slice(i, end);
+    i = end;
+    plainStart = i;
+  }
+  return out + map(text.slice(plainStart));
+}
+
+function resolveColorMixInCssValue(
+  value: string,
+  vars: Readonly<Record<string, string>>,
+): string {
+  return mapOutsideCssStringsAndComments(value, (chunk) =>
+    resolveRuntimeColorMix(chunk, vars),
+  );
+}
+
+function splitCssDeclarations(css: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let i = 0;
+  while (i < css.length) {
+    const char = css[i]!;
+    if (char === "/" && css[i + 1] === "*") {
+      const close = css.indexOf("*/", i + 2);
+      i = close === -1 ? css.length : close + 2;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      i += 1;
+      while (i < css.length) {
+        if (css[i] === "\\") i += 2;
+        else if (css[i] === char) {
+          i += 1;
+          break;
+        } else i += 1;
+      }
+      continue;
+    }
+    if (char === "(" || char === "[" || char === "{") depth += 1;
+    else if (char === ")" || char === "]" || char === "}") depth = Math.max(0, depth - 1);
+    else if (char === ";" && depth === 0) {
+      parts.push(css.slice(start, i));
+      start = i + 1;
+    }
+    i += 1;
+  }
+  parts.push(css.slice(start));
+  return parts;
+}
+
+function cssDeclarationColon(segment: string): number {
+  let depth = 0;
+  let i = 0;
+  while (i < segment.length) {
+    const char = segment[i]!;
+    if (char === "/" && segment[i + 1] === "*") {
+      const close = segment.indexOf("*/", i + 2);
+      i = close === -1 ? segment.length : close + 2;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      i += 1;
+      while (i < segment.length) {
+        if (segment[i] === "\\") i += 2;
+        else if (segment[i] === char) {
+          i += 1;
+          break;
+        } else i += 1;
+      }
+      continue;
+    }
+    if (char === "(" || char === "[" || char === "{") depth += 1;
+    else if (char === ")" || char === "]" || char === "}") depth = Math.max(0, depth - 1);
+    else if (char === ":" && depth === 0) return i;
+    i += 1;
+  }
+  return -1;
+}
+
+/**
+ * Resolve colour mixes only in CSS declaration values. Selectors,
+ * comments, strings, and other CSS text are preserved exactly.
+ */
+export function resolveColorMixInCssDeclarations(
+  css: string,
+  vars: Readonly<Record<string, string>>,
+): string {
+  return splitCssDeclarations(css)
+    .map((segment) => {
+      const colon = cssDeclarationColon(segment);
+      if (colon === -1) return segment;
+      return (
+        segment.slice(0, colon + 1) +
+        resolveColorMixInCssValue(segment.slice(colon + 1), vars)
+      );
+    })
+    .join(";");
+}
+
+function findCssBlock(css: string, openIndex: number): { closeIndex: number; nested: boolean } {
+  let depth = 0;
+  let nested = false;
+  let i = openIndex;
+  while (i < css.length) {
+    const char = css[i]!;
+    if (char === "/" && css[i + 1] === "*") {
+      const close = css.indexOf("*/", i + 2);
+      i = close === -1 ? css.length : close + 2;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      i += 1;
+      while (i < css.length) {
+        if (css[i] === "\\") i += 2;
+        else if (css[i] === char) {
+          i += 1;
+          break;
+        } else i += 1;
+      }
+      continue;
+    }
+    if (char === "{") {
+      if (depth > 0) nested = true;
+      depth += 1;
+    } else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) return { closeIndex: i, nested };
+    }
+    i += 1;
+  }
+  return { closeIndex: css.length, nested };
+}
+
+export function resolveColorMixInStylesheet(
+  css: string,
+  vars: Readonly<Record<string, string>>,
+): string {
+  let out = "";
+  let cursor = 0;
+  while (cursor < css.length) {
+    let openIndex = -1;
+    let i = cursor;
+    while (i < css.length) {
+      const char = css[i]!;
+      if (char === "/" && css[i + 1] === "*") {
+        const close = css.indexOf("*/", i + 2);
+        i = close === -1 ? css.length : close + 2;
+        continue;
+      }
+      if (char === '"' || char === "'") {
+        i += 1;
+        while (i < css.length) {
+          if (css[i] === "\\") i += 2;
+          else if (css[i] === char) {
+            i += 1;
+            break;
+          } else i += 1;
+        }
+        continue;
+      }
+      if (char === "{") {
+        openIndex = i;
+        break;
+      }
+      i += 1;
+    }
+    if (openIndex === -1) return out + css.slice(cursor);
+    const { closeIndex, nested } = findCssBlock(css, openIndex);
+    const inner = css.slice(openIndex + 1, closeIndex);
+    out += css.slice(cursor, openIndex + 1);
+    out += nested
+      ? resolveColorMixInStylesheet(inner, vars)
+      : resolveColorMixInCssDeclarations(inner, vars);
+    if (closeIndex >= css.length) return out;
+    out += "}";
+    cursor = closeIndex + 1;
+  }
+  return out;
+}
+
+function rewriteStyleAttributes(
+  attrs: string,
+  vars: Readonly<Record<string, string>>,
+): string {
+  let out = "";
+  let i = 0;
+  while (i < attrs.length) {
+    const nameMatch = /^[^\s=\/>]+/.exec(attrs.slice(i));
+    if (!nameMatch) {
+      out += attrs[i];
+      i += 1;
+      continue;
+    }
+    const name = nameMatch[0];
+    let cursor = i + name.length;
+    let equals = "";
+    while (cursor < attrs.length && /\s/.test(attrs[cursor]!)) cursor += 1;
+    if (attrs[cursor] !== "=") {
+      out += attrs.slice(i, cursor);
+      i = cursor;
+      continue;
+    }
+    equals = attrs.slice(i + name.length, cursor + 1);
+    cursor += 1;
+    while (cursor < attrs.length && /\s/.test(attrs[cursor]!)) cursor += 1;
+    const quote = attrs[cursor] === '"' || attrs[cursor] === "'" ? attrs[cursor]! : "";
+    let value: string;
+    if (quote) {
+      const close = attrs.indexOf(quote, cursor + 1);
+      const valueEnd = close === -1 ? attrs.length : close;
+      value = attrs.slice(cursor + 1, valueEnd);
+      cursor = close === -1 ? attrs.length : close + 1;
+    } else {
+      const valueMatch = /^[^\s"'=<>`]+/.exec(attrs.slice(cursor));
+      value = valueMatch?.[0] ?? "";
+      cursor += value.length;
+    }
+    const nextValue =
+      name.toLowerCase() === "style"
+        ? resolveColorMixInCssDeclarations(value, vars)
+        : value;
+    const nextQuote = quote || (/\s/.test(nextValue) ? '"' : "");
+    out += `${name}${equals}${nextQuote}${nextValue}${nextQuote}`;
+    i = cursor;
+  }
+  return out;
+}
+
+/**
+ * Resolve colour mixes only in inline `style` attributes (and any
+ * embedded stylesheet rules). Text nodes and unrelated attributes
+ * that happen to mention `color-mix(...)` are left byte-for-byte.
+ */
+export function resolveColorMixInInlineStyles(
+  html: string,
+  vars: Readonly<Record<string, string>>,
+): string {
+  let out = "";
+  let cursor = 0;
+  while (cursor < html.length) {
+    const tagStart = html.indexOf("<", cursor);
+    if (tagStart === -1) return out + html.slice(cursor);
+    out += html.slice(cursor, tagStart);
+    if (html.startsWith("<!--", tagStart)) {
+      const close = html.indexOf("-->", tagStart + 4);
+      const end = close === -1 ? html.length : close + 3;
+      out += html.slice(tagStart, end);
+      cursor = end;
+      continue;
+    }
+    let tagEnd = tagStart + 1;
+    let quote = "";
+    while (tagEnd < html.length) {
+      const char = html[tagEnd]!;
+      if (quote) {
+        if (char === quote) quote = "";
+      } else if (char === '"' || char === "'") quote = char;
+      else if (char === ">") break;
+      tagEnd += 1;
+    }
+    if (tagEnd >= html.length) return out + html.slice(tagStart);
+    const tag = html.slice(tagStart, tagEnd + 1);
+    const opening = /^<([A-Za-z][\w:-]*)([\s\S]*?)(\/?)>$/.exec(tag);
+    if (!opening) {
+      out += tag;
+      cursor = tagEnd + 1;
+      continue;
+    }
+    const [, name, attrs, selfClosing] = opening;
+    out += `<${name}${rewriteStyleAttributes(attrs!, vars)}${selfClosing}>`;
+    cursor = tagEnd + 1;
+    if (name!.toLowerCase() === "style" && !selfClosing) {
+      const closeMatch = /<\/style\s*>/i.exec(html.slice(cursor));
+      if (closeMatch) {
+        out += resolveColorMixInStylesheet(html.slice(cursor, cursor + closeMatch.index), vars);
+        out += closeMatch[0];
+        cursor += closeMatch.index + closeMatch[0].length;
+      }
+    }
+  }
+  return out;
+}
+
 /** The paper-skin identity a cloned sheet needs around it (see below). */
 export interface PrintSheetSkin {
   /** Document theme id, e.g. `classic` — the `paper-theme-*` suffix. */
@@ -505,24 +852,27 @@ export interface BuildPrintSheetSvgInput {
  */
 export function buildPrintSheetSvg(input: BuildPrintSheetSvgInput): string {
   const { widthPx, heightPx } = input;
-  const properties = { ...input.customProperties, ...PRINT_PINNED_CUSTOM_PROPERTIES };
+  const properties = withEffectivePrintInk(
+    { ...input.customProperties, ...PRINT_PINNED_CUSTOM_PROPERTIES },
+    input.skin?.friendly === true,
+  );
   // Copied values first: `--exam-soft` / `--exam-border` can arrive as
   // raw `color-mix()` strings, which would poison every gradient that
   // references them on Chromium 109 even after the gradients themselves
   // are resolved below.
   for (const [name, value] of Object.entries(properties)) {
-    properties[name] = resolveRuntimeColorMix(value, properties);
+    properties[name] = resolveColorMixInCssValue(value, properties);
   }
   const { html: sheetWithoutStyles, styleTexts } = extractStyleTexts(input.sheetHtml);
   const css = [
     ...input.stylesheetCss.map((text) => absolutizeCssUrls(text, input.baseUrl)),
     ...styleTexts.map((text) => absolutizeCssUrls(text, input.baseUrl)),
   ]
-    .map((text) => resolveRuntimeColorMix(text, properties).trim())
+    .map((text) => resolveColorMixInStylesheet(text, properties).trim())
     .filter(Boolean)
     .join("\n");
   const sheet = withRootInlineVars(
-    toXhtmlFragment(resolveRuntimeColorMix(sheetWithoutStyles, properties)),
+    toXhtmlFragment(resolveColorMixInInlineStyles(sheetWithoutStyles, properties)),
     properties,
   );
   const root = input.skin
@@ -625,12 +975,39 @@ export function isBlankPixelData(
   return true;
 }
 
-function loadSvgImage(svg: string): Promise<{ image: HTMLImageElement; url: string }> {
+function abortError(signal: AbortSignal): Error {
+  return signal.reason instanceof Error
+    ? signal.reason
+    : new DOMException("The operation was aborted", "AbortError");
+}
+
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw abortError(signal);
+}
+
+function loadSvgImage(
+  svg: string,
+  signal?: AbortSignal,
+): Promise<{ image: HTMLImageElement; url: string }> {
+  throwIfAborted(signal);
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
   const image = new Image();
   return new Promise((resolve, reject) => {
-    image.onload = () => resolve({ image, url });
+    const cleanup = () => signal?.removeEventListener("abort", onAbort);
+    const onAbort = () => {
+      cleanup();
+      image.onload = null;
+      image.onerror = null;
+      URL.revokeObjectURL(url);
+      reject(abortError(signal!));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    image.onload = () => {
+      cleanup();
+      resolve({ image, url });
+    };
     image.onerror = () => {
+      cleanup();
       URL.revokeObjectURL(url);
       reject(new Error("The flattened sheet image failed to load"));
     };
@@ -650,11 +1027,19 @@ export async function rasterizeSheetElement(
   skin: HTMLElement,
   dims: { width: number; height: number },
   dpi: PrintImageDpi,
+  signal?: AbortSignal,
 ): Promise<RasterizedSheet> {
+  throwIfAborted(signal);
   const doc = sheet.ownerDocument;
   const serializer = new XMLSerializer();
+  // `.print-hide` relies on print-media CSS, which is inert inside
+  // an SVG image. Serialize a copy without those diagnostics so
+  // they cannot appear in the flattened sheet; the live preview is
+  // unchanged.
+  const sheetCopy = sheet.cloneNode(true) as HTMLElement;
+  sheetCopy.querySelectorAll(".print-hide").forEach((node) => node.remove());
   const svg = buildPrintSheetSvg({
-    sheetHtml: serializer.serializeToString(sheet),
+    sheetHtml: serializer.serializeToString(sheetCopy),
     stylesheetCss: collectSameOriginStylesheetCss(doc),
     customProperties: applyPrintInkFlip(
       collectCustomProperties(getComputedStyle(skin), PRINT_SHEET_CUSTOM_PROPERTIES),
@@ -669,9 +1054,10 @@ export async function rasterizeSheetElement(
       friendly: skin.classList.contains("print-friendly"),
     },
   });
-  const { image, url } = await loadSvgImage(svg);
+  const { image, url } = await loadSvgImage(svg, signal);
   let canvas: HTMLCanvasElement | null = null;
   try {
+    throwIfAborted(signal);
     const scale = dpi / 96;
     canvas = doc.createElement("canvas");
     canvas.width = Math.max(1, Math.round(dims.width * scale));
@@ -679,6 +1065,7 @@ export async function rasterizeSheetElement(
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D context is unavailable");
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    throwIfAborted(signal);
     const dataUrl = canvas.toDataURL("image/png");
     let blank = false;
     try {
@@ -724,12 +1111,17 @@ export async function rasterizeSheetElements(
   dims: { width: number; height: number },
   dpi: PrintImageDpi,
   rasterizeOne: typeof rasterizeSheetElement = rasterizeSheetElement,
+  signal?: AbortSignal,
 ): Promise<RasterizedSheet[]> {
   const results: RasterizedSheet[] = [];
   for (const sheet of sheets) {
+    throwIfAborted(signal);
     try {
-      results.push(await rasterizeOne(sheet, skin, dims, dpi));
-    } catch {
+      results.push(await rasterizeOne(sheet, skin, dims, dpi, signal));
+    } catch (error) {
+      if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) {
+        throw error;
+      }
       results.push({ dataUrl: null, blank: true });
     }
   }
