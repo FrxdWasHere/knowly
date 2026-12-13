@@ -861,7 +861,7 @@ function FriendsPage() {
         description="They'll be removed from your friends list. You can add them again later with a new friend request."
         confirmLabel="Remove friend"
         destructive
-        onConfirm={() => void confirmRemove()}
+        onConfirm={() => confirmRemove()}
       />
       <ConfirmDialog
         open={blockTarget !== null}
@@ -872,7 +872,7 @@ function FriendsPage() {
         description="They won't be able to send you friend requests or see your profile, and they'll disappear from your friends list. You can unblock them later from the Blocked section."
         confirmLabel="Block"
         destructive
-        onConfirm={() => void confirmBlock()}
+        onConfirm={() => confirmBlock()}
       />
       <ConfirmDialog
         open={unblockTarget !== null}
@@ -882,7 +882,7 @@ function FriendsPage() {
         title={`Unblock ${unblockTarget?.name ?? "this person"}?`}
         description="They'll be able to send you a friend request again, and you'll be able to send them one."
         confirmLabel="Unblock"
-        onConfirm={() => void confirmUnblock()}
+        onConfirm={() => confirmUnblock()}
       />
     </div>
   );

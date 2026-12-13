@@ -73,6 +73,7 @@ import { CommandPalette, useCommandPalette } from "@/components/command-palette"
 import { ImportPanel } from "@/components/import-panel";
 import { DeveloperDashboard } from "@/components/developer-dashboard";
 import { toast } from "sonner";
+import { smoothScrollBehavior } from "@/lib/reduced-motion";
 
 function resolveNavGroups(
   settings: { id: string; label: string; visible: boolean }[] | undefined,
@@ -405,7 +406,7 @@ export function AppShell({
                   label: "Resource",
                   icon: BookOpen,
                   exact: true,
-                  onClick: () => window.scrollTo({ top: 0, behavior: "smooth" }),
+                  onClick: () => window.scrollTo({ top: 0, behavior: smoothScrollBehavior() }),
                 },
               ],
             },

@@ -543,7 +543,7 @@ function ShareDialog({
         description="Anyone using the link will lose access. You can create a new link later."
         confirmLabel={removing ? "Removing…" : "Remove link"}
         destructive
-        onConfirm={() => void removeLink()}
+        onConfirm={() => removeLink()}
       />
     </>
   );

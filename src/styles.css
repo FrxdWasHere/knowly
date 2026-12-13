@@ -857,7 +857,12 @@ body {
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
+    /* Without this, infinite animations (spinners, pulses) loop at
+       0.001ms and flicker instead of stopping. One iteration, then
+       the element rests at its final state. */
+    animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

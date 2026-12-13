@@ -819,24 +819,32 @@ function SettingsPage() {
           </div>
           <div className="flex items-center gap-3 px-4 py-2.5">
             <Tile icon={UserRound} tint="--primary" />
-            <span className="shrink-0 text-[15px]">Name</span>
+            <label htmlFor="settings-display-name" className="shrink-0 text-[15px]">
+              Name
+            </label>
             <input
+              id="settings-display-name"
               value={s.displayName}
               maxLength={40}
               placeholder="Your name"
+              autoComplete="name"
               onChange={(e) => set("displayName", e.target.value)}
-              className="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] outline-none placeholder:text-muted-foreground"
+              className="min-w-0 flex-1 rounded-md border-0 bg-transparent px-2 py-1 text-right text-[15px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
           <div className="flex items-center gap-3 px-4 py-2.5">
             <Tile icon={GraduationCap} tint="--accent" />
-            <span className="shrink-0 text-[15px]">School</span>
+            <label htmlFor="settings-school" className="shrink-0 text-[15px]">
+              School
+            </label>
             <input
+              id="settings-school"
               value={s.school}
               maxLength={80}
               placeholder="Optional"
+              autoComplete="organization"
               onChange={(e) => set("school", e.target.value)}
-              className="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] outline-none placeholder:text-muted-foreground"
+              className="min-w-0 flex-1 rounded-md border-0 bg-transparent px-2 py-1 text-right text-[15px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
           <ChipRow label="Grade level">

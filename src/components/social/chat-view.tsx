@@ -127,6 +127,7 @@ import type {
   StudyRoom,
 } from "@/lib/social/types";
 import { cn } from "@/lib/utils";
+import { smoothScrollBehavior } from "@/lib/reduced-motion";
 
 /** Profiles by user id, as the route loads them (friends + thread members). */
 export type ProfileMap = Map<string, PublicProfileSummary | SocialProfile>;
@@ -1607,7 +1608,7 @@ export function ChatMessageList({
             onClick={() =>
               listRef.current?.scrollTo({
                 top: listRef.current.scrollHeight,
-                behavior: "smooth",
+                behavior: smoothScrollBehavior(),
               })
             }
             className="shadow-md"

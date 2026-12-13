@@ -191,6 +191,7 @@ import {
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
+import { smoothScrollBehavior } from "@/lib/reduced-motion";
 
 export const Route = createFileRoute("/_authenticated/chat")({
   head: () => ({
@@ -846,7 +847,7 @@ function ChatPage() {
 
   // Keep the message list pinned to the latest message.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    messagesEndRef.current?.scrollIntoView({ behavior: smoothScrollBehavior(), block: "end" });
   }, [messages, selectedId]);
 
   const handleSend = async () => {
@@ -882,24 +883,34 @@ function ChatPage() {
   };
 
   // Shared tail for every media send: append the message or show the error.
-  const handleMediaResult = (result: SocialResult<ChatMessage>) => {
+  // Returns whether the send landed, so callers can keep the typed
+  // caption when an attachment fails instead of discarding it.
+  const handleMediaResult = (result: SocialResult<ChatMessage>): boolean => {
     setSendBusy(false);
     if (!result.ok) {
       setThreadError(describeSocialError(result.error, result.message));
-      return;
+      return false;
     }
     setMessages((prev) =>
       prev.some((m) => m.id === result.data.id) ? prev : [...prev, result.data],
     );
     void refreshThreads();
+    return true;
   };
 
   const handleAttachFile = async (file: File) => {
     if (!selectedId || sendBusy) return;
     setSendBusy(true);
     setThreadError(null);
-    handleMediaResult(await sendChatMedia(selectedId, file, draft.trim() || undefined));
-    setDraft("");
+    const sent = handleMediaResult(
+      await sendChatMedia(selectedId, file, draft.trim() || undefined),
+    );
+    // Only clear the caption once the attachment actually sent; on
+    // failure the typed text stays put so it can be retried.
+    if (sent) {
+      clearChatDraft(selectedId);
+      setDraft("");
+    }
   };
 
   const handleSendSticker = async (stickerId: string) => {
@@ -985,7 +996,7 @@ function ChatPage() {
   const jumpToMessage = async (messageId: string) => {
     const el = document.getElementById(`message-${messageId}`);
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.scrollIntoView({ behavior: smoothScrollBehavior(), block: "center" });
       return;
     }
     // Original is older than the loaded page: resolve it, then page
@@ -2100,7 +2111,7 @@ function ChatPage() {
         description="You'll stop seeing this group's messages. If you're the admin, the earliest-joined member left becomes the admin instead. If you're the last one here, the group is deleted."
         confirmLabel="Leave group"
         destructive
-        onConfirm={() => void handleLeaveGroup()}
+        onConfirm={() => handleLeaveGroup()}
       />
       <ConfirmDialog
         open={removeTarget !== null}
@@ -2111,7 +2122,7 @@ function ChatPage() {
         description="They'll stop seeing this group's messages. They can be added back later."
         confirmLabel="Remove from group"
         destructive
-        onConfirm={() => void handleRemoveMember()}
+        onConfirm={() => handleRemoveMember()}
       />
       <ConfirmDialog
         open={deleteConfirmOpen}
@@ -2122,7 +2133,7 @@ function ChatPage() {
         description="The group, its members and all its messages are deleted for everyone. This can't be undone."
         confirmLabel="Delete group"
         destructive
-        onConfirm={() => void handleDeleteGroup()}
+        onConfirm={() => handleDeleteGroup()}
       />
 
       {reportTarget && (
