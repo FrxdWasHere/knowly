@@ -25,7 +25,7 @@ import {
   wrapQuery,
   type SocialResult,
 } from "./social-client";
-import { deleteChatAttachmentFile } from "./image-uploads";
+import { deleteChatAttachmentFile } from "./chat-attachments";
 import {
   demoAddGroupMember,
   demoCreateDM,
@@ -265,8 +265,8 @@ export async function deleteMessage(messageId: string): Promise<SocialResult<nul
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
   // SEC-15: fetch the attachment URL first so deleting/unsending a
-  // message also removes the file from the public bucket instead of
-  // leaving a permanent anyone-with-the-URL copy behind.
+  // message also removes the file from the private chat-attachments
+  // bucket instead of leaving an orphaned copy behind.
   const existing = await client
     .from("chat_messages")
     .select("attachment_url")

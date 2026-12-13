@@ -118,11 +118,14 @@ function PrivacyPage() {
         <p>
           Chat messages, attachments (images, files, and voice notes), reactions, pins, and edit
           history are stored on Supabase so the conversation can sync between participants.
-          Messages you delete for everyone are removed from the conversation; copies other
-          participants already downloaded are outside Knowly’s control. Chat attachments and
-          profile/banner images are stored in a public storage bucket: anyone who has the
-          file’s URL can fetch it, even without an account, so do not send anything in chat
-          that must stay secret. If you report a message
+          Messages you delete for everyone are removed from the conversation, and deleting a
+          message also deletes its attachment file; copies other participants already
+          downloaded are outside Knowly’s control. Chat attachments are stored in a private
+          storage bucket: only members of that conversation can open them, through
+          short-lived signed links the app requests when you view the message. Profile
+          banners and group icons are different — they sit in a public bucket so they can be
+          shown wherever your profile or group appears, and anyone who has those image URLs
+          can fetch them, so do not use a banner or icon you need to keep secret. If you report a message
           or user, the report (including the reported content reference and your chosen reason)
           is stored for the operator to review.
         </p>

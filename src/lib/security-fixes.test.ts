@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { validateChatFile } from "./social/chat-express";
-import { chatAttachmentPathFromPublicUrl } from "./social/image-uploads";
+import { legacyChatAttachmentPath } from "./social/chat-attachments";
 import { isSafeHttpsUrl, isSafeVoiceUrl } from "./safe-url";
 
 describe("SEC-09 chat file validation", () => {
@@ -32,16 +32,16 @@ describe("SEC-09 chat file validation", () => {
 describe("SEC-15 chat attachment path parsing", () => {
   it("only returns chat-attachments paths", () => {
     expect(
-      chatAttachmentPathFromPublicUrl(
+      legacyChatAttachmentPath(
         "https://x.supabase.co/storage/v1/object/public/knowly-images/chat-attachments/t1/abc.pdf",
       ),
     ).toBe("chat-attachments/t1/abc.pdf");
     expect(
-      chatAttachmentPathFromPublicUrl(
+      legacyChatAttachmentPath(
         "https://x.supabase.co/storage/v1/object/public/knowly-images/banners/u1/abc.jpg",
       ),
     ).toBeNull();
-    expect(chatAttachmentPathFromPublicUrl("https://evil.example/file.pdf")).toBeNull();
+    expect(legacyChatAttachmentPath("https://evil.example/file.pdf")).toBeNull();
   });
 });
 

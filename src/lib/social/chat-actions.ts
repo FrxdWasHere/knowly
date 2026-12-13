@@ -41,6 +41,7 @@ import {
   type SocialResult,
 } from "./social-client";
 import { sendMessage } from "./chat";
+import { copyChatAttachmentForForward } from "./chat-attachments";
 import { validateMessageBody } from "./chat-logic";
 import type { ChatMessage } from "./types";
 
@@ -289,9 +290,19 @@ export async function forwardMessage(
 ): Promise<SocialResult<ChatMessage>> {
   if (!destThreadId) return socialError("unknown", "Pick a conversation to forward to.");
   if (await isDemoSocialActive()) return demoForwardMessage(source, destThreadId);
+  // Private attachments are scoped to the source thread: copy the
+  // object into the destination thread so its members can view it
+  // without access to the source. Legacy/external values pass
+  // through unchanged.
+  let attachmentUrl = source.attachment_url ?? undefined;
+  if (attachmentUrl) {
+    const copied = await copyChatAttachmentForForward(attachmentUrl, destThreadId);
+    if (!copied.ok) return copied;
+    attachmentUrl = copied.data;
+  }
   return sendMessage(destThreadId, source.body, {
     ...(source.kind && source.kind !== "text" ? { kind: source.kind } : {}),
-    ...(source.attachment_url ? { attachmentUrl: source.attachment_url } : {}),
+    ...(attachmentUrl ? { attachmentUrl } : {}),
     ...(source.attachment_meta ? { attachmentMeta: source.attachment_meta } : {}),
     forwardedFrom: {
       sender_id: source.sender_id,

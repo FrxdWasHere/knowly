@@ -183,33 +183,3 @@ export async function deleteGroupIconFile(previousUrl: string | null | undefined
     // Orphan cleanup must never break the UI flow.
   }
 }
-
-/**
- * The storage path inside a public chat-attachment URL, or null.
- * Only `chat-attachments/` objects are ever returned, so message
- * deletion can never remove banners/group icons (SEC-15).
- */
-export function chatAttachmentPathFromPublicUrl(url: string): string | null {
-  const marker = `/storage/v1/object/public/${IMAGE_UPLOAD_BUCKET}/`;
-  const at = url.indexOf(marker);
-  if (at === -1) return null;
-  const path = decodeURIComponent(url.slice(at + marker.length).split("?")[0]);
-  if (!path.startsWith("chat-attachments/")) return null;
-  return path;
-}
-
-/** Best-effort delete of a chat attachment object (SEC-15). */
-export async function deleteChatAttachmentFile(
-  url: string | null | undefined,
-): Promise<void> {
-  if (!url) return;
-  const path = chatAttachmentPathFromPublicUrl(url);
-  if (!path) return;
-  try {
-    const client = getSocialClient();
-    if (!client) return;
-    await client.storage.from(IMAGE_UPLOAD_BUCKET).remove([path]);
-  } catch {
-    // Orphan cleanup must never break message deletion.
-  }
-}

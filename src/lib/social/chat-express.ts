@@ -20,11 +20,14 @@
  *   button, and `handleSend` calls plain `sendMessage(threadId,
  *   draft)`. So "extend the image flow" here means BUILD the
  *   message-attachment flow, reusing the bucket pattern.
- * - The bucket only allows uploads under `banners/<my-id>/` and
- *   `group-icons/<thread-id>/` (5.2.3 migration policies). Chat
- *   attachments use a NEW prefix `chat-attachments/<thread-id>/`,
- *   added to those policies in migration section C — members may
- *   upload to their own threads, nobody else.
+ * - The public bucket only allows uploads under `banners/<my-id>/`
+ *   and `group-icons/<thread-id>/` (5.2.3 migration policies). Chat
+ *   attachments originally reused it under a `chat-attachments/`
+ *   prefix; since the 13 Dec 2026 bucket split they live in the
+ *   PRIVATE `chat-attachments` bucket at
+ *   `<thread-id>/<uploader-id>/<uuid>.<ext>`, messages store a
+ *   `chat-attachment://` marker, and the renderer exchanges it for
+ *   a short-lived signed URL (see chat-attachments.ts).
  * - `sendMessage` already accepts `{kind, attachmentUrl,
  *   attachmentMeta}` (coordinator foundation) and retries as plain
  *   text on an unmigrated database, so media sends degrade to text
@@ -47,9 +50,11 @@
  */
 import { sendMessage } from "./chat";
 import { isDemoSocialActive, readDemoSocial, updateDemoSocialData } from "./demo-social";
-import { IMAGE_UPLOAD_BUCKET, MAX_IMAGE_BYTES,
-  reencodeImageFile,
-} from "./image-uploads";
+import { MAX_IMAGE_BYTES, reencodeImageFile } from "./image-uploads";
+import {
+  CHAT_ATTACHMENT_BUCKET,
+  chatAttachmentMarker,
+} from "./chat-attachments";
 import {
   getSocialClient,
   isSocialConfigured,
@@ -70,7 +75,7 @@ import type {
 /* ------------------------------------------------------------------ */
 
 /** Images keep the existing 5 MB cap exactly — imported from image-uploads.ts (single source of truth). */
-/** Video: generous enough for a phone clip, small enough for a public bucket. */
+/** Video: generous enough for a phone clip, small enough for the bucket cap. */
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 /** Documents / other files. */
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -108,8 +113,8 @@ const ALLOWED_AUDIO_TYPES = new Set([
 const BLOCKED_FILE_EXTENSIONS = new Set([
   "exe", "bat", "cmd", "com", "scr", "msi", "apk", "appimage", "deb", "dmg",
   "sh", "ps1", "js", "jar", "vbs", "php", "py", "rb", "pl",
-  // SEC-09: web content must never be hosted on the public bucket
-  // origin (phishing / stored-XSS primitive).
+  // SEC-09: web content must never be hosted on a storage origin
+  // (phishing / stored-XSS primitive).
   "html", "htm", "xhtml", "xml", "svg", "hta", "mhtml",
 ]);
 
@@ -695,14 +700,14 @@ async function uploadToChatBucket(
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
   const uploaded = await client.storage
-    .from(IMAGE_UPLOAD_BUCKET)
+    .from(CHAT_ATTACHMENT_BUCKET)
     .upload(path, file, { contentType, upsert: false });
   if (uploaded.error) {
     const message = uploaded.error.message || "";
     if (/bucket not found/i.test(message) || /not found/i.test(message)) {
       return socialError(
         "unavailable",
-        "Chat uploads are not set up yet — run the chat-features migration in Supabase first.",
+        "Chat uploads are not set up yet — run the pending migrations in Supabase first.",
       );
     }
     if (/row-level security|policy/i.test(message)) {
@@ -710,16 +715,17 @@ async function uploadToChatBucket(
     }
     return socialError("unknown", uploaded.error.message || "Could not upload the file.");
   }
-  const { data } = client.storage.from(IMAGE_UPLOAD_BUCKET).getPublicUrl(path);
-  return { ok: true, data: data.publicUrl };
+  // Private bucket: the message stores a marker, never a URL. The
+  // renderer exchanges it for a signed URL when viewed.
+  return { ok: true, data: chatAttachmentMarker(path) };
 }
 
 /**
  * Upload a picked file for a thread. Images keep the 5 MB cap; video
  * 50 MB, other files 25 MB. Path is fixed by the caller, never by user
- * input: `chat-attachments/<thread-id>/<uuid>.<ext>` in the public
- * `knowly-images` bucket (migration section C extends the storage
- * policies to that prefix for thread members).
+ * input: `<thread-id>/<uploader-id>/<uuid>.<ext>` in the private
+ * `chat-attachments` bucket; the returned marker is what the message
+ * stores.
  *
  * Demo: uploads need a Supabase session, so they are unavailable in
  * the demo — the UI says so instead of faking it.
@@ -738,11 +744,13 @@ export async function uploadChatAttachment(
   }
   const dims = valid.kind === "image" ? await getImageDimensions(file) : null;
   // SEC-33: still images are re-encoded (EXIF/GPS stripped). SEC-09:
-  // plain files are stored as application/octet-stream so the public
-  // bucket serves them as downloads, never as rendered web content;
+  // plain files are stored as application/octet-stream so storage
+  // serves them as downloads, never as rendered web content;
   // the original MIME stays in attachment meta for display.
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
   const clean = valid.kind === "image" ? await reencodeImageFile(file) : file;
-  const path = `chat-attachments/${threadId}/${randomId()}.${storageExtension(clean)}`;
+  const path = `${threadId}/${auth.userId}/${randomId()}.${storageExtension(clean)}`;
   const uploaded = await uploadToChatBucket(
     clean,
     path,
@@ -786,8 +794,8 @@ export async function sendChatMedia(
 
 /**
  * Upload a recorded voice note. Signed-in: the Opus/WebM blob goes to
- * `chat-attachments/<thread-id>/voice-<uuid>.webm` in the
- * `knowly-images` bucket. Demo: the blob rides as a data URL in the
+ * `<thread-id>/<uploader-id>/voice-<uuid>.webm` in the private
+ * `chat-attachments` bucket. Demo: the blob rides as a data URL in the
  * message (≤ 1 MB — about 30 seconds at Opus bitrates); longer demo
  * notes are refused with a clear message rather than blowing the
  * localStorage quota.
@@ -818,8 +826,13 @@ export async function uploadVoiceNote(
     if (!url) return socialError("unknown", "Couldn't read the recording.");
     return { ok: true, data: { url, meta } };
   }
-  const path = `chat-attachments/${threadId}/voice-${randomId()}.webm`;
-  const uploaded = await uploadToChatBucket(blob, path, blob.type || "audio/webm");
+  const auth = await requireSocialUser();
+  if (!auth.ok) return auth;
+  const path = `${threadId}/${auth.userId}/voice-${randomId()}.webm`;
+  // Strip codec parameters ("audio/webm;codecs=opus") so the stored
+  // content type matches the bucket's allowed-MIME list exactly.
+  const contentType = (blob.type || "audio/webm").split(";")[0].trim();
+  const uploaded = await uploadToChatBucket(blob, path, contentType);
   if (!uploaded.ok) return uploaded;
   return { ok: true, data: { url: uploaded.data, meta } };
 }

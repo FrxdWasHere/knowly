@@ -20,9 +20,11 @@
 -- * chat_reports rows ABOUT the user are not deleted here; they are a
 --   safety record for the operator. (If a foreign key to auth.users
 --   cascades, they will be removed with the auth row regardless.)
--- * Storage objects in the knowly-images bucket under a folder named
---   by the user id are removed; objects stored under other layouts
---   need a manual sweep.
+-- * Storage objects the user uploaded are removed: profile banners
+--   in the public knowly-images bucket (banners/<uid>/...) and chat
+--   attachments in the private chat-attachments bucket
+--   (<thread-id>/<uid>/...). Group icons belong to the group and are
+--   left for its remaining admins.
 -- * Provider backups/logs expire on Supabase's schedule; this function
 --   cannot recall copies other users already made.
 
@@ -83,11 +85,16 @@ begin
     end if;
   end loop;
 
-  -- Uploaded images stored under a per-user folder in knowly-images.
+  -- Uploaded files: banners in the public bucket, chat attachments
+  -- in the private bucket (bucket split, 13 Dec 2026). Both layouts
+  -- carry the uploader id as the second path segment.
   if to_regclass('storage.objects') is not null then
     delete from storage.objects
-    where bucket_id = 'knowly-images'
-      and (storage.foldername(name))[1] = uid::text;
+    where (bucket_id = 'knowly-images'
+           and (storage.foldername(name))[1] = 'banners'
+           and (storage.foldername(name))[2] = uid::text)
+       or (bucket_id = 'chat-attachments'
+           and (storage.foldername(name))[2] = uid::text);
   end if;
 
   delete from auth.users where id = uid;
