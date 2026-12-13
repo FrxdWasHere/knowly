@@ -31,6 +31,26 @@ import {
 } from "./demo-social";
 import type { Friendship } from "./types";
 
+/** Days a declined request must rest before the requester may re-ask. */
+export const DECLINE_COOLDOWN_DAYS = 30;
+
+/**
+ * True when re-sending would nag someone who already said no (FOSS
+ * audit item 22): the pair's row is declined, I was the requester
+ * (they declined me), and the decline is younger than the cooldown.
+ * If I declined them and changed my mind, re-asking is allowed.
+ */
+export function isDeclineCooldownActive(
+  row: { status: string; requester_id: string; updated_at: string } | null,
+  myId: string,
+  now: Date = new Date(),
+): boolean {
+  if (!row || row.status !== "declined" || row.requester_id !== myId) return false;
+  const declinedAt = Date.parse(row.updated_at);
+  if (Number.isNaN(declinedAt)) return false;
+  return now.getTime() - declinedAt < DECLINE_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+}
+
 /** Send a friend request. A duplicate / existing pair comes back as conflict. */
 export async function sendFriendRequest(addresseeId: string): Promise<SocialResult<Friendship>> {
   if (await isDemoSocialActive()) return demoSendFriendRequest(addresseeId);
@@ -49,6 +69,12 @@ export async function sendFriendRequest(addresseeId: string): Promise<SocialResu
   // side can then accept it.
   const existing = await getFriendshipWith(addresseeId);
   if (!existing.ok) return existing;
+  if (isDeclineCooldownActive(existing.data, auth.userId)) {
+    return socialError(
+      "conflict",
+      "This person declined your request recently. Give it some time before asking again.",
+    );
+  }
   if (existing.data?.status === "declined") {
     const revived = await client
       .from("friendships")

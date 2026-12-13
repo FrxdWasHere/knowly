@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  Activity,
   ArrowDown,
   ArrowUp,
   AtSign,
@@ -8,6 +9,7 @@ import {
   Bell,
   BookOpen,
   CalendarCheck,
+  CheckCheck,
   ChevronRight,
   Cloud,
   Contrast,
@@ -98,6 +100,11 @@ import {
   useChatNotificationPreferences,
   type ChatNotificationPermission,
 } from "@/lib/social/chat-notifications";
+import {
+  getPrivacyPreferences,
+  savePrivacyPreferences,
+  type PrivacyPreferences,
+} from "@/lib/social/privacy-preferences";
 import { ChatPushSetup } from "@/components/social/chat-push-setup";
 import { exitDemoSession, notifyDemoSessionChanged } from "@/lib/demo-session";
 import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
@@ -371,6 +378,18 @@ function SettingsPage() {
   // Chat notifications (item #82): opt-in OS notifications for DMs and
   // @mentions, stored locally (not synced — they are per-device).
   const [chatPrefs, setChatPrefs] = useChatNotificationPreferences();
+  // Privacy preferences (FOSS audit item 6): per-device opt-outs for
+  // presence, typing, read receipts, activity feed and leagues.
+  const [privacyPrefs, setPrivacyPrefsState] = useState<PrivacyPreferences>(
+    getPrivacyPreferences,
+  );
+  const setPrivacyPref = (patch: Partial<PrivacyPreferences>) => {
+    setPrivacyPrefsState((prev) => {
+      const next = { ...prev, ...patch };
+      savePrivacyPreferences(next);
+      return next;
+    });
+  };
   const [chatPermission, setChatPermission] = useState<ChatNotificationPermission>(
     getChatNotificationPermission,
   );
@@ -934,6 +953,52 @@ function SettingsPage() {
           <div className="px-4 py-2.5">
             <ChatPushSetup />
           </div>
+        </Group>
+
+        <Group
+          title="Privacy"
+          footer="These control what this device sends to friends. They are stored on this device only. Turning one off never deletes anything already shared."
+        >
+          <ToggleRow
+            icon={Eye}
+            tint="--primary"
+            label="Show when I'm online"
+            hint="Friends see a dot when you have chat open. Off makes you appear offline."
+            checked={privacyPrefs.showPresence}
+            onChange={(v) => setPrivacyPref({ showPresence: v })}
+          />
+          <ToggleRow
+            icon={Keyboard}
+            tint="--accent"
+            label="Send typing indicators"
+            hint="Friends see “typing…” while you write a message."
+            checked={privacyPrefs.sendTyping}
+            onChange={(v) => setPrivacyPref({ sendTyping: v })}
+          />
+          <ToggleRow
+            icon={CheckCheck}
+            tint="--success"
+            label="Send read receipts"
+            hint="Friends see “Seen” under messages you have read. Your own unread badges keep working either way."
+            checked={privacyPrefs.sendReadReceipts}
+            onChange={(v) => setPrivacyPref({ sendReadReceipts: v })}
+          />
+          <ToggleRow
+            icon={Activity}
+            tint="--warning"
+            label="Share activity with friends"
+            hint="Quiz results, streak milestones and level-ups appear in your friends' activity feed."
+            checked={privacyPrefs.shareActivity}
+            onChange={(v) => setPrivacyPref({ shareActivity: v })}
+          />
+          <ToggleRow
+            icon={Trophy}
+            tint="--destructive"
+            label="Join weekly leagues"
+            hint="Your weekly XP total is shared with friends in the league standings."
+            checked={privacyPrefs.joinLeagues}
+            onChange={(v) => setPrivacyPref({ joinLeagues: v })}
+          />
         </Group>
 
         <Group
@@ -1616,8 +1681,8 @@ function SettingsPage() {
               <p className="text-[13px] text-muted-foreground mb-1">About Knowly</p>
               <p className="text-[13px] leading-5">
                 Knowly is a study workspace designed to make learning personal and effective. Your
-                library is stored on this device and kept in step with your account — never shared,
-                never tracked.
+                library lives on this device; signing in syncs a private copy to your account, and
+                social features share only what you choose with friends. No ads, no analytics.
               </p>
             </div>
             <div>
@@ -1627,12 +1692,39 @@ function SettingsPage() {
                 Our Lady of La Salette. To God be all the glory!
               </p>
             </div>
+            <div>
+              <p className="text-[13px] text-muted-foreground mb-1">Privacy, terms and license</p>
+              <p className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] leading-5">
+                <Link to="/privacy" className="underline underline-offset-2">
+                  Privacy policy
+                </Link>
+                <Link to="/terms" className="underline underline-offset-2">
+                  Terms of service
+                </Link>
+                <a
+                  href="https://creativecommons.org/licenses/by-nc-sa/4.0/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  CC BY-NC-SA 4.0 license
+                </a>
+                <a
+                  href="https://github.com/FrxdWasHere/knowly"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  Source code
+                </a>
+              </p>
+            </div>
           </div>
         </Group>
 
         <div className="px-4 py-2 text-center">
           <p className="text-[13px] text-muted-foreground">
-            Knowly · study workspace · private by default
+            Knowly · study workspace · local-first, free for everyone
           </p>
         </div>
       </div>

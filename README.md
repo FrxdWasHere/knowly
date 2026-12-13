@@ -1,6 +1,6 @@
 # 📚 Knowly — The Study Superapp
 
-> **Turn AI-generated question banks into study sessions, structured courses, and handwritten notebooks — flashcards, quizzes, an XP arena, spaced repetition, and real analytics. All in one place. All on your device.**
+> **Turn AI-generated question banks into study sessions, structured courses, and handwritten notebooks — flashcards, quizzes, an XP arena, spaced repetition, and real analytics. All in one place, local-first on your device.**
 
 Knowly is a **local-first study superapp** built for students who are tired of juggling five different apps to get through one exam. It does **not** call any AI service itself. Instead, it gives you **Prompt Forge** tools that write strict, ready-to-paste prompts for whatever LLM you already use — ChatGPT, Gemini, Claude, OpenRouter, Ollama, you name it. You bring the resulting JSON back, Knowly validates it, and your entire study library lives in your browser.
 
@@ -79,7 +79,7 @@ Concept heatmaps show exactly which topics are cold. Accuracy trends show whethe
 - **Offline by default.** Install it as a PWA and it keeps working after the first visit. The Tauri desktop app runs the same codebase with its own local library.
 - **Portable.** Export everything as JSON whenever you want a backup. Import it anywhere.
 - **Optional cloud.** Sign in for free account sync across devices — or never sign in at all. Your call.
-- **No AI calls, no tracking, no nonsense.** Knowly doesn't phone home to generate your content. You do that with your own tools.
+- **No AI calls, no ads, no analytics.** Knowly doesn't phone home to generate your content — you do that with your own tools. Signing in adds optional Supabase sync and friends-only social features; the study app itself works fully local and signed out.
 
 ## Who it's for
 
@@ -282,14 +282,13 @@ npm run desktop:build
 
 Knowly uses a **Neo-Brutalist** design system: thick 4px black borders, hard 8px geometric shadows, bold Space Grotesk / DM Sans typography, vibrant color blocking, and deliberate ±1–2° rotations. The full spec lives in [DESIGN.md](DESIGN.md). Shared page headers must wrap actions below the title when space is limited — action groups must never collapse the title column.
 
+## Privacy and third-party services
+
+Knowly is local-first: the study features work signed out and offline, with the library in your browser/app storage. Optional account features use Supabase (auth, database, storage, realtime) for sync and friends-only social features; the website is hosted on Vercel; GIF search, when used, queries Tenor; link previews fetch the pasted URL server-side. There are no ads, no product analytics, and no tracking cookies — the app sets no cookies at all. The in-app Privacy Policy (`/privacy`) describes exactly what is stored where, and Settings → Privacy controls presence, typing, read receipts, activity sharing, and leagues. Third-party packages and their licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md); security reports go through [SECURITY.md](SECURITY.md).
+
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/your-feature`
-3. Make your changes and run `npm run lint` and `npm test`
-4. Open a pull request
-
-Please keep changes focused and follow the existing TypeScript/React conventions.
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: fork, branch, keep changes focused, run `npm run typecheck` and `npm test`, and open a pull request. No ads, analytics, telemetry, or monetization — ever.
 
 ## License
 
@@ -305,6 +304,8 @@ This work is licensed under the Creative Commons Attribution-NonCommercial-Share
 - ✅ Any derivative works must use the **same CC BY-NC-SA 4.0 license**
 
 For more information, visit [creativecommons.org/licenses/by-nc-sa/4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+> Honest note: CC BY-NC-SA is a Creative Commons non-commercial license, not an OSI-approved open-source (FOSS) license — the NonCommercial clause is the difference. Knowly's source is public and you may share and adapt it non-commercially with attribution, but it should not be described as FOSS. Third-party dependencies keep their own (permissive) licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Copyright © 2026 Frederic Liam De Guzman. Knowly's original materials are licensed under CC BY-NC-SA 4.0. Third-party materials are subject to their own licenses.
 

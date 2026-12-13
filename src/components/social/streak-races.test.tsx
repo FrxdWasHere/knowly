@@ -44,7 +44,7 @@ const race: StreakRace = {
 const noop = () => undefined;
 
 function badgeCount(html: string): number {
-  return html.split('aria-label="Verified account"').length - 1;
+  return html.split('aria-label="Verified by Knowly's operator"').length - 1;
 }
 
 describe("RaceCard winner line verified badge", () => {
@@ -67,6 +67,6 @@ describe("RaceCard winner line verified badge", () => {
     );
     expect(html).toContain("Jade");
     expect(html).toContain("won the race.");
-    expect(html).not.toContain("Verified account");
+    expect(html).not.toContain("Verified by Knowly's operator");
   });
 });

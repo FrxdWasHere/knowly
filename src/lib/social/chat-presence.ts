@@ -27,6 +27,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { getSocialClient } from "./social-client";
 import { getDemoMyId, hasDemoSocial, isDemoSocialActive } from "./demo-social";
+import { getPrivacyPreferences } from "./privacy-preferences";
 
 /** Realtime channel name for one thread's presence + typing. */
 export function presenceChannelName(threadId: string): string {
@@ -381,15 +382,19 @@ export function subscribeToChatPresence(
       })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
-          try {
-            void channel.track({
-              user_id: myId,
-              display_name: displayName,
-              typing: false,
-              online_at: new Date().toISOString(),
-            });
-          } catch {
-            // Tracking failed: presence just stays empty.
+          // Privacy opt-out (audit item 6): appear offline — subscribe
+          // to see friends, but never track my own presence.
+          if (getPrivacyPreferences().showPresence) {
+            try {
+              void channel.track({
+                user_id: myId,
+                display_name: displayName,
+                typing: false,
+                online_at: new Date().toISOString(),
+              });
+            } catch {
+              // Tracking failed: presence just stays empty.
+            }
           }
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
           callbacks.onPresenceUnavailable?.();
@@ -413,6 +418,10 @@ export function subscribeToChatPresence(
       : null;
 
   const setTyping = (isTyping: boolean) => {
+    // Privacy opt-out (audit item 6): never broadcast typing state.
+    // (A stop event for an already-sent start is covered by the
+    // typing expiry on receivers.)
+    if (!getPrivacyPreferences().sendTyping) return;
     const now = Date.now();
     if (!shouldSendTypingUpdate(isTyping, lastSent, now)) return;
     lastSent = { at: now, typing: isTyping };
@@ -427,7 +436,7 @@ export function subscribeToChatPresence(
         event: TYPING_EVENT,
         payload: { user_id: myId, display_name: displayName, typing: isTyping, at: now },
       });
-      if (transition) {
+      if (transition && getPrivacyPreferences().showPresence) {
         void channel.track({
           user_id: myId,
           display_name: displayName,
@@ -525,15 +534,18 @@ export function subscribeToGlobalChatPresence(
       .on("presence", { event: "leave" }, emitSync)
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
-          try {
-            void channel.track({
-              user_id: myId,
-              display_name: displayName,
-              typing: false,
-              online_at: new Date().toISOString(),
-            });
-          } catch {
-            // Tracking failed: presence just stays empty.
+          // Privacy opt-out (audit item 6): appear offline globally.
+          if (getPrivacyPreferences().showPresence) {
+            try {
+              void channel.track({
+                user_id: myId,
+                display_name: displayName,
+                typing: false,
+                online_at: new Date().toISOString(),
+              });
+            } catch {
+              // Tracking failed: presence just stays empty.
+            }
           }
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
           callbacks.onPresenceUnavailable?.();

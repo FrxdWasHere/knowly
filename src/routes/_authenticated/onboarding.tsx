@@ -219,7 +219,7 @@ export const STEP_META = [
 
 export const STEP_TIPS = [
   "One workspace for your decks, courses, notebooks, quizzes and progress — offline, on your device, with your data. And now, the people you study with.",
-  "Your handle is how friends find you — it has to be unique, so claim it early. Your display name and avatar can change any time.",
+  "Your handle is how friends find you — it has to be unique. Your display name and avatar can change any time.",
   "Friends are invite-only: you add people you know by handle or code. Nobody can browse strangers, and every social step can be skipped.",
   "These choices tune your daily goal, subject hints and weak-topic suggestions — and tell friends and leagues what you're about. Nothing is locked in.",
   "You bring the AI, Knowly does the rest — Prompt Forge writes the prompt, your favourite AI writes the JSON, and Knowly checks what comes back.",
@@ -1461,7 +1461,7 @@ function Onboarding() {
 
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
-                          <Label className="text-xs">School / institution</Label>
+                          <Label className="text-xs">School / institution (optional, shown to friends)</Label>
                           <Input
                             value={settings.school}
                             onChange={(e) => updateSettings({ school: e.target.value })}
@@ -1470,7 +1470,7 @@ function Onboarding() {
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <Label className="text-xs">Level</Label>
+                          <Label className="text-xs">Level (shown to friends)</Label>
                           <select
                             value={settings.gradeLevel}
                             onChange={(e) => updateSettings({ gradeLevel: e.target.value })}

@@ -584,6 +584,14 @@ export function AppShell({
 
   return (
     <div className="workspace relative flex min-h-screen w-full">
+      {/* Keyboard/screen-reader skip link (audit item 18): first tab
+          stop, visible only on focus. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:border-2 focus:border-border focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-bold"
+      >
+        Skip to main content
+      </a>
       {!sharedView && wallpaper && !state.settings.potatoMode && (
         <>
           <div
@@ -918,7 +926,7 @@ export function AppShell({
                       {demoProfile.display_name}
                       {demoProfile.username ? ` @${demoProfile.username}` : ""}
                     </span>
-                    <span className="hidden rounded-full border border-border bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary sm:inline">
+                    <span className="inline rounded-full border border-border bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary" title="Demo profile — sample data on this device only, not real people">
                       Demo
                     </span>
                     <Button
@@ -1040,6 +1048,8 @@ export function AppShell({
         )}
 
         <main
+          id="main-content"
+          tabIndex={-1}
           key={pathname}
           data-full-bleed={fullBleed ? true : undefined}
           className={cn(

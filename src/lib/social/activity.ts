@@ -22,6 +22,7 @@ import {
   isDemoSocialActive,
 } from "./demo-social";
 import type { ActivityActionType, ActivityEvent } from "./types";
+import { getPrivacyPreferences } from "./privacy-preferences";
 
 export type NewActivityEvent = {
   action_type: ActivityActionType;
@@ -41,6 +42,11 @@ export async function logActivityEvent(
   // Feature 139: in the demo the feed is the local blob — appending
   // there is what makes room recaps and season ends visible offline.
   if (await isDemoSocialActive()) return demoLogActivityEvent(event);
+  // Privacy opt-out (audit item 6): no feed event leaves the device.
+  // Callers treat a failed log as non-fatal, so report it as unavailable.
+  if (!getPrivacyPreferences().shareActivity) {
+    return socialError("unavailable", "Activity sharing is off in Settings → Privacy.");
+  }
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();

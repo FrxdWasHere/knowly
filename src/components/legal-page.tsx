@@ -8,11 +8,13 @@ export function LegalPage({
   eyebrow,
   title,
   intro,
+  effectiveDate = "November 25, 2026",
   children,
 }: {
   eyebrow: string;
   title: string;
   intro: string;
+  effectiveDate?: string;
   children: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -50,7 +52,7 @@ export function LegalPage({
         <p className="text-xs font-semibold text-primary">{eyebrow}</p>
         <h1 className="mt-4 font-display text-4xl font-bold sm:text-6xl">{title}</h1>
         <p className="mt-6 text-lg leading-8 text-muted-foreground">{intro}</p>
-        <p className="mt-5 text-xs text-muted-foreground">Effective November 25, 2026</p>
+        <p className="mt-5 text-xs text-muted-foreground">Effective {effectiveDate}</p>
         <div className="legal-copy mt-14 space-y-10">{children}</div>
       </main>
       <footer className="border-t-[3px] border-border py-8">

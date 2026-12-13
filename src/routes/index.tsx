@@ -30,17 +30,17 @@ export const Route = createFileRoute("/")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Knowly — A study app that gets you. Free forever." },
+      { title: "Knowly — A study app that gets you. Free, with no subscription." },
       {
         name: "description",
         content:
-          "A free study workspace for your notes, flashcards, and reviews. Create an online account to sync across devices, or keep your study space local. Free forever.",
+          "A free study workspace for your notes, flashcards, and reviews. Create an online account to sync across devices, or keep your study space local. Free, with no subscription.",
       },
-      { property: "og:title", content: "Knowly — A study app that gets you. Free forever." },
+      { property: "og:title", content: "Knowly — A study app that gets you. Free, with no subscription." },
       {
         property: "og:description",
         content:
-          "Sync your study library across devices with a free Knowly account, or keep it local. Free forever, with no subscription.",
+          "Sync your study library across devices with a free Knowly account, or keep it local. Free, with no subscription.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -296,7 +296,7 @@ function Landing() {
                 </a>
               </div>
               <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-black/70 dark:text-foreground/70">
-                {["Free forever.", "Free account sync.", "Works offline."].map((item) => (
+                {["Free, with no subscription.", "Free account sync.", "Works offline."].map((item) => (
                   <li key={item} className="inline-flex items-center gap-1.5">
                     <Check className="size-4 text-success" />
                     {item}
@@ -434,7 +434,7 @@ function Landing() {
               </p>
             </div>
             <span className="w-fit rounded-md border-2 border-black bg-white px-3 py-2 text-sm font-bold">
-              No tracking. No subscription.
+              No ads, no analytics. No subscription.
             </span>
           </div>
         </section>

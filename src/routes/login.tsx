@@ -77,7 +77,7 @@ const HIGHLIGHTS = [
     icon: ShieldCheck,
     tint: "bg-block-sky",
     title: "Kept to yourself",
-    body: "Your account holds the copy. Nothing is shared, sold or tracked.",
+    body: "Your account holds the copy. Nothing is sold, and there are no ads or analytics.",
   },
 ];
 
@@ -126,6 +126,9 @@ function LoginPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  // FOSS audit items 5/22: explicit agreement + age/guardian
+  // attestation at signup, unticked by default, signup mode only.
+  const [agreed, setAgreed] = useState(false);
   const avatarUrl = useAvatarUrl(state.settings.avatarImage);
 
   useEffect(() => {
@@ -560,7 +563,36 @@ function LoginPage() {
                       </div>
                     )}
 
-                    <Button type="submit" size="lg" className="w-full" disabled={busy}>
+                    {mode === "signup" && (
+                      <label className="flex items-start gap-2.5 text-[13px] leading-5 text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          required
+                          checked={agreed}
+                          onChange={(event) => setAgreed(event.target.checked)}
+                          className="mt-0.5 size-4 shrink-0 accent-primary"
+                        />
+                        <span>
+                          I agree to the{" "}
+                          <Link to="/terms" className="font-semibold underline underline-offset-2">
+                            Terms
+                          </Link>{" "}
+                          and{" "}
+                          <Link to="/privacy" className="font-semibold underline underline-offset-2">
+                            Privacy Policy
+                          </Link>
+                          , and I am at least 13 years old or have a parent or guardian's
+                          permission to use Knowly.
+                        </span>
+                      </label>
+                    )}
+
+                    <Button
+                      type="submit"
+                      size="lg"
+                      className="w-full"
+                      disabled={busy || (mode === "signup" && !agreed)}
+                    >
                       {mode === "reset" ? <Mail /> : <Lock />}
                       {busy ? "Please wait…" : copy.submit}
                       {!busy && mode !== "reset" && <ArrowRight />}

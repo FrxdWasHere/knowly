@@ -182,7 +182,7 @@ describe("ChatThreadList", () => {
       <ChatThreadList {...listProps} threads={[verifiedDm]} selectedId={null} />,
     );
     expect(html).toContain("Vera");
-    expect(html).toContain('aria-label="Verified account"');
+    expect(html).toContain('aria-label="Verified by Knowly's operator"');
   });
 
   it("shows no verified badge for a group title (not a username)", () => {
@@ -190,7 +190,7 @@ describe("ChatThreadList", () => {
       <ChatThreadList {...listProps} threads={[group]} selectedId={null} />,
     );
     expect(html).toContain("Science cram");
-    expect(html).not.toContain("Verified account");
+    expect(html).not.toContain("Verified by Knowly's operator");
   });
 
   it("marks the selected thread with aria-current", () => {
@@ -266,7 +266,7 @@ describe("ChatMessageList", () => {
       <ChatMessageList {...listProps} messages={groupMessages} />,
     );
     expect(html).toContain("Vera");
-    expect(html).toContain('aria-label="Verified account"');
+    expect(html).toContain('aria-label="Verified by Knowly's operator"');
   });
 
   it("shows the message-actions menu on my own messages, with delete controls inside", () => {
@@ -360,7 +360,7 @@ describe("ChatRail", () => {
 
   it("shows no badge text in the rail (icons only)", () => {
     const html = renderToStaticMarkup(<ChatRail {...railProps} isUnread={neverUnread} />);
-    expect(html).not.toContain("Verified account");
+    expect(html).not.toContain("Verified by Knowly's operator");
   });
 });
 
@@ -477,7 +477,7 @@ describe("ChatMemberList", () => {
     expect(html).toContain("Members — 3");
     expect(html).toContain("Jade");
     expect(html).toContain("Vera");
-    expect(html).toContain('aria-label="Verified account"');
+    expect(html).toContain('aria-label="Verified by Knowly's operator"');
     expect(html).toContain('aria-label="Message Jade"');
     expect(html).toContain("(you)");
   });

@@ -237,7 +237,14 @@ describe("declineFriendRequest", () => {
 
 describe("sendFriendRequest — declined revival (Item 12)", () => {
   it("revives a declined row to pending instead of failing on the pair slot", async () => {
-    const declined = row({ status: "declined", requester_id: "user-a", addressee_id: "user-b" });
+    // Declined long enough ago that the 30-day re-ask cooldown
+    // (FOSS audit item 22) has passed; revival then proceeds.
+    const declined = row({
+      status: "declined",
+      requester_id: "user-a",
+      addressee_id: "user-b",
+      updated_at: "2026-10-01T00:00:00Z",
+    });
     const revived = row({ status: "pending", requester_id: "user-a", addressee_id: "user-b" });
     const builders: Builder[] = [];
     let callCount = 0;
