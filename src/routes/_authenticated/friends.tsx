@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { IconSwap } from "@/components/ui/icon-swap";
 import { InviteCodeQr } from "@/components/social/invite-code-qr";
 import { NotificationBadge } from "@/components/social/notification-badge";
 import { VerifiedBadge } from "@/components/social/profile-chip";
@@ -580,7 +581,7 @@ function FriendsPage() {
                     className={codeCopied ? "mt-3 anim-confirm" : "mt-3"}
                     onClick={() => void copyInviteCode()}
                   >
-                    <Copy /> {codeCopied ? "Copied" : "Copy code"}
+                    <IconSwap active={codeCopied} on={<Check />} off={<Copy />} /> {codeCopied ? "Copied" : "Copy code"}
                   </Button>
                 </div>
                 <div className="flex flex-col items-center gap-2">

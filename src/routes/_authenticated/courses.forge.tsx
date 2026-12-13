@@ -10,6 +10,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { IconSwap } from "@/components/ui/icon-swap";
 import { AppPage } from "@/components/app-page";
 import { PromptStudioNav } from "@/components/prompt-studio-nav";
 import { AutoChoice } from "@/components/auto-choice";
@@ -282,7 +283,7 @@ function CourseForgePage() {
               <BookPlus className="size-4" /> Blank course
             </Button>
             <Button className={copied ? "anim-confirm" : undefined} onClick={copyPrompt} disabled={smartMode.isLoading || needsFileProcessing}>
-              {copied ? <Check className="size-4" /> : <ClipboardCopy className="size-4" />}
+              <IconSwap active={copied} on={<Check className="size-4" />} off={<ClipboardCopy className="size-4" />} />
               {copied ? "Copied" : "Copy instructions"}
             </Button>
           </>
@@ -675,7 +676,7 @@ function CourseForgePage() {
               onClick={copyPrompt}
               disabled={smartMode.isLoading || needsFileProcessing}
             >
-              {copied ? <Check className="size-4" /> : <ClipboardCopy className="size-4" />}
+              <IconSwap active={copied} on={<Check className="size-4" />} off={<ClipboardCopy className="size-4" />} />
               {copied ? "Copied" : "Copy"}
             </Button>
           </div>

@@ -152,6 +152,7 @@ function BookmarksPage() {
         )}
       </div>
 
+      <div key={tab} className="anim-fade-in">
       {list.length === 0 ? (
         <div className="panel grid place-items-center p-16 text-center">
           <p className="font-medium">
@@ -271,6 +272,7 @@ function BookmarksPage() {
           })}
         </section>
       )}
+      </div>
     </div>
   );
 }

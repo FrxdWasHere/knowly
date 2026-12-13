@@ -91,6 +91,8 @@ function FormatPage() {
         })}
       </div>
 
+      {/* Tab panels crossfade on swap instead of hard-cutting. */}
+      <div key={activeTab} className="anim-fade-in">
       {/* Deck Format */}
       {activeTab === "deck" && (
         <>
@@ -326,6 +328,8 @@ function FormatPage() {
           </section>
         </>
       )}
+
+      </div>
 
       {/* Validator Section */}
       <section className="panel mt-6 p-6">

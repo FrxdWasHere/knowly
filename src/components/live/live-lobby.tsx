@@ -14,6 +14,7 @@
 import { useState } from "react";
 import { Check, Copy, Link2, LogOut, Play, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { IconSwap } from "@/components/ui/icon-swap";
 import type { LiveRoom, LiveRoomPlayer } from "@/lib/social/types";
 import { formatInviteCode } from "@/lib/social/invite-codes";
 import { LiveLeaderboard } from "./live-leaderboard";
@@ -77,11 +78,11 @@ export function LiveLobby({
         </p>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
           <Button variant="outline" size="sm" className={copied === "code" ? "anim-confirm" : undefined} onClick={() => void copy("code", room.code)}>
-            {copied === "code" ? <Check className="size-4" /> : <Copy className="size-4" />}
+            <IconSwap active={copied === "code"} on={<Check className="size-4" />} off={<Copy className="size-4" />} />
             Copy code
           </Button>
           <Button variant="outline" size="sm" className={copied === "link" ? "anim-confirm" : undefined} onClick={() => void copy("link", joinUrl)}>
-            {copied === "link" ? <Check className="size-4" /> : <Link2 className="size-4" />}
+            <IconSwap active={copied === "link"} on={<Check className="size-4" />} off={<Link2 className="size-4" />} />
             Copy invite link
           </Button>
         </div>

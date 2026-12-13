@@ -12,6 +12,7 @@ import {
   TrendingDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { IconSwap } from "@/components/ui/icon-swap";
 import { Badge } from "@/components/ui/badge";
 import { formatDuration, TYPE_LABELS } from "@/lib/answers";
 import { MathText } from "@/components/math/math-text";
@@ -306,7 +307,7 @@ export function QuizReport({
             <Repeat /> Retry missed ({wrong.length})
           </Button>
           <Button variant="outline" className={copied ? "anim-confirm" : undefined} onClick={copyReport}>
-            {copied ? <CheckCheck className="text-success" /> : <Copy />}
+            <IconSwap active={copied} on={<CheckCheck className="text-success" />} off={<Copy />} />
             {copied ? "Copied" : "Copy report"}
           </Button>
           <Button variant="outline" onClick={onBackToSetup}>
