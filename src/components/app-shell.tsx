@@ -135,7 +135,7 @@ function NavRow({
           <span
             className={cn(
               "mt-0.5 block truncate text-[10px] leading-tight transition-colors",
-              active ? "text-ink/60" : "text-muted-foreground/70 group-hover:text-muted-foreground",
+              active ? "text-ink/60" : "text-muted-foreground group-hover:text-muted-foreground",
             )}
           >
             {item.hint}
@@ -635,7 +635,7 @@ export function AppShell({
                     <span className="size-1.5 rounded-full bg-success shadow-[0_0_8px_var(--success)]" />
                   </div>
                   {sharedView ? (
-                    <p className="mt-1.5 truncate text-xs font-semibold text-muted-foreground/60">
+                    <p className="mt-1.5 truncate text-xs font-semibold text-muted-foreground">
                       {typeof sharedView === "object"
                         ? sharedView.kind === "module"
                           ? "Module preview"
@@ -643,7 +643,7 @@ export function AppShell({
                         : "Shared resource"}
                     </p>
                   ) : (
-                    <p className="mt-1.5 inline-flex max-w-full items-center gap-1 truncate text-xs font-semibold text-muted-foreground/60">
+                    <p className="mt-1.5 inline-flex max-w-full items-center gap-1 truncate text-xs font-semibold text-muted-foreground">
                       {avatarUrl ? (
                         <img
                           src={avatarUrl}
@@ -742,7 +742,7 @@ export function AppShell({
                           )}
                           <ChevronDown
                             className={cn(
-                              "size-3.5 shrink-0 text-muted-foreground/50 transition-transform duration-300 group-hover/head:text-muted-foreground",
+                              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-300 group-hover/head:text-muted-foreground",
                               closed && "-rotate-90",
                             )}
                           />
@@ -1228,10 +1228,10 @@ export function CourseOutline({
       </Link>
 
       <div className="mb-2 mt-5 flex items-center justify-between px-2.5">
-        <p className="text-xs font-semibold text-muted-foreground/70">
+        <p className="text-xs font-semibold text-muted-foreground">
           Curriculum
         </p>
-        <span className="text-[10px] tabular-nums text-muted-foreground/60">
+        <span className="text-[10px] tabular-nums text-muted-foreground">
           {course.modules.length} modules
         </span>
       </div>
@@ -1336,7 +1336,7 @@ export function CourseOutline({
                           </span>
                         )}
                         {lesson.estimatedMinutes ? (
-                          <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground/60">
+                          <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
                             {lesson.estimatedMinutes}m
                           </span>
                         ) : null}
@@ -1359,7 +1359,7 @@ export function CourseOutline({
                     >
                       <FileQuestion className="size-3.5 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1 truncate">{module.quiz.title}</span>
-                      <span className="shrink-0 text-[10px] text-muted-foreground/60">
+                      <span className="shrink-0 text-[10px] text-muted-foreground">
                         {module.quiz.questions.length}q
                       </span>
                     </Link>

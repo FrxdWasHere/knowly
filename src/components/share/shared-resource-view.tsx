@@ -336,6 +336,7 @@ function ContentBlocks({
             <figure key={block.id} className="space-y-2">
               <img
                 src={block.url}
+                referrerPolicy="no-referrer"
                 alt={block.alt ?? ""}
                 className="mx-auto max-h-[34rem] max-w-full rounded-xl object-contain"
                 loading="lazy"

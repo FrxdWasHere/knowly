@@ -898,6 +898,7 @@ function LessonBlock({
         {block.url && (
           <img
             src={block.url}
+            referrerPolicy="no-referrer"
             alt={block.alt ?? ""}
             className="mx-auto max-h-[520px] rounded-xl border border-border object-contain"
           />

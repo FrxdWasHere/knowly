@@ -532,6 +532,11 @@ const TENOR_MISSING_KEY_MESSAGE =
   "Get a free key at https://developers.google.com/tenor/guides/quickstart (Google account, no card).";
 
 async function tenorFetch(path: string): Promise<SocialResult<GifResult[]>> {
+  // Demo invariant (audit item 12): the demo never connects to the
+  // internet, so GIF search is off there even with a key configured.
+  if (await isDemoSocialActive()) {
+    return socialError("unavailable", "GIFs are off in the demo — it never connects to the internet.");
+  }
   const key = tenorApiKey();
   if (!key) return socialError("unavailable", TENOR_MISSING_KEY_MESSAGE);
   let response: Response;

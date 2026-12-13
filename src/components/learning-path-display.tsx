@@ -191,8 +191,10 @@ function StageCard({
   return (
     <Card className={cn("overflow-hidden transition", isActive && "ring-2 ring-primary")}>
       {/* Stage header */}
-      <div
-        className="flex items-center gap-4 p-4 cursor-pointer hover:bg-surface-2/50"
+      <button
+        type="button"
+        aria-expanded={expanded}
+        className="flex w-full items-center gap-4 p-4 text-left cursor-pointer hover:bg-surface-2/50"
         onClick={() => setExpanded(!expanded)}
       >
         <div className="flex-shrink-0">
@@ -215,7 +217,7 @@ function StageCard({
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <h4 className="font-medium truncate">{title}</h4>
+            <span className="font-medium truncate">{title}</span>
             {isCompleted && (
               <Badge className="bg-success text-success-foreground text-[10px]">Completed</Badge>
             )}
@@ -223,14 +225,14 @@ function StageCard({
               <Badge className="bg-primary text-primary-foreground text-[10px]">In Progress</Badge>
             )}
           </div>
-          <p className="text-xs text-muted-foreground truncate">{stage?.purpose ?? ""}</p>
+          <span className="block text-xs text-muted-foreground truncate">{stage?.purpose ?? ""}</span>
         </div>
 
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">{masteryPct}%</span>
           {statusIcon}
         </div>
-      </div>
+      </button>
 
       {/* Expanded content */}
       {expanded && (

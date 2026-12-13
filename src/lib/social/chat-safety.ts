@@ -544,19 +544,15 @@ export async function subscribeToChatPush(): Promise<SocialResult<ChatPushSubscr
     }
   }
   if (await isDemoSocialActive()) {
+    // Demo invariant (audit item 12): never create a real push
+    // subscription with the browser vendor's push service. The demo
+    // records a local-only marker so the toggle state still works.
     try {
-      const registration = await window.navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidKey),
-      });
-      const serialized = serializePushSubscription(subscription);
-      if (!serialized) return socialError("unknown", "The browser returned an unusable subscription.");
       window.localStorage.setItem(
         DEMO_PUSH_SUBSCRIPTION_KEY,
-        JSON.stringify({ endpoint: serialized.endpoint }),
+        JSON.stringify({ endpoint: "demo-local-only" }),
       );
-      return { ok: true, data: { endpoint: serialized.endpoint, demo: true } };
+      return { ok: true, data: { endpoint: "demo-local-only", demo: true } };
     } catch (err) {
       return socialError(
         "unknown",

@@ -132,7 +132,7 @@ describe("PublishedDeckCard", () => {
       />,
     );
     expect(verified).toContain("@jade_10");
-    expect(verified).toContain('aria-label="Verified by Knowly's operator"');
+    expect(verified).toContain('aria-label="Verified by Knowly&#x27;s operator"');
 
     const unverified = renderToStaticMarkup(
       <PublishedDeckCard
@@ -218,7 +218,7 @@ describe("PublishedDeckPreview", () => {
       />,
     );
     expect(verified).toContain("Published by @jade_10");
-    expect(verified).toContain('aria-label="Verified by Knowly's operator"');
+    expect(verified).toContain('aria-label="Verified by Knowly&#x27;s operator"');
 
     const unverified = renderToStaticMarkup(
       <PublishedDeckPreview

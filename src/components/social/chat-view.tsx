@@ -494,6 +494,7 @@ export function ChatRail({
             ) : summary.thread.icon_image ? (
               <img
                 src={summary.thread.icon_image}
+                referrerPolicy="no-referrer"
                 alt=""
                 aria-hidden
                 className="size-12 rounded-2xl object-cover transition-[border-radius] hover:rounded-full"
@@ -753,6 +754,7 @@ export function ChatThreadListItem({
         ) : summary.thread.icon_image ? (
           <img
             src={summary.thread.icon_image}
+            referrerPolicy="no-referrer"
             alt=""
             aria-hidden
             className="size-9 shrink-0 rounded-lg object-cover"

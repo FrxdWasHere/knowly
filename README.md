@@ -133,7 +133,7 @@ src/
   routes/                  # TanStack Start file-based routes
     __root.tsx             # Root layout, providers, global head meta
     index.tsx              # Landing page
-    login.tsx              # Optional Google/email sign-in
+    login.tsx              # Optional email sign-in
     account.tsx            # Account and cloud-sync controls
     share.$token.tsx       # Public share links
     _authenticated/        # App routes (dashboard, decks, quiz, courses, notes, …)

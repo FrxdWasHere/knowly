@@ -32,8 +32,8 @@ describe("ProfileChip verified badge", () => {
     const profiles = new Map([["user-b", profile({ is_verified: true })]]);
     const html = renderToStaticMarkup(<ProfileChip profiles={profiles} userId="user-b" />);
     expect(html).toContain("Jade");
-    expect(html).toContain('aria-label="Verified by Knowly's operator"');
-    expect(html).toContain("Verified by Knowly's operator");
+    expect(html).toContain('aria-label="Verified by Knowly&#x27;s operator"');
+    expect(html).toContain("Verified by Knowly&#x27;s operator");
   });
 
   it("shows no check for an unverified profile", () => {

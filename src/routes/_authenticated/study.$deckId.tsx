@@ -1503,7 +1503,7 @@ function HeartBar({ hearts }: { hearts: number }) {
           key={i}
           className={cn(
             "size-4",
-            i < hearts ? "fill-destructive text-destructive" : "text-muted-foreground/40",
+            i < hearts ? "fill-destructive text-destructive" : "text-muted-foreground",
           )}
         />
       ))}

@@ -1788,6 +1788,7 @@ function UnitView({
           {data.block.url && (
             <img
               src={data.block.url}
+              referrerPolicy="no-referrer"
               alt={data.block.alt ?? ""}
               loading="eager"
               decoding="sync"

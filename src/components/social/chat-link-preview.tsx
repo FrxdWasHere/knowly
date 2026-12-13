@@ -40,6 +40,7 @@ export function ChatLinkPreview({ preview }: { preview: LinkPreview }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={preview.image_url}
+          referrerPolicy="no-referrer"
           alt=""
           aria-hidden
           loading="lazy"

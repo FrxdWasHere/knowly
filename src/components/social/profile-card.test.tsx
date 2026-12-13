@@ -47,7 +47,7 @@ describe("ProfileCard", () => {
 
   it("shows the verified badge and the default banner when nothing is customized", () => {
     const html = renderToStaticMarkup(<ProfileCard profile={profile({ is_verified: true })} />);
-    expect(html).toContain('aria-label="Verified by Knowly's operator"');
+    expect(html).toContain('aria-label="Verified by Knowly&#x27;s operator"');
     // Default "aurora" banner gradient.
     expect(html).toContain("linear-gradient");
     expect(html).toContain("No bio yet");

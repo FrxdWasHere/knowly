@@ -174,6 +174,7 @@ export function StickerGifPicker({
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={gif.previewUrl}
+                        referrerPolicy="no-referrer"
                         alt={gif.title ?? "GIF"}
                         loading="lazy"
                         className="aspect-square w-full object-cover"

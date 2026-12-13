@@ -62,7 +62,7 @@ const EMPTY_ERRORS: string[] = [];
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-semibold text-muted-foreground/70">
+      <span className="mb-1 block text-xs font-semibold text-muted-foreground">
         {label}
       </span>
       {children}

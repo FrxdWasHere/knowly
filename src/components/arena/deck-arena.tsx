@@ -333,7 +333,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
                 "size-5 transition duration-300",
                 i < lives
                   ? "fill-destructive text-destructive"
-                  : "scale-90 text-muted-foreground/40",
+                  : "scale-90 text-muted-foreground",
               )}
             />
           ))}

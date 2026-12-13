@@ -265,7 +265,7 @@ function ActionRow({
         </span>
         {hint && <span className="block truncate text-[13px] text-muted-foreground">{hint}</span>}
       </span>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" />
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
     </button>
   );
 }
@@ -704,7 +704,7 @@ function SettingsPage() {
               </p>
               <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{profileSubtitle}</p>
             </div>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" aria-hidden />
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </div>
         </div>
 
@@ -720,7 +720,7 @@ function SettingsPage() {
                 {user?.email ?? "Not signed in"}
               </p>
             </div>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" aria-hidden />
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </Link>
           {!user && demoDataPresent && (
             <button
@@ -825,7 +825,7 @@ function SettingsPage() {
               maxLength={40}
               placeholder="Your name"
               onChange={(e) => set("displayName", e.target.value)}
-              className="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] outline-none placeholder:text-muted-foreground/50"
+              className="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] outline-none placeholder:text-muted-foreground"
             />
           </div>
           <div className="flex items-center gap-3 px-4 py-2.5">
@@ -836,7 +836,7 @@ function SettingsPage() {
               maxLength={80}
               placeholder="Optional"
               onChange={(e) => set("school", e.target.value)}
-              className="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] outline-none placeholder:text-muted-foreground/50"
+              className="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] outline-none placeholder:text-muted-foreground"
             />
           </div>
           <ChipRow label="Grade level">
@@ -916,7 +916,7 @@ function SettingsPage() {
                   : "Set your username, avatar and showcase"}
               </p>
             </div>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" aria-hidden />
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </Link>
         </Group>
 

@@ -996,7 +996,7 @@ function Onboarding() {
                   </span>
                 </div>
                 <div className="mt-5 text-center">
-                  <p className="text-xs font-semibold text-muted-foreground/70">
+                  <p className="text-xs font-semibold text-muted-foreground">
                     Now setting up
                   </p>
                   <p className="mt-1 font-display text-lg font-semibold text-foreground">
@@ -1046,7 +1046,7 @@ function Onboarding() {
                 </div>
               </div>
 
-              <p className="relative mt-3 hidden text-xs font-semibold text-muted-foreground/70 lg:block">
+              <p className="relative mt-3 hidden text-xs font-semibold text-muted-foreground lg:block">
                 Jump to a step
               </p>
               <nav
@@ -1091,7 +1091,7 @@ function Onboarding() {
               </nav>
 
               <div className="relative mt-3 hidden items-start gap-2 text-[11px] leading-5 text-muted-foreground sm:flex lg:mt-auto">
-                <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-muted-foreground/60" />
+                <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                 <span>
                   Decks, notes, courses and progress save as you go. Save a backup file whenever you
                   want a copy you can move.

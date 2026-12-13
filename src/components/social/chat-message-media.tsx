@@ -40,6 +40,7 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={url}
+          referrerPolicy="no-referrer"
           alt={meta?.name ?? "Shared image"}
           loading="lazy"
           className="max-h-80 w-auto max-w-full rounded-xl border border-border object-contain"
@@ -66,6 +67,7 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={url}
+        referrerPolicy="no-referrer"
         alt={meta?.name ?? "Shared GIF"}
         loading="lazy"
         className="mt-1.5 max-h-80 w-auto max-w-full rounded-xl border border-border"
@@ -77,6 +79,7 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
     return (
       <div className="mt-1.5 max-w-md">
         <VoiceNotePlayer src={url} durationMs={meta?.duration_ms} />
+        referrerPolicy="no-referrer"
       </div>
     );
   }

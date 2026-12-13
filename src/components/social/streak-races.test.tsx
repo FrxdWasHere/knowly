@@ -44,7 +44,7 @@ const race: StreakRace = {
 const noop = () => undefined;
 
 function badgeCount(html: string): number {
-  return html.split('aria-label="Verified by Knowly's operator"').length - 1;
+  return html.split('aria-label="Verified by Knowly&#x27;s operator"').length - 1;
 }
 
 describe("RaceCard winner line verified badge", () => {

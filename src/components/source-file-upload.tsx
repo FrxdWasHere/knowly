@@ -266,6 +266,7 @@ export function SourceFileUpload({
                   className="size-8 text-muted-foreground hover:text-destructive"
                   onClick={() => removeFile(file.id)}
                   title="Remove file"
+                  aria-label="Remove file"
                 >
                   <X className="size-4" />
                 </Button>

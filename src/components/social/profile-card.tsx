@@ -116,6 +116,7 @@ export function ProfileCard({
                 {avatarUrl ? (
                   <img
                     src={avatarUrl}
+                    referrerPolicy="no-referrer"
                     alt={`${profile.display_name}'s avatar`}
                     className="size-20 rounded-full object-cover"
                   />

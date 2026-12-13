@@ -814,11 +814,12 @@ function BlockView({
               variant="ghost"
               className="size-7"
               disabled={isLast}
+              aria-label="Move block down"
               onClick={() => onMove(1)}
             >
               <ChevronDown className="size-3.5" />
             </Button>
-            <Button size="icon" variant="ghost" className="size-7" onClick={onRemove}>
+            <Button size="icon" variant="ghost" className="size-7" aria-label="Remove block" onClick={onRemove}>
               <Trash2 className="size-3.5" />
             </Button>
           </div>
@@ -987,7 +988,7 @@ function BlockView({
   if (block.type === "image") {
     return block.url ? (
       <figure className="overflow-hidden rounded-xl border border-border">
-        <img src={block.url} alt={block.alt ?? ""} className="w-full" />
+        <img src={block.url} alt={block.alt ?? ""} referrerPolicy="no-referrer" className="w-full" />
         {block.caption && (
           <figcaption className="p-2 text-xs text-muted-foreground">
             <MathText text={block.caption} />

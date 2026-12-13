@@ -1375,6 +1375,7 @@ function ChatPage() {
     ) : selected.thread.icon_image ? (
       <img
         src={selected.thread.icon_image}
+        referrerPolicy="no-referrer"
         alt=""
         aria-hidden
         className="size-9 shrink-0 rounded-lg object-cover"
