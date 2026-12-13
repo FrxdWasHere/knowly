@@ -577,7 +577,7 @@ function FriendsPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="mt-3"
+                    className={codeCopied ? "mt-3 anim-confirm" : "mt-3"}
                     onClick={() => void copyInviteCode()}
                   >
                     <Copy /> {codeCopied ? "Copied" : "Copy code"}

@@ -1040,7 +1040,7 @@ function SocialProfilePage() {
           </p>
         )}
 
-        <Button size="lg" className="w-full" onClick={() => void save()} disabled={saving}>
+        <Button size="lg" className="w-full" onClick={() => void save()} loading={saving}>
           {saving ? "Saving…" : "Save social profile"}
         </Button>
         <p className="text-center text-xs leading-5 text-muted-foreground">

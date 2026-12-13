@@ -96,7 +96,7 @@ export function CreateRaceForm({
         Both of you must study every day. The first to miss a day loses; if you both miss the
         same day it's a draw. Studying is counted automatically after any session.
       </p>
-      <Button onClick={() => void submit()} disabled={busy}>
+      <Button onClick={() => void submit()} loading={busy}>
         <Flame className="size-4" /> {busy ? "Sending…" : "Send race challenge"}
       </Button>
     </div>

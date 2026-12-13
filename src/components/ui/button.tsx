@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
+import { Loader2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -46,21 +47,53 @@ const buttonVariants = cva(
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /**
+   * Async action in flight: shows a spinner, sets aria-busy and disables
+   * the button so the action cannot double-fire. The label stays put —
+   * loading never claims success, it only says "still working". With
+   * asChild there is nowhere to put the spinner, so only aria-busy and
+   * data-loading are forwarded to the child.
+   */
+  loading?: boolean;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   // Explicit defaults: a missing `size`/`variant` must never mean "no classes"
   // (an unstyled button has no fill, no padding and no hover state).
-  ({ className, variant = "default", size = "default", asChild = false, ...props }, ref) => {
+  (
+    {
+      className,
+      variant = "default",
+      size = "default",
+      asChild = false,
+      loading = false,
+      disabled,
+      children,
+      ...props
+    },
+    ref,
+  ) => {
     const Comp = asChild ? Slot : "button";
     return (
       <Comp
         data-knowly-btn=""
         data-size={size ?? "default"}
+        data-loading={loading || undefined}
+        aria-busy={loading || undefined}
+        disabled={disabled || loading}
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
         {...props}
-      />
+      >
+        {asChild ? (
+          children
+        ) : (
+          <>
+            {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+            {children}
+          </>
+        )}
+      </Comp>
     );
   },
 );

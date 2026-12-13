@@ -76,11 +76,11 @@ export function LiveLobby({
           {formatInviteCode(room.code)}
         </p>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => void copy("code", room.code)}>
+          <Button variant="outline" size="sm" className={copied === "code" ? "anim-confirm" : undefined} onClick={() => void copy("code", room.code)}>
             {copied === "code" ? <Check className="size-4" /> : <Copy className="size-4" />}
             Copy code
           </Button>
-          <Button variant="outline" size="sm" onClick={() => void copy("link", joinUrl)}>
+          <Button variant="outline" size="sm" className={copied === "link" ? "anim-confirm" : undefined} onClick={() => void copy("link", joinUrl)}>
             {copied === "link" ? <Check className="size-4" /> : <Link2 className="size-4" />}
             Copy invite link
           </Button>

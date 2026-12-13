@@ -281,7 +281,7 @@ function CourseForgePage() {
             <Button variant="outline" onClick={createEmpty}>
               <BookPlus className="size-4" /> Blank course
             </Button>
-            <Button onClick={copyPrompt} disabled={smartMode.isLoading || needsFileProcessing}>
+            <Button className={copied ? "anim-confirm" : undefined} onClick={copyPrompt} disabled={smartMode.isLoading || needsFileProcessing}>
               {copied ? <Check className="size-4" /> : <ClipboardCopy className="size-4" />}
               {copied ? "Copied" : "Copy instructions"}
             </Button>
@@ -671,6 +671,7 @@ function CourseForgePage() {
             <Button
               size="sm"
               variant="outline"
+              className={copied ? "anim-confirm" : undefined}
               onClick={copyPrompt}
               disabled={smartMode.isLoading || needsFileProcessing}
             >

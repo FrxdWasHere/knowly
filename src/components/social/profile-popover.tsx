@@ -287,7 +287,7 @@ export function ProfilePopover({
                 <Button
                   className="flex-1"
                   onClick={() => void handleAddFriend()}
-                  disabled={busy}
+                  loading={busy}
                 >
                   <UserPlus className="size-4" aria-hidden />
                   {busy ? "Sending…" : "Add Friend"}

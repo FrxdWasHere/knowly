@@ -127,7 +127,7 @@ export function ChatPushSetup() {
           type="button"
           variant="outline"
           size="sm"
-          disabled={busy}
+          loading={busy}
           onClick={() => void togglePush(false)}
         >
           Turn off push on this device

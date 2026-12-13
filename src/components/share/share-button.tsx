@@ -513,18 +513,16 @@ function ShareDialog({
                 )}
                 <Button
                   type="button"
+                  loading={saving}
                   disabled={
                     loading ||
-                    saving ||
                     removing ||
                     !customSlugValid ||
                     (visibility === "restricted" && !emails.length)
                   }
                   onClick={() => void save()}
                 >
-                  {saving ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : token ? (
+                  {saving ? null : token ? (
                     <Check className="size-4" />
                   ) : (
                     <Link2 className="size-4" />

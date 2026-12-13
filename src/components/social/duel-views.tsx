@@ -546,7 +546,7 @@ export function CreateDuelForm({
           same questions.
         </p>
       </div>
-      <Button onClick={() => void submit()} disabled={busy || !deck || maxQuestions === 0}>
+      <Button onClick={() => void submit()} loading={busy} disabled={!deck || maxQuestions === 0}>
         <Swords className="size-4" /> {busy ? "Sending…" : "Send challenge"}
       </Button>
     </div>

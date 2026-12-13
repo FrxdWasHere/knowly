@@ -305,7 +305,7 @@ export function QuizReport({
           <Button variant="secondary" disabled={!wrong.length} onClick={onRetryIncorrect}>
             <Repeat /> Retry missed ({wrong.length})
           </Button>
-          <Button variant="outline" onClick={copyReport}>
+          <Button variant="outline" className={copied ? "anim-confirm" : undefined} onClick={copyReport}>
             {copied ? <CheckCheck className="text-success" /> : <Copy />}
             {copied ? "Copied" : "Copy report"}
           </Button>
