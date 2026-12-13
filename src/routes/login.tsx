@@ -1,20 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
-import {
-  ArrowRight,
-  Check,
-  Eye,
-  EyeOff,
-  Layers,
-  Lock,
-  Mail,
-  NotebookPen,
-  ShieldCheck,
-  RefreshCw,
-} from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowRight, Eye, EyeOff, Lock, Mail, NotebookPen } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { CloudLoadErrorPanel } from "@/components/cloud-load-error-panel";
 import { CopyrightNotice } from "@/components/copyright-notice";
+import { LoginFeatureShowcase } from "@/components/login-feature-showcase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -60,26 +50,47 @@ const MODE_COPY: Record<Mode, { title: string; subtitle: string; submit: string 
 const DEMO_EMAIL = "alex.rivera@knowly.dev";
 const DEMO_PASSWORD = "Knowly";
 
-const HIGHLIGHTS = [
-  {
-    icon: Layers,
-    tint: "bg-block-lemon",
-    title: "Your whole library",
-    body: "Decks, courses, modules, papers and notebooks come with you.",
-  },
-  {
-    icon: RefreshCw,
-    tint: "bg-block-mint",
-    title: "Everything in step",
-    body: "Study on one device, open another and carry on from the same place.",
-  },
-  {
-    icon: ShieldCheck,
-    tint: "bg-block-sky",
-    title: "Kept to yourself",
-    body: "Your account holds the copy. Nothing is sold, and there are no ads or analytics.",
-  },
-];
+type FieldErrors = {
+  email?: string;
+  password?: string;
+  agreement?: string;
+};
+
+// Mirrors MIN_PASSWORD_LENGTH in src/store/auth.tsx; the server policy may
+// be stricter, and friendlyAuthError maps that case back to this wording.
+const PASSWORD_MIN_LENGTH = 8;
+
+function validateAuthFields({
+  mode,
+  email,
+  password,
+  agreed,
+}: {
+  mode: Mode;
+  email: string;
+  password: string;
+  agreed: boolean;
+}): FieldErrors {
+  const errors: FieldErrors = {};
+  const trimmedEmail = email.trim();
+  if (!trimmedEmail) {
+    errors.email = "Enter your email address.";
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    errors.email = "That doesn't look like an email address.";
+  }
+  if (mode !== "reset") {
+    if (!password) {
+      errors.password = mode === "signup" ? "Choose a password." : "Enter your password.";
+    } else if (mode === "signup" && password.length < PASSWORD_MIN_LENGTH) {
+      errors.password = `Use a password of at least ${PASSWORD_MIN_LENGTH} characters.`;
+    }
+  }
+  if (mode === "signup" && !agreed) {
+    errors.agreement =
+      "Agree to the Terms and Privacy Policy, and confirm your age or guardian permission.";
+  }
+  return errors;
+}
 
 function LoginPage() {
   const {
@@ -90,6 +101,7 @@ function LoginPage() {
     error: sessionError,
     signInWithEmail,
     signUpWithEmail,
+    resendConfirmationEmail,
     sendPasswordReset,
     signOut,
   } = useAuth();
@@ -129,6 +141,14 @@ function LoginPage() {
   // FOSS audit items 5/22: explicit agreement + age/guardian
   // attestation at signup, unticked by default, signup mode only.
   const [agreed, setAgreed] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [confirmationEmail, setConfirmationEmail] = useState("");
+  const [resendingConfirmation, setResendingConfirmation] = useState(false);
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+  const agreementInputRef = useRef<HTMLInputElement>(null);
+  const errorSummaryRef = useRef<HTMLParagraphElement>(null);
+  const messageRef = useRef<HTMLDivElement>(null);
   const avatarUrl = useAvatarUrl(state.settings.avatarImage);
 
   useEffect(() => {
@@ -137,10 +157,21 @@ function LoginPage() {
     }
   }, [loading, isAuthenticated, postSignInDestination, navigate]);
 
+  useEffect(() => {
+    if (message) messageRef.current?.focus({ preventScroll: true });
+  }, [message]);
+
   const switchMode = (next: Mode) => {
     setMode(next);
     setError("");
     setMessage("");
+    setFieldErrors({});
+  };
+
+  const focusFirstFieldError = (errors: FieldErrors) => {
+    if (errors.email) emailInputRef.current?.focus();
+    else if (errors.password) passwordInputRef.current?.focus();
+    else if (errors.agreement) agreementInputRef.current?.focus();
   };
 
   const enterDemoProfile = async () => {
@@ -223,34 +254,94 @@ function LoginPage() {
     event.preventDefault();
     setError("");
     setMessage("");
+    const isDemoAttempt =
+      mode !== "reset" && email.trim().toLowerCase() === DEMO_EMAIL && password === DEMO_PASSWORD;
+    const errors = validateAuthFields({ mode, email, password, agreed });
+    // The local demo credentials predate the password floor and are never
+    // sent to an auth provider; do not let signup validation block Alex.
+    if (isDemoAttempt) delete errors.password;
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      focusFirstFieldError(errors);
+      return;
+    }
     setBusy(true);
     try {
-      if (
-        mode !== "reset" &&
-        email.trim().toLowerCase() === DEMO_EMAIL &&
-        password === DEMO_PASSWORD
-      ) {
+      if (isDemoAttempt) {
         enterDemoProfile();
       } else if (mode === "signin") {
         await signInWithEmail(email, password);
       } else if (mode === "signup") {
         const signedIn = await signUpWithEmail(email, password);
-        setMessage(
-          signedIn
-            ? "Your account is ready. You are signed in."
-            : "Check your email for a confirmation link, then return here to sign in.",
-        );
+        if (signedIn) {
+          setConfirmationEmail("");
+          setMessage("Your account is ready. You are signed in.");
+        } else {
+          setConfirmationEmail(email.trim());
+          setMessage(
+            "Check your email for a confirmation link, then return here to sign in. Check your spam folder too.",
+          );
+        }
       } else {
         await sendPasswordReset(email);
-        setMessage("If an account exists for that address, a password-reset link is on its way.");
+        setMessage(
+          "If an account exists for that address, a password-reset link is on its way. Check your inbox and spam folder, then use the link to choose a new password.",
+        );
       }
     } catch (authError) {
-      setError(
-        authError instanceof Error ? authError.message : "Authentication failed. Try again.",
-      );
+      const messageText =
+        authError instanceof Error ? authError.message : "Authentication failed. Try again.";
+      // friendlyAuthError already mapped raw Supabase messages to generic,
+      // non-enumerating copy; attach the ones that belong to a field.
+      if (/confirm your email/i.test(messageText)) {
+        setConfirmationEmail(email.trim());
+        setFieldErrors({ email: messageText });
+        emailInputRef.current?.focus();
+      } else if (/cannot be used to create an account/i.test(messageText)) {
+        setFieldErrors({ email: messageText });
+        emailInputRef.current?.focus();
+      } else if (/password of at least/i.test(messageText)) {
+        setFieldErrors({ password: messageText });
+        passwordInputRef.current?.focus();
+      } else if (/email or password is incorrect/i.test(messageText)) {
+        setFieldErrors({ password: messageText });
+        passwordInputRef.current?.focus();
+      } else {
+        setError(messageText);
+        requestAnimationFrame(() => errorSummaryRef.current?.focus({ preventScroll: true }));
+      }
     } finally {
       setBusy(false);
     }
+  };
+
+  const resendConfirmation = async () => {
+    if (!confirmationEmail || resendingConfirmation) return;
+    setError("");
+    setResendingConfirmation(true);
+    try {
+      await resendConfirmationEmail(confirmationEmail);
+      setMessage(
+        `Confirmation email sent again to ${confirmationEmail}. Check your inbox and spam folder, then return here to sign in.`,
+      );
+    } catch (authError) {
+      setError(
+        authError instanceof Error
+          ? authError.message
+          : "Could not resend the confirmation email. Try again.",
+      );
+      requestAnimationFrame(() => errorSummaryRef.current?.focus({ preventScroll: true }));
+    } finally {
+      setResendingConfirmation(false);
+    }
+  };
+
+  const useDifferentEmail = () => {
+    setConfirmationEmail("");
+    setMessage("");
+    setFieldErrors((current) => ({ ...current, email: undefined }));
+    emailInputRef.current?.focus();
+    emailInputRef.current?.select();
   };
 
   const signOutHere = async () => {
@@ -289,88 +380,20 @@ function LoginPage() {
   return (
     <main className="relative min-h-screen overflow-hidden bg-background">
       <div aria-hidden className="pointer-events-none absolute inset-0 dot-grid-soft opacity-70" />
-      <div className="relative mx-auto grid min-h-screen w-full max-w-6xl items-center gap-10 px-5 py-8 sm:px-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16 lg:py-14">
-        {/* Story side — desktop only, so the form is the first thing on a phone. */}
-        <section className="hidden lg:block">
-          <Link to="/" aria-label="Knowly home" className="flex items-center gap-3">
-            <span className="grid size-12 place-items-center rounded-2xl border-[3px] border-border bg-surface shadow-[3px_3px_0_0_var(--shadow-ink)]">
-              <Logo className="size-8 rounded-lg" />
-            </span>
-            <div>
-              <p className="font-display text-xl font-bold leading-none tracking-tight">Knowly</p>
-              <p className="mt-1 text-xs font-semibold text-muted-foreground">
-                Study forge
-              </p>
-            </div>
-          </Link>
-
-          <h1 className="mt-10 font-display text-[clamp(2rem,3.4vw,2.9rem)] font-bold leading-[1.06] tracking-tight">
-            Pick up exactly where you left off.
-          </h1>
-          <p className="mt-4 max-w-md text-sm leading-6 text-muted-foreground">
-            Knowly already writes the prompts, checks what comes back and keeps the numbers. Sign in
-            so the work you do here follows you.
-          </p>
-
-          <ul className="stagger mt-8 grid gap-3">
-            {HIGHLIGHTS.map((item) => (
-              <li
-                key={item.title}
-                className="hover-lift flex items-start gap-3 rounded-2xl border-[3px] border-border bg-surface p-4 shadow-[3px_3px_0_0_var(--shadow-ink)]"
-              >
-                <span
-                  className={cn(
-                    "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-border text-ink",
-                    item.tint,
-                  )}
-                >
-                  <item.icon className="size-[18px]" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold">{item.title}</p>
-                  <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{item.body}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-
-          <div className="relative mt-10 h-32">
-            <div
-              aria-hidden
-              className="absolute left-0 top-2 w-64 -rotate-2 rounded-xl border-[3px] border-border bg-block-lemon px-4 py-3 text-ink shadow-[4px_4px_0_0_var(--shadow-ink)]"
-            >
-              <p className="text-xs font-semibold opacity-70">
-                Cell biology · 42 cards
-              </p>
-              <p className="mt-1.5 text-sm font-bold leading-snug">
-                Which organelle releases energy from glucose?
-              </p>
-            </div>
-            <div
-              aria-hidden
-              className="absolute left-36 top-16 w-56 rotate-2 rounded-xl border-[3px] border-border bg-surface px-4 py-3 shadow-[4px_4px_0_0_var(--shadow-ink)]"
-            >
-              <p className="text-xs font-semibold text-muted-foreground">
-                Answer
-              </p>
-              <p className="mt-1 flex items-center gap-1.5 text-sm font-bold text-primary">
-                <Check className="size-4" /> The mitochondrion
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* Account side */}
+      <div className="relative mx-auto grid min-h-screen w-full max-w-6xl items-center gap-12 px-5 py-8 sm:px-8 lg:grid-cols-[0.98fr_1.02fr] lg:gap-16 lg:py-14">
+        {/* Account side: first in the DOM, so the form leads on phones and sits left on desktop. */}
         <section className="mx-auto w-full max-w-md">
-          <Link to="/" aria-label="Knowly home" className="mb-6 flex items-center gap-3 lg:hidden">
+          <Link
+            to="/"
+            aria-label="Knowly home"
+            className="mb-6 flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
             <span className="grid size-11 place-items-center rounded-xl border-[3px] border-border bg-surface shadow-[3px_3px_0_0_var(--shadow-ink)]">
               <Logo className="size-7 rounded-lg" />
             </span>
             <div>
               <p className="font-display text-lg font-bold leading-none tracking-tight">Knowly</p>
-              <p className="mt-1 text-xs font-semibold text-muted-foreground">
-                Study forge
-              </p>
+              <p className="mt-1 text-xs font-semibold text-muted-foreground">Study forge</p>
             </div>
           </Link>
 
@@ -380,7 +403,7 @@ function LoginPage() {
                 <Lock className="size-3" />
                 Account
               </div>
-              <h2 className="mt-1 font-display text-2xl font-bold tracking-tight">{copy.title}</h2>
+              <h1 className="mt-1 font-display text-2xl font-bold tracking-tight">{copy.title}</h1>
               <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{copy.subtitle}</p>
             </div>
 
@@ -397,8 +420,18 @@ function LoginPage() {
                   {localAccountOption}
                 </>
               ) : loading ? (
-                <div className="grid min-h-40 place-items-center" aria-label="Checking sign-in">
-                  <div className="size-7 animate-spin rounded-full border-2 border-border border-t-primary" />
+                <div
+                  className="grid min-h-40 place-items-center"
+                  role="status"
+                  aria-label="Checking sign-in"
+                >
+                  <div className="flex flex-col items-center gap-3 text-sm font-semibold text-muted-foreground">
+                    <div
+                      aria-hidden="true"
+                      className="size-7 animate-spin rounded-full border-2 border-border border-t-primary"
+                    />
+                    Checking sign-in…
+                  </div>
                 </div>
               ) : user ? (
                 <div className="space-y-4">
@@ -470,19 +503,52 @@ function LoginPage() {
                 <>
                   {(sessionError || error) && (
                     <p
+                      ref={errorSummaryRef}
+                      tabIndex={-1}
                       role="alert"
-                      className="rounded-xl border-2 border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+                      className="rounded-xl border-2 border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                     >
                       {error || sessionError}
                     </p>
                   )}
                   {message && (
-                    <p
+                    <div
+                      ref={messageRef}
+                      tabIndex={-1}
                       role="status"
-                      className="rounded-xl border-2 border-success/40 bg-success/10 p-3 text-sm"
+                      className="rounded-xl border-2 border-success/40 bg-success/10 p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                     >
                       {message}
-                    </p>
+                    </div>
+                  )}
+                  {confirmationEmail && (
+                    <div className="rounded-xl border-2 border-border bg-surface-2/60 p-3 text-sm">
+                      <p className="font-semibold">Didn't get the confirmation email?</p>
+                      <p className="mt-1 break-all text-xs leading-5 text-muted-foreground">
+                        It was sent to {confirmationEmail}. Resend it, or use a different email if
+                        that address was wrong.
+                      </p>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => void resendConfirmation()}
+                          disabled={resendingConfirmation}
+                          aria-busy={resendingConfirmation || undefined}
+                          className="w-full"
+                        >
+                          {resendingConfirmation ? "Sending…" : "Resend email"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={useDifferentEmail}
+                          className="w-full"
+                        >
+                          Different email
+                        </Button>
+                      </div>
+                    </div>
                   )}
 
                   <div
@@ -496,6 +562,7 @@ function LoginPage() {
                         type="button"
                         role="tab"
                         aria-selected={mode === value}
+                        aria-controls="auth-form"
                         onClick={() => switchMode(value)}
                         className={cn(
                           "press rounded-lg px-3 py-2 text-sm font-bold transition-colors",
@@ -509,18 +576,45 @@ function LoginPage() {
                     ))}
                   </div>
 
-                  <form onSubmit={(event) => void submit(event)} className="space-y-4">
+                  <form
+                    id="auth-form"
+                    noValidate
+                    aria-busy={busy || undefined}
+                    onSubmit={(event) => void submit(event)}
+                    className="space-y-4"
+                  >
                     <div className="space-y-2">
                       <Label htmlFor="auth-email">Email</Label>
                       <Input
+                        ref={emailInputRef}
                         id="auth-email"
                         type="email"
                         autoComplete="email"
                         placeholder="you@school.edu"
                         required
+                        aria-invalid={fieldErrors.email ? true : undefined}
+                        aria-describedby={fieldErrors.email ? "auth-email-error" : undefined}
+                        className={fieldErrors.email ? "border-destructive" : undefined}
                         value={email}
-                        onChange={(event) => setEmail(event.target.value)}
+                        onChange={(event) => {
+                          setEmail(event.target.value);
+                          setFieldErrors((current) => ({ ...current, email: undefined }));
+                          if (
+                            confirmationEmail &&
+                            event.target.value.trim() !== confirmationEmail
+                          ) {
+                            setConfirmationEmail("");
+                          }
+                        }}
                       />
+                      {fieldErrors.email && (
+                        <p
+                          id="auth-email-error"
+                          className="text-[13px] font-semibold text-destructive"
+                        >
+                          {fieldErrors.email}
+                        </p>
+                      )}
                     </div>
                     {mode !== "reset" && (
                       <div className="space-y-2">
@@ -538,20 +632,37 @@ function LoginPage() {
                         </div>
                         <div className="relative">
                           <Input
+                            ref={passwordInputRef}
                             id="auth-password"
                             type={showPassword ? "text" : "password"}
                             autoComplete={mode === "signup" ? "new-password" : "current-password"}
                             required
+                            minLength={mode === "signup" ? PASSWORD_MIN_LENGTH : undefined}
+                            aria-invalid={fieldErrors.password ? true : undefined}
+                            aria-describedby={
+                              [
+                                mode === "signup" ? "auth-password-hint" : null,
+                                fieldErrors.password ? "auth-password-error" : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" ") || undefined
+                            }
                             value={password}
-                            onChange={(event) => setPassword(event.target.value)}
-                            className="pr-11"
+                            onChange={(event) => {
+                              setPassword(event.target.value);
+                              setFieldErrors((current) => ({
+                                ...current,
+                                password: undefined,
+                              }));
+                            }}
+                            className={cn("pr-11", fieldErrors.password && "border-destructive")}
                           />
                           <button
                             type="button"
                             onClick={() => setShowPassword((shown) => !shown)}
                             aria-label={showPassword ? "Hide password" : "Show password"}
                             aria-pressed={showPassword}
-                            className="press absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-foreground"
+                            className="press absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             {showPassword ? (
                               <EyeOff className="size-4" />
@@ -564,34 +675,80 @@ function LoginPage() {
                     )}
 
                     {mode === "signup" && (
-                      <label className="flex items-start gap-2.5 text-[13px] leading-5 text-muted-foreground">
-                        <input
-                          type="checkbox"
-                          required
-                          checked={agreed}
-                          onChange={(event) => setAgreed(event.target.checked)}
-                          className="mt-0.5 size-4 shrink-0 accent-primary"
-                        />
-                        <span>
-                          I agree to the{" "}
-                          <Link to="/terms" className="font-semibold underline underline-offset-2">
-                            Terms
-                          </Link>{" "}
-                          and{" "}
-                          <Link to="/privacy" className="font-semibold underline underline-offset-2">
-                            Privacy Policy
-                          </Link>
-                          , and I am at least 13 years old or have a parent or guardian's
-                          permission to use Knowly.
-                        </span>
-                      </label>
+                      <p
+                        id="auth-password-hint"
+                        className="text-xs leading-5 text-muted-foreground"
+                      >
+                        Use at least {PASSWORD_MIN_LENGTH} characters.
+                      </p>
+                    )}
+                    {fieldErrors.password && mode !== "reset" && (
+                      <p
+                        id="auth-password-error"
+                        className="text-[13px] font-semibold text-destructive"
+                      >
+                        {fieldErrors.password}
+                      </p>
+                    )}
+
+                    {mode === "signup" && (
+                      <div className="space-y-2">
+                        <label className="flex items-start gap-2.5 text-[13px] leading-5 text-muted-foreground">
+                          <input
+                            ref={agreementInputRef}
+                            id="auth-agreement"
+                            type="checkbox"
+                            required
+                            checked={agreed}
+                            aria-invalid={fieldErrors.agreement ? true : undefined}
+                            aria-describedby={
+                              fieldErrors.agreement ? "auth-agreement-error" : undefined
+                            }
+                            onChange={(event) => {
+                              setAgreed(event.target.checked);
+                              setFieldErrors((current) => ({
+                                ...current,
+                                agreement: undefined,
+                              }));
+                            }}
+                            className="mt-0.5 size-4 shrink-0 accent-primary"
+                          />
+                          <span>
+                            I agree to the{" "}
+                            <Link
+                              to="/terms"
+                              className="font-semibold underline underline-offset-2"
+                            >
+                              Terms
+                            </Link>{" "}
+                            and{" "}
+                            <Link
+                              to="/privacy"
+                              className="font-semibold underline underline-offset-2"
+                            >
+                              Privacy Policy
+                            </Link>
+                            , and I am at least 13 years old or have a parent or guardian's
+                            permission to use Knowly.
+                          </span>
+                        </label>
+                        {fieldErrors.agreement && (
+                          <p
+                            id="auth-agreement-error"
+                            className="text-[13px] font-semibold text-destructive"
+                          >
+                            {fieldErrors.agreement}
+                          </p>
+                        )}
+                      </div>
                     )}
 
                     <Button
                       type="submit"
                       size="lg"
                       className="w-full"
-                      disabled={busy || (mode === "signup" && !agreed)}
+                      disabled={busy}
+                      aria-busy={busy || undefined}
                     >
                       {mode === "reset" ? <Mail /> : <Lock />}
                       {busy ? "Please wait…" : copy.submit}
@@ -634,6 +791,20 @@ function LoginPage() {
             </Link>
           </p>
           <CopyrightNotice className="mt-4 text-center" />
+        </section>
+
+        {/* Showcase side: below the form on phones, right column on desktop. */}
+        <section className="mx-auto w-full max-w-xl lg:max-w-none">
+          <div className="mx-auto mb-6 w-full max-w-[520px]">
+            <h2 className="font-display text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-[1.08] tracking-tight">
+              Pick up exactly where you left off.
+            </h2>
+            <p className="mt-3 max-w-md text-sm leading-6 text-muted-foreground">
+              Click through the parts of Knowly students use every day, from Daily Review to printed
+              reviewers.
+            </p>
+          </div>
+          <LoginFeatureShowcase />
         </section>
       </div>
     </main>

@@ -175,6 +175,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return Boolean(data.session);
   }, []);
 
+  const resendConfirmationEmail = useCallback(async (email: string) => {
+    const { error: authError } = await supabase.auth.resend({
+      type: "signup",
+      email,
+      options: { emailRedirectTo: getEmailAuthRedirectUrl("/auth/callback") },
+    });
+    if (authError) throw friendlyAuthError(authError);
+  }, []);
+
   const sendPasswordReset = useCallback(async (email: string) => {
     const { error: authError } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: getEmailAuthRedirectUrl("/auth/reset-password"),
@@ -243,6 +252,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       error,
       signInWithEmail,
       signUpWithEmail,
+      resendConfirmationEmail,
       sendPasswordReset,
       updatePassword,
       signOut,
@@ -255,6 +265,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       error,
       signInWithEmail,
       signUpWithEmail,
+      resendConfirmationEmail,
       sendPasswordReset,
       updatePassword,
       signOut,
