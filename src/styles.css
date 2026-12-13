@@ -650,12 +650,6 @@ body {
 
 
 
-/* Landing orbit hero: ring radius scales with the viewport so panels stay
-   inside the scene on phones instead of scaling a fixed stage down. */
-.landing-orbit {
-  --orbit-r: clamp(138px, 34vw, 292px);
-}
-
 @utility anim-fade-up {
   animation: sf-fade-up var(--motion-entrance) var(--ease-out-paper) both;
 }

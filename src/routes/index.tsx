@@ -16,7 +16,6 @@ import { Logo } from "@/components/brand/logo";
 import { InstallAppButton } from "@/components/app-install";
 import { CopyrightNotice } from "@/components/copyright-notice";
 import { LandingDeveloperHatch } from "@/components/landing-developer-hatch";
-import { LandingOrbitHero } from "@/components/landing-orbit-hero";
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
@@ -266,9 +265,9 @@ function Landing() {
       </header>
 
       <main>
-        <section className="dot-grid-soft border-b-2 border-black px-5 pb-14 pt-12 sm:px-8 sm:pb-20 sm:pt-20 dark:border-border">
-          <div className="mx-auto max-w-6xl">
-            <div className="mx-auto max-w-2xl text-center">
+        <section className="border-b-2 border-black px-5 py-12 sm:px-8 sm:py-20 dark:border-border">
+          <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[0.88fr_1.12fr] lg:gap-14">
+            <div className="max-w-xl">
               <p className="inline-flex items-center gap-2 rounded-md border-2 border-black bg-block-lemon px-3 py-1.5 text-xs font-bold text-black">
                 <Zap className="size-4" />
                 Made by a student. For students.
@@ -278,13 +277,13 @@ function Landing() {
                 <br />
                 that <span className="bg-block-coral px-2 text-black">gets you.</span>
               </h1>
-              <p className="mx-auto mt-6 max-w-lg text-lg leading-8 text-black/75 sm:text-xl dark:text-foreground/75">
+              <p className="mt-6 max-w-lg text-lg leading-8 text-black/75 sm:text-xl dark:text-foreground/75">
                 No lectures about “unlocking your potential.” Just the notes, flashcards, and
                 reviews you need, in one place, built by someone who’s in this with you. Create a
                 free account to sync across devices, or keep your study space local. Knowly is free
                 forever either way.
               </p>
-              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <div className="mt-8 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={openApp}
@@ -301,7 +300,7 @@ function Landing() {
                   Take a look around.
                 </a>
               </div>
-              <ul className="mt-7 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm font-medium text-black/70 dark:text-foreground/70">
+              <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-black/70 dark:text-foreground/70">
                 {["Free, with no subscription.", "Free account sync.", "Works offline."].map((item) => (
                   <li key={item} className="inline-flex items-center gap-1.5">
                     <Check className="size-4 text-success" />
@@ -311,23 +310,14 @@ function Landing() {
               </ul>
             </div>
 
-            <div className="mt-10 sm:mt-14">
-              <LandingOrbitHero />
-            </div>
-          </div>
-        </section>
-
-        <section
-          aria-label="A peek at your Knowly home screen"
-          className="border-b-2 border-black px-5 py-14 sm:px-8 sm:py-20 dark:border-border"
-        >
-          <div className="relative mx-auto max-w-4xl">
-            <div
-              aria-hidden="true"
-              className="absolute -inset-2 rotate-1 rounded-2xl border-2 border-black bg-block-grape"
-            />
-            <div className="relative z-10">
-              <DashboardPreview onSecretTap={tapPreviewControl} />
+            <div className="relative min-w-0">
+              <div
+                aria-hidden="true"
+                className="absolute -inset-2 rotate-1 rounded-2xl border-2 border-black bg-block-grape"
+              />
+              <div className="relative z-10">
+                <DashboardPreview onSecretTap={tapPreviewControl} />
+              </div>
             </div>
           </div>
         </section>
