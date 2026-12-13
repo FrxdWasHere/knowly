@@ -179,22 +179,41 @@ export const PAPER_SIZE_OPTIONS: { id: PaperSizeId; label: string; sub: string }
   { id: "a4", label: "A4", sub: "210 × 297 mm" },
   { id: "a3", label: "A3", sub: "297 × 420 mm" },
   { id: "letter", label: "US Letter", sub: "8.5 × 11 in" },
-  { id: "legal", label: "Legal", sub: "8.5 × 13 in" },
+  { id: "legal", label: "Legal", sub: "8.5 × 14 in" },
   { id: "b5", label: "B5", sub: "176 × 250 mm" },
   { id: "custom", label: "Custom", sub: "Your size" },
 ];
 
-/** Sheet size in CSS px at 96dpi — matches the injected @page rules exactly. */
-const PAPER_DIMS: Record<Exclude<PaperSizeId, "custom">, { w: number; h: number }> = {
-  a7: { w: 280, h: 397 },
-  a6: { w: 397, h: 559 },
-  a5: { w: 559, h: 794 },
-  a4: { w: 794, h: 1123 },
-  a3: { w: 1123, h: 1587 },
-  letter: { w: 816, h: 1056 },
-  legal: { w: 816, h: 1248 },
-  b5: { w: 665, h: 945 },
+/**
+ * Nominal portrait size in mm — the single source of truth for paper
+ * geometry. Letter/legal/B5 in exact mm. The px table below is derived
+ * from this rather than kept as a second hand-written table, because
+ * two tables drift: Legal's px height once read 1248 (13in) while its
+ * mm height correctly said 355.6 (14in), so px and mm consumers
+ * disagreed about how tall the sheet was.
+ */
+export const PAPER_MM: Record<Exclude<PaperSizeId, "custom">, { w: number; h: number }> = {
+  a7: { w: 74, h: 105 },
+  a6: { w: 105, h: 148 },
+  a5: { w: 148, h: 210 },
+  a4: { w: 210, h: 297 },
+  a3: { w: 297, h: 420 },
+  letter: { w: 215.9, h: 279.4 },
+  legal: { w: 215.9, h: 355.6 },
+  b5: { w: 176, h: 250 },
 };
+
+/** Sheet size in CSS px at 96dpi, derived from PAPER_MM so the two can
+ *  never disagree — matches the injected @page rules exactly. */
+const PAPER_DIMS: Record<
+  Exclude<PaperSizeId, "custom">,
+  { w: number; h: number }
+> = Object.fromEntries(
+  Object.entries(PAPER_MM).map(([id, { w, h }]) => [
+    id,
+    { w: Math.round((w * 96) / 25.4), h: Math.round((h * 96) / 25.4) },
+  ]),
+) as Record<Exclude<PaperSizeId, "custom">, { w: number; h: number }>;
 
 /* Custom-sheet limits live with the normaliser below; the type and the
  * default size are declared up top so the default options can use them. */
@@ -219,9 +238,14 @@ export function normalizeCustomPaperSize(value: unknown): CustomPaperSize {
     const rounded = unit === "in" ? Math.round(n * 100) / 100 : Math.round(n);
     return Math.min(max, Math.max(min, rounded));
   };
+  // The default size is declared in millimetres; a corrupt side in an
+  // inch save must fall back to the same physical side in inches, not
+  // to the raw millimetre number read as inches (210in of sheet).
+  const fallbackSide = (mm: number) =>
+    unit === "in" ? Math.round((mm / 25.4) * 100) / 100 : mm;
   return {
-    width: round(raw.width, fallback.width),
-    height: round(raw.height, fallback.height),
+    width: round(raw.width, fallbackSide(fallback.width)),
+    height: round(raw.height, fallbackSide(fallback.height)),
     unit,
   };
 }

@@ -201,6 +201,20 @@ export function applyThemeToRoot(settings: Settings) {
   // shared default — the next app load would flash the wrong theme.
   if (shared) return;
 
+  // Mirror synchronously to localStorage: the pre-paint bootstrap script
+  // reads the cache from localStorage only, while @/lib/storage writes to
+  // IndexedDB whenever it is available — without this mirror the cache
+  // the bootstrap looks for is never written and dark users flash light
+  // on every load. The async IndexedDB write below stays for other
+  // readers that scan both stores.
+  try {
+    window.localStorage.setItem(THEME_CACHE_KEY, JSON.stringify(theme));
+    window.localStorage.removeItem(LEGACY_THEME_CACHE_KEY);
+  } catch {
+    // Storage unavailable (private mode, quota) — the async write below
+    // may still land, and theme application itself is unaffected.
+  }
+
   void (async () => {
     try {
       await storage.setItem(THEME_CACHE_KEY, JSON.stringify(theme));
@@ -223,8 +237,8 @@ export function applyThemeToRoot(settings: Settings) {
  * — never from the app cache or the OS preference.
  *
  * NOTE: This script runs synchronously before React loads, so it checks
- * localStorage only. The async IndexedDB storage is populated after React
- * hydrates, so the bootstrap doesn't wait for IndexedDB. Fallback to localStorage
- * (which contains the last cached theme) is acceptable for the initial paint.
+ * localStorage only and never waits for IndexedDB. applyThemeToRoot
+ * mirrors the cache to localStorage synchronously on every apply, so
+ * localStorage holds the last cached theme for the initial paint.
  */
 export const THEME_BOOTSTRAP_SCRIPT = `(()=>{try{var r=document.documentElement;var shared=location.pathname.indexOf('/share/')===0||location.pathname.indexOf('/share-preview/')===0;var s='null';try{s=localStorage.getItem('${THEME_CACHE_KEY}')||localStorage.getItem('${LEGACY_THEME_CACHE_KEY}')||'null';}catch(e){}var t=null;try{t=JSON.parse(s);}catch(e){}var dark=false;if(shared){try{dark=localStorage.getItem('${SHARED_THEME_CACHE_KEY}')==='dark';}catch(e){}}else if(t){var v2raw=null;try{v2raw=localStorage.getItem('${THEME_CACHE_KEY}');}catch(e){}var setting=v2raw?(t.theme||t.mode||'light'):'light';if(setting==='dark'){dark=true;}else if(setting==='system'&&window.matchMedia){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){}}}r.classList.toggle('light',!dark);r.classList.toggle('dark',dark);if(!t)return;r.classList.toggle('contrast-high',!!t.highContrast);r.classList.toggle('colorblind',!!t.colorblindPalette);r.classList.toggle('reduce-motion',!!t.reducedMotion||!!t.potatoMode);r.classList.toggle('potato-mode',!!t.potatoMode);r.classList.toggle('focus-strong',!!t.focusIndicators);if(t.buttonSize)r.dataset.btn=t.buttonSize;if(Number.isFinite(t.fontScale))r.style.setProperty('--font-scale',String(t.fontScale));if(Number.isFinite(t.radius))r.style.setProperty('--radius',t.radius+'rem');if(Number.isFinite(t.animationSpeed))r.style.setProperty('--speed',String(t.animationSpeed));}catch{}})();`;

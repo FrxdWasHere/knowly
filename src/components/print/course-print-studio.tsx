@@ -113,11 +113,11 @@ function ToggleRow({
   );
 }
 
-async function loadOptions(): Promise<CoursePrintOptions> {
+// Sync load for useState. Exported for the persistence round-trip tests.
+export function loadCoursePrintOptionsSync(): CoursePrintOptions {
   if (typeof window === "undefined") return defaultCoursePrintOptions;
   try {
-    const storage = await import("@/lib/storage");
-    const raw = await storage.getItem(STORAGE_KEY_COURSE_PRINT);
+    const raw = window.localStorage.getItem(STORAGE_KEY_COURSE_PRINT);
     if (!raw) return defaultCoursePrintOptions;
     const parsed = JSON.parse(raw) as CoursePrintOptions;
     return {
@@ -132,21 +132,27 @@ async function loadOptions(): Promise<CoursePrintOptions> {
   }
 }
 
-// Sync version for useState
-function loadOptionsSync(): CoursePrintOptions {
-  if (typeof window === "undefined") return defaultCoursePrintOptions;
+/**
+ * Persist course print options. The localStorage mirror is what
+ * loadCoursePrintOptionsSync reads synchronously on the next mount —
+ * the storage layer writes IndexedDB, which a sync load cannot see —
+ * so without it every choice reset on reload (the same bug PR #68
+ * fixed for flashcard print). Exported for the round-trip tests.
+ */
+export function saveCoursePrintOptions(options: CoursePrintOptions): void {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY_COURSE_PRINT);
-    if (!raw) return defaultCoursePrintOptions;
-    const parsed = JSON.parse(raw) as CoursePrintOptions;
-    return {
-      ...defaultCoursePrintOptions,
-      ...parsed,
-      fontSizePt: normalizeFontSizePt(parsed.fontSizePt),
-    };
+    window.localStorage.setItem(STORAGE_KEY_COURSE_PRINT, JSON.stringify(options));
   } catch {
-    return defaultCoursePrintOptions;
+    // storage may be unavailable; options simply don't persist
   }
+  void (async () => {
+    try {
+      const storage = await import("@/lib/storage");
+      await storage.setItem(STORAGE_KEY_COURSE_PRINT, JSON.stringify(options));
+    } catch {
+      // storage may be unavailable; options simply don't persist
+    }
+  })();
 }
 
 type ExportState =
@@ -176,7 +182,7 @@ export function CoursePrintStudio({
   sidebarTop?: ReactNode;
 }) {
   const { state, updateSettings } = useKnowly();
-  const [options, setOptions] = useState<CoursePrintOptions>(loadOptionsSync);
+  const [options, setOptions] = useState<CoursePrintOptions>(loadCoursePrintOptionsSync);
   const [exportState, setExportState] = useState<ExportState>({ kind: "idle" });
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
   // The in-flight export's AbortController: the working overlay's Cancel
@@ -187,14 +193,7 @@ export function CoursePrintStudio({
   const dims = getPaperDims(options.paper, options.orientation, options.customPaper);
 
   useEffect(() => {
-    void (async () => {
-      try {
-        const storage = await import("@/lib/storage");
-        await storage.setItem(STORAGE_KEY_COURSE_PRINT, JSON.stringify(options));
-      } catch {
-        // storage may be unavailable; options simply don't persist
-      }
-    })();
+    saveCoursePrintOptions(options);
   }, [options]);
 
   useEffect(() => {

@@ -113,6 +113,40 @@ function makeFakeStorage() {
   };
 }
 
+/**
+ * A minimal IndexedDB stand-in: just enough for @/lib/storage to take its
+ * IndexedDB path (open -> transaction -> put/delete) and record writes.
+ * With this installed, storage.setItem never touches localStorage, so a
+ * localStorage assertion cannot pass via the fallback path.
+ */
+function makeFakeIndexedDb() {
+  const puts = new Map<string, string>();
+  const deletes: string[] = [];
+  const request = <T,>(result: T) => {
+    const req: { result: T; onsuccess?: () => void; onerror?: () => void } = { result };
+    queueMicrotask(() => req.onsuccess?.());
+    return req;
+  };
+  const db = {
+    objectStoreNames: { contains: () => true },
+    createObjectStore: () => ({}),
+    transaction: () => ({
+      objectStore: () => ({
+        put: (value: string, key: string) => {
+          puts.set(key, value);
+          return request(undefined);
+        },
+        delete: (key: string) => {
+          deletes.push(key);
+          return request(undefined);
+        },
+      }),
+    }),
+    close: () => {},
+  };
+  return { puts, deletes, open: () => request(db) };
+}
+
 const g = globalThis as unknown as Record<string, unknown>;
 let savedDocument: unknown;
 let savedWindow: unknown;
@@ -348,6 +382,10 @@ describe("app font scale (fontScale)", () => {
 });
 
 describe("applyThemeToRoot persists the choice", () => {
+  afterEach(() => {
+    restoreDom();
+  });
+
   it("toggling light -> dark writes the cache with the dark choice", async () => {
     const { root, storage } = installFakeDom("/", false);
     applyThemeToRoot(lightSettings());
@@ -381,6 +419,44 @@ describe("applyThemeToRoot persists the choice", () => {
     expect(cache?.theme).toBe("system");
     expect(cache?.mode).toBe("dark");
     expect(root.classList.contains("dark")).toBe(true);
+  });
+
+  it("mirrors the cache to localStorage even when IndexedDB is available", async () => {
+    // Regression: the pre-paint bootstrap reads the cache from
+    // localStorage only, but @/lib/storage writes to IndexedDB whenever
+    // it exists — so in a real browser the cache was never where the
+    // bootstrap looked, and dark users flashed light on every load.
+    // With IndexedDB stubbed present, storage.setItem cannot touch
+    // localStorage, so this cannot pass via its fallback path.
+    const { root, storage, window: fakeWindow } = installFakeDom("/", false);
+    const idb = makeFakeIndexedDb();
+    (fakeWindow as Record<string, unknown>).indexedDB = idb;
+    storage.setItem("knowly.theme.v1", JSON.stringify({ mode: "dark" }));
+
+    applyThemeToRoot(darkSettings());
+
+    // The mirror is synchronous: present before any async write settles.
+    const cache = JSON.parse(storage.store.get(THEME_CACHE_KEY) ?? "null") as {
+      theme?: unknown;
+      mode?: unknown;
+    } | null;
+    expect(cache?.theme).toBe("dark");
+    expect(cache?.mode).toBe("dark");
+    expect(storage.store.has("knowly.theme.v1")).toBe(false);
+
+    // The async IndexedDB write still happens for other readers.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const idbCache = JSON.parse(idb.puts.get(THEME_CACHE_KEY) ?? "null") as {
+      theme?: unknown;
+    } | null;
+    expect(idbCache?.theme).toBe("dark");
+    expect(idb.deletes).toContain("knowly.theme.v1");
+
+    // Round trip: the bootstrap paints dark from the mirrored cache.
+    root.classes.clear();
+    (0, eval)(THEME_BOOTSTRAP_SCRIPT);
+    expect(root.classList.contains("dark")).toBe(true);
+    expect(root.classList.contains("light")).toBe(false);
   });
 });
 

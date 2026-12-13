@@ -8,6 +8,7 @@
  * gets at the starting font size; the auto-shrink math itself is tested
  * through fitFlashcardFontPx.
  */
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -21,10 +22,13 @@ import {
   fitFlashcardFontPx,
   flashcardDisplay,
   flashcardFontPx,
+  flashcardFontPxForCardMm,
   flashcardImagePrintStylesheet,
   flashcardSheetCount,
   matchingRightLetter,
   normalizeFlashcardsPaper,
+  STORAGE_KEY_DECK_FLASHCARDS_PRINT,
+  STORAGE_KEY_DECK_FLASHCARDS_PRINT_V1,
   splitFillBlankAnswer,
   type DeckFlashcardsOptions,
 } from "./deck-flashcards";
@@ -191,6 +195,33 @@ describe("paper sizes — A7 is the smallest, A3 the largest", () => {
     expect(flashcardFontPx("a4", "large", 9)).toBe(12);
     expect(flashcardFontPx("a6", "normal", undefined)).toBe(11.5);
     expect(flashcardFontPx("a6", "normal", Number.NaN)).toBe(11.5);
+  });
+
+  it("derived card type follows the shorter side, on the named-paper ladder", () => {
+    // A7-ish (74mm short side) reads at 11px, A6-ish (105) at 11.5px,
+    // A5-ish (148) at 12.5px — whichever way round the card sits.
+    expect(flashcardFontPxForCardMm(105, 74)).toBe(11);
+    expect(flashcardFontPxForCardMm(148.5, 105)).toBe(11.5);
+    expect(flashcardFontPxForCardMm(105, 148.5)).toBe(11.5);
+    expect(flashcardFontPxForCardMm(210, 148)).toBe(12.5);
+    // The band edges: 80mm is still the small band, 120 the middle.
+    expect(flashcardFontPxForCardMm(80, 200)).toBe(11);
+    expect(flashcardFontPxForCardMm(81, 200)).toBe(11.5);
+    expect(flashcardFontPxForCardMm(120, 200)).toBe(11.5);
+    expect(flashcardFontPxForCardMm(121, 200)).toBe(12.5);
+    // Font scale nudges a point either way; a point size wins outright.
+    expect(flashcardFontPxForCardMm(148.5, 105, "large")).toBe(12.5);
+    expect(flashcardFontPxForCardMm(148.5, 105, "small")).toBe(10.5);
+    expect(flashcardFontPxForCardMm(148.5, 105, "small", 12)).toBe(16);
+    expect(flashcardFontPxForCardMm(148.5, 105, "normal", Number.NaN)).toBe(11.5);
+  });
+
+  it("the print save key is v2, with v1 kept for migration reads", () => {
+    expect(STORAGE_KEY_DECK_FLASHCARDS_PRINT).toBe("knowly.deck-flashcards-print.v2");
+    expect(STORAGE_KEY_DECK_FLASHCARDS_PRINT_V1).toBe("knowly.deck-flashcards-print.v1");
+    // Derived card sizing is the default mode; multi-card stays off.
+    expect(defaultDeckFlashcardsOptions.cardSizeMode).toBe("derived");
+    expect(defaultDeckFlashcardsOptions.multiCard).toBe(false);
   });
 
   it("the injected stylesheet carries the A7 @page size", () => {
@@ -526,6 +557,57 @@ describe("edge cases — degrade, never crash", () => {
     expect(markup).toContain("—");
   });
 
+  it("a missing answer renders the fallback on true-false and fill-blank backs, never throws", () => {
+    // Imported or hand-edited decks can carry a question with no
+    // answer field at all; the backs used to call .trim()/.split() on
+    // it unguarded and take the whole print down.
+    const deck = makeDeck([
+      makeQuestion({
+        id: "q-tf-none",
+        type: "true-false",
+        question: "Is this data complete?",
+        answer: undefined as unknown as string,
+      }),
+      makeQuestion({
+        id: "q-fb-none",
+        type: "fill-blank",
+        question: "The capital of France is ___.",
+        answer: undefined as unknown as string,
+      }),
+    ]);
+    expect(splitFillBlankAnswer(deck.questions[1]!)).toBeNull();
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={defaultDeckFlashcardsOptions} />,
+    );
+    // Both backs show the em-dash fallback instead of a confident
+    // wrong answer — and the fill-blank prompt stays unfilled.
+    expect(markup).toContain("—");
+    expect(markup).toContain("___");
+    // The true-false back itself shows the dash, never a defaulted
+    // "False" (the front's checkbox is the only False on that card).
+    const back = renderSide(deck, 0, "back");
+    expect(back).toContain("—");
+    expect(back).not.toContain(">False<");
+  });
+
+  it("a deck with no bookmarks field still builds the bookmarked subset (empty)", () => {
+    const deck = makeDeck([
+      makeQuestion({ id: "q-1", type: "flashcard", question: "Q?", answer: "A" }),
+    ]);
+    const noBookmarks = { ...deck, bookmarks: undefined as unknown as string[] };
+    expect(buildFlashcardSides(noBookmarks, "bookmarked")).toEqual([]);
+    expect(buildFlashcardSides(noBookmarks, "all")).toHaveLength(2);
+  });
+
+  it("the Content clipped banner is preview-only (print-hide)", () => {
+    // The banner only appears after the preview's overflow measurement
+    // runs, which a static render never does — so assert the class in
+    // source: global print CSS hides .print-hide, and without it the
+    // warning would print on the very card it warns about.
+    const source = readFileSync(new URL("./deck-flashcards.tsx", import.meta.url), "utf8");
+    expect(source).toMatch(/className="print-hide absolute inset-x-0"[\s\S]{0,400}Content clipped/);
+  });
+
   it("a multiple-select answer stored as a JSON string still resolves its letters", () => {
     const question = makeQuestion({
       id: "q-1",
@@ -828,6 +910,12 @@ describe("print-as-image — flattened sheets", () => {
     expect(css).toContain("width: 396px !important;");
     expect(css).toContain("height: 558.5px !important;");
     expect(css).toContain("break-after: page;");
+    // Only an image page that ends the flow drops its trailing break;
+    // one followed by a fallback HTML sheet must keep it.
+    expect(css).toContain(
+      ".paper-flow > .flashcard-image-page:last-child { break-after: auto; page-break-after: auto; }",
+    );
+    expect(css).not.toContain(".flashcard-image-page:last-of-type");
     expect(css).toContain(".flashcard-image-page img { display: block; width: 100%; height: 100%; }");
     expect(css).toContain(
       `.flashcard-image-print .print-page[data-sheet-index="0"] { display: none !important; }`,
@@ -862,6 +950,50 @@ describe("print-as-image — flattened sheets", () => {
     expect(html).not.toContain(`data-sheet-index="1"] { display: none !important; }`);
     // The HTML sheet for the fallback still renders its content.
     expect(html).toContain("One?");
+  });
+
+  it("image and fallback HTML sheets interleave in plan order", () => {
+    // Three front sheets; the middle one fell back to HTML. Printed in
+    // plan order the fallback sits BETWEEN the two images — emitting
+    // every image after the flow would print it first and break
+    // duplex pairing.
+    const deck = makeDeck([
+      makeQuestion({ id: "q-1", type: "flashcard", question: "One?", answer: "1" }),
+      makeQuestion({ id: "q-2", type: "flashcard", question: "Two?", answer: "2" }),
+      makeQuestion({ id: "q-3", type: "flashcard", question: "Three?", answer: "3" }),
+    ]);
+    const html = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={deck}
+        options={{ ...defaultDeckFlashcardsOptions, sides: "front" }}
+        printImagePages={["data:image/png;base64,AAA", null, "data:image/png;base64,CCC"]}
+      />,
+    );
+    const flowAt = html.indexOf('class="paper-flow');
+    // Search from the flow: the injected stylesheet above it also
+    // names the flattened sheet indexes.
+    const sheet0At = html.indexOf('data-sheet-index="0"', flowAt);
+    const image0At = html.indexOf("data:image/png;base64,AAA", flowAt);
+    const sheet1At = html.indexOf('data-sheet-index="1"', flowAt);
+    const sheet2At = html.indexOf('data-sheet-index="2"', flowAt);
+    const image2At = html.indexOf("data:image/png;base64,CCC", flowAt);
+    // Everything lives in the one ordered flow…
+    expect(flowAt).toBeGreaterThan(-1);
+    expect(flowAt).toBeLessThan(sheet0At);
+    // …each image right after its own sheet's HTML (the preview), and
+    // the fallback sheet between the two images.
+    expect(sheet0At).toBeLessThan(image0At);
+    expect(image0At).toBeLessThan(sheet1At);
+    expect(sheet1At).toBeLessThan(sheet2At);
+    expect(sheet2At).toBeLessThan(image2At);
+    // The fallback sheet's content is there; the flattened sheets are
+    // the ones hidden in print.
+    expect(html).toContain("Two?");
+    expect(html).toContain('data-sheet-index="0"] { display: none !important; }');
+    expect(html).toContain('data-sheet-index="2"] { display: none !important; }');
+    expect(html).not.toContain('data-sheet-index="1"] { display: none !important; }');
+    // Image pages stay invisible on screen.
+    expect(html).toContain("print-only hidden flashcard-image-page");
   });
 
   it("DeckFlashcardsPaper without printImagePages renders no image view at all", () => {
