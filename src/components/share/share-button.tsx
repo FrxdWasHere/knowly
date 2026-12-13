@@ -405,7 +405,7 @@ function ShareDialog({
                           <button
                             type="button"
                             aria-label={`Remove ${address}`}
-                            className="grid size-6 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                            className="hit-44-sm grid size-6 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
                             onClick={() =>
                               setEmails((current) => current.filter((item) => item !== address))
                             }

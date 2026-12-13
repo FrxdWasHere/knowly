@@ -603,7 +603,7 @@ function NotebookCard({
             aria-label={notebook.favorite ? "Remove favourite" : "Favourite notebook"}
             onClick={onFavorite}
             className={cn(
-              "grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-surface-hover",
+              "hit-44 grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-surface-hover",
               notebook.favorite && "text-warning",
             )}
           >

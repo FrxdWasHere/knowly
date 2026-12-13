@@ -752,6 +752,31 @@ body {
   animation: sf-confirm var(--motion-emphasized) var(--ease-pop) both;
 }
 
+/* 44px touch target without growing the visual box (Fitts): an
+ * invisible pseudo-element extends the hit area. hit-44 suits 32px
+ * (size-8) icon buttons; hit-44-sm suits 24-28px (size-6/7) ones.
+ * Not for dense toolbars where neighbours sit closer than the
+ * extension — there the overlap would steal the next button's taps. */
+@utility hit-44 {
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+}
+
+@utility hit-44-sm {
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
+}
+
 /* Children fade up one after another. */
 @utility stagger {
   & > * {

@@ -181,7 +181,7 @@ function FocusPage() {
         <Button
           size="icon"
           variant="outline"
-          className="size-7"
+          className="hit-44-sm size-7"
           disabled={running || value <= min}
           onClick={() => set(Math.max(min, value - 1))}
           aria-label={`Decrease ${label}`}
@@ -194,7 +194,7 @@ function FocusPage() {
         <Button
           size="icon"
           variant="outline"
-          className="size-7"
+          className="hit-44-sm size-7"
           disabled={running || value >= max}
           onClick={() => set(Math.min(max, value + 1))}
           aria-label={`Increase ${label}`}

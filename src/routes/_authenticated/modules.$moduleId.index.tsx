@@ -803,7 +803,7 @@ function BlockView({
             <Button
               size="icon"
               variant="ghost"
-              className="size-7"
+              className="size-8"
               disabled={isFirst}
               onClick={() => onMove(-1)}
             >
@@ -812,14 +812,14 @@ function BlockView({
             <Button
               size="icon"
               variant="ghost"
-              className="size-7"
+              className="size-8"
               disabled={isLast}
               aria-label="Move block down"
               onClick={() => onMove(1)}
             >
               <ChevronDown className="size-3.5" />
             </Button>
-            <Button size="icon" variant="ghost" className="size-7" aria-label="Remove block" onClick={onRemove}>
+            <Button size="icon" variant="ghost" className="size-8" aria-label="Remove block" onClick={onRemove}>
               <Trash2 className="size-3.5" />
             </Button>
           </div>

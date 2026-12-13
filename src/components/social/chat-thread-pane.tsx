@@ -196,7 +196,7 @@ export function ChatThreadPane({
           size="icon"
           onClick={onClose}
           aria-label="Close thread"
-          className="size-7 shrink-0"
+          className="hit-44-sm size-7 shrink-0"
         >
           <X className="size-4" aria-hidden />
         </Button>

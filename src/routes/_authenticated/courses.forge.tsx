@@ -719,7 +719,7 @@ function Counter({
           type="button"
           variant="outline"
           size="icon"
-          className="size-8 shrink-0"
+          className="hit-44 size-8 shrink-0"
           aria-label={`Decrease ${label}`}
           onClick={() => onChange(Math.max(min, value - 1))}
         >
@@ -739,7 +739,7 @@ function Counter({
           type="button"
           variant="outline"
           size="icon"
-          className="size-8 shrink-0"
+          className="hit-44 size-8 shrink-0"
           aria-label={`Increase ${label}`}
           onClick={() => onChange(Math.min(max, value + 1))}
         >

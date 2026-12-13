@@ -193,7 +193,7 @@ function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: strin
           <Button
             size="icon"
             variant="ghost"
-            className="size-7 shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
+            className="hit-44-sm size-7 shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
             aria-label={`Delete ${module.title}`}
             onClick={() => {
               onDelete(module.id);

@@ -98,7 +98,7 @@ function resolveNavGroups(
 
 const navLinkClass = (active: boolean) =>
   cn(
-    "press group relative mb-1 flex items-center gap-2.5 overflow-hidden rounded-xl border-[2px] px-2.5 py-2 text-sm transition-paper duration-(--motion-fast)",
+    "press group relative mb-1 flex items-center gap-2.5 overflow-hidden rounded-xl border-[2px] px-2.5 py-2 text-sm transition-paper duration-(--motion-fast) [@media(pointer:coarse)]:min-h-11",
     active
       ? "border-border bg-block-lemon text-ink shadow-[3px_3px_0_0_var(--shadow-ink)]"
       : "border-transparent text-sidebar-foreground/75 hover:border-border hover:bg-surface-2 hover:text-sidebar-accent-foreground",
@@ -725,7 +725,7 @@ export function AppShell({
                           aria-controls={panelId}
                           title={group.hint ? `${group.label} — ${group.hint}` : group.label}
                           onClick={() => toggleGroup(group.id)}
-                          className="press group/head mb-1.5 flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-left"
+                          className="press group/head mb-1.5 flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-left [@media(pointer:coarse)]:min-h-11"
                         >
                           <span
                             className={cn(

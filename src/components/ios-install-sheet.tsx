@@ -55,7 +55,7 @@ export function IosInstallSheet() {
           type="button"
           onClick={dismiss}
           aria-label="Dismiss install help"
-          className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5"
+          className="hit-44 grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5"
         >
           <X className="size-4" />
         </button>
