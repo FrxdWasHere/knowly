@@ -37,10 +37,11 @@ function AuthCallbackPage() {
     cloudSettled,
     onboardingComplete: state.onboardingComplete,
   });
+  // SEC-18: never reflect the error_description query param as page
+  // text (phishing-text vector); presence only, fixed wording below.
   const callbackError =
-    typeof window !== "undefined"
-      ? new URLSearchParams(window.location.search).get("error_description")
-      : null;
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).has("error_description");
 
   useEffect(() => {
     if (!loading && isAuthenticated && postSignInDestination) {
@@ -58,7 +59,7 @@ function AuthCallbackPage() {
           <p className="text-sm text-muted-foreground">Supabase isn’t configured for this build.</p>
         ) : callbackError ? (
           <p role="alert" className="text-sm text-destructive">
-            {callbackError}
+            The sign-in link could not be verified. Request a new one and try again.
           </p>
         ) : user && cloudStatus === "error" && !continueOffline ? (
           <CloudLoadErrorPanel

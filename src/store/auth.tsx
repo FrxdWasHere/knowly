@@ -10,6 +10,37 @@ import {
 } from "@/lib/demo-session";
 import { getDemoSocial } from "@/lib/social/demo-social";
 
+/** Client password floor (SEC-18); the server policy may be stricter. */
+export const MIN_PASSWORD_LENGTH = 8;
+
+/**
+ * Map raw Supabase auth errors to generic, non-enumerating messages
+ * (SEC-18/SEC-38). Raw messages can confirm whether an email exists
+ * and leak backend detail into toasts.
+ */
+export function friendlyAuthError(error: unknown): Error {
+  const message = error instanceof Error ? error.message : "";
+  if (/invalid login credentials/i.test(message)) {
+    return new Error("Email or password is incorrect.");
+  }
+  if (/email not confirmed/i.test(message)) {
+    return new Error("Confirm your email first — check your inbox for the link.");
+  }
+  if (/already registered|already exists/i.test(message)) {
+    return new Error("That email cannot be used to create an account. Try signing in instead.");
+  }
+  if (/password/i.test(message) && /(short|weak|length|characters)/i.test(message)) {
+    return new Error(`Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`);
+  }
+  if (/rate limit|too many/i.test(message)) {
+    return new Error("Too many attempts — wait a moment and try again.");
+  }
+  if (/network|fetch/i.test(message)) {
+    return new Error("Could not reach the sign-in service. Check your connection and try again.");
+  }
+  return new Error("Authentication failed. Try again.");
+}
+
 const configured = Boolean(
   import.meta.env["VITE_SUPABASE_URL"] && import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"],
 );
@@ -95,8 +126,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearDemoSocialOnRealAuthEvent(_event);
     });
 
-    void supabase.auth
-      .getSession()
+    // SEC-19: an expired stored session plus an unreachable backend
+    // used to block boot for ~25s. Race getSession against a timeout;
+    // the auth-state listener still applies the session if it lands
+    // late, so this only stops the spinner, never the sign-in.
+    const sessionTimeout = new Promise<never>((_resolve, reject) => {
+      window.setTimeout(() => reject(new Error("session restore timed out")), 8000);
+    });
+    void Promise.race([supabase.auth.getSession(), sessionTimeout])
       .then(({ data, error: sessionError }) => {
         if (!active) return;
         if (sessionError) {
@@ -122,16 +159,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithEmail = useCallback(async (email: string, password: string) => {
     const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
-    if (authError) throw authError;
+    if (authError) throw friendlyAuthError(authError);
   }, []);
 
   const signUpWithEmail = useCallback(async (email: string, password: string) => {
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      throw new Error(`Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`);
+    }
     const { data, error: authError } = await supabase.auth.signUp({
       email,
       password,
       options: { emailRedirectTo: getEmailAuthRedirectUrl("/auth/callback") },
     });
-    if (authError) throw authError;
+    if (authError) throw friendlyAuthError(authError);
     return Boolean(data.session);
   }, []);
 
@@ -139,12 +179,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error: authError } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: getEmailAuthRedirectUrl("/auth/reset-password"),
     });
-    if (authError) throw authError;
+    // Enumeration-safe: reset requests report success either way; only
+    // network/rate-limit failures surface, generically.
+    if (authError && /rate limit|too many|network|fetch/i.test(authError.message)) {
+      throw friendlyAuthError(authError);
+    }
   }, []);
 
   const updatePassword = useCallback(async (password: string) => {
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      throw new Error(`Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`);
+    }
     const { error: authError } = await supabase.auth.updateUser({ password });
-    if (authError) throw authError;
+    if (authError) throw friendlyAuthError(authError);
   }, []);
 
   // Bug-bash-1 bug 6: after sign-out completes, navigate to the homepage.
@@ -161,8 +208,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       void navigate({ to: "/", replace: true });
       return;
     }
-    const { error: authError } = await supabase.auth.signOut();
-    if (authError) throw authError;
+    // SEC-19: local scope only (global sign-out kicked every device),
+    // and if the network call fails, still clear the local session —
+    // on a shared device "sign out" must never leave a live session.
+    const { error: authError } = await supabase.auth.signOut({ scope: "local" });
+    if (authError) {
+      try {
+        await supabase.auth.signOut({ scope: "local" });
+      } catch {
+        // Local storage clear below is the last resort.
+      }
+      try {
+        for (const key of Object.keys(window.localStorage)) {
+          if (key.startsWith("sb-") && key.endsWith("-auth-token")) {
+            window.localStorage.removeItem(key);
+          }
+        }
+      } catch {
+        // Storage unavailable; navigation still proceeds.
+      }
+      setSession(null);
+    }
     void navigate({ to: "/", replace: true });
   }, [navigate, isDemoSession]);
 

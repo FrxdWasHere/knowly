@@ -68,10 +68,13 @@ describe("bug 6: sign out navigation", () => {
     expect(mocks.signOut).toHaveBeenCalledTimes(1);
   });
 
-  it("does not navigate when sign-out fails", async () => {
-    mocks.signOut.mockResolvedValueOnce({ error: new Error("sign-out boom") });
+  it("SEC-19: sign-out is local-scope and clears locally even when the network fails", async () => {
+    mocks.signOut.mockResolvedValue({ error: new Error("sign-out boom") });
     const auth = renderAuth();
-    await expect(auth.signOut()).rejects.toThrow("sign-out boom");
-    expect(mocks.navigate).not.toHaveBeenCalled();
+    // Never leaves a live session on a shared device: no throw, and
+    // navigation home still happens.
+    await auth.signOut();
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/", replace: true });
   });
 });

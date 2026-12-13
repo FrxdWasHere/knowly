@@ -25,6 +25,7 @@
  * is NEVER truncated, or the card would point nowhere.
  */
 import { loadShareLink, saveShareLink } from "@/lib/share-links";
+import { createId } from "@/lib/id";
 import { buildShareUrl } from "@/lib/share-url";
 import type { ShareResourceType, ShareSnapshot } from "@/lib/share-content";
 import { sendMessage } from "@/lib/social/chat";
@@ -189,19 +190,27 @@ export async function sendContentToChat(
   let url: string;
   try {
     const existing = await loadShareLink(input.ownerId, input.resourceType, input.resourceId);
-    const identifier = existing
-      ? (existing.customSlug ?? existing.token)
-      : (
-          await saveShareLink({
-            ownerId: input.ownerId,
-            resourceType: input.resourceType,
-            resourceId: input.resourceId,
-            title: input.title,
-            payload: input.payload,
-            visibility: "anyone",
-            allowedEmails: [],
-          })
-        ).token;
+    // SEC-13: reuse the owner's link only when it is already
+    // anyone-with-the-link. A restricted link would not open for most
+    // thread members, and overwriting it would silently downgrade it —
+    // so restricted (or missing) links get a scoped snapshot row that
+    // leaves the owner's share settings untouched.
+    const identifier =
+      existing && existing.visibility === "anyone"
+        ? (existing.customSlug ?? existing.token)
+        : (
+            await saveShareLink({
+              ownerId: input.ownerId,
+              resourceType: input.resourceType,
+              resourceId: existing
+                ? `chat:${input.resourceId}:${createId("chat-share")}`
+                : input.resourceId,
+              title: input.title,
+              payload: input.payload,
+              visibility: "anyone",
+              allowedEmails: [],
+            })
+          ).token;
     url = buildShareUrl(identifier);
   } catch (error) {
     console.error("[Send to chat] Could not create a share link:", error);

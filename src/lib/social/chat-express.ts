@@ -47,7 +47,9 @@
  */
 import { sendMessage } from "./chat";
 import { isDemoSocialActive, readDemoSocial, updateDemoSocialData } from "./demo-social";
-import { IMAGE_UPLOAD_BUCKET, MAX_IMAGE_BYTES } from "./image-uploads";
+import { IMAGE_UPLOAD_BUCKET, MAX_IMAGE_BYTES,
+  reencodeImageFile,
+} from "./image-uploads";
 import {
   getSocialClient,
   isSocialConfigured,
@@ -106,6 +108,18 @@ const ALLOWED_AUDIO_TYPES = new Set([
 const BLOCKED_FILE_EXTENSIONS = new Set([
   "exe", "bat", "cmd", "com", "scr", "msi", "apk", "appimage", "deb", "dmg",
   "sh", "ps1", "js", "jar", "vbs", "php", "py", "rb", "pl",
+  // SEC-09: web content must never be hosted on the public bucket
+  // origin (phishing / stored-XSS primitive).
+  "html", "htm", "xhtml", "xml", "svg", "hta", "mhtml",
+]);
+
+/** MIME types refused regardless of extension (SEC-09). */
+const BLOCKED_FILE_TYPES = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+  "text/javascript",
+  "application/javascript",
 ]);
 
 /* ------------------------------------------------------------------ */
@@ -136,8 +150,8 @@ export function classifyChatFile(file: { type: string }): "image" | "video" | "v
 export function validateChatFile(file: { name: string; type: string; size: number }): ChatFileValidation {
   if (file.size === 0) return { ok: false, error: "That file is empty." };
   const ext = fileExtension(file.name);
-  if (BLOCKED_FILE_EXTENSIONS.has(ext)) {
-    return { ok: false, error: "That kind of file can't be sent — executables and scripts are blocked." };
+  if (BLOCKED_FILE_EXTENSIONS.has(ext) || BLOCKED_FILE_TYPES.has(file.type)) {
+    return { ok: false, error: "That kind of file can't be sent — executables, scripts and web pages are blocked." };
   }
   const kind = classifyChatFile(file);
   if (kind === "image" && file.size > MAX_IMAGE_BYTES) {
@@ -625,13 +639,30 @@ function randomId(): string {
 }
 
 function storageExtension(file: { name: string; type: string }): string {
+  // SEC-34: media extensions come from the validated MIME type. Plain
+  // files keep a sanitized filename extension (blocked types were
+  // already refused by validateChatFile) so downloads open correctly.
+  const byType: Record<string, string> = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif",
+    "video/mp4": "mp4",
+    "video/webm": "webm",
+    "video/quicktime": "mov",
+    "video/x-m4v": "m4v",
+    "audio/webm": "webm",
+    "audio/ogg": "ogg",
+    "audio/mp4": "m4a",
+    "audio/mpeg": "mp3",
+    "audio/wav": "wav",
+    "audio/x-wav": "wav",
+  };
+  if (byType[file.type]) return byType[file.type];
   const fromName = fileExtension(file.name);
-  if (/^[a-z0-9]{2,5}$/.test(fromName)) return fromName;
-  if (file.type === "image/jpeg") return "jpg";
-  if (file.type === "video/mp4") return "mp4";
-  if (file.type === "video/webm") return "webm";
-  if (file.type === "audio/webm") return "webm";
-  if (file.type === "audio/mpeg") return "mp3";
+  if (/^[a-z0-9]{2,5}$/.test(fromName) && !BLOCKED_FILE_EXTENSIONS.has(fromName)) {
+    return fromName;
+  }
   return "bin";
 }
 
@@ -706,8 +737,17 @@ export async function uploadChatAttachment(
     );
   }
   const dims = valid.kind === "image" ? await getImageDimensions(file) : null;
-  const path = `chat-attachments/${threadId}/${randomId()}.${storageExtension(file)}`;
-  const uploaded = await uploadToChatBucket(file, path, file.type);
+  // SEC-33: still images are re-encoded (EXIF/GPS stripped). SEC-09:
+  // plain files are stored as application/octet-stream so the public
+  // bucket serves them as downloads, never as rendered web content;
+  // the original MIME stays in attachment meta for display.
+  const clean = valid.kind === "image" ? await reencodeImageFile(file) : file;
+  const path = `chat-attachments/${threadId}/${randomId()}.${storageExtension(clean)}`;
+  const uploaded = await uploadToChatBucket(
+    clean,
+    path,
+    valid.kind === "file" ? "application/octet-stream" : clean.type,
+  );
   if (!uploaded.ok) return uploaded;
   return {
     ok: true,
@@ -716,7 +756,7 @@ export async function uploadChatAttachment(
       kind: valid.kind,
       meta: {
         name: file.name,
-        size_bytes: file.size,
+        size_bytes: clean.size,
         mime: file.type,
         ...(dims ? { width: dims.width, height: dims.height } : {}),
       },

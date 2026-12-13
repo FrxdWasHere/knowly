@@ -440,7 +440,9 @@ function ShareDialog({
                 />
                 <p className="text-[11px] leading-4 text-muted-foreground">
                   Choose a unique 3–40 character suffix using letters, numbers, and hyphens. Leave
-                  blank to use a private random URL.
+                  blank to use a private random URL. A custom URL is guessable in a way the random
+                  one is not — with “anyone with the link” access, anyone who guesses it can open
+                  this.
                 </p>
                 {!customSlugValid && (
                   <p className="text-[11px] text-destructive">
@@ -507,7 +509,7 @@ function ShareDialog({
                     <Trash2 className="size-4" /> Remove link
                   </Button>
                 ) : (
-                  <span className="text-[11px] text-muted-foreground">View-only access</span>
+                  <span className="text-[11px] text-muted-foreground">Viewers can read and copy this content</span>
                 )}
                 <Button
                   type="button"

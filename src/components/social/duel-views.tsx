@@ -22,7 +22,8 @@ import {
   type RivalrySeasonEntry,
 } from "@/lib/social/rivalry-seasons";
 import { getCurrentUserId } from "@/lib/social/social-client";
-import { loadShareLink, saveShareLink } from "@/lib/share-links";
+import { saveShareLink } from "@/lib/share-links";
+import { createId } from "@/lib/id";
 import { buildDeckShareSnapshot } from "@/lib/share-content";
 import {
   createDuelSeed,
@@ -439,24 +440,21 @@ export function CreateDuelForm({
       let snapshotId = encodeLocalSnapshotId(deck.id);
       let published = false;
       try {
-        const existing = await loadShareLink(myId, "deck", deck.id);
-        const token = existing?.token;
-        if (token) {
-          snapshotId = encodeShareSnapshotId(token);
-          published = true;
-        } else {
-          const saved = await saveShareLink({
-            ownerId: myId,
-            resourceType: "deck",
-            resourceId: deck.id,
-            title: deck.title,
-            payload: buildDeckShareSnapshot(deck),
-            visibility: "anyone",
-            allowedEmails: [],
-          });
-          snapshotId = encodeShareSnapshotId(saved.token);
-          published = true;
-        }
+        // SEC-13: scoped, expiring snapshot row — never the deck's own
+        // share link (which could be restricted, so the opponent could
+        // not read it, or anyone, silently reused forever).
+        const saved = await saveShareLink({
+          ownerId: myId,
+          resourceType: "deck",
+          resourceId: `duel:${createId("duel-snapshot")}`,
+          title: deck.title,
+          payload: buildDeckShareSnapshot(deck),
+          visibility: "anyone",
+          allowedEmails: [],
+          expiresAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+        });
+        snapshotId = encodeShareSnapshotId(saved.token);
+        published = true;
       } catch (error) {
         console.warn("[Duels] Could not publish a share snapshot; using a local deck id.", error);
       }

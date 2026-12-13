@@ -21,13 +21,15 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self' ipc: http://ipc.localhost; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://*.supabase.co wss://*.supabase.co https://tenor.googleapis.com https://*.tenor.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
     }
   },
   "plugins": {
     "deep-link": {
       "desktop": {
-        "schemes": ["knowly"]
+        "schemes": [
+          "knowly"
+        ]
       }
     }
   },

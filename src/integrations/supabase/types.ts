@@ -850,6 +850,7 @@ export type Database = {
           allowed_emails: string[]
           created_at: string
           custom_slug: string | null
+          expires_at: string | null
           id: string
           owner_id: string
           payload: Json
@@ -864,6 +865,7 @@ export type Database = {
           allowed_emails?: string[]
           created_at?: string
           custom_slug?: string | null
+          expires_at?: string | null
           id?: string
           owner_id: string
           payload: Json
@@ -878,6 +880,7 @@ export type Database = {
           allowed_emails?: string[]
           created_at?: string
           custom_slug?: string | null
+          expires_at?: string | null
           id?: string
           owner_id?: string
           payload?: Json

@@ -28,23 +28,23 @@ export const questionTypes = [
 export const questionSchema = z.object({
   id: z.string().optional(),
   type: z.enum(questionTypes),
-  question: z.string().min(1, "Question text is required"),
+  question: z.string().min(1, "Question text is required").max(20000),
   answer: z
     .union([z.string(), z.boolean(), z.number()])
     .optional()
     .transform((v) => (v === undefined ? undefined : String(v))),
-  options: z.array(z.string()).optional(),
-  correctOptions: z.array(z.string()).optional(),
-  explanation: z.string().optional(),
+  options: z.array(z.string().max(5000)).max(50).optional(),
+  correctOptions: z.array(z.string().max(5000)).max(50).optional(),
+  explanation: z.string().max(20000).optional(),
   incorrectExplanation: z.string().optional(),
   difficulty: z.enum(["easy", "medium", "hard"]).default("medium"),
   concept: z.string().optional(),
   hint: z.string().optional(),
-  tags: z.array(z.string()).optional(),
-  items: z.array(z.string()).optional(),
+  tags: z.array(z.string().max(200)).max(100).optional(),
+  items: z.array(z.string().max(5000)).max(100).optional(),
   pairs: z.array(z.object({ left: z.string(), right: z.string() })).optional(),
-  blanks: z.array(z.string()).optional(),
-  wordBank: z.array(z.string()).optional(),
+  blanks: z.array(z.string().max(5000)).max(100).optional(),
+  wordBank: z.array(z.string().max(5000)).max(200).optional(),
   tutor: z
     .object({
       simple: z.string().optional(),
@@ -290,14 +290,14 @@ function buildQuestion(
 }
 
 export const deckSchema = z.object({
-  title: z.string().min(1, "Deck title is required"),
+  title: z.string().min(1, "Deck title is required").max(500),
   subject: z.string().default("General"),
-  description: z.string().optional(),
-  tags: z.array(z.string()).default([]),
+  description: z.string().max(10000).optional(),
+  tags: z.array(z.string().max(200)).max(100).default([]),
   isSTEM: z.boolean().optional(),
   needsEquations: z.boolean().optional(),
   needsGraphs: z.boolean().optional(),
-  questions: z.array(questionSchema).min(1, "A deck needs at least one question"),
+  questions: z.array(questionSchema).min(1, "A deck needs at least one question").max(10000),
   /** Optional AI-planned Learning Path; a deterministic one is built when absent. */
   learningPath: z.unknown().optional(),
   /** Shared length/detail setting used to plan the path. */
@@ -759,7 +759,7 @@ export const FIELD_DOCS: { field: string; type: string; required: boolean; note:
 
 export const questionPackSchema = z.object({
   deckTitle: z.string().optional(),
-  questions: z.array(questionSchema).min(1, "A question pack needs at least one question"),
+  questions: z.array(questionSchema).min(1, "A question pack needs at least one question").max(10000),
 });
 
 export interface QuestionsValidationResult {

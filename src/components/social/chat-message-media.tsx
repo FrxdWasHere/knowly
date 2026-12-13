@@ -17,6 +17,7 @@ import { Download, FileText } from "lucide-react";
 import { findSticker, formatFileSize } from "@/lib/social/chat-express";
 import type { ChatMessage } from "@/lib/social/types";
 import { VoiceNotePlayer } from "./chat-voice-note";
+import { isSafeHttpsUrl, isSafeVoiceUrl } from "@/lib/safe-url";
 
 export function ChatMessageMedia({ message }: { message: ChatMessage }) {
   const kind = message.kind ?? "text";
@@ -24,6 +25,10 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
   const meta = message.attachment_meta;
 
   if (kind === "text" || !url) return null;
+  // SEC-36: attachment URLs are other users' DB rows — https only
+  // (voice also allows demo data:audio URLs).
+  if (kind !== "sticker" && kind !== "voice" && !isSafeHttpsUrl(url)) return null;
+  if (kind === "voice" && !isSafeVoiceUrl(url)) return null;
 
   if (kind === "sticker") {
     const sticker = findSticker(url.replace("sticker://", ""));

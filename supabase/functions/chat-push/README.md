@@ -31,6 +31,7 @@ Secrets** (or with the Supabase CLI: `supabase secrets set ...`), add:
 | `VAPID_SUBJECT` | `mailto:` + your email, e.g. `mailto:fred@example.com` |
 | `SUPABASE_URL` | already set by Supabase for functions |
 | `SUPABASE_SERVICE_ROLE_KEY` | already set by Supabase for functions |
+| `CHAT_PUSH_WEBHOOK_SECRET` | a long random string you invent (e.g. from a password generator); step 5 sends it back. The function refuses every call without it (security fix SEC-02) — the anon key alone proves nothing because it is public |
 
 ## Step 3 — Give the app the public key (so browsers can subscribe)
 
@@ -68,11 +69,13 @@ webhook**:
 - **Type:** HTTP Request
 - **Method:** POST
 - **URL:** `https://<your-project-ref>.supabase.co/functions/v1/chat-push`
-- **HTTP Headers:** add one —
-  `Authorization: Bearer <your anon / publishable key>`
-  (the publishable key from the project's API settings; it only proves
-  the call comes from your own project — the function still does all
-  data access with the service-role key)
+- **HTTP Headers:** add two —
+  `Authorization: Bearer <your anon / publishable key>` (passes the
+  function's JWT verification) and
+  `x-knowly-webhook-secret: <the CHAT_PUSH_WEBHOOK_SECRET from step 2>`
+  (proves the call is really your webhook; the function rejects calls
+  without it, and re-fetches the message row instead of trusting the
+  payload)
 - Leave the default timeout.
 
 Every new message row now POSTs to the function, which fans out a Web

@@ -410,6 +410,9 @@ export async function searchChatMessages(
   if (threadIds.length === 0) return { ok: true, data: [] };
 
   const pattern = `%${escapeIlikePattern(query)}%`;
+  // SEC-21: double-quote the value inside .or() so commas/parens/dots
+  // in the query cannot alter PostgREST filter grammar.
+  const quotedPattern = `"${pattern.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
   const applyAuthor = <T extends { in: (col: string, v: string[]) => T }>(q: T): T =>
     authorIds ? q.in("sender_id", authorIds) : q;
 
@@ -420,7 +423,7 @@ export async function searchChatMessages(
       .from("chat_messages")
       .select("*")
       .in("thread_id", threadIds)
-      .or(`body.ilike.${pattern},attachment_meta->>name.ilike.${pattern}`)
+      .or(`body.ilike.${quotedPattern},attachment_meta->>name.ilike.${quotedPattern}`)
       .order("created_at", { ascending: false })
       .limit(limit),
   );

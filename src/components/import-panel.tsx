@@ -138,7 +138,7 @@ export function ImportPanel() {
   }, [open, request.kind, request.deckId]);
 
   const parsed = useMemo<Parsed>(() => {
-    if (!raw.trim()) return { ok: false };
+    if (!raw.trim() || raw.length > 50 * 1024 * 1024) return { ok: false };
     try {
       return { ok: true, value: JSON.parse(raw) };
     } catch {
@@ -295,6 +295,13 @@ export function ImportPanel() {
                   : "Import";
 
   const loadFile = async (file: File) => {
+    // SEC-17: byte cap before reading/parsing an untrusted file.
+    if (file.size > 50 * 1024 * 1024) {
+      toast.error("That file is too big to import", {
+        description: "Imports are capped at 50 MB.",
+      });
+      return;
+    }
     try {
       const text = await file.text();
       setRaw(text);

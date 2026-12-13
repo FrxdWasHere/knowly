@@ -97,6 +97,14 @@ export async function saveShareLink(input: {
   allowedEmails: string[];
   customSlug?: string;
   existingToken?: string;
+  /**
+   * Optional expiry (SEC-14). Scoped snapshot links (live rooms,
+   * duels) set this so they stop working after the event; ordinary
+   * share links omit it and never expire. Requires the security
+   * migration's expires_at column — only sent when provided, so
+   * ordinary sharing keeps working on an unmigrated database.
+   */
+  expiresAt?: string | null;
 }): Promise<ShareLinkSettings> {
   const allowedEmails =
     input.visibility === "restricted" ? normalizeInviteEmails(input.allowedEmails) : [];
@@ -120,6 +128,11 @@ export async function saveShareLink(input: {
   if (input.payload.resourceType !== input.resourceType) {
     throw new Error("The shared content does not match this resource type.");
   }
+  // SEC-32: mirror the database payload cap client-side so the error
+  // is a clear message, not a constraint violation.
+  if (JSON.stringify(input.payload).length > 10 * 1024 * 1024) {
+    throw new Error("This is too large to share as a link (10 MB max).");
+  }
 
   const { data, error } = await supabase
     .from("share_links")
@@ -133,6 +146,7 @@ export async function saveShareLink(input: {
         visibility: input.visibility,
         allowed_emails: allowedEmails,
         custom_slug: customSlug,
+        ...(input.expiresAt !== undefined ? { expires_at: input.expiresAt } : {}),
         share_token: input.existingToken ?? createShareToken(),
         updated_at: new Date().toISOString(),
       },

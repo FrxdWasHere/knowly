@@ -49,12 +49,47 @@ export function validateImageFile(file: { type: string; size: number }): ImageVa
 }
 
 function fileExtension(file: { name: string; type: string }): string {
-  const fromName = file.name.split(".").pop()?.toLowerCase() ?? "";
-  if (/^[a-z0-9]{2,5}$/.test(fromName)) return fromName;
+  // SEC-34: extension derives from the validated MIME type only, never
+  // the filename — a "photo.html" named JPEG must not land in the
+  // public bucket with an .html extension.
   if (file.type === "image/jpeg") return "jpg";
   if (file.type === "image/png") return "png";
   if (file.type === "image/webp") return "webp";
   return "gif";
+}
+
+const MAX_IMAGE_DIMENSION = 4096;
+
+/**
+ * Re-encode a still image through canvas (SEC-33): strips EXIF
+ * (including GPS) and caps decode-bomb dimensions. GIFs pass through
+ * untouched (re-encoding would kill animation); any failure returns
+ * the original file. Browser-only.
+ */
+export async function reencodeImageFile(file: File): Promise<File> {
+  if (file.type === "image/gif" || typeof document === "undefined") return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(
+      1,
+      MAX_IMAGE_DIMENSION / Math.max(bitmap.width, bitmap.height),
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, file.type === "image/png" ? "image/png" : "image/jpeg", 0.92),
+    );
+    if (!blob) return file;
+    const type = blob.type || "image/jpeg";
+    return new File([blob], file.name, { type });
+  } catch {
+    return file;
+  }
 }
 
 function randomId(): string {
@@ -96,8 +131,9 @@ export async function uploadBannerImage(file: File): Promise<SocialResult<string
   if (!valid.ok) return socialError("unknown", valid.error);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
-  const path = `banners/${auth.userId}/${randomId()}.${fileExtension(file)}`;
-  return uploadToBucket(file, path);
+  const clean = await reencodeImageFile(file);
+  const path = `banners/${auth.userId}/${randomId()}.${fileExtension(clean)}`;
+  return uploadToBucket(clean, path);
 }
 
 /** Upload a group chat's icon. Returns the public URL to store via setGroupIcon. */
@@ -111,8 +147,9 @@ export async function uploadGroupIcon(file: File, threadId: string): Promise<Soc
   if (await isDemoSocialActive()) {
     return socialError("unavailable", "Group icons aren't available in the demo.");
   }
-  const path = `group-icons/${threadId}/${randomId()}.${fileExtension(file)}`;
-  return uploadToBucket(file, path);
+  const clean = await reencodeImageFile(file);
+  const path = `group-icons/${threadId}/${randomId()}.${fileExtension(clean)}`;
+  return uploadToBucket(clean, path);
 }
 
 /**
@@ -144,5 +181,35 @@ export async function deleteGroupIconFile(previousUrl: string | null | undefined
     await client.storage.from(IMAGE_UPLOAD_BUCKET).remove([path]);
   } catch {
     // Orphan cleanup must never break the UI flow.
+  }
+}
+
+/**
+ * The storage path inside a public chat-attachment URL, or null.
+ * Only `chat-attachments/` objects are ever returned, so message
+ * deletion can never remove banners/group icons (SEC-15).
+ */
+export function chatAttachmentPathFromPublicUrl(url: string): string | null {
+  const marker = `/storage/v1/object/public/${IMAGE_UPLOAD_BUCKET}/`;
+  const at = url.indexOf(marker);
+  if (at === -1) return null;
+  const path = decodeURIComponent(url.slice(at + marker.length).split("?")[0]);
+  if (!path.startsWith("chat-attachments/")) return null;
+  return path;
+}
+
+/** Best-effort delete of a chat attachment object (SEC-15). */
+export async function deleteChatAttachmentFile(
+  url: string | null | undefined,
+): Promise<void> {
+  if (!url) return;
+  const path = chatAttachmentPathFromPublicUrl(url);
+  if (!path) return;
+  try {
+    const client = getSocialClient();
+    if (!client) return;
+    await client.storage.from(IMAGE_UPLOAD_BUCKET).remove([path]);
+  } catch {
+    // Orphan cleanup must never break message deletion.
   }
 }
