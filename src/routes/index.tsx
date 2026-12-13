@@ -26,6 +26,7 @@ import {
   resolveOnboardingRoute,
 } from "@/lib/post-signin-redirect";
 import { isDevHatchEnabled } from "@/lib/developer-mode";
+import { CONTACT_ISSUES_URL, SITE_NAME, canonicalUrl, socialImageMeta } from "@/lib/site-metadata";
 
 export const Route = createFileRoute("/")({
   ssr: false,
@@ -44,8 +45,12 @@ export const Route = createFileRoute("/")({
           "Sync your study library across devices with a free Knowly account, or keep it local. Free, with no subscription.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:site_name", content: SITE_NAME },
+      { property: "og:url", content: canonicalUrl("/") },
       { name: "twitter:card", content: "summary_large_image" },
+      ...socialImageMeta(),
     ],
+    links: [{ rel: "canonical", href: canonicalUrl("/") }],
   }),
   component: Landing,
 });
@@ -191,14 +196,14 @@ function Landing() {
             {isDemoSession ? (
               <Link
                 to="/dashboard"
-                className="hidden rounded-lg px-3 py-2 text-sm font-semibold transition-colors hover:bg-block-lemon hover:text-black md:inline-flex"
+                className="hidden rounded-lg px-3 py-2 text-sm font-semibold transition-colors hover:bg-block-lemon hover:text-black md:inline-flex focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 Open workspace
               </Link>
             ) : (
               <Link
                 to="/login"
-                className="hidden rounded-lg px-3 py-2 text-sm font-semibold transition-colors hover:bg-block-lemon hover:text-black md:inline-flex"
+                className="hidden rounded-lg px-3 py-2 text-sm font-semibold transition-colors hover:bg-block-lemon hover:text-black md:inline-flex focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 Sign in
               </Link>
@@ -207,7 +212,7 @@ function Landing() {
               type="button"
               onClick={openApp}
               disabled={authLoading}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border-2 border-black bg-primary px-3 py-2 text-sm font-bold text-white shadow-[3px_3px_0_0_var(--shadow-ink)] transition hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[4px_4px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60 sm:gap-2 sm:px-4"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border-2 border-black bg-primary px-3 py-2 text-sm font-bold text-white shadow-[3px_3px_0_0_var(--shadow-ink)] transition hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[4px_4px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60 sm:gap-2 sm:px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {authLoading ? "Loading…" : "Try Knowly"}
               <ArrowUpRight className="size-4" />
@@ -284,14 +289,14 @@ function Landing() {
                   type="button"
                   onClick={openApp}
                   disabled={authLoading}
-                  className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-primary px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_var(--shadow-ink)] transition hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[5px_5px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-primary px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_var(--shadow-ink)] transition hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[5px_5px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   {authLoading ? "Loading…" : "Start studying"}
                   <ArrowRight className="size-4" />
                 </button>
                 <a
                   href="#what-you-get"
-                  className="rounded-lg px-4 py-3 font-semibold underline decoration-2 underline-offset-4 hover:bg-block-lemon hover:text-black"
+                  className="rounded-lg px-4 py-3 font-semibold underline decoration-2 underline-offset-4 hover:bg-block-lemon hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   Take a look around.
                 </a>
@@ -499,22 +504,30 @@ function Landing() {
           <nav aria-label="Legal" className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
             <Link
               to="/privacy"
-              className="underline underline-offset-4 hover:text-primary"
+              className="underline underline-offset-4 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               Privacy policy
             </Link>
             <Link
               to="/terms"
-              className="underline underline-offset-4 hover:text-primary"
+              className="underline underline-offset-4 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               Terms of use
             </Link>
             <Link
               to="/login"
-              className="underline underline-offset-4 hover:text-primary"
+              className="underline underline-offset-4 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               Sign in
             </Link>
+            <a
+              href={CONTACT_ISSUES_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-4 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Contact / report an issue
+            </a>
           </nav>
           <CopyrightNotice className="text-sm text-black/65 dark:text-foreground/65" />
         </div>

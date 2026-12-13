@@ -22,24 +22,37 @@ import { AppInstallProvider } from "@/components/app-install";
 import { Button } from "@/components/ui/button";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme-dom";
 import { watchServiceWorkerUpdates } from "@/lib/service-worker-update";
+import {
+  SITE_NAME,
+  canonicalUrl,
+  socialImageMeta,
+} from "@/lib/site-metadata";
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
+    <div className="grid min-h-screen place-items-center px-4 py-16">
+      <div className="w-full max-w-md rounded-2xl border-[3px] border-border bg-surface p-8 text-center shadow-[6px_6px_0_0_var(--shadow-ink)]">
+        <p className="font-mono text-sm font-semibold text-primary">404</p>
+        <h1 className="mt-3 font-display text-3xl font-bold text-foreground">
+          This page wandered off
+        </h1>
+        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+          The page you're looking for doesn't exist or has been moved. Your study space is
+          still right where you left it.
         </p>
-        <div className="mt-6">
-          <Link
-            to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            Go home
-          </Link>
+        <div className="mt-7 flex flex-wrap justify-center gap-3">
+          <Button asChild>
+            <Link to="/dashboard">Open Knowly</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/login">Sign in</Link>
+          </Button>
         </div>
+        <p className="mt-5 text-sm">
+          <Link to="/" className="font-medium underline underline-offset-4 hover:text-primary">
+            Back to the homepage
+          </Link>
+        </p>
       </div>
     </div>
   );
@@ -84,39 +97,34 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Knowly — Local study dashboard" },
-      { name: "theme-color", content: "#FF6B6B" },
+      { title: "Knowly — A study app that gets you" },
+      // Warm daylight paper, matching the --background token.
+      { name: "theme-color", content: "#FCF9F3" },
       {
         name: "description",
         content:
-          "Track XP, streaks, weak topics and decks in Knowly — a study workspace for AI-generated JSON question banks, stored in your browser.",
+          "A free study workspace for your notes, flashcards, and reviews. Keep your library on your device, or sign in to sync it across devices. Free, with no subscription.",
       },
       { name: "author", content: "Frederic Liam De Guzman" },
-      { property: "og:title", content: "Knowly — Local study dashboard" },
+      { property: "og:site_name", content: SITE_NAME },
+      { property: "og:title", content: "Knowly — A study app that gets you" },
       {
         property: "og:description",
         content:
-          "Track XP, streaks, weak topics and decks in Knowly — a study workspace for AI-generated JSON question banks, stored in your browser.",
+          "Notes, flashcards, and reviews in one free study space. Local-first, with optional account sync.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: canonicalUrl("/") },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@knowlyapp" },
-      { name: "twitter:title", content: "Knowly — Local study dashboard" },
+      // No twitter:site: the @knowlyapp handle's ownership is unconfirmed
+      // (production-readiness audit); re-add only once Fred verifies it.
+      { name: "twitter:title", content: "Knowly — A study app that gets you" },
       {
         name: "twitter:description",
         content:
-          "Track XP, streaks, weak topics and decks in Knowly — a study workspace for AI-generated JSON question banks, stored in your browser.",
+          "Notes, flashcards, and reviews in one free study space. Local-first, with optional account sync.",
       },
-      {
-        property: "og:image",
-        content:
-          "/favicon.png",
-      },
-      {
-        name: "twitter:image",
-        content:
-          "/favicon.png",
-      },
+      ...socialImageMeta(),
     ],
     links: [
       {
@@ -126,8 +134,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       // No Google Fonts link: the brand fonts are self-hosted via
       // @fontsource (see the @imports at the top of src/styles.css), so
       // the app renders offline with no third-party font request (#115).
-      { rel: "icon", href: "/favicon.png", type: "image/png" },
-      { rel: "apple-touch-icon", href: "/knowly-icon.png" },
+      { rel: "icon", href: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+      { rel: "icon", href: "/favicon-32x32.png", type: "image/png", sizes: "32x32" },
+      { rel: "icon", href: "/favicon-16x16.png", type: "image/png", sizes: "16x16" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
       { rel: "manifest", href: "/manifest.webmanifest" },
     ],
   }),

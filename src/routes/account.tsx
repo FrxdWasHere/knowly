@@ -16,6 +16,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NOINDEX_META } from "@/lib/site-metadata";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -49,7 +50,16 @@ import { upsertMyProfile } from "@/lib/social";
 
 export const Route = createFileRoute("/account")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Account & sync — Knowly" }] }),
+  head: () => ({
+    meta: [
+      { title: "Account & sync — Knowly" },
+      {
+        name: "description",
+        content: "Manage your Knowly account, cloud sync, and your data.",
+      },
+      NOINDEX_META,
+    ],
+  }),
   component: AccountPage,
 });
 

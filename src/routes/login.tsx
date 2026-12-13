@@ -19,10 +19,21 @@ import { loadSampleNotebook } from "@/lib/sample-notes";
 import { loadDemoSocial } from "@/lib/social/demo-social";
 import { notifyDemoSessionChanged } from "@/lib/demo-session";
 import { toast } from "sonner";
+import { CONTACT_ISSUES_URL, NOINDEX_META } from "@/lib/site-metadata";
 
 export const Route = createFileRoute("/login")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Sign in — Knowly" }] }),
+  head: () => ({
+    meta: [
+      { title: "Sign in — Knowly" },
+      {
+        name: "description",
+        content:
+          "Sign in to Knowly to sync your study library across devices, or keep studying locally without an account.",
+      },
+      NOINDEX_META,
+    ],
+  }),
   component: LoginPage,
 });
 
@@ -789,6 +800,15 @@ function LoginPage() {
             <Link to="/terms" className="font-semibold hover:text-foreground hover:underline">
               Terms
             </Link>
+            <span className="px-2 opacity-50">·</span>
+            <a
+              href={CONTACT_ISSUES_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold hover:text-foreground hover:underline"
+            >
+              Contact
+            </a>
           </p>
           <CopyrightNotice className="mt-4 text-center" />
         </section>

@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { LegalPage } from "@/components/legal-page";
+import { SITE_NAME, canonicalUrl, socialImageMeta } from "@/lib/site-metadata";
 
 export const Route = createFileRoute("/terms")({
   head: () => ({
@@ -17,8 +18,12 @@ export const Route = createFileRoute("/terms")({
           "Knowly's terms for study tools, optional online accounts, cloud sync, and share links.",
       },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
+      { property: "og:site_name", content: SITE_NAME },
+      { property: "og:url", content: canonicalUrl("/terms") },
+      { name: "twitter:card", content: "summary_large_image" },
+      ...socialImageMeta(),
     ],
+    links: [{ rel: "canonical", href: canonicalUrl("/terms") }],
   }),
   component: TermsPage,
 });

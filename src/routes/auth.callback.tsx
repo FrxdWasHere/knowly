@@ -5,9 +5,13 @@ import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
 import { CloudLoadErrorPanel } from "@/components/cloud-load-error-panel";
 import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
+import { NOINDEX_META } from "@/lib/site-metadata";
 
 export const Route = createFileRoute("/auth/callback")({
   ssr: false,
+  head: () => ({
+    meta: [{ title: "Signing you in — Knowly" }, NOINDEX_META],
+  }),
   component: AuthCallbackPage,
 });
 

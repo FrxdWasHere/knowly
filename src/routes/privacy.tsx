@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage } from "@/components/legal-page";
+import { SITE_NAME, canonicalUrl, socialImageMeta } from "@/lib/site-metadata";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
@@ -17,8 +18,12 @@ export const Route = createFileRoute("/privacy")({
           "How Knowly handles local study data, account details, cloud sync, social features, and resources you choose to share.",
       },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
+      { property: "og:site_name", content: SITE_NAME },
+      { property: "og:url", content: canonicalUrl("/privacy") },
+      { name: "twitter:card", content: "summary_large_image" },
+      ...socialImageMeta(),
     ],
+    links: [{ rel: "canonical", href: canonicalUrl("/privacy") }],
   }),
   component: PrivacyPage,
 });

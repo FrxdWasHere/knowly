@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NOINDEX_META } from "@/lib/site-metadata";
 import { SharedResourceView } from "@/components/share/shared-resource-view";
 import { clearDevSharePreview, getDevSharePreview } from "@/lib/dev-share-preview";
 
@@ -12,6 +13,7 @@ export const Route = createFileRoute("/share-preview/$previewId")({
         name: "description",
         content: "Preview how a resource appears to someone viewing its share link.",
       },
+      NOINDEX_META,
     ],
   }),
   component: SharePreviewPage,
