@@ -3,6 +3,7 @@ import { ArrowLeft, Flame } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyrightNotice } from "@/components/copyright-notice";
+import { CONTACT_ISSUES_URL } from "@/lib/site-metadata";
 
 export function LegalPage({
   eyebrow,
@@ -64,6 +65,14 @@ export function LegalPage({
           <Link to="/terms" className="hover:text-foreground">
             Terms
           </Link>
+          <a
+            href={CONTACT_ISSUES_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="hover:text-foreground"
+          >
+            Contact / report an issue
+          </a>
         </div>
         <div className="mx-auto mt-6 max-w-3xl border-t-[2px] border-border px-6 pt-6 text-center text-xs leading-relaxed text-muted-foreground">
           <p>
