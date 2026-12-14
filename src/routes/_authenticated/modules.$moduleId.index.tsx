@@ -17,13 +17,13 @@ import {
   ChevronUp,
   Clock3,
   Download,
+  Flag,
   LayoutGrid,
   Lightbulb,
   List,
   Pencil,
   Plus,
   Printer,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -796,14 +796,14 @@ function BlockView({
     return (
       <div className="panel space-y-2 p-4">
         <div className="flex items-center justify-between gap-2">
-          <Badge variant="outline" className="text-[10px] uppercase">
+          <Badge variant="outline" className="text-xs font-semibold">
             {block.type}
           </Badge>
           <div className="flex gap-1">
             <Button
               size="icon"
               variant="ghost"
-              className="size-7"
+              className="size-8"
               disabled={isFirst}
               onClick={() => onMove(-1)}
             >
@@ -812,13 +812,14 @@ function BlockView({
             <Button
               size="icon"
               variant="ghost"
-              className="size-7"
+              className="size-8"
               disabled={isLast}
+              aria-label="Move block down"
               onClick={() => onMove(1)}
             >
               <ChevronDown className="size-3.5" />
             </Button>
-            <Button size="icon" variant="ghost" className="size-7" onClick={onRemove}>
+            <Button size="icon" variant="ghost" className="size-8" aria-label="Remove block" onClick={onRemove}>
               <Trash2 className="size-3.5" />
             </Button>
           </div>
@@ -987,7 +988,7 @@ function BlockView({
   if (block.type === "image") {
     return block.url ? (
       <figure className="overflow-hidden rounded-xl border border-border">
-        <img src={block.url} alt={block.alt ?? ""} className="w-full" />
+        <img src={block.url} alt={block.alt ?? ""} referrerPolicy="no-referrer" className="w-full" />
         {block.caption && (
           <figcaption className="p-2 text-xs text-muted-foreground">
             <MathText text={block.caption} />
@@ -1000,8 +1001,8 @@ function BlockView({
     const question = q;
     return (
       <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
-        <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
-          <Sparkles className="size-3.5" /> Checkpoint
+        <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+          <Flag className="size-3.5" /> Checkpoint
         </p>
         <p className="mb-3 font-medium">
           <MathText text={question?.question ?? "Checkpoint"} />
@@ -1021,7 +1022,7 @@ function BlockView({
     const deck = decks.find((d) => d.id === block.markdown);
     return (
       <div className="rounded-xl border border-dashed border-primary/40 bg-primary/5 p-4">
-        <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+        <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
           <BookOpenCheck className="size-3.5" /> Activity square
         </p>
         <p className="mb-3 font-medium">

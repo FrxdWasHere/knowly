@@ -1,14 +1,64 @@
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-User-agent: Twitterbot
-Allow: /
-
-User-agent: facebookexternalhit
-Allow: /
-
+# Knowly's public surface is the landing page and the legal pages.
+# Everything else is a personal study space, an auth flow, or a
+# tokenised share link, and stays out of search indexes.
+# (robots.txt is a crawler courtesy, not access control; the matching
+# noindex meta tags in the route heads are the second layer.)
 User-agent: *
-Allow: /
+Allow: /$
+Allow: /privacy
+Allow: /terms
+Disallow: /login
+Disallow: /auth/
+Disallow: /account
+Disallow: /share/
+Disallow: /share-preview/
+Disallow: /achievements
+Disallow: /activity
+Disallow: /arena
+Disallow: /bookmarks
+Disallow: /cards
+Disallow: /chat
+Disallow: /cheat-sheets
+Disallow: /courses
+Disallow: /cram
+Disallow: /dashboard
+Disallow: /deck-tools
+Disallow: /decks
+Disallow: /duels
+Disallow: /exam
+Disallow: /focus
+Disallow: /forge
+Disallow: /format
+Disallow: /friends
+Disallow: /generate
+Disallow: /goals
+Disallow: /gradebook
+Disallow: /import
+Disallow: /journal
+Disallow: /labels
+Disallow: /leagues
+Disallow: /leeches
+Disallow: /library
+Disallow: /live
+Disallow: /modules
+Disallow: /notes
+Disallow: /onboarding
+Disallow: /papers
+Disallow: /print
+Disallow: /question-bank
+Disallow: /quiz
+Disallow: /report
+Disallow: /review
+Disallow: /settings
+Disallow: /shortcuts
+Disallow: /snapshots
+Disallow: /social-profile
+Disallow: /stats
+Disallow: /streak-races
+Disallow: /study
+Disallow: /study-rooms
+Disallow: /tags
+Disallow: /timetable
+Disallow: /weak-spots
+
+Sitemap: https://sols-knowly.vercel.app/sitemap.xml

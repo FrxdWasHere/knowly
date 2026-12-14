@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { BookOpen, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NOINDEX_META } from "@/lib/site-metadata";
 import { SharedResourceView } from "@/components/share/shared-resource-view";
 import { isValidShareIdentifier, readSharedResource } from "@/lib/share-links";
 import type { SharedResource } from "@/lib/share-content";
@@ -21,6 +22,7 @@ export const Route = createFileRoute("/share/$token")({
         name: "description",
         content: "View a learning resource shared with you on Knowly.",
       },
+      NOINDEX_META,
     ],
   }),
   component: SharedResourcePage,

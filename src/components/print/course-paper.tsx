@@ -1840,6 +1840,7 @@ function UnitView({
           {data.block.url && (
             <img
               src={data.block.url}
+              referrerPolicy="no-referrer"
               alt={data.block.alt ?? ""}
               className="mx-auto max-h-64 rounded-lg border border-border object-contain"
             />

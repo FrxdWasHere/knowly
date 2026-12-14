@@ -260,7 +260,7 @@ export function CheatSheetPrintStudio({
             )}
 
             <div className={cn("space-y-3", editIntro && "border-t border-border pt-4")}>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+              <p className="text-xs font-semibold text-muted-foreground">
                 Print options
               </p>
               <div className="space-y-2">

@@ -1049,7 +1049,7 @@ export function DeckFlashcardsStudio({
                       </div>
                       {derivedMode && (
                         <>
-                          <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                          <p className="mt-3 text-xs font-semibold text-muted-foreground">
                             Cards per sheet
                           </p>
                           {multiCounts.length > 0 ? (
@@ -1101,7 +1101,7 @@ export function DeckFlashcardsStudio({
                       </label>
                       {customCardMode && (
                         <>
-                          <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                          <p className="mt-3 text-xs font-semibold text-muted-foreground">
                             Card size
                           </p>
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -1117,7 +1117,7 @@ export function DeckFlashcardsStudio({
                           </div>
                           {cardPaper === "custom" && (
                             <div className="mt-2">
-                              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                              <p className="text-xs font-semibold text-muted-foreground">
                                 Custom card size
                               </p>
                               <div className="mt-1.5">
@@ -1140,7 +1140,7 @@ export function DeckFlashcardsStudio({
                               label="Cards landscape"
                             />
                           </div>
-                          <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                          <p className="mt-3 text-xs font-semibold text-muted-foreground">
                             Cards per page
                           </p>
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -1161,7 +1161,7 @@ export function DeckFlashcardsStudio({
                           )}
                         </>
                       )}
-                      <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                      <p className="mt-3 text-xs font-semibold text-muted-foreground">
                         Gap between cards
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -1181,7 +1181,7 @@ export function DeckFlashcardsStudio({
                           ? " In divided mode the gap comes out of the cards, so they print slightly smaller."
                           : ""}
                       </p>
-                      <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                      <p className="mt-3 text-xs font-semibold text-muted-foreground">
                         Double-sided flip
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -1354,7 +1354,7 @@ export function DeckFlashcardsStudio({
                   </label>
                   {options.printAsImage && (
                     <>
-                      <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                      <p className="mt-3 text-xs font-semibold text-muted-foreground">
                         Image quality
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -1466,7 +1466,7 @@ function OptionGroup({
     <div>
       <div className="flex items-center gap-2">
         {icon}
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+        <p className="text-xs font-semibold text-muted-foreground">
           {label}
         </p>
       </div>

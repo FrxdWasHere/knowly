@@ -132,7 +132,7 @@ describe("PublishedDeckCard", () => {
       />,
     );
     expect(verified).toContain("@jade_10");
-    expect(verified).toContain('aria-label="Verified account"');
+    expect(verified).toContain('aria-label="Verified by Knowly&#x27;s operator"');
 
     const unverified = renderToStaticMarkup(
       <PublishedDeckCard
@@ -146,7 +146,7 @@ describe("PublishedDeckCard", () => {
       />,
     );
     expect(unverified).toContain("@jade_10");
-    expect(unverified).not.toContain("Verified account");
+    expect(unverified).not.toContain("Verified by Knowly's operator");
   });
 
   it("shows no verified check on my own deck", () => {
@@ -162,7 +162,7 @@ describe("PublishedDeckCard", () => {
       />,
     );
     expect(html).toContain("You");
-    expect(html).not.toContain("Verified account");
+    expect(html).not.toContain("Verified by Knowly's operator");
   });
 });
 
@@ -218,7 +218,7 @@ describe("PublishedDeckPreview", () => {
       />,
     );
     expect(verified).toContain("Published by @jade_10");
-    expect(verified).toContain('aria-label="Verified account"');
+    expect(verified).toContain('aria-label="Verified by Knowly&#x27;s operator"');
 
     const unverified = renderToStaticMarkup(
       <PublishedDeckPreview
@@ -233,6 +233,6 @@ describe("PublishedDeckPreview", () => {
       />,
     );
     expect(unverified).toContain("Published by @jade_10");
-    expect(unverified).not.toContain("Verified account");
+    expect(unverified).not.toContain("Verified by Knowly's operator");
   });
 });

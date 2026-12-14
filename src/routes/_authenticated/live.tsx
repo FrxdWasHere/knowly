@@ -216,7 +216,7 @@ function LiveHub() {
             className="mt-5 w-full"
             size="lg"
             onClick={() => void handleCreate()}
-            disabled={!configured || creating || !selectedDeck}
+            loading={creating} disabled={!configured || !selectedDeck}
           >
             {creating ? "Creating room…" : "Create room"}
           </Button>

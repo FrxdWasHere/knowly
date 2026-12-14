@@ -96,7 +96,7 @@ export function CreateRaceForm({
         Both of you must study every day. The first to miss a day loses; if you both miss the
         same day it's a draw. Studying is counted automatically after any session.
       </p>
-      <Button onClick={() => void submit()} disabled={busy}>
+      <Button onClick={() => void submit()} loading={busy}>
         <Flame className="size-4" /> {busy ? "Sending…" : "Send race challenge"}
       </Button>
     </div>
@@ -194,7 +194,7 @@ export function RaceCard({
             <ProfileChip profiles={profiles} userId={opponentId} myId={myId} size="sm" />
           </span>
         </p>
-        <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <span className="rounded-full border border-border px-2 py-0.5 text-xs font-semibold text-muted-foreground">
           {race.status}
         </span>
       </div>

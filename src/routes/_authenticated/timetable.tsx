@@ -415,13 +415,13 @@ function DayColumn({
       >
         <span
           className={cn(
-            "text-xs font-bold uppercase tracking-wider",
+            "text-xs font-boldr",
             today ? "text-primary" : "text-muted-foreground",
           )}
         >
           {name}
           {today && (
-            <span className="ml-1.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-[9px]">
+            <span className="ml-1.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px]">
               today
             </span>
           )}
@@ -430,7 +430,7 @@ function DayColumn({
           type="button"
           aria-label={`Add a class on ${name}`}
           onClick={onAdd}
-          className="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
+          className="hit-44-sm grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
         >
           <CalendarPlus className="size-3.5" />
         </button>
@@ -492,7 +492,7 @@ function SlotCard({
             type="button"
             aria-label={`Edit ${slot.title}`}
             onClick={() => onEdit(slot)}
-            className="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
+            className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
           >
             <Pencil className="size-3" />
           </button>
@@ -500,7 +500,7 @@ function SlotCard({
             type="button"
             aria-label={`Remove ${slot.title}`}
             onClick={() => onDelete(slot)}
-            className="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           >
             <Trash2 className="size-3" />
           </button>
@@ -516,12 +516,12 @@ function SlotCard({
       {(deck || course) && (
         <div className="mt-1 flex flex-wrap gap-1">
           {deck && (
-            <Badge variant="outline" className="px-1.5 py-0 text-[9px]">
+            <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
               {deck.title}
             </Badge>
           )}
           {course && (
-            <Badge variant="outline" className="px-1.5 py-0 text-[9px]">
+            <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
               {course.emoji ? `${course.emoji} ` : ""}
               {course.title}
             </Badge>

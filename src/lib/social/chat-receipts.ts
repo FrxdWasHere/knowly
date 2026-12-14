@@ -36,6 +36,7 @@ import {
   updateDemoSocialData,
 } from "./demo-social";
 import { markThreadRead as markThreadReadLocal } from "./chat-logic";
+import { getPrivacyPreferences } from "./privacy-preferences";
 import type { ChatMessage, ChatThreadMember } from "./types";
 
 /** Delivery state shown under my own latest message. */
@@ -91,6 +92,12 @@ export async function markThreadRead(
     return { ok: true, data: { server: true } };
   }
 
+  // Privacy opt-out (audit item 6): the local marker above still
+  // drives my own unread badges; no receipt reaches the server, so
+  // friends stop seeing "Seen" from this device.
+  if (!getPrivacyPreferences().sendReadReceipts) {
+    return { ok: true, data: { server: false } };
+  }
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const client = getSocialClient();

@@ -331,19 +331,19 @@ describe("push subscription (demo mirror)", () => {
     vi.unstubAllEnvs();
   });
 
-  it("subscribes in demo mode and records it on-device only", async () => {
+  it("records a local-only marker in demo mode without contacting the push service", async () => {
     const { pushManager } = stubPushBrowser();
     const result = await subscribeToChatPush();
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.data.demo).toBe(true);
-    expect(result.data.endpoint).toBe("https://push.example.com/sub/123");
-    expect(pushManager.subscribe).toHaveBeenCalledTimes(1);
-    expect(subscribeCalls).toBe(1);
+    expect(result.data.endpoint).toBe("demo-local-only");
+    expect(pushManager.subscribe).not.toHaveBeenCalled();
+    expect(subscribeCalls).toBe(0);
     const stored = JSON.parse(storage.getItem(DEMO_PUSH_SUBSCRIPTION_KEY) ?? "{}") as {
       endpoint?: string;
     };
-    expect(stored.endpoint).toBe("https://push.example.com/sub/123");
+    expect(stored.endpoint).toBe("demo-local-only");
     const status = await getChatPushStatus();
     expect(status.supported).toBe(true);
     expect(status.subscribed).toBe(true);

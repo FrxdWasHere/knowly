@@ -191,6 +191,7 @@ import {
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
+import { smoothScrollBehavior } from "@/lib/reduced-motion";
 
 export const Route = createFileRoute("/_authenticated/chat")({
   head: () => ({
@@ -846,7 +847,7 @@ function ChatPage() {
 
   // Keep the message list pinned to the latest message.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    messagesEndRef.current?.scrollIntoView({ behavior: smoothScrollBehavior(), block: "end" });
   }, [messages, selectedId]);
 
   const handleSend = async () => {
@@ -882,24 +883,34 @@ function ChatPage() {
   };
 
   // Shared tail for every media send: append the message or show the error.
-  const handleMediaResult = (result: SocialResult<ChatMessage>) => {
+  // Returns whether the send landed, so callers can keep the typed
+  // caption when an attachment fails instead of discarding it.
+  const handleMediaResult = (result: SocialResult<ChatMessage>): boolean => {
     setSendBusy(false);
     if (!result.ok) {
       setThreadError(describeSocialError(result.error, result.message));
-      return;
+      return false;
     }
     setMessages((prev) =>
       prev.some((m) => m.id === result.data.id) ? prev : [...prev, result.data],
     );
     void refreshThreads();
+    return true;
   };
 
   const handleAttachFile = async (file: File) => {
     if (!selectedId || sendBusy) return;
     setSendBusy(true);
     setThreadError(null);
-    handleMediaResult(await sendChatMedia(selectedId, file, draft.trim() || undefined));
-    setDraft("");
+    const sent = handleMediaResult(
+      await sendChatMedia(selectedId, file, draft.trim() || undefined),
+    );
+    // Only clear the caption once the attachment actually sent; on
+    // failure the typed text stays put so it can be retried.
+    if (sent) {
+      clearChatDraft(selectedId);
+      setDraft("");
+    }
   };
 
   const handleSendSticker = async (stickerId: string) => {
@@ -985,7 +996,7 @@ function ChatPage() {
   const jumpToMessage = async (messageId: string) => {
     const el = document.getElementById(`message-${messageId}`);
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.scrollIntoView({ behavior: smoothScrollBehavior(), block: "center" });
       return;
     }
     // Original is older than the loaded page: resolve it, then page
@@ -1362,7 +1373,7 @@ function ChatPage() {
           if (selectedOtherId) openProfile(selectedOtherId, event);
         }}
         aria-label={`View ${selectedOther.display_name}'s profile`}
-        className="shrink-0 rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+        className="shrink-0 rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-primary"
       >
         <SocialAvatar
           avatarEmoji={selectedOther.avatar_emoji}
@@ -1375,6 +1386,7 @@ function ChatPage() {
     ) : selected.thread.icon_image ? (
       <img
         src={selected.thread.icon_image}
+        referrerPolicy="no-referrer"
         alt=""
         aria-hidden
         className="size-9 shrink-0 rounded-lg object-cover"
@@ -1401,7 +1413,7 @@ function ChatPage() {
     <>
       {selectedIsGroup && (
         <div className="space-y-2 border-b border-border px-3 py-3">
-          <h3 className="px-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+          <h3 className="px-1 text-xs font-semibold text-muted-foreground">
             Group settings
           </h3>
           {myThreadRole === "admin" ? (
@@ -1480,7 +1492,7 @@ function ChatPage() {
             <div className="mb-3 space-y-2 border-b border-border pb-3">
               <Label
                 htmlFor="add-member"
-                className="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground"
+                className="block text-xs font-semibold text-muted-foreground"
               >
                 Add a friend
               </Label>
@@ -1590,7 +1602,7 @@ function ChatPage() {
             </div>
 
             <div className="flex shrink-0 items-center justify-between px-4 pb-1">
-              <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+              <h2 className="text-xs font-semibold text-muted-foreground">
                 Direct Messages
               </h2>
               <button
@@ -1644,7 +1656,7 @@ function ChatPage() {
               />
 
               <div className="mt-3 px-2">
-                <h3 className="px-2 pb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                <h3 className="px-2 pb-1 text-xs font-semibold text-muted-foreground">
                   Message a friend
                 </h3>
                 {friendProfiles.length === 0 ? (
@@ -1695,7 +1707,7 @@ function ChatPage() {
                 {showGroupForm ? (
                   <div>
                     <div className="flex items-center justify-between px-2 pb-1">
-                      <h3 className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                      <h3 className="text-xs font-semibold text-muted-foreground">
                         New group (up to 20 people)
                       </h3>
                       <button
@@ -1799,7 +1811,7 @@ function ChatPage() {
                   if (myId) openProfile(myId, event);
                 }}
                 aria-label="View my profile"
-                className="shrink-0 rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+                className="shrink-0 rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-primary"
               >
                 {myProfile ? (
                   <SocialAvatar
@@ -2099,7 +2111,7 @@ function ChatPage() {
         description="You'll stop seeing this group's messages. If you're the admin, the earliest-joined member left becomes the admin instead. If you're the last one here, the group is deleted."
         confirmLabel="Leave group"
         destructive
-        onConfirm={() => void handleLeaveGroup()}
+        onConfirm={() => handleLeaveGroup()}
       />
       <ConfirmDialog
         open={removeTarget !== null}
@@ -2110,7 +2122,7 @@ function ChatPage() {
         description="They'll stop seeing this group's messages. They can be added back later."
         confirmLabel="Remove from group"
         destructive
-        onConfirm={() => void handleRemoveMember()}
+        onConfirm={() => handleRemoveMember()}
       />
       <ConfirmDialog
         open={deleteConfirmOpen}
@@ -2121,7 +2133,7 @@ function ChatPage() {
         description="The group, its members and all its messages are deleted for everyone. This can't be undone."
         confirmLabel="Delete group"
         destructive
-        onConfirm={() => void handleDeleteGroup()}
+        onConfirm={() => handleDeleteGroup()}
       />
 
       {reportTarget && (

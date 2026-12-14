@@ -27,7 +27,7 @@ import {
  * bar. A wrong answer loses a life and resets the combo. Beat the boss
  * (5 correct) or run out of lives, then reset and play again.
  *
- * The boss bar width animates via `transition-all` only; Potato Mode makes
+ * The boss bar width animates via `transition` only; Potato Mode makes
  * it jump instantly instead.
  */
 export function ArenaDemo() {
@@ -75,7 +75,7 @@ export function ArenaDemo() {
         <button
           type="button"
           onClick={() => setState(resetArena())}
-          className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-border bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition-all hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-border bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition-paper hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <RotateCcw className="size-4" aria-hidden />
           Play again
@@ -131,8 +131,8 @@ export function ArenaDemo() {
           aria-label="Forgetting Curve boss health"
         >
           <div
-            className="h-full rounded-full bg-destructive transition-all duration-500"
-            style={{ width: `${bossPct}%` }}
+            className="h-full w-full origin-left rounded-full transition-transform duration-(--motion-entrance) ease-(--ease-out-paper) bg-destructive"
+            style={{ transform: `scaleX(${bossPct / 100})` }}
           />
         </div>
       </div>

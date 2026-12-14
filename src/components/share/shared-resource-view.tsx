@@ -336,6 +336,7 @@ function ContentBlocks({
             <figure key={block.id} className="space-y-2">
               <img
                 src={block.url}
+                referrerPolicy="no-referrer"
                 alt={block.alt ?? ""}
                 className="mx-auto max-h-[34rem] max-w-full rounded-xl object-contain"
                 loading="lazy"
@@ -990,7 +991,7 @@ export function SharedResourceView({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <BookOpen className="size-4 text-primary" />
-                      <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                      <span className="text-xs font-semibold text-muted-foreground">
                         Knowly · Shared course
                       </span>
                       {previewMode && <Badge variant="secondary">DEV preview</Badge>}
@@ -1017,7 +1018,7 @@ export function SharedResourceView({
                     </span>
                     <div className="min-w-0">
                       {(payload.subject || payload.level) && (
-                        <p className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                        <p className="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted-foreground">
                           {payload.subject && <span>{payload.subject}</span>}
                           {payload.subject && payload.level && <span aria-hidden>·</span>}
                           {payload.level && <span>{payload.level}</span>}
@@ -1081,7 +1082,7 @@ export function SharedResourceView({
             >
               <div className="flex flex-wrap items-center gap-2">
                 <BookOpen className="size-4 text-primary" />
-                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                <span className="text-xs font-semibold text-muted-foreground">
                   {isDeck
                     ? "Knowly · Deck preview"
                     : isModule
@@ -1100,7 +1101,7 @@ export function SharedResourceView({
                 </div>
               )}
               {!isDeck && payload.subject && (
-                <p className="mt-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                <p className="mt-2 text-xs font-semibold text-muted-foreground">
                   {payload.subject}
                 </p>
               )}
@@ -1130,7 +1131,7 @@ export function SharedResourceView({
                   className={isDeck ? "panel space-y-4 p-5 sm:p-7" : "space-y-4"}
                 >
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
+                    <p className="text-xs font-semibold text-primary">
                       Learning Path · Stage {index + 1}
                     </p>
                     <h2 className="mt-1 font-display text-xl font-semibold">{stage.title}</h2>
@@ -1507,7 +1508,7 @@ export function SharedResourceView({
                             <GraduationCap className="size-5" />
                           </span>
                           <div>
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">
+                            <p className="text-xs font-semibold text-primary">
                               Final assessment
                             </p>
                             <h2 className="mt-0.5 font-display text-lg font-semibold">

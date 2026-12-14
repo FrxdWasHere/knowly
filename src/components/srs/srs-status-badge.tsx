@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, Clock, Sparkles } from "lucide-react";
+import { Check, Clock, Sprout } from "lucide-react";
 import { SrsRing } from "@/components/srs/srs-ring";
 import { deckSrs, formatDue } from "@/lib/srs";
 import { cn } from "@/lib/utils";
@@ -54,9 +54,9 @@ export function SrsStatusBadge({
         {caughtUp ? (
           <Check className="size-3" />
         ) : untouched ? (
-          <Sparkles className="size-3" />
+          <Sprout className="size-3" />
         ) : (
-          <span className="text-[9px]">{s.due > 99 ? "99+" : s.due}</span>
+          <span className="text-[10px]">{s.due > 99 ? "99+" : s.due}</span>
         )}
       </SrsRing>
       <span className="whitespace-nowrap">{label}</span>

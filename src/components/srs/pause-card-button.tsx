@@ -63,7 +63,7 @@ export function PauseCardButton({
   };
 
   return (
-    <span className={cn("inline-flex items-center gap-0.5", className)}>
+    <span className={cn("inline-flex items-center gap-3", className)}>
       <button
         type="button"
         onClick={togglePause}
@@ -74,7 +74,7 @@ export function PauseCardButton({
             : "Pause this card — it stops appearing in study, quizzes and review"
         }
         className={cn(
-          "press grid size-8 place-items-center rounded-md transition-colors",
+          "press hit-44 grid size-8 place-items-center rounded-md transition-colors",
           paused
             ? "bg-warning/15 text-warning hover:bg-warning/25"
             : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
@@ -93,7 +93,7 @@ export function PauseCardButton({
               : "Flag this card as broken — adds a note on the deck page"
           }
           className={cn(
-            "press grid size-8 place-items-center rounded-md transition-colors",
+            "press hit-44 grid size-8 place-items-center rounded-md transition-colors",
             flagged
               ? "bg-warning/15 text-warning hover:bg-warning/25"
               : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",

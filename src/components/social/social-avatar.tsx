@@ -24,6 +24,7 @@ export function SocialAvatar({
     return (
       <img
         src={avatarImage}
+        referrerPolicy="no-referrer"
         alt={`${displayName}'s avatar`}
         className={cn(
           "shrink-0 rounded-lg border-[3px] border-border object-cover shadow-[3px_3px_0_0_var(--shadow-ink)]",

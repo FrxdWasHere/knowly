@@ -76,7 +76,7 @@ export function SrsDashboardWidget({ decks, dailyNewCardCap }: { decks: Deck[]; 
                   <span className="block font-display text-lg font-bold leading-none">
                     {due.length}
                   </span>
-                  <span className="block text-[9px] text-muted-foreground">due</span>
+                  <span className="block text-[10px] text-muted-foreground">due</span>
                 </>
               ) : (
                 <CheckCircle2 className="size-6 text-success" />
@@ -117,13 +117,13 @@ export function SrsDashboardWidget({ decks, dailyNewCardCap }: { decks: Deck[]; 
           <div className="mt-2 grid grid-cols-7 items-end gap-1.5">
             {days.map((d) => (
               <div key={d.key} className="flex min-w-0 flex-col items-center gap-1">
-                <span className="text-[9px] text-muted-foreground">{d.count || ""}</span>
+                <span className="text-[10px] text-muted-foreground">{d.count || ""}</span>
                 <div
                   className={cn(
-                    "w-full min-w-3 rounded-t-md transition-all duration-500",
+                    "h-12 w-full min-w-3 origin-bottom rounded-t-md transition-transform duration-(--motion-entrance) ease-(--ease-out-paper)",
                     d.isToday ? "bg-primary" : "bg-primary/35",
                   )}
-                  style={{ height: `${Math.max(3, (d.count / peak) * 48)}px` }}
+                  style={{ transform: `scaleY(${Math.max(3 / 48, d.count / peak)})` }}
                   title={`${d.count} card${d.count === 1 ? "" : "s"} on ${d.key}`}
                 />
                 <span

@@ -123,7 +123,7 @@ describe("mobile layout F4/F13/F14: 44px controls", () => {
 
   it("settings segmented-control options are at least 44px tall", () => {
     expect(read("../routes/_authenticated/settings.tsx")).toContain(
-      '"flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] transition-all"',
+      '"flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] transition-paper"',
     );
   });
 });

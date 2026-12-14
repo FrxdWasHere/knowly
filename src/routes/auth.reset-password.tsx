@@ -5,10 +5,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/store/auth-context";
+import { NOINDEX_META } from "@/lib/site-metadata";
 
 export const Route = createFileRoute("/auth/reset-password")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Reset password — Knowly" }] }),
+  head: () => ({
+    meta: [
+      { title: "Reset password — Knowly" },
+      { name: "description", content: "Set a new password for your Knowly account." },
+      NOINDEX_META,
+    ],
+  }),
   component: ResetPasswordPage,
 });
 

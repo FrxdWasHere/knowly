@@ -275,7 +275,23 @@ function ShareDialog({
     setRemoving(true);
     setError(null);
     try {
-      await deleteShareLink(user.id, resourceType, resourceId);
+      // Bound the wait: a stalled request must not trap the user in
+      // the confirmation dialog. The delete may still land after the
+      // timeout; the error copy says so instead of claiming success.
+      await Promise.race([
+        deleteShareLink(user.id, resourceType, resourceId),
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () =>
+              reject(
+                new Error(
+                  "Removing the link is taking too long. It may still be removed — reload to check before creating a new one.",
+                ),
+              ),
+            15_000,
+          ),
+        ),
+      ]);
       setToken(null);
       setCustomSlug("");
       setSavedCustomSlug(null);
@@ -405,7 +421,7 @@ function ShareDialog({
                           <button
                             type="button"
                             aria-label={`Remove ${address}`}
-                            className="grid size-6 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                            className="hit-44-sm grid size-6 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
                             onClick={() =>
                               setEmails((current) => current.filter((item) => item !== address))
                             }
@@ -440,7 +456,9 @@ function ShareDialog({
                 />
                 <p className="text-[11px] leading-4 text-muted-foreground">
                   Choose a unique 3–40 character suffix using letters, numbers, and hyphens. Leave
-                  blank to use a private random URL.
+                  blank to use a private random URL. A custom URL is guessable in a way the random
+                  one is not — with “anyone with the link” access, anyone who guesses it can open
+                  this.
                 </p>
                 {!customSlugValid && (
                   <p className="text-[11px] text-destructive">
@@ -507,22 +525,20 @@ function ShareDialog({
                     <Trash2 className="size-4" /> Remove link
                   </Button>
                 ) : (
-                  <span className="text-[11px] text-muted-foreground">View-only access</span>
+                  <span className="text-[11px] text-muted-foreground">Viewers can read and copy this content</span>
                 )}
                 <Button
                   type="button"
+                  loading={saving}
                   disabled={
                     loading ||
-                    saving ||
                     removing ||
                     !customSlugValid ||
                     (visibility === "restricted" && !emails.length)
                   }
                   onClick={() => void save()}
                 >
-                  {saving ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : token ? (
+                  {saving ? null : token ? (
                     <Check className="size-4" />
                   ) : (
                     <Link2 className="size-4" />
@@ -541,7 +557,7 @@ function ShareDialog({
         description="Anyone using the link will lose access. You can create a new link later."
         confirmLabel={removing ? "Removing…" : "Remove link"}
         destructive
-        onConfirm={() => void removeLink()}
+        onConfirm={() => removeLink()}
       />
     </>
   );

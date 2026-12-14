@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  Activity,
+  ArrowDown,
+  ArrowUp,
   AtSign,
   BarChart3,
   Bell,
   BookOpen,
   CalendarCheck,
+  CheckCheck,
+  ChevronRight,
   Cloud,
   Contrast,
   Download,
@@ -16,28 +21,25 @@ import {
   HardDrive,
   ImagePlus,
   Keyboard,
+  KeyRound,
   Lightbulb,
   ListChecks,
-  KeyRound,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   Shuffle,
   SlidersHorizontal,
+  Sprout,
   Target,
   Timer,
   Trash2,
   Trophy,
   Type,
+  type LucideIcon,
   Upload,
   UserRound,
   Users,
   X,
   Zap,
-  ChevronRight,
-  ArrowUp,
-  ArrowDown,
-  type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
@@ -98,6 +100,12 @@ import {
   useChatNotificationPreferences,
   type ChatNotificationPermission,
 } from "@/lib/social/chat-notifications";
+import {
+  getPrivacyPreferences,
+  savePrivacyPreferences,
+  subscribePrivacyPreferences,
+  type PrivacyPreferences,
+} from "@/lib/social/privacy-preferences";
 import { ChatPushSetup } from "@/components/social/chat-push-setup";
 import { exitDemoSession, notifyDemoSessionChanged } from "@/lib/demo-session";
 import { isDevHatchEnabled, unlockDeveloperMode } from "@/lib/developer-mode";
@@ -258,7 +266,7 @@ function ActionRow({
         </span>
         {hint && <span className="block truncate text-[13px] text-muted-foreground">{hint}</span>}
       </span>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" />
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
     </button>
   );
 }
@@ -290,7 +298,7 @@ function Segmented<T extends string>({
               aria-pressed={active}
               onClick={() => onChange(o.value)}
               className={cn(
-                "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] transition-all",
+                "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] transition-paper",
                 active
                   ? "bg-background font-medium shadow-sm"
                   : "text-muted-foreground hover:text-foreground",
@@ -371,6 +379,26 @@ function SettingsPage() {
   // Chat notifications (item #82): opt-in OS notifications for DMs and
   // @mentions, stored locally (not synced — they are per-device).
   const [chatPrefs, setChatPrefs] = useChatNotificationPreferences();
+  // Privacy preferences (FOSS audit item 6): per-device opt-outs for
+  // presence, typing, read receipts, activity feed and leagues.
+  const [privacyPrefs, setPrivacyPrefsState] = useState<PrivacyPreferences>(
+    getPrivacyPreferences,
+  );
+  const setPrivacyPref = (patch: Partial<PrivacyPreferences>) => {
+    const next = { ...privacyPrefs, ...patch };
+    if (!savePrivacyPreferences(next)) {
+      // Do not show the opt-out as saved when persistence failed:
+      // the switch stays on the effective preference.
+      toast.error("Could not save that privacy setting on this device.");
+      return;
+    }
+    setPrivacyPrefsState(next);
+  };
+  // Keep the switches in step with changes from another tab.
+  useEffect(
+    () => subscribePrivacyPreferences((prefs) => setPrivacyPrefsState(prefs)),
+    [],
+  );
   const [chatPermission, setChatPermission] = useState<ChatNotificationPermission>(
     getChatNotificationPermission,
   );
@@ -685,7 +713,7 @@ function SettingsPage() {
               </p>
               <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{profileSubtitle}</p>
             </div>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" aria-hidden />
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </div>
         </div>
 
@@ -701,7 +729,7 @@ function SettingsPage() {
                 {user?.email ?? "Not signed in"}
               </p>
             </div>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" aria-hidden />
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </Link>
           {!user && demoDataPresent && (
             <button
@@ -739,7 +767,7 @@ function SettingsPage() {
                   }}
                   aria-pressed={s.avatarEmoji === e && !avatarUrl}
                   className={cn(
-                    "press grid size-10 place-items-center rounded-xl border border-transparent text-lg transition-all hover:scale-110",
+                    "press grid size-10 place-items-center rounded-xl border border-transparent text-lg transition-paper",
                     s.avatarEmoji === e && !avatarUrl && "scale-110 border-primary bg-primary/15",
                   )}
                 >
@@ -750,7 +778,7 @@ function SettingsPage() {
                 type="button"
                 onClick={() => avatarRef.current?.click()}
                 className={cn(
-                  "press inline-flex items-center gap-1.5 px-3 h-10 rounded-lg border-2 border-border bg-surface text-sm font-semibold transition-all hover:shadow-[3px_3px_0_0_var(--shadow-ink)] hover:-translate-x-0.5 hover:-translate-y-0.5",
+                  "press inline-flex items-center gap-1.5 px-3 h-10 rounded-lg border-2 border-border bg-surface text-sm font-semibold transition-paper hover:shadow-[3px_3px_0_0_var(--shadow-ink)] hover:-translate-x-0.5 hover:-translate-y-0.5",
                   avatarUrl && "border-primary bg-primary/10",
                 )}
                 title="Upload a custom image"
@@ -800,24 +828,32 @@ function SettingsPage() {
           </div>
           <div className="flex items-center gap-3 px-4 py-2.5">
             <Tile icon={UserRound} tint="--primary" />
-            <span className="shrink-0 text-[15px]">Name</span>
+            <label htmlFor="settings-display-name" className="shrink-0 text-[15px]">
+              Name
+            </label>
             <input
+              id="settings-display-name"
               value={s.displayName}
               maxLength={40}
               placeholder="Your name"
+              autoComplete="name"
               onChange={(e) => set("displayName", e.target.value)}
-              className="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] outline-none placeholder:text-muted-foreground/50"
+              className="min-w-0 flex-1 rounded-md border-0 bg-transparent px-2 py-1 text-right text-[15px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
           <div className="flex items-center gap-3 px-4 py-2.5">
             <Tile icon={GraduationCap} tint="--accent" />
-            <span className="shrink-0 text-[15px]">School</span>
+            <label htmlFor="settings-school" className="shrink-0 text-[15px]">
+              School
+            </label>
             <input
+              id="settings-school"
               value={s.school}
               maxLength={80}
               placeholder="Optional"
+              autoComplete="organization"
               onChange={(e) => set("school", e.target.value)}
-              className="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] outline-none placeholder:text-muted-foreground/50"
+              className="min-w-0 flex-1 rounded-md border-0 bg-transparent px-2 py-1 text-right text-[15px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
           <ChipRow label="Grade level">
@@ -897,7 +933,7 @@ function SettingsPage() {
                   : "Set your username, avatar and showcase"}
               </p>
             </div>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground/40" aria-hidden />
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </Link>
         </Group>
 
@@ -934,6 +970,52 @@ function SettingsPage() {
           <div className="px-4 py-2.5">
             <ChatPushSetup />
           </div>
+        </Group>
+
+        <Group
+          title="Privacy"
+          footer="These control what this device sends to friends. They are stored on this device only. Turning one off never deletes anything already shared."
+        >
+          <ToggleRow
+            icon={Eye}
+            tint="--primary"
+            label="Show when I'm online"
+            hint="Friends see a dot when you have chat open. Off makes you appear offline."
+            checked={privacyPrefs.showPresence}
+            onChange={(v) => setPrivacyPref({ showPresence: v })}
+          />
+          <ToggleRow
+            icon={Keyboard}
+            tint="--accent"
+            label="Send typing indicators"
+            hint="Friends see “typing…” while you write a message."
+            checked={privacyPrefs.sendTyping}
+            onChange={(v) => setPrivacyPref({ sendTyping: v })}
+          />
+          <ToggleRow
+            icon={CheckCheck}
+            tint="--success"
+            label="Send read receipts"
+            hint="Friends see “Seen” under messages you have read. Your own unread badges keep working either way."
+            checked={privacyPrefs.sendReadReceipts}
+            onChange={(v) => setPrivacyPref({ sendReadReceipts: v })}
+          />
+          <ToggleRow
+            icon={Activity}
+            tint="--warning"
+            label="Share activity with friends"
+            hint="Quiz results, streak milestones and level-ups appear in your friends' activity feed."
+            checked={privacyPrefs.shareActivity}
+            onChange={(v) => setPrivacyPref({ shareActivity: v })}
+          />
+          <ToggleRow
+            icon={Trophy}
+            tint="--destructive"
+            label="Join weekly leagues"
+            hint="Your weekly XP total is shared with friends in the league standings."
+            checked={privacyPrefs.joinLeagues}
+            onChange={(v) => setPrivacyPref({ joinLeagues: v })}
+          />
         </Group>
 
         <Group
@@ -1330,7 +1412,7 @@ function SettingsPage() {
             />
           </SliderBlock>
           <SliderBlock
-            icon={Sparkles}
+            icon={Sprout}
             tint="--chart-3"
             label="New cards per review"
             value={`${s.srs.dailyNewCardCap ?? 20} cards`}
@@ -1482,11 +1564,11 @@ function SettingsPage() {
             >
               <div
                 className={cn(
-                  "h-full rounded-full transition-[width]",
+                  "h-full w-full origin-left rounded-full transition-transform duration-(--motion-standard)",
                   (usage?.percent ?? 0) >= 80 ? "bg-destructive" : "bg-primary",
                 )}
                 style={{
-                  width: `${usage?.percent ?? Math.min(100, ((usage?.usedBytes ?? 0) / 5_000_000) * 100)}%`,
+                  transform: `scaleX(${(usage?.percent ?? Math.min(100, ((usage?.usedBytes ?? 0) / 5_000_000) * 100)) / 100})`,
                 }}
               />
             </div>
@@ -1536,7 +1618,7 @@ function SettingsPage() {
           <Group title="The Knowledge Attic">
             <div className="flex gap-3 px-4 py-4">
               <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-                <Sparkles className="size-4" aria-hidden="true" />
+                <KeyRound className="size-4" aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="font-medium">You found a secret hatch!</p>
@@ -1616,8 +1698,8 @@ function SettingsPage() {
               <p className="text-[13px] text-muted-foreground mb-1">About Knowly</p>
               <p className="text-[13px] leading-5">
                 Knowly is a study workspace designed to make learning personal and effective. Your
-                library is stored on this device and kept in step with your account — never shared,
-                never tracked.
+                library lives on this device; signing in syncs a private copy to your account, and
+                social features share only what you choose with friends. No ads, no analytics.
               </p>
             </div>
             <div>
@@ -1627,12 +1709,39 @@ function SettingsPage() {
                 Our Lady of La Salette. To God be all the glory!
               </p>
             </div>
+            <div>
+              <p className="text-[13px] text-muted-foreground mb-1">Privacy, terms and license</p>
+              <p className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] leading-5">
+                <Link to="/privacy" className="underline underline-offset-2">
+                  Privacy policy
+                </Link>
+                <Link to="/terms" className="underline underline-offset-2">
+                  Terms of service
+                </Link>
+                <a
+                  href="https://creativecommons.org/licenses/by-nc-sa/4.0/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  CC BY-NC-SA 4.0 license
+                </a>
+                <a
+                  href="https://github.com/FrxdWasHere/knowly"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  Source code
+                </a>
+              </p>
+            </div>
           </div>
         </Group>
 
         <div className="px-4 py-2 text-center">
           <p className="text-[13px] text-muted-foreground">
-            Knowly · study workspace · private by default
+            Knowly · study workspace · local-first, free for everyone
           </p>
         </div>
       </div>

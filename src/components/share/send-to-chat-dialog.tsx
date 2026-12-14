@@ -499,7 +499,7 @@ export function SendToChatDialog({
               <>
                 {dms.length > 0 && (
                   <section aria-label="Direct messages">
-                    <h3 className="px-1 pb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                    <h3 className="px-1 pb-1 text-xs font-semibold text-muted-foreground">
                       Direct messages
                     </h3>
                     <ul className="space-y-0.5">
@@ -519,7 +519,7 @@ export function SendToChatDialog({
                 )}
                 {groups.length > 0 && (
                   <section aria-label="Group chats">
-                    <h3 className="px-1 pb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                    <h3 className="px-1 pb-1 text-xs font-semibold text-muted-foreground">
                       Groups
                     </h3>
                     <ul className="space-y-0.5">
@@ -620,6 +620,7 @@ function ThreadRow({
         ) : summary.thread.icon_image ? (
           <img
             src={summary.thread.icon_image}
+            referrerPolicy="no-referrer"
             alt=""
             aria-hidden
             className="size-9 shrink-0 rounded-lg object-cover"

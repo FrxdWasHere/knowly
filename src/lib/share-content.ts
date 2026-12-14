@@ -785,7 +785,14 @@ export function buildPrintExamShareSnapshot(
 
 export function parseShareSnapshot(value: unknown): ShareSnapshot | null {
   const result = shareSnapshotSchema.safeParse(value);
-  return result.success ? result.data : null;
+  if (!result.success) return null;
+  // SEC-35: colors reach inline styles / color-mix / print CSS, so
+  // only plain hex survives the boundary; anything else is dropped.
+  const snapshot = result.data;
+  if (snapshot.color && !/^#[0-9a-fA-F]{6}$/.test(snapshot.color)) {
+    return { ...snapshot, color: undefined };
+  }
+  return snapshot;
 }
 
 export function normalizeInviteEmails(values: readonly string[]): string[] {

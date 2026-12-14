@@ -40,7 +40,7 @@ export function FlashcardDemo() {
       >
         <div
           className={cn(
-            "relative h-40 w-full transition-transform duration-500 transform-3d",
+            "relative h-40 w-full transition-transform duration-(--motion-entrance) transform-3d",
             state.flipped && "rotate-y-180",
           )}
         >

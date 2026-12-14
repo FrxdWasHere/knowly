@@ -1,19 +1,19 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
-  Printer,
-  Library,
-  FileJson,
-  CheckCircle2,
-  XCircle,
-  FolderPlus,
-  FileText,
-  Layers,
-  Sparkles,
-  Search,
   BookOpen,
+  CheckCircle2,
+  FileJson,
+  FileText,
+  FolderPlus,
   GraduationCap,
+  Layers,
   LayoutGrid,
+  Library,
+  Printer,
+  Search,
+  Store,
   type LucideIcon,
+  XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -846,8 +846,8 @@ function PrintExamPage() {
                   <div className="space-y-1">
                     <div className="h-2 w-full overflow-hidden rounded-full bg-border">
                       <div
-                        className="h-full bg-gradient-to-r from-primary to-primary-glow transition-all duration-300 ease-out"
-                        style={{ width: `${percent}%` }}
+                        className="h-full w-full origin-left bg-primary transition-transform duration-(--motion-emphasized) ease-(--ease-out-paper)"
+                        style={{ transform: `scaleX(${percent / 100})` }}
                       />
                     </div>
                     <div className="text-right text-xs text-muted-foreground tabular-nums">
@@ -1181,7 +1181,7 @@ function PrintExamPage() {
                   onClick={() => setMarketplaceOpen(true)}
                   className="flex-shrink-0"
                 >
-                  <Sparkles className="w-4 h-4" />
+                  <Store className="w-4 h-4" />
                   Browse
                 </Button>
               </div>
@@ -1233,7 +1233,7 @@ function PrintExamPage() {
                 onClick={() => setMarketplaceOpen(true)}
                 className="w-full mt-2"
               >
-                <Sparkles className="w-4 h-4" />
+                <Store className="w-4 h-4" />
                 Browse marketplace
               </Button>
             </div>

@@ -41,6 +41,11 @@ import {
   type SocialResult,
 } from "./social-client";
 import { sendMessage } from "./chat";
+import {
+  copyChatAttachmentForForward,
+  deleteChatAttachmentFile,
+  parseChatAttachmentMarker,
+} from "./chat-attachments";
 import { validateMessageBody } from "./chat-logic";
 import type { ChatMessage } from "./types";
 
@@ -289,9 +294,26 @@ export async function forwardMessage(
 ): Promise<SocialResult<ChatMessage>> {
   if (!destThreadId) return socialError("unknown", "Pick a conversation to forward to.");
   if (await isDemoSocialActive()) return demoForwardMessage(source, destThreadId);
-  return sendMessage(destThreadId, source.body, {
+  // Private attachments are scoped to the source thread: copy the
+  // object into the destination thread so its members can view it
+  // without access to the source. Legacy/external values pass
+  // through unchanged.
+  let attachmentUrl = source.attachment_url ?? undefined;
+  // Only a marker we just created may be cleaned up on failure —
+  // never the source attachment (legacy/external values pass
+  // through copyChatAttachmentForForward unchanged).
+  let copiedMarker: string | null = null;
+  if (attachmentUrl) {
+    const copied = await copyChatAttachmentForForward(attachmentUrl, destThreadId);
+    if (!copied.ok) return copied;
+    attachmentUrl = copied.data;
+    if (attachmentUrl !== source.attachment_url && parseChatAttachmentMarker(attachmentUrl)) {
+      copiedMarker = attachmentUrl;
+    }
+  }
+  const sent = await sendMessage(destThreadId, source.body, {
     ...(source.kind && source.kind !== "text" ? { kind: source.kind } : {}),
-    ...(source.attachment_url ? { attachmentUrl: source.attachment_url } : {}),
+    ...(attachmentUrl ? { attachmentUrl } : {}),
     ...(source.attachment_meta ? { attachmentMeta: source.attachment_meta } : {}),
     forwardedFrom: {
       sender_id: source.sender_id,
@@ -299,6 +321,13 @@ export async function forwardMessage(
       message_id: source.id,
     },
   });
+  if (!sent.ok && copiedMarker) {
+    // The insert was refused after the copy landed: remove the
+    // destination copy so it does not sit in the thread's folder
+    // readable by members with no message referencing it.
+    await deleteChatAttachmentFile(copiedMarker);
+  }
+  return sent;
 }
 
 /** Demo mirror of `forwardMessage` (via `demoSendMessage`). */

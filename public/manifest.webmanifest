@@ -1,5 +1,5 @@
 {
-  "background_color": "#FFFBF5",
+  "background_color": "#FCF9F3",
   "categories": [
     "education",
     "productivity"
@@ -31,7 +31,7 @@
     }
   ],
   "id": "/",
-  "name": "Knowly — your study space",
+  "name": "Knowly \u2014 your study space",
   "orientation": "any",
   "scope": "/",
   "short_name": "Knowly",
@@ -74,5 +74,5 @@
     }
   ],
   "start_url": "/dashboard",
-  "theme_color": "#FF6B6B"
+  "theme_color": "#FCF9F3"
 }

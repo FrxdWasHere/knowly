@@ -34,7 +34,6 @@ import {
   Redo2,
   RectangleHorizontal,
   Shapes,
-  Sparkles,
   StickyNote,
   Trash2,
   Type,
@@ -2331,7 +2330,7 @@ function NotebookEditorPage() {
           {/* OneNote-style section tabs */}
           <div className="border-b border-border p-2">
             <div className="flex items-center justify-between px-1 pb-1.5">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <span className="text-xs font-semibold text-muted-foreground">
                 Sections
               </span>
               <Button
@@ -2401,7 +2400,7 @@ function NotebookEditorPage() {
           {notebook?.type === "textbook" && (
             <div className="border-b border-border p-2">
               <div className="flex items-center justify-between px-1 pb-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <span className="text-xs font-semibold text-muted-foreground">
                   Modules
                 </span>
                 <Button
@@ -2468,7 +2467,7 @@ function NotebookEditorPage() {
             </div>
           )}
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="text-xs font-semibold text-muted-foreground">
               Pages
             </span>
             <Button
@@ -2491,7 +2490,7 @@ function NotebookEditorPage() {
                     type="button"
                     onClick={() => setCurrentId(page.id)}
                     className={cn(
-                      "relative block w-full overflow-hidden rounded-lg border-2 bg-card shadow-sm transition-all",
+                      "relative block w-full overflow-hidden rounded-lg border-2 bg-card shadow-sm transition-paper",
                       active
                         ? "border-primary ring-2 ring-primary/20"
                         : "border-border hover:border-primary/40",
@@ -3090,7 +3089,7 @@ function NotebookEditorPage() {
                       "size-7 rounded-full border-2 transition-transform",
                       sectionEditor?.color === swatch
                         ? "scale-110 border-foreground"
-                        : "border-transparent hover:scale-105",
+                        : "border-transparent",
                     )}
                     style={{ backgroundColor: swatch }}
                   />
@@ -3311,7 +3310,7 @@ function PageStyleDialog({
               aria-label={`${template} paper preview`}
               className="h-full w-full object-cover object-top"
             />
-            <span className="absolute bottom-2 right-2 rounded-full bg-foreground/60 px-1.5 py-0.5 text-[9px] font-semibold text-background">
+            <span className="absolute bottom-2 right-2 rounded-full bg-foreground/60 px-1.5 py-0.5 text-[10px] font-semibold text-background">
               {pattern}%
             </span>
           </div>
@@ -3451,7 +3450,7 @@ function InkSizeDialog({
             step={0.5}
             aria-label="Ink stroke width"
           />
-          <div className="flex justify-between text-[9px] text-muted-foreground">
+          <div className="flex justify-between text-[10px] text-muted-foreground">
             <span>Hairline</span>
             <span>Bold</span>
           </div>
@@ -3733,7 +3732,7 @@ function ToolRibbon({
                   aria-pressed={color === item}
                   title={item}
                   className={cn(
-                    "size-[18px] rounded-full transition-transform hover:scale-110",
+                    "size-[18px] rounded-full transition-transform",
                     color === item
                       ? "ring-2 ring-primary ring-offset-2 ring-offset-surface"
                       : "ring-1 ring-border",
@@ -3798,7 +3797,7 @@ function ToolRibbon({
                 <span className="text-[10px] font-semibold tabular-nums">
                   {pageNumber}/{pageCount}
                 </span>
-                <span className="text-[8px] uppercase tracking-wide text-muted-foreground">
+                <span className="text-xs font-semibold text-muted-foreground">
                   page
                 </span>
               </div>
@@ -3836,7 +3835,7 @@ function ToolRibbon({
             <span className="text-[10px] font-semibold tabular-nums">
               {Math.round(zoom * 100)}%
             </span>
-            <span className="text-[8px] uppercase tracking-wide text-muted-foreground">zoom</span>
+            <span className="text-xs font-semibold text-muted-foreground">zoom</span>
           </div>
           <RibbonButton
             icon={ZoomIn}
@@ -3926,7 +3925,7 @@ function RibbonGroup({
       )}
     >
       <div className="flex items-start gap-0.5">{children}</div>
-      <p className="mt-0.5 text-center text-[8px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/65">
+      <p className="mt-0.5 text-center text-xs font-semibold text-muted-foreground/65">
         {label}
       </p>
     </div>
@@ -3961,7 +3960,7 @@ function RibbonButton({
       aria-pressed={pressed}
       disabled={disabled}
       className={cn(
-        "flex h-9 w-[52px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 text-[9px] leading-none transition-colors",
+        "flex h-9 w-[52px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 text-[10px] leading-none transition-colors",
         active
           ? "bg-primary/15 text-primary ring-1 ring-inset ring-primary/25"
           : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",

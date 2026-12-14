@@ -21,11 +21,13 @@
  *    which every client derives the same room list with the room seed
  *    (`selectRoomQuestions` in live-room-logic.ts).
  *
- * One consequence worth knowing: `saveShareLink` upserts on
- * (owner, resource_type, resource_id), so if the host already shared this
- * deck, creating a room reuses that link's token and refreshes its payload
- * to the deck's current contents. The room therefore always plays the
- * deck as it is right now — the same behaviour as re-sharing a deck.
+ * Security (SEC-08): the snapshot uses a scoped, one-off resource id
+ * (`live-room:<random>`), never the deck's own id. `saveShareLink`
+ * upserts on (owner, resource_type, resource_id), so reusing the deck
+ * id silently downgraded the host's existing restricted share link to
+ * "anyone", wiped its slug/emails and rotated its token. The scoped
+ * row is anyone-with-the-token (unguessable, participant-visible only)
+ * and expires after 7 days via the security migration's expires_at.
  */
 import { createId } from "@/lib/id";
 import { buildDeckShareSnapshot, createViewerDeckCopy } from "@/lib/share-content";
@@ -43,11 +45,12 @@ export async function createRoomSnapshot(deck: Deck, ownerId: string): Promise<s
   const settings = await saveShareLink({
     ownerId,
     resourceType: "deck",
-    resourceId: deck.id,
+    resourceId: `live-room:${createId("room-snapshot")}`,
     title: deck.title,
     payload: snapshot,
     visibility: "anyone",
     allowedEmails: [],
+    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
   });
   return settings.token;
 }

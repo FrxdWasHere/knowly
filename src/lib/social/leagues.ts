@@ -28,6 +28,7 @@ import {
   demoGetMyWeeklyEntry,
   isDemoSocialActive,
 } from "./demo-social";
+import { getPrivacyPreferences } from "./privacy-preferences";
 
 /** This week's Monday key (local calendar). Defaults to the current week. */
 export function currentWeekStart(now: Date = new Date()): string {
@@ -66,6 +67,16 @@ export async function syncWeeklyXp(
       return socialError("unavailable", "No demo league entry for that week.");
     }
     return { ok: true, data: entry.data };
+  }
+  // Privacy opt-out (audit item 6): weekly XP stays on the device.
+  // Return the existing row (if any) so standings still render.
+  if (!getPrivacyPreferences().joinLeagues) {
+    const existing = await getMyWeeklyEntry(weekStart);
+    if (!existing.ok) return existing;
+    if (!existing.data) {
+      return socialError("unavailable", "Leagues are off in Settings → Privacy.");
+    }
+    return { ok: true, data: existing.data };
   }
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;

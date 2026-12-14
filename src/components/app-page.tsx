@@ -43,8 +43,19 @@ export function AppPage({ children }: { children: ReactNode }) {
 
   if (!hydrated) {
     return (
-      <div className="grid min-h-screen place-items-center">
-        <div className="size-8 animate-spin rounded-full border-2 border-border border-t-primary" />
+      <div
+        className="grid min-h-screen place-items-center"
+        role="status"
+        aria-busy="true"
+        aria-label="Loading your study space"
+      >
+        <div className="flex flex-col items-center gap-4">
+          <div
+            aria-hidden="true"
+            className="size-8 animate-spin rounded-full border-2 border-border border-t-primary"
+          />
+          <p className="text-sm text-muted-foreground">Loading your study space…</p>
+        </div>
       </div>
     );
   }

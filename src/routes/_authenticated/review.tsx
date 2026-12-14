@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Brain, CheckCircle2, Eye, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowLeft, Brain, CheckCircle2, Eye, RotateCcw } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PopoutButton } from "@/components/popout-button";
 import { Button } from "@/components/ui/button";
@@ -406,7 +406,7 @@ function ReviewSession() {
   if (done) {
     return (
       <div className="panel mx-auto max-w-xl p-10 text-center">
-        <Sparkles className="mx-auto size-9 text-primary" />
+        <CheckCircle2 className="mx-auto size-9 text-primary" />
         <h1 className="mt-4 font-display text-3xl font-bold">
           {weakMode ? "Drill complete" : "Review complete"}
         </h1>
@@ -506,7 +506,7 @@ function ReviewSession() {
 
       <div className="mb-6 h-1.5 overflow-hidden rounded-full bg-secondary">
         <div
-          className="h-full rounded-full bg-primary transition-all"
+          className="h-full rounded-full bg-primary transition-paper"
           style={{ width: `${progress}%` }}
         />
       </div>

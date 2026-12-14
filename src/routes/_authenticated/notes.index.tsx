@@ -392,8 +392,8 @@ function NotesLibraryPage() {
             aria-valuemax={pdfProgress.total}
           >
             <div
-              className="h-full rounded-full bg-primary transition-[width]"
-              style={{ width: `${(pdfProgress.page / Math.max(1, pdfProgress.total)) * 100}%` }}
+              className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-(--motion-standard)"
+              style={{ transform: `scaleX(${pdfProgress.page / Math.max(1, pdfProgress.total)})` }}
             />
           </div>
         </div>
@@ -560,7 +560,7 @@ function NotebookCard({
   onDelete: () => void;
 }) {
   return (
-    <div className="panel group flex min-w-0 flex-col overflow-hidden transition-all hover:-translate-y-0.5 hover:border-primary/30">
+    <div className="panel group flex min-w-0 flex-col overflow-hidden transition-paper hover:-translate-y-0.5 hover:border-primary/30">
       <Link
         to="/notes/$notebookId"
         params={{ notebookId: notebook.id }}
@@ -603,7 +603,7 @@ function NotebookCard({
             aria-label={notebook.favorite ? "Remove favourite" : "Favourite notebook"}
             onClick={onFavorite}
             className={cn(
-              "grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-surface-hover",
+              "hit-44 grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-surface-hover",
               notebook.favorite && "text-warning",
             )}
           >

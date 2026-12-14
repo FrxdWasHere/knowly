@@ -16,6 +16,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NOINDEX_META } from "@/lib/site-metadata";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,12 +43,23 @@ import {
   type StoredCopy,
 } from "@/lib/account-devices";
 import { formatBytes } from "@/lib/storage-usage";
+import { deleteMyAccount } from "@/lib/account-deletion";
+import { toast } from "sonner";
 import { hasPendingProfileSync, retryQueuedProfileSyncs } from "@/lib/profile-sync-queue";
 import { upsertMyProfile } from "@/lib/social";
 
 export const Route = createFileRoute("/account")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Account & sync — Knowly" }] }),
+  head: () => ({
+    meta: [
+      { title: "Account & sync — Knowly" },
+      {
+        name: "description",
+        content: "Manage your Knowly account, cloud sync, and your data.",
+      },
+      NOINDEX_META,
+    ],
+  }),
   component: AccountPage,
 });
 
@@ -74,6 +86,7 @@ function AccountPage() {
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
+  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
   const [recoveryBackups, setRecoveryBackups] = useState<RecoveryBackupMeta[]>([]);
   const [recoveryLoading, setRecoveryLoading] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
@@ -603,6 +616,24 @@ function AccountPage() {
                 <LogOut /> Sign out
               </Button>
             </div>
+
+            <div className="border-t border-border pt-4">
+              <p className="text-sm font-medium">Delete account</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                Permanently deletes your sign-in, synced library, profile, friendships, chat
+                messages you sent, activity, league entries, published decks and share links.
+                Your library on this device stays unless you erase it in Settings. Export a
+                backup first if you want to keep anything. This cannot be undone.
+              </p>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => setConfirmDeleteAccount(true)}
+                className="mt-3 border-destructive/50 text-destructive hover:bg-destructive/10"
+              >
+                <Trash2 className="size-4" /> Delete my account
+              </Button>
+            </div>
           </>
         )}
       </section>
@@ -662,6 +693,39 @@ function AccountPage() {
                   : confirmation === "sign-out-everywhere"
                     ? "Sign out everywhere"
                     : "Load cloud copy"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={confirmDeleteAccount} onOpenChange={setConfirmDeleteAccount}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete your Knowly account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently deletes your sign-in, synced library, profile, friendships, chat
+              messages you sent, activity, league entries, published decks and share links from
+              Knowly's server. Copies other people already made cannot be recalled. Your library
+              on this device is not erased. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep my account</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                void run(async () => {
+                  const result = await deleteMyAccount();
+                  if (!result.ok) {
+                    toast.error(result.message);
+                    return;
+                  }
+                  toast.success("Your account and server data were deleted");
+                  await signOut();
+                  void navigate({ to: "/login" });
+                });
+              }}
+            >
+              Delete my account
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

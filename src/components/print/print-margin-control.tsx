@@ -146,7 +146,7 @@ function SideInput({
   const shown = draft ?? String(value);
   return (
     <label className="space-y-1">
-      <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
+      <span className="block text-xs font-semibold text-muted-foreground">
         {label}
       </span>
       <Input

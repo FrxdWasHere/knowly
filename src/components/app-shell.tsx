@@ -73,6 +73,7 @@ import { CommandPalette, useCommandPalette } from "@/components/command-palette"
 import { ImportPanel } from "@/components/import-panel";
 import { DeveloperDashboard } from "@/components/developer-dashboard";
 import { toast } from "sonner";
+import { smoothScrollBehavior } from "@/lib/reduced-motion";
 
 function resolveNavGroups(
   settings: { id: string; label: string; visible: boolean }[] | undefined,
@@ -97,7 +98,7 @@ function resolveNavGroups(
 
 const navLinkClass = (active: boolean) =>
   cn(
-    "press group relative mb-1 flex items-center gap-2.5 overflow-hidden rounded-xl border-[2px] px-2.5 py-2 text-sm transition-all duration-150",
+    "press group relative mb-1 flex items-center gap-2.5 overflow-hidden rounded-xl border-[2px] px-2.5 py-2 text-sm transition-paper duration-(--motion-fast) [@media(pointer:coarse)]:min-h-11",
     active
       ? "border-border bg-block-lemon text-ink shadow-[3px_3px_0_0_var(--shadow-ink)]"
       : "border-transparent text-sidebar-foreground/75 hover:border-border hover:bg-surface-2 hover:text-sidebar-accent-foreground",
@@ -105,7 +106,7 @@ const navLinkClass = (active: boolean) =>
 
 const navIconClass = (active: boolean) =>
   cn(
-    "grid size-7 shrink-0 place-items-center rounded-lg border-[2px] transition-colors duration-150",
+    "grid size-7 shrink-0 place-items-center rounded-lg border-[2px] transition-colors duration-(--motion-fast)",
     active
       ? "border-border bg-surface text-foreground"
       : "border-transparent bg-transparent text-sidebar-foreground/80 group-hover:border-border group-hover:bg-surface group-hover:text-foreground",
@@ -135,7 +136,7 @@ function NavRow({
           <span
             className={cn(
               "mt-0.5 block truncate text-[10px] leading-tight transition-colors",
-              active ? "text-ink/60" : "text-muted-foreground/70 group-hover:text-muted-foreground",
+              active ? "text-ink/60" : "text-muted-foreground group-hover:text-muted-foreground",
             )}
           >
             {item.hint}
@@ -405,7 +406,7 @@ export function AppShell({
                   label: "Resource",
                   icon: BookOpen,
                   exact: true,
-                  onClick: () => window.scrollTo({ top: 0, behavior: "smooth" }),
+                  onClick: () => window.scrollTo({ top: 0, behavior: smoothScrollBehavior() }),
                 },
               ],
             },
@@ -553,12 +554,12 @@ export function AppShell({
         <item.icon className="size-3.5 shrink-0" />
         <span className="truncate">{item.label}</span>
         {item.to === "/review" && dueCount > 0 && (
-          <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-primary/15 px-1 text-[9px] font-bold tabular-nums text-primary">
+          <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-primary/15 px-1 text-[10px] font-bold tabular-nums text-primary">
             {dueCount > 99 ? "99+" : dueCount}
           </span>
         )}
         {item.to === "/friends" && pendingFriendRequests > 0 && (
-          <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[9px] font-bold tabular-nums text-destructive-foreground">
+          <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold tabular-nums text-destructive-foreground">
             {pendingFriendRequests > 99 ? "99+" : pendingFriendRequests}
           </span>
         )}
@@ -584,6 +585,14 @@ export function AppShell({
 
   return (
     <div className="workspace relative flex min-h-screen w-full">
+      {/* Keyboard/screen-reader skip link (audit item 18): first tab
+          stop, visible only on focus. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:border-2 focus:border-border focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-bold"
+      >
+        Skip to main content
+      </a>
       {!sharedView && wallpaper && !state.settings.potatoMode && (
         <>
           <div
@@ -600,7 +609,7 @@ export function AppShell({
       )}
       <aside
         className={cn(
-          "sticky top-0 z-10 hidden h-screen shrink-0 flex-col overflow-hidden border-r-[3px] border-sidebar-border bg-sidebar transition-[width] duration-200 md:flex",
+          "sticky top-0 z-10 hidden h-screen shrink-0 flex-col overflow-hidden border-r-[3px] border-sidebar-border bg-sidebar transition-[width] duration-(--motion-standard) md:flex",
           courseMode ? "w-64 lg:w-[304px]" : collapsed ? "w-[76px]" : "md:w-56 lg:w-64",
         )}
       >
@@ -627,7 +636,7 @@ export function AppShell({
                     <span className="size-1.5 rounded-full bg-success shadow-[0_0_8px_var(--success)]" />
                   </div>
                   {sharedView ? (
-                    <p className="mt-1.5 truncate text-[10px] uppercase tracking-[0.16em] text-muted-foreground/60">
+                    <p className="mt-1.5 truncate text-xs font-semibold text-muted-foreground">
                       {typeof sharedView === "object"
                         ? sharedView.kind === "module"
                           ? "Module preview"
@@ -635,7 +644,7 @@ export function AppShell({
                         : "Shared resource"}
                     </p>
                   ) : (
-                    <p className="mt-1.5 inline-flex max-w-full items-center gap-1 truncate text-[10px] uppercase tracking-[0.16em] text-muted-foreground/60">
+                    <p className="mt-1.5 inline-flex max-w-full items-center gap-1 truncate text-xs font-semibold text-muted-foreground">
                       {avatarUrl ? (
                         <img
                           src={avatarUrl}
@@ -655,8 +664,7 @@ export function AppShell({
             <nav className="relative flex-1 overflow-y-auto px-3 pb-2">
               {collapsed ? (
                 visibleNavGroups.map((group) => (
-                  <div key={group.id} className="mt-4 space-y-0.5 first:mt-1">
-                    <div aria-hidden className="mx-3 mb-2 border-t border-sidebar-border" />
+                  <div key={group.id} className="mt-5 space-y-0.5 first:mt-1">
                     {group.items.map((item, index) => {
                       const active = isNavItemActive(item, pathname, search, group.items);
                       const icon = (
@@ -696,12 +704,6 @@ export function AppShell({
                       return (
                         <div key={`${group.id}-${item.to}-${item.label}-${index}`}>
                           {button}
-                          {index < group.items.length - 1 && (
-                            <div
-                              aria-hidden
-                              className="mx-2.5 my-0.5 border-t border-sidebar-border/40"
-                            />
-                          )}
                         </div>
                       );
                     })}
@@ -716,21 +718,18 @@ export function AppShell({
                     );
                     const panelId = `sidebar-section-${group.id.replace(/[^a-z0-9]/gi, "-").toLowerCase()}`;
                     return (
-                      <section key={group.id} className="mt-4 first:mt-1" aria-label={group.label}>
-                        {group.id !== "Home" && (
-                          <div aria-hidden className="mx-3 mb-2 border-t border-sidebar-border" />
-                        )}
+                      <section key={group.id} className="mt-5 first:mt-1" aria-label={group.label}>
                         <button
                           type="button"
                           aria-expanded={!closed}
                           aria-controls={panelId}
                           title={group.hint ? `${group.label} — ${group.hint}` : group.label}
                           onClick={() => toggleGroup(group.id)}
-                          className="press group/head mb-1 flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-left"
+                          className="press group/head mb-1.5 flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-left [@media(pointer:coarse)]:min-h-11"
                         >
                           <span
                             className={cn(
-                              "flex-1 truncate text-[10px] font-bold uppercase tracking-[0.18em] transition-colors",
+                              "flex-1 truncate text-xs font-semibold transition-colors",
                               hasActive ? "text-primary" : "text-muted-foreground",
                             )}
                           >
@@ -744,7 +743,7 @@ export function AppShell({
                           )}
                           <ChevronDown
                             className={cn(
-                              "size-3.5 shrink-0 text-muted-foreground/50 transition-transform duration-300 group-hover/head:text-muted-foreground",
+                              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--motion-emphasized) group-hover/head:text-muted-foreground",
                               closed && "-rotate-90",
                             )}
                           />
@@ -759,12 +758,6 @@ export function AppShell({
                                   dueCount={dueCount}
                                   pendingFriendRequests={pendingFriendRequests}
                                 />
-                                {index < group.items.length - 1 && (
-                                  <div
-                                    aria-hidden
-                                    className="mx-2.5 my-0.5 border-t border-sidebar-border/40"
-                                  />
-                                )}
                               </li>
                             ))}
                           </ul>
@@ -807,8 +800,8 @@ export function AppShell({
                   </div>
                   <div className="mt-2 h-2 overflow-hidden rounded-full border-[2px] border-border bg-surface-2">
                     <div
-                      className="h-full rounded-full bg-primary transition-all duration-700 ease-out"
-                      style={{ width: `${pct}%` }}
+                      className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-[calc(700ms/var(--speed,1))] ease-(--ease-out-paper)"
+                      style={{ transform: `scaleX(${pct / 100})` }}
                     />
                   </div>
                 </div>
@@ -934,7 +927,7 @@ export function AppShell({
                       {demoProfile.display_name}
                       {demoProfile.username ? ` @${demoProfile.username}` : ""}
                     </span>
-                    <span className="hidden rounded-full border border-border bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary sm:inline">
+                    <span className="inline rounded-full border border-border bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary" title="Demo profile — sample data on this device only, not real people">
                       Demo
                     </span>
                     <Button
@@ -1018,7 +1011,7 @@ export function AppShell({
                   if (!group.items.length) return null;
                   return (
                     <section key={group.id} className="py-1">
-                      <h2 className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      <h2 className="px-3 py-1.5 text-xs font-semibold text-muted-foreground">
                         {group.label}
                       </h2>
                       <div className="space-y-0.5">
@@ -1037,7 +1030,7 @@ export function AppShell({
                     Font scale. A− / A+ here so it is one tap away on a
                     phone instead of buried in Settings. */}
                 <section className="border-t border-sidebar-border py-1">
-                  <h2 className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <h2 className="px-3 py-1.5 text-xs font-semibold text-muted-foreground">
                     Text size
                   </h2>
                   <div className="px-3 py-1">
@@ -1056,6 +1049,8 @@ export function AppShell({
         )}
 
         <main
+          id="main-content"
+          tabIndex={-1}
           key={pathname}
           data-full-bleed={fullBleed ? true : undefined}
           className={cn(
@@ -1122,7 +1117,7 @@ function CourseSidebar({
             {course.emoji || "📘"}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            <p className="text-xs font-semibold text-muted-foreground">
               {course.subject}
             </p>
             <h1 className="mt-0.5 line-clamp-2 font-display text-base font-semibold leading-snug">
@@ -1148,8 +1143,8 @@ function CourseSidebar({
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-sidebar-accent">
             <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{ width: `${stats.percent}%`, background: course.color }}
+              className="h-full w-full origin-left rounded-full transition-transform duration-(--motion-entrance) ease-(--ease-out-paper)"
+              style={{ transform: `scaleX(${stats.percent / 100})`, background: course.color }}
             />
           </div>
         </div>
@@ -1234,10 +1229,10 @@ export function CourseOutline({
       </Link>
 
       <div className="mb-2 mt-5 flex items-center justify-between px-2.5">
-        <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/70">
+        <p className="text-xs font-semibold text-muted-foreground">
           Curriculum
         </p>
-        <span className="text-[9px] tabular-nums text-muted-foreground/60">
+        <span className="text-[10px] tabular-nums text-muted-foreground">
           {course.modules.length} modules
         </span>
       </div>
@@ -1282,14 +1277,14 @@ export function CourseOutline({
                   <span className="block truncate text-xs font-semibold leading-5">
                     {module.title}
                   </span>
-                  <span className="block text-[9px] text-muted-foreground">
+                  <span className="block text-[10px] text-muted-foreground">
                     {completed}/{module.lessons.length} lessons
                     {module.quiz ? " · quiz" : ""}
                   </span>
                 </span>
                 <ChevronDown
                   className={cn(
-                    "size-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
+                    "size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--motion-standard)",
                     open && "rotate-180",
                   )}
                 />
@@ -1337,12 +1332,12 @@ export function CourseOutline({
                         )}
                         <span className="min-w-0 flex-1 truncate">{lesson.title}</span>
                         {readPercent > 0 && (
-                          <span className="shrink-0 text-[9px] tabular-nums text-primary">
+                          <span className="shrink-0 text-[10px] tabular-nums text-primary">
                             {readPercent}%
                           </span>
                         )}
                         {lesson.estimatedMinutes ? (
-                          <span className="shrink-0 text-[9px] tabular-nums text-muted-foreground/60">
+                          <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
                             {lesson.estimatedMinutes}m
                           </span>
                         ) : null}
@@ -1365,7 +1360,7 @@ export function CourseOutline({
                     >
                       <FileQuestion className="size-3.5 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1 truncate">{module.quiz.title}</span>
-                      <span className="shrink-0 text-[9px] text-muted-foreground/60">
+                      <span className="shrink-0 text-[10px] text-muted-foreground">
                         {module.quiz.questions.length}q
                       </span>
                     </Link>
@@ -1394,7 +1389,7 @@ export function CourseOutline({
             <GraduationCap className="size-3.5" />
           </span>
           <span className="min-w-0 flex-1 truncate">{course.finalExam.title}</span>
-          <span className="shrink-0 text-[9px] text-muted-foreground">
+          <span className="shrink-0 text-[10px] text-muted-foreground">
             {course.finalExam.questions.length}q
           </span>
         </Link>

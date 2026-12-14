@@ -15,6 +15,7 @@
  */
 import { Link2 } from "lucide-react";
 import type { LinkPreview } from "@/lib/social/chat-express";
+import { isSafeHttpsUrl } from "@/lib/safe-url";
 
 function domainOf(url: string): string {
   try {
@@ -26,7 +27,10 @@ function domainOf(url: string): string {
 
 /** One preview card. Renders nothing when the preview has no usable content. */
 export function ChatLinkPreview({ preview }: { preview: LinkPreview }) {
-  const hasContent = preview.title || preview.description || preview.image_url;
+  // SEC-36: preview URLs are untrusted; https only.
+  if (!isSafeHttpsUrl(preview.url)) return null;
+  const imageUrl = isSafeHttpsUrl(preview.image_url) ? preview.image_url : undefined;
+  const hasContent = preview.title || preview.description || imageUrl;
   if (!hasContent) return null;
   return (
     <a
@@ -36,10 +40,11 @@ export function ChatLinkPreview({ preview }: { preview: LinkPreview }) {
       aria-label={`Open link: ${preview.title ?? preview.url}`}
       className="mt-1.5 flex max-w-md gap-3 overflow-hidden rounded-xl border border-border bg-surface text-left transition-colors hover:border-primary/50"
     >
-      {preview.image_url ? (
+      {imageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={preview.image_url}
+          src={imageUrl}
+          referrerPolicy="no-referrer"
           alt=""
           aria-hidden
           loading="lazy"

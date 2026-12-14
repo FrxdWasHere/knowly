@@ -15,10 +15,11 @@ import {
   Play,
   RotateCcw,
   SkipForward,
+  Skull,
   Sparkles,
   StickyNote,
-  Skull,
   Timer,
+  Trophy,
   X,
   Zap,
 } from "lucide-react";
@@ -1009,7 +1010,7 @@ function RoundsSession() {
     return shell(
       <div className="panel p-8 text-center">
         <span className="mx-auto grid size-14 place-items-center rounded-full bg-primary/15 text-primary">
-          <Sparkles className="size-7" />
+          <Trophy className="size-7" />
         </span>
         <h1 className="mt-4 font-display text-3xl font-bold">Session complete</h1>
         <p className="mt-1 text-sm text-muted-foreground">{deck.title}</p>
@@ -1110,7 +1111,7 @@ function RoundsSession() {
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
             <div
-              className="h-full rounded-full bg-warning transition-all"
+              className="h-full rounded-full bg-warning transition-paper"
               style={{ width: `${bossMax ? (bossHp / bossMax) * 100 : 0}%` }}
             />
           </div>
@@ -1120,7 +1121,7 @@ function RoundsSession() {
       {settings.showProgressBars && !isBoss && (
         <div className="mb-5 h-1.5 overflow-hidden rounded-full bg-secondary">
           <div
-            className="h-full rounded-full bg-primary transition-all"
+            className="h-full rounded-full bg-primary transition-paper"
             style={{ width: `${roundPct}%` }}
           />
         </div>
@@ -1502,7 +1503,7 @@ function HeartBar({ hearts }: { hearts: number }) {
           key={i}
           className={cn(
             "size-4",
-            i < hearts ? "fill-destructive text-destructive" : "text-muted-foreground/40",
+            i < hearts ? "fill-destructive text-destructive" : "text-muted-foreground",
           )}
         />
       ))}
@@ -1544,7 +1545,7 @@ function RecapList({ answers, questions }: { answers: AnswerRecord[]; questions:
                   // fills, near-black on the lightened dark-mode fills.
                   // The skipped dot keeps its grey fill with the page
                   // background as the glyph colour in both themes.
-                  "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full text-[9px]",
+                  "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full text-[10px]",
                   a.skipped
                     ? "bg-muted-foreground text-background"
                     : a.correct

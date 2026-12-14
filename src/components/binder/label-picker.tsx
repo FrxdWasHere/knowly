@@ -144,7 +144,7 @@ export function LabelColorRow({
           aria-pressed={value === color}
           onClick={() => onChange(color)}
           className={cn(
-            "size-7 rounded-full ring-2 ring-offset-2 ring-offset-transparent transition-transform hover:scale-110",
+            "size-7 rounded-full ring-2 ring-offset-2 ring-offset-transparent transition-transform",
             value === color ? "ring-primary" : "ring-transparent",
           )}
         >

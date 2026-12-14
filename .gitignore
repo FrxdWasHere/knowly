@@ -50,3 +50,11 @@ src-tauri/binaries/
 .env
 .env.*
 !.env.example
+# Signing key material — never commit (SEC-27). The Android release
+# keystore lives in GitHub Secrets / Fred's machine only.
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key

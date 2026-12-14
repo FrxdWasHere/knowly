@@ -22,7 +22,13 @@
  * Required secrets (Supabase Dashboard → Edge Functions → Secrets):
  *   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
  *   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
- * (e.g. VAPID_SUBJECT=mailto:hello@example.com).
+ *   (e.g. VAPID_SUBJECT=mailto:hello@example.com),
+ *   CHAT_PUSH_WEBHOOK_SECRET — a long random string that the Database
+ *   Webhook must send back in the `x-knowly-webhook-secret` header
+ *   (SEC-02). The publishable/anon key is public, so it proves nothing;
+ *   without the secret header the function refuses to run. The payload
+ *   is never trusted either: only the message id is read from it, and
+ *   the row is re-fetched with the service role before anything sends.
  */
 import webpush from "npm:web-push@3.6.7";
 
@@ -31,12 +37,56 @@ const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const VAPID_PUBLIC_KEY = Deno.env.get("VAPID_PUBLIC_KEY") ?? "";
 const VAPID_PRIVATE_KEY = Deno.env.get("VAPID_PRIVATE_KEY") ?? "";
 const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT") ?? "mailto:knowly@example.com";
+const WEBHOOK_SECRET = Deno.env.get("CHAT_PUSH_WEBHOOK_SECRET") ?? "";
 
 interface ChatMessageRecord {
   id: string;
   thread_id: string;
   sender_id: string;
   body: string;
+  created_at?: string;
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Constant-time string compare (lengths leak, contents do not). */
+function secretMatches(provided: string, expected: string): boolean {
+  if (!expected || provided.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) {
+    diff |= provided.charCodeAt(i) ^ expected.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+// Best-effort idempotency + per-thread rate cap within one warm
+// instance (SEC-02): webhook retries must not double-push, and a
+// burst in one thread must not become a push storm. Durable
+// idempotency would need a table; the freshness check below bounds
+// replays across instances.
+const recentMessageIds = new Map<string, number>();
+const recentThreadPushes = new Map<string, number[]>();
+const MAX_PUSHES_PER_THREAD_PER_MINUTE = 30;
+
+function alreadyPushed(messageId: string): boolean {
+  const now = Date.now();
+  for (const [id, at] of recentMessageIds) {
+    if (now - at > 10 * 60 * 1000) recentMessageIds.delete(id);
+  }
+  if (recentMessageIds.has(messageId)) return true;
+  recentMessageIds.set(messageId, now);
+  return false;
+}
+
+function threadRateLimited(threadId: string): boolean {
+  const now = Date.now();
+  const hits = (recentThreadPushes.get(threadId) ?? []).filter(
+    (at) => now - at < 60 * 1000,
+  );
+  hits.push(now);
+  recentThreadPushes.set(threadId, hits);
+  return hits.length > MAX_PUSHES_PER_THREAD_PER_MINUTE;
 }
 
 interface ThreadMemberRow {
@@ -75,7 +125,8 @@ async function rest<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!res.ok) {
-    throw new Error(`Supabase REST ${path} failed: ${res.status} ${await res.text()}`);
+    await res.text().catch(() => "");
+    throw new Error(`Supabase REST request failed: ${res.status}`);
   }
   return (await res.json()) as T;
 }
@@ -103,6 +154,15 @@ Deno.serve(async (req: Request) => {
       { status: 500, headers: { "Content-Type": "application/json" } },
     );
   }
+  // SEC-02: only the Database Webhook may call this. Fail closed when
+  // the secret is not configured — a push function anyone can trigger
+  // with the public anon key is an impersonation/spam primitive.
+  if (!secretMatches(req.headers.get("x-knowly-webhook-secret") ?? "", WEBHOOK_SECRET)) {
+    return new Response(JSON.stringify({ ok: false, error: "Unauthorized" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
 
   let payload: unknown;
   try {
@@ -115,19 +175,51 @@ Deno.serve(async (req: Request) => {
   }
 
   // Database webhook shape: { type: "INSERT", table: "chat_messages",
-  // record: {...} }. Direct calls may send { record } or the row itself.
-  const record = (payload as { record?: ChatMessageRecord })?.record ??
-    (payload as ChatMessageRecord);
-  if (
-    !record ||
-    typeof record.thread_id !== "string" ||
-    typeof record.sender_id !== "string" ||
-    typeof record.body !== "string"
-  ) {
+  // record: {...} }. Only the id is taken from the payload; the row is
+  // re-fetched below and every field used comes from the database.
+  const claimedId = (payload as { record?: { id?: unknown } })?.record?.id ??
+    (payload as { id?: unknown })?.id;
+  if (typeof claimedId !== "string" || !UUID_PATTERN.test(claimedId)) {
     return new Response(
       JSON.stringify({ ok: false, error: "Payload is not a chat message row" }),
       { status: 400, headers: { "Content-Type": "application/json" } },
     );
+  }
+  if (alreadyPushed(claimedId)) {
+    return Response.json({ ok: true, sent: 0, skipped: 0, duplicate: true });
+  }
+
+  let record: ChatMessageRecord;
+  try {
+    const rows = await rest<ChatMessageRecord[]>(
+      `chat_messages?id=eq.${encodeURIComponent(claimedId)}&select=id,thread_id,sender_id,body,created_at`,
+    );
+    if (!rows[0]) {
+      return Response.json({ ok: true, sent: 0, skipped: 0, missing: true });
+    }
+    record = rows[0];
+  } catch (err) {
+    console.error("[chat-push] message lookup failed:", err);
+    return new Response(JSON.stringify({ ok: false, error: "chat-push failed" }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  if (
+    !UUID_PATTERN.test(record.thread_id) ||
+    !UUID_PATTERN.test(record.sender_id) ||
+    typeof record.body !== "string"
+  ) {
+    return Response.json({ ok: true, sent: 0, skipped: 0, missing: true });
+  }
+  // Replay bound: a webhook delivery for an old message is a retry or
+  // a forgery attempt, not a new-message push.
+  const createdMs = record.created_at ? Date.parse(record.created_at) : NaN;
+  if (Number.isFinite(createdMs) && Date.now() - createdMs > 10 * 60 * 1000) {
+    return Response.json({ ok: true, sent: 0, skipped: 0, stale: true });
+  }
+  if (threadRateLimited(record.thread_id)) {
+    return Response.json({ ok: true, sent: 0, skipped: 0, rateLimited: true });
   }
 
   webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
@@ -138,15 +230,15 @@ Deno.serve(async (req: Request) => {
     let members: ThreadMemberRow[];
     try {
       members = await rest<ThreadMemberRow[]>(
-        `chat_thread_members?thread_id=eq.${record.thread_id}&select=user_id,muted`,
+        `chat_thread_members?thread_id=eq.${encodeURIComponent(record.thread_id)}&select=user_id,muted`,
       );
     } catch {
       members = await rest<ThreadMemberRow[]>(
-        `chat_thread_members?thread_id=eq.${record.thread_id}&select=user_id`,
+        `chat_thread_members?thread_id=eq.${encodeURIComponent(record.thread_id)}&select=user_id`,
       );
     }
     const recipientIds = members
-      .filter((m) => m.user_id !== record.sender_id)
+      .filter((m) => m.user_id !== record.sender_id && UUID_PATTERN.test(m.user_id))
       .map((m) => m.user_id);
     if (recipientIds.length === 0) {
       return Response.json({ ok: true, sent: 0, skipped: 0 });
@@ -154,8 +246,8 @@ Deno.serve(async (req: Request) => {
     const mutedById = new Map(members.map((m) => [m.user_id, m.muted === true]));
 
     const [threadRows, senderRows, recipientProfiles] = await Promise.all([
-      rest<ThreadRow[]>(`chat_threads?id=eq.${record.thread_id}&select=id,kind,title`),
-      rest<ProfileRow[]>(`profiles?id=eq.${record.sender_id}&select=id,display_name,username`),
+      rest<ThreadRow[]>(`chat_threads?id=eq.${encodeURIComponent(record.thread_id)}&select=id,kind,title`),
+      rest<ProfileRow[]>(`profiles?id=eq.${encodeURIComponent(record.sender_id)}&select=id,display_name,username`),
       rest<ProfileRow[]>(
         `profiles?id=in.(${recipientIds.join(",")})&select=id,display_name,username`,
       ),
@@ -170,6 +262,7 @@ Deno.serve(async (req: Request) => {
     // Muted threads only push on a direct @mention of the recipient.
     const profilesById = new Map(recipientProfiles.map((p) => [p.id, p]));
     const unmutedOrMentioned = recipientIds.filter((id) => {
+      if (!UUID_PATTERN.test(id)) return false;
       if (!mutedById.get(id)) return true;
       const profile = profilesById.get(id);
       return profile ? isMentioned(record.body, profile) : false;
@@ -205,7 +298,7 @@ Deno.serve(async (req: Request) => {
           failed += 1;
           const status = (err as { statusCode?: number })?.statusCode;
           if (status === 404 || status === 410) deadEndpoints.push(sub.endpoint);
-          console.error(`[chat-push] send failed for ${sub.endpoint}:`, err);
+          console.error("[chat-push] send failed:", err);
         }
       }),
     );
@@ -223,10 +316,7 @@ Deno.serve(async (req: Request) => {
   } catch (err) {
     console.error("[chat-push] failed:", err);
     return new Response(
-      JSON.stringify({
-        ok: false,
-        error: err instanceof Error ? err.message : "chat-push failed",
-      }),
+      JSON.stringify({ ok: false, error: "chat-push failed" }),
       { status: 500, headers: { "Content-Type": "application/json" } },
     );
   }

@@ -329,7 +329,7 @@ function CourseEditorPage() {
                     aria-label={`Use ${color}`}
                     onClick={() => patch({ color })}
                     className={cn(
-                      "size-8 rounded-full ring-2 ring-offset-2 ring-offset-background transition-transform hover:scale-110",
+                      "size-8 rounded-full ring-2 ring-offset-2 ring-offset-background transition-transform",
                       draft.color === color ? "ring-primary" : "ring-transparent",
                     )}
                     style={{ background: color }}
@@ -540,7 +540,7 @@ function LessonEditor({
         onClick={() => setOpen((value) => !value)}
         className="flex w-full items-center gap-3 p-3 text-left"
       >
-        <GripVertical className="size-4 shrink-0 text-muted-foreground/50" />
+        <GripVertical className="size-4 shrink-0 text-muted-foreground" />
         <span className="grid size-6 shrink-0 place-items-center rounded-full bg-background text-xs font-semibold">
           {index + 1}
         </span>

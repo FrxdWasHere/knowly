@@ -127,6 +127,7 @@ import type {
   StudyRoom,
 } from "@/lib/social/types";
 import { cn } from "@/lib/utils";
+import { smoothScrollBehavior } from "@/lib/reduced-motion";
 
 /** Profiles by user id, as the route loads them (friends + thread members). */
 export type ProfileMap = Map<string, PublicProfileSummary | SocialProfile>;
@@ -494,6 +495,7 @@ export function ChatRail({
             ) : summary.thread.icon_image ? (
               <img
                 src={summary.thread.icon_image}
+                referrerPolicy="no-referrer"
                 alt=""
                 aria-hidden
                 className="size-12 rounded-2xl object-cover transition-[border-radius] hover:rounded-full"
@@ -572,7 +574,7 @@ function RailIcon({
     <div className="relative shrink-0">
       <span
         className={cn(
-          "absolute -left-3 top-1/2 w-1 -translate-y-1/2 rounded-r-full bg-foreground transition-all",
+          "absolute -left-3 top-1/2 w-1 -translate-y-1/2 rounded-r-full bg-foreground transition-paper",
           selected ? "h-10" : unread ? "h-2.5" : "h-0",
         )}
         aria-hidden
@@ -584,7 +586,7 @@ function RailIcon({
         aria-current={selected || undefined}
         title={title}
         className={cn(
-          "block shrink-0 transition-transform hover:scale-[1.03]",
+          "block shrink-0 transition-shadow hover:ring-2 hover:ring-primary/50",
           shape === "circle" ? "rounded-full" : "rounded-2xl",
           selected && "ring-2 ring-primary",
         )}
@@ -617,7 +619,7 @@ export function StudyRoomList({
 }) {
   return (
     <div>
-      <h3 className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+      <h3 className="px-3 pb-1 pt-3 text-xs font-semibold text-muted-foreground">
         Study Rooms — {rooms.length}
       </h3>
       {rooms.length === 0 ? (
@@ -729,7 +731,7 @@ export function ChatThreadListItem({
               if (otherId) onAvatarClick?.(otherId, event);
             }}
             aria-label={`View ${other.display_name}'s profile`}
-            className="rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+            className="rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-primary"
           >
             <SocialAvatar
               avatarEmoji={other.avatar_emoji}
@@ -753,6 +755,7 @@ export function ChatThreadListItem({
         ) : summary.thread.icon_image ? (
           <img
             src={summary.thread.icon_image}
+            referrerPolicy="no-referrer"
             alt=""
             aria-hidden
             className="size-9 shrink-0 rounded-lg object-cover"
@@ -1211,7 +1214,7 @@ function ChatMessageRow({
             aria-label={
               sender ? `View ${sender.display_name}'s profile` : "View this person's profile"
             }
-            className="rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+            className="rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-primary"
           >
             {sender ? (
               <SocialAvatar
@@ -1605,7 +1608,7 @@ export function ChatMessageList({
             onClick={() =>
               listRef.current?.scrollTo({
                 top: listRef.current.scrollHeight,
-                behavior: "smooth",
+                behavior: smoothScrollBehavior(),
               })
             }
             className="shadow-md"
@@ -1692,7 +1695,7 @@ export function ChatMemberList({
               type="button"
               onClick={(event) => onAvatarClick?.(id, event)}
               aria-label={`View ${name}'s profile`}
-              className="rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-primary"
+              className="rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-primary"
             >
               {profile ? (
                 <SocialAvatar
@@ -1772,7 +1775,7 @@ export function ChatMemberList({
         <>
           {onlineOrdered.length > 0 && (
             <>
-              <h3 className="px-1 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+              <h3 className="px-1 pb-2 pt-1 text-xs font-semibold text-muted-foreground">
                 Online — {onlineOrdered.length}
               </h3>
               <ul className="space-y-0.5">{onlineOrdered.map(renderMemberRow)}</ul>
@@ -1780,7 +1783,7 @@ export function ChatMemberList({
           )}
           {offlineOrdered.length > 0 && (
             <>
-              <h3 className="px-1 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+              <h3 className="px-1 pb-2 pt-1 text-xs font-semibold text-muted-foreground">
                 Offline — {offlineOrdered.length}
               </h3>
               <ul className="space-y-0.5">{offlineOrdered.map(renderMemberRow)}</ul>
@@ -1789,7 +1792,7 @@ export function ChatMemberList({
         </>
       ) : (
         <>
-          <h3 className="px-1 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+          <h3 className="px-1 pb-2 pt-1 text-xs font-semibold text-muted-foreground">
             Members — {memberIds.length}
           </h3>
           <ul className="space-y-0.5">{memberIds.map(renderMemberRow)}</ul>

@@ -21,7 +21,7 @@ export function QuestionRationales({ question }: { question: Question }) {
 
     return (
       <div className="mt-3">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <p className="text-xs font-semibold text-muted-foreground">
           Why each option
         </p>
         <ul className="mt-2 grid gap-2">
@@ -67,7 +67,7 @@ export function QuestionRationales({ question }: { question: Question }) {
     <div className="mt-3 space-y-3">
       {question.explanation && (
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="text-xs font-semibold text-muted-foreground">
             Why this answer is correct
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -77,7 +77,7 @@ export function QuestionRationales({ question }: { question: Question }) {
       )}
       {question.incorrectExplanation && (
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="text-xs font-semibold text-muted-foreground">
             Common mistakes
           </p>
           <p className="mt-1 text-sm text-muted-foreground">

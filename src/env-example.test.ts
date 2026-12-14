@@ -22,9 +22,19 @@ describe(".env.example (#119)", () => {
       "VITE_SUPABASE_URL",
       "VITE_SUPABASE_PUBLISHABLE_KEY",
       "VITE_DEV_HATCH_PASSWORD",
+      "VITE_ENABLE_DEV_HATCH",
+      "VITE_TENOR_API_KEY",
+      "VITE_VAPID_PUBLIC_KEY",
     ]) {
       // Empty value, no secret committed.
       expect(text).toMatch(new RegExp(`^${key}=$`, "m"));
+    }
+  });
+
+  it("has no filled-in values anywhere (SEC-26)", () => {
+    const text = readFileSync(ENV_EXAMPLE, "utf8");
+    for (const line of text.split("\n")) {
+      if (/^[A-Z_]+=/.test(line)) expect(line).toMatch(/^[A-Z_]+=$/);
     }
   });
 

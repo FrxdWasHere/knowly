@@ -32,20 +32,20 @@ describe("ProfileChip verified badge", () => {
     const profiles = new Map([["user-b", profile({ is_verified: true })]]);
     const html = renderToStaticMarkup(<ProfileChip profiles={profiles} userId="user-b" />);
     expect(html).toContain("Jade");
-    expect(html).toContain('aria-label="Verified account"');
-    expect(html).toContain("Verified account");
+    expect(html).toContain('aria-label="Verified by Knowly&#x27;s operator"');
+    expect(html).toContain("Verified by Knowly&#x27;s operator");
   });
 
   it("shows no check for an unverified profile", () => {
     const profiles = new Map([["user-b", profile({ is_verified: false })]]);
     const html = renderToStaticMarkup(<ProfileChip profiles={profiles} userId="user-b" />);
     expect(html).toContain("Jade");
-    expect(html).not.toContain("Verified account");
+    expect(html).not.toContain("Verified by Knowly's operator");
   });
 
   it("shows no check while the profile row has not loaded", () => {
     const html = renderToStaticMarkup(<ProfileChip profiles={new Map()} userId="user-b" />);
     expect(html).toContain("Someone");
-    expect(html).not.toContain("Verified account");
+    expect(html).not.toContain("Verified by Knowly's operator");
   });
 });

@@ -12,6 +12,7 @@ import {
   TrendingDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { IconSwap } from "@/components/ui/icon-swap";
 import { Badge } from "@/components/ui/badge";
 import { formatDuration, TYPE_LABELS } from "@/lib/answers";
 import { MathText } from "@/components/math/math-text";
@@ -179,7 +180,7 @@ export function QuizReport({
                 strokeDasharray={circumference}
                 strokeDashoffset={ringOffset}
                 className={cn(
-                  "transition-all duration-1000",
+                  "transition-[stroke-dashoffset] duration-[calc(1000ms/var(--speed,1))] ease-(--ease-out-paper)",
                   result.passed ? "stroke-success" : "stroke-destructive",
                 )}
               />
@@ -234,7 +235,7 @@ export function QuizReport({
 
         {/* Answer timeline strip */}
         <div className="mt-8">
-          <p className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground">
+          <p className="mb-2 text-xs font-semibold text-muted-foreground">
             Answer timeline
           </p>
           <div className="flex flex-wrap gap-1">
@@ -305,9 +306,9 @@ export function QuizReport({
           <Button variant="secondary" disabled={!wrong.length} onClick={onRetryIncorrect}>
             <Repeat /> Retry missed ({wrong.length})
           </Button>
-          <Button variant="outline" onClick={copyReport}>
-            {copied ? <CheckCheck className="text-success" /> : <Copy />}
-            {copied ? "Copied!" : "Copy report"}
+          <Button variant="outline" className={copied ? "anim-confirm" : undefined} onClick={copyReport}>
+            <IconSwap active={copied} on={<CheckCheck className="text-success" />} off={<Copy />} />
+            {copied ? "Copied" : "Copy report"}
           </Button>
           <Button variant="outline" onClick={onBackToSetup}>
             <SlidersHorizontal /> Change quiz settings
@@ -324,7 +325,7 @@ export function QuizReport({
           <div className="panel anim-pop flex items-start gap-3 p-5">
             <Trophy className="mt-0.5 size-5 shrink-0 text-success" />
             <div>
-              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+              <p className="text-xs font-semibold text-muted-foreground">
                 Strongest concept
               </p>
               <p className="text-sm font-semibold">{strongest[0]}</p>
@@ -338,7 +339,7 @@ export function QuizReport({
           <div className="panel anim-pop flex items-start gap-3 p-5">
             <TrendingDown className="mt-0.5 size-5 shrink-0 text-destructive" />
             <div>
-              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+              <p className="text-xs font-semibold text-muted-foreground">
                 Weakest concept
               </p>
               <p className="text-sm font-semibold">{weakest[0]}</p>
@@ -351,7 +352,7 @@ export function QuizReport({
         <div className="panel anim-pop flex items-start gap-3 p-5">
           <TrendingUp className="mt-0.5 size-5 shrink-0 text-primary" />
           <div>
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Pace</p>
+            <p className="text-xs font-semibold text-muted-foreground">Pace</p>
             <p className="text-sm font-semibold">
               {answered > 0
                 ? `${(fastest / 1000).toFixed(1)}s – ${(slowest / 1000).toFixed(1)}s`
@@ -390,10 +391,10 @@ export function QuizReport({
                 <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
                   <div
                     className={cn(
-                      "h-full rounded-full transition-all duration-700",
+                      "h-full w-full origin-left rounded-full transition-transform duration-[calc(700ms/var(--speed,1))] ease-(--ease-out-paper)",
                       pct >= 80 ? "bg-success" : pct >= 50 ? "bg-primary" : "bg-destructive",
                     )}
-                    style={{ width: `${pct}%` }}
+                    style={{ transform: `scaleX(${pct / 100})` }}
                   />
                 </div>
               </div>
@@ -438,10 +439,10 @@ function Breakdown({
               <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
                 <div
                   className={cn(
-                    "h-full rounded-full transition-all duration-700",
+                    "h-full w-full origin-left rounded-full transition-transform duration-[calc(700ms/var(--speed,1))] ease-(--ease-out-paper)",
                     pct >= 80 ? "bg-success" : pct >= 50 ? "bg-primary" : "bg-destructive",
                   )}
-                  style={{ width: `${pct}%` }}
+                  style={{ transform: `scaleX(${pct / 100})` }}
                 />
               </div>
             </div>

@@ -5,9 +5,13 @@ import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
 import { CloudLoadErrorPanel } from "@/components/cloud-load-error-panel";
 import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
+import { NOINDEX_META } from "@/lib/site-metadata";
 
 export const Route = createFileRoute("/auth/callback")({
   ssr: false,
+  head: () => ({
+    meta: [{ title: "Signing you in — Knowly" }, NOINDEX_META],
+  }),
   component: AuthCallbackPage,
 });
 
@@ -37,10 +41,11 @@ function AuthCallbackPage() {
     cloudSettled,
     onboardingComplete: state.onboardingComplete,
   });
+  // SEC-18: never reflect the error_description query param as page
+  // text (phishing-text vector); presence only, fixed wording below.
   const callbackError =
-    typeof window !== "undefined"
-      ? new URLSearchParams(window.location.search).get("error_description")
-      : null;
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).has("error_description");
 
   useEffect(() => {
     if (!loading && isAuthenticated && postSignInDestination) {
@@ -58,7 +63,7 @@ function AuthCallbackPage() {
           <p className="text-sm text-muted-foreground">Supabase isn’t configured for this build.</p>
         ) : callbackError ? (
           <p role="alert" className="text-sm text-destructive">
-            {callbackError}
+            The sign-in link could not be verified. Request a new one and try again.
           </p>
         ) : user && cloudStatus === "error" && !continueOffline ? (
           <CloudLoadErrorPanel

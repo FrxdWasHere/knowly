@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { IconSwap } from "@/components/ui/icon-swap";
 import { InviteCodeQr } from "@/components/social/invite-code-qr";
 import { NotificationBadge } from "@/components/social/notification-badge";
 import { VerifiedBadge } from "@/components/social/profile-chip";
@@ -577,10 +578,10 @@ function FriendsPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="mt-3"
+                    className={codeCopied ? "mt-3 anim-confirm" : "mt-3"}
                     onClick={() => void copyInviteCode()}
                   >
-                    <Copy /> {codeCopied ? "Copied!" : "Copy code"}
+                    <IconSwap active={codeCopied} on={<Check />} off={<Copy />} /> {codeCopied ? "Copied" : "Copy code"}
                   </Button>
                 </div>
                 <div className="flex flex-col items-center gap-2">
@@ -861,7 +862,7 @@ function FriendsPage() {
         description="They'll be removed from your friends list. You can add them again later with a new friend request."
         confirmLabel="Remove friend"
         destructive
-        onConfirm={() => void confirmRemove()}
+        onConfirm={() => confirmRemove()}
       />
       <ConfirmDialog
         open={blockTarget !== null}
@@ -872,7 +873,7 @@ function FriendsPage() {
         description="They won't be able to send you friend requests or see your profile, and they'll disappear from your friends list. You can unblock them later from the Blocked section."
         confirmLabel="Block"
         destructive
-        onConfirm={() => void confirmBlock()}
+        onConfirm={() => confirmBlock()}
       />
       <ConfirmDialog
         open={unblockTarget !== null}
@@ -882,7 +883,7 @@ function FriendsPage() {
         title={`Unblock ${unblockTarget?.name ?? "this person"}?`}
         description="They'll be able to send you a friend request again, and you'll be able to send them one."
         confirmLabel="Unblock"
-        onConfirm={() => void confirmUnblock()}
+        onConfirm={() => confirmUnblock()}
       />
     </div>
   );

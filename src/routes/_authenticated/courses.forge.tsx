@@ -10,6 +10,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { IconSwap } from "@/components/ui/icon-swap";
 import { AppPage } from "@/components/app-page";
 import { PromptStudioNav } from "@/components/prompt-studio-nav";
 import { AutoChoice } from "@/components/auto-choice";
@@ -281,8 +282,8 @@ function CourseForgePage() {
             <Button variant="outline" onClick={createEmpty}>
               <BookPlus className="size-4" /> Blank course
             </Button>
-            <Button onClick={copyPrompt} disabled={smartMode.isLoading || needsFileProcessing}>
-              {copied ? <Check className="size-4" /> : <ClipboardCopy className="size-4" />}
+            <Button className={copied ? "anim-confirm" : undefined} onClick={copyPrompt} disabled={smartMode.isLoading || needsFileProcessing}>
+              <IconSwap active={copied} on={<Check className="size-4" />} off={<ClipboardCopy className="size-4" />} />
               {copied ? "Copied" : "Copy instructions"}
             </Button>
           </>
@@ -671,10 +672,11 @@ function CourseForgePage() {
             <Button
               size="sm"
               variant="outline"
+              className={copied ? "anim-confirm" : undefined}
               onClick={copyPrompt}
               disabled={smartMode.isLoading || needsFileProcessing}
             >
-              {copied ? <Check className="size-4" /> : <ClipboardCopy className="size-4" />}
+              <IconSwap active={copied} on={<Check className="size-4" />} off={<ClipboardCopy className="size-4" />} />
               {copied ? "Copied" : "Copy"}
             </Button>
           </div>
@@ -718,7 +720,8 @@ function Counter({
           type="button"
           variant="outline"
           size="icon"
-          className="size-8 shrink-0"
+          className="hit-44 size-8 shrink-0"
+          aria-label={`Decrease ${label}`}
           onClick={() => onChange(Math.max(min, value - 1))}
         >
           −
@@ -737,7 +740,8 @@ function Counter({
           type="button"
           variant="outline"
           size="icon"
-          className="size-8 shrink-0"
+          className="hit-44 size-8 shrink-0"
+          aria-label={`Increase ${label}`}
           onClick={() => onChange(Math.min(max, value + 1))}
         >
           +

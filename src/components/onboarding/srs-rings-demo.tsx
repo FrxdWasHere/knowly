@@ -30,7 +30,7 @@ const RING_COLORS: Record<SrsRingId, string> = {
  * that ring's cards. Tap a queue item to mark it reviewed: the count drops
  * and the ring's fill shrinks.
  *
- * The rings are plain SVG circles (stroke-dasharray fill, `transition-all`
+ * The rings are plain SVG circles (stroke-dasharray fill, `transition`
  * only). No animation utilities beyond `transition-*`, so Potato Mode
  * degrades them to instant updates.
  */
@@ -89,7 +89,7 @@ export function SrsRingsDemo() {
                     strokeWidth="6"
                     strokeLinecap="round"
                     strokeDasharray={`${fill * circumference} ${circumference}`}
-                    className={cn("transition-all duration-500", RING_COLORS[ring.id])}
+                    className={cn("transition-[stroke-dasharray] duration-(--motion-entrance) ease-(--ease-out-paper)", RING_COLORS[ring.id])}
                     stroke="currentColor"
                   />
                 </svg>

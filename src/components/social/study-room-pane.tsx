@@ -407,9 +407,9 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
                   aria-valuemax={100}
                 >
                   <div
-                    className="h-full bg-primary transition-[width] duration-1000"
+                    className="h-full w-full origin-left bg-primary transition-transform duration-[calc(1000ms/var(--speed,1))] ease-linear"
                     style={{
-                      width: `${Math.min(100, Math.max(0, (1 - cycle.remainingMs / Math.max(1, focusTotalMs)) * 100))}%`,
+                      transform: `scaleX(${Math.min(1, Math.max(0, 1 - cycle.remainingMs / Math.max(1, focusTotalMs)))})`,
                     }}
                   />
                 </div>
@@ -449,9 +449,9 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
                   aria-valuemax={100}
                 >
                   <div
-                    className="h-full bg-primary transition-[width] duration-1000"
+                    className="h-full w-full origin-left bg-primary transition-transform duration-[calc(1000ms/var(--speed,1))] ease-linear"
                     style={{
-                      width: `${Math.min(100, Math.max(0, (1 - cycle.remainingMs / Math.max(1, FOCUS_BREAK_MINUTES * 60_000)) * 100))}%`,
+                      transform: `scaleX(${Math.min(1, Math.max(0, 1 - cycle.remainingMs / Math.max(1, FOCUS_BREAK_MINUTES * 60_000)))})`,
                     }}
                   />
                 </div>

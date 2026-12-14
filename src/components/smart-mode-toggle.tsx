@@ -86,7 +86,7 @@ export function SmartModeToggle({
  */
 export function SmartModeIntro({ className }: { className?: string }) {
   return (
-    <Card className={cn("p-4 bg-gradient-to-br from-primary/5 to-secondary/5", className)}>
+    <Card className={cn("p-4", className)}>
       <div className="flex gap-3">
         <div className="bg-primary/20 p-2 rounded-lg shrink-0">
           <Info className="size-5 text-primary" />

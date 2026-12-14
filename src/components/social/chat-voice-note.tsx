@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, Pause, Play, Send, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { IconSwap } from "@/components/ui/icon-swap";
 import { formatVoiceDuration, MAX_VOICE_DURATION_MS } from "@/lib/social/chat-express";
 
 const SPEEDS = [1, 1.5, 2] as const;
@@ -149,14 +150,14 @@ export function VoiceNoteRecorder({
 
   if (state === "review" && previewUrl) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2">
         <span className="text-sm font-medium tabular-nums">{formatVoiceDuration(elapsedMs)}</span>
         <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">Voice note ready to send</span>
         <button
           type="button"
           onClick={discard}
           aria-label="Discard voice note"
-          className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-surface-2 hover:text-destructive"
+          className="hit-44 grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-surface-2 hover:text-destructive"
         >
           <Trash2 className="size-4" aria-hidden />
         </button>
@@ -165,7 +166,7 @@ export function VoiceNoteRecorder({
           onClick={send}
           disabled={disabled}
           aria-label="Send voice note"
-          className="grid size-8 place-items-center rounded-full bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50"
+          className="hit-44 grid size-8 place-items-center rounded-full bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50"
         >
           <Send className="size-4" aria-hidden />
         </button>
@@ -185,7 +186,7 @@ export function VoiceNoteRecorder({
           type="button"
           onClick={stop}
           aria-label="Stop recording"
-          className="grid size-8 place-items-center rounded-full bg-destructive text-white hover:opacity-90"
+          className="hit-44 grid size-8 place-items-center rounded-full bg-destructive text-white hover:opacity-90"
         >
           <Pause className="size-4" aria-hidden />
         </button>
@@ -271,9 +272,9 @@ export function VoiceNotePlayer({
         type="button"
         onClick={toggle}
         aria-label={playing ? "Pause voice note" : "Play voice note"}
-        className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground hover:opacity-90"
+        className="hit-44 grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground hover:opacity-90"
       >
-        {playing ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
+        <IconSwap active={playing} on={<Pause className="size-4" aria-hidden />} off={<Play className="size-4" aria-hidden />} />
       </button>
       <input
         type="range"

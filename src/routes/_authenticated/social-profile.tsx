@@ -635,7 +635,7 @@ function SocialProfilePage() {
                     }}
                     aria-pressed={avatarEmoji === e && !avatarUrl}
                     className={cn(
-                      "press grid size-10 place-items-center rounded-xl border border-transparent text-lg transition-all hover:scale-110",
+                      "press grid size-10 place-items-center rounded-xl border border-transparent text-lg transition-paper",
                       avatarEmoji === e && !avatarUrl && "scale-110 border-primary bg-primary/15",
                     )}
                   >
@@ -646,7 +646,7 @@ function SocialProfilePage() {
                   type="button"
                   onClick={() => avatarRef.current?.click()}
                   className={cn(
-                    "press inline-flex h-10 items-center gap-1.5 rounded-lg border-2 border-border bg-surface px-3 text-sm font-semibold transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_0_var(--shadow-ink)]",
+                    "press inline-flex h-10 items-center gap-1.5 rounded-lg border-2 border-border bg-surface px-3 text-sm font-semibold transition-paper hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_0_var(--shadow-ink)]",
                     avatarUrl && "border-primary bg-primary/10",
                   )}
                   title="Upload a custom image"
@@ -854,7 +854,7 @@ function SocialProfilePage() {
                     aria-pressed={banner === preset.id}
                     title={preset.label}
                     className={cn(
-                      "press h-12 w-20 rounded-xl border-2 transition-all hover:scale-105",
+                      "press h-12 w-20 rounded-xl border-2 transition-paper",
                       banner === preset.id
                         ? "border-primary ring-2 ring-primary/40"
                         : "border-border",
@@ -938,7 +938,7 @@ function SocialProfilePage() {
                     aria-pressed={themeColor.toLowerCase() === preset.value}
                     title={preset.label}
                     className={cn(
-                      "press size-10 rounded-full border-2 transition-all hover:scale-110",
+                      "press size-10 rounded-full border-2 transition-paper",
                       themeColor.toLowerCase() === preset.value
                         ? "border-primary ring-2 ring-primary/40"
                         : "border-border",
@@ -1040,7 +1040,7 @@ function SocialProfilePage() {
           </p>
         )}
 
-        <Button size="lg" className="w-full" onClick={() => void save()} disabled={saving}>
+        <Button size="lg" className="w-full" onClick={() => void save()} loading={saving}>
           {saving ? "Saving…" : "Save social profile"}
         </Button>
         <p className="text-center text-xs leading-5 text-muted-foreground">

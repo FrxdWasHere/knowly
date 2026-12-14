@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { openImportPanel } from "@/lib/import-panel";
 import {
   matchesLabelFilter,
@@ -146,6 +147,7 @@ function ModulesIndex() {
 
 function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: string) => void }) {
   const { state, updateModule } = useKnowly();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const progress = state.moduleProgress[module.id];
   const percent = moduleProgressPercent(module, progress);
   const activityCount = module.blocks.filter((block) => block.type === "activity").length;
@@ -193,15 +195,24 @@ function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: strin
           <Button
             size="icon"
             variant="ghost"
-            className="size-7 shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
+            className="hit-44-sm size-7 shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
             aria-label={`Delete ${module.title}`}
-            onClick={() => {
-              onDelete(module.id);
-              toast.success("Module deleted");
-            }}
+            onClick={() => setConfirmDelete(true)}
           >
             <Trash2 className="size-3.5" />
           </Button>
+          <ConfirmDialog
+            open={confirmDelete}
+            onOpenChange={setConfirmDelete}
+            title={`Delete “${module.title}”?`}
+            description="This module and its progress will be removed from your library. This cannot be undone."
+            confirmLabel="Delete module"
+            destructive
+            onConfirm={() => {
+              onDelete(module.id);
+              toast.success("Module deleted");
+            }}
+          />
         </div>
 
         {module.objectives[0] && (
@@ -230,7 +241,7 @@ function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: strin
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-surface-2">
             <div
-              className="h-full rounded-full transition-all"
+              className="h-full rounded-full transition-paper"
               style={{ width: `${Math.max(percent, percent ? 6 : 0)}%`, background: module.color }}
             />
           </div>

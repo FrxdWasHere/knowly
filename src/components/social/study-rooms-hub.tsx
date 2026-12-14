@@ -192,7 +192,7 @@ export function StudyRoomsHubPane({ onOpenRoom }: { onOpenRoom: (room: StudyRoom
               className="mt-5 w-full"
               size="lg"
               onClick={() => void handleCreate()}
-              disabled={!configured || creating || !title.trim()}
+              loading={creating} disabled={!configured || !title.trim()}
             >
               {creating ? "Creating room…" : "Create room"}
             </Button>

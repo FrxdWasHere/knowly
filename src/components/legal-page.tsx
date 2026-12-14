@@ -3,16 +3,19 @@ import { ArrowLeft, Flame } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyrightNotice } from "@/components/copyright-notice";
+import { CONTACT_ISSUES_URL } from "@/lib/site-metadata";
 
 export function LegalPage({
   eyebrow,
   title,
   intro,
+  effectiveDate = "November 25, 2026",
   children,
 }: {
   eyebrow: string;
   title: string;
   intro: string;
+  effectiveDate?: string;
   children: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -47,10 +50,10 @@ export function LegalPage({
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-6 py-16 sm:py-24">
-        <p className="text-xs font-semibold uppercase text-primary">{eyebrow}</p>
+        <p className="text-xs font-semibold text-primary">{eyebrow}</p>
         <h1 className="mt-4 font-display text-4xl font-bold sm:text-6xl">{title}</h1>
         <p className="mt-6 text-lg leading-8 text-muted-foreground">{intro}</p>
-        <p className="mt-5 text-xs text-muted-foreground">Effective November 25, 2026</p>
+        <p className="mt-5 text-xs text-muted-foreground">Effective {effectiveDate}</p>
         <div className="legal-copy mt-14 space-y-10">{children}</div>
       </main>
       <footer className="border-t-[3px] border-border py-8">
@@ -62,6 +65,14 @@ export function LegalPage({
           <Link to="/terms" className="hover:text-foreground">
             Terms
           </Link>
+          <a
+            href={CONTACT_ISSUES_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="hover:text-foreground"
+          >
+            Contact / report an issue
+          </a>
         </div>
         <div className="mx-auto mt-6 max-w-3xl border-t-[2px] border-border px-6 pt-6 text-center text-xs leading-relaxed text-muted-foreground">
           <p>

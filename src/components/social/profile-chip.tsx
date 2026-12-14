@@ -21,10 +21,10 @@ import { cn } from "@/lib/utils";
  */
 export function VerifiedBadge({ className }: { className?: string }) {
   return (
-    <span title="Verified account" className="inline-flex shrink-0">
+    <span title="Verified by Knowly's operator" className="inline-flex shrink-0">
       <BadgeCheck
         className={cn("size-4 shrink-0 text-blue-500", className)}
-        aria-label="Verified account"
+        aria-label="Verified by Knowly's operator"
       />
     </span>
   );

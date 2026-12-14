@@ -850,6 +850,7 @@ export type Database = {
           allowed_emails: string[]
           created_at: string
           custom_slug: string | null
+          expires_at: string | null
           id: string
           owner_id: string
           payload: Json
@@ -864,6 +865,7 @@ export type Database = {
           allowed_emails?: string[]
           created_at?: string
           custom_slug?: string | null
+          expires_at?: string | null
           id?: string
           owner_id: string
           payload: Json
@@ -878,6 +880,7 @@ export type Database = {
           allowed_emails?: string[]
           created_at?: string
           custom_slug?: string | null
+          expires_at?: string | null
           id?: string
           owner_id?: string
           payload?: Json
@@ -1137,6 +1140,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      // FOSS audit item 7 — hand-added RPC (migration
+      // 20261213180000_delete_my_account.sql). Deletes the caller's
+      // auth user and social/sync rows; no arguments, acts on
+      // auth.uid() only.
+      delete_my_account: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       // 5.2 — hand-added RPC (migration knowly-5.2-migration.sql).
       // Returns the deck's new remix_count.
       increment_remix_count: {

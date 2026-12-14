@@ -112,10 +112,10 @@ export function LiveQuestion({
       >
         <div
           className={cn(
-            "h-full transition-[width] duration-200",
+            "h-full w-full origin-left transition-transform duration-(--motion-standard) ease-(--ease-standard)",
             urgent ? "bg-destructive" : "bg-primary",
           )}
-          style={{ width: `${Math.max(0, Math.min(100, (timeLeftMs / timeLimitMs) * 100))}%` }}
+          style={{ transform: `scaleX(${Math.max(0, Math.min(1, timeLeftMs / timeLimitMs))})` }}
         />
       </div>
 
