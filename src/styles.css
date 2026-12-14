@@ -456,6 +456,21 @@ body {
   background-size: 28px 28px;
 }
 
+/* Landing subjects strip: slow marquee. Potato Mode and reduce-motion
+   global rules above already neutralise the animation. */
+@keyframes landing-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@utility landing-marquee {
+  animation: landing-marquee 36s linear infinite;
+}
+
 /* Hard offset shadows. Offset grows with elevation, never blurs. */
 @utility block-hover {
   transition:
