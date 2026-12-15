@@ -1198,11 +1198,20 @@ function ChatMessageRow({
       .filter(Boolean)
       .pop() ?? null;
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  // While a popover (reaction picker / actions menu) is open, the
+  // toolbar's stacking context must rise above later messages'
+  // toolbars, or the menu/backdrop inside it paint underneath them.
+  const toolbarRaised = reactionPickerOpen || actionsOpen;
   return (
     <div
       id={`message-${message.id}`}
       className={cn(
-        "group relative flex scroll-mt-6 gap-3.5 px-4 pb-1 transition-colors hover:bg-surface-2/50 focus-within:bg-surface-2/50 sm:px-6",
+        // mt-3 below md: the always-visible toolbar floats 12px above
+        // the row (-top-3), so give it a gap to sit in instead of
+        // covering the previous message's last line. On md+ the
+        // toolbar is hover-only and the dense spacing stays.
+        "group relative mt-3 flex scroll-mt-6 gap-3.5 px-4 pb-1 transition-colors hover:bg-surface-2/50 focus-within:bg-surface-2/50 sm:px-6 md:mt-0",
         runStart ? "pt-4" : "pt-0.5",
       )}
     >
@@ -1340,7 +1349,12 @@ function ChatMessageRow({
           <DeliveryReceipt state={receipt ?? null} readerNames={readerNames} className="pt-0.5" />
         )}
       </div>
-      <div className="absolute -top-3 right-4 z-10 flex items-center gap-0.5 rounded-full border border-border bg-surface p-1 shadow-float transition-opacity focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100">
+      <div
+        className={cn(
+          "absolute -top-3 right-4 flex items-center gap-0.5 rounded-full border border-border bg-surface p-1 shadow-float transition-opacity focus-within:opacity-100",
+          toolbarRaised ? "z-30 md:opacity-100" : "z-10 md:opacity-0 md:group-hover:opacity-100",
+        )}
+      >
         <div className="relative">
           <button
             type="button"
@@ -1372,6 +1386,7 @@ function ChatMessageRow({
           onEdit={(m) => onEdit?.(m)}
           onDeleteForMe={(m) => onDeleteForMe?.(m)}
           onUnsend={(m) => onDelete(m.id)}
+          onOpenChange={setActionsOpen}
         />
         {!mine && onReport && (
           <button

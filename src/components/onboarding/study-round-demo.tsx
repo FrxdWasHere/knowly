@@ -160,7 +160,7 @@ export function StudyRoundDemo() {
       </div>
 
       {state.hintShown && !answered && (
-        <p className="mt-3 rounded-xl border border-border bg-primary/35 px-3 py-2 text-sm font-semibold text-ink motion-safe:anim-fade-in">
+        <p className="mt-3 rounded-xl border border-border bg-primary/35 px-3 py-2 text-sm font-semibold text-foreground motion-safe:anim-fade-in">
           Hint: {card.hint}
         </p>
       )}

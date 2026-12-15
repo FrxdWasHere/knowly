@@ -20,14 +20,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
-import { useKnowly } from "@/store/knowly";
+import { discardCorruptState, loadCorruptState, useKnowly } from "@/store/knowly";
 import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { cn } from "@/lib/utils";
 import { unlockDeveloperMode } from "@/lib/developer-mode";
 import { loadSampleNotebook } from "@/lib/sample-notes";
 import { loadDemoSocial } from "@/lib/social/demo-social";
-import { notifyDemoSessionChanged } from "@/lib/demo-session";
+import {
+  exitDemoSession,
+  getDemoSessionProfile,
+  isDemoSessionStored,
+  notifyDemoSessionChanged,
+} from "@/lib/demo-session";
 import { toast } from "sonner";
 import { CONTACT_ISSUES_URL, NOINDEX_META } from "@/lib/site-metadata";
 
@@ -126,7 +131,16 @@ function LoginPage() {
     sendPasswordReset,
     signOut,
   } = useAuth();
-  const { state, hydrated, importState, updateSettings, completeOnboarding } = useKnowly();
+  const {
+    state,
+    hydrated,
+    loadFailed,
+    acknowledgeLoadFailure,
+    exportState,
+    importState,
+    updateSettings,
+    completeOnboarding,
+  } = useKnowly();
   const { status: cloudStatus, error: cloudError, retry: retryCloudLoad } = useCloudSync();
   const navigate = useNavigate();
   // A demo session counts as signed in here: visiting /login while Alex's
@@ -172,6 +186,26 @@ function LoginPage() {
   const errorSummaryRef = useRef<HTMLParagraphElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
   const avatarUrl = useAvatarUrl(state.settings.avatarImage);
+  // Demo-entry ownership: each attempt gets a generation token, invalidated
+  // on unmount and when a real account appears. Every write in
+  // enterDemoProfile re-checks it, so a stale demo fetch can never replace
+  // work that started after it (a sign-in, or leaving this page).
+  const demoGenerationRef = useRef(0);
+  const userIdRef = useRef<string | null>(user?.id ?? null);
+  userIdRef.current = user?.id ?? null;
+
+  useEffect(() => {
+    return () => {
+      demoGenerationRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    // A real account arriving mid-demo-load owns the workspace now.
+    if (user?.id) {
+      demoGenerationRef.current += 1;
+    }
+  }, [user?.id]);
 
   useEffect(() => {
     if (!loading && isAuthenticated && postSignInDestination) {
@@ -197,6 +231,10 @@ function LoginPage() {
   };
 
   const enterDemoProfile = async () => {
+    const generation = ++demoGenerationRef.current;
+    // Still ours to write? Same attempt, page still mounted (unmount bumps
+    // the generation), and no real account has taken over meanwhile.
+    const ownsDemo = () => demoGenerationRef.current === generation && userIdRef.current === null;
     setError("");
     setMessage("");
     if (loading) {
@@ -211,7 +249,14 @@ function LoginPage() {
       setError("Your local workspace is still loading. Try the demo again in a moment.");
       return;
     }
+    // An unreadable library is not an empty one: when the load failed (or a
+    // quarantined recovery copy is still preserved), the in-memory state
+    // is an empty fallback and must not skip the replacement confirmation
+    // or lose its recovery copy to a demo load that then fails.
+    const quarantined = loadFailed ? true : (await loadCorruptState()) !== null;
+    if (!ownsDemo()) return;
     const hasExistingWorkspace =
+      quarantined ||
       state.onboardingComplete ||
       state.decks.length > 0 ||
       state.courses.length > 0 ||
@@ -228,44 +273,119 @@ function LoginPage() {
     if (
       hasExistingWorkspace &&
       !window.confirm(
-        "Load Alex's demo profile? This replaces the current local workspace. Export a backup first if you need it.",
+        quarantined
+          ? "Load Alex's demo profile? Your saved library couldn't be read and a recovery copy is preserved. Loading the demo replaces the current workspace and, once the demo is ready, discards that preserved copy. Cancel to keep it and recover from Snapshots instead."
+          : "Load Alex's demo profile? This replaces the current local workspace. Export a backup first if you need it.",
       )
     ) {
       return;
     }
+    if (!ownsDemo()) return;
 
-    // Fetch both files before importing anything: the demo is the profile
+    // Snapshot the prior workspace so a demo setup failure after the
+    // library swap can put it back instead of stranding a half-demo.
+    const priorWorkspace = exportState();
+    const hadDemoSession = isDemoSessionStored();
+    const rollbackDemoSession = () => {
+      if (!hadDemoSession && isDemoSessionStored()) exitDemoSession();
+    };
+
+    // Fetch both files before writing anything: the demo is the profile
     // AND the friends/chats. (The demo login used to load only the
     // profile, so Alex's friends and conversations never appeared.)
-    const [profileRes, socialRes] = await Promise.all([
-      fetch("/sample-profile.json"),
-      fetch("/sample-social.json"),
-    ]);
-    if (!profileRes.ok || !socialRes.ok) {
-      setError("Couldn't load demo profile data. Try rebuilding the project.");
+    let sample: unknown;
+    let social: { me?: { id?: unknown } };
+    try {
+      const [profileRes, socialRes] = await Promise.all([
+        fetch("/sample-profile.json"),
+        fetch("/sample-social.json"),
+      ]);
+      if (!ownsDemo()) return;
+      if (!profileRes.ok || !socialRes.ok) {
+        setError("Couldn't load demo profile data. Try rebuilding the project.");
+        return;
+      }
+      [sample, social] = await Promise.all([profileRes.json(), socialRes.json()]);
+    } catch {
+      if (ownsDemo()) {
+        setError("Couldn't load demo profile data. Check your connection and try again.");
+      }
       return;
     }
-    const sample = await profileRes.json();
-    const social = await socialRes.json();
-    if (!importState(JSON.stringify(sample))) {
-      setError("Couldn't load Alex's demo profile. Your local workspace was not changed.");
+    if (!ownsDemo()) return;
+
+    // Prove the demo identity/social data can actually be saved BEFORE
+    // replacing the library: loadDemoSocial swallows storage errors, so
+    // verify the stored session is really there (and is Alex's). A failure
+    // here leaves the prior workspace — and any quarantined copy — intact.
+    loadDemoSocial(social as Parameters<typeof loadDemoSocial>[0]);
+    const storedProfile = getDemoSessionProfile();
+    if (!isDemoSessionStored() || !storedProfile || storedProfile.id !== social?.me?.id) {
+      rollbackDemoSession();
+      if (ownsDemo()) {
+        setError(
+          "Couldn't save the demo account on this device (storage may be full or blocked). Your local workspace was not changed.",
+        );
+      }
       return;
     }
+    try {
+      if (!ownsDemo()) {
+        rollbackDemoSession();
+        return;
+      }
+      await loadSampleNotebook();
+    } catch (loadError) {
+      rollbackDemoSession();
+      if (ownsDemo()) {
+        setError(
+          loadError instanceof Error
+            ? `Couldn't create the demo notebook: ${loadError.message} Your local workspace was not changed.`
+            : "Couldn't create the demo notebook. Your local workspace was not changed.",
+        );
+      }
+      return;
+    }
+    if (!ownsDemo()) {
+      rollbackDemoSession();
+      return;
+    }
+
+    // Replace the library, but keep the autosave hold and the quarantined
+    // recovery copy until the demo session is fully ready below.
+    if (!importState(JSON.stringify(sample), { preserveLoadFailure: true })) {
+      rollbackDemoSession();
+      if (ownsDemo()) {
+        setError("Couldn't load Alex's demo profile. Your local workspace was not changed.");
+      }
+      return;
+    }
+    if (!ownsDemo()) return;
     updateSettings({ developerMode: true });
     completeOnboarding();
     unlockDeveloperMode();
-    try {
-      await loadSampleNotebook();
-      loadDemoSocial(social);
-      // The demo session starts here: the auth layer re-reads the demo
-      // dataset and presents Alex as signed in (no login prompts).
-      notifyDemoSessionChanged();
-    } catch (loadError) {
-      setError(
-        loadError instanceof Error
-          ? `Profile loaded, but the demo friends and notebook couldn't be created: ${loadError.message}`
-          : "Profile loaded, but the demo friends and notebook couldn't be created.",
-      );
+    // The demo session starts here: the auth layer re-reads the demo
+    // dataset and presents Alex as signed in (no login prompts).
+    notifyDemoSessionChanged();
+
+    // Demo is ready and verified: only now may the preserved recovery copy
+    // go and the autosave hold lift. (Discard first, while the hold still
+    // prevents the demo state overwriting the original blob.)
+    if (quarantined || loadFailed) {
+      await discardCorruptState();
+      if (!ownsDemo()) return;
+      acknowledgeLoadFailure();
+    }
+    if (!ownsDemo()) return;
+    // Final honesty check: never report success or navigate into a demo
+    // session that is not actually stored.
+    if (!isDemoSessionStored()) {
+      importState(priorWorkspace, { preserveLoadFailure: true });
+      if (ownsDemo()) {
+        setError(
+          "The demo account couldn't be saved on this device, so your previous workspace was restored.",
+        );
+      }
       return;
     }
     toast.success("Hey, Alex! Your study cave is ready. Let's make those flashcards work. 🧠");
@@ -290,7 +410,7 @@ function LoginPage() {
     setBusy(true);
     try {
       if (isDemoAttempt) {
-        enterDemoProfile();
+        await enterDemoProfile();
       } else if (mode === "signin") {
         await signInWithEmail(email, password);
       } else if (mode === "signup") {

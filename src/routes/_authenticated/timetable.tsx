@@ -487,7 +487,9 @@ function SlotCard({
             {prettyTime(slot.start)} – {prettyTime(slot.end)} · {slotMinutes(slot)}m
           </p>
         </div>
-        <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+        {/* gap-3 (12px) = the two hit-44 extensions (6px each) just
+            meeting, so the 44px targets never overlap and steal taps. */}
+        <div className="flex shrink-0 gap-3 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
           <button
             type="button"
             aria-label={`Edit ${slot.title}`}

@@ -38,6 +38,15 @@ const restorePoint: RestorePoint = {
   data: { ...DEFAULT_STATE, decks: [] },
 };
 
+// Potato Mode is device-local: restore points are stripped of it on every
+// read/write path, so round-trips return this shape, not the fixture.
+const { potatoMode: _deviceLocal, ...strippedSettings } = restorePoint.data.settings;
+void _deviceLocal;
+const strippedRestorePoint = {
+  ...restorePoint,
+  data: { ...restorePoint.data, settings: strippedSettings },
+} as unknown as RestorePoint;
+
 describe("cloud local content", () => {
   beforeEach(() => {
     vi.stubGlobal("localStorage", localStorageMock);
@@ -57,7 +66,7 @@ describe("cloud local content", () => {
     localValues.set("studyforge.snapshots.v1", JSON.stringify([restorePoint]));
 
     await expect(exportCloudLocalContent()).resolves.toEqual({
-      restorePoints: [restorePoint],
+      restorePoints: [strippedRestorePoint],
       modulePrintPages: { "module-1": ["Extra page"] },
       skippedEntries: 0,
     });
@@ -82,7 +91,7 @@ describe("cloud local content", () => {
       modulePrintPages: { "module-2": ["Cloud page"] },
     });
 
-    expect(localValues.get("studyforge.snapshots.v1")).toBe(JSON.stringify([restorePoint]));
+    expect(localValues.get("studyforge.snapshots.v1")).toBe(JSON.stringify([strippedRestorePoint]));
     expect(storage.removeItem).toHaveBeenCalledWith(`${MODULE_PRINT_PAGES_PREFIX}module-1`);
     expect(storage.setItem).toHaveBeenCalledWith(
       `${MODULE_PRINT_PAGES_PREFIX}module-2`,
@@ -102,7 +111,7 @@ describe("cloud local content", () => {
 
     const content = await exportCloudLocalContent();
 
-    expect(content.restorePoints).toEqual([restorePoint]);
+    expect(content.restorePoints).toEqual([strippedRestorePoint]);
     expect(content.skippedEntries).toBe(1);
   });
 

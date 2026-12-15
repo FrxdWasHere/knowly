@@ -58,9 +58,7 @@ export function AppPage({ children }: { children: ReactNode }) {
             <div className="skeleton mx-auto h-3.5 w-3/5" />
             <div className="skeleton mx-auto h-3.5 w-2/5" />
           </div>
-          <p className="text-sm font-medium text-muted-foreground">
-            Loading your study space…
-          </p>
+          <p className="text-sm font-medium text-muted-foreground">Loading your study space…</p>
         </div>
       </div>
     );

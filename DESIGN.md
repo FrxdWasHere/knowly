@@ -26,8 +26,9 @@ chrome, and the styling of every primitive.
 ## Principles
 
 1. **Sheets on paper.** Content lives on white sheets (`panel`, `Card`)
-   floating over the warm paper canvas. The sidebar and header are sheets
-   too — inset, rounded, lifted — not bars welded to the viewport edge.
+   floating over the warm paper canvas. The header is a sheet too — inset,
+   rounded, lifted. The sidebar is the exception: it stays docked flush to
+   the left viewport edge, full height, hairline-separated.
 2. **Hairlines, not ink rules.** Separation comes from surface steps and
    elevation. Borders are 1px warm hairlines (`--border`); field boundaries
    (`--input`) are one step stronger. Thick borders are gone.
@@ -49,7 +50,7 @@ chrome, and the styling of every primitive.
    Potato Mode. Hover lifts a sheet 2px; press settles it. Nothing loops
    except live states (spinner, typing, recording) and the marquee.
 8. **Accessible by construction.** 44px default touch targets (the control
-   ladder's default height *is* 44px), visible coral focus, WCAG AA text,
+   ladder's default height _is_ 44px), visible coral focus, WCAG AA text,
    keyboard paths preserved from the old shell.
 
 ## Colour (unchanged palette, new roles)
@@ -58,22 +59,22 @@ Tokens live in `src/styles.css` (`:root` = Daylight, `.dark` = Night).
 Values are oklch; the hex anchors are paper `#FCF9F3`, espresso ink
 `#1B1610`, Coral Ink `#C1282E`.
 
-| Token | Role |
-| --- | --- |
-| `--background` | Warm paper canvas |
-| `--foreground` | Espresso ink text |
-| `--surface` | White sheet (cards, rail, header bar, dialogs) |
-| `--surface-2` | Warm inset: wells, segmented tracks, hover fills |
-| `--surface-hover` | One step deeper: tracks, scrollbar thumb, pressed fills |
-| `--primary` / `--primary-hover` | Coral Ink, the one accent; hover moves away from the label colour |
-| `--accent` | Deep grape, secondary voice (sparingly) |
-| `--muted-foreground` | Secondary text, AA on paper and surface |
-| `--border` | Hairline sheet edge (light: warm near-paper; dark: a step above the surface) |
-| `--input` | Field boundary, a step stronger than `--border` |
-| `--ring` | Focus coral |
-| `--success` / `--warning` / `--destructive` | Status, each with a `-foreground` companion |
-| `--block-*` + `--ink` | Fixed brand tints, always paired with black ink; now used as washes/tiles, not loud fills |
-| `--sidebar*` | The floating rail (white sheet in light mode) |
+| Token                                       | Role                                                                                      |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `--background`                              | Warm paper canvas                                                                         |
+| `--foreground`                              | Espresso ink text                                                                         |
+| `--surface`                                 | White sheet (cards, rail, header bar, dialogs)                                            |
+| `--surface-2`                               | Warm inset: wells, segmented tracks, hover fills                                          |
+| `--surface-hover`                           | One step deeper: tracks, scrollbar thumb, pressed fills                                   |
+| `--primary` / `--primary-hover`             | Coral Ink, the one accent; hover moves away from the label colour                         |
+| `--accent`                                  | Deep grape, secondary voice (sparingly)                                                   |
+| `--muted-foreground`                        | Secondary text, AA on paper and surface                                                   |
+| `--border`                                  | Hairline sheet edge (light: warm near-paper; dark: a step above the surface)              |
+| `--input`                                   | Field boundary, a step stronger than `--border`                                           |
+| `--ring`                                    | Focus coral                                                                               |
+| `--success` / `--warning` / `--destructive` | Status, each with a `-foreground` companion                                               |
+| `--block-*` + `--ink`                       | Fixed brand tints, always paired with black ink; now used as washes/tiles, not loud fills |
+| `--sidebar*`                                | The docked rail (white sheet in light mode)                                               |
 
 Rules: never hard-code a colour in a component; use tokens. Opacity
 modifiers (`bg-primary/10`) are the tint mechanism. Contrast-high mode
@@ -114,9 +115,9 @@ Page title: 36–48px display bold. Section title: 20–24px. Card title:
 
 ## Shell anatomy
 
-- **Sidebar rail:** floating inset sheet (12px off the viewport, 28px
-  corners, `shadow-sheet`), 272px wide (320px in course mode, 84px
-  collapsed icon rail). Brand block at top, quiet nav rows, XP card and
+- **Sidebar rail:** docked flush to the left viewport edge, full height,
+  hairline right border, no inset/radius/shadow; 272px wide (320px in
+  course mode, 84px collapsed icon rail). Content offsets by rail width. Brand block at top, quiet nav rows, XP card and
   collapse control in a hairline-divided footer.
 - **Nav rows:** 16px-radius rows; icon in a tile that only tints
   (`bg-primary/10`, coral glyph) when active. Active row = inset fill +
@@ -170,33 +171,34 @@ the dress is new.
 
 Defined in `src/styles.css`; prefer these over re-deriving treatments:
 
-| Utility | Use |
-| --- | --- |
-| `panel` | Base sheet: white, hairline, 26px, sheet shadow |
-| `panel-quiet` | Recessed warm well inside a sheet |
-| `panel-outline` | Structure-only grouping, no fill/shadow |
-| `block-hover` | Interactive sheet lift (link/button cards only) |
-| `hover-lift` | Same lift for non-panel elements |
-| `press` | 0.98 press settle |
-| `eyebrow` | Mono small-caps section label |
-| `kpi-label` / `kpi-value` | Stat label + tabular display figure |
-| `chip` | Neutral meta pill (counts, subjects, states) |
-| `icon-tile` | Tinted square behind an icon |
-| `empty-state` | Dashed-hairline centred empty block |
-| `skeleton` | Loading placeholder bar (opacity pulse) |
-| `bento-grid` / `bento-cell` | Feature/stat bento rhythm and cell |
-| `marquee` / `marquee-track` | Subject marquee (duplicate content once) |
-| `dot-grid` / `dot-grid-soft` | Faint paper texture washes |
-| `transition-paper` | Colour/opacity/transform/elevation transitions on motion tokens |
-| `anim-fade-up` / `anim-fade-in` / `anim-pop` / `anim-slide-left` / `anim-confirm` / `stagger` | Entrances on motion tokens |
-| `hit-44` / `hit-44-sm` | Invisible 44px hit-area extension |
-| `shadow-sheet/lift/float/overlay` | Elevation scale |
+| Utility                                                                                       | Use                                                             |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `panel`                                                                                       | Base sheet: white, hairline, 26px, sheet shadow                 |
+| `panel-quiet`                                                                                 | Recessed warm well inside a sheet                               |
+| `panel-outline`                                                                               | Structure-only grouping, no fill/shadow                         |
+| `block-hover`                                                                                 | Interactive sheet lift (link/button cards only)                 |
+| `hover-lift`                                                                                  | Same lift for non-panel elements                                |
+| `press`                                                                                       | 0.98 press settle                                               |
+| `eyebrow`                                                                                     | Mono small-caps section label                                   |
+| `kpi-label` / `kpi-value`                                                                     | Stat label + tabular display figure                             |
+| `chip`                                                                                        | Neutral meta pill (counts, subjects, states)                    |
+| `icon-tile`                                                                                   | Tinted square behind an icon                                    |
+| `empty-state`                                                                                 | Dashed-hairline centred empty block                             |
+| `skeleton`                                                                                    | Loading placeholder bar (opacity pulse)                         |
+| `bento-grid` / `bento-cell`                                                                   | Feature/stat bento rhythm and cell                              |
+| `marquee` / `marquee-track`                                                                   | Subject marquee (duplicate content once)                        |
+| `dot-grid` / `dot-grid-soft`                                                                  | Faint paper texture washes                                      |
+| `transition-paper`                                                                            | Colour/opacity/transform/elevation transitions on motion tokens |
+| `anim-fade-up` / `anim-fade-in` / `anim-pop` / `anim-slide-left` / `anim-confirm` / `stagger` | Entrances on motion tokens                                      |
+| `hit-44` / `hit-44-sm`                                                                        | Invisible 44px hit-area extension                               |
+| `shadow-sheet/lift/float/overlay`                                                             | Elevation scale                                                 |
 
 Migration checklist for a surface: replace `border-[2px]/[3px]` with
 `border`, delete hard-offset `shadow-[Npx_Npx_0_0_var(--shadow-ink)]` in
 favour of the elevation scale, replace lemon active fills with inset fill
-+ coral tick/figure, swap `font-bold` UI text for semibold, grow padding
-to the 24px interior rhythm, and let `PageHeader` own the top of the page.
+
+- coral tick/figure, swap `font-bold` UI text for semibold, grow padding
+  to the 24px interior rhythm, and let `PageHeader` own the top of the page.
 
 ## Motion
 
@@ -223,15 +225,15 @@ Structure and spacing were reimplemented from free sources; no code was
 vendored. MIT sources may be adapted with notices if a later phase copies
 markup; Commons Clause / proprietary sources are inspiration-only.
 
-| Decision | Source | Licence note |
-| --- | --- | --- |
-| Premium spacing, semantic-token blocks | MiniDev UI, Kairo Blocks Lite, themes.dev free | MIT (themes.dev Pro extras excluded) |
+| Decision                                             | Source                                                                                                          | Licence note                                                                                       |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Premium spacing, semantic-token blocks               | MiniDev UI, Kairo Blocks Lite, themes.dev free                                                                  | MIT (themes.dev Pro extras excluded)                                                               |
 | Floating inset sidebar/header, dashboard composition | shadcn/ui Blocks (sidebar/dashboard), 21st.dev Dashboard Shell #43212, Sidebar #31454, Dashboard Sidebar #14941 | shadcn MIT; 21st per-component licence unverified — inspiration/reimplement only, code not fetched |
-| Bento grid + subject marquee restraint | Magic UI (bento/marquee), 21st bento shortlist | Magic UI MIT; marquee reimplemented in plain CSS; 21st inspiration-only |
-| Hard-shadow cousin, softened into layered elevation | HyperUI neobrutalism set | MIT |
-| KPI label/figure vocabulary | Tremor | Apache-2.0 components / MIT blocks; vocabulary only |
-| Command menu, dialog, sheet patterns | shadcn/ui + Radix primitives (already the substrate) | MIT |
-| Segmented controls, quiet chips, pill actions | Untitled UI React / HeroUI patterns | MIT core / Apache-2.0; patterns only, restyled to Paper & Ink |
+| Bento grid + subject marquee restraint               | Magic UI (bento/marquee), 21st bento shortlist                                                                  | Magic UI MIT; marquee reimplemented in plain CSS; 21st inspiration-only                            |
+| Hard-shadow cousin, softened into layered elevation  | HyperUI neobrutalism set                                                                                        | MIT                                                                                                |
+| KPI label/figure vocabulary                          | Tremor                                                                                                          | Apache-2.0 components / MIT blocks; vocabulary only                                                |
+| Command menu, dialog, sheet patterns                 | shadcn/ui + Radix primitives (already the substrate)                                                            | MIT                                                                                                |
+| Segmented controls, quiet chips, pill actions        | Untitled UI React / HeroUI patterns                                                                             | MIT core / Apache-2.0; patterns only, restyled to Paper & Ink                                      |
 
 Explicitly not used: React Bits, Animate UI, Canvas UI (MIT + Commons
 Clause), Aceternity (proprietary), Cruip (GPL) — inspiration at most, and

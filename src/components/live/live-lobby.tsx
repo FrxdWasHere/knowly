@@ -69,7 +69,7 @@ export function LiveLobby({
           {joinUrl.replace(/^https?:\/\//, "")}
         </p>
         <p
-          className="mt-5 inline-block rounded-[24px] bg-surface-2 px-6 py-4 font-mono text-5xl font-bold tracking-[0.18em] sm:text-6xl"
+          className="mt-5 inline-block max-w-full select-all break-all rounded-[24px] bg-surface-2 px-4 py-4 font-mono text-[clamp(1.75rem,10.5vw,3rem)] font-bold tracking-[0.1em] sm:px-6 sm:text-6xl sm:tracking-[0.18em]"
           aria-label={`Room code ${room.code}`}
         >
           {formatInviteCode(room.code)}

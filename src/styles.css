@@ -166,7 +166,7 @@
    * boundaries (--input) stay a step stronger so a control is findable
    * without its label. Contrast-high mode restores full-strength ink. */
   --border: oklch(0.885 0.014 85);
-  --input: oklch(0.68 0.02 80);
+  --input: oklch(0.62 0.02 80); /* 3.65:1 on --surface, 3.12:1 on --surface-2 (WCAG 3:1 UI) */
   --ring: var(--primary);
   --chart-1: oklch(0.53 0.188 25);
   --chart-2: oklch(0.56 0.21 300);
@@ -179,7 +179,7 @@
   --deck-4: oklch(0.5 0.115 163.2);
   --deck-5: oklch(0.656 0.212 354.3);
   --deck-6: oklch(0.55 0.12 75);
-  --sidebar: oklch(1 0 0); /* the floating rail is a white sheet on paper */
+  --sidebar: oklch(1 0 0); /* the docked rail is a white sheet on paper */
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -290,7 +290,7 @@
   --warning: oklch(0.8 0.1 75); /* softer lemon */
   --warning-foreground: oklch(0.08 0.005 75);
   --border: oklch(0.37 0.01 75); /* hairline on night paper, not a light rule */
-  --input: oklch(0.5 0.012 78); /* field boundary, a step stronger */
+  --input: oklch(0.56 0.012 78); /* field boundary; 3.58:1 on --surface, 3.08:1 on --surface-2 */
   --ring: var(--primary);
   --chart-1: oklch(0.68 0.12 27);
   --chart-2: oklch(0.66 0.12 300);
@@ -407,6 +407,35 @@
     font-family: var(--font-display-family);
     letter-spacing: -0.02em;
     line-height: 1.12;
+  }
+
+  /* Printable sheets keep their pre-redo inherited leading (the exam
+   * title, for one, inherited leading-relaxed from the paper): the tight
+   * app-chrome line-height above must not change printed documents, in
+   * the on-screen preview or on paper. Explicit leading-* utilities
+   * still win — utilities sit in a later layer than base. */
+  .print-page h1,
+  .print-page h2,
+  .print-page h3,
+  .print-page h4,
+  .paper-skin h1,
+  .paper-skin h2,
+  .paper-skin h3,
+  .paper-skin h4,
+  .light-sheet h1,
+  .light-sheet h2,
+  .light-sheet h3,
+  .light-sheet h4 {
+    line-height: inherit;
+  }
+
+  @media print {
+    h1,
+    h2,
+    h3,
+    h4 {
+      line-height: inherit;
+    }
   }
 
   /* One keyboard-focus language everywhere: a coral outline with air
@@ -2360,6 +2389,13 @@
 .light-sheet {
   --background: #ffffff;
   --foreground: #1f2937;
+  /* Pin the surfaces too: .panel paints var(--surface), which stays the
+   * dark night value in dark mode and would sit under this sheet's dark
+   * text. Values are the light-theme tokens, verbatim. */
+  --surface: oklch(1 0 0);
+  --surface-2: oklch(0.947 0.016 85);
+  --color-surface: oklch(1 0 0);
+  --color-surface-2: oklch(0.947 0.016 85);
   --card: #ffffff;
   --muted-foreground: #5b6472;
   --border: #d1d5db;

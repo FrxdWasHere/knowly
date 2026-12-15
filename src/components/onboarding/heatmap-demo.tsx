@@ -88,7 +88,7 @@ export function HeatmapDemo() {
                   )}
                 >
                   <span>{accuracy}%</span>
-                  <span className="text-[10px] font-semibold opacity-80">{cell.due} due</span>
+                  <span className="text-[10px] font-semibold">{cell.due} due</span>
                 </button>
               );
             })}

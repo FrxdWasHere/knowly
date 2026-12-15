@@ -62,6 +62,17 @@ function fmtSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/**
+ * Potato Mode is device-local: it must not ride along in any snapshot —
+ * not one taken now, not an existing one re-saved or downloaded, and not
+ * an imported backup. Strip it from every restore point that is written
+ * or exported from this page.
+ */
+function stripDeviceSettings(snap: RestorePoint): RestorePoint {
+  if (!snap.data?.settings || !("potatoMode" in snap.data.settings)) return snap;
+  return { ...snap, data: withoutDeviceLocalSettings(snap.data) };
+}
+
 function SnapshotsPage() {
   const { state, setState, loadFailed, acknowledgeLoadFailure } = useKnowly();
   const [snapshots, setSnapshots] = useState<RestorePoint[]>([]);
@@ -98,7 +109,7 @@ function SnapshotsPage() {
       cardCount,
       data: withoutDeviceLocalSettings(state),
     };
-    const list = [snap, ...loadRestorePoints()].slice(0, 20);
+    const list = [snap, ...loadRestorePoints().map(stripDeviceSettings)].slice(0, 20);
     // Item #85: the save can fail when localStorage is full — offer the
     // download fallback instead of crashing.
     if (!saveRestorePoints(list)) {
@@ -131,7 +142,9 @@ function SnapshotsPage() {
   };
 
   const remove = (id: string) => {
-    const list = loadRestorePoints().filter((s) => s.id !== id);
+    const list = loadRestorePoints()
+      .filter((s) => s.id !== id)
+      .map(stripDeviceSettings);
     if (!saveRestorePoints(list)) {
       flash("Could not update snapshots — storage is full. Download a backup file instead.");
       return;
@@ -182,7 +195,11 @@ function SnapshotsPage() {
   };
 
   const download = (snap: RestorePoint) => {
-    const blob = new Blob([JSON.stringify(snap.data, null, 2)], { type: "application/json" });
+    // Export boundary: an existing snapshot taken before Potato Mode went
+    // device-local may still carry it — never write it into a backup file.
+    const blob = new Blob([JSON.stringify(stripDeviceSettings(snap).data, null, 2)], {
+      type: "application/json",
+    });
     void downloadOrShare(
       blob,
       `knowly-backup-${new Date(snap.createdAt).toISOString().slice(0, 10)}.json`,
@@ -199,7 +216,7 @@ function SnapshotsPage() {
       // Normalize the uploaded backup the same way an import does, so a
       // malformed deck or an explicit-null collection can't brick the
       // snapshot it becomes.
-      const data = normalizeState(parsed);
+      const data = withoutDeviceLocalSettings(normalizeState(parsed));
       const snap: RestorePoint = {
         id: createId("snap"),
         label: `Imported · ${data.decks.length} decks`,
@@ -208,7 +225,7 @@ function SnapshotsPage() {
         cardCount: data.decks.reduce((n, d) => n + d.questions.length, 0),
         data,
       };
-      const list = [snap, ...loadRestorePoints()].slice(0, 20);
+      const list = [snap, ...loadRestorePoints().map(stripDeviceSettings)].slice(0, 20);
       if (!saveRestorePoints(list)) {
         flash("Backup too large to save locally — download a backup file instead.");
         return;

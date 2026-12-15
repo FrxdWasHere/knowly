@@ -58,7 +58,10 @@ export function LauncherEditor({
           const Icon = icon.icon;
           const isOnly = selected.length === 1;
           return (
-            <li key={icon.id} className="panel-quiet flex items-center gap-2.5 px-3 py-2">
+            <li
+              key={icon.id}
+              className="panel-quiet flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-2"
+            >
               <span
                 className={cn(
                   "icon-tile size-9 shrink-0 border border-border text-ink shadow-sheet",
@@ -67,8 +70,10 @@ export function LauncherEditor({
               >
                 <Icon className="size-4" aria-hidden />
               </span>
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{icon.label}</span>
-              <span className="flex shrink-0 items-center gap-0.5">
+              {/* min-w-28 keeps the label readable: below that the
+                  controls wrap to a second row instead of crushing it. */}
+              <span className="min-w-28 flex-1 truncate text-sm font-semibold">{icon.label}</span>
+              <span className="ml-auto flex shrink-0 items-center gap-0.5">
                 <button
                   type="button"
                   aria-label={`Move ${icon.label} earlier`}
@@ -123,22 +128,25 @@ export function LauncherEditor({
             {available.map((icon) => {
               const Icon = icon.icon;
               return (
-                <li key={icon.id}>
+                <li key={icon.id} className="max-w-full">
                   <button
                     type="button"
                     onClick={() => onAdd(icon.id)}
                     disabled={atCap}
                     aria-label={`Add ${icon.label} to launcher`}
                     title={atCap ? "Launcher is full — remove an app first" : `Add ${icon.label}`}
-                    className="press flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-1.5 text-sm font-medium shadow-sheet transition-colors hover:border-primary/40 hover:bg-surface-2 disabled:opacity-40 disabled:shadow-none disabled:hover:border-border disabled:hover:bg-surface"
+                    className="press flex min-h-11 max-w-full items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-1.5 text-sm font-medium shadow-sheet transition-colors hover:border-primary/40 hover:bg-surface-2 disabled:opacity-40 disabled:shadow-none disabled:hover:border-border disabled:hover:bg-surface"
                   >
                     <span
-                      className={cn("icon-tile size-6 border border-border text-ink", icon.tone)}
+                      className={cn(
+                        "icon-tile size-6 shrink-0 border border-border text-ink",
+                        icon.tone,
+                      )}
                     >
                       <Icon className="size-3" aria-hidden />
                     </span>
-                    {icon.label}
-                    <Plus className="size-3.5 text-muted-foreground" aria-hidden />
+                    <span className="min-w-0 truncate">{icon.label}</span>
+                    <Plus className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                   </button>
                 </li>
               );
@@ -151,21 +159,22 @@ export function LauncherEditor({
         <button
           type="button"
           onClick={onDone}
-          className="press inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground shadow-sheet transition-colors hover:bg-primary-hover"
+          className="press inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground shadow-sheet transition-colors hover:bg-primary-hover"
         >
-          <Check className="size-4" aria-hidden /> Done
+          <Check className="size-4 shrink-0" aria-hidden /> <span className="min-w-0">Done</span>
         </button>
         <button
           type="button"
           onClick={onReset}
-          className="press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-surface px-4 py-2 text-sm font-semibold shadow-sheet transition-colors hover:bg-surface-2"
+          className="press inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full border border-border bg-surface px-4 py-2 text-left text-sm font-semibold shadow-sheet transition-colors hover:bg-surface-2"
         >
-          <RotateCcw className="size-4" aria-hidden /> Reset to most-used
+          <RotateCcw className="size-4 shrink-0" aria-hidden />{" "}
+          <span className="min-w-0">Reset to most-used</span>
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="press inline-flex min-h-11 items-center rounded-full px-4 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+          className="press inline-flex min-h-11 max-w-full items-center rounded-full px-4 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
         >
           Cancel
         </button>

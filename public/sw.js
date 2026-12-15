@@ -3,6 +3,10 @@ const STATIC_CACHE = `knowly-static-${VERSION}`;
 const PAGE_CACHE = `knowly-pages-${VERSION}`;
 const PRECACHE_URL = `/knowly-precache.json?v=${encodeURIComponent(VERSION)}`;
 const CORE_ASSETS = ["/manifest.webmanifest", "/knowly-icon.png", "/favicon.png"];
+// Demo profile/social data: precached via the manifest (vite.config.ts)
+// and served cache-first at runtime, so the offline demo account loads
+// with no network. Not CORE: failing to cache them must not fail install.
+const DEMO_ASSETS = ["/sample-profile.json", "/sample-social.json"];
 const CORE_PAGES = ["/", "/dashboard"];
 const CACHES_TO_KEEP = new Set([STATIC_CACHE, PAGE_CACHE]);
 
@@ -128,7 +132,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname.startsWith("/assets/") || CORE_ASSETS.includes(url.pathname)) {
+  if (
+    url.pathname.startsWith("/assets/") ||
+    CORE_ASSETS.includes(url.pathname) ||
+    DEMO_ASSETS.includes(url.pathname)
+  ) {
     event.respondWith(
       (async () => {
         const cache = await caches.open(STATIC_CACHE);

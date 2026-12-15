@@ -296,7 +296,16 @@ export function CheatSheetPrintStudio({
                       title={size.sub}
                     >
                       {size.label}
-                      <span className="ml-1.5 text-[10px] text-muted-foreground">{size.sub}</span>
+                      <span
+                        className={cn(
+                          "ml-1.5 text-[10px]",
+                          printOptions.paper === size.id
+                            ? "text-primary-foreground"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {size.sub}
+                      </span>
                     </Pill>
                   ))}
                 </div>
@@ -529,7 +538,7 @@ export function CheatSheetPrintStudio({
         </div>
 
         <div className="cheat-sheet-preview min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-          <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 sm:p-8">
+          <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 print:border-0 sm:p-8">
             <CheatSheetSheet
               sheet={sheet}
               theme={printOptions.theme}

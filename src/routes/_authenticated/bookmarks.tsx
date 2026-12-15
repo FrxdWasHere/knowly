@@ -137,13 +137,23 @@ function BookmarksPage() {
 
       <div
         className="panel-quiet mb-6 flex flex-wrap items-center gap-2 p-3 sm:px-4"
-        role="tablist"
+        role="group"
         aria-label="Bookmarks and notes"
       >
-        <button onClick={() => setTab("starred")} className={chip(tab === "starred")}>
+        <button
+          type="button"
+          aria-pressed={tab === "starred"}
+          onClick={() => setTab("starred")}
+          className={chip(tab === "starred")}
+        >
           <Bookmark className="mr-1.5 inline size-3.5" /> Starred cards ({starred.length})
         </button>
-        <button onClick={() => setTab("notes")} className={chip(tab === "notes")}>
+        <button
+          type="button"
+          aria-pressed={tab === "notes"}
+          onClick={() => setTab("notes")}
+          className={chip(tab === "notes")}
+        >
           <NotebookPen className="mr-1.5 inline size-3.5" /> Notes ({noted.length})
         </button>
         {starred.length > 0 && (

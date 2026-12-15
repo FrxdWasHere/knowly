@@ -24,6 +24,27 @@ export interface CloudLocalContent {
   skippedEntries?: number;
 }
 
+/**
+ * Potato Mode is device-local (see theme-dom.ts): a restore point taken
+ * before that change — or restored from an old cloud copy — may still
+ * carry `settings.potatoMode` in its data. Strip it from every restore
+ * point that leaves this device or is written back from the cloud, so
+ * the account snapshot never carries (or re-seeds) a device choice.
+ * Everything else in the restore point is preserved untouched. Defined
+ * here rather than imported from the store to avoid a lib -> store cycle;
+ * it mirrors `withoutDeviceLocalSettings` in src/store/knowly.tsx.
+ */
+export function stripRestorePointDeviceSettings(point: RestorePoint): RestorePoint {
+  const settings = point.data?.settings as unknown as Record<string, unknown> | undefined;
+  if (!settings || !("potatoMode" in settings)) return point;
+  const { potatoMode: _deviceLocal, ...rest } = settings;
+  void _deviceLocal;
+  return {
+    ...point,
+    data: { ...point.data, settings: rest as unknown as RestorePoint["data"]["settings"] },
+  };
+}
+
 function isRestorePoint(value: unknown): value is RestorePoint {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const point = value as Partial<RestorePoint>;
@@ -99,7 +120,10 @@ export function loadRestorePoints(): RestorePoint[] {
  */
 export function saveRestorePoints(restorePoints: RestorePoint[]): boolean {
   try {
-    localStorage.setItem(RESTORE_POINTS_KEY, JSON.stringify(restorePoints));
+    localStorage.setItem(
+      RESTORE_POINTS_KEY,
+      JSON.stringify(restorePoints.map(stripRestorePointDeviceSettings)),
+    );
   } catch (err) {
     console.error("[Snapshots] Could not save restore points (storage full?):", err);
     return false;
@@ -142,12 +166,14 @@ export async function exportCloudLocalContent(): Promise<CloudLocalContent> {
       console.warn("[Cloud sync] Skipping saved restore points: not a list.");
       skippedEntries += 1;
     } else {
-      restorePoints = parsed.filter((point) => {
-        if (isRestorePoint(point)) return true;
-        console.warn("[Cloud sync] Skipping an invalid saved restore point.");
-        skippedEntries += 1;
-        return false;
-      });
+      restorePoints = parsed
+        .filter((point) => {
+          if (isRestorePoint(point)) return true;
+          console.warn("[Cloud sync] Skipping an invalid saved restore point.");
+          skippedEntries += 1;
+          return false;
+        })
+        .map(stripRestorePointDeviceSettings);
     }
   } catch {
     console.warn("[Cloud sync] Skipping saved restore points with invalid JSON.");
@@ -177,7 +203,10 @@ export async function replaceCloudLocalContent(content: CloudLocalContent): Prom
   // list can exceed the localStorage quota, so fail with a clear message
   // instead of the raw QuotaExceededError.
   try {
-    localStorage.setItem(RESTORE_POINTS_KEY, JSON.stringify(content.restorePoints));
+    localStorage.setItem(
+      RESTORE_POINTS_KEY,
+      JSON.stringify(content.restorePoints.map(stripRestorePointDeviceSettings)),
+    );
   } catch (err) {
     throw new Error(
       "The cloud copy's restore points are too large to save locally — download a backup file instead.",
