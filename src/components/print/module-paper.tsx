@@ -238,8 +238,7 @@ export function moduleContentHeight(
  * `color-mix()` string, which modern browsers still render.
  */
 const withAlpha = (color: string, alphaPct: number) =>
-  alphaCssColor(color, alphaPct) ??
-  `color-mix(in srgb, ${color} ${alphaPct}%, transparent)`;
+  alphaCssColor(color, alphaPct) ?? `color-mix(in srgb, ${color} ${alphaPct}%, transparent)`;
 
 /* --------------------------------------------------------------------- *
  * Cover palettes
@@ -805,10 +804,7 @@ const samePages = (a: ModuleUnit[][], b: ModuleUnit[][]) =>
  * --------------------------------------------------------------------- */
 
 /** Fragmentation reserve (px) held back from a two-column sheet's budget. */
-export function columnFragmentHeadroom(
-  contentHeight: number,
-  largestUnbreakable: number,
-): number {
+export function columnFragmentHeadroom(contentHeight: number, largestUnbreakable: number): number {
   if (contentHeight <= 0) return 0;
   const floor = Math.round(contentHeight * 0.05);
   const cap = Math.round(contentHeight * 0.2);
@@ -1208,7 +1204,16 @@ export function ModulePaper({
       cancelled = true;
       observer?.disconnect();
     };
-  }, [units, contentWidth, contentHeight, measureWidth, flowHeight, fontPx, lineHeight, fontFamily]);
+  }, [
+    units,
+    contentWidth,
+    contentHeight,
+    measureWidth,
+    flowHeight,
+    fontPx,
+    lineHeight,
+    fontFamily,
+  ]);
 
   /* responsive preview scale */
   useEffect(() => {
@@ -1994,7 +1999,9 @@ function UnitView({
               Practice · on this device
             </span>
           </p>
-          <p className="mt-[calc(0.5rem*var(--paper-gap,1))] font-semibold">{data.block.title || deck?.title || "Linked deck"}</p>
+          <p className="mt-[calc(0.5rem*var(--paper-gap,1))] font-semibold">
+            {data.block.title || deck?.title || "Linked deck"}
+          </p>
           {deck && (
             <p className="mt-0.5 text-[0.88em] text-muted-foreground">
               {deck.subject} · {deck.questions.length} cards ready to study
@@ -2068,9 +2075,7 @@ function UnitView({
           {/* No fixed leading here either: the key line inherits the sheet's
               1.55 × density line height, like the course paper's answer key. */}
           <p className="min-w-0 text-[0.95em] text-pretty">
-            <span className="font-semibold">
-              {examQuestionLabel(data.number - 1, numberStyle)}
-            </span>{" "}
+            <span className="font-semibold">{examQuestionLabel(data.number - 1, numberStyle)}</span>{" "}
             <MathText text={question.question} /> <span className="text-muted-foreground">—</span>{" "}
             {/* The answer and its explanation go through MathText like the
                 question does, so LaTeX in an answer ($x^2$) typesets
@@ -2420,8 +2425,7 @@ export function ModuleSheet({
             // size on screen and in print. Preview chrome only — the old
             // foreground-tinted color-mix() is replaced with plain black
             // rgba() because Chromium 109 drops the whole declaration.
-            boxShadow:
-              "0 0 0 1px rgba(0, 0, 0, 0.12), 0 24px 60px -34px rgba(0, 0, 0, 0.42)",
+            boxShadow: "0 0 0 1px rgba(0, 0, 0, 0.12), 0 24px 60px -34px rgba(0, 0, 0, 0.42)",
           }}
         >
           {fullBleed ? (
@@ -2449,10 +2453,7 @@ export function ModuleSheet({
                 {headerText}
               </div>
               {/* top keep-clear: content never crowds the running header */}
-              <div
-                aria-hidden
-                style={{ height: MODULE_CONTENT_TOP_CLEAR_PX, flexShrink: 0 }}
-              />
+              <div aria-hidden style={{ height: MODULE_CONTENT_TOP_CLEAR_PX, flexShrink: 0 }} />
               <div className="paper-content min-h-0 flex-1 overflow-hidden">{children}</div>
               <footer
                 className={cn(
@@ -2498,7 +2499,10 @@ export function ModuleSheet({
  * keep their colors.
  * --------------------------------------------------------------------- */
 
-export function modulePrintStylesheet(dims: { width: number; height: number }, contentHeight: number) {
+export function modulePrintStylesheet(
+  dims: { width: number; height: number },
+  contentHeight: number,
+) {
   return `@media print {
   @page { size: ${dims.width}px ${dims.height}px; margin: 0; }
   html, body { overflow: visible !important; height: auto !important; }
@@ -2558,6 +2562,44 @@ export function modulePrintStylesheet(dims: { width: number; height: number }, c
     --muted-foreground: #cbd5e1;
     --document-ink: #f1f5f9;
     --document-muted: #cbd5e1;
+    /* The surfaces flip dark with the ink: the base rule above pins light
+       surfaces for friendly printing, and leaving them in design mode put
+       near-white flowchart labels on white step fills (~1.10:1,
+       CodeRabbit PR #78). Same values as the .paper-skin dark rule in
+       styles.css, so preview and print agree. Status/primary tokens flip
+       to their dark-safe values for the same reason. */
+    --background: #1e293b;
+    --card: #1e293b;
+    --popover: #1e293b;
+    --popover-foreground: #f1f5f9;
+    --muted: #273549;
+    --surface: #1e293b;
+    --surface-2: #273549;
+    --surface-hover: #334155;
+    --color-background: #1e293b;
+    --color-card: #1e293b;
+    --color-muted: #273549;
+    --color-surface: #1e293b;
+    --color-surface-2: #273549;
+    --color-surface-hover: #334155;
+    --secondary: #273549;
+    --secondary-foreground: #f1f5f9;
+    --accent: #334155;
+    --accent-foreground: #f1f5f9;
+    --border: #64748b;
+    --input: #64748b;
+    --color-border: #64748b;
+    --color-input: #64748b;
+    --primary: #93c5fd;
+    --primary-foreground: #0f172a;
+    --color-primary: #93c5fd;
+    --color-primary-foreground: #0f172a;
+    --success: #5fd3a5;
+    --warning: #f2c14e;
+    --destructive: #ffa198;
+    --color-success: #5fd3a5;
+    --color-warning: #f2c14e;
+    --color-destructive: #ffa198;
   }
   /* Two-column flow: never strand a heading at the bottom of a column. */
   .paper-columns h1, .paper-columns h2, .paper-columns h3, .paper-columns h4 { break-after: avoid; }
@@ -2595,16 +2637,16 @@ export function modulePrintStylesheet(dims: { width: number; height: number }, c
   .paper-flow .print-page .module-hero h1 { color: var(--cover-ink, #ffffff) !important; }
   .paper-flow .print-page .border-border { border-color: #9ca3af !important; }
   .paper-flow .print-page .border-foreground { border-color: #1f2937 !important; }
+  /* …except on the dark washes, where that dark border would vanish into
+     the dark surface (flowchart start/end outlines). */
+  .paper-skin.paper-theme-neon:not(.print-friendly) .paper-flow .print-page .border-foreground,
+  .paper-skin.paper-theme-sunset:not(.print-friendly) .paper-flow .print-page .border-foreground { border-color: #cbd5e1 !important; }
   .paper-flow .print-page img { filter: none !important; }
   .edit-panel { display: none !important; }
 }`;
 }
 
-export {
-  FONT_SCALE_OPTIONS,
-  FOOTER_OPTIONS,
-  PAPER_SIZE_OPTIONS,
-};
+export { FONT_SCALE_OPTIONS, FOOTER_OPTIONS, PAPER_SIZE_OPTIONS };
 // Re-exported from course-paper: the module paper no longer reads the
 // saved typeface (it prints in the default font), but the constant stays
 // importable from here for saved-option / Word-export compat.

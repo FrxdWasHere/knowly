@@ -32,7 +32,7 @@ describe("shared resource view: document-reading articles are themed", () => {
 
   it("the lesson article passes the course accent, like the auth lesson view", () => {
     const source = read();
-    expect(source).toContain('documentThemeStyle(theme, "screen", courseAccent)');
+    expect(source).toContain('documentThemeStyle(theme, "screen", courseAccent, { appDark })');
   });
 });
 
@@ -81,5 +81,27 @@ describe("shared resource view: the recipient picks light/dark explicitly", () =
     expect(toggle).toContain("setSharedThemeOverride");
     expect(toggle).toContain("applyThemeToRoot(state.settings)");
     expect(toggle).toContain("THEME_CHANGE_EVENT");
+  });
+});
+
+describe("shared resource view: document palette follows the applied theme (PR #78)", () => {
+  it("the view subscribes to the applied theme and passes it through appDark", () => {
+    const source = read();
+    expect(source).toContain('import { useAppliedDark } from "@/hooks/use-applied-dark";');
+    expect(source).toContain("const appDark = useAppliedDark();");
+    // Both document articles (course lessons + single lesson) pass it;
+    // Prettier wraps one of the two calls across lines.
+    expect(source.match(/documentThemeStyle\(theme, "screen", courseAccent,/g)?.length).toBe(2);
+    expect(source.match(/appDark/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("the hook listens for the theme-change event the shared toggle dispatches", () => {
+    const hook = readFileSync(
+      fileURLToPath(new URL("../../hooks/use-applied-dark.ts", import.meta.url)),
+      "utf8",
+    );
+    expect(hook).toContain("THEME_CHANGE_EVENT");
+    expect(hook).toContain("useSyncExternalStore");
+    expect(hook).toContain('classList.contains("dark")');
   });
 });

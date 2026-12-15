@@ -15,6 +15,7 @@ import { CloudLoadErrorPanel } from "@/components/cloud-load-error-panel";
 import { CopyrightNotice } from "@/components/copyright-notice";
 import { LoginFeatureShowcase } from "@/components/login-feature-showcase";
 import { PaperTexture } from "@/components/paper-texture";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -570,19 +571,22 @@ function LoginPage() {
       <div className="relative mx-auto grid min-h-screen w-full max-w-6xl items-center gap-12 px-5 py-8 sm:px-8 lg:grid-cols-[0.98fr_1.02fr] lg:gap-16 lg:py-14">
         {/* Account side: first in the DOM, so the form leads on phones and sits left on desktop. */}
         <section className="mx-auto w-full max-w-md">
-          <Link
-            to="/"
-            aria-label="Knowly home"
-            className="mb-6 flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-          >
-            <span className="icon-tile size-11 bg-primary/10 shadow-sheet">
-              <Logo className="size-7 rounded-lg" />
-            </span>
-            <div>
-              <p className="font-display text-lg font-bold leading-none tracking-tight">Knowly</p>
-              <p className="eyebrow mt-1.5">Free study workspace</p>
-            </div>
-          </Link>
+          <div className="mb-6 flex items-center justify-between gap-3">
+            <Link
+              to="/"
+              aria-label="Knowly home"
+              className="flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              <span className="icon-tile size-11 bg-primary/10 shadow-sheet">
+                <Logo className="size-7 rounded-lg" />
+              </span>
+              <div>
+                <p className="font-display text-lg font-bold leading-none tracking-tight">Knowly</p>
+                <p className="eyebrow mt-1.5">Free study workspace</p>
+              </div>
+            </Link>
+            <ThemeToggle />
+          </div>
 
           <div className="anim-fade-up panel overflow-hidden">
             <div className="border-b border-border px-6 py-6 sm:px-7">

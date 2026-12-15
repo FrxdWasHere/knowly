@@ -29,6 +29,8 @@ import {
   applyThemeToRoot,
   clampFontScale,
   getDevicePotatoMode,
+  getDeviceThemeMode,
+  setDeviceThemeMode,
   hasUnpersistedDevicePotatoMode,
   isThemeMode,
   refreshDevicePotatoMode,
@@ -138,8 +140,15 @@ const RESULTS_LIMIT = 50;
 /** The state with `settings.potatoMode` forced to this device's value (`fallback` when never set here). */
 export function withDevicePotatoMode(state: AppState, fallback = false): AppState {
   const potatoMode = getDevicePotatoMode() ?? fallback;
-  if (state.settings.potatoMode === potatoMode) return state;
-  return { ...state, settings: { ...state.settings, potatoMode } };
+  // The theme choice is device-local too (see DEVICE_THEME_KEY): when
+  // this device has chosen, settings.theme mirrors it so Settings, the
+  // landing/login toggle and applyThemeToRoot never disagree. The
+  // account value remains the fallback on a device that never chose.
+  const theme = getDeviceThemeMode() ?? state.settings.theme;
+  if (state.settings.potatoMode === potatoMode && state.settings.theme === theme) {
+    return state;
+  }
+  return { ...state, settings: { ...state.settings, potatoMode, theme } };
 }
 
 /**
@@ -167,6 +176,11 @@ export function withoutDeviceLocalSettings(state: AppState): AppState {
  * `withDevicePotatoMode` with its `false` fallback instead.
  */
 function adoptLocalPotatoMode(state: AppState): AppState {
+  // Same one-time adoption for the theme choice: a dark/system choice
+  // made before the device key existed starts applying signed-out.
+  if (getDeviceThemeMode() === null && isThemeMode(state.settings.theme)) {
+    setDeviceThemeMode(state.settings.theme);
+  }
   const deviceValue = getDevicePotatoMode();
   if (deviceValue === null) {
     // If this write cannot be verified, buildAutosaveSnapshot retains
@@ -3139,6 +3153,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         // guard then mirrors it into settings). Every other field is an
         // ordinary account setting. API unchanged for callers.
         if (typeof patch.potatoMode === "boolean") setDevicePotatoMode(patch.potatoMode);
+        if (patch.theme && isThemeMode(patch.theme)) setDeviceThemeMode(patch.theme);
         setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
       },
       setWallpaper: (dataUrl) => {
@@ -3158,6 +3173,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
             ...DEFAULT_SETTINGS,
             developerMode: s.settings.developerMode,
             potatoMode: s.settings.potatoMode,
+            theme: s.settings.theme,
           },
         }));
         void saveWallpaper(null);
@@ -3224,6 +3240,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
             ...DEFAULT_SETTINGS,
             developerMode: s.settings.developerMode,
             potatoMode: s.settings.potatoMode,
+            theme: s.settings.theme,
           },
         }));
         void saveWallpaper(null);

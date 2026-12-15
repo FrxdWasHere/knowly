@@ -1019,6 +1019,9 @@ const LIGHT_SAFE_TOKENS = {
   destructive: "#b3261e",
   chart: ["#c1282e", "#6d28d9", "#2563eb", "#0f766e", "#db2777"],
 };
+/** The app dark --background (styles.css .dark), as hex for mixing. */
+const APP_DARK_BACKGROUND = "#151310";
+
 const DARK_SAFE_TOKENS = {
   primary: "#f1948a",
   primaryForeground: "#1b1610",
@@ -1033,13 +1036,44 @@ function isHex(value: string): boolean {
   return /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(value.trim());
 }
 
-/** Deepen/lighten a hex accent until it reads at AA on the page. */
-function readableAccent(accent: string, page: string): string {
-  if (!isHex(accent) || !isHex(page)) return accent;
-  const toward = luminance(page) > 0.18 ? "#000000" : "#ffffff";
-  let current = normalizeHex(accent);
-  for (let step = 0; step < 20 && contrastRatio(current, page) < 4.5; step++) {
-    current = mixSrgbHex(current, toward, 0.12);
+/**
+ * Deepen/lighten a hex colour until it reads at AA (≥4.5:1) on EVERY
+ * generated surface, not just the sheet surface: text tokens also sit on
+ * --surface-2 (flowchart start/end branch text) and --surface-hover, which
+ * are mixed toward the ink and so are always the harder background
+ * (CodeRabbit, PR #78: dark classic --primary was 3.89:1 on --surface-2).
+ * A colour already passing on all surfaces is returned untouched, so
+ * palettes that already read keep their exact values.
+ */
+function readableOnSurfaces(color: string, surfaces: string[]): string {
+  if (!isHex(color) || surfaces.some((surface) => !isHex(surface))) return color;
+  const worst = (candidate: string) =>
+    Math.min(...surfaces.map((surface) => contrastRatio(candidate, surface)));
+  if (worst(color) >= 4.5) return color;
+  // Move toward whichever endpoint reads better against the hardest
+  // surface — black on light sheets, white on dark ones.
+  const toward = worst("#000000") >= worst("#ffffff") ? "#000000" : "#ffffff";
+  let current = normalizeHex(color);
+  for (let step = 0; step < 40 && worst(current) < 4.5; step++) {
+    current = mixSrgbHex(current, toward, 0.1);
+  }
+  return current;
+}
+
+/**
+ * Contrast-safe highlight pair: keep the highlight ink (the reading ink)
+ * and move the highlight background away from it until the pair reads at
+ * AA. An imported white accent in a dark classic lesson produced ink
+ * #e4e5e6 on background #6c6d6f — 4.11:1 (CodeRabbit, PR #78). Pairs
+ * already passing are returned untouched.
+ */
+function readableHighlightBackground(background: string, ink: string): string {
+  if (!isHex(background) || !isHex(ink)) return background;
+  if (contrastRatio(background, ink) >= 4.5) return background;
+  const toward = luminance(ink) > luminance(background) ? "#000000" : "#ffffff";
+  let current = normalizeHex(background);
+  for (let step = 0; step < 40 && contrastRatio(current, ink) < 4.5; step++) {
+    current = mixSrgbHex(current, toward, 0.1);
   }
   return current;
 }
@@ -1063,30 +1097,58 @@ export function documentThemeStyle(
   let pattern = selected.pagePattern;
   let highlightBg = highlight.background;
   let highlightInk = highlight.foreground;
-  // Dark app + light document theme: derive a night palette from the
-  // theme's own page/ink hues so the lesson sheet stops glaring light
-  // inside a dark shell (Fred, 15 Dec 2026: "course dark mode is not
-  // working"). Fonts, ornaments and accent identity are preserved;
-  // paper/print mode is never touched.
+  // Dark app: the sheet is not a box at all (Fred, 16 Dec 2026: "the
+  // content's in this like grey box, why?" — then, stronger, anything
+  // inside a box must match the background exactly or not be boxed).
+  // The derived night palette sat at #26282a/#3f4144 cool grey on the
+  // warm #151310 app background. Now page and surface ARE the app dark
+  // background (oklch(0.188 0.007 75) in styles.css) for every document
+  // theme, native dark ones included; the theme keeps its fonts,
+  // ornaments, accent and (light) ink identity. Light app and
+  // paper/print mode are untouched.
   const darkApp = mode === "screen" && (options?.appDark ?? appIsDark());
-  if (darkApp && luminance(page) > 0.18) {
-    const nightInk = mixSrgbHex(selected.screenInk, "#ffffff", 0.88);
-    page = mixSrgbHex(selected.screenPage, "#101214", 0.9);
-    surface = mixSrgbHex(selected.screenSurface, "#1d2023", 0.85);
-    ink = nightInk;
+  if (darkApp) {
+    if (luminance(page) > 0.18) {
+      ink = mixSrgbHex(selected.screenInk, "#ffffff", 0.88);
+    }
+    page = APP_DARK_BACKGROUND;
+    surface = APP_DARK_BACKGROUND;
     pattern = "none";
     highlightBg = isHex(rawAccent) ? mixSrgbHex(rawAccent, page, 0.68) : page;
     highlightInk = ink;
   }
-  const muted = mode === "paper" ? selected.paperMuted : mixSrgbHex(ink, page, 0.24);
-  const documentAccent = mode === "screen" ? readableAccent(rawAccent, surface) : rawAccent;
+  // Inset steps blend too in a dark app: surface-2 is the background
+  // itself, hover keeps a whisper of lift for interactive feedback.
+  const surface2 = darkApp ? surface : mixSrgbHex(surface, ink, 0.06);
+  const surfaceHover = darkApp ? mixSrgbHex(surface, ink, 0.08) : mixSrgbHex(surface, ink, 0.12);
+  // Every surface generated text can sit on. Screen text tokens are
+  // checked against all of them (see readableOnSurfaces); paper/print
+  // keeps its exact palette, as before.
+  const surfaces = [page, surface, surface2, surfaceHover];
+  const screen = mode === "screen";
+  const rawInk = ink;
+  if (screen) ink = readableOnSurfaces(ink, surfaces);
+  const muted =
+    mode === "paper"
+      ? selected.paperMuted
+      : readableOnSurfaces(mixSrgbHex(rawInk, page, 0.24), surfaces);
+  const documentAccent = screen ? readableOnSurfaces(rawAccent, surfaces) : rawAccent;
+  if (screen) highlightBg = readableHighlightBackground(highlightBg, highlightInk);
   // Pin the app tokens interactive islands inside the sheet read
   // (.panel, bg-surface, inputs, buttons, blocks, checkpoints) to the
   // document palette. Without this they resolved to app-theme surfaces
   // under document ink — measured ~1.1:1 in dark mode.
-  const tokens = luminance(page) > 0.18 ? LIGHT_SAFE_TOKENS : DARK_SAFE_TOKENS;
-  const surface2 = mixSrgbHex(surface, ink, 0.06);
-  const surfaceHover = mixSrgbHex(surface, ink, 0.12);
+  const baseTokens = luminance(page) > 0.18 ? LIGHT_SAFE_TOKENS : DARK_SAFE_TOKENS;
+  const tokens = screen
+    ? {
+        ...baseTokens,
+        primary: readableOnSurfaces(baseTokens.primary, surfaces),
+        accent: readableOnSurfaces(baseTokens.accent, surfaces),
+        success: readableOnSurfaces(baseTokens.success, surfaces),
+        warning: readableOnSurfaces(baseTokens.warning, surfaces),
+        destructive: readableOnSurfaces(baseTokens.destructive, surfaces),
+      }
+    : baseTokens;
   const pins: Record<string, string> = {
     "--background": page,
     "--foreground": ink,

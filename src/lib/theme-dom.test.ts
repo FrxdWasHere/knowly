@@ -22,7 +22,11 @@ import {
   FONT_SCALE_DEFAULT,
   FONT_SCALE_MAX,
   FONT_SCALE_MIN,
+  DEVICE_THEME_KEY,
   SHARED_THEME_CACHE_KEY,
+  clearDeviceThemeMode,
+  getDeviceThemeMode,
+  setDeviceThemeMode,
   THEME_BOOTSTRAP_SCRIPT,
   THEME_CACHE_KEY,
   THEME_CHANGE_EVENT,
@@ -127,7 +131,7 @@ function makeFakeStorage() {
 function makeFakeIndexedDb() {
   const puts = new Map<string, string>();
   const deletes: string[] = [];
-  const request = <T,>(result: T) => {
+  const request = <T>(result: T) => {
     const req: { result: T; onsuccess?: () => void; onerror?: () => void } = { result };
     queueMicrotask(() => req.onsuccess?.());
     return req;
@@ -368,12 +372,8 @@ describe("app font scale (fontScale)", () => {
   });
 
   it("resolveTheme clamps an out-of-range fontScale", () => {
-    expect(resolveTheme({ ...lightSettings(), fontScale: 1.5 }).fontScale).toBe(
-      FONT_SCALE_MAX,
-    );
-    expect(resolveTheme({ ...lightSettings(), fontScale: 0.5 }).fontScale).toBe(
-      FONT_SCALE_MIN,
-    );
+    expect(resolveTheme({ ...lightSettings(), fontScale: 1.5 }).fontScale).toBe(FONT_SCALE_MAX);
+    expect(resolveTheme({ ...lightSettings(), fontScale: 0.5 }).fontScale).toBe(FONT_SCALE_MIN);
     expect(resolveTheme({ ...lightSettings(), fontScale: 1.2 }).fontScale).toBe(1.2);
   });
 
@@ -395,17 +395,19 @@ describe("applyThemeToRoot persists the choice", () => {
     const { root, storage } = installFakeDom("/", false);
     applyThemeToRoot(lightSettings());
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const lightCache = JSON.parse(
-      storage.store.get(THEME_CACHE_KEY) ?? "null",
-    ) as { theme?: unknown; mode?: unknown } | null;
+    const lightCache = JSON.parse(storage.store.get(THEME_CACHE_KEY) ?? "null") as {
+      theme?: unknown;
+      mode?: unknown;
+    } | null;
     expect(lightCache?.theme).toBe("light");
     expect(lightCache?.mode).toBe("light");
     expect(root.classList.contains("dark")).toBe(false);
     applyThemeToRoot(darkSettings());
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const darkCache = JSON.parse(
-      storage.store.get(THEME_CACHE_KEY) ?? "null",
-    ) as { theme?: unknown; mode?: unknown } | null;
+    const darkCache = JSON.parse(storage.store.get(THEME_CACHE_KEY) ?? "null") as {
+      theme?: unknown;
+      mode?: unknown;
+    } | null;
     expect(darkCache?.theme).toBe("dark");
     expect(darkCache?.mode).toBe("dark");
     expect(root.classList.contains("dark")).toBe(true);
@@ -790,5 +792,63 @@ describe("Potato Mode: device-local storage", () => {
     (0, eval)(THEME_BOOTSTRAP_SCRIPT);
     expect(root.classList.contains("potato-mode")).toBe(true);
     expect(root.classList.contains("reduce-motion")).toBe(true);
+  });
+});
+
+describe("device-local theme choice: signed-out landing/login (PR #78)", () => {
+  afterEach(() => {
+    clearDeviceThemeMode();
+    restoreDom();
+  });
+
+  it("round-trips through its own device key", () => {
+    installFakeDom("/", false);
+    expect(getDeviceThemeMode()).toBeNull();
+    setDeviceThemeMode("dark");
+    expect(getDeviceThemeMode()).toBe("dark");
+    expect(localStorage.getItem(DEVICE_THEME_KEY)).toBe("dark");
+  });
+
+  it("a device dark choice applies over light account settings", () => {
+    const { root } = installFakeDom("/", false);
+    setDeviceThemeMode("dark");
+    applyThemeToRoot(lightSettings());
+    expect(root.classList.contains("dark")).toBe(true);
+  });
+
+  it("a device system choice follows the OS signed-out", () => {
+    const { root } = installFakeDom("/login", true);
+    setDeviceThemeMode("system");
+    applyThemeToRoot(lightSettings());
+    expect(root.classList.contains("dark")).toBe(true);
+  });
+
+  it("a device light choice applies over dark account settings", () => {
+    const { root } = installFakeDom("/", true);
+    setDeviceThemeMode("light");
+    applyThemeToRoot(darkSettings());
+    expect(root.classList.contains("light")).toBe(true);
+    expect(root.classList.contains("dark")).toBe(false);
+  });
+
+  it("shared views still ignore the device choice", () => {
+    const { root } = installFakeDom("/share/abc", true);
+    setDeviceThemeMode("dark");
+    applyThemeToRoot(darkSettings());
+    expect(root.classList.contains("light")).toBe(true);
+  });
+
+  it("bootstrap paints device dark before hydration, cache or not", () => {
+    const { root, storage } = installFakeDom("/", false);
+    storage.setItem(DEVICE_THEME_KEY, "dark");
+    (0, eval)(THEME_BOOTSTRAP_SCRIPT);
+    expect(root.classList.contains("dark")).toBe(true);
+  });
+
+  it("bootstrap resolves a device system choice against the OS", () => {
+    const { root, storage } = installFakeDom("/login", true);
+    storage.setItem(DEVICE_THEME_KEY, "system");
+    (0, eval)(THEME_BOOTSTRAP_SCRIPT);
+    expect(root.classList.contains("dark")).toBe(true);
   });
 });

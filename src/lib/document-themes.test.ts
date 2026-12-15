@@ -107,3 +107,113 @@ describe("document themes in a dark app (15 Dec 2026)", () => {
     expect(paper["--document-ink"]).toBe("#20252b");
   });
 });
+
+describe("document themes: text tokens read on every generated surface (PR #78)", () => {
+  const luminance = (hex: string) => {
+    const normalized =
+      hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex;
+    const channels = [1, 3, 5].map((index) => parseInt(normalized.slice(index, index + 2), 16));
+    const linear = channels.map((value) => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return linear[0]! * 0.2126 + linear[1]! * 0.7152 + linear[2]! * 0.0722;
+  };
+  const contrast = (first: string, second: string) => {
+    const [lighter, darker] = [luminance(first), luminance(second)].sort((a, b) => b - a);
+    return (lighter! + 0.05) / (darker! + 0.05);
+  };
+  const styleOf = (
+    theme: Parameters<typeof documentThemeStyle>[0],
+    appDark: boolean,
+    accent?: string,
+  ) =>
+    documentThemeStyle(theme, "screen", accent, { appDark }) as unknown as Record<string, string>;
+
+  it("every text token is ≥4.5:1 on page, surface, surface-2 and surface-hover", () => {
+    const textTokens = [
+      "--foreground",
+      "--muted-foreground",
+      "--primary",
+      "--accent",
+      "--success",
+      "--warning",
+      "--destructive",
+      "--document-accent",
+    ];
+    const surfaces = ["--background", "--surface", "--surface-2", "--surface-hover"];
+    const accents = [undefined, "#ffffff", "#000000", "#808080", "#ffff00", "#00ff00"];
+    for (const theme of EXAM_THEMES) {
+      for (const appDark of [false, true]) {
+        for (const accent of accents) {
+          const style = styleOf(theme.id, appDark, accent);
+          for (const token of textTokens) {
+            for (const surface of surfaces) {
+              expect(
+                contrast(style[token]!, style[surface]!),
+                `${theme.id} appDark=${appDark} accent=${accent} ${token} on ${surface}`,
+              ).toBeGreaterThanOrEqual(4.5);
+            }
+          }
+          // Filled-token pairs stay readable after adjustment.
+          expect(
+            contrast(style["--primary-foreground"]!, style["--primary"]!),
+          ).toBeGreaterThanOrEqual(4.5);
+          expect(
+            contrast(style["--accent-foreground"]!, style["--accent"]!),
+          ).toBeGreaterThanOrEqual(4.5);
+          // The highlight pair is contrast-safe for imported accents too.
+          expect(
+            contrast(style["--document-highlight-ink"]!, style["--document-highlight"]!),
+            `${theme.id} appDark=${appDark} accent=${accent} highlight`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  it("the reported cases: dark classic primary on surface-2, white-accent highlight", () => {
+    const classicDark = styleOf("classic", true);
+    // No grey box: surface-2 matches the app background exactly.
+    expect(classicDark["--surface-2"]).toBe("#151310");
+    expect(contrast(classicDark["--primary"]!, classicDark["--surface-2"]!)).toBeGreaterThanOrEqual(
+      4.5,
+    );
+    const whiteAccent = styleOf("classic", true, "#ffffff");
+    expect(
+      contrast(whiteAccent["--document-highlight-ink"]!, whiteAccent["--document-highlight"]!),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("tokens already passing on every surface keep their exact values", () => {
+    const classicLight = styleOf("classic", false);
+    expect(classicLight["--accent"]).toBe("#6d28d9");
+    expect(classicLight["--destructive"]).toBe("#b3261e");
+    // The theme-derived highlight pair was already safe and is untouched.
+    expect(classicLight["--document-highlight-ink"]).toBe("#17212b");
+    expect(classicLight["--document-highlight"]).toBe(getDocumentHighlight("classic").background);
+  });
+});
+
+describe("document themes: no grey box in a dark app (PR #78)", () => {
+  it("page, surface and surface-2 match the app dark background exactly, every theme", () => {
+    for (const theme of EXAM_THEMES) {
+      const dark = documentThemeStyle(theme.id, "screen", undefined, {
+        appDark: true,
+      }) as unknown as Record<string, string>;
+      expect(dark["--document-page"], theme.id).toBe("#151310");
+      expect(dark["--surface"], theme.id).toBe("#151310");
+      expect(dark["--surface-2"], theme.id).toBe("#151310");
+      expect(dark.backgroundColor, theme.id).toBe("#151310");
+      expect(dark.backgroundImage, theme.id).toBe("none");
+    }
+  });
+
+  it("light app keeps the theme paper look", () => {
+    const classic = documentThemeStyle("classic", "screen", undefined, {
+      appDark: false,
+    }) as unknown as Record<string, string>;
+    expect(classic["--document-page"]).not.toBe("#151310");
+    expect(classic["--surface"]).toBe("#ffffff");
+  });
+});

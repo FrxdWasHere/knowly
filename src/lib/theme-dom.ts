@@ -11,6 +11,53 @@ const LEGACY_THEME_CACHE_KEY = "knowly.theme.v1";
 export const SHARED_THEME_CACHE_KEY = "knowly.share-theme.v1";
 
 /**
+ * Device-local theme choice (Fred, 16 Dec 2026): landing and login
+ * rendered light for a signed-out visitor who had chosen dark, because
+ * the choice lived only in account settings and there was no toggle
+ * signed-out. Like Potato Mode, the choice now also lives in its own
+ * device-local key: it applies on this device whoever is signed in (or
+ * nobody), survives sign-out, and a "system" choice follows the OS.
+ * The account setting remains as the fallback for a device that has
+ * never chosen, and every explicit choice (Settings, landing/login
+ * toggle) writes both.
+ */
+export const DEVICE_THEME_KEY = "knowly.theme-mode.v1";
+
+let sessionDeviceTheme: ThemeMode | null = null;
+
+export function getDeviceThemeMode(): ThemeMode | null {
+  if (sessionDeviceTheme) return sessionDeviceTheme;
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const value = localStorage.getItem(DEVICE_THEME_KEY);
+    return value === "light" || value === "dark" || value === "system" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearDeviceThemeMode(): void {
+  sessionDeviceTheme = null;
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.removeItem(DEVICE_THEME_KEY);
+  } catch {
+    // Storage unavailable — the session copy is already cleared.
+  }
+}
+
+export function setDeviceThemeMode(mode: ThemeMode): void {
+  sessionDeviceTheme = mode;
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(DEVICE_THEME_KEY, mode);
+  } catch {
+    // Storage unavailable — the session copy still holds the choice
+    // for this page load.
+  }
+}
+
+/**
  * Potato Mode is a property of this device, not of the account (Fred,
  * 15 Dec 2026): a slow laptop stays barebones whoever signs in, and a fast
  * phone never inherits it. It therefore lives in its own device-local
@@ -289,7 +336,21 @@ export function applyThemeToRoot(settings: Settings) {
   // the viewer's app setting or OS preference, which is how the old
   // OS-driven leak turned shared chrome dark around fixed-light paper.
   const shared = typeof window !== "undefined" && isSharedPath(window.location.pathname);
-  const mode = shared ? resolveSharedTheme() : theme.mode;
+  // This device's explicit choice wins over the account setting, so a
+  // signed-out landing/login honours dark (or system) exactly as the
+  // signed-in app does on this device.
+  const deviceMode = shared ? null : getDeviceThemeMode();
+  const mode = shared
+    ? resolveSharedTheme()
+    : deviceMode === "dark"
+      ? "dark"
+      : deviceMode === "light"
+        ? "light"
+        : deviceMode === "system"
+          ? prefersDark()
+            ? "dark"
+            : "light"
+          : theme.mode;
   root.classList.toggle("light", mode === "light");
   root.classList.toggle("dark", mode === "dark");
   if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
@@ -324,7 +385,10 @@ export function applyThemeToRoot(settings: Settings) {
   // on every load. The async IndexedDB write below stays for other
   // readers that scan both stores.
   try {
-    window.localStorage.setItem(THEME_CACHE_KEY, JSON.stringify(theme));
+    window.localStorage.setItem(
+      THEME_CACHE_KEY,
+      JSON.stringify(deviceMode ? { ...theme, mode, theme: deviceMode } : theme),
+    );
     window.localStorage.removeItem(LEGACY_THEME_CACHE_KEY);
   } catch {
     // Storage unavailable (private mode, quota) — the async write below
@@ -364,4 +428,4 @@ export function applyThemeToRoot(settings: Settings) {
  * mirrors the cache to localStorage synchronously on every apply, so
  * localStorage holds the last cached theme for the initial paint.
  */
-export const THEME_BOOTSTRAP_SCRIPT = `(()=>{try{var r=document.documentElement;var shared=location.pathname.indexOf('/share/')===0||location.pathname.indexOf('/share-preview/')===0;var s='null';try{s=localStorage.getItem('${THEME_CACHE_KEY}')||localStorage.getItem('${LEGACY_THEME_CACHE_KEY}')||'null';}catch(e){}var t=null;try{t=JSON.parse(s);}catch(e){}var praw=null;try{praw=localStorage.getItem('${POTATO_MODE_KEY}');}catch(e){}var potato=praw==='true'?true:praw==='false'?false:!!(t&&t.potatoMode);var dark=false;if(shared){try{dark=localStorage.getItem('${SHARED_THEME_CACHE_KEY}')==='dark';}catch(e){}}else if(t){var v2raw=null;try{v2raw=localStorage.getItem('${THEME_CACHE_KEY}');}catch(e){}var setting=v2raw?(t.theme||t.mode||'light'):'light';if(setting==='dark'){dark=true;}else if(setting==='system'&&window.matchMedia){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){}}}r.classList.toggle('light',!dark);r.classList.toggle('dark',dark);r.classList.toggle('potato-mode',potato);if(potato)r.classList.toggle('reduce-motion',true);if(!t)return;r.classList.toggle('contrast-high',!!t.highContrast);r.classList.toggle('colorblind',!!t.colorblindPalette);r.classList.toggle('reduce-motion',!!t.reducedMotion||potato);r.classList.toggle('focus-strong',!!t.focusIndicators);if(t.buttonSize)r.dataset.btn=t.buttonSize;if(Number.isFinite(t.fontScale))r.style.setProperty('--font-scale',String(t.fontScale));if(Number.isFinite(t.radius))r.style.setProperty('--radius',t.radius+'rem');if(Number.isFinite(t.animationSpeed))r.style.setProperty('--speed',String(t.animationSpeed));}catch{}})();`;
+export const THEME_BOOTSTRAP_SCRIPT = `(()=>{try{var r=document.documentElement;var shared=location.pathname.indexOf('/share/')===0||location.pathname.indexOf('/share-preview/')===0;var s='null';try{s=localStorage.getItem('${THEME_CACHE_KEY}')||localStorage.getItem('${LEGACY_THEME_CACHE_KEY}')||'null';}catch(e){}var t=null;try{t=JSON.parse(s);}catch(e){}var praw=null;try{praw=localStorage.getItem('${POTATO_MODE_KEY}');}catch(e){}var potato=praw==='true'?true:praw==='false'?false:!!(t&&t.potatoMode);var dark=false;var dev=null;try{dev=localStorage.getItem('${DEVICE_THEME_KEY}');}catch(e){}if(shared){try{dark=localStorage.getItem('${SHARED_THEME_CACHE_KEY}')==='dark';}catch(e){}}else if(dev==='dark'){dark=true;}else if(dev==='system'&&window.matchMedia){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){}}else if(dev==='light'){dark=false;}else if(t){var v2raw=null;try{v2raw=localStorage.getItem('${THEME_CACHE_KEY}');}catch(e){}var setting=v2raw?(t.theme||t.mode||'light'):'light';if(setting==='dark'){dark=true;}else if(setting==='system'&&window.matchMedia){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){}}}r.classList.toggle('light',!dark);r.classList.toggle('dark',dark);r.classList.toggle('potato-mode',potato);if(potato)r.classList.toggle('reduce-motion',true);if(!t)return;r.classList.toggle('contrast-high',!!t.highContrast);r.classList.toggle('colorblind',!!t.colorblindPalette);r.classList.toggle('reduce-motion',!!t.reducedMotion||potato);r.classList.toggle('focus-strong',!!t.focusIndicators);if(t.buttonSize)r.dataset.btn=t.buttonSize;if(Number.isFinite(t.fontScale))r.style.setProperty('--font-scale',String(t.fontScale));if(Number.isFinite(t.radius))r.style.setProperty('--radius',t.radius+'rem');if(Number.isFinite(t.animationSpeed))r.style.setProperty('--speed',String(t.animationSpeed));}catch{}})();`;

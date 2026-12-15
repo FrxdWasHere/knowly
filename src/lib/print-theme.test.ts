@@ -20,10 +20,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { EXAM_PALETTES, EXAM_THEMES, THEME_PALETTES } from "./exam-print";
-import {
-  documentThemeContrast,
-  documentThemeStyle,
-} from "./document-themes";
+import { documentThemeContrast, documentThemeStyle } from "./document-themes";
 import { resolveDocxExamAppearance } from "./docx-paper-design";
 import { resolveHex } from "./docx-utils";
 import { luminance } from "./themes";
@@ -39,7 +36,7 @@ function readDir(rel: string): string[] {
 }
 
 describe("print regression: document themes render in paper mode only", () => {
-  it("no documentThemeStyle(..., \"screen\") call in print components or print routes", () => {
+  it('no documentThemeStyle(..., "screen") call in print components or print routes', () => {
     const files = [
       ...readDir("../components/print")
         .filter((f) => f.endsWith(".tsx"))
@@ -103,7 +100,11 @@ describe("print regression: the stylesheet pins light ink on print sheets", () =
 
 describe("print regression: exam DOCX honours every theme", () => {
   it("resolveDocxExamAppearance resolves all 35 themes and gates palettes", () => {
-    const defaults = { theme: "classic" as const, palette: "theme" as const, printStyle: "design" as const };
+    const defaults = {
+      theme: "classic" as const,
+      palette: "theme" as const,
+      printStyle: "design" as const,
+    };
     for (const theme of EXAM_THEMES) {
       const { design, fontFamily, fontSizeHalfPoints } = resolveDocxExamAppearance(
         {
@@ -162,12 +163,8 @@ describe("print regression: one font — papers pin the default font", () => {
     const page = read("../routes/_authenticated/print.tsx");
     expect(page).not.toContain("EXAM_FONTS");
     // The module/course papers no longer read the saved typeface either.
-    expect(read("../components/print/course-paper.tsx")).not.toContain(
-      "TYPEFACE_OPTIONS.find",
-    );
-    expect(read("../components/print/module-paper.tsx")).not.toContain(
-      "TYPEFACE_OPTIONS.find",
-    );
+    expect(read("../components/print/course-paper.tsx")).not.toContain("TYPEFACE_OPTIONS.find");
+    expect(read("../components/print/module-paper.tsx")).not.toContain("TYPEFACE_OPTIONS.find");
   });
 });
 
@@ -198,13 +195,36 @@ describe("print regression: dark washes stay legible", () => {
     expect(moduleSheet).toContain("--document-ink: #f1f5f9;");
   });
 
+  it("dark-design print keeps dark surfaces under the light ink (PR #78)", () => {
+    // The base .print-page rule pins light surfaces for friendly
+    // printing; the neon/sunset design rule must flip the surfaces with
+    // the ink or flowchart labels land near-white on white (~1.10:1).
+    const sheets = [
+      printStylesheet({ width: 794, height: 1123 }),
+      modulePrintStylesheet({ width: 794, height: 1123 }, 900),
+    ];
+    for (const sheet of sheets) {
+      const darkRule = sheet.slice(
+        sheet.indexOf(".paper-skin.paper-theme-neon:not(.print-friendly) .paper-flow .print-page,"),
+      );
+      const block = darkRule.slice(0, darkRule.indexOf("}"));
+      expect(block).toContain("--foreground: #f1f5f9;");
+      expect(block).toContain("--surface: #1e293b;");
+      expect(block).toContain("--surface-2: #273549;");
+      expect(block).toContain("--surface-hover: #334155;");
+      expect(block).toContain("--card: #1e293b;");
+      // Friendly printing keeps the light surfaces: the dark rule is
+      // design-mode only and the base rule still pins white.
+      expect(sheet).toContain("--surface: #ffffff;");
+      expect(sheet).toContain(":not(.print-friendly)");
+    }
+  });
+
   it("flashcard sheets inject print-color-adjust so the wash prints", () => {
     const sheet = printStylesheet({ width: 794, height: 1123 });
     expect(sheet).toContain(".deck-flashcards {");
     expect(sheet).toContain("print-color-adjust: exact !important;");
-    expect(read("../components/print/deck-flashcards.tsx")).toContain(
-      "print-page deck-flashcards",
-    );
+    expect(read("../components/print/deck-flashcards.tsx")).toContain("print-page deck-flashcards");
   });
 });
 
@@ -240,5 +260,29 @@ describe("print regression: DOCX export is theme-independent", () => {
     expect(resolveHex("#fff")).toBe("FFFFFF");
     expect(resolveHex("60A5FA")).toBe("60A5FA");
     expect(resolveHex(undefined)).toBe("3B5BDB");
+  });
+});
+
+describe("papers render as paper regardless of app mode (PR #78)", () => {
+  it("opacity utilities inside paper scopes re-derive from pinned tokens", () => {
+    const css = read("../styles.css");
+    // Build-time --mix-* vars bypass inline paper pins in a dark app;
+    // these overrides are what keep cheat-sheet/print-preview sections
+    // from painting dark grey with paper ink.
+    expect(css).toContain(".cheat-sheet .bg-surface-2\\/60");
+    expect(css).toContain(".paper-skin .bg-surface-2\\/60");
+    expect(css).toContain(".paper-skin .bg-primary\\/10");
+    expect(css).toContain("color-mix(in srgb, var(--surface-2) 60%, transparent)");
+    expect(css).toContain(".light-sheet .bg-primary\\/10");
+  });
+
+  it("dark boxed containers match the background exactly, borders blended", () => {
+    const css = read("../styles.css");
+    const dark = css.slice(css.indexOf(".dark {"), css.indexOf(".contrast-high {"));
+    // Surface/card/popover/sidebar/inset steps are the background value.
+    expect(dark.match(/oklch\(0\.188 0\.007 75\)/g)?.length).toBeGreaterThanOrEqual(8);
+    expect(css).toContain(".dark .panel,");
+    expect(css).toContain("border-color: transparent;");
+    expect(dark).toContain("--elevation-1: none;");
   });
 });

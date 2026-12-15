@@ -22,10 +22,7 @@ import {
   type PaperSizeId,
   type PrintMarginsMm,
 } from "@/lib/print-options";
-import {
-  normalizePrintMarginMm,
-  PRINT_MARGIN_DEFAULT_MM,
-} from "@/components/print/course-paper";
+import { normalizePrintMarginMm, PRINT_MARGIN_DEFAULT_MM } from "@/components/print/course-paper";
 import {
   paperThemeVars,
   EXAM_PALETTES,
@@ -104,10 +101,7 @@ export type CheatSheetFontSize = ExamOptions["fontSize"];
 /** Root type size in px, mirroring exam print's 12 / 13 / 15px text sizes.
  *  A chosen point size wins outright; otherwise the historic mapping
  *  applies unchanged — an old save renders identically to before. */
-export function cheatSheetFontPx(
-  fontSize: CheatSheetFontSize,
-  fontSizePt?: number,
-): number {
+export function cheatSheetFontPx(fontSize: CheatSheetFontSize, fontSizePt?: number): number {
   const pt = normalizeFontSizePt(fontSizePt);
   if (pt !== undefined) return fontPtToPx(pt);
   if (fontSize === "small") return 12;
@@ -133,10 +127,7 @@ export const CHEAT_SHEET_AUTO_SCALE_MAX = 1.5;
  * 1 when the content already fills the page (within a pixel), or when
  * either height is unusable.
  */
-export function cheatSheetAutoScaleFactor(
-  contentHeight: number,
-  availableHeight: number,
-): number {
+export function cheatSheetAutoScaleFactor(contentHeight: number, availableHeight: number): number {
   if (
     !Number.isFinite(contentHeight) ||
     !Number.isFinite(availableHeight) ||
@@ -147,10 +138,7 @@ export function cheatSheetAutoScaleFactor(
   }
   if (Math.abs(contentHeight - availableHeight) <= 1) return 1;
   const factor = Math.round((availableHeight / contentHeight) * 100) / 100;
-  return Math.min(
-    CHEAT_SHEET_AUTO_SCALE_MAX,
-    Math.max(CHEAT_SHEET_AUTO_SCALE_MIN, factor),
-  );
+  return Math.min(CHEAT_SHEET_AUTO_SCALE_MAX, Math.max(CHEAT_SHEET_AUTO_SCALE_MIN, factor));
 }
 
 /** What the sheet measured about itself, reported to the studio so the
@@ -435,6 +423,31 @@ export function cheatSheetRootStyle(
     "--color-surface-2": colors.page,
     "--color-primary": colors.accent,
     "--color-primary-foreground": "#ffffff",
+    // Every remaining app token pinned to paper too: the sheet is paper
+    // in both app modes (Fred, 16 Dec 2026), so no dark surface, status
+    // or accent value may leak in through a utility this root forgot.
+    "--surface-hover": colors.page,
+    "--popover": colors.surface,
+    "--popover-foreground": colors.ink,
+    "--secondary": colors.page,
+    "--secondary-foreground": colors.ink,
+    "--accent": colors.accent,
+    "--accent-foreground": "#ffffff",
+    "--input": colors.border,
+    "--success": "#127a4a",
+    "--warning": "#a05e0a",
+    "--destructive": "#b3261e",
+    "--color-surface-hover": colors.page,
+    "--color-popover": colors.surface,
+    "--color-popover-foreground": colors.ink,
+    "--color-secondary": colors.page,
+    "--color-secondary-foreground": colors.ink,
+    "--color-accent": colors.accent,
+    "--color-accent-foreground": "#ffffff",
+    "--color-input": colors.border,
+    "--color-success": "#127a4a",
+    "--color-warning": "#a05e0a",
+    "--color-destructive": "#b3261e",
     "--cheat-accent": colors.accent,
     colorScheme: "light",
   } as CSSProperties;
@@ -591,9 +604,7 @@ export function CheatSheetSheet({
   const dims = getPaperDims(paper, orientation, customPaper);
   // Item 2 — the margin used to be one uniform number; it is now the
   // saved per-side setting (6mm each side is the old default).
-  const pads = printMarginsToPx(
-    resolvePrintMargins(margins, marginMm, PRINT_MARGIN_DEFAULT_MM),
-  );
+  const pads = printMarginsToPx(resolvePrintMargins(margins, marginMm, PRINT_MARGIN_DEFAULT_MM));
   const baseFontPx = cheatSheetFontPx(fontSize, fontSizePt);
   const compactSpacing = spacing === "compact";
   const twoColumns = columns === 2;
@@ -667,20 +678,14 @@ export function CheatSheetSheet({
     // step in is what makes the loop converge: assigning the step
     // outright oscillates (1× → 1.4× → 1× …) and settles back at 1×,
     // silently switching auto-scale off.
-    const step = autoScaleEnabled
-      ? cheatSheetAutoScaleFactor(contentHeight, availableHeight)
-      : 1;
+    const step = autoScaleEnabled ? cheatSheetAutoScaleFactor(contentHeight, availableHeight) : 1;
     const next = autoScaleEnabled
       ? Math.min(
           CHEAT_SHEET_AUTO_SCALE_MAX,
-          Math.max(
-            CHEAT_SHEET_AUTO_SCALE_MIN,
-            Math.round(autoScaleFactor * step * 100) / 100,
-          ),
+          Math.max(CHEAT_SHEET_AUTO_SCALE_MIN, Math.round(autoScaleFactor * step * 100) / 100),
         )
       : 1;
-    const settled =
-      Math.abs(next - autoScaleFactor) < 0.01 || scaleStepsRef.current >= 4;
+    const settled = Math.abs(next - autoScaleFactor) < 0.01 || scaleStepsRef.current >= 4;
     const report = (fit: CheatSheetMeasuredFit) => {
       const last = lastFitRef.current;
       if (
@@ -790,156 +795,173 @@ export function CheatSheetSheet({
             {/* Measured content: header + grid + footer, whose rendered
                 height the auto-scale loop reads (see contentRef). */}
             <div ref={contentRef}>
-            {/* Accent spine across the top of the card. */}
-            <div className="cheat-sheet-accent h-1.5 w-full" style={{ background: accent }} />
-            <div
-              className={cn("border-b border-border", compactSpacing ? "pb-3 pt-3" : "pb-4 pt-4")}
-              style={{ paddingLeft: pads.left, paddingRight: pads.right }}
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                {sheet.subject ? (
-                  <span
-                    className="cheat-sheet-chip rounded-full border px-2.5 py-0.5 text-[0.85em] font-semibold uppercase tracking-[0.12em]"
-                    style={{
-                      color: accent,
-                      borderColor: `color-mix(in srgb, ${accent} 35%, transparent)`,
-                      background: `color-mix(in srgb, ${accent} 10%, transparent)`,
-                    }}
-                  >
-                    <SheetText text={sheet.subject} />
+              {/* Accent spine across the top of the card. */}
+              <div className="cheat-sheet-accent h-1.5 w-full" style={{ background: accent }} />
+              <div
+                className={cn("border-b border-border", compactSpacing ? "pb-3 pt-3" : "pb-4 pt-4")}
+                style={{ paddingLeft: pads.left, paddingRight: pads.right }}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  {sheet.subject ? (
+                    <span
+                      className="cheat-sheet-chip rounded-full border px-2.5 py-0.5 text-[0.85em] font-semibold uppercase tracking-[0.12em]"
+                      style={{
+                        color: accent,
+                        borderColor: `color-mix(in srgb, ${accent} 35%, transparent)`,
+                        background: `color-mix(in srgb, ${accent} 10%, transparent)`,
+                      }}
+                    >
+                      <SheetText text={sheet.subject} />
+                    </span>
+                  ) : null}
+                  <span className="ml-auto flex items-center gap-1.5 text-[0.85em] font-medium text-muted-foreground">
+                    <span
+                      className="rounded-full px-2 py-0.5 tabular-nums"
+                      style={{ background: colors.page }}
+                    >
+                      {stats.sections} {stats.sections === 1 ? "section" : "sections"}
+                    </span>
+                    <span
+                      className="rounded-full px-2 py-0.5 tabular-nums"
+                      style={{ background: colors.page }}
+                    >
+                      {stats.filledPoints} key {stats.filledPoints === 1 ? "point" : "points"}
+                    </span>
                   </span>
-                ) : null}
-                <span className="ml-auto flex items-center gap-1.5 text-[0.85em] font-medium text-muted-foreground">
-                  <span className="rounded-full bg-surface-2/70 px-2 py-0.5 tabular-nums">
-                    {stats.sections} {stats.sections === 1 ? "section" : "sections"}
-                  </span>
-                  <span className="rounded-full bg-surface-2/70 px-2 py-0.5 tabular-nums">
-                    {stats.filledPoints} key {stats.filledPoints === 1 ? "point" : "points"}
-                  </span>
+                </div>
+                <h2
+                  className="mt-3 text-[1.85em] font-semibold leading-tight tracking-tight"
+                  style={{ fontFamily: "var(--document-heading-font)" }}
+                >
+                  <SheetText text={sheet.title} />
+                </h2>
+                <div
+                  aria-hidden
+                  className="mt-3 h-px w-full"
+                  style={{
+                    background: `linear-gradient(90deg, ${accent} 0%, ${accent} 18%, transparent 60%)`,
+                  }}
+                />
+              </div>
+              <div
+                className={cn(
+                  "cheat-sheet-grid grid",
+                  compactSpacing ? "gap-2" : "gap-3",
+                  twoColumns ? "sm:grid-cols-2" : "grid-cols-1",
+                )}
+                style={{
+                  paddingTop: pads.top,
+                  paddingRight: pads.right,
+                  paddingBottom: pads.bottom,
+                  paddingLeft: pads.left,
+                }}
+              >
+                {sheet.sections.map((section, sectionIndex) => {
+                  // Alternate sections carry a whisper of the accent so the grid
+                  // reads as a designed card, not a uniform tile wall.
+                  const tinted = sectionIndex % 2 === 1;
+                  return (
+                    <section
+                      key={section.id}
+                      className="cheat-sheet-section overflow-hidden rounded-xl border border-border"
+                      style={{
+                        borderLeftWidth: 3,
+                        borderLeftColor: accent,
+                        background: tinted
+                          ? `color-mix(in srgb, ${accent} 4%, ${colors.surface})`
+                          : colors.surface,
+                      }}
+                    >
+                      <h3
+                        className="cheat-sheet-section-title flex items-baseline gap-2 border-b border-border px-3 text-[1em] font-semibold leading-snug"
+                        style={{
+                          paddingTop: compactSpacing ? 6 : 8,
+                          paddingBottom: compactSpacing ? 6 : 8,
+                          background: colors.page,
+                        }}
+                      >
+                        <span
+                          aria-hidden
+                          className="cheat-sheet-num shrink-0 text-[1.08em] font-bold tabular-nums"
+                          style={{ color: accent, fontFamily: "var(--document-heading-font)" }}
+                        >
+                          {String(sectionIndex + 1).padStart(2, "0")}
+                        </span>
+                        <span className="min-w-0">
+                          {section.title.trim() ? (
+                            <SheetText text={section.title.trim()} />
+                          ) : (
+                            "Untitled section"
+                          )}
+                        </span>
+                      </h3>
+                      <ul
+                        className={cn(
+                          "px-3",
+                          compactSpacing ? "space-y-1 py-2" : "space-y-1.5 py-2.5",
+                        )}
+                      >
+                        {section.points.map((point) => (
+                          <li
+                            key={point.id}
+                            className={cn(
+                              "flex gap-2 text-[1em] leading-snug",
+                              point.text.trim()
+                                ? "text-foreground"
+                                : "italic text-muted-foreground",
+                            )}
+                          >
+                            <span
+                              aria-hidden
+                              className="cheat-sheet-dot mt-[7px] size-1.5 shrink-0 rotate-45 rounded-[1px]"
+                              style={{ background: accent }}
+                            />
+                            <span>
+                              {point.text.trim() ? (
+                                <CheatSheetPointText text={point.text} />
+                              ) : (
+                                "Empty point"
+                              )}
+                            </span>
+                          </li>
+                        ))}
+                        {section.points.length === 0 && (
+                          <li className="text-[1em] italic leading-snug text-muted-foreground">
+                            No points yet
+                          </li>
+                        )}
+                      </ul>
+                    </section>
+                  );
+                })}
+                {sheet.sections.length === 0 && (
+                  <p className="text-[1.08em] italic text-muted-foreground">
+                    No sections yet — add one to start your cheat sheet.
+                  </p>
+                )}
+              </div>
+              <div
+                className="cheat-sheet-footer flex items-center gap-2 border-t border-border py-2.5 text-[0.85em] text-muted-foreground"
+                style={{ paddingLeft: pads.left, paddingRight: pads.right }}
+              >
+                <span
+                  aria-hidden
+                  className="cheat-sheet-dot size-1.5 shrink-0 rounded-full"
+                  style={{ background: accent }}
+                />
+                <span>
+                  Knowly cheat sheet
+                  {sheet.subject ? (
+                    <>
+                      {" · "}
+                      <SheetText text={sheet.subject} />
+                    </>
+                  ) : null}
+                </span>
+                <span className="ml-auto tabular-nums">
+                  {stats.filledPoints} key {stats.filledPoints === 1 ? "point" : "points"}
                 </span>
               </div>
-              <h2
-                className="mt-3 text-[1.85em] font-semibold leading-tight tracking-tight"
-                style={{ fontFamily: "var(--document-heading-font)" }}
-              >
-                <SheetText text={sheet.title} />
-              </h2>
-              <div
-                aria-hidden
-                className="mt-3 h-px w-full"
-                style={{
-                  background: `linear-gradient(90deg, ${accent} 0%, ${accent} 18%, transparent 60%)`,
-                }}
-              />
-            </div>
-            <div
-              className={cn(
-                "cheat-sheet-grid grid",
-                compactSpacing ? "gap-2" : "gap-3",
-                twoColumns ? "sm:grid-cols-2" : "grid-cols-1",
-              )}
-              style={{
-                paddingTop: pads.top,
-                paddingRight: pads.right,
-                paddingBottom: pads.bottom,
-                paddingLeft: pads.left,
-              }}
-            >
-              {sheet.sections.map((section, sectionIndex) => {
-                // Alternate sections carry a whisper of the accent so the grid
-                // reads as a designed card, not a uniform tile wall.
-                const tinted = sectionIndex % 2 === 1;
-                return (
-                  <section
-                    key={section.id}
-                    className="cheat-sheet-section overflow-hidden rounded-xl border border-border bg-surface/50"
-                    style={{
-                      borderLeftWidth: 3,
-                      borderLeftColor: accent,
-                      background: tinted
-                        ? `color-mix(in srgb, ${accent} 4%, ${colors.surface})`
-                        : undefined,
-                    }}
-                  >
-                    <h3
-                      className="cheat-sheet-section-title flex items-baseline gap-2 border-b border-border bg-surface-2/60 px-3 text-[1em] font-semibold leading-snug"
-                      style={{ paddingTop: compactSpacing ? 6 : 8, paddingBottom: compactSpacing ? 6 : 8 }}
-                    >
-                      <span
-                        aria-hidden
-                        className="cheat-sheet-num shrink-0 text-[1.08em] font-bold tabular-nums"
-                        style={{ color: accent, fontFamily: "var(--document-heading-font)" }}
-                      >
-                        {String(sectionIndex + 1).padStart(2, "0")}
-                      </span>
-                      <span className="min-w-0">
-                        {section.title.trim() ? (
-                          <SheetText text={section.title.trim()} />
-                        ) : (
-                          "Untitled section"
-                        )}
-                      </span>
-                    </h3>
-                    <ul className={cn("px-3", compactSpacing ? "space-y-1 py-2" : "space-y-1.5 py-2.5")}>
-                      {section.points.map((point) => (
-                        <li
-                          key={point.id}
-                          className={cn(
-                            "flex gap-2 text-[1em] leading-snug",
-                            point.text.trim() ? "text-foreground" : "italic text-muted-foreground",
-                          )}
-                        >
-                          <span
-                            aria-hidden
-                            className="cheat-sheet-dot mt-[7px] size-1.5 shrink-0 rotate-45 rounded-[1px]"
-                            style={{ background: accent }}
-                          />
-                          <span>
-                            {point.text.trim() ? (
-                              <CheatSheetPointText text={point.text} />
-                            ) : (
-                              "Empty point"
-                            )}
-                          </span>
-                        </li>
-                      ))}
-                      {section.points.length === 0 && (
-                        <li className="text-[1em] italic leading-snug text-muted-foreground">
-                          No points yet
-                        </li>
-                      )}
-                    </ul>
-                  </section>
-                );
-              })}
-              {sheet.sections.length === 0 && (
-                <p className="text-[1.08em] italic text-muted-foreground">
-                  No sections yet — add one to start your cheat sheet.
-                </p>
-              )}
-            </div>
-            <div
-              className="cheat-sheet-footer flex items-center gap-2 border-t border-border py-2.5 text-[0.85em] text-muted-foreground"
-              style={{ paddingLeft: pads.left, paddingRight: pads.right }}
-            >
-              <span
-                aria-hidden
-                className="cheat-sheet-dot size-1.5 shrink-0 rounded-full"
-                style={{ background: accent }}
-              />
-              <span>
-                Knowly cheat sheet
-                {sheet.subject ? (
-                  <>
-                    {" · "}
-                    <SheetText text={sheet.subject} />
-                  </>
-                ) : null}
-              </span>
-              <span className="ml-auto tabular-nums">
-                {stats.filledPoints} key {stats.filledPoints === 1 ? "point" : "points"}
-              </span>
-            </div>
             </div>
           </div>
         </div>

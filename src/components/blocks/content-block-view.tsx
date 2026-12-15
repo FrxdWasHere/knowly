@@ -328,7 +328,10 @@ function ComparisonTableView({
                   "border border-border px-3 text-left font-semibold",
                   print
                     ? "bg-surface-2/60 py-2"
-                    : "bg-foreground py-2.5 font-display text-background",
+                    : // The empty corner matches the row-header surface:
+                      // bg-foreground painted a bright cream rectangle
+                      // in dark mode (ink is near-white there).
+                      "bg-surface-2 py-2.5 font-display text-foreground",
                 )}
               />
               {content.columns.map((column, index) => (

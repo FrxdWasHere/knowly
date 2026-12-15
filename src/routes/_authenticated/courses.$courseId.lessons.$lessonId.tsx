@@ -61,6 +61,8 @@ import type { CourseBlock, Question } from "@/lib/types";
 import type { NotebookMeta } from "@/lib/notes/types";
 import { cn } from "@/lib/utils";
 import { documentThemeStyle, getDocumentThemeDesign } from "@/lib/document-themes";
+import { useAppliedDark } from "@/hooks/use-applied-dark";
+import { CheatSheetPointText } from "@/components/cheat-sheet/cheat-sheet-sheet";
 import type { ExamTheme } from "@/lib/exam-print";
 import type { ReadingHighlightAnchor } from "@/lib/reading-highlights";
 import type { ReadingHighlight } from "@/lib/types";
@@ -72,6 +74,7 @@ export const Route = createFileRoute("/_authenticated/courses/$courseId/lessons/
 
 function CourseLessonPage() {
   const { courseId, lessonId } = Route.useParams();
+  const appDark = useAppliedDark();
   const {
     state,
     markCourseLesson,
@@ -637,7 +640,7 @@ function CourseLessonPage() {
                 className="document-reading min-w-0"
                 data-document-theme={documentTheme}
                 data-document-table-style={getDocumentThemeDesign(documentTheme).tableStyle}
-                style={documentThemeStyle(documentTheme, "screen", course.color)}
+                style={documentThemeStyle(documentTheme, "screen", course.color, { appDark })}
               >
                 <div className="mx-auto w-full max-w-[74ch] px-5 py-8 sm:px-10 sm:py-10">
                   <div className="border-b border-border pb-8">
@@ -651,7 +654,7 @@ function CourseLessonPage() {
                     </div>
                     {lesson.summary ? (
                       <p className="mt-4 max-w-[65ch] text-[15px] leading-7 text-muted-foreground">
-                        <MathText text={lesson.summary} />
+                        <CheatSheetPointText text={lesson.summary} />
                       </p>
                     ) : (
                       <p className="mt-3 text-sm text-muted-foreground">

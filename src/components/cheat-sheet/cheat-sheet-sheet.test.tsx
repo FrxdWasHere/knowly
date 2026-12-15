@@ -10,6 +10,8 @@ import {
   cheatSheetAutoScaleFactor,
   cheatSheetDocxSpacing,
   cheatSheetFontPx,
+  cheatSheetPaperColors,
+  cheatSheetRootStyle,
   DEFAULT_CHEAT_SHEET_PRINT_OPTIONS,
   legacyCheatSheetMarginMm,
   loadStoredCheatSheetPrint,
@@ -363,9 +365,7 @@ describe("CheatSheetSheet — ported exam options reach the sheet", () => {
     expect(cheatSheetFontPx("small", 12)).toBe(16);
     expect(cheatSheetFontPx("large", 9)).toBe(12);
     expect(cheatSheetFontPx("normal")).toBe(13);
-    const sized = renderToStaticMarkup(
-      <CheatSheetSheet sheet={filledSheet()} fontSizePt={12} />,
-    );
+    const sized = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} fontSizePt={12} />);
     expect(sized).toContain("font-size:16px");
     // Static renders never run the auto-scale loop, so the factor is 1
     // and a pt size renders at exactly its px value.
@@ -452,5 +452,41 @@ describe("cheatSheetAutoScaleFactor — fill the page, stay readable", () => {
     expect(cheatSheetAutoScaleFactor(1123, 794)).toBe(0.71);
     // And short content on a small custom sheet scales up to its ceiling.
     expect(cheatSheetAutoScaleFactor(200, 400)).toBe(1.5);
+  });
+});
+
+describe("CheatSheetSheet — paper in both app modes (PR #78)", () => {
+  it("root style pins every app token to paper colours", () => {
+    const colors = cheatSheetPaperColors("classic", "theme", "#6d8cff", "design");
+    const style = cheatSheetRootStyle(colors, "classic") as unknown as Record<string, string>;
+    for (const key of [
+      "--surface",
+      "--surface-2",
+      "--surface-hover",
+      "--card",
+      "--popover",
+      "--secondary",
+      "--muted",
+      "--accent",
+      "--input",
+      "--success",
+      "--warning",
+      "--destructive",
+      "--color-surface-hover",
+      "--color-accent",
+    ]) {
+      expect(style[key], key).toBeTruthy();
+      expect(style[key], key).not.toContain("oklch(0.2");
+    }
+    expect(style["--surface"]).toBe(colors.surface);
+    expect(style.colorScheme).toBe("light");
+  });
+
+  it("sections, headers and pills use solid paper fills, not opacity utilities", () => {
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
+    expect(html).not.toContain("bg-surface/50");
+    expect(html).not.toContain("bg-surface-2/60");
+    expect(html).not.toContain("bg-surface-2/70");
+    expect(html).toContain("cheat-sheet-section");
   });
 });

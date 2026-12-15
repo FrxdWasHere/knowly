@@ -29,6 +29,8 @@ import { InstallAppButton } from "@/components/app-install";
 import { CopyrightNotice } from "@/components/copyright-notice";
 import { LandingDeveloperHatch } from "@/components/landing-developer-hatch";
 import { PaperTexture } from "@/components/paper-texture";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { useAppliedDark } from "@/hooks/use-applied-dark";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
@@ -62,7 +64,15 @@ const LANDING_SHOTS = import.meta.glob<string>("../assets/landing/*.webp", {
   import: "default",
 });
 
-function landingShot(file: string): string | undefined {
+function landingShot(file: string, dark = false): string | undefined {
+  // Prefer a dark capture in dark mode (dashboard-dark.webp beside
+  // dashboard.webp) when one has been dropped in; until then the light
+  // capture gets a frame treatment below instead of glaring.
+  if (dark) {
+    const darkFile = file.replace(/\.webp$/, "-dark.webp");
+    const darkKey = Object.keys(LANDING_SHOTS).find((path) => path.endsWith(`/${darkFile}`));
+    if (darkKey) return LANDING_SHOTS[darkKey];
+  }
   const key = Object.keys(LANDING_SHOTS).find((path) => path.endsWith(`/${file}`));
   return key ? LANDING_SHOTS[key] : undefined;
 }
@@ -224,6 +234,7 @@ function Landing() {
 
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             <InstallAppButton className="hidden xl:inline-flex" />
+            <ThemeToggle />
             {/* Potato Mode, reachable signed-out (Fred): toggles the same
                 app-wide setting Settings uses, so the homepage calms the
                 moment it is pressed and the choice persists. */}
@@ -1002,7 +1013,8 @@ function ScreenshotSlot({
   onSecretTap?: () => void;
   className?: string;
 }) {
-  const src = landingShot(file);
+  const appDark = useAppliedDark();
+  const src = landingShot(file, appDark);
   const [failed, setFailed] = useState(false);
   const showImage = Boolean(src) && !failed;
 
@@ -1052,7 +1064,7 @@ function ScreenshotSlot({
             decoding="async"
             fetchPriority={eager ? "high" : "auto"}
             onError={() => setFailed(true)}
-            className="absolute inset-0 size-full object-cover object-top"
+            className="absolute inset-0 size-full object-cover object-top dark:brightness-[0.92] dark:saturate-[0.95]"
           />
         )}
       </div>
