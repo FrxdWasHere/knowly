@@ -22,6 +22,14 @@ export interface ErrorHomeSignals {
   hasLocalState?: boolean;
 }
 
+/**
+ * Non-sensitive localStorage marker written whenever local library
+ * state is saved (see src/lib/storage.ts). The state itself lives in
+ * IndexedDB, which the synchronous error-page check cannot read, so
+ * this marker is the sync signal that a local account exists here.
+ */
+export const LOCAL_STATE_MARKER_KEY = "knowly.has-local-state.v1";
+
 /** Public routes where a signed-out visitor belongs on the landing page. */
 const PUBLIC_PATHS = new Set(["/", "/login", "/privacy", "/terms"]);
 
@@ -48,7 +56,9 @@ export function readErrorHomeSignals(): ErrorHomeSignals {
   try {
     const storage = window.localStorage;
     signals.hasDemoSession = storage.getItem("knowly.demo-social.v1") !== null;
-    signals.hasLocalState = storage.getItem("studyforge.state.v1") !== null;
+    signals.hasLocalState =
+      storage.getItem("studyforge.state.v1") !== null ||
+      storage.getItem(LOCAL_STATE_MARKER_KEY) !== null;
     for (let i = 0; i < storage.length; i += 1) {
       const key = storage.key(i);
       if (key && key.startsWith("sb-") && key.endsWith("-auth-token")) {

@@ -8,7 +8,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import appCss from "../styles.css?url";
@@ -64,7 +64,23 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   // Signed-in / demo / local users go back to their dashboard, never
   // the landing page (Fred, 15 Dec 2026, from the Friends crash).
-  const homeHref = resolveErrorHomeHref(readErrorHomeSignals());
+  const [homeHref, setHomeHref] = useState(() =>
+    resolveErrorHomeHref(readErrorHomeSignals()),
+  );
+  useEffect(() => {
+    // Local-account state lives in IndexedDB, which the sync check
+    // cannot read; upgrade the link when it turns out to exist.
+    let cancelled = false;
+    void import("@/lib/storage")
+      .then((storage) => storage.getItem("studyforge.state.v1"))
+      .then((raw) => {
+        if (!cancelled && raw !== null) setHomeHref("/dashboard");
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const chunkError = isChunkLoadError(error);
   useEffect(() => {
     // Report error to console only — no Lovable telemetry

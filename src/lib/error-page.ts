@@ -99,29 +99,50 @@ export function renderErrorPage(): string {
     </div>
     <script>
       (function () {
+        var path = location.pathname;
+        var publicPaths = ["/", "/login", "/privacy", "/terms"];
+        var insideApp = path && publicPaths.indexOf(path) === -1;
+        var signedIn = false;
         try {
-          var path = location.pathname;
-          var publicPaths = ["/", "/login", "/privacy", "/terms"];
-          var insideApp = path && publicPaths.indexOf(path) === -1;
-          var signedIn = false;
           for (var i = 0; i < localStorage.length; i += 1) {
             var key = localStorage.key(i);
             if (!key) continue;
             if (
               key === "knowly.demo-social.v1" ||
               key === "studyforge.state.v1" ||
+              key === "knowly.has-local-state.v1" ||
               (key.indexOf("sb-") === 0 && key.slice(-11) === "-auth-token")
             ) {
               signedIn = true;
               break;
             }
           }
-          if (insideApp || signedIn) {
-            document.getElementById("go-home").setAttribute("href", "/dashboard");
-          }
         } catch (e) {
-          /* Storage unavailable: landing page link stands. */
+          /* Storage unavailable: decide from the pathname alone. */
         }
+        function goDashboard() {
+          document.getElementById("go-home").setAttribute("href", "/dashboard");
+        }
+        if (insideApp || signedIn) {
+          goDashboard();
+          return;
+        }
+        // Local-account state lives in IndexedDB; check it async and
+        // upgrade the link when it exists.
+        try {
+          var open = indexedDB.open("knowly-db", 1);
+          open.onsuccess = function () {
+            try {
+              var req = open.result
+                .transaction("data", "readonly")
+                .objectStore("data")
+                .get("studyforge.state.v1");
+              req.onsuccess = function () {
+                if (req.result != null) goDashboard();
+              };
+            } catch (e) {}
+          };
+        } catch (e) {}
       })();
     </script>
   </body>

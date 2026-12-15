@@ -5,6 +5,19 @@
  */
 
 const DB_NAME = "knowly-db";
+/** Sync marker so the error page can tell a local account exists (state is in IndexedDB). */
+const LOCAL_STATE_MARKER_KEY = "knowly.has-local-state.v1";
+const LOCAL_STATE_KEY = "studyforge.state.v1";
+
+function syncLocalStateMarker(key: string, present: boolean): void {
+  if (key !== LOCAL_STATE_KEY) return;
+  try {
+    if (present) window.localStorage.setItem(LOCAL_STATE_MARKER_KEY, "1");
+    else window.localStorage.removeItem(LOCAL_STATE_MARKER_KEY);
+  } catch {
+    /* Marker is best-effort; the async IndexedDB check still applies. */
+  }
+}
 const DB_VERSION = 1;
 const STORE_NAME = "data";
 
@@ -66,6 +79,7 @@ export async function setItem(key: string, value: string): Promise<void> {
   if (!hasIndexedDb()) {
     try {
       window.localStorage.setItem(key, value);
+      syncLocalStateMarker(key, true);
       return;
     } catch (err) {
       console.warn(
@@ -86,6 +100,7 @@ export async function setItem(key: string, value: string): Promise<void> {
       request.onerror = () => reject(request.error);
     });
     db.close();
+    syncLocalStateMarker(key, true);
     return;
   } catch (err) {
     console.warn(`[Storage] Error writing to IndexedDB (${key}):`, err);
@@ -93,6 +108,7 @@ export async function setItem(key: string, value: string): Promise<void> {
 
   try {
     window.localStorage.setItem(key, value);
+    syncLocalStateMarker(key, true);
   } catch (fallbackError) {
     console.warn(
       `[Storage] Could not save to localStorage (${key}): quota exceeded or private mode`,
@@ -111,6 +127,7 @@ export async function removeItem(key: string): Promise<void> {
     } catch {
       /* ignore */
     }
+    syncLocalStateMarker(key, false);
     return;
   }
 
@@ -122,6 +139,7 @@ export async function removeItem(key: string): Promise<void> {
       request.onerror = () => reject(request.error);
     });
     db.close();
+    syncLocalStateMarker(key, false);
   } catch (err) {
     console.warn(`[Storage] Error deleting from IndexedDB (${key}):`, err);
     try {
