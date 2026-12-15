@@ -1,7 +1,11 @@
 /**
  * Standalone error page. Always light, by design: it renders when theming
  * itself may be broken, so it pins its own light tokens and never reads
- * the app theme, the .dark class, or localStorage.
+ * the app theme or the .dark class. The one exception is key-presence
+ * checks in localStorage (never values) so "Go home" sends a signed-in,
+ * demo, or local-account user to their dashboard instead of the
+ * landing page — same rule as the React error boundary
+ * (src/lib/error-home.ts).
  */
 export function renderErrorPage(): string {
   return `<!doctype html>
@@ -90,9 +94,36 @@ export function renderErrorPage(): string {
       <p>Something went wrong on our end. You can try refreshing or head back home.</p>
       <div class="actions">
         <button class="primary" onclick="location.reload()">Try again</button>
-        <a class="secondary" href="/">Go home</a>
+        <a class="secondary" id="go-home" href="/">Go home</a>
       </div>
     </div>
+    <script>
+      (function () {
+        try {
+          var path = location.pathname;
+          var publicPaths = ["/", "/login", "/privacy", "/terms"];
+          var insideApp = path && publicPaths.indexOf(path) === -1;
+          var signedIn = false;
+          for (var i = 0; i < localStorage.length; i += 1) {
+            var key = localStorage.key(i);
+            if (!key) continue;
+            if (
+              key === "knowly.demo-social.v1" ||
+              key === "studyforge.state.v1" ||
+              (key.indexOf("sb-") === 0 && key.slice(-11) === "-auth-token")
+            ) {
+              signedIn = true;
+              break;
+            }
+          }
+          if (insideApp || signedIn) {
+            document.getElementById("go-home").setAttribute("href", "/dashboard");
+          }
+        } catch (e) {
+          /* Storage unavailable: landing page link stands. */
+        }
+      })();
+    </script>
   </body>
 </html>`;
 }

@@ -97,11 +97,22 @@ function profileById(map: ProfileMap, id: string): PublicProfileSummary | null {
   return map.get(id) ?? null;
 }
 
-function Stat({ icon: Icon, value, label }: { icon: typeof Zap; value: number; label: string }) {
+function Stat({
+  icon: Icon,
+  value,
+  label,
+}: {
+  icon: typeof Zap;
+  // Profile rows can carry null stats (older rows, partial syncs);
+  // a null here must render as 0, never crash the whole page.
+  value: number | null | undefined;
+  label: string;
+}) {
+  const safe = typeof value === "number" && Number.isFinite(value) ? value : 0;
   return (
     <span className="inline-flex items-center gap-1 text-[13px] text-muted-foreground">
       <Icon className="size-3.5" aria-hidden />
-      <span className="font-semibold tabular-nums text-foreground">{value.toLocaleString()}</span>
+      <span className="font-semibold tabular-nums text-foreground">{safe.toLocaleString()}</span>
       {label}
     </span>
   );
@@ -116,16 +127,17 @@ function PersonRow({
   subtitle?: string;
   children?: React.ReactNode;
 }) {
+  const displayName = profile.display_name?.trim() || "Someone";
   return (
     <div className="flex items-center gap-3 px-4 py-3">
       <SocialAvatar
-        avatarEmoji={profile.avatar_emoji}
+        avatarEmoji={profile.avatar_emoji || "👤"}
         avatarImage={profile.avatar_image}
-        displayName={profile.display_name}
+        displayName={displayName}
       />
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-center gap-1 font-medium">
-          <span className="truncate">{profile.display_name}</span>
+          <span className="truncate">{displayName}</span>
           {profile.is_verified ? <VerifiedBadge /> : null}
         </p>
         <p className="truncate text-[13px] text-muted-foreground">
@@ -224,7 +236,25 @@ function FriendsPage() {
 
   // Quiet reloads (live subscription, post-ensure refresh) must not
   // flash the page's "Loading…" state — only the first load does.
-  const loadAll = useCallback(async (quiet = false) => {
+  const loadAll = useCallback(
+    async (quiet = false) => {
+      try {
+        await loadAllInner(quiet);
+      } catch (error) {
+        // Social calls promise SocialResults, but a thrown call (stale
+        // demo blob, unexpected client failure) must degrade to the
+        // error panel with empty sections — never crash the page or
+        // strand it on "Loading…" (Fred, 15 Dec 2026).
+        console.error(error);
+        setLoadError("Couldn't load your friends just now — try again in a moment.");
+        setLoading(false);
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    },
+    [configured, myId],
+  );
+
+  async function loadAllInner(quiet = false) {
     if (!configured || !myId) {
       setLoading(false);
       return;
@@ -290,7 +320,7 @@ function FriendsPage() {
       if (code.ok) setInviteCode(code.data);
     }
     setLoading(false);
-  }, [configured, myId]);
+  }
 
   useEffect(() => {
     void loadAll();
@@ -315,9 +345,14 @@ function FriendsPage() {
       study_reason: settings.studyReason,
       focus_subjects: settings.focusSubjects,
       daily_goal: settings.dailyGoal,
-    }).then((result) => {
-      if (result.ok && result.data) void loadAll(true);
-    });
+    })
+      .then((result) => {
+        if (result.ok && result.data) void loadAll(true);
+      })
+      .catch(() => {
+        // Backfill is hardening only; a failure leaves the
+        // set-up-your-profile panel, never a crashed page.
+      });
     // Runs once per mount; settings are read at that moment only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [configured, myId]);
