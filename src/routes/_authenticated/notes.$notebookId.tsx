@@ -2121,12 +2121,9 @@ function NotebookEditorPage() {
         `${notebook.title}-page-${pages.indexOf(currentPage) + 1}.png`,
       );
       if (result === "cancelled") return;
+      // Anchor downloads only prove the click, not a saved file.
       toast.success(
-        result === "shared"
-          ? "Page shared as PNG"
-          : result === "downloaded"
-            ? "Page exported as PNG"
-            : "Page download requested — check your files",
+        result === "shared" ? "Page shared as PNG" : "Page download requested — check your files",
       );
     } catch {
       toast.error("Couldn't export this page");
@@ -2147,9 +2144,7 @@ function NotebookEditorPage() {
       toast.success(
         result === "shared"
           ? "Notebook shared as PDF"
-          : result === "downloaded"
-            ? "Notebook exported as PDF"
-            : "Notebook download requested — check your files",
+          : "Notebook download requested — check your files",
       );
     } catch {
       toast.error("PDF export failed");
@@ -2173,9 +2168,7 @@ function NotebookEditorPage() {
       toast.success(
         result === "shared"
           ? "Notebook copy shared"
-          : result === "downloaded"
-            ? "Notebook copy saved"
-            : "Notebook copy download requested — check your files",
+          : "Notebook copy download requested — check your files",
       );
     } catch {
       toast.error("Couldn't save the notebook copy");
