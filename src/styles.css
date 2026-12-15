@@ -13,6 +13,7 @@
 @import "@fontsource/space-grotesk/700.css";
 @import "@fontsource/dm-sans/400.css";
 @import "@fontsource/dm-sans/500.css";
+@import "@fontsource/dm-sans/600.css";
 @import "@fontsource/dm-sans/700.css";
 @import "@fontsource/jetbrains-mono/400.css";
 @import "@fontsource/jetbrains-mono/500.css";
@@ -438,6 +439,7 @@
   .reduce-motion *::before,
   .reduce-motion *::after {
     animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
 
@@ -644,7 +646,8 @@
   width: max-content;
   animation: sf-marquee calc(36s / var(--speed, 1)) linear infinite;
 
-  &:hover {
+  &:hover,
+  &:focus-within {
     animation-play-state: paused;
   }
 }
@@ -920,7 +923,7 @@
   pointer-events: none;
 }
 .dark .landing-texture {
-  --landing-block-opacity: 0.3;
+  --landing-block-opacity: 0.45;
 }
 /* Measured: dark muted text is 4.84:1 over a 4% cream grid line (7.47:1
  * on plain background); at 8% it would fall to 3.57:1. Light mode keeps
@@ -928,10 +931,7 @@
  * edges/behind the screenshot, never under body copy. */
 .dark .landing-texture-grid {
   background-image:
-    linear-gradient(
-      color-mix(in oklab, var(--foreground) 4%, transparent) 1px,
-      transparent 1px
-    ),
+    linear-gradient(color-mix(in oklab, var(--foreground) 4%, transparent) 1px, transparent 1px),
     linear-gradient(
       90deg,
       color-mix(in oklab, var(--foreground) 4%, transparent) 1px,
@@ -1055,6 +1055,8 @@
 .landing-texture--still .landing-texture-grid,
 .landing-texture--still .landing-texture-block,
 .landing-texture--still .landing-texture-pen,
+.landing-texture--still .landing-texture-grid,
+.landing-texture--still .landing-texture-block,
 .potato-mode .landing-texture-grid,
 .potato-mode .landing-texture-block,
 .potato-mode .landing-texture-pen,
@@ -1066,6 +1068,7 @@
 .reduce-motion .landing-pen-underline,
 .reduce-motion .landing-float-chip {
   animation: none !important;
+  will-change: auto !important;
 }
 @media (prefers-reduced-motion: reduce) {
   .landing-texture-grid,
@@ -1309,6 +1312,7 @@
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
     /* Without this, infinite animations (spinners, pulses) loop at
        0.001ms and flicker instead of stopping. One iteration, then
        the element rests at its final state. */

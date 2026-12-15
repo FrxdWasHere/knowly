@@ -31,7 +31,8 @@ describe("landing subject marquee", () => {
   it("renders a static wrapped list when calm or reduced-motion", () => {
     expect(SOURCE).toContain("const still = calm || prefersReduced");
     expect(SOURCE).toContain('window.matchMedia("(prefers-reduced-motion: reduce)")');
-    expect(SOURCE).toContain('className="mt-5 flex flex-wrap justify-center"');
+    expect(SOURCE).toContain("{row(false, true)}");
+    expect(SOURCE).toContain("flex flex-wrap items-center justify-center gap-3");
   });
 
   it("hides the duplicated loop copy from assistive tech", () => {
@@ -43,7 +44,7 @@ describe("landing subject marquee", () => {
 describe("landing screenshot slots", () => {
   it("keeps a styled placeholder until a real capture lands", () => {
     expect(SOURCE).toContain("dot-grid-soft absolute inset-0");
-    expect(SOURCE).toContain("src/assets/landing/{file}");
+    expect(SOURCE).not.toContain("src/assets/landing/{file}");
     // The placeholder leaves the accessibility tree once the image shows.
     expect(SOURCE).toContain("aria-hidden={showImage || undefined}");
   });

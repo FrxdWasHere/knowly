@@ -388,6 +388,12 @@ function Landing() {
               >
                 <Printer className="size-3.5 text-primary" /> A4 reviewer, print-ready
               </span>
+              <span
+                aria-hidden="true"
+                className="landing-float-chip chip absolute -bottom-4 left-10 z-10 hidden rotate-[-1deg] bg-block-lemon px-3.5 py-2 text-[13px] font-semibold text-ink shadow-lift lg:inline-flex"
+              >
+                <Sparkles className="size-3.5" /> Free forever · 0 trackers
+              </span>
               <ScreenshotSlot
                 file="dashboard.webp"
                 label="Knowly dashboard"
@@ -437,7 +443,7 @@ function Landing() {
                   },
                 ].map((tool) => (
                   <li key={tool.title} className="flex gap-4">
-                    <span className="icon-tile size-11 bg-primary/10 text-primary">
+                    <span className="icon-tile size-11 bg-primary/10 text-primary transition-paper group-hover:-rotate-6 group-hover:scale-110">
                       <tool.icon className="size-5" aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
@@ -455,7 +461,7 @@ function Landing() {
             <ScreenshotSlot
               file="decks.webp"
               label="Deck library"
-              alt="The Knowly deck library, showing study decks grouped by subject with their card counts."
+              alt="The Knowly deck library, showing study decks with subjects and card counts."
               caption="Every deck, course and notebook in one library — yours, on your device."
             />
           </div>
@@ -478,10 +484,10 @@ function Landing() {
             </div>
 
             <div className="bento-grid mt-10 md:grid-cols-3">
-              <article className="bento-cell block-hover md:col-span-2">
+              <article className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift md:col-span-2">
                 <div className="grid items-center gap-6 sm:grid-cols-2">
                   <div>
-                    <span className="icon-tile size-11 bg-primary/10 text-primary">
+                    <span className="icon-tile size-11 bg-primary/10 text-primary transition-paper group-hover:-rotate-6 group-hover:scale-110">
                       <RotateCw className="size-5" aria-hidden="true" />
                     </span>
                     <h3 className="mt-4 font-display text-xl font-semibold">Daily Review</h3>
@@ -493,15 +499,15 @@ function Landing() {
                   <ScreenshotSlot
                     file="daily-review.webp"
                     label="Daily Review"
-                    alt="A Daily Review flashcard in Knowly, with Again, Good and Easy grading buttons."
+                    alt="A Daily Review multiple-choice question in Knowly, with four answer options and a Reveal answer button."
                     caption="Cards return right before you forget them."
                     compact
                   />
                 </div>
               </article>
 
-              <article className="bento-cell block-hover">
-                <span className="icon-tile size-11 bg-accent/10 text-accent">
+              <article className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift">
+                <span className="icon-tile size-11 bg-accent/10 text-accent transition-paper group-hover:rotate-6 group-hover:scale-110">
                   <Layers className="size-5" aria-hidden="true" />
                 </span>
                 <h3 className="mt-4 font-display text-xl font-semibold">Decks your way</h3>
@@ -511,8 +517,8 @@ function Landing() {
                 </p>
               </article>
 
-              <article className="bento-cell block-hover">
-                <span className="icon-tile size-11 bg-accent/10 text-accent">
+              <article className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift">
+                <span className="icon-tile size-11 bg-accent/10 text-accent transition-paper group-hover:rotate-6 group-hover:scale-110">
                   <BookOpen className="size-5" aria-hidden="true" />
                 </span>
                 <h3 className="mt-4 font-display text-xl font-semibold">Courses and modules</h3>
@@ -522,17 +528,17 @@ function Landing() {
                 </p>
               </article>
 
-              <article className="bento-cell block-hover md:col-span-2">
+              <article className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift md:col-span-2">
                 <div className="grid items-center gap-6 sm:grid-cols-2">
                   <ScreenshotSlot
                     file="print-studio.webp"
                     label="Print studio"
-                    alt="Knowly's print studio laying out flashcards and a reviewer sheet for A4 printing."
+                    alt="Knowly's print studio previewing a printable practice exam beside its deck picker."
                     caption="Reviewers and flashcard sheets that line up after cutting."
                     compact
                   />
                   <div>
-                    <span className="icon-tile size-11 bg-primary/10 text-primary">
+                    <span className="icon-tile size-11 bg-primary/10 text-primary transition-paper group-hover:-rotate-6 group-hover:scale-110">
                       <Printer className="size-5" aria-hidden="true" />
                     </span>
                     <h3 className="mt-4 font-display text-xl font-semibold">
@@ -546,10 +552,10 @@ function Landing() {
                 </div>
               </article>
 
-              <article className="bento-cell block-hover md:col-span-2">
+              <article className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift md:col-span-2">
                 <div className="grid items-center gap-6 sm:grid-cols-2">
                   <div>
-                    <span className="icon-tile size-11 bg-primary/10 text-primary">
+                    <span className="icon-tile size-11 bg-primary/10 text-primary transition-paper group-hover:-rotate-6 group-hover:scale-110">
                       <MessageCircle className="size-5" aria-hidden="true" />
                     </span>
                     <h3 className="mt-4 font-display text-xl font-semibold">
@@ -571,15 +577,15 @@ function Landing() {
                   <ScreenshotSlot
                     file="chat.webp"
                     label="Class chat"
-                    alt="A Knowly group chat where classmates share a Science reviewer and arrange a duel."
+                    alt="Knowly chat showing direct messages and class group conversations."
                     caption="Reviewers, duels and leagues with the people you study with."
                     compact
                   />
                 </div>
               </article>
 
-              <article className="bento-cell block-hover">
-                <span className="icon-tile size-11 bg-accent/10 text-accent">
+              <article className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift">
+                <span className="icon-tile size-11 bg-accent/10 text-accent transition-paper group-hover:rotate-6 group-hover:scale-110">
                   <NotebookPen className="size-5" aria-hidden="true" />
                 </span>
                 <h3 className="mt-4 font-display text-xl font-semibold">Notebooks too</h3>
@@ -683,8 +689,11 @@ function Landing() {
                     "Knowly runs in the browser, works offline, and Potato Mode calms the decoration down for slower devices.",
                 },
               ].map((audience) => (
-                <article key={audience.title} className="bento-cell block-hover">
-                  <span className="icon-tile size-11 bg-primary/10 text-primary">
+                <article
+                  key={audience.title}
+                  className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift"
+                >
+                  <span className="icon-tile size-11 bg-primary/10 text-primary transition-paper group-hover:-rotate-6 group-hover:scale-110">
                     <audience.icon className="size-5" aria-hidden="true" />
                   </span>
                   <h3 className="mt-4 font-display text-xl font-semibold">{audience.title}</h3>
@@ -932,8 +941,15 @@ function SubjectMarquee({ calm }: { calm: boolean }) {
   }, []);
 
   const still = calm || prefersReduced;
-  const row = (hidden: boolean) => (
-    <ul aria-hidden={hidden || undefined} className="flex shrink-0 items-center gap-3 pr-3">
+  const row = (hidden: boolean, stillRow = false) => (
+    <ul
+      aria-hidden={hidden || undefined}
+      className={
+        stillRow
+          ? "flex flex-wrap items-center justify-center gap-3"
+          : "flex shrink-0 items-center gap-3 pr-3"
+      }
+    >
       {SUBJECTS.map((subject) => (
         <li key={subject} className="chip whitespace-nowrap px-3.5 py-1.5 text-[13px]">
           {subject}
@@ -947,7 +963,7 @@ function SubjectMarquee({ calm }: { calm: boolean }) {
       <div className="mx-auto max-w-6xl">
         <p className="eyebrow text-center">Whatever subject is next</p>
         {still ? (
-          <div className="mt-5 flex flex-wrap justify-center">{row(false)}</div>
+          <div className="mt-5">{row(false, true)}</div>
         ) : (
           <div className="marquee mt-5">
             <div className="marquee-track">
@@ -962,7 +978,7 @@ function SubjectMarquee({ calm }: { calm: boolean }) {
 }
 
 /**
- * Framed screenshot slot. The real capture (src/assets/landing/<file>)
+ * Framed screenshot slot. The real capture (the landing assets folder)
  * slots in when present; until then — or if the image fails to load — a
  * styled placeholder panel sits behind it, so the layout never shifts and
  * the build never breaks on a missing asset.
@@ -1012,7 +1028,7 @@ function ScreenshotSlot({
         <span className="size-2.5 rounded-full bg-surface-hover" aria-hidden="true" />
         <span className="ml-2 truncate font-mono text-xs text-muted-foreground">{label}</span>
       </div>
-      <div className={`relative ${compact ? "aspect-[4/3]" : "aspect-[16/10]"}`}>
+      <div className="relative aspect-[16/10]">
         {/* Placeholder behind the image: visible until the capture lands. */}
         <div
           aria-hidden={showImage || undefined}
@@ -1026,9 +1042,6 @@ function ScreenshotSlot({
             <p className="mx-auto mt-1 max-w-[34ch] text-sm leading-6 text-muted-foreground">
               {caption}
             </p>
-            <p className="mt-3 font-mono text-[11px] text-muted-foreground">
-              src/assets/landing/{file}
-            </p>
           </div>
         </div>
         {showImage && (
@@ -1036,6 +1049,8 @@ function ScreenshotSlot({
             src={src}
             alt={alt}
             loading={eager ? "eager" : "lazy"}
+            decoding="async"
+            fetchPriority={eager ? "high" : "auto"}
             onError={() => setFailed(true)}
             className="absolute inset-0 size-full object-cover object-top"
           />

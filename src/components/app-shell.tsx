@@ -289,113 +289,113 @@ export function AppShell({
             },
           ]
         : [
-          {
-            id: "this-deck",
-            label: "This deck",
-            icon: BookOpen,
-            visible: true,
-            items: [
-              {
-                to: "/decks/",
-                label: "Full deck view",
-                icon: Library,
-                exact: false,
-                active: activeSharedTool === "details",
-                onClick: () => sharedView.onNavigate("details"),
-                hint: "Open all deck controls in your local workspace",
-              },
-            ],
-          },
-          {
-            id: "study-this-deck",
-            label: "Study this deck",
-            icon: Brain,
-            hint: "Try Knowly's study tools with this deck",
-            visible: true,
-            items: [
-              {
-                to: "/study/",
-                label: "Study Rounds",
-                icon: Play,
-                exact: false,
-                active: activeSharedTool === "study",
-                onClick: () => sharedView.onNavigate("study"),
-              },
-              {
-                to: "/arena/",
-                label: "Arena Mode",
-                icon: Swords,
-                exact: false,
-                active: activeSharedTool === "arena",
-                onClick: () => sharedView.onNavigate("arena"),
-              },
-              {
-                to: "/review",
-                label: "Daily Review",
-                icon: Brain,
-                exact: false,
-                active: activeSharedTool === "review",
-                onClick: () => sharedView.onNavigate("review"),
-              },
-              {
-                to: "/review",
-                label: "Weak Spots",
-                icon: Target,
-                exact: false,
-                active: activeSharedTool === "weak-spots",
-                onClick: () => sharedView.onNavigate("weak-spots"),
-              },
-              {
-                to: "/cram",
-                label: "Cram Mode",
-                icon: Rocket,
-                exact: false,
-                active: activeSharedTool === "cram",
-                onClick: () => sharedView.onNavigate("cram"),
-              },
-              {
-                to: "/quiz",
-                label: "Practice Quiz",
-                icon: BrainCircuit,
-                exact: false,
-                active: activeSharedTool === "quiz",
-                onClick: () => sharedView.onNavigate("quiz"),
-              },
-              {
-                to: "/exam",
-                label: "Exam Simulator",
-                icon: GraduationCap,
-                exact: false,
-                active: activeSharedTool === "exam",
-                onClick: () => sharedView.onNavigate("exam"),
-              },
-              {
-                to: "/print",
-                label: "Print Exam",
-                icon: Printer,
-                exact: false,
-                active: activeSharedTool === "print",
-                onClick: () => sharedView.onNavigate("print"),
-              },
-            ],
-          },
-          {
-            id: "deck-tools",
-            label: "Deck tools",
-            icon: Library,
-            visible: true,
-            items: [
-              {
-                to: "/cards",
-                label: "Card Browser",
-                icon: Table2,
-                exact: false,
-                active: activeSharedTool === "cards",
-                onClick: () => sharedView.onNavigate("cards"),
-              },
-            ],
-          },
-        ]
+            {
+              id: "this-deck",
+              label: "This deck",
+              icon: BookOpen,
+              visible: true,
+              items: [
+                {
+                  to: "/decks/",
+                  label: "Full deck view",
+                  icon: Library,
+                  exact: false,
+                  active: activeSharedTool === "details",
+                  onClick: () => sharedView.onNavigate("details"),
+                  hint: "Open all deck controls in your local workspace",
+                },
+              ],
+            },
+            {
+              id: "study-this-deck",
+              label: "Study this deck",
+              icon: Brain,
+              hint: "Try Knowly's study tools with this deck",
+              visible: true,
+              items: [
+                {
+                  to: "/study/",
+                  label: "Study Rounds",
+                  icon: Play,
+                  exact: false,
+                  active: activeSharedTool === "study",
+                  onClick: () => sharedView.onNavigate("study"),
+                },
+                {
+                  to: "/arena/",
+                  label: "Arena Mode",
+                  icon: Swords,
+                  exact: false,
+                  active: activeSharedTool === "arena",
+                  onClick: () => sharedView.onNavigate("arena"),
+                },
+                {
+                  to: "/review",
+                  label: "Daily Review",
+                  icon: Brain,
+                  exact: false,
+                  active: activeSharedTool === "review",
+                  onClick: () => sharedView.onNavigate("review"),
+                },
+                {
+                  to: "/review",
+                  label: "Weak Spots",
+                  icon: Target,
+                  exact: false,
+                  active: activeSharedTool === "weak-spots",
+                  onClick: () => sharedView.onNavigate("weak-spots"),
+                },
+                {
+                  to: "/cram",
+                  label: "Cram Mode",
+                  icon: Rocket,
+                  exact: false,
+                  active: activeSharedTool === "cram",
+                  onClick: () => sharedView.onNavigate("cram"),
+                },
+                {
+                  to: "/quiz",
+                  label: "Practice Quiz",
+                  icon: BrainCircuit,
+                  exact: false,
+                  active: activeSharedTool === "quiz",
+                  onClick: () => sharedView.onNavigate("quiz"),
+                },
+                {
+                  to: "/exam",
+                  label: "Exam Simulator",
+                  icon: GraduationCap,
+                  exact: false,
+                  active: activeSharedTool === "exam",
+                  onClick: () => sharedView.onNavigate("exam"),
+                },
+                {
+                  to: "/print",
+                  label: "Print Exam",
+                  icon: Printer,
+                  exact: false,
+                  active: activeSharedTool === "print",
+                  onClick: () => sharedView.onNavigate("print"),
+                },
+              ],
+            },
+            {
+              id: "deck-tools",
+              label: "Deck tools",
+              icon: Library,
+              visible: true,
+              items: [
+                {
+                  to: "/cards",
+                  label: "Card Browser",
+                  icon: Table2,
+                  exact: false,
+                  active: activeSharedTool === "cards",
+                  onClick: () => sharedView.onNavigate("cards"),
+                },
+              ],
+            },
+          ]
       : sharedView === true
         ? [
             {
@@ -531,10 +531,7 @@ export function AppShell({
             ? visible
             : visibleNavGroups.slice(0, 2).flatMap((group) => group.items.slice(0, 1));
         })();
-  const mobileTotalItems = visibleNavGroups.reduce(
-    (count, group) => count + group.items.length,
-    0,
-  );
+  const mobileTotalItems = visibleNavGroups.reduce((count, group) => count + group.items.length, 0);
   const showMobileMore = mobileTotalItems > mobilePrimaryItems.length;
   // Pop-out windows (`?popup=1`, raw query string — see src/lib/popout.ts)
   // render just the page: no sidebar, no sticky header, no mobile nav, no
@@ -705,9 +702,7 @@ export function AppShell({
                         </Link>
                       );
                       return (
-                        <div key={`${group.id}-${item.to}-${item.label}-${index}`}>
-                          {button}
-                        </div>
+                        <div key={`${group.id}-${item.to}-${item.label}-${index}`}>{button}</div>
                       );
                     })}
                   </div>
@@ -831,18 +826,19 @@ export function AppShell({
             <span className="font-display font-bold tracking-tight">Knowly</span>
           </div>
           {sharedView ? (
-            <div className="hidden min-w-0 items-center gap-2 rounded-full border border-border bg-surface-2/70 px-3.5 py-2 text-xs font-medium text-muted-foreground lg:flex">
+            <div className="hidden min-w-0 flex-1 items-center gap-2 rounded-full border border-border bg-surface-2/70 px-3.5 py-2 text-xs font-medium text-muted-foreground xl:flex">
               <BookOpen className="size-3.5 shrink-0 text-primary" />
               <span className="truncate">
                 {typeof sharedView === "object"
                   ? sharedView.kind === "module"
                     ? "Module preview"
                     : "Deck preview"
-                  : "Shared resource"} · limited view
+                  : "Shared resource"}{" "}
+                · limited view
               </span>
             </div>
           ) : (
-            <div className="hidden min-w-0 items-center gap-2 rounded-full border border-border bg-surface-2/70 px-3.5 py-2 text-xs font-medium text-muted-foreground lg:flex">
+            <div className="hidden min-w-0 flex-1 items-center gap-2 rounded-full border border-border bg-surface-2/70 px-3.5 py-2 text-xs font-medium text-muted-foreground xl:flex">
               <span className="inline-flex size-2 shrink-0 rounded-full bg-success" />
               <HardDrive className="size-3.5 shrink-0" />
               <span className="truncate">
@@ -864,7 +860,7 @@ export function AppShell({
                   type="button"
                   onClick={() => palette.setOpen(true)}
                   aria-label="Open command palette"
-                  className="press inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-border bg-surface-2/70 px-3 py-2 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground [@media(pointer:coarse)]:min-h-11 sm:px-3.5"
+                  className="press inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-border bg-surface-2/70 px-3 py-2 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground [@media(pointer:coarse)]:min-h-11 sm:px-3.5"
                 >
                   <Search className="size-3.5" />
                   <span className="hidden sm:inline">Jump to…</span>
@@ -924,7 +920,10 @@ export function AppShell({
                       {demoProfile.display_name}
                       {demoProfile.username ? ` @${demoProfile.username}` : ""}
                     </span>
-                    <span className="inline rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-semibold text-primary" title="Demo profile — sample data on this device only, not real people">
+                    <span
+                      className="inline rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-semibold text-primary"
+                      title="Demo profile — sample data on this device only, not real people"
+                    >
                       Demo
                     </span>
                     <Button
@@ -981,10 +980,7 @@ export function AppShell({
                 >
                   More
                   <ChevronDown
-                    className={cn(
-                      "size-3.5 transition-transform",
-                      moreOpen && "rotate-180",
-                    )}
+                    className={cn("size-3.5 transition-transform", moreOpen && "rotate-180")}
                   />
                 </button>
               )}
@@ -1008,9 +1004,7 @@ export function AppShell({
                   if (!group.items.length) return null;
                   return (
                     <section key={group.id} className="py-1">
-                      <h2 className="eyebrow px-3 pb-1.5 pt-2.5">
-                        {group.label}
-                      </h2>
+                      <h2 className="eyebrow px-3 pb-1.5 pt-2.5">{group.label}</h2>
                       <div className="space-y-0.5">
                         {group.items.map((item) =>
                           renderMobileItem(
@@ -1027,9 +1021,7 @@ export function AppShell({
                     Font scale. A− / A+ here so it is one tap away on a
                     phone instead of buried in Settings. */}
                 <section className="mt-1 border-t border-border py-1">
-                  <h2 className="eyebrow px-3 pb-1.5 pt-2.5">
-                    Text size
-                  </h2>
+                  <h2 className="eyebrow px-3 pb-1.5 pt-2.5">Text size</h2>
                   <div className="px-3 py-1">
                     <FontSizeStepper
                       value={state.settings.fontScale}
@@ -1050,10 +1042,7 @@ export function AppShell({
           tabIndex={-1}
           key={pathname}
           data-full-bleed={fullBleed ? true : undefined}
-          className={cn(
-            "anim-fade-up flex-1",
-            fullBleed ? "flex min-h-0 flex-col p-0" : pad,
-          )}
+          className={cn("anim-fade-up flex-1", fullBleed ? "flex min-h-0 flex-col p-0" : pad)}
         >
           {children}
         </main>
@@ -1114,9 +1103,7 @@ function CourseSidebar({
             {course.emoji || "📘"}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="eyebrow">
-              {course.subject}
-            </p>
+            <p className="eyebrow">{course.subject}</p>
             <h1 className="mt-1 line-clamp-2 font-display text-lg font-semibold leading-snug tracking-tight">
               {course.title}
             </h1>
@@ -1246,10 +1233,7 @@ export function CourseOutline({
           return (
             <div
               key={module.id}
-              className={cn(
-                "rounded-2xl transition-colors",
-                moduleActive && "bg-surface-2/70",
-              )}
+              className={cn("rounded-2xl transition-colors", moduleActive && "bg-surface-2/70")}
             >
               <button
                 type="button"
@@ -1286,10 +1270,7 @@ export function CourseOutline({
               </button>
 
               {open && (
-                <div
-                  id={panelId}
-                  className="relative ml-5 border-l border-border pb-2 pl-3 pr-1"
-                >
+                <div id={panelId} className="relative ml-5 border-l border-border pb-2 pl-3 pr-1">
                   {module.lessons.map((lesson) => {
                     const lessonState = lessonProgress(progress, lesson.id);
                     const complete = lessonState.status === "completed";

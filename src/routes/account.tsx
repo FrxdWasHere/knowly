@@ -262,12 +262,31 @@ function AccountPage() {
               Checking your account and cloud copy…
             </div>
           ) : !configured ? (
-            <p
-              role="alert"
-              className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-sm leading-6"
-            >
-              Supabase isn’t configured for this build.
-            </p>
+            <div className="space-y-4">
+              <p
+                role="alert"
+                className="rounded-2xl border border-warning/50 bg-warning/10 p-4 text-sm leading-6"
+              >
+                Supabase isn’t configured for this build, so cloud sync is unavailable here. Your
+                local workspace still works on this device.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <Button asChild className="press">
+                  <Link to="/dashboard">Continue locally</Link>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="press"
+                  onClick={downloadLocalBackup}
+                >
+                  <FileDown /> Save this device’s backup
+                </Button>
+                <Button asChild variant="ghost" className="press">
+                  <Link to="/login">Demo and local options</Link>
+                </Button>
+              </div>
+            </div>
           ) : !user ? (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
