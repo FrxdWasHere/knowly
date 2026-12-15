@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { MathText } from "@/components/math/math-text";
+import { ModuleMarkdownText } from "@/components/module-markdown-lazy";
 import { Button } from "@/components/ui/button";
 import { CONTENT_BLOCK_LABELS, isContentBlockType } from "@/lib/content-blocks";
 import { shuffleDisplayList } from "@/lib/question-display";
@@ -63,9 +64,11 @@ export function ContentBlockView({
         </h3>
       )}
       {block.markdown && (
-        <p className="mb-3 text-sm leading-6 text-foreground/90">
-          <MathText text={block.markdown} />
-        </p>
+        <ModuleMarkdownText
+          markdown={block.markdown}
+          variant={print ? "paper" : "screen"}
+          className="mb-3 text-sm leading-6 text-foreground/90"
+        />
       )}
       {block.type === "timeline" && <TimelineView content={block.content as TimelineContent} />}
       {block.type === "worked-problem" && (
@@ -357,32 +360,49 @@ function ChartView({
   content: ChartContent;
   print: boolean;
 }) {
-  const max = Math.max(...content.values.map((v) => Math.abs(v)), 1);
   const total = content.values.reduce((sum, v) => sum + Math.max(v, 0), 0) || 1;
+  // Signed bar geometry around a zero baseline: negatives extend left
+  // of zero, positives right, and zero is zero width.
+  const barMin = Math.min(0, ...content.values);
+  const barMax = Math.max(0, ...content.values);
+  const barSpan = barMax - barMin || 1;
+  const zeroPct = ((0 - barMin) / barSpan) * 100;
   return (
     <div className="space-y-4">
       {content.chartType === "bar" && (
         <div className="space-y-2" role="img" aria-label={chartSummary(content)}>
-          {content.labels.map((label, index) => (
-            <div key={index} className="flex items-center gap-3 text-sm">
-              <span className="w-28 shrink-0 truncate text-right font-medium">
-                <MathText text={label} />
-              </span>
-              <span className="h-6 flex-1 overflow-hidden rounded-md bg-muted/50">
-                <span
-                  className="block h-full rounded-md"
-                  style={{
-                    width: `${Math.max(2, (Math.abs(content.values[index]) / max) * 100)}%`,
-                    background: CHART_COLORS[index % CHART_COLORS.length],
-                  }}
-                />
-              </span>
-              <span className="w-16 shrink-0 font-mono text-xs tabular-nums">
-                {content.values[index]}
-                {content.unit ? ` ${content.unit}` : ""}
-              </span>
-            </div>
-          ))}
+          {content.labels.map((label, index) => {
+            const value = content.values[index] ?? 0;
+            const valuePct = ((value - barMin) / barSpan) * 100;
+            return (
+              <div key={index} className="flex items-center gap-3 text-sm">
+                <span className="w-28 shrink-0 truncate text-right font-medium">
+                  <MathText text={label} />
+                </span>
+                <span className="relative h-6 flex-1 overflow-hidden rounded-md bg-muted/50">
+                  {barMin < 0 && (
+                    <span
+                      aria-hidden
+                      className="absolute inset-y-0 w-px bg-foreground/40"
+                      style={{ left: `${zeroPct}%` }}
+                    />
+                  )}
+                  <span
+                    className="absolute inset-y-0 rounded-md"
+                    style={{
+                      left: `${Math.min(zeroPct, valuePct)}%`,
+                      width: `${Math.abs(valuePct - zeroPct)}%`,
+                      background: CHART_COLORS[index % CHART_COLORS.length],
+                    }}
+                  />
+                </span>
+                <span className="w-16 shrink-0 font-mono text-xs tabular-nums">
+                  {content.values[index]}
+                  {content.unit ? ` ${content.unit}` : ""}
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
       {content.chartType === "line" && <LineChart content={content} />}
@@ -578,13 +598,23 @@ function ChoiceQuestion({
                 <span aria-hidden className="size-4 shrink-0" />
               )}
               <MathText text={option} />
+              {revealed && isAnswer && <span className="sr-only">(correct answer)</span>}
+              {revealed && isPicked && !isAnswer && <span className="sr-only">(incorrect)</span>}
             </button>
           );
         })}
       </div>
-      {(print || picked !== null) && question.explanation && (
+      {(print || picked !== null) && (
         <p className="mt-2 text-sm leading-6 text-muted-foreground" role="status">
-          <MathText text={question.explanation} />
+          {!print &&
+            (picked === question.answer ? (
+              <span className="font-medium text-success">Correct. </span>
+            ) : (
+              <span className="font-medium text-destructive">
+                Incorrect — the correct answer is <MathText text={question.answer} />.{" "}
+              </span>
+            ))}
+          {question.explanation && <MathText text={question.explanation} />}
         </p>
       )}
     </fieldset>
@@ -613,7 +643,7 @@ function ReadingPassageView({
         </p>
         <ol className="space-y-1 text-sm leading-6">
           {lines.map((line, index) => {
-            const lineNumber = index + 1;
+            const lineNumber = (content.lineOffset ?? 0) + index + 1;
             const highlighted =
               activeQuestion?.lineStart !== undefined &&
               lineNumber >= activeQuestion.lineStart &&

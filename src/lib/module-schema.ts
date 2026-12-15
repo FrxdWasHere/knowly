@@ -209,7 +209,7 @@ export const SAMPLE_MODULE_JSON = `{
     },
     {
       "type": "markdown",
-      "markdown": "A leaf is a **solar-powered kitchen**. Chloroplasts capture light and use it to turn water and carbon dioxide into glucose: $$6CO_2 + 6H_2O + \\text{light energy} \\rightarrow C_6H_{12}O_6 + 6O_2$$",
+      "markdown": "A leaf is a **solar-powered kitchen**. Chloroplasts capture light and use it to turn water and carbon dioxide into glucose: $$6CO_2 + 6H_2O + \\\\text{light energy} \\\\rightarrow C_6H_{12}O_6 + 6O_2$$",
       "highlightedText": ["Chloroplasts capture light"]
     },
     {
@@ -240,7 +240,7 @@ export const SAMPLE_MODULE_JSON = `{
       "type": "formula",
       "title": "The photosynthesis equation",
       "content": {
-        "latex": "6CO_2 + 6H_2O + \\text{light} \\rightarrow C_6H_{12}O_6 + 6O_2",
+        "latex": "6CO_2 + 6H_2O + \\\\text{light} \\\\rightarrow C_6H_{12}O_6 + 6O_2",
         "variables": [
           { "symbol": "CO_2", "meaning": "carbon dioxide from the air" },
           { "symbol": "H_2O", "meaning": "water from the roots" },

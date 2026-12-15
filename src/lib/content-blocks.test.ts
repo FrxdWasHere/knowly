@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { CONTENT_BLOCK_TYPES, contentBlockPlainText, defaultContentFor } from "./content-blocks";
+import {
+  CONTENT_BLOCK_TYPES,
+  addComparisonColumn,
+  contentBlockPlainText,
+  defaultContentFor,
+  removeComparisonColumn,
+  splitContentBlockForPrint,
+  withEditedOptions,
+} from "./content-blocks";
 import { validateCourseJson } from "./course-schema";
-import { serializeModuleJson, validateModuleJson } from "./module-schema";
+import { SAMPLE_MODULE_JSON, serializeModuleJson, validateModuleJson } from "./module-schema";
 import { buildCoursePrompt } from "./course-prompt";
 import { buildModulePrompt } from "./module-prompt";
 import { buildPrompt, mathPromptSection } from "./prompt";
@@ -173,8 +181,9 @@ describe("content blocks — plain text form", () => {
         rows: [{ label: "Trait", cells: ["x", "y"] }],
       },
     });
-    expect(text).toContain("| A | B");
-    expect(text).toContain("Trait | x | y");
+    expect(text).toContain("|  | A | B |");
+    expect(text).toContain("| --- | --- | --- |");
+    expect(text).toContain("| Trait | x | y |");
   });
 });
 
@@ -241,5 +250,135 @@ describe("Prompt Forge — add as needed", () => {
     });
     expect(prompt).toContain("MATH & SCIENCE NOTATION — ADD AS NEEDED");
     expect(prompt).toContain("Add LaTeX/math/science notation as needed");
+  });
+});
+
+describe("CodeRabbit round — editor identity and validation", () => {
+  it("removing a comparison column removes its cells, never shifts neighbours", () => {
+    const content = {
+      columns: ["A", "B", "C"],
+      rows: [{ label: "Trait", cells: ["a", "b", "c"] }],
+    };
+    expect(removeComparisonColumn(content, 0)).toEqual({
+      columns: ["B", "C"],
+      rows: [{ label: "Trait", cells: ["b", "c"] }],
+    });
+    expect(addComparisonColumn(content).rows[0].cells).toEqual(["a", "b", "c", ""]);
+  });
+
+  it("renaming the correct option renames the answer; deleting it falls back", () => {
+    const q = { question: "Q?", options: ["A", "B"], answer: "A" };
+    expect(withEditedOptions(q, ["C", "B"]).answer).toBe("C");
+    expect(withEditedOptions(q, ["B"]).answer).toBe("B");
+    expect(withEditedOptions(q, ["A", "B2"]).answer).toBe("A");
+  });
+
+  it("rejects comparison rows with excess cells instead of truncating", () => {
+    const result = validateModuleJson(
+      JSON.stringify({
+        title: "Broken",
+        blocks: [
+          {
+            type: "comparison-table",
+            content: { columns: ["A", "B"], rows: [{ label: "Trait", cells: ["x", "y", "z"] }] },
+          },
+        ],
+        questions: [],
+      }),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toContain("3 cells for 2 columns");
+  });
+
+  it("sample module formula survives both string layers without control characters", () => {
+    const result = validateModuleJson(SAMPLE_MODULE_JSON);
+    expect(result.ok).toBe(true);
+    const formula = result.module?.blocks.find((b) => b.type === "formula");
+    const latex = (formula?.content as { latex: string }).latex;
+    expect(latex).toContain("\\text{light}");
+    expect(latex).toContain("\\rightarrow");
+    expect(latex).not.toContain("\t");
+    expect(latex).not.toContain("\r");
+    const markdown = result.module?.blocks[1]?.markdown ?? "";
+    expect(markdown).toContain("\\text{light energy}");
+  });
+
+  it("plain text escapes pipes in table cells and keeps passage line references", () => {
+    const table = contentBlockPlainText({
+      id: "t",
+      type: "comparison-table",
+      content: { columns: ["A|B", "C"], rows: [{ label: "Trait", cells: ["x|y", "z"] }] },
+    });
+    expect(table).toContain("|  | A\\|B | C |");
+    expect(table).toContain("| Trait | x\\|y | z |");
+    const passage = contentBlockPlainText({
+      id: "p",
+      type: "reading-passage",
+      content: {
+        passage: "First line.\nSecond line.",
+        questions: [
+          {
+            question: "What does the author mean here?",
+            lineStart: 2,
+            options: ["a", "b"],
+            answer: "a",
+          },
+        ],
+      },
+    });
+    expect(passage).toContain("1. First line.");
+    expect(passage).toContain("2. Second line.");
+    expect(passage).toContain("Q: What does the author mean here? (lines 2)");
+  });
+
+  it("splits oversized blocks into continuation units and keeps small ones whole", () => {
+    const passage: CourseBlock = {
+      id: "big",
+      type: "reading-passage",
+      title: "Long passage",
+      markdown: "Intro",
+      content: {
+        passage: Array.from({ length: 100 }, (_, i) => `Line ${i + 1}`).join("\n"),
+        questions: [{ question: "Q?", lineStart: 99, options: ["a", "b"], answer: "a" }],
+      },
+    };
+    const parts = splitContentBlockForPrint(passage);
+    expect(parts.length).toBeGreaterThan(1);
+    const allLines = parts.flatMap((part) =>
+      ((part.content as { passage: string }).passage ?? "").split("\n"),
+    );
+    expect(allLines).toHaveLength(100);
+    expect(allLines[99]).toBe("Line 100");
+    expect(parts[0].markdown).toBe("Intro");
+    expect(parts[1].title).toContain("(continued)");
+    expect(parts[1].markdown).toBeUndefined();
+    const last = parts[parts.length - 1].content as { lineOffset?: number; questions?: unknown[] };
+    expect(last.questions).toHaveLength(1);
+    expect(last.lineOffset).toBeGreaterThan(0);
+
+    const table: CourseBlock = {
+      id: "tbl",
+      type: "comparison-table",
+      title: "Big table",
+      content: {
+        columns: ["A", "B"],
+        rows: Array.from({ length: 35 }, (_, i) => ({ label: `Row ${i}`, cells: ["x", "y"] })),
+      },
+    };
+    const tableParts = splitContentBlockForPrint(table);
+    expect(tableParts.length).toBeGreaterThan(1);
+    expect(
+      tableParts.reduce(
+        (sum, part) => sum + ((part.content as { rows: unknown[] }).rows?.length ?? 0),
+        0,
+      ),
+    ).toBe(35);
+
+    const small: CourseBlock = {
+      id: "s",
+      type: "timeline",
+      content: defaultContentFor("timeline"),
+    };
+    expect(splitContentBlockForPrint(small)).toEqual([small]);
   });
 });

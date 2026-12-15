@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type {
+  BlockChoiceQuestion,
   ChartContent,
   ComparisonTableContent,
   ContentBlockData,
@@ -211,6 +212,7 @@ export const contentBlockDataSchema = z.object({
     .optional(),
   // reading passage
   passage: z.string().min(1).optional(),
+  lineOffset: z.number().int().nonnegative().optional(),
   // vocabulary
   entries: z
     .array(
@@ -322,6 +324,20 @@ export const courseBlockSchema = z
         });
       }
     }
+    if (block.type === "comparison-table" && block.content.columns) {
+      // Excess cells would be silently truncated by buildContentData;
+      // reject instead so an import never reports success on altered
+      // content. Short rows still pad with empty cells.
+      block.content.rows?.forEach((row, index) => {
+        if (row.cells.length > (block.content?.columns?.length ?? 0)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["content", "rows", index, "cells"],
+            message: `row "${row.label}" has ${row.cells.length} cells for ${block.content?.columns?.length} columns`,
+          });
+        }
+      });
+    }
     if (block.type === "worked-problem") {
       block.content.steps?.forEach((step, index) => {
         if (!step.body) {
@@ -405,6 +421,7 @@ export function buildContentData(
     case "reading-passage":
       return {
         passage: raw.passage ?? "",
+        lineOffset: raw.lineOffset,
         questions: raw.questions,
       } satisfies ReadingPassageContent;
     case "vocabulary":
@@ -452,6 +469,220 @@ export function buildCourseBlocks(raw: CourseBlockInput[], uid: () => string): C
 }
 
 /* ------------------------------------------------------------------ *
+ * Editor identity helpers
+ *
+ * Structured edits must preserve the identity of what they touch:
+ * removing a table column removes that column's cells from every
+ * row (never shifts neighbours into its place), and renaming the
+ * option that is the correct answer renames the answer with it.
+ * ------------------------------------------------------------------ */
+
+export function removeComparisonColumn(
+  content: ComparisonTableContent,
+  index: number,
+): ComparisonTableContent {
+  return {
+    columns: content.columns.filter((_, i) => i !== index),
+    rows: content.rows.map((row) => ({
+      label: row.label,
+      cells: row.cells.filter((_, i) => i !== index),
+    })),
+  };
+}
+
+export function addComparisonColumn(content: ComparisonTableContent): ComparisonTableContent {
+  return {
+    columns: [...content.columns, `Column ${content.columns.length + 1}`],
+    rows: content.rows.map((row) => ({ label: row.label, cells: [...row.cells, ""] })),
+  };
+}
+
+/**
+ * Apply an options-list edit to a choice question, keeping the stored
+ * answer pointing at the same option: if the answer's line was renamed,
+ * the answer follows; if it was deleted, the answer falls back to the
+ * first remaining option so the payload never stores an orphan answer.
+ */
+export function withEditedOptions<T extends BlockChoiceQuestion>(
+  question: T,
+  options: string[],
+): T {
+  let answer = question.answer;
+  if (answer && !options.includes(answer)) {
+    const answerIndex = question.options.indexOf(answer);
+    const renamed = answerIndex >= 0 ? options[answerIndex] : undefined;
+    answer = renamed && renamed.trim() ? renamed : (options.find((o) => o.trim()) ?? "");
+  }
+  return { ...question, options, answer };
+}
+
+/* ------------------------------------------------------------------ *
+ * Print splitting
+ *
+ * Print papers paginate whole units and clip anything taller than a
+ * sheet, so an oversized block must arrive as continuation units.
+ * List-like payloads chunk into sheet-sized groups (conservative
+ * counts, so a chunk fits even two-column / large-type papers);
+ * blocks that already fit stay whole. Title and intro ride the
+ * first chunk; later chunks are marked "(continued)".
+ * ------------------------------------------------------------------ */
+
+function chunkBy<T>(
+  items: T[],
+  size: number,
+  weight: (item: T) => number,
+  maxWeight: number,
+): T[][] {
+  const chunks: T[][] = [];
+  let current: T[] = [];
+  let currentWeight = 0;
+  for (const item of items) {
+    const w = weight(item);
+    if (current.length > 0 && (current.length >= size || currentWeight + w > maxWeight)) {
+      chunks.push(current);
+      current = [];
+      currentWeight = 0;
+    }
+    current.push(item);
+    currentWeight += w;
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks.length > 0 ? chunks : [[]];
+}
+
+export function splitContentBlockForPrint(block: CourseBlock): CourseBlock[] {
+  if (!isContentBlockType(block.type) || !block.content) return [block];
+  const contents: ContentBlockData[] = [];
+  switch (block.type) {
+    case "timeline": {
+      const c = block.content as TimelineContent;
+      for (const events of chunkBy(
+        c.events,
+        10,
+        (e) => e.label.length + (e.detail?.length ?? 0),
+        2400,
+      ))
+        contents.push({ events } satisfies TimelineContent);
+      break;
+    }
+    case "worked-problem": {
+      const c = block.content as WorkedProblemContent;
+      const stepChunks = chunkBy(c.steps, 6, (s) => s.body.length, 2400);
+      stepChunks.forEach((steps, i) =>
+        contents.push({
+          problem: i === 0 ? c.problem : "",
+          hint: i === 0 ? c.hint : undefined,
+          steps,
+          answer: i === stepChunks.length - 1 ? c.answer : undefined,
+        } satisfies WorkedProblemContent),
+      );
+      break;
+    }
+    case "comparison-table": {
+      const c = block.content as ComparisonTableContent;
+      for (const rows of chunkBy(
+        c.rows,
+        10,
+        (r) => r.label.length + r.cells.reduce((sum, cell) => sum + cell.length, 0),
+        2400,
+      ))
+        contents.push({ columns: c.columns, rows } satisfies ComparisonTableContent);
+      break;
+    }
+    case "flowchart": {
+      const c = block.content as FlowchartContent;
+      for (const steps of chunkBy(
+        c.steps,
+        8,
+        (s) => s.label.length + (s.detail?.length ?? 0),
+        1600,
+      ))
+        contents.push({ steps } satisfies FlowchartContent);
+      break;
+    }
+    case "chart": {
+      const c = block.content as ChartContent;
+      if (c.labels.length <= 20) return [block];
+      const pairs = c.labels.map((label, i) => ({ label, value: c.values[i] ?? 0 }));
+      const pairChunks = chunkBy(pairs, 20, () => 1, Number.POSITIVE_INFINITY);
+      pairChunks.forEach((chunk, i) =>
+        contents.push({
+          chartType: c.chartType,
+          labels: chunk.map((p) => p.label),
+          values: chunk.map((p) => p.value),
+          unit: c.unit,
+          questions: i === pairChunks.length - 1 ? c.questions : [],
+        } satisfies ChartContent),
+      );
+      break;
+    }
+    case "reading-passage": {
+      const c = block.content as ReadingPassageContent;
+      const passageLines = c.passage.split("\n");
+      const lineChunks = chunkBy(passageLines, 28, (line) => line.length, 3200);
+      let offset = 0;
+      lineChunks.forEach((chunk, i) => {
+        contents.push({
+          passage: chunk.join("\n"),
+          lineOffset: offset,
+          questions: i === lineChunks.length - 1 ? c.questions : [],
+        } satisfies ReadingPassageContent);
+        offset += chunk.length;
+      });
+      break;
+    }
+    case "vocabulary": {
+      const c = block.content as VocabularyContent;
+      for (const entries of chunkBy(
+        c.entries,
+        10,
+        (e) => e.definition.length + (e.example?.length ?? 0),
+        2400,
+      ))
+        contents.push({ entries } satisfies VocabularyContent);
+      break;
+    }
+    case "mind-map": {
+      const c = block.content as MindMapContent;
+      for (const branches of chunkBy(
+        c.branches,
+        6,
+        (b) => b.label.length + (b.children ?? []).reduce((sum, child) => sum + child.length, 0),
+        2000,
+      ))
+        contents.push({ center: c.center, branches } satisfies MindMapContent);
+      break;
+    }
+    case "scenario": {
+      const c = block.content as ScenarioContent;
+      const choiceChunks = chunkBy(c.choices, 6, (choice) => choice.outcome.length, 2400);
+      choiceChunks.forEach((choices, i) =>
+        contents.push({
+          situation: i === 0 ? c.situation : "",
+          choices,
+        } satisfies ScenarioContent),
+      );
+      break;
+    }
+    case "formula":
+      return [block];
+  }
+  if (contents.length <= 1) return [block];
+  return contents.map((content, index) => ({
+    ...block,
+    id: `${block.id}-part-${index + 1}`,
+    title:
+      index === 0
+        ? block.title
+        : block.title
+          ? `${block.title} (continued)`
+          : `${CONTENT_BLOCK_LABELS[block.type as ContentBlockType]} (continued)`,
+    markdown: index === 0 ? block.markdown : undefined,
+    content,
+  }));
+}
+
+/* ------------------------------------------------------------------ *
  * Plain-text form
  *
  * Used where structured drawing is not available (DOCX export, share
@@ -481,9 +712,14 @@ export function contentBlockPlainText(block: CourseBlock): string {
     }
     case "comparison-table": {
       const c = block.content as ComparisonTableContent;
-      lines.push(["", ...c.columns].join(" | "));
-      lines.push(["---", ...c.columns.map(() => "---")].join(" | "));
-      for (const row of c.rows) lines.push([row.label, ...row.cells].join(" | "));
+      // Complete Markdown rows (outer pipes, explicit empty row-label
+      // header) so the DOCX parser recognises every row as a table row;
+      // literal pipes and newlines inside cells are escaped/flattened.
+      const cell = (value: string) => value.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
+      const tableRow = (values: string[]) => `| ${values.map(cell).join(" | ")} |`;
+      lines.push(tableRow(["", ...c.columns]));
+      lines.push(tableRow(["---", ...c.columns.map(() => "---")]));
+      for (const row of c.rows) lines.push(tableRow([row.label, ...row.cells]));
       break;
     }
     case "flowchart": {
@@ -511,12 +747,19 @@ export function contentBlockPlainText(block: CourseBlock): string {
     }
     case "reading-passage": {
       const c = block.content as ReadingPassageContent;
-      lines.push(c.passage);
-      for (const q of c.questions ?? [])
+      // Numbered lines + per-question line references, matching screen
+      // and print, so "what does the author mean here?" keeps its place.
+      c.passage.split("\n").forEach((line, index) => lines.push(`${index + 1}. ${line}`));
+      for (const q of c.questions ?? []) {
+        const range =
+          q.lineStart !== undefined
+            ? ` (lines ${q.lineStart}${q.lineEnd && q.lineEnd !== q.lineStart ? `–${q.lineEnd}` : ""})`
+            : "";
         lines.push(
-          `Q: ${q.question}`,
+          `Q: ${q.question}${range}`,
           `A: ${q.answer}${q.explanation ? ` — ${q.explanation}` : ""}`,
         );
+      }
       break;
     }
     case "vocabulary": {

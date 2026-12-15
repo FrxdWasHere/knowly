@@ -4,6 +4,7 @@ import { getSocialClient } from "@/lib/social/social-client";
 import {
   normalizeInviteEmails,
   parseShareSnapshot,
+  validateShareSnapshot,
   SHARE_RESOURCE_TYPES,
   isValidInviteEmail,
   type ShareResourceType,
@@ -127,6 +128,16 @@ export async function saveShareLink(input: {
   if (!title) throw new Error("Add a title before sharing this resource.");
   if (input.payload.resourceType !== input.resourceType) {
     throw new Error("The shared content does not match this resource type.");
+  }
+  // Never publish a snapshot the reader would reject (unfinished
+  // structured blocks): the author gets the invalid fields instead of
+  // a link recipients cannot open, and any previous readable snapshot
+  // under this token stays untouched.
+  const snapshotErrors = validateShareSnapshot(input.payload);
+  if (snapshotErrors.length > 0) {
+    throw new Error(
+      `This content isn't ready to share yet — finish these fields first: ${snapshotErrors.slice(0, 5).join("; ")}${snapshotErrors.length > 5 ? `; and ${snapshotErrors.length - 5} more` : ""}`,
+    );
   }
   // SEC-32: mirror the database payload cap client-side so the error
   // is a clear message, not a constraint violation.

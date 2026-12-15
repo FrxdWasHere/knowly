@@ -506,6 +506,34 @@ export function createViewerModuleCopy(
   };
 }
 
+/**
+ * Repair a viewer copy made by an older client that dropped structured
+ * block payloads (content blocks reduced to markdown fallbacks). Blocks
+ * are matched by id; a block whose snapshot twin is a content block but
+ * whose local copy has no payload regains its type and content, while
+ * every other local edit is preserved. Returns null when nothing needs
+ * repair, so callers can skip the write.
+ */
+export function repairViewerModuleCopy(existing: Module, resource: SharedResource): Module | null {
+  if (resource.resourceType !== "module") return null;
+  const snapshotById = new Map((resource.payload.blocks ?? []).map((b) => [b.id, b]));
+  let repaired = false;
+  const blocks = existing.blocks.map((block) => {
+    const snapshot = snapshotById.get(block.id);
+    if (!snapshot || !isContentBlockType(snapshot.type) || !snapshot.content) return block;
+    if (block.type === snapshot.type && block.content) return block;
+    repaired = true;
+    return {
+      ...block,
+      type: snapshot.type,
+      title: block.title ?? snapshot.title,
+      markdown: snapshot.markdown ?? block.markdown,
+      content: buildContentData(snapshot.type, snapshot.content),
+    };
+  });
+  return repaired ? { ...existing, blocks, updatedAt: Date.now() } : null;
+}
+
 export function createViewerCheatSheetCopy(
   resource: SharedResource,
   id: string,
@@ -795,6 +823,20 @@ export function buildPrintExamShareSnapshot(
       theme: options.theme,
     },
   };
+}
+
+/**
+ * Reader-compatibility check run before a snapshot is published: the
+ * editor can store unfinished structured payloads (empty required
+ * fields), and publishing one would replace a readable snapshot with
+ * a link recipients cannot open. Returns readable field errors.
+ */
+export function validateShareSnapshot(payload: ShareSnapshot): string[] {
+  const result = shareSnapshotSchema.safeParse(payload);
+  if (result.success) return [];
+  return result.error.issues.map(
+    (issue) => `${issue.path.join(".") || "snapshot"}: ${issue.message}`,
+  );
 }
 
 export function parseShareSnapshot(value: unknown): ShareSnapshot | null {

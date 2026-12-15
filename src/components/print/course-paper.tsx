@@ -13,7 +13,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { MathText } from "@/components/math/math-text";
 import { ContentBlockView } from "@/components/blocks/content-block-view";
-import { isContentBlockType } from "@/lib/content-blocks";
+import { isContentBlockType, splitContentBlockForPrint } from "@/lib/content-blocks";
 import { createReadingHighlightPlugin } from "@/components/module-markdown";
 import {
   examOptionLabel,
@@ -852,8 +852,10 @@ function buildUnits(
             activityDecksByModule.set(module.id, list);
           }
         } else if (isContentBlockType(block.type)) {
-          // text/graphic content blocks print whole, in revealed form
-          push({ kind: "content-block", block });
+          // text/graphic content blocks print in revealed form; oversized
+          // ones split into continuation units so pagination never clips
+          for (const part of splitContentBlockForPrint(block))
+            push({ kind: "content-block", block: part });
         }
       }
 

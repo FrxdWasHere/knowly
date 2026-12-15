@@ -1,11 +1,20 @@
 import { toast } from "sonner";
-import { serializeModuleJson } from "@/lib/module-schema";
+import { serializeModuleJson, validateModuleJson } from "@/lib/module-schema";
 import { downloadOrShare, type DownloadResult } from "@/lib/download-or-share";
 import type { Module, ModuleProgress } from "@/lib/types";
 import type { RecordSessionInput } from "@/store/knowly";
 
 export async function downloadModuleJson(module: Module): Promise<DownloadResult> {
   const json = serializeModuleJson(module);
+  // The editor can hold unfinished structured blocks; never present a
+  // download Knowly itself would refuse to re-import as a portable copy.
+  const check = validateModuleJson(json);
+  if (!check.ok) {
+    toast.error("This module isn't ready to export yet", {
+      description: `Finish these fields first: ${check.errors.slice(0, 3).join("; ")}`,
+    });
+    return "cancelled";
+  }
   const blob = new Blob([json], { type: "application/json" });
   const result = await downloadOrShare(
     blob,

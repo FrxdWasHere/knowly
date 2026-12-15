@@ -73,6 +73,34 @@ describe("ContentBlockView", () => {
     expect(print).toContain("(best)");
   });
 
+  it("signed bars extend opposite directions around zero; zero is zero width", () => {
+    const block: CourseBlock = {
+      id: "b-signed",
+      type: "chart",
+      content: { chartType: "bar", labels: ["Loss", "Gain", "Flat"], values: [-5, 5, 0] },
+    };
+    const html = renderToStaticMarkup(<ContentBlockView block={block} />);
+    // zero baseline at 50%: loss bar 0%->50%, gain 50%->100%, flat 50% width 0
+    expect(html).toContain("left:0%;width:50%");
+    expect(html).toContain("left:50%;width:50%");
+    expect(html).toContain("left:50%;width:0%");
+  });
+
+  it("print marks the correct option in accessible text, not colour alone", () => {
+    const block: CourseBlock = {
+      id: "b-a11y",
+      type: "chart",
+      content: {
+        chartType: "bar",
+        labels: ["A", "B"],
+        values: [1, 2],
+        questions: [{ question: "Q?", options: ["yes", "no"], answer: "yes" }],
+      },
+    };
+    const html = renderToStaticMarkup(<ContentBlockView block={block} variant="print" />);
+    expect(html).toContain("(correct answer)");
+  });
+
   it("unknown or payload-less blocks render nothing instead of crashing", () => {
     expect(
       renderToStaticMarkup(

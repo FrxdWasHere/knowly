@@ -10,7 +10,7 @@ import {
 } from "react";
 import { MathText } from "@/components/math/math-text";
 import { ContentBlockView } from "@/components/blocks/content-block-view";
-import { isContentBlockType } from "@/lib/content-blocks";
+import { isContentBlockType, splitContentBlockForPrint } from "@/lib/content-blocks";
 import { ModuleMarkdownText } from "@/components/module-markdown";
 import {
   examOptionLabel,
@@ -719,8 +719,11 @@ function buildUnits(
         push({ kind: "activity", block, index: activityIndex });
         break;
       default:
-        // text/graphic content blocks print whole, in revealed form
-        if (isContentBlockType(block.type)) push({ kind: "content-block", block });
+        // text/graphic content blocks print in revealed form; oversized
+        // ones split into continuation units so pagination never clips
+        if (isContentBlockType(block.type))
+          for (const part of splitContentBlockForPrint(block))
+            push({ kind: "content-block", block: part });
         break;
     }
   }

@@ -290,6 +290,8 @@ export interface ChartContent {
 export interface ReadingPassageContent {
   /** passage text; lines are split on newlines and numbered for reference */
   passage: string;
+  /** print continuation chunks: number of passage lines before this chunk */
+  lineOffset?: number;
   questions?: (BlockChoiceQuestion & { lineStart?: number; lineEnd?: number })[];
 }
 
