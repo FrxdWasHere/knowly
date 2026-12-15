@@ -136,7 +136,7 @@ function ThreadRow({
         )}
       </p>
       {quoted && (
-        <p className="mt-1 truncate rounded-r-lg border-l-[3px] border-primary/40 bg-surface-2/60 py-1 pl-2.5 pr-2 text-xs text-muted-foreground">
+        <p className="mt-1 max-w-full truncate rounded-r-lg border-l-[3px] border-primary/40 bg-surface-2/60 py-1 pl-2.5 pr-2 text-xs text-muted-foreground">
           Replying to {senderName(profiles, quoted.sender_id, myId)}:{" "}
           {quoteExcerpt(quoted.body, 80)}
         </p>

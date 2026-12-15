@@ -47,8 +47,10 @@ export interface PaletteContentItem {
   subject: string;
   /** Route to open, e.g. `/courses/<id>`. */
   to: string;
-  /** cmdk search value: kind + title + subject + tags. */
+  /** Unique cmdk value (kind-qualified id) so duplicate imports stay
+   * independently selectable; search text rides in `keywords`. */
   value: string;
+  keywords: string[];
   /** Count chip label, e.g. `24 cards`, `6 modules`, `18 questions`. */
   meta: string;
 }
@@ -104,7 +106,8 @@ export function buildPaletteContentGroups(
         title: deck.title,
         subject: deck.subject,
         to: `/decks/${deck.id}`,
-        value: `deck ${deck.title} ${deck.subject} ${(deck.tags ?? []).join(" ")}`,
+        value: `deck:${deck.id}`,
+        keywords: ["deck", deck.title, deck.subject, ...(deck.tags ?? [])],
         meta: `${deck.questions.length} card${deck.questions.length === 1 ? "" : "s"}`,
       })),
     },
@@ -117,7 +120,8 @@ export function buildPaletteContentGroups(
           title: course.title,
           subject: course.subject,
           to: `/courses/${course.id}`,
-          value: `course ${course.title} ${course.subject} ${(course.tags ?? []).join(" ")}`,
+          value: `course:${course.id}`,
+          keywords: ["course", course.title, course.subject, ...(course.tags ?? [])],
           meta: `${course.modules.length} module${course.modules.length === 1 ? "" : "s"}`,
         })),
     },
@@ -130,7 +134,8 @@ export function buildPaletteContentGroups(
           title: module.title,
           subject: module.subject,
           to: `/modules/${module.id}`,
-          value: `module ${module.title} ${module.subject} ${(module.tags ?? []).join(" ")}`,
+          value: `module:${module.id}`,
+          keywords: ["module", module.title, module.subject, ...(module.tags ?? [])],
           meta: `${module.questions.length} question${module.questions.length === 1 ? "" : "s"}`,
         })),
     },
@@ -244,7 +249,12 @@ export function CommandPalette({
               <CommandSeparator />
               <CommandGroup heading={group.heading}>
                 {group.items.map((item) => (
-                  <CommandItem key={item.id} value={item.value} onSelect={() => go(item.to)}>
+                  <CommandItem
+                    key={item.id}
+                    value={item.value}
+                    keywords={item.keywords}
+                    onSelect={() => go(item.to)}
+                  >
                     <PaletteRow
                       icon={Icon}
                       title={item.title}

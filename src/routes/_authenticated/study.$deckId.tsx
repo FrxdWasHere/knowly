@@ -501,6 +501,9 @@ function RoundsSession() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (phase !== "run") return;
+      // The leave-session dialog owns the keyboard while it is open:
+      // no flip/grade/hint shortcuts commit behind it.
+      if (confirmLeave) return;
       const tag = (e.target as HTMLElement)?.tagName;
       const typing = tag === "INPUT" || tag === "TEXTAREA";
       if (typing) return;

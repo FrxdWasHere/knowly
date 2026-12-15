@@ -208,7 +208,13 @@ export function DeveloperDashboard() {
         `knowly-dev-backup-${new Date().toISOString().slice(0, 10)}.json`,
       );
       if (result === "cancelled") return;
-      toast.success(result === "shared" ? "Full backup shared" : "Full backup downloaded");
+      toast.success(
+        result === "shared"
+          ? "Full backup shared"
+          : result === "downloaded"
+            ? "Full backup downloaded"
+            : "Full backup download requested — check your files",
+      );
     } catch (error) {
       console.error("[DeveloperDashboard] Couldn't export backup:", error);
       toast.error("Couldn't export the backup");

@@ -139,10 +139,7 @@ function CoursesPage() {
         facetMatches(tag, course.tags) &&
         matchesLabelFilter(course.labelIds, labelFilter) &&
         matchesQuery(query, [
-          course.title,
-          course.subject,
-          course.description ?? "",
-          ...course.tags,
+          [course.title, course.subject, course.description ?? "", course.tags.join(" ")].join(" "),
         ]),
     );
     return sortCourses(filtered, state.courseProgress, sort);

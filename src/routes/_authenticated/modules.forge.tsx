@@ -139,7 +139,8 @@ function ModuleForge() {
           </Button>
           <p className="text-xs leading-5 text-muted-foreground">
             Starts as one markdown block — add checkpoints, examples and activities in the editor.
-            Nothing leaves this device.
+            Edited on this device; if you are signed in with cloud sync on, it also syncs to your
+            account.
           </p>
         </div>
       </div>

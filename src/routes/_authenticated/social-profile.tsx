@@ -616,8 +616,8 @@ function SocialProfilePage() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <p className="eyebrow">Live preview</p>
             <span className="chip font-mono tabular-nums">
-              {user || isDemoSession ? "Online" : "Offline"} · {friendsCount ?? 0} friend
-              {friendsCount === 1 ? "" : "s"}
+              {user || isDemoSession ? "Online" : "Offline"}
+              {friendsCount !== null && ` · ${friendsCount} friend${friendsCount === 1 ? "" : "s"}`}
             </span>
           </div>
           <div className="anim-fade-in">

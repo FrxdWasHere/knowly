@@ -438,7 +438,7 @@ function AppearanceLab({ s }: { s: Settings }) {
           <div className={cn("flex min-w-0 flex-1 flex-col", densityGap)}>
             <p
               className="font-display font-semibold tracking-[-0.02em]"
-              style={{ fontSize: `${1.25 * s.fontScale}rem`, lineHeight: 1.15 }}
+              style={{ fontSize: "1.25rem", lineHeight: 1.15 }}
             >
               Good evening, {s.displayName.trim() || "student"}
             </p>
@@ -657,7 +657,13 @@ function SettingsPage() {
         `knowly-full-backup-${new Date().toISOString().slice(0, 10)}.json`,
       );
       if (result === "cancelled") return;
-      toast.success(result === "shared" ? "Full backup shared" : "Full backup downloaded");
+      toast.success(
+        result === "shared"
+          ? "Full backup shared"
+          : result === "downloaded"
+            ? "Full backup downloaded"
+            : "Full backup download requested — check your files",
+      );
     } catch {
       toast.error("Couldn't create the backup file");
     } finally {

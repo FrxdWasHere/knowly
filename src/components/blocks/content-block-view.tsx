@@ -973,7 +973,11 @@ function MindMapView({ content, print }: { content: MindMapContent; print: boole
               borderTop: `${print ? 4 : 3}px solid ${chartColor(index, print)}`,
             }}
           >
-            <p className="flex items-center gap-2 font-display font-semibold">
+            <p
+              className={
+                print ? "font-medium" : "flex items-center gap-2 font-display font-semibold"
+              }
+            >
               {!print && (
                 <span
                   aria-hidden

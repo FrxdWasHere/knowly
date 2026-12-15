@@ -636,9 +636,16 @@ export function DeckFlashcardsStudio({
       );
       if (exportAbortRef.current !== controller || controller.signal.aborted) return;
       if (result === "cancelled") return;
-      toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
-        description: warningsToastDescription(warnings),
-      });
+      toast.success(
+        result === "shared"
+          ? "Word document shared"
+          : result === "downloaded"
+            ? "Word document downloaded"
+            : "Word document download requested — check your files",
+        {
+          description: warningsToastDescription(warnings),
+        },
+      );
     } catch (error) {
       // Superseded (or unmounted) exports stay silent — the run that
       // replaced this one owns the outcome the user hears about.

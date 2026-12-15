@@ -466,7 +466,13 @@ function ModuleEditor() {
                 `${module.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || "module"} — knowly module.json`,
               );
               if (result === "cancelled") return;
-              toast.success(result === "shared" ? "Module file shared" : "Module file downloaded");
+              toast.success(
+                result === "shared"
+                  ? "Module file shared"
+                  : result === "downloaded"
+                    ? "Module file downloaded"
+                    : "Module file download requested — check your files",
+              );
             }}
           >
             <Download className="size-4" /> <span className="hidden sm:inline">Export JSON</span>

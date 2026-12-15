@@ -124,9 +124,16 @@ function CheatSheetsPage() {
         `${sanitizeDocxFilename(sheet.title, "cheat sheet")} — cheat sheet.docx`,
       );
       if (result === "cancelled") return;
-      toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
-        description: warningsToastDescription(warnings),
-      });
+      toast.success(
+        result === "shared"
+          ? "Word document shared"
+          : result === "downloaded"
+            ? "Word document downloaded"
+            : "Word document download requested — check your files",
+        {
+          description: warningsToastDescription(warnings),
+        },
+      );
     } catch (error) {
       if (error instanceof Error && error.name === "DocxExportAbortedError") {
         toast.info("Word export cancelled");

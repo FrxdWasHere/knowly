@@ -249,9 +249,16 @@ export function CoursePrintStudio({
       );
       setExportState({ kind: "idle" });
       if (result === "cancelled") return;
-      toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
-        description: warningsToastDescription(warnings),
-      });
+      toast.success(
+        result === "shared"
+          ? "Word document shared"
+          : result === "downloaded"
+            ? "Word document downloaded"
+            : "Word document download requested — check your files",
+        {
+          description: warningsToastDescription(warnings),
+        },
+      );
     } catch (error) {
       if (error instanceof Error && error.name === "DocxExportAbortedError") {
         setExportState({ kind: "idle" });
@@ -296,7 +303,11 @@ export function CoursePrintStudio({
       setExportState({ kind: "idle" });
       if (result === "cancelled") return;
       toast.success(
-        result === "shared" ? "Split Word files shared" : "Split Word files downloaded",
+        result === "shared"
+          ? "Split Word files shared"
+          : result === "downloaded"
+            ? "Split Word files downloaded"
+            : "Split Word files download requested — check your files",
         {
           description:
             warningsToastDescription(warnings) ??

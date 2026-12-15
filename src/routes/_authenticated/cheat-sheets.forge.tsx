@@ -444,7 +444,11 @@ function CheatSheetForge() {
                   );
                   if (result !== "cancelled")
                     toast.success(
-                      result === "shared" ? "Prompt file shared" : "Prompt file downloaded",
+                      result === "shared"
+                        ? "Prompt file shared"
+                        : result === "downloaded"
+                          ? "Prompt file downloaded"
+                          : "Download requested — if no file saved, use Copy instead",
                     );
                 }}
               >

@@ -417,7 +417,10 @@ function CramRun({
       if (done) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
-      if (e.key === " " || (e.key === "Enter" && !revealed)) {
+      if (
+        e.key === " " ||
+        (e.key === "Enter" && !revealed && tag !== "BUTTON" && tag !== "A" && tag !== "SELECT")
+      ) {
         e.preventDefault();
         setRevealed(true);
         return;

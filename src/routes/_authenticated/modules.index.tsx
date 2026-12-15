@@ -92,7 +92,7 @@ function ModulesIndex() {
         facetMatches(subject, [module.subject]) &&
         facetMatches(tag, module.tags) &&
         matchesLabelFilter(module.labelIds, labelFilter) &&
-        matchesQuery(query, [module.title, module.subject, ...module.tags]),
+        matchesQuery(query, [module.title, module.subject, module.tags.join(" ")]),
     );
     return sortModules(list, state.moduleProgress, sort);
   }, [state.modules, state.moduleProgress, query, sort, subject, tag, labelFilter]);
@@ -337,7 +337,8 @@ function ModuleCard({
             <span className="font-semibold">{percent}%</span>
           </div>
           <ScaleProgress
-            value={Math.max(percent, percent ? 6 : 0)}
+            value={percent}
+            minFillPercent={6}
             label={`${module.title} progress`}
             barStyle={{ background: module.color }}
           />

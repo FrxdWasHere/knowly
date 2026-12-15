@@ -234,9 +234,12 @@ export function ScaleProgress({
   className,
   barClassName = "bg-primary",
   barStyle,
+  minFillPercent = 0,
 }: {
-  /** 0–100 */
+  /** 0–100. The accessible value; never inflated for looks. */
   value: number;
+  /** Visual-only minimum fill for small nonzero values. */
+  minFillPercent?: number;
   label: string;
   className?: string;
   barClassName?: string;
@@ -257,7 +260,10 @@ export function ScaleProgress({
     >
       <div
         className={cn("h-full w-full origin-left rounded-full transition-paper", barClassName)}
-        style={{ ...barStyle, transform: `scaleX(${pct / 100})` }}
+        style={{
+          ...barStyle,
+          transform: `scaleX(${Math.max(pct, pct > 0 ? minFillPercent : 0) / 100})`,
+        }}
       />
     </div>
   );

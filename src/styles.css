@@ -3229,6 +3229,12 @@
   .reduce-motion .flash-inner {
     transition: none;
   }
+  .potato-mode .sticker-card:hover,
+  .reduce-motion .sticker-card:hover,
+  .potato-mode .lesson-node:hover,
+  .reduce-motion .lesson-node:hover {
+    transform: none;
+  }
   .lesson-node {
     border: 2px solid var(--foreground);
     border-radius: 999px;

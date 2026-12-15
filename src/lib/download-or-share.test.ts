@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  dataUrlToBlob,
-  downloadOrShare,
-  shouldUseShareSheet,
-} from "./download-or-share";
+import { dataUrlToBlob, downloadOrShare, shouldUseShareSheet } from "./download-or-share";
 
 const IPHONE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1";
@@ -110,7 +106,7 @@ describe("downloadOrShare", () => {
     expect(anchor.click).not.toHaveBeenCalled();
   });
 
-  it("falls back to the anchor download when sharing fails", async () => {
+  it("reports download-requested, not downloaded, when sharing fails on a share-first device", async () => {
     vi.stubGlobal("navigator", {
       userAgent: IPHONE_UA,
       maxTouchPoints: 5,
@@ -119,7 +115,7 @@ describe("downloadOrShare", () => {
     });
     const anchor = stubAnchorDownload();
 
-    expect(await downloadOrShare(new Blob(["{}"]), "x.json")).toBe("downloaded");
+    expect(await downloadOrShare(new Blob(["{}"]), "x.json")).toBe("download-requested");
     expect(anchor.click).toHaveBeenCalledOnce();
     expect(anchor.download).toBe("x.json");
   });
@@ -137,7 +133,7 @@ describe("downloadOrShare", () => {
     expect(anchor.click).toHaveBeenCalledOnce();
   });
 
-  it("uses the anchor download on iOS when the file cannot be shared", async () => {
+  it("reports download-requested on iOS when the file cannot be shared", async () => {
     vi.stubGlobal("navigator", {
       userAgent: IPHONE_UA,
       maxTouchPoints: 5,
@@ -146,7 +142,7 @@ describe("downloadOrShare", () => {
     });
     const anchor = stubAnchorDownload();
 
-    expect(await downloadOrShare(new Blob(["{}"]), "x.json")).toBe("downloaded");
+    expect(await downloadOrShare(new Blob(["{}"]), "x.json")).toBe("download-requested");
     expect(anchor.click).toHaveBeenCalledOnce();
   });
 });
