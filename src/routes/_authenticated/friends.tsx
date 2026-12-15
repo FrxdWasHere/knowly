@@ -112,7 +112,9 @@ function Stat({
   return (
     <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
       <Icon className="size-3.5 text-primary" aria-hidden />
-      <span className="font-semibold tabular-nums text-foreground">{safe.toLocaleString()}</span>
+      <span className="font-mono font-semibold tabular-nums text-foreground">
+        {safe.toLocaleString()}
+      </span>
       {label}
     </span>
   );
@@ -140,7 +142,7 @@ function PersonRow({
           <span className="truncate">{displayName}</span>
           {profile.is_verified ? <VerifiedBadge /> : null}
         </p>
-        <p className="truncate text-[13px] text-muted-foreground">
+        <p className="truncate font-mono text-xs text-muted-foreground">
           {displayHandle(profile)}
           {subtitle ? ` · ${subtitle}` : ""}
         </p>
@@ -176,15 +178,22 @@ function Section({
 }) {
   return (
     <section className="panel overflow-hidden">
-      <div className="border-b border-border px-5 py-4 sm:px-6">
-        <h2 className="flex flex-wrap items-center gap-x-2 font-display text-base font-semibold tracking-tight">
-          {title}
-          {typeof count === "number" ? ` (${count})` : ""}
-          {badge}
-        </h2>
+      <div className="flex flex-wrap items-center gap-2.5 border-b border-border px-5 py-4 sm:px-6">
+        <h2 className="font-display text-base font-semibold tracking-tight">{title}</h2>
+        {typeof count === "number" && (
+          <span className="chip font-mono tabular-nums" aria-label={`${count} total`}>
+            {count}
+          </span>
+        )}
+        {badge}
       </div>
       {isEmpty && empty ? (
-        <p className="px-5 py-6 text-sm leading-6 text-muted-foreground sm:px-6">{empty}</p>
+        <div className="p-5 sm:p-6">
+          <p className="empty-state text-sm leading-6 text-muted-foreground">
+            <Users className="size-6 text-primary" aria-hidden />
+            <span className="max-w-md">{empty}</span>
+          </p>
+        </div>
       ) : (
         children
       )}
@@ -562,9 +571,17 @@ function FriendsPage() {
           </Link>
         </div>
       ) : loading ? (
-        <div className="panel space-y-3 p-6" role="status">
-          <div className="skeleton h-4 w-2/5" aria-hidden />
-          <div className="skeleton h-4 w-3/5" aria-hidden />
+        <div className="panel space-y-4 p-6" role="status">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="flex items-center gap-3.5" aria-hidden>
+              <div className="skeleton size-11 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="skeleton h-4 w-2/5" />
+                <div className="skeleton h-3 w-3/5" />
+              </div>
+              <div className="skeleton h-9 w-20 shrink-0 rounded-full" />
+            </div>
+          ))}
           <p className="text-sm text-muted-foreground">Loading your friends…</p>
         </div>
       ) : (
@@ -607,17 +624,18 @@ function FriendsPage() {
           )}
 
           {myProfile && inviteCode && (
-            <section className="panel p-6 sm:p-7">
+            <section className="panel dot-grid-soft p-6 sm:p-7">
               <div className="flex flex-wrap items-start gap-6">
                 <div className="min-w-0 flex-1">
-                  <h2 className="font-display text-base font-semibold tracking-tight">
+                  <p className="eyebrow">Invite</p>
+                  <h2 className="mt-1.5 font-display text-base font-semibold tracking-tight">
                     My invite code
                   </h2>
                   <p className="mt-1 text-sm leading-6 text-muted-foreground">
                     Share this code — or let a friend scan the QR — and they can add you. Anyone
                     with the code can find your profile, so only share it with people you know.
                   </p>
-                  <p className="mt-4 inline-block rounded-2xl bg-surface-2 px-4 py-3 font-mono text-2xl font-bold tracking-[0.2em]">
+                  <p className="mt-4 inline-block rounded-2xl border border-border bg-surface px-5 py-3.5 font-mono text-2xl font-bold tracking-[0.2em] shadow-sheet">
                     {formatInviteCode(inviteCode)}
                   </p>
                   <Button
@@ -642,8 +660,12 @@ function FriendsPage() {
 
           <section className="panel overflow-hidden">
             <div className="border-b border-border px-5 py-4 sm:px-6">
-              <h2 className="flex items-center gap-2 font-display text-base font-semibold tracking-tight">
-                <UserPlus className="size-4" aria-hidden /> Add a friend
+              <p className="eyebrow">Find someone you know</p>
+              <h2 className="mt-1.5 flex items-center gap-2 font-display text-base font-semibold tracking-tight">
+                <span className="icon-tile size-8 bg-primary/10 text-primary">
+                  <UserPlus className="size-4" aria-hidden />
+                </span>
+                Add a friend
               </h2>
               <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
                 Exact match only — type the username or code your friend shared with you. There is
@@ -659,6 +681,7 @@ function FriendsPage() {
                 <Button
                   variant={addTab === "username" ? "default" : "ghost"}
                   size="sm"
+                  className="min-h-11"
                   role="tab"
                   aria-selected={addTab === "username"}
                   onClick={() => {
@@ -672,6 +695,7 @@ function FriendsPage() {
                 <Button
                   variant={addTab === "code" ? "default" : "ghost"}
                   size="sm"
+                  className="min-h-11"
                   role="tab"
                   aria-selected={addTab === "code"}
                   onClick={() => {
@@ -752,8 +776,16 @@ function FriendsPage() {
 
               {lookupResult && (
                 <div className="panel-quiet anim-fade-up overflow-hidden">
+                  <p className="eyebrow border-b border-border px-5 py-2.5 sm:px-6">
+                    Found — send them a request?
+                  </p>
                   <PersonRow profile={lookupResult}>
-                    <Button size="sm" onClick={() => void sendRequest()} disabled={sendBusy}>
+                    <Button
+                      size="sm"
+                      className="min-h-11 shadow-sheet"
+                      onClick={() => void sendRequest()}
+                      disabled={sendBusy}
+                    >
                       <UserPlus /> {sendBusy ? "Sending…" : "Send request"}
                     </Button>
                   </PersonRow>

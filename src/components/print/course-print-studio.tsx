@@ -249,9 +249,16 @@ export function CoursePrintStudio({
       );
       setExportState({ kind: "idle" });
       if (result === "cancelled") return;
-      toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
-        description: warningsToastDescription(warnings),
-      });
+      toast.success(
+        result === "shared"
+          ? "Word document shared"
+          : result === "downloaded"
+            ? "Word document downloaded"
+            : "Word document download requested — check your files",
+        {
+          description: warningsToastDescription(warnings),
+        },
+      );
     } catch (error) {
       if (error instanceof Error && error.name === "DocxExportAbortedError") {
         setExportState({ kind: "idle" });
@@ -296,7 +303,11 @@ export function CoursePrintStudio({
       setExportState({ kind: "idle" });
       if (result === "cancelled") return;
       toast.success(
-        result === "shared" ? "Split Word files shared" : "Split Word files downloaded",
+        result === "shared"
+          ? "Split Word files shared"
+          : result === "downloaded"
+            ? "Split Word files downloaded"
+            : "Split Word files download requested — check your files",
         {
           description:
             warningsToastDescription(warnings) ??
@@ -340,7 +351,7 @@ export function CoursePrintStudio({
                     <Columns2 /> Split into Word files
                   </Button>
                 )}
-                <Button onClick={() => window.print()}>
+                <Button size="lg" className="shadow-lift" onClick={() => window.print()}>
                   <Printer /> Print / Save as PDF
                 </Button>
               </div>
@@ -415,7 +426,7 @@ export function CoursePrintStudio({
                           style={{ transform: `scaleX(${percent / 100})` }}
                         />
                       </div>
-                      <div className="text-right text-[10px] tabular-nums text-muted-foreground">
+                      <div className="text-right font-mono text-[10px] tabular-nums text-muted-foreground">
                         {percent}%
                       </div>
                     </div>
@@ -435,9 +446,18 @@ export function CoursePrintStudio({
         )}
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-          <div className="space-y-6 self-start print-hide">
+          <div className="space-y-6 self-start print-hide lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 lg:pb-1">
             {sidebarTop}
             <div className="panel space-y-5 p-6">
+              {/* Phase 6 studio chrome: docked controls rail header.
+                    Screen only (the rail is print-hide); print output
+                    and pagination are untouched. */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+                <p className="eyebrow">Print controls</p>
+                <span className="chip font-mono tabular-nums">
+                  {course.modules.length} modules · {linkedDecks.length} decks
+                </span>
+              </div>
               <OptionGroup icon={<Ruler className="size-4 text-primary" />} label="Paper">
                 <div className="flex flex-wrap gap-1.5">
                   {PAPER_SIZE_OPTIONS.map((size) => (
@@ -731,7 +751,7 @@ export function CoursePrintStudio({
                 </div>
               </OptionGroup>
 
-              <div className="flex items-center justify-between rounded-xl border border-border bg-surface/50 p-3 text-[11px] leading-5 text-muted-foreground">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface/50 p-3 font-mono text-[11px] leading-5 tabular-nums text-muted-foreground">
                 <span>
                   {PAPER_SIZE_OPTIONS.find((s) => s.id === options.paper)?.label} ·{" "}
                   {Math.round((dims.width / 96) * 10) / 10}" ×{" "}
@@ -752,12 +772,24 @@ export function CoursePrintStudio({
 
           <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
             <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 print:border-0 sm:p-8">
-              <CoursePaper
-                course={course}
-                progress={progress}
-                decks={linkedDecks}
-                options={options}
-              />
+              {/* Phase 6 desk header: screen-only chrome above the sheet.
+                  print-hide, so the printed page is byte-identical. */}
+              <div className="print-hide mb-5 flex flex-wrap items-center justify-between gap-2">
+                <p className="eyebrow">Preview desk</p>
+                <span className="chip font-mono tabular-nums">
+                  {PAPER_SIZE_OPTIONS.find((s) => s.id === options.paper)?.label} ·{" "}
+                  {options.orientation}
+                </span>
+                <span className="chip font-mono">Exactly what prints</span>
+              </div>
+              <div className="anim-fade-in">
+                <CoursePaper
+                  course={course}
+                  progress={progress}
+                  decks={linkedDecks}
+                  options={options}
+                />
+              </div>
             </div>
           </div>
         </div>

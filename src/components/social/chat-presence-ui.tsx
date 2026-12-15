@@ -64,23 +64,19 @@ export function TypingIndicator({
   const label = formatTypingLabel(typingNames);
   if (!label) return null;
   return (
-    <p
-      aria-live="polite"
-      className={cn(
-        "flex shrink-0 items-center gap-2 px-5 py-2 text-xs text-muted-foreground",
-        className,
-      )}
-    >
-      <span className="flex items-center gap-1" aria-hidden>
-        {[0, 1, 2].map((i) => (
-          <span
-            key={i}
-            className="size-1.5 animate-bounce rounded-full bg-primary/60"
-            style={{ animationDelay: `${i * 150}ms` }}
-          />
-        ))}
+    <p aria-live="polite" className={cn("flex shrink-0 px-5 py-2 sm:px-6", className)}>
+      <span className="inline-flex items-center gap-2 rounded-full rounded-bl-md border border-accent/30 bg-accent/10 px-3.5 py-2 text-xs font-medium text-accent shadow-sheet">
+        <span className="flex items-center gap-1" aria-hidden>
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              className="size-1.5 rounded-full bg-accent motion-safe:animate-bounce"
+              style={{ animationDelay: `${i * 150}ms` }}
+            />
+          ))}
+        </span>
+        {label}
       </span>
-      {label}
     </p>
   );
 }

@@ -60,6 +60,7 @@ import {
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 import type { AnswerRecord, Question } from "@/lib/types";
+import { FlipReveal, KeyHint, ScaleProgress, StageFrame } from "./library-study-ui";
 
 export const Route = createFileRoute("/_authenticated/study/$deckId")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -500,6 +501,9 @@ function RoundsSession() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (phase !== "run") return;
+      // The leave-session dialog owns the keyboard while it is open:
+      // no flip/grade/hint shortcuts commit behind it.
+      if (confirmLeave) return;
       const tag = (e.target as HTMLElement)?.tagName;
       const typing = tag === "INPUT" || tag === "TEXTAREA";
       if (typing) return;
@@ -511,6 +515,42 @@ function RoundsSession() {
       if (e.key === "Enter" && feedback) {
         e.preventDefault();
         advance();
+      }
+      // Enter flips the card over too, unless focus is on a control that
+      // Enter already activates (button/link/select keep native behaviour).
+      if (
+        e.key === "Enter" &&
+        !feedback &&
+        !revealed &&
+        tag !== "BUTTON" &&
+        tag !== "A" &&
+        tag !== "SELECT"
+      ) {
+        e.preventDefault();
+        reveal();
+      }
+      // 1-4 grading: multiple-choice options in their shuffled display
+      // order (grading is by option text, so shuffle is preserved),
+      // 1/2 for true-false, and 1 missed / 2 knew-it on a revealed
+      // flashcard — the same left-is-miss order Cram uses.
+      if (!feedback && !e.metaKey && !e.ctrlKey && !e.altKey && question) {
+        const digit = ["1", "2", "3", "4"].indexOf(e.key);
+        if (digit >= 0) {
+          const optionsVisible = !thinkFirst || optionsShown || revealed;
+          if (question.type === "multiple-choice" && optionsVisible) {
+            const option = displayQuestion?.options?.[digit];
+            if (option && !eliminated.includes(option)) {
+              setSelected(option);
+              commit(checkAnswer(question, option) ? "correct" : "incorrect", option);
+            }
+          } else if (question.type === "true-false" && optionsVisible && digit < 2) {
+            const option = digit === 0 ? "true" : "false";
+            setSelected(option);
+            commit(checkAnswer(question, option) ? "correct" : "incorrect", option);
+          } else if (question.type === "flashcard" && revealed && digit < 2) {
+            commit(digit === 0 ? "incorrect" : "correct");
+          }
+        }
       }
       if (e.key.toLowerCase() === "h") hint();
       if (e.key.toLowerCase() === "e") explain();
@@ -548,7 +588,7 @@ function RoundsSession() {
 
   const shell = (children: React.ReactNode) => (
     <div className="mx-auto max-w-3xl">
-      <div className="panel mb-5 flex flex-wrap items-center justify-between gap-3 px-3 py-2 sm:px-4">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[1.25rem] border-[1.5px] border-border bg-surface px-3 py-2 shadow-sheet sm:px-4">
         <Button
           variant="ghost"
           size="sm"
@@ -580,7 +620,7 @@ function RoundsSession() {
 
   if (selectedStage && deck.learningPath && !isStageUnlocked(deck.learningPath, selectedStage.id)) {
     return shell(
-      <div className="panel anim-fade-up p-8 text-center sm:p-10">
+      <div className="desk-grid anim-fade-up rounded-[1.5rem] border-[1.5px] border-border bg-surface p-8 text-center shadow-sheet sm:p-10">
         <h1 className="font-display text-2xl font-bold tracking-tight">
           This stage is still locked
         </h1>
@@ -815,12 +855,11 @@ function RoundsSession() {
                         {p.questions.length} cards · {p.due} due
                       </span>
                     </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-hover">
-                      <div
-                        className="h-full rounded-full bg-primary"
-                        style={{ width: `${p.masteryPct}%` }}
-                      />
-                    </div>
+                    <ScaleProgress
+                      value={p.masteryPct}
+                      label={`${p.title} mastery`}
+                      className="mt-2"
+                    />
                   </button>
                 </li>
               ))}
@@ -850,7 +889,7 @@ function RoundsSession() {
 
     return shell(
       <div>
-        <div className="panel anim-fade-up p-8 text-center sm:p-10">
+        <div className="desk-grid anim-fade-up rounded-[1.5rem] border-[1.5px] border-border bg-surface p-8 text-center shadow-sheet sm:p-10">
           <p className="eyebrow">
             {isBoss ? "Boss round" : `${modeMeta.label} ${roundIndex + 1} complete`}
           </p>
@@ -862,9 +901,7 @@ function RoundsSession() {
             <Stat label="XP" value={`+${roundXp}`} />
             <Stat label="Hearts" value={`${hearts}/${MAX_HEARTS}`} />
           </div>
-          <div className="mx-auto mt-6 h-1.5 max-w-md overflow-hidden rounded-full bg-surface-hover">
-            <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
-          </div>
+          <ScaleProgress value={pct} label="Round accuracy" className="mx-auto mt-6 max-w-md" />
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             {moreRounds ? (
               <Button className="min-h-[44px]" onClick={nextRound}>
@@ -980,7 +1017,7 @@ function RoundsSession() {
   if (phase === "failed") {
     const canBuy = state.progress.xp >= HEART_COST_XP;
     return shell(
-      <div className="panel anim-fade-up p-8 text-center sm:p-10">
+      <div className="desk-grid anim-fade-up rounded-[1.5rem] border-[1.5px] border-border bg-surface p-8 text-center shadow-sheet sm:p-10">
         <span className="icon-tile mx-auto size-14 rounded-full! bg-destructive/10 text-destructive">
           <Heart className="size-7" />
         </span>
@@ -1019,7 +1056,7 @@ function RoundsSession() {
     const correctNow = answers.filter((a) => a.correct).length;
     const pct = answeredNow ? Math.round((correctNow / answeredNow) * 100) : 0;
     return shell(
-      <div className="panel anim-fade-up p-8 text-center sm:p-10">
+      <div className="desk-grid anim-fade-up rounded-[1.5rem] border-[1.5px] border-border bg-surface p-8 text-center shadow-sheet sm:p-10">
         <span className="icon-tile mx-auto size-14 rounded-full! bg-primary/10 text-primary">
           <Trophy className="size-7" />
         </span>
@@ -1078,7 +1115,7 @@ function RoundsSession() {
 
   return shell(
     <div>
-      <div className="panel mb-4 flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-muted-foreground">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[1.25rem] border-[1.5px] border-border bg-surface px-4 py-3 text-xs text-muted-foreground shadow-sheet">
         <span className="inline-flex items-center gap-1.5">
           <Badge variant="outline" className="capitalize">
             {modeMeta.label}
@@ -1120,90 +1157,129 @@ function RoundsSession() {
               {bossHp}/{bossMax} HP
             </span>
           </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-hover">
-            <div
-              className="h-full rounded-full bg-warning transition-paper"
-              style={{ width: `${bossMax ? (bossHp / bossMax) * 100 : 0}%` }}
-            />
-          </div>
-        </div>
-      )}
-
-      {settings.showProgressBars && !isBoss && (
-        <div className="mx-1 mb-5 h-1.5 overflow-hidden rounded-full bg-surface-hover">
-          <div
-            className="h-full rounded-full bg-primary transition-paper"
-            style={{ width: `${roundPct}%` }}
+          <ScaleProgress
+            value={bossMax ? (bossHp / bossMax) * 100 : 0}
+            label="Boss health"
+            className="mt-2"
+            barClassName="bg-warning"
           />
         </div>
       )}
 
-      <article className="panel anim-fade-up p-6 sm:p-10">
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <Badge variant="outline">{TYPE_LABELS[question.type]}</Badge>
-          <Badge variant="outline" className="capitalize">
-            {question.difficulty}
-          </Badge>
-          {question.concept && (
-            <Badge variant="secondary">
-              <MathText text={question.concept} />
+      {settings.showProgressBars && !isBoss && (
+        <ScaleProgress value={roundPct} label="Round progress" className="mx-1 mb-5" />
+      )}
+
+      <StageFrame tapeLabel={part.title}>
+        <article className="anim-fade-up rounded-[1.25rem] border-[1.5px] border-border bg-surface p-6 shadow-sheet sm:p-10">
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <Badge variant="outline">{TYPE_LABELS[question.type]}</Badge>
+            <Badge variant="outline" className="capitalize">
+              {question.difficulty}
             </Badge>
-          )}
-          <button
-            className="press ml-auto grid min-h-[44px] min-w-[44px] place-items-center rounded-full transition-paper hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            aria-label="Bookmark question"
-            onClick={() =>
-              updateDeck(deck.id, {
-                bookmarks: bookmarked
-                  ? deck.bookmarks.filter((b) => b !== question.id)
-                  : [...deck.bookmarks, question.id],
-              })
-            }
-          >
-            <Bookmark className={cn("size-4", bookmarked && "fill-primary text-primary")} />
-          </button>
-        </div>
-
-        <h1 className="mt-5 break-words font-display text-2xl font-semibold leading-snug tracking-tight sm:text-[1.75rem]">
-          <MathText text={question.question} />
-        </h1>
-
-        {showHintText && question.hint && (
-          <p className="mt-4 rounded-xl bg-surface-2/70 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">
-            <Lightbulb className="mr-1 inline size-3.5" />
-            <MathText text={question.hint} />
-          </p>
-        )}
-
-        {(isChoice || isTrueFalse) && thinkFirst && !showOptions && (
-          <div className="empty-state mt-6 p-6!">
-            <p className="text-sm text-muted-foreground">
-              Answer it in your head first — that is where the learning happens.
-            </p>
-            <Button className="mt-4 min-h-[44px]" onClick={() => setOptionsShown(true)}>
-              Show options
-            </Button>
+            {question.concept && (
+              <Badge variant="secondary">
+                <MathText text={question.concept} />
+              </Badge>
+            )}
+            <button
+              className="press ml-auto grid min-h-[44px] min-w-[44px] place-items-center rounded-full transition-paper hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              aria-label="Bookmark question"
+              onClick={() =>
+                updateDeck(deck.id, {
+                  bookmarks: bookmarked
+                    ? deck.bookmarks.filter((b) => b !== question.id)
+                    : [...deck.bookmarks, question.id],
+                })
+              }
+            >
+              <Bookmark className={cn("size-4", bookmarked && "fill-primary text-primary")} />
+            </button>
           </div>
-        )}
 
-        {isChoice && displayQuestion?.options && showOptions && (
-          <ul className="mt-7 grid gap-2.5">
-            {displayQuestion.options.map((option, optionIndex) => {
-              const gone = eliminated.includes(option);
-              const isAnswer = option === displayQuestion.answer;
-              return (
-                <li key={`${option}-${optionIndex}`}>
+          <h1 className="mt-5 break-words font-display text-2xl font-semibold leading-snug tracking-tight sm:text-[1.75rem]">
+            <MathText text={question.question} />
+          </h1>
+
+          {showHintText && question.hint && (
+            <p className="mt-4 rounded-xl bg-surface-2/70 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">
+              <Lightbulb className="mr-1 inline size-3.5" />
+              <MathText text={question.hint} />
+            </p>
+          )}
+
+          {(isChoice || isTrueFalse) && thinkFirst && !showOptions && (
+            <div className="empty-state mt-6 p-6!">
+              <p className="text-sm text-muted-foreground">
+                Answer it in your head first — that is where the learning happens.
+              </p>
+              <Button className="mt-4 min-h-[44px]" onClick={() => setOptionsShown(true)}>
+                Show options
+              </Button>
+            </div>
+          )}
+
+          {isChoice && displayQuestion?.options && showOptions && (
+            <ul className="mt-7 grid gap-2.5">
+              {displayQuestion.options.map((option, optionIndex) => {
+                const gone = eliminated.includes(option);
+                const isAnswer = option === displayQuestion.answer;
+                return (
+                  <li key={`${option}-${optionIndex}`}>
+                    <button
+                      disabled={!!feedback || eliminated.includes(option)}
+                      onClick={() => {
+                        setSelected(option);
+                        commit(checkAnswer(question, option) ? "correct" : "incorrect", option);
+                      }}
+                      className={cn(
+                        "press flex min-h-[44px] w-full items-start gap-3 break-words rounded-2xl border-[1.5px] border-border bg-surface-2/40 px-4 py-3.5 text-left text-sm leading-6 transition-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                        !feedback &&
+                          "hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet",
+                        eliminated.includes(option) && "opacity-40 line-through",
+                        selected === option &&
+                          !feedback &&
+                          "border-primary/60 bg-primary/10 font-medium shadow-sheet",
+                        (revealed || feedback) &&
+                          isAnswer &&
+                          "border-success/60 bg-success/10 font-medium text-success",
+                        feedback &&
+                          selected === option &&
+                          !isAnswer &&
+                          "border-destructive/60 bg-destructive/10 font-medium text-destructive",
+                        !gone && revealed && !isAnswer && "opacity-70",
+                      )}
+                    >
+                      <span
+                        aria-hidden
+                        className="sticker-chip shrink-0 bg-surface font-mono tabular-nums text-muted-foreground"
+                      >
+                        {optionIndex + 1}
+                      </span>
+                      <span className="min-w-0">
+                        <MathText text={option} />
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {isTrueFalse && showOptions && (
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              {["true", "false"].map((option) => {
+                const isAnswer = option === question.answer.toLowerCase();
+                return (
                   <button
-                    disabled={!!feedback || eliminated.includes(option)}
+                    key={option}
+                    disabled={!!feedback}
                     onClick={() => {
                       setSelected(option);
                       commit(checkAnswer(question, option) ? "correct" : "incorrect", option);
                     }}
                     className={cn(
-                      "press min-h-[44px] w-full break-words rounded-2xl border border-border bg-surface-2/40 px-4 py-3.5 text-left text-sm leading-6 transition-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                      !feedback &&
-                        "hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet",
-                      eliminated.includes(option) && "opacity-40 line-through",
+                      "press min-h-[44px] rounded-2xl border border-border bg-surface-2/40 px-4 py-4 text-sm font-semibold capitalize transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                       selected === option &&
                         !feedback &&
                         "border-primary/60 bg-primary/10 font-medium shadow-sheet",
@@ -1214,300 +1290,268 @@ function RoundsSession() {
                         selected === option &&
                         !isAnswer &&
                         "border-destructive/60 bg-destructive/10 font-medium text-destructive",
-                      !gone && revealed && !isAnswer && "opacity-70",
                     )}
                   >
-                    <MathText text={option} />
+                    {option} <KeyHint>{option === "true" ? "1" : "2"}</KeyHint>
                   </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                );
+              })}
+            </div>
+          )}
 
-        {isTrueFalse && showOptions && (
-          <div className="mt-6 grid grid-cols-2 gap-3">
-            {["true", "false"].map((option) => {
-              const isAnswer = option === question.answer.toLowerCase();
-              return (
-                <button
-                  key={option}
-                  disabled={!!feedback}
-                  onClick={() => {
-                    setSelected(option);
-                    commit(checkAnswer(question, option) ? "correct" : "incorrect", option);
-                  }}
-                  className={cn(
-                    "press min-h-[44px] rounded-2xl border border-border bg-surface-2/40 px-4 py-4 text-sm font-semibold capitalize transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                    selected === option &&
-                      !feedback &&
-                      "border-primary/60 bg-primary/10 font-medium shadow-sheet",
-                    (revealed || feedback) &&
-                      isAnswer &&
-                      "border-success/60 bg-success/10 font-medium text-success",
-                    feedback &&
-                      selected === option &&
-                      !isAnswer &&
-                      "border-destructive/60 bg-destructive/10 font-medium text-destructive",
-                  )}
-                >
-                  {option}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {["fill-blank", "short-answer", "flashcard"].includes(question.type) && (
-          <div className="mt-6 space-y-3">
-            <Input
-              ref={answerInput}
-              value={input}
-              disabled={!!feedback}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  if (!revealed) reveal();
-                  else if (feedback) advance();
+          {["fill-blank", "short-answer", "flashcard"].includes(question.type) && (
+            <div className="mt-6 space-y-3">
+              <Input
+                ref={answerInput}
+                value={input}
+                disabled={!!feedback}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    if (!revealed) reveal();
+                    else if (feedback) advance();
+                  }
+                }}
+                placeholder={
+                  question.type === "flashcard"
+                    ? "Recall it, then reveal to check"
+                    : "Type your answer and press Enter…"
                 }
-              }}
-              placeholder={
-                question.type === "flashcard"
-                  ? "Recall it, then reveal to check"
-                  : "Type your answer and press Enter…"
+              />
+              {["fill-blank", "short-answer"].includes(question.type) && revealed && !feedback && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    className="min-h-[44px]"
+                    onClick={() =>
+                      commit(checkAnswer(question, input) ? "correct" : "incorrect", input)
+                    }
+                    disabled={!input.trim()}
+                  >
+                    <Check /> Submit
+                  </Button>
+                  <Button variant="outline" className="min-h-[44px]" onClick={() => commit("skip")}>
+                    <SkipForward /> Skip
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {(deck.isSTEM || deck.needsEquations) &&
+            ["fill-blank", "short-answer"].includes(question.type) &&
+            !feedback &&
+            !revealed && <MathKeypad target={answerInput} onValue={setInput} />}
+
+          {isInteractive(question.type) && !feedback && (
+            <div className="mt-6 space-y-3">
+              <InteractiveQuestion
+                question={displayQuestion ?? question}
+                value={input}
+                onChange={setInput}
+                disabled={revealed}
+                revealed={revealed}
+              />
+              {!revealed ? (
+                <Button className="min-h-[44px]" onClick={reveal}>
+                  <Eye /> Reveal answer
+                </Button>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    className="min-h-[44px] bg-success text-success-foreground hover:brightness-95"
+                    onClick={() =>
+                      commit(checkAnswer(question, input) ? "correct" : "incorrect", input)
+                    }
+                  >
+                    <Check /> Check
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {revealed && !feedback && (
+            <FlipReveal className="mt-6" coverLabel="Answer">
+              <div className="rounded-2xl border-[1.5px] border-success/40 bg-success/10 p-5 shadow-[3px_3px_0_var(--shadow-ink)] sm:p-6">
+                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-success">
+                  Answer
+                </p>
+                <p className="mt-2 font-display text-lg font-semibold leading-snug">
+                  <MathText text={displayAnswer(question)} />
+                </p>
+                {question.type === "flashcard" && (
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <Button
+                      variant="destructive"
+                      className="min-h-[52px] shadow-[3px_3px_0_var(--shadow-ink)]"
+                      onClick={() => commit("incorrect")}
+                    >
+                      <X /> I missed it <KeyHint>1</KeyHint>
+                    </Button>
+                    <Button
+                      className="min-h-[52px] bg-success text-success-foreground shadow-[3px_3px_0_var(--shadow-ink)] hover:brightness-95"
+                      onClick={() => commit("correct")}
+                    >
+                      <Check /> I knew it <KeyHint>2</KeyHint>
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </FlipReveal>
+          )}
+
+          {feedback && (
+            <div
+              className={cn(
+                "mt-6 rounded-2xl border p-5 sm:p-6",
+                feedback.correct
+                  ? "border-success/30 bg-success/10"
+                  : "border-destructive/30 bg-destructive/10",
+              )}
+            >
+              <p
+                className={cn(
+                  "text-sm font-semibold",
+                  feedback.correct ? "text-success" : "text-destructive",
+                )}
+              >
+                {feedback.correct ? "Correct" : "Not quite"}
+              </p>
+              {!feedback.correct && (
+                <p className="mt-2 text-sm">
+                  <span className="text-muted-foreground">Answer: </span>
+                  <MathText text={displayAnswer(question)} />
+                </p>
+              )}
+              <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
+                <PauseCardButton deckId={deck.id} questionId={question.id} />
+                <span className="text-[11px] text-muted-foreground">
+                  Pause this card or flag it as broken
+                </span>
+              </div>
+              {(explainOpen || (feedback && !feedback.correct)) && (
+                <div className="mt-3 space-y-2 border-t border-border/60 pt-3">
+                  <QuestionRationales question={displayQuestion ?? question} />
+                  {!question.explanation &&
+                    !question.incorrectExplanation &&
+                    !question.tutor?.whyCorrect &&
+                    !question.tutor?.whyWrong?.length && (
+                      <p className="text-sm text-muted-foreground">
+                        No explanation is saved for this card yet.
+                      </p>
+                    )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Hint · Reveal · Explain — the MCQ action bar */}
+          <div className="mt-6 flex flex-wrap gap-2 border-t border-border/60 pt-4">
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-h-[44px]"
+              disabled={!!feedback || revealed}
+              onClick={hint}
+            >
+              <Lightbulb /> Hint
+              {eliminated.length > 0 && (
+                <span className="text-[10px] text-muted-foreground">−1 option</span>
+              )}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-h-[44px]"
+              disabled={!!feedback || revealed}
+              onClick={reveal}
+            >
+              <Eye /> Reveal
+            </Button>
+            <Button variant="outline" size="sm" className="min-h-[44px]" onClick={explain}>
+              <Sparkles /> Explain
+            </Button>
+            <Button
+              variant={question.tutor ? "secondary" : "outline"}
+              size="sm"
+              className="min-h-[44px]"
+              onClick={() => setTutorOpen((open) => !open)}
+              aria-expanded={tutorOpen}
+            >
+              <GraduationCap /> Tutor
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-auto min-h-[44px]"
+              onClick={() => setNoteOpen((n) => !n)}
+            >
+              <StickyNote /> Note
+            </Button>
+          </div>
+
+          {tutorOpen && (
+            <QuestionTutorPanel
+              question={displayQuestion ?? question}
+              onClose={() => setTutorOpen(false)}
+            />
+          )}
+
+          {hintsUsed > 0 && !feedback && (
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Hints used this round: {hintsUsed}. Hints don't cost a heart.
+            </p>
+          )}
+
+          {noteOpen && (
+            <Textarea
+              className="mt-3"
+              placeholder="Write a personal note for this card…"
+              value={deck.notes[question.id] ?? ""}
+              onChange={(e) =>
+                updateDeck(deck.id, { notes: { ...deck.notes, [question.id]: e.target.value } })
               }
             />
-            {["fill-blank", "short-answer"].includes(question.type) && revealed && !feedback && (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  className="min-h-[44px]"
-                  onClick={() =>
-                    commit(checkAnswer(question, input) ? "correct" : "incorrect", input)
-                  }
-                  disabled={!input.trim()}
-                >
-                  <Check /> Submit
-                </Button>
-                <Button variant="outline" className="min-h-[44px]" onClick={() => commit("skip")}>
-                  <SkipForward /> Skip
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
+          )}
 
-        {(deck.isSTEM || deck.needsEquations) &&
-          ["fill-blank", "short-answer"].includes(question.type) &&
-          !feedback &&
-          !revealed && <MathKeypad target={answerInput} onValue={setInput} />}
-
-        {isInteractive(question.type) && !feedback && (
-          <div className="mt-6 space-y-3">
-            <InteractiveQuestion
-              question={displayQuestion ?? question}
-              value={input}
-              onChange={setInput}
-              disabled={revealed}
-              revealed={revealed}
-            />
-            {!revealed ? (
-              <Button className="min-h-[44px]" onClick={reveal}>
-                <Eye /> Reveal answer
-              </Button>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  className="min-h-[44px] bg-success text-success-foreground hover:brightness-95"
-                  onClick={() =>
-                    commit(checkAnswer(question, input) ? "correct" : "incorrect", input)
-                  }
-                >
-                  <Check /> Check
+          {feedback && (
+            <div className="mt-6 flex flex-wrap items-center gap-2">
+              {hearts > 0 ? (
+                <Button className="min-h-[44px]" onClick={advance}>
+                  {qi + 1 >= queue.length ? "Finish round" : "Next card"} <ArrowRight />
                 </Button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {revealed && !feedback && (
-          <div className="mt-6 rounded-2xl border border-success/30 bg-success/10 p-5 sm:p-6">
-            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-success">
-              Answer
-            </p>
-            <p className="mt-2 font-display text-lg font-semibold leading-snug">
-              <MathText text={displayAnswer(question)} />
-            </p>
-            {question.type === "flashcard" && (
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button
-                  className="min-h-[44px] bg-success text-success-foreground hover:brightness-95"
-                  onClick={() => commit("correct")}
-                >
-                  <Check /> I knew it
-                </Button>
+              ) : (
                 <Button
                   variant="destructive"
                   className="min-h-[44px]"
-                  onClick={() => commit("incorrect")}
+                  onClick={() => setPhase("failed")}
                 >
-                  <X /> I missed it
+                  <Heart /> Out of hearts
                 </Button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {feedback && (
-          <div
-            className={cn(
-              "mt-6 rounded-2xl border p-5 sm:p-6",
-              feedback.correct
-                ? "border-success/30 bg-success/10"
-                : "border-destructive/30 bg-destructive/10",
-            )}
-          >
-            <p
-              className={cn(
-                "text-sm font-semibold",
-                feedback.correct ? "text-success" : "text-destructive",
               )}
-            >
-              {feedback.correct ? "Correct" : "Not quite"}
-            </p>
-            {!feedback.correct && (
-              <p className="mt-2 text-sm">
-                <span className="text-muted-foreground">Answer: </span>
-                <MathText text={displayAnswer(question)} />
-              </p>
-            )}
-            <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
-              <PauseCardButton deckId={deck.id} questionId={question.id} />
-              <span className="text-[11px] text-muted-foreground">
-                Pause this card or flag it as broken
-              </span>
+              {question.type !== "multiple-choice" &&
+                question.type !== "true-false" &&
+                question.type !== "flashcard" &&
+                ["short-answer", "fill-blank"].includes(question.type) && (
+                  <Button variant="outline" className="min-h-[44px]" onClick={() => commit("skip")}>
+                    <SkipForward /> Skip
+                  </Button>
+                )}
             </div>
-            {(explainOpen || (feedback && !feedback.correct)) && (
-              <div className="mt-3 space-y-2 border-t border-border/60 pt-3">
-                <QuestionRationales question={displayQuestion ?? question} />
-                {!question.explanation &&
-                  !question.incorrectExplanation &&
-                  !question.tutor?.whyCorrect &&
-                  !question.tutor?.whyWrong?.length && (
-                    <p className="text-sm text-muted-foreground">
-                      No explanation is saved for this card yet.
-                    </p>
-                  )}
-              </div>
-            )}
-          </div>
-        )}
+          )}
 
-        {/* Hint · Reveal · Explain — the MCQ action bar */}
-        <div className="mt-6 flex flex-wrap gap-2 border-t border-border/60 pt-4">
-          <Button
-            variant="outline"
-            size="sm"
-            className="min-h-[44px]"
-            disabled={!!feedback || revealed}
-            onClick={hint}
-          >
-            <Lightbulb /> Hint
-            {eliminated.length > 0 && (
-              <span className="text-[10px] text-muted-foreground">−1 option</span>
-            )}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="min-h-[44px]"
-            disabled={!!feedback || revealed}
-            onClick={reveal}
-          >
-            <Eye /> Reveal
-          </Button>
-          <Button variant="outline" size="sm" className="min-h-[44px]" onClick={explain}>
-            <Sparkles /> Explain
-          </Button>
-          <Button
-            variant={question.tutor ? "secondary" : "outline"}
-            size="sm"
-            className="min-h-[44px]"
-            onClick={() => setTutorOpen((open) => !open)}
-            aria-expanded={tutorOpen}
-          >
-            <GraduationCap /> Tutor
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto min-h-[44px]"
-            onClick={() => setNoteOpen((n) => !n)}
-          >
-            <StickyNote /> Note
-          </Button>
-        </div>
-
-        {tutorOpen && (
-          <QuestionTutorPanel
-            question={displayQuestion ?? question}
-            onClose={() => setTutorOpen(false)}
-          />
-        )}
-
-        {hintsUsed > 0 && !feedback && (
-          <p className="mt-2 text-[11px] text-muted-foreground">
-            Hints used this round: {hintsUsed}. Hints don't cost a heart.
-          </p>
-        )}
-
-        {noteOpen && (
-          <Textarea
-            className="mt-3"
-            placeholder="Write a personal note for this card…"
-            value={deck.notes[question.id] ?? ""}
-            onChange={(e) =>
-              updateDeck(deck.id, { notes: { ...deck.notes, [question.id]: e.target.value } })
-            }
-          />
-        )}
-
-        {feedback && (
-          <div className="mt-6 flex flex-wrap items-center gap-2">
-            {hearts > 0 ? (
-              <Button className="min-h-[44px]" onClick={advance}>
-                {qi + 1 >= queue.length ? "Finish round" : "Next card"} <ArrowRight />
+          {!feedback && !revealed && !isChoice && !isTrueFalse && !isInteractive(question.type) && (
+            <div className="mt-6 flex flex-wrap gap-2">
+              <Button variant="secondary" className="min-h-[44px]" onClick={reveal}>
+                Reveal answer
               </Button>
-            ) : (
-              <Button
-                variant="destructive"
-                className="min-h-[44px]"
-                onClick={() => setPhase("failed")}
-              >
-                <Heart /> Out of hearts
-              </Button>
-            )}
-            {question.type !== "multiple-choice" &&
-              question.type !== "true-false" &&
-              question.type !== "flashcard" &&
-              ["short-answer", "fill-blank"].includes(question.type) && (
-                <Button variant="outline" className="min-h-[44px]" onClick={() => commit("skip")}>
-                  <SkipForward /> Skip
-                </Button>
-              )}
-          </div>
-        )}
-
-        {!feedback && !revealed && !isChoice && !isTrueFalse && !isInteractive(question.type) && (
-          <div className="mt-6 flex flex-wrap gap-2">
-            <Button variant="secondary" className="min-h-[44px]" onClick={reveal}>
-              Reveal answer
-            </Button>
-          </div>
-        )}
-      </article>
+            </div>
+          )}
+        </article>
+      </StageFrame>
 
       <p className="mt-4 hidden text-center font-mono text-[11px] tracking-wide text-muted-foreground sm:block">
-        Space reveal · Enter next · H hint · E explain · T tutor
+        Space or Enter reveal · 1–4 answer · Enter next · H hint · E explain · T tutor
       </p>
     </div>,
   );
@@ -1534,7 +1578,7 @@ function HeartBar({ hearts }: { hearts: number }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="panel-quiet p-3 sm:p-5">
+    <div className="kpi-tile panel-quiet p-3 sm:p-5">
       <p className="font-display text-lg font-bold leading-tight tabular-nums tracking-tight">
         {value}
       </p>

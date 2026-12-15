@@ -22,6 +22,7 @@ import { Pin, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { quoteExcerpt } from "@/lib/social/chat-actions";
+import { cn } from "@/lib/utils";
 import type { ChatMessage } from "@/lib/social/types";
 
 /** Minimal sender info: display name for the strip / pane rows. */
@@ -115,9 +116,15 @@ function ThreadRow({
     message.reply_to_message_id && quotedById
       ? (quotedById.get(message.reply_to_message_id) ?? null)
       : null;
+  const mine = message.sender_id === myId;
   return (
-    <div className="px-5 py-2 transition-colors hover:bg-surface-2/50">
-      <p className="flex flex-wrap items-baseline gap-x-2">
+    <div className={cn("flex flex-col px-5 py-2", mine ? "items-end" : "items-start")}>
+      <p
+        className={cn(
+          "mb-1 flex flex-wrap items-baseline gap-x-2 px-1",
+          mine && "flex-row-reverse text-right",
+        )}
+      >
         <span className="text-sm font-semibold text-foreground">
           {senderName(profiles, message.sender_id, myId)}
         </span>
@@ -129,15 +136,24 @@ function ThreadRow({
         )}
       </p>
       {quoted && (
-        <p className="mt-1 truncate rounded-r-lg border-l-[3px] border-primary/40 bg-surface-2/60 py-1 pl-2.5 pr-2 text-xs text-muted-foreground">
+        <p className="mt-1 max-w-full truncate rounded-r-lg border-l-[3px] border-primary/40 bg-surface-2/60 py-1 pl-2.5 pr-2 text-xs text-muted-foreground">
           Replying to {senderName(profiles, quoted.sender_id, myId)}:{" "}
           {quoteExcerpt(quoted.body, 80)}
         </p>
       )}
       {message.forwarded_from && (
-        <p className="mt-0.5 text-xs italic text-muted-foreground">Forwarded</p>
+        <p className="mb-1 inline-flex rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
+          Forwarded
+        </p>
       )}
-      <p className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground">
+      <p
+        className={cn(
+          "max-w-[88%] whitespace-pre-wrap break-words rounded-[1.25rem] border px-3.5 py-2.5 text-sm leading-6 text-foreground shadow-sheet",
+          mine
+            ? "rounded-br-md border-primary/30 bg-primary/10"
+            : "rounded-bl-md border-border bg-surface",
+        )}
+      >
         {message.body}
       </p>
     </div>
@@ -219,7 +235,7 @@ export function ChatThreadPane({
         )}
       </div>
 
-      <div className="flex shrink-0 items-end gap-2.5 border-t border-border bg-surface p-4">
+      <div className="m-3 flex shrink-0 items-end gap-2 rounded-[24px] border border-border bg-surface p-2 shadow-lift transition-paper focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10">
         <Textarea
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -234,7 +250,7 @@ export function ChatThreadPane({
           maxLength={2000}
           rows={1}
           disabled={sending}
-          className="min-h-11 resize-none rounded-[20px] text-sm"
+          className="min-h-11 resize-none border-0 bg-transparent px-2 py-2.5 text-sm shadow-none hover:border-transparent focus-visible:border-transparent focus-visible:ring-0"
         />
         <Button
           type="button"

@@ -466,7 +466,13 @@ function ModuleEditor() {
                 `${module.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || "module"} — knowly module.json`,
               );
               if (result === "cancelled") return;
-              toast.success(result === "shared" ? "Module file shared" : "Module file downloaded");
+              toast.success(
+                result === "shared"
+                  ? "Module file shared"
+                  : result === "downloaded"
+                    ? "Module file downloaded"
+                    : "Module file download requested — check your files",
+              );
             }}
           >
             <Download className="size-4" /> <span className="hidden sm:inline">Export JSON</span>
@@ -512,7 +518,30 @@ function ModuleEditor() {
         <span className="chip">
           <Clock3 className="size-3.5" /> {module.estimatedMinutes} min
         </span>
-        <span className="chip capitalize">{progress?.status ?? "not-started"}</span>
+        <span
+          className={cn(
+            "chip capitalize",
+            progress?.status === "completed" && "border-success/30 bg-success/10 text-success",
+            progress?.status === "in-progress" && "border-accent/30 bg-accent/10 text-accent",
+          )}
+        >
+          {(progress?.status ?? "not-started").replace("-", " ")}
+        </span>
+        {(progress?.readFraction ?? 0) > 0 && progress?.status !== "completed" && (
+          <span
+            className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-surface-hover sm:block"
+            role="progressbar"
+            aria-label="Reading progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round((progress?.readFraction ?? 0) * 100)}
+          >
+            <span
+              className="block h-full origin-left rounded-full bg-primary transition-transform duration-(--motion-entrance) ease-(--ease-out-paper)"
+              style={{ transform: `scaleX(${progress?.readFraction ?? 0})` }}
+            />
+          </span>
+        )}
         {progress?.status === "in-progress" && (progress?.readFraction ?? 0) > 0 && (
           <span className="chip">Read {Math.round((progress?.readFraction ?? 0) * 100)}%</span>
         )}
@@ -544,7 +573,7 @@ function ModuleEditor() {
               <Button
                 variant="outline"
                 size="sm"
-                className="w-full justify-between"
+                className="min-h-11 w-full justify-between"
                 onClick={() => setContentsOpen((open) => !open)}
                 aria-expanded={contentsOpen}
               >
@@ -556,7 +585,7 @@ function ModuleEditor() {
                 />
               </Button>
               {contentsOpen && (
-                <nav className="mt-2" aria-label="Module contents">
+                <nav className="panel mt-2 p-2.5" aria-label="Module contents">
                   <OutlineList
                     headings={moduleHeadings}
                     showObjectives={module.objectives.length > 0}
@@ -568,7 +597,7 @@ function ModuleEditor() {
               )}
             </div>
             {/* Desktop: sticky outline */}
-            <nav className="hidden lg:block" aria-label="Module contents">
+            <nav className="panel hidden p-3 lg:block" aria-label="Module contents">
               <h2 className="eyebrow mb-3 px-2">In this module</h2>
               <OutlineList
                 headings={moduleHeadings}
@@ -583,7 +612,14 @@ function ModuleEditor() {
         <div className={cn("min-w-0 space-y-8", !editing && "max-w-3xl")}>
           {/* Objectives — flowing section, no card */}
           <section className="panel-quiet p-5 sm:p-6">
-            <p className="eyebrow mb-2">By the end</p>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="eyebrow">By the end</p>
+              {module.objectives.length > 0 && (
+                <span className="chip font-mono tabular-nums">
+                  {objectivesDone}/{module.objectives.length} done
+                </span>
+              )}
+            </div>
             <h2
               id="objectives"
               className="scroll-mt-24 font-display text-xl font-semibold tracking-tight"
@@ -605,15 +641,35 @@ function ModuleEditor() {
                 className="mt-4 min-h-20"
               />
             ) : module.objectives.length ? (
-              <ul className="mt-4 space-y-2.5 text-sm leading-6">
-                {module.objectives.map((o, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <Check className="mt-0.5 size-4 text-success" />
-                    <span className="min-w-0">
-                      <MathText text={o} />
-                    </span>
-                  </li>
-                ))}
+              <ul className="mt-4 space-y-2 text-sm leading-6">
+                {module.objectives.map((o, i) => {
+                  const done = i < objectivesDone;
+                  return (
+                    <li
+                      key={i}
+                      className={cn(
+                        "flex items-start gap-3 rounded-2xl border px-3.5 py-2.5 transition-paper",
+                        done ? "border-success/25 bg-success/5" : "border-border bg-surface",
+                      )}
+                    >
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2 font-mono text-[11px] font-bold tabular-nums",
+                          done
+                            ? "border-success bg-success text-success-foreground"
+                            : "border-border bg-surface-2 text-muted-foreground",
+                        )}
+                      >
+                        {done ? <Check className="size-3.5" /> : i + 1}
+                      </span>
+                      <span className={cn("min-w-0", done && "text-muted-foreground line-through")}>
+                        <span className="sr-only">{done ? "Done: " : "To do: "}</span>
+                        <MathText text={o} />
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="mt-2 text-sm text-muted-foreground">
@@ -969,7 +1025,7 @@ function BlockView({
             ? "border-success/70 bg-success/5"
             : "border-foreground/20 bg-foreground/[0.03]";
     return (
-      <div className={`rounded-2xl border border-l-4 p-5 sm:p-6 ${cls}`}>
+      <div className={`rounded-3xl border border-l-4 p-5 shadow-sheet sm:p-6 ${cls}`}>
         {block.title && (
           <p className="eyebrow mb-2 text-foreground/70">
             <MathText text={block.title} />
@@ -991,7 +1047,7 @@ function BlockView({
   }
   if (block.type === "example") {
     return (
-      <div className="rounded-2xl border border-l-4 border-primary/40 bg-primary/5 p-5 sm:p-6">
+      <div className="rounded-3xl border border-l-4 border-primary/40 bg-primary/5 p-5 shadow-sheet sm:p-6">
         <p className="eyebrow mb-2 inline-flex items-center gap-1.5 text-foreground/70">
           <Lightbulb className="size-3.5" /> <MathText text={block.title || "Example"} />
         </p>
@@ -1038,7 +1094,7 @@ function BlockView({
   if (block.type === "checkpoint") {
     const question = q;
     return (
-      <div className="panel border-primary/25 bg-primary/5 p-5 sm:p-6">
+      <div className="panel border-primary/25 bg-primary/5 p-5 shadow-lift sm:p-6">
         <p className="eyebrow mb-3 inline-flex items-center gap-1.5 text-primary">
           <Flag className="size-3.5" /> Checkpoint
         </p>
@@ -1062,7 +1118,7 @@ function BlockView({
   if (block.type === "activity") {
     const deck = decks.find((d) => d.id === block.markdown);
     return (
-      <div className="panel border-dashed border-primary/40 bg-primary/5 p-5 sm:p-6">
+      <div className="panel border-dashed border-primary/40 bg-primary/5 p-5 shadow-sheet sm:p-6">
         <p className="eyebrow mb-3 inline-flex items-center gap-1.5 text-primary">
           <BookOpenCheck className="size-3.5" /> Activity square
         </p>

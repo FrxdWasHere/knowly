@@ -162,6 +162,12 @@ function PrintHubPage() {
 
   return (
     <div className="max-w-6xl">
+      <div className="print-hide mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="eyebrow">Print studio</p>
+        <span className="chip font-mono tabular-nums">
+          {PRINT_TABS.length} studios · live preview · print output unchanged
+        </span>
+      </div>
       <div
         className="print-hide mb-7 flex flex-wrap gap-1.5 rounded-full border border-border bg-surface-2 p-1.5 shadow-sheet"
         role="tablist"
@@ -175,7 +181,7 @@ function PrintHubPage() {
               key={tab.id}
               asChild
               variant={active ? "default" : "ghost"}
-              className={active ? "shadow-sheet" : "text-muted-foreground"}
+              className={active ? "min-h-11 shadow-sheet" : "min-h-11 text-muted-foreground"}
               role="tab"
               aria-selected={active}
               title={tab.hint}
@@ -268,7 +274,12 @@ export function PrintHubPickerSection({
 
   return (
     <section className="panel print-hide p-6" aria-label={`Pick a ${singular} to print`}>
-      <p className="eyebrow">Source</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="eyebrow">Source</p>
+        <span className="chip font-mono tabular-nums">
+          {visibleRows.length} of {rows.length}
+        </span>
+      </div>
       <h2 className="mt-2 font-display text-lg font-semibold tracking-[-0.01em]">
         Pick a {singular} to print
       </h2>
@@ -284,10 +295,18 @@ export function PrintHubPickerSection({
         />
       </div>
       <div className="mt-4 space-y-2">
-        {rows.length === 0 && <p className="text-xs text-muted-foreground">{emptyText}</p>}
+        {rows.length === 0 && (
+          <p className="empty-state text-sm leading-6 text-muted-foreground">
+            <Printer className="size-6 text-primary" aria-hidden />
+            <span className="max-w-md">{emptyText}</span>
+          </p>
+        )}
         {rows.length > 0 && visibleRows.length === 0 && (
-          <p className="text-xs text-muted-foreground">
-            Nothing matches “{query.trim()}” — try a different search.
+          <p className="empty-state text-sm leading-6 text-muted-foreground">
+            <Search className="size-6 text-primary" aria-hidden />
+            <span className="max-w-md">
+              Nothing matches “{query.trim()}” — try a different search.
+            </span>
           </p>
         )}
         {visibleRows.map((row) => {
@@ -309,6 +328,9 @@ export function PrintHubPickerSection({
               )}
             >
               <span className="flex min-w-0 items-center gap-2.5">
+                {active && (
+                  <span aria-hidden className="h-8 w-1 shrink-0 rounded-full bg-primary" />
+                )}
                 {row.color && (
                   <span
                     aria-hidden
@@ -318,7 +340,9 @@ export function PrintHubPickerSection({
                 )}
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{row.title}</span>
-                  <span className="text-[11px] text-muted-foreground">{row.meta}</span>
+                  <span className="block truncate font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {row.meta}
+                  </span>
                 </span>
               </span>
               {row.disabled && row.disabledNote && (
@@ -450,11 +474,23 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
           {/* Empty preview pane: same sticky wrapper and paper frame as the
               exam studio, until an item is picked. */}
           <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-            <div className="empty-state">
-              <p className="text-sm">
-                Pick a {tab.label.toLowerCase().replace(" print", "")} to see its paper preview
-                here.
-              </p>
+            <div className="preview-stage dot-grid-soft rounded-[28px] border border-border bg-surface-2/50 p-6 sm:p-8">
+              <div className="print-hide mb-5 flex flex-wrap items-center justify-between gap-2">
+                <p className="eyebrow">Preview desk</p>
+                <span className="chip font-mono">Waiting for a source</span>
+              </div>
+              <div className="empty-state bg-surface/70">
+                <Printer className="size-7 text-primary" aria-hidden />
+                <p className="max-w-md text-sm leading-6 text-muted-foreground">
+                  Pick a {tab.label.toLowerCase().replace(" print", "")} to see its paper preview
+                  here — controls dock on the left, the sheet sits on this desk.
+                </p>
+                <div aria-hidden className="w-full max-w-xs space-y-2">
+                  <div className="skeleton h-4 w-2/5" />
+                  <div className="skeleton h-3 w-4/5" />
+                  <div className="skeleton h-3 w-3/5" />
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -708,9 +744,16 @@ function PrintExamPage() {
       );
       setExportState({ kind: "idle" });
       if (result === "cancelled") return;
-      toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
-        description: warningsToastDescription(warnings),
-      });
+      toast.success(
+        result === "shared"
+          ? "Word document shared"
+          : result === "downloaded"
+            ? "Word document downloaded"
+            : "Word document download requested — check your files",
+        {
+          description: warningsToastDescription(warnings),
+        },
+      );
     } catch (error) {
       if (error instanceof Error && error.name === "DocxExportAbortedError") {
         setExportState({ kind: "idle" });

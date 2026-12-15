@@ -18,10 +18,16 @@ export async function downloadModuleJson(module: Module): Promise<DownloadResult
   const blob = new Blob([json], { type: "application/json" });
   const result = await downloadOrShare(
     blob,
-    `${module.title.replace(/[\/:*?"<>|]+/g, "-").trim() || "module"} — knowly module.json`,
+    `${module.title.replace(/[/:*?"<>|]+/g, "-").trim() || "module"} — knowly module.json`,
   );
   if (result === "cancelled") return result;
-  toast.success(result === "shared" ? "Module file shared" : "Module file downloaded");
+  toast.success(
+    result === "shared"
+      ? "Module file shared"
+      : result === "downloaded"
+        ? "Module file downloaded"
+        : "Module file download requested — check your files",
+  );
   return result;
 }
 

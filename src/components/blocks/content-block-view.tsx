@@ -55,9 +55,19 @@ export function ContentBlockView({
   return (
     <section
       aria-label={block.title || CONTENT_BLOCK_LABELS[block.type]}
-      className={cn(print ? "rounded-lg border border-border p-4" : "panel p-5 sm:p-6")}
+      className={cn(
+        print
+          ? "rounded-lg border border-border p-4"
+          : "panel border-t-4 border-t-primary/50 p-5 sm:p-6",
+      )}
     >
-      <p className={print ? "mb-1 text-xs font-semibold text-primary" : "eyebrow mb-1.5"}>
+      <p
+        className={
+          print
+            ? "mb-1 text-xs font-semibold text-primary"
+            : "eyebrow mb-2 inline-flex -rotate-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-primary shadow-sheet"
+        }
+      >
         {CONTENT_BLOCK_LABELS[block.type]}
       </p>
       {block.title && (
@@ -126,22 +136,36 @@ function TimelineView({ content, print }: { content: TimelineContent; print: boo
   return (
     <ol
       className={cn(
-        "relative ml-2 border-border pl-5",
-        print ? "space-y-4 border-l-2" : "space-y-5 border-l",
+        "relative ml-2 pl-5",
+        print
+          ? "space-y-4 border-l-2 border-border"
+          : "space-y-4 border-l-2 border-dashed border-primary/45 pl-6",
       )}
     >
       {content.events.map((event, index) => (
-        <li key={index} className="relative">
+        <li
+          key={index}
+          className={cn(
+            "relative",
+            !print && "rounded-2xl border border-border bg-surface-2/50 px-4 py-3 shadow-sheet",
+          )}
+        >
           <span
             aria-hidden
             className={cn(
               "absolute bg-primary",
               print
                 ? "-left-[1.65rem] top-1 size-3 rotate-45 rounded-[2px] border-2 border-background"
-                : "-left-[1.5625rem] top-1.5 size-2.5 rounded-full ring-4 ring-surface",
+                : "-left-[2.0625rem] top-4 size-3 rounded-full border-2 border-surface shadow-sheet ring-2 ring-primary/30",
             )}
           />
-          <p className="font-mono text-xs font-semibold tabular-nums text-primary">
+          <p
+            className={cn(
+              "font-mono text-xs font-semibold tabular-nums text-primary",
+              !print &&
+                "inline-block rounded-full bg-primary/10 px-2 py-0.5 ring-1 ring-primary/20",
+            )}
+          >
             <MathText text={event.date} />
           </p>
           <p className={print ? "font-medium" : "font-display font-semibold"}>
@@ -289,7 +313,12 @@ function ComparisonTableView({
           {recall ? "Show all cells" : "Hide cells for recall"}
         </Button>
       )}
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Comparison table">
+      <div
+        className={cn("overflow-x-auto", !print && "rounded-2xl border border-border shadow-sheet")}
+        tabIndex={0}
+        role="region"
+        aria-label="Comparison table"
+      >
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr>
@@ -297,7 +326,9 @@ function ComparisonTableView({
                 scope="col"
                 className={cn(
                   "border border-border px-3 text-left font-semibold",
-                  print ? "bg-surface-2/60 py-2" : "bg-surface-2 py-2.5 font-display",
+                  print
+                    ? "bg-surface-2/60 py-2"
+                    : "bg-foreground py-2.5 font-display text-background",
                 )}
               />
               {content.columns.map((column, index) => (
@@ -306,7 +337,11 @@ function ComparisonTableView({
                   scope="col"
                   className={cn(
                     "border border-border px-3 text-left font-semibold",
-                    print ? "bg-surface-2/60 py-2" : "bg-surface-2 py-2.5 font-display",
+                    print
+                      ? "bg-surface-2/60 py-2"
+                      : index % 2 === 0
+                        ? "bg-primary/10 py-2.5 font-display"
+                        : "bg-accent/10 py-2.5 font-display",
                   )}
                 >
                   <MathText text={column} />
@@ -321,7 +356,7 @@ function ComparisonTableView({
                   scope="row"
                   className={cn(
                     "border border-border px-3 text-left font-medium",
-                    print ? "py-2" : "py-2.5",
+                    print ? "py-2" : "bg-surface-2 py-2.5 font-semibold",
                   )}
                 >
                   <MathText text={row.label} />
@@ -335,7 +370,11 @@ function ComparisonTableView({
                       key={colIndex}
                       className={cn(
                         "border border-border px-3 align-top",
-                        print ? "py-2" : "py-2.5",
+                        print
+                          ? "py-2"
+                          : rowIndex % 2 === 1
+                            ? "bg-surface-2/40 py-2.5"
+                            : "bg-surface py-2.5",
                       )}
                     >
                       {hidden ? (
@@ -911,10 +950,11 @@ function MindMapView({ content, print }: { content: MindMapContent; print: boole
     <div className="space-y-4">
       <p
         className={cn(
-          "mx-auto w-fit max-w-full rounded-full bg-primary/[0.07] text-center font-semibold",
+          "mx-auto w-fit max-w-full rounded-full text-center font-semibold",
+          print && "bg-primary/[0.07]",
           print
             ? "border-2 border-primary/60 px-5 py-2"
-            : "border border-primary/50 px-6 py-2.5 font-display shadow-sheet",
+            : "-rotate-1 border-2 border-surface bg-accent px-6 py-2.5 font-display text-accent-foreground shadow-lift ring-1 ring-accent/40",
         )}
       >
         <MathText text={content.center} />
@@ -923,16 +963,28 @@ function MindMapView({ content, print }: { content: MindMapContent; print: boole
         {content.branches.map((branch, index) => (
           <li
             key={index}
-            className={
+            className={cn(
               print
                 ? "rounded-lg border border-border bg-surface-2/40 px-4 py-3"
-                : "panel-quiet px-4 py-3"
-            }
+                : "rounded-3xl border border-border bg-surface px-4 py-3.5 shadow-sheet transition-paper hover:-translate-y-0.5 hover:shadow-lift",
+              !print && (index % 2 === 0 ? "-rotate-[0.4deg]" : "rotate-[0.4deg]"),
+            )}
             style={{
               borderTop: `${print ? 4 : 3}px solid ${chartColor(index, print)}`,
             }}
           >
-            <p className="font-medium">
+            <p
+              className={
+                print ? "font-medium" : "flex items-center gap-2 font-display font-semibold"
+              }
+            >
+              {!print && (
+                <span
+                  aria-hidden
+                  className="size-2.5 shrink-0 rounded-full ring-2 ring-surface"
+                  style={{ background: chartColor(index, print) }}
+                />
+              )}
               <MathText text={branch.label} />
             </p>
             {branch.children && branch.children.length > 0 && (

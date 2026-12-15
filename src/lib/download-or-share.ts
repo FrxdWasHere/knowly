@@ -11,7 +11,7 @@
  * and Android WebView, where the anchor download is known-broken.
  */
 
-export type DownloadResult = "shared" | "downloaded" | "cancelled";
+export type DownloadResult = "shared" | "downloaded" | "download-requested" | "cancelled";
 
 /**
  * True for the devices where an anchor download is known-broken: iPhones
@@ -23,8 +23,7 @@ export type DownloadResult = "shared" | "downloaded" | "cancelled";
  */
 export function shouldUseShareSheet(userAgent: string, maxTouchPoints: number): boolean {
   const isIos =
-    /iPad|iPhone|iPod/.test(userAgent) ||
-    (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+    /iPad|iPhone|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
   const isAndroidWebView = /Android/.test(userAgent) && /; wv\)/.test(userAgent);
   return isIos || isAndroidWebView;
 }
@@ -58,7 +57,10 @@ function isShareAbort(error: unknown): boolean {
 /**
  * Save a blob: native share sheet on iOS / Android WebView, plain anchor
  * download everywhere else. Returns whether the file was shared,
- * downloaded, or the user dismissed the share sheet.
+ * downloaded, merely download-requested, or the user dismissed the share
+ * sheet. "download-requested" is the share-first fallback: the anchor was
+ * clicked on a device known to ignore `a.download`, so a saved file is
+ * not confirmed and callers must not claim one.
  *
  * Never resolves "shared" unless the share actually completed. If the
  * share sheet can't be used (file type rejected, or the call lost the
@@ -67,7 +69,8 @@ function isShareAbort(error: unknown): boolean {
  * does not fall back to a download the user didn't ask for.
  */
 export async function downloadOrShare(blob: Blob, filename: string): Promise<DownloadResult> {
-  if (isShareFirstDevice() && typeof navigator.share === "function") {
+  const shareFirst = isShareFirstDevice();
+  if (shareFirst && typeof navigator.share === "function") {
     try {
       const file = new File([blob], filename, {
         type: blob.type || "application/octet-stream",
@@ -82,7 +85,7 @@ export async function downloadOrShare(blob: Blob, filename: string): Promise<Dow
     }
   }
   downloadViaAnchor(blob, filename);
-  return "downloaded";
+  return shareFirst ? "download-requested" : "downloaded";
 }
 
 /**

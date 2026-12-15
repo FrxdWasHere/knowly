@@ -8,7 +8,10 @@ import {
 } from "@/lib/srs";
 import { cn } from "@/lib/utils";
 
-/** The four spaced-repetition grade buttons, with next-interval previews. */
+/** The four spaced-repetition grade buttons, with next-interval previews.
+ * Sticker treatment (HyperUI neobrutalism, MIT — reimplemented): ink
+ * border, hard offset shadow, 56px targets, mono key hints for the
+ * 1-4 keyboard grading the sessions already implement. */
 export function GradeButtons({
   card,
   onGrade,
@@ -28,14 +31,18 @@ export function GradeButtons({
           key={g.id}
           type="button"
           onClick={() => onGrade(g.id)}
+          aria-label={`${g.label} — ${g.hint}. Next review ${formatInterval(previewInterval(card, g.id, config))}. Press ${g.key}.`}
           className={cn(
-            "press group min-h-[44px] rounded-2xl border px-4 py-3.5 text-left shadow-sheet transition-paper hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+            "press group min-h-[56px] rounded-[1.25rem] border-[1.5px] px-4 py-3.5 text-left shadow-[3px_3px_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 active:translate-y-0 active:shadow-[1px_1px_0_var(--shadow-ink)]",
             g.className,
           )}
         >
           <span className="flex items-center justify-between gap-2">
             <span className="text-sm font-semibold">{g.label}</span>
-            <kbd className="hidden rounded-md border border-current/25 bg-surface/50 px-1.5 py-0.5 font-mono text-[10px] opacity-70 sm:inline">
+            <kbd
+              aria-hidden
+              className="hidden rounded-md border-[1.5px] border-current/40 bg-surface/70 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums shadow-[2px_2px_0_var(--shadow-ink)] sm:inline"
+            >
               {g.key}
             </kbd>
           </span>

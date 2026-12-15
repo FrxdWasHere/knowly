@@ -26,6 +26,9 @@ import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { MathText } from "@/components/math/math-text";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonCard, SkeletonLines } from "@/components/ui/skeleton";
+import { StudyHeatmap } from "@/components/dashboard/study-heatmap";
 import { SrsDashboardWidget } from "@/components/srs/srs-dashboard-widget";
 import { SrsDueChip } from "@/components/srs/srs-status-badge";
 import { LauncherGrid, LauncherHeading } from "@/components/dashboard/launcher";
@@ -246,6 +249,60 @@ function greeting() {
   if (h < 12) return "Good morning";
   if (h < 18) return "Good afternoon";
   return "Good evening";
+}
+
+/**
+ * Tremor-style progress circle, reimplemented in plain SVG on the
+ * existing tokens (Tremor blocks are Apache-2.0/MIT; vocabulary only,
+ * no code or dependency taken). Static by design — the arc is a
+ * figure, not an animation — so Potato Mode and reduced motion need
+ * no special case, and Chromium 109 paints token strokes as-is.
+ * The centre carries the real number; the arc never stands alone.
+ */
+function ProgressRing({
+  pct,
+  label,
+  center,
+  tone = "primary",
+}: {
+  /** 0–100, clamped. */
+  pct: number;
+  /** Screen-reader description of what the ring measures. */
+  label: string;
+  center: ReactNode;
+  tone?: "primary" | "accent";
+}) {
+  const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
+  const radius = 32;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <div className="relative size-[76px] shrink-0" role="img" aria-label={label}>
+      <svg viewBox="0 0 76 76" className="block size-full -rotate-90" aria-hidden="true">
+        <circle
+          cx="38"
+          cy="38"
+          r={radius}
+          fill="none"
+          stroke="var(--surface-hover)"
+          strokeWidth="8"
+        />
+        <circle
+          cx="38"
+          cy="38"
+          r={radius}
+          fill="none"
+          stroke={tone === "accent" ? "var(--accent)" : "var(--primary)"}
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - clamped / 100)}
+        />
+      </svg>
+      <span className="absolute inset-0 grid place-items-center text-center" aria-hidden="true">
+        {center}
+      </span>
+    </div>
+  );
 }
 
 function Dashboard() {
@@ -526,6 +583,7 @@ function Dashboard() {
   const target = continueTarget(state);
   const dueNow = collectDue(decks).length;
   const unmastered = decks.reduce((n, d) => n + (d.questions.length - d.masteredIds.length), 0);
+  const totalCards = decks.reduce((n, d) => n + d.questions.length, 0);
   const accuracy = progress.totalAnswered
     ? Math.round((progress.totalCorrect / progress.totalAnswered) * 100)
     : 0;
@@ -580,9 +638,16 @@ function Dashboard() {
   if (!hasContent) {
     if (notesLoading) {
       return (
-        <div className="mx-auto max-w-3xl">
+        <div className="mx-auto max-w-3xl" aria-busy="true">
           <PageHeader eyebrow="Dashboard" title={todayTitle} description="Loading your library…" />
-          <p className="text-sm text-muted-foreground">Checking what you have so far…</p>
+          <p className="sr-only" role="status">
+            Checking what you have so far…
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2" aria-hidden="true">
+            <SkeletonCard />
+            <SkeletonCard className="hidden sm:block" />
+          </div>
+          <SkeletonLines lines={2} className="mt-5 max-w-md" />
         </div>
       );
     }
@@ -816,31 +881,39 @@ function Dashboard() {
             className="widget-sky"
             tone="sky"
           >
-            <p className="kpi-value text-4xl">
-              {todayCount}
-              <span className="text-base font-semibold text-muted-foreground">
-                {" "}
-                / {settings.dailyGoal}
-              </span>
-            </p>
-            {settings.showProgressBars && (
-              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-hover">
-                <div
-                  className="h-full rounded-full bg-primary transition-paper"
-                  style={{ width: `${goalPct}%` }}
+            <div className="flex items-center gap-4">
+              {settings.showProgressBars && (
+                <ProgressRing
+                  pct={goalPct}
+                  label={`Today's goal: ${todayCount} of ${settings.dailyGoal} questions answered`}
+                  center={
+                    <span className="kpi-value text-lg">
+                      {Math.round(goalPct)}
+                      <span className="text-[11px] font-semibold text-muted-foreground">%</span>
+                    </span>
+                  }
                 />
-              </div>
-            )}
-            <p
-              className={cn(
-                "mt-3 text-sm font-semibold",
-                goalMet ? "text-success" : "text-muted-foreground",
               )}
-            >
-              {goalMet
-                ? "Goal reached today 🎉"
-                : `${settings.dailyGoal - todayCount} more question${settings.dailyGoal - todayCount === 1 ? "" : "s"} to go`}
-            </p>
+              <div className="min-w-0">
+                <p className="kpi-value text-4xl">
+                  {todayCount}
+                  <span className="text-base font-semibold text-muted-foreground">
+                    {" "}
+                    / {settings.dailyGoal}
+                  </span>
+                </p>
+                <p
+                  className={cn(
+                    "mt-1.5 text-sm font-semibold",
+                    goalMet ? "text-success" : "text-muted-foreground",
+                  )}
+                >
+                  {goalMet
+                    ? "Goal reached today 🎉"
+                    : `${settings.dailyGoal - todayCount} more question${settings.dailyGoal - todayCount === 1 ? "" : "s"} to go`}
+                </p>
+              </div>
+            </div>
           </Widget>
         )}
 
@@ -891,23 +964,27 @@ function Dashboard() {
             className="widget-grape"
             tone="grape"
           >
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0">
-              <span className="kpi-value text-4xl">Lv {level}</span>
-              <span className="chip">
-                {intoLevel}/{needed} XP
-              </span>
-            </div>
-            {settings.showProgressBars && (
-              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-hover">
-                <div
-                  className="h-full rounded-full bg-accent transition-paper"
-                  style={{ width: `${pct}%` }}
+            <div className="flex items-center gap-4">
+              {settings.showProgressBars && (
+                <ProgressRing
+                  pct={pct}
+                  tone="accent"
+                  label={`Level ${level}: ${intoLevel} of ${needed} XP towards the next level`}
+                  center={<span className="kpi-value text-base">Lv {level}</span>}
                 />
+              )}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <span className="kpi-value text-4xl">Lv {level}</span>
+                  <span className="chip tabular-nums">
+                    {intoLevel}/{needed} XP
+                  </span>
+                </div>
+                <p className="mt-1.5 text-sm text-muted-foreground">
+                  {progress.lifetimeXp.toLocaleString()} lifetime XP
+                </p>
               </div>
-            )}
-            <p className="mt-3 text-sm text-muted-foreground">
-              {progress.lifetimeXp.toLocaleString()} lifetime XP
-            </p>
+            </div>
           </Widget>
         )}
 
@@ -921,13 +998,17 @@ function Dashboard() {
             className="widget-coral"
             tone="coral"
           >
-            <p className="kpi-value text-4xl">
-              {progress.streak}
-              <span className="text-base font-semibold text-muted-foreground"> days</span>
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <p className="kpi-value text-4xl">
+                {progress.streak}
+                <span className="text-base font-semibold text-muted-foreground"> days</span>
+              </p>
+              <span className="chip tabular-nums">Longest {progress.longestStreak}</span>
+            </div>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {formatDuration(progress.studyTimeMs)} studied in total
             </p>
-            <p className="mt-3 text-sm text-muted-foreground">
-              Longest {progress.longestStreak} · {formatDuration(progress.studyTimeMs)} studied
-            </p>
+            <StudyHeatmap dayCounts={progress.studyDays} weeks={16} className="mt-4" />
           </Widget>
         )}
 
@@ -941,10 +1022,21 @@ function Dashboard() {
             className="widget-lemon"
             tone="lemon"
           >
-            <p className="kpi-value text-4xl text-primary">{dueNow}</p>
-            <p className="mt-3 text-sm text-muted-foreground">
-              due now · {unmastered} still unmastered · {accuracy}% lifetime accuracy
-            </p>
+            <div className="flex items-center gap-4">
+              {settings.showProgressBars && totalCards > 0 && (
+                <ProgressRing
+                  pct={(dueNow / totalCards) * 100}
+                  label={`${dueNow} of ${totalCards} cards due now`}
+                  center={<span className="kpi-value text-lg text-primary">{dueNow}</span>}
+                />
+              )}
+              <div className="min-w-0">
+                <p className="kpi-value text-4xl text-primary">{dueNow}</p>
+                <p className="mt-1.5 text-sm text-muted-foreground">
+                  due now · {unmastered} still unmastered · {accuracy}% lifetime accuracy
+                </p>
+              </div>
+            </div>
             {dueNow > 0 && (
               <Link
                 to="/review"
@@ -982,7 +1074,12 @@ function Dashboard() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">No sessions yet.</p>
+              <EmptyState
+                compact
+                icon={BarChart3}
+                title="No sessions yet"
+                description="Finish a study session or quiz and it will show up here."
+              />
             )}
           </Widget>
         )}
@@ -1013,9 +1110,12 @@ function Dashboard() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                Answer more questions to surface trends.
-              </p>
+              <EmptyState
+                compact
+                icon={TrendingDown}
+                title="No weak topics yet"
+                description="Answer more questions and the concepts that need work will surface here."
+              />
             )}
           </Widget>
         )}
@@ -1233,12 +1333,17 @@ function Dashboard() {
                 })}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                Nothing scheduled today.{" "}
-                <Link to="/timetable" className="text-primary hover:underline">
-                  Plan your week →
-                </Link>
-              </p>
+              <EmptyState
+                compact
+                icon={CalendarDays}
+                title="Nothing scheduled today"
+                description="Your timetable has no classes for today."
+                action={
+                  <Button variant="outline" size="sm" asChild className="min-h-11">
+                    <Link to="/timetable">Plan your week</Link>
+                  </Button>
+                }
+              />
             )}
           </Widget>
         )}

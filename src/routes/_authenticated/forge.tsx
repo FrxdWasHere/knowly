@@ -234,7 +234,7 @@ function ForgePage() {
         description="Write your own questions by hand — every type, every detail. Nothing is saved until every question is complete."
       />
 
-      <div className="panel mb-6 flex flex-wrap items-center gap-3 p-6">
+      <div className="panel mb-6 flex flex-wrap items-center gap-3 border-t-4 border-t-primary/50 p-6">
         <div className="flex gap-2">
           {(
             [
@@ -244,6 +244,8 @@ function ForgePage() {
           ).map(([m, label]) => (
             <button
               key={m}
+              type="button"
+              aria-pressed={mode === m}
               onClick={() => setMode(m)}
               className={cn(
                 "press min-h-11 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40",
@@ -273,7 +275,7 @@ function ForgePage() {
       </div>
 
       {mode === "deck" && (
-        <section className="panel mb-6 space-y-4 p-6">
+        <section className="panel mb-6 space-y-4 p-6 shadow-lift">
           <h2 className="font-display text-lg font-semibold tracking-[-0.01em]">Deck details</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -371,7 +373,13 @@ function ForgePage() {
         ))}
       </div>
 
-      <section className="panel mt-6 p-6">
+      <section
+        className={cn(
+          "panel mt-6 border-t-4 p-6",
+          result.ok ? "border-t-success/60" : "border-t-primary/50",
+        )}
+        aria-live="polite"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2
             className={cn(

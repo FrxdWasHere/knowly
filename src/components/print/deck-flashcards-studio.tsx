@@ -636,9 +636,16 @@ export function DeckFlashcardsStudio({
       );
       if (exportAbortRef.current !== controller || controller.signal.aborted) return;
       if (result === "cancelled") return;
-      toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
-        description: warningsToastDescription(warnings),
-      });
+      toast.success(
+        result === "shared"
+          ? "Word document shared"
+          : result === "downloaded"
+            ? "Word document downloaded"
+            : "Word document download requested — check your files",
+        {
+          description: warningsToastDescription(warnings),
+        },
+      );
     } catch (error) {
       // Superseded (or unmounted) exports stay silent — the run that
       // replaced this one owns the outcome the user hears about.
@@ -888,6 +895,8 @@ export function DeckFlashcardsStudio({
                   <FileDown /> {docxWorking ? "Exporting…" : "Word (.docx)"}
                 </Button>
                 <Button
+                  size="lg"
+                  className="shadow-lift"
                   onClick={() => void handlePrint()}
                   disabled={filteredCards === 0 || rasterizing}
                 >
@@ -915,9 +924,18 @@ export function DeckFlashcardsStudio({
           </div>
         ) : (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] print:block">
-            <div className="space-y-6 self-start print-hide">
+            <div className="space-y-6 self-start print-hide lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 lg:pb-1">
               {sidebarTop}
               <div className="panel space-y-5 p-6">
+                {/* Phase 6 studio chrome: docked controls rail header.
+                    Screen only (the rail is print-hide); print output
+                    and pagination are untouched. */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+                  <p className="eyebrow">Print controls</p>
+                  <span className="chip font-mono tabular-nums">
+                    {filteredCards} cards · {filteredSheets} pages
+                  </span>
+                </div>
                 <OptionGroup
                   icon={<Ruler className="size-4 text-primary" />}
                   label={multi ? "Sheet paper" : "Paper"}
@@ -1364,7 +1382,7 @@ export function DeckFlashcardsStudio({
                   )}
                 </OptionGroup>
 
-                <div className="flex items-center justify-between rounded-xl border border-border bg-surface/50 p-3 text-[11px] leading-5 text-muted-foreground">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface/50 p-3 font-mono text-[11px] leading-5 tabular-nums text-muted-foreground">
                   <span>
                     {multi && multiLayout ? (
                       <>
@@ -1400,6 +1418,16 @@ export function DeckFlashcardsStudio({
 
             <div className="min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1 print:static print:max-h-none print:overflow-visible print:pr-0">
               <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 print:border-0 sm:p-8">
+                {/* Phase 6 desk header: screen-only chrome above the sheet.
+                  print-hide, so the printed page is byte-identical. */}
+                <div className="print-hide mb-5 flex flex-wrap items-center justify-between gap-2">
+                  <p className="eyebrow">Preview desk</p>
+                  <span className="chip font-mono tabular-nums">
+                    {filteredCards} selected · {filteredSheets} page
+                    {filteredSheets === 1 ? "" : "s"}
+                  </span>
+                  <span className="chip font-mono">Exactly what prints</span>
+                </div>
                 {filteredCards === 0 ? (
                   <div className="panel mx-auto max-w-lg p-8 text-center">
                     <Layers className="mx-auto size-8 text-muted-foreground" />
@@ -1412,12 +1440,27 @@ export function DeckFlashcardsStudio({
                     </p>
                   </div>
                 ) : (
-                  <DeckFlashcardsPaper
-                    deck={deck}
-                    options={{ ...options, paper }}
-                    printImagePages={imagePages}
-                    now={renderNow}
-                  />
+                  <div className="anim-fade-in relative">
+                    {rasterizing && (
+                      <div
+                        aria-hidden
+                        className="print-hide absolute inset-0 z-10 space-y-3 rounded-2xl bg-surface/80 p-6 transition-paper"
+                      >
+                        <div className="skeleton h-5 w-2/5" />
+                        <div className="skeleton h-4 w-3/5" />
+                        <div className="skeleton h-40 w-full" />
+                        <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                          Flattening {filteredSheets} sheet{filteredSheets === 1 ? "" : "s"}…
+                        </p>
+                      </div>
+                    )}
+                    <DeckFlashcardsPaper
+                      deck={deck}
+                      options={{ ...options, paper }}
+                      printImagePages={imagePages}
+                      now={renderNow}
+                    />
+                  </div>
                 )}
               </div>
             </div>

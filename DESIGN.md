@@ -238,3 +238,25 @@ markup; Commons Clause / proprietary sources are inspiration-only.
 Explicitly not used: React Bits, Animate UI, Canvas UI (MIT + Commons
 Clause), Aceternity (proprietary), Cruip (GPL) — inspiration at most, and
 nothing from them is in this system.
+
+## App-proper revamp elements
+
+Attribution for the app-proper revamp. Patterns and vocabulary were
+reimplemented in Paper & Ink; no code was vendored beyond the libraries
+already in the dependency tree.
+
+| Element / vocabulary                                                                  | Source                       | Licence                                                                         |
+| ------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------- |
+| Command menu                                                                          | cmdk                         | MIT                                                                             |
+| Toasts                                                                                | Sonner                       | MIT                                                                             |
+| Activity heatmap pattern                                                              | react-activity-calendar      | MIT — inspiration only, reimplemented                                           |
+| Bento / marquee patterns                                                              | Magic UI                     | MIT                                                                             |
+| Neobrutalism cousin, softened                                                         | HyperUI                      | MIT                                                                             |
+| KPI / chart vocabulary                                                                | Tremor                       | Apache-2.0 components / MIT blocks — vocabulary only                            |
+| Dialog, sheet, command substrate                                                      | shadcn/ui + Radix primitives | MIT                                                                             |
+| Prompt transparency vocabulary ("what your AI will read", exact counts, rough tokens) | AI Elements / prompt-kit     | MIT — vocabulary only, reimplemented                                            |
+| Component references by id in code comments                                           | 21st.dev                     | Inspiration only — per-component licence unverified, code not fetched or copied |
+
+Explicitly not used: React Bits, Animate UI and Canvas UI (MIT +
+Commons Clause), Aceternity (proprietary) — inspiration at most, and
+nothing from them is in the app.

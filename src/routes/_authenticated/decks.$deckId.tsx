@@ -60,6 +60,7 @@ import {
   type PublishedDeck,
 } from "@/lib/social";
 import { cn } from "@/lib/utils";
+import { FancyEmpty, MasteryRing, ScaleProgress } from "./library-study-ui";
 
 export const Route = createFileRoute("/_authenticated/decks/$deckId")({
   head: () => ({
@@ -128,12 +129,18 @@ function DeckDetail() {
 
   if (!deck) {
     return (
-      <div className="empty-state mx-auto max-w-lg">
-        <p className="font-display text-xl font-semibold text-foreground">Deck not found</p>
-        <Button className="mt-2 press" asChild>
-          <Link to="/decks">Back to library</Link>
-        </Button>
-      </div>
+      <FancyEmpty
+        className="mx-auto max-w-lg"
+        icon={<Layers className="size-6" aria-hidden />}
+        title="Deck not found"
+        action={
+          <Button className="mt-2 press" asChild>
+            <Link to="/decks">Back to library</Link>
+          </Button>
+        }
+      >
+        It may have been deleted, or the link is stale. Your other decks are safe in the library.
+      </FancyEmpty>
     );
   }
 
@@ -344,31 +351,56 @@ function DeckDetail() {
         </p>
       )}
 
-      <dl
-        className="panel mb-6 grid grid-cols-2 gap-x-4 gap-y-5 p-5 sm:grid-cols-4 sm:p-6"
+      <section
+        className="desk-grid relative mb-6 overflow-hidden rounded-[1.5rem] border-[1.5px] border-border bg-surface p-5 shadow-sheet sm:p-6"
         aria-label="Deck at a glance"
       >
-        <div>
-          <dt className="kpi-label">Questions</dt>
-          <dd className="kpi-value mt-1.5">{deck.questions.length}</dd>
+        <span
+          aria-hidden
+          className="sticker-chip absolute right-5 top-4 rotate-[3deg] bg-surface-2 text-foreground"
+        >
+          {deck.subject}
+        </span>
+        <div
+          aria-hidden
+          className="absolute inset-x-0 top-0 h-2"
+          style={{ background: deck.color }}
+        />
+        <div className="flex flex-wrap items-center gap-6 pt-2">
+          <MasteryRing value={pct} label="Mastered" sublabel="mastered" color={deck.color} />
+          <dl className="grid min-w-56 flex-1 grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="kpi-tile panel-quiet p-4">
+              <dt className="kpi-label">Questions</dt>
+              <dd className="kpi-value mt-1.5">{deck.questions.length}</dd>
+            </div>
+            <div className="kpi-tile panel-quiet p-4">
+              <dt className="kpi-label">Mastered</dt>
+              <dd className="kpi-value mt-1.5">
+                {deck.masteredIds.length}
+                <span className="text-base text-muted-foreground">/{deck.questions.length}</span>
+              </dd>
+            </div>
+            <div className="kpi-tile panel-quiet p-4">
+              <dt className="kpi-label">Due now</dt>
+              <dd className="kpi-value mt-1.5 text-primary">{srs.due}</dd>
+            </div>
+            <div className="kpi-tile panel-quiet p-4">
+              <dt className="kpi-label">Solid</dt>
+              <dd className="kpi-value mt-1.5 text-success">{srs.mature}</dd>
+            </div>
+          </dl>
         </div>
-        <div>
-          <dt className="kpi-label">Mastered</dt>
-          <dd className="kpi-value mt-1.5">{pct}%</dd>
-        </div>
-        <div>
-          <dt className="kpi-label">Due now</dt>
-          <dd className="kpi-value mt-1.5 text-primary">{srs.due}</dd>
-        </div>
-        <div>
-          <dt className="kpi-label">Solid</dt>
-          <dd className="kpi-value mt-1.5 text-success">{srs.mature}</dd>
-        </div>
-      </dl>
+        <ScaleProgress
+          value={pct}
+          label="Deck mastery"
+          className="mt-5"
+          barStyle={{ background: deck.color }}
+        />
+      </section>
 
       <div className="mb-8 flex flex-wrap items-center gap-2">
         {deck.tags.map((t) => (
-          <span key={t} className="chip">
+          <span key={t} className="sticker-chip bg-surface text-foreground">
             #{t}
           </span>
         ))}
@@ -483,19 +515,18 @@ function DeckDetail() {
               </Button>
             </div>
           )}
-          <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-surface-2">
-            <div
-              className="h-full rounded-full bg-primary transition-paper"
-              style={{ width: `${learningPathStats.masteryPct}%` }}
-            />
-          </div>
+          <ScaleProgress
+            value={learningPathStats.masteryPct}
+            label="Learning path mastery"
+            className="mt-5"
+          />
 
           <ol className="mt-6 space-y-3 stagger">
             {learningPath.stages.map((stage, index) => {
               const unlocked = isStageUnlocked(learningPath, stage.id);
               const body = (
                 <>
-                  <span className="icon-tile size-10 shrink-0 rounded-full bg-primary/10 text-sm font-semibold text-primary">
+                  <span className="lesson-node grid size-11 shrink-0 place-items-center bg-primary/10 text-sm font-semibold text-primary">
                     {stage.progress.status === "completed" ? (
                       <Check className="size-4" />
                     ) : (
@@ -516,12 +547,11 @@ function DeckDetail() {
                     <span className="mt-1 block text-xs text-muted-foreground">
                       {stage.description} · {stage.concepts.join(", ")}
                     </span>
-                    <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-surface-hover">
-                      <span
-                        className="block h-full rounded-full bg-primary transition-paper"
-                        style={{ width: `${stage.masteryPct}%` }}
-                      />
-                    </span>
+                    <ScaleProgress
+                      value={stage.masteryPct}
+                      label={`${stage.title} mastery`}
+                      className="mt-3"
+                    />
                     <span className="mt-1 block text-[11px] text-muted-foreground">
                       {stage.activities.filter((activity) => activity.completed).length}/
                       {stage.activities.length} activities complete · {stage.masteryPct}% mastery ·{" "}
@@ -623,7 +653,7 @@ function DeckDetail() {
         </div>
       </details>
 
-      <section className="panel mb-6 flex flex-wrap items-center gap-6 p-5 sm:p-6">
+      <section className="mb-6 flex flex-wrap items-center gap-6 rounded-[1.5rem] border-[1.5px] border-border bg-surface p-5 shadow-sheet sm:p-6">
         <SrsRing
           value={srs.due ? Math.min(100, (srs.due / Math.max(1, srs.total)) * 100) : 100}
           size={72}
@@ -641,7 +671,11 @@ function DeckDetail() {
               ? `${srs.due} card${srs.due === 1 ? "" : "s"} ready to review`
               : `Caught up — next card ${formatDue(srs.nextDue)}`}
           </p>
-          <div className="mt-4 flex h-1.5 overflow-hidden rounded-full bg-surface-2">
+          <div
+            className="mt-4 flex h-3 overflow-hidden rounded-full border border-border bg-surface-2 p-[2px]"
+            role="img"
+            aria-label={`${srs.fresh} new, ${srs.learning} learning, ${srs.young} getting there, ${srs.mature} solid`}
+          >
             {(["new", "learning", "young", "mature"] as const).map((stage) => {
               const count =
                 stage === "new"
@@ -689,7 +723,7 @@ function DeckDetail() {
                 to="/study/$deckId"
                 params={{ deckId: deck.id }}
                 search={{ part: part.id, stageId: undefined, activityId: undefined }}
-                className="panel-quiet block-hover press flex flex-wrap items-center gap-3 p-4"
+                className="sticker-card press flex flex-wrap items-center gap-3 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
               >
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
@@ -703,12 +737,11 @@ function DeckDetail() {
                     {part.roundCount === 1 ? "" : "s"} · {part.due} due · {part.masteryPct}%
                     mastered
                   </span>
-                  <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-surface-hover">
-                    <span
-                      className="block h-full rounded-full bg-primary"
-                      style={{ width: `${part.masteryPct}%` }}
-                    />
-                  </span>
+                  <ScaleProgress
+                    value={part.masteryPct}
+                    label={`${part.title} mastery`}
+                    className="mt-3"
+                  />
                 </span>
                 <span className="inline-flex items-center gap-1 text-sm font-semibold text-primary">
                   Study <Play className="size-3.5" />
@@ -727,9 +760,14 @@ function DeckDetail() {
           const card = deck.srs?.[q.id];
           const stage = cardStage(card);
           return (
-            <article key={q.id} className="panel p-5 sm:p-6">
+            <article
+              key={q.id}
+              className="rounded-[1.25rem] border-[1.5px] border-border bg-surface p-5 shadow-sheet sm:p-6"
+            >
               <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                <span className="chip font-mono">#{i + 1}</span>
+                <span className="sticker-chip rotate-[-2deg] bg-surface-2 font-mono tabular-nums text-foreground">
+                  #{i + 1}
+                </span>
                 <Badge variant="outline">{TYPE_LABELS[q.type]}</Badge>
                 <Badge variant="outline" className="capitalize">
                   {q.difficulty}

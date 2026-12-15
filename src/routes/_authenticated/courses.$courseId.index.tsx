@@ -13,6 +13,8 @@ import {
   Layers,
   LayoutGrid,
   Library,
+  List,
+  Milestone,
   NotebookPen,
   Pencil,
   Play,
@@ -63,6 +65,12 @@ function CourseOverviewPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deckToLink, setDeckToLink] = useState("");
   const [openModules, setOpenModules] = useState<Record<string, boolean>>({});
+  // Lesson path (21st Lesson Path 43995, reimplemented) with a mandatory
+  // list fallback: the toggle is always offered, and Potato Mode forces
+  // the plain list (static, no winding offsets).
+  const [curriculumView, setCurriculumView] = useState<"path" | "list">("path");
+  const potatoMode = state.settings.potatoMode;
+  const effectiveView = potatoMode ? "list" : curriculumView;
 
   const course = state.courses.find((item) => item.id === courseId);
   const progress = course ? state.courseProgress[course.id] : undefined;
@@ -314,9 +322,49 @@ function CourseOverviewPage() {
                   Work through each module, then check your understanding.
                 </p>
               </div>
-              <span className="chip">
-                {stats.completedLessons}/{stats.lessons} complete
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="chip">
+                  {stats.completedLessons}/{stats.lessons} complete
+                </span>
+                <div
+                  role="group"
+                  aria-label="Curriculum view"
+                  className="flex rounded-full border border-border bg-surface-2 p-1"
+                >
+                  {(
+                    [
+                      ["path", "Path", Milestone],
+                      ["list", "List", List],
+                    ] as const
+                  ).map(([view, label, Icon]) => (
+                    <button
+                      key={view}
+                      type="button"
+                      aria-pressed={effectiveView === view}
+                      disabled={potatoMode && view === "path"}
+                      title={
+                        potatoMode && view === "path"
+                          ? "Path view is off in Potato Mode"
+                          : undefined
+                      }
+                      onClick={() => setCurriculumView(view)}
+                      className={cn(
+                        "press inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold transition-paper disabled:cursor-not-allowed disabled:opacity-45",
+                        effectiveView === view
+                          ? "bg-surface text-foreground shadow-sheet"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <Icon className="size-4" aria-hidden /> {label}
+                    </button>
+                  ))}
+                </div>
+                {potatoMode && (
+                  <span className="text-xs text-muted-foreground">
+                    List view while Potato Mode is on.
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="space-y-6">
@@ -345,7 +393,7 @@ function CourseOverviewPage() {
                       className="press flex min-h-11 w-full items-center gap-3.5 rounded-2xl px-2 py-2 text-left transition-colors hover:bg-surface-2"
                     >
                       <span
-                        className="icon-tile size-11 shrink-0 font-mono text-sm font-semibold"
+                        className="icon-tile size-11 shrink-0 -rotate-2 border border-border font-mono text-sm font-semibold shadow-sheet"
                         style={{
                           background: `color-mix(in oklab, ${course.color} 12%, transparent)`,
                           color: course.color,
@@ -391,113 +439,245 @@ function CourseOverviewPage() {
                       />
                     </button>
 
-                    {open && (
-                      <div className="mt-3 space-y-1">
-                        {module.lessons.map((lesson, lessonIndex) => {
-                          const lessonState = lessonProgress(progress, lesson.id);
-                          const lessonStat = lessonStats(progress, lesson);
-                          const complete = lessonState.status === "completed";
-                          const isNext = next?.lesson.id === lesson.id;
-                          return (
-                            <div
-                              key={lesson.id}
-                              className={cn(
-                                "group flex flex-wrap items-center gap-3 rounded-2xl px-3 py-3 transition-colors hover:bg-surface-2",
-                                isNext && "bg-primary/5 ring-1 ring-primary/15",
-                              )}
-                            >
-                              <span
-                                className={cn(
-                                  "grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold ring-1",
-                                  complete
-                                    ? "bg-success/10 text-success ring-success/20"
-                                    : isNext
-                                      ? "bg-primary/10 text-primary ring-primary/20"
-                                      : "bg-surface-2 text-muted-foreground ring-border",
-                                )}
+                    {open &&
+                      (effectiveView === "path" ? (
+                        /* Winding lesson path: nodes alternate off a dashed
+                           centre trail. Status comes from real progress —
+                           nothing is locked, every node stays a link. */
+                        <ol
+                          className="dot-grid-soft relative mx-auto mt-3 max-w-xl rounded-3xl border border-border bg-surface-2/40 px-3 py-6"
+                          aria-label={`${module.title} lesson path`}
+                        >
+                          <span
+                            aria-hidden
+                            className="absolute bottom-10 left-1/2 top-10 -translate-x-1/2 border-l-2 border-dashed border-primary/30"
+                          />
+                          {module.lessons.map((lesson, lessonIndex) => {
+                            const lessonState = lessonProgress(progress, lesson.id);
+                            const lessonStat = lessonStats(progress, lesson);
+                            const complete = lessonState.status === "completed";
+                            const inProgress = lessonState.status === "in-progress";
+                            const isNext = next?.lesson.id === lesson.id;
+                            const offset = [
+                              "translate-x-0",
+                              "translate-x-9 sm:translate-x-16",
+                              "translate-x-14 sm:translate-x-24",
+                              "translate-x-9 sm:translate-x-16",
+                              "translate-x-0",
+                              "-translate-x-9 sm:-translate-x-16",
+                              "-translate-x-14 sm:-translate-x-24",
+                              "-translate-x-9 sm:-translate-x-16",
+                            ][lessonIndex % 8];
+                            const statusLabel = complete
+                              ? "Completed"
+                              : isNext
+                                ? "Up next"
+                                : inProgress
+                                  ? "In progress"
+                                  : "Not started";
+                            return (
+                              <li
+                                key={lesson.id}
+                                className={cn("relative flex flex-col items-center py-3", offset)}
                               >
-                                {complete ? <CheckCircle2 className="size-4" /> : lessonIndex + 1}
-                              </span>
-                              <Link
-                                to="/courses/$courseId/lessons/$lessonId"
-                                params={{ courseId: course.id, lessonId: lesson.id }}
-                                className="min-w-0 flex-1 basis-52"
-                              >
-                                <span className="flex flex-wrap items-center gap-2">
+                                <Link
+                                  to="/courses/$courseId/lessons/$lessonId"
+                                  params={{ courseId: course.id, lessonId: lesson.id }}
+                                  aria-label={`${lesson.title} — ${statusLabel}`}
+                                  aria-current={isNext ? "step" : undefined}
+                                  className="press group flex flex-col items-center gap-2.5 rounded-3xl"
+                                >
                                   <span
                                     className={cn(
-                                      "text-sm font-medium transition-colors group-hover:text-primary",
-                                      complete && "text-muted-foreground",
+                                      "grid size-16 place-items-center rounded-full border-2 font-display text-lg font-bold shadow-lift transition-paper group-hover:-translate-y-0.5",
+                                      complete
+                                        ? "border-success bg-success text-success-foreground"
+                                        : isNext
+                                          ? "border-primary bg-primary text-primary-foreground ring-8 ring-primary/15"
+                                          : inProgress
+                                            ? "border-accent bg-accent/15 text-accent"
+                                            : "border-border bg-surface text-muted-foreground",
                                     )}
                                   >
-                                    <MathText text={lesson.title} />
+                                    {complete ? (
+                                      <CheckCircle2 className="size-7" aria-hidden />
+                                    ) : isNext ? (
+                                      <Play className="size-6 fill-current" aria-hidden />
+                                    ) : (
+                                      lessonIndex + 1
+                                    )}
                                   </span>
-                                  {isNext && (
-                                    <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary">
-                                      Next
-                                    </span>
-                                  )}
-                                </span>
-                                <span className="mt-0.5 block text-sm text-muted-foreground">
-                                  {lesson.questions.length} checkpoints
-                                  {lessonStat.due > 0 ? ` · ${lessonStat.due} due` : ""}
-                                  {lesson.estimatedMinutes
-                                    ? ` · ${lesson.estimatedMinutes} min`
-                                    : ""}
-                                </span>
-                              </Link>
-                              <div className="flex shrink-0 items-center gap-1">
-                                <Button asChild size="sm" variant="outline">
-                                  <Link
-                                    to="/courses/$courseId/lessons/$lessonId"
-                                    params={{ courseId: course.id, lessonId: lesson.id }}
+                                  <span
+                                    className={cn(
+                                      "w-44 max-w-[11rem] rounded-2xl border bg-surface px-3 py-2 text-center shadow-sheet transition-paper group-hover:border-primary/40 sm:w-52 sm:max-w-[13rem]",
+                                      isNext ? "border-primary/40" : "border-border",
+                                    )}
                                   >
-                                    {complete ? "Review" : "Open"}
-                                    <ArrowRight className="size-3.5" />
-                                  </Link>
-                                </Button>
+                                    <span className="block text-sm font-semibold leading-5">
+                                      <MathText text={lesson.title} />
+                                    </span>
+                                    <span className="mt-1 block font-mono text-[11px] tabular-nums text-muted-foreground">
+                                      {statusLabel} · {lesson.questions.length} checkpoints
+                                      {lessonStat.due > 0 ? ` · ${lessonStat.due} due` : ""}
+                                      {lesson.estimatedMinutes
+                                        ? ` · ${lesson.estimatedMinutes} min`
+                                        : ""}
+                                    </span>
+                                    {isNext && (
+                                      <span className="mt-1.5 inline-block rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">
+                                        {inProgress ? "Continue" : "Start"}
+                                      </span>
+                                    )}
+                                  </span>
+                                </Link>
                                 <Button
                                   size="icon"
                                   variant="ghost"
-                                  aria-label="Create practice deck from lesson"
+                                  className="hit-44 mt-1 size-8 rounded-full text-muted-foreground"
+                                  aria-label={`Create practice deck from ${lesson.title}`}
                                   title="Create practice deck"
                                   onClick={() => createDeckFromLesson(lesson)}
                                   disabled={!lesson.questions.length}
                                 >
-                                  <Library className="size-4" />
+                                  <Library className="size-4" aria-hidden />
                                 </Button>
-                              </div>
-                            </div>
-                          );
-                        })}
-
-                        {module.quiz && module.quiz.questions.length > 0 && (
-                          <div className="panel-quiet mt-3 flex flex-wrap items-center justify-between gap-3 p-4">
-                            <div className="flex min-w-0 items-center gap-3">
-                              <span className="icon-tile size-10 shrink-0 rounded-full bg-primary/10 text-primary">
-                                <FileQuestion className="size-4" />
-                              </span>
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-medium">{module.quiz.title}</p>
-                                <p className="text-xs text-muted-foreground">
-                                  {module.quiz.questions.length} questions · pass at{" "}
-                                  {module.quiz.passingScore}%
-                                </p>
-                              </div>
-                            </div>
-                            <Button asChild size="sm" variant="outline">
+                              </li>
+                            );
+                          })}
+                          {module.quiz && module.quiz.questions.length > 0 && (
+                            <li className="relative flex flex-col items-center py-3">
                               <Link
                                 to="/courses/$courseId/quiz"
                                 params={{ courseId: course.id }}
                                 search={{ assessment: module.quiz.id }}
+                                aria-label={`${module.quiz.title} — module quiz`}
+                                className="press group flex flex-col items-center gap-3 rounded-3xl"
                               >
-                                Take quiz <ArrowRight className="size-3.5" />
+                                <span className="grid size-14 rotate-45 place-items-center rounded-2xl border-2 border-accent bg-accent text-accent-foreground shadow-lift transition-paper group-hover:-translate-y-0.5">
+                                  <FileQuestion className="size-6 -rotate-45" aria-hidden />
+                                </span>
+                                <span className="w-44 max-w-[11rem] rounded-2xl border border-accent/40 bg-surface px-3 py-2 text-center shadow-sheet sm:w-52 sm:max-w-[13rem]">
+                                  <span className="block text-sm font-semibold leading-5">
+                                    {module.quiz.title}
+                                  </span>
+                                  <span className="mt-1 block font-mono text-[11px] tabular-nums text-muted-foreground">
+                                    Module quiz · {module.quiz.questions.length} questions · pass at{" "}
+                                    {module.quiz.passingScore}%
+                                  </span>
+                                </span>
                               </Link>
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                            </li>
+                          )}
+                        </ol>
+                      ) : (
+                        <div className="mt-3 space-y-1">
+                          {module.lessons.map((lesson, lessonIndex) => {
+                            const lessonState = lessonProgress(progress, lesson.id);
+                            const lessonStat = lessonStats(progress, lesson);
+                            const complete = lessonState.status === "completed";
+                            const isNext = next?.lesson.id === lesson.id;
+                            return (
+                              <div
+                                key={lesson.id}
+                                className={cn(
+                                  "group flex flex-wrap items-center gap-3 rounded-2xl border border-transparent px-3 py-3 transition-paper hover:border-border hover:bg-surface-2 hover:shadow-sheet",
+                                  isNext && "bg-primary/5 ring-1 ring-primary/15",
+                                )}
+                              >
+                                <span
+                                  className={cn(
+                                    "grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold ring-1",
+                                    complete
+                                      ? "bg-success/10 text-success ring-success/20"
+                                      : isNext
+                                        ? "bg-primary/10 text-primary ring-primary/20"
+                                        : "bg-surface-2 text-muted-foreground ring-border",
+                                  )}
+                                >
+                                  {complete ? <CheckCircle2 className="size-4" /> : lessonIndex + 1}
+                                </span>
+                                <Link
+                                  to="/courses/$courseId/lessons/$lessonId"
+                                  params={{ courseId: course.id, lessonId: lesson.id }}
+                                  className="min-w-0 flex-1 basis-52"
+                                >
+                                  <span className="flex flex-wrap items-center gap-2">
+                                    <span
+                                      className={cn(
+                                        "text-sm font-medium transition-colors group-hover:text-primary",
+                                        complete && "text-muted-foreground",
+                                      )}
+                                    >
+                                      <MathText text={lesson.title} />
+                                    </span>
+                                    {isNext && (
+                                      <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary">
+                                        Next
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span className="mt-0.5 block text-sm text-muted-foreground">
+                                    {lesson.questions.length} checkpoints
+                                    {lessonStat.due > 0 ? ` · ${lessonStat.due} due` : ""}
+                                    {lesson.estimatedMinutes
+                                      ? ` · ${lesson.estimatedMinutes} min`
+                                      : ""}
+                                  </span>
+                                </Link>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <Button asChild size="sm" variant="outline">
+                                    <Link
+                                      to="/courses/$courseId/lessons/$lessonId"
+                                      params={{ courseId: course.id, lessonId: lesson.id }}
+                                    >
+                                      {complete ? "Review" : "Open"}
+                                      <ArrowRight className="size-3.5" />
+                                    </Link>
+                                  </Button>
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    aria-label="Create practice deck from lesson"
+                                    title="Create practice deck"
+                                    onClick={() => createDeckFromLesson(lesson)}
+                                    disabled={!lesson.questions.length}
+                                  >
+                                    <Library className="size-4" />
+                                  </Button>
+                                </div>
+                              </div>
+                            );
+                          })}
+
+                          {module.quiz && module.quiz.questions.length > 0 && (
+                            <div className="panel-quiet mt-3 flex flex-wrap items-center justify-between gap-3 p-4">
+                              <div className="flex min-w-0 items-center gap-3">
+                                <span className="icon-tile size-10 shrink-0 rounded-full bg-primary/10 text-primary">
+                                  <FileQuestion className="size-4" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-medium">
+                                    {module.quiz.title}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">
+                                    {module.quiz.questions.length} questions · pass at{" "}
+                                    {module.quiz.passingScore}%
+                                  </p>
+                                </div>
+                              </div>
+                              <Button asChild size="sm" variant="outline">
+                                <Link
+                                  to="/courses/$courseId/quiz"
+                                  params={{ courseId: course.id }}
+                                  search={{ assessment: module.quiz.id }}
+                                >
+                                  Take quiz <ArrowRight className="size-3.5" />
+                                </Link>
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
                   </div>
                 );
               })}

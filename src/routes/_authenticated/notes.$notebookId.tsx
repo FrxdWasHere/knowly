@@ -2121,7 +2121,13 @@ function NotebookEditorPage() {
         `${notebook.title}-page-${pages.indexOf(currentPage) + 1}.png`,
       );
       if (result === "cancelled") return;
-      toast.success(result === "shared" ? "Page shared as PNG" : "Page exported as PNG");
+      toast.success(
+        result === "shared"
+          ? "Page shared as PNG"
+          : result === "downloaded"
+            ? "Page exported as PNG"
+            : "Page download requested — check your files",
+      );
     } catch {
       toast.error("Couldn't export this page");
     } finally {
@@ -2138,7 +2144,13 @@ function NotebookEditorPage() {
         setExportProgress(`Rendering page ${done} of ${total}…`),
       );
       if (!result || result === "cancelled") return;
-      toast.success(result === "shared" ? "Notebook shared as PDF" : "Notebook exported as PDF");
+      toast.success(
+        result === "shared"
+          ? "Notebook shared as PDF"
+          : result === "downloaded"
+            ? "Notebook exported as PDF"
+            : "Notebook download requested — check your files",
+      );
     } catch {
       toast.error("PDF export failed");
     } finally {

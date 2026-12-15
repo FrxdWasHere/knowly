@@ -67,9 +67,7 @@ describe("mobile layout F7/F5: responsive panel padding", () => {
     // `empty-state` sheet used by every other empty state. Its 1.5rem
     // (24px) side padding is tighter than the old p-8 on a 360px phone,
     // so the phone-width intent holds; only desktop air normalised.
-    expect(read("../routes/_authenticated/decks.index.tsx")).toContain(
-      '<div className="empty-state">',
-    );
+    expect(read("../routes/_authenticated/decks.index.tsx")).toContain("<FancyEmpty");
     const block = read("../styles.css").match(/@utility empty-state \{[^}]*\}/);
     expect(block).not.toBeNull();
     expect(block![0]).toContain("padding: 2.5rem 1.5rem;");
@@ -78,9 +76,9 @@ describe("mobile layout F7/F5: responsive panel padding", () => {
   it("cram empty state is p-6 on phones, p-12 from sm up", () => {
     // Bound Edition: `panel` sheet; p-6 phone padding restored (the redo
     // had grown it to p-8), sm:p-12 kept.
-    expect(read("../routes/_authenticated/cram.tsx")).toContain(
-      "panel anim-fade-up mx-auto max-w-xl p-6 text-center sm:p-12",
-    );
+    const cram = read("../routes/_authenticated/cram.tsx");
+    expect(cram).toContain("anim-fade-up mx-auto max-w-xl");
+    expect(cram).toContain("p-6 text-center shadow-sheet sm:p-12");
   });
 });
 
