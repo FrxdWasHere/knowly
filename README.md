@@ -13,7 +13,7 @@
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-FFC131?logo=tauri&logoColor=black)](https://tauri.app)
 [![Supabase optional](https://img.shields.io/badge/Supabase-optional-3FCF8E?logo=supabase&logoColor=black)](https://supabase.com)
 
-**Use it now:** [sols-knowly.vercel.app](https://sols-knowly.vercel.app) — no account needed. Sign in on the live site with the demo profile (Alex) to look around a fully stocked, offline sample workspace first.
+**Use it now:** [sols-knowly.vercel.app](https://sols-knowly.vercel.app) — no account needed to start studying locally. The screenshots below show Alex's stocked demo workspace, which ships with the app as sample data.
 
 ![Knowly landing page: "A study app that gets you" with the dashboard preview](docs/screenshots/landing.png)
 
@@ -34,8 +34,8 @@ No ads. No analytics or trackers. No subscription, no trial that ends.
 - **Cheat sheets and notebooks** — reviewer pages and a handwritten notebook canvas with pen, highlighter, shapes, sticky notes, study tape, page templates, and PDF import and annotation.
 - **Print studio** — flashcards tiled onto A4 (and other paper sizes) with cut guides and true duplex backs, plus themed print layouts for exams, cheat sheets, courses, and modules. DOCX export included.
 - **Prompt Forge** — bring-your-own-LLM generation for decks, courses, and modules, with strict JSON schemas validated on import. Content blocks and LaTeX/math/science notation are added as needed.
-- **Study with your class** — optional account features: friends, chat, study rooms, live multiplayer review, async duels, weekly XP leagues, streak races, and an activity feed. Friends-only by design.
-- **Offline and portable** — installable as a PWA, works signed out, exports and imports your whole library as JSON. The demo profile (Alex Rivera) is fully offline sample data and never touches the network.
+- **Study with your class** — optional account features: friends, chat, study rooms, live multiplayer review, async duels, weekly XP leagues, streak races, and an activity feed. Chat, duels, and leagues run between friends; study rooms are open to any signed-in user who has the room code, so treat room codes like invite links.
+- **Offline and portable** — installable as a PWA, works signed out, exports and imports your whole library as JSON. The demo profile (Alex Rivera) is local sample data: loading it the first time fetches its bundled sample files from the site, and after that it runs entirely on your device.
 
 ## Getting started
 
