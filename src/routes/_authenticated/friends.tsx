@@ -97,11 +97,22 @@ function profileById(map: ProfileMap, id: string): PublicProfileSummary | null {
   return map.get(id) ?? null;
 }
 
-function Stat({ icon: Icon, value, label }: { icon: typeof Zap; value: number; label: string }) {
+function Stat({
+  icon: Icon,
+  value,
+  label,
+}: {
+  icon: typeof Zap;
+  // Profile rows can carry null stats (older rows, partial syncs);
+  // a null here must render as 0, never crash the whole page.
+  value: number | null | undefined;
+  label: string;
+}) {
+  const safe = typeof value === "number" && Number.isFinite(value) ? value : 0;
   return (
     <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
       <Icon className="size-3.5 text-primary" aria-hidden />
-      <span className="font-semibold tabular-nums text-foreground">{value.toLocaleString()}</span>
+      <span className="font-semibold tabular-nums text-foreground">{safe.toLocaleString()}</span>
       {label}
     </span>
   );
@@ -116,16 +127,17 @@ function PersonRow({
   subtitle?: string;
   children?: React.ReactNode;
 }) {
+  const displayName = profile.display_name?.trim() || "Someone";
   return (
     <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3 px-5 py-4 transition-colors hover:bg-surface-2/60 sm:px-6">
       <SocialAvatar
-        avatarEmoji={profile.avatar_emoji}
+        avatarEmoji={profile.avatar_emoji || "👤"}
         avatarImage={profile.avatar_image}
-        displayName={profile.display_name}
+        displayName={displayName}
       />
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold">
-          <span className="truncate">{profile.display_name}</span>
+          <span className="truncate">{displayName}</span>
           {profile.is_verified ? <VerifiedBadge /> : null}
         </p>
         <p className="truncate text-[13px] text-muted-foreground">
@@ -226,74 +238,89 @@ function FriendsPage() {
   // flash the page's "Loading…" state — only the first load does.
   const loadAll = useCallback(
     async (quiet = false) => {
-      if (!configured || !myId) {
+      try {
+        await loadAllInner(quiet);
+      } catch (error) {
+        // Social calls promise SocialResults, but a thrown call (stale
+        // demo blob, unexpected client failure) must degrade to the
+        // error panel with empty sections — never crash the page or
+        // strand it on "Loading…" (Fred, 15 Dec 2026).
+        console.error(error);
+        setLoadError("Couldn't load your friends just now — try again in a moment.");
         setLoading(false);
-        return;
       }
-      if (!quiet) setLoading(true);
-      setLoadError(null);
-      setOffline(false);
-      const me = await getMyProfile();
-      if (!me.ok) {
-        // A network failure means the backend is unreachable, not that the
-        // page failed: render the offline state (empty lists + notice) and
-        // keep any previously loaded data, instead of a hard error panel.
-        // Anything else is a real failure — keep the error panel.
-        if (isOfflineSocialError(me.error)) {
-          setOffline(true);
-          setLoading(false);
-          return;
-        }
-        setLoadError(describeSocialError(me.error, me.message));
-        setLoading(false);
-        return;
-      }
-      setMyProfile(me.data);
-      const [friends, incoming, outgoing, blocked] = await Promise.all([
-        listFriends(),
-        listIncomingRequests(),
-        listOutgoingRequests(),
-        listBlocked(),
-      ]);
-      const failed = [friends, incoming, outgoing, blocked].find((r) => !r.ok);
-      if (failed && !failed.ok) {
-        // Same as above: an unreachable backend degrades to the offline
-        // state with whatever already loaded, never a hard failure.
-        if (isOfflineSocialError(failed.error)) {
-          setOffline(true);
-          setLoading(false);
-          return;
-        }
-        setLoadError(describeSocialError(failed.error, failed.message));
-        setLoading(false);
-        return;
-      }
-      const friendList = friends.ok ? friends.data : [];
-      const incomingList = incoming.ok ? incoming.data : [];
-      const outgoingList = outgoing.ok ? outgoing.data : [];
-      const blockedList = blocked.ok ? blocked.data : [];
-      setFriendRows(friendList);
-      setIncomingRows(incomingList);
-      setOutgoingRows(outgoingList);
-      setBlockedRows(blockedList);
-      const ids = new Set<string>();
-      for (const row of [...friendList, ...incomingList, ...outgoingList, ...blockedList]) {
-        const other = otherUserId(row, myId);
-        if (other) ids.add(other);
-      }
-      const fetched = await getProfilesByIds([...ids]);
-      if (fetched.ok) {
-        setProfiles(new Map(fetched.data.map((p) => [p.id, p])));
-      }
-      // My invite code: only once my profile row exists.
-      if (me.data) {
-        const code = await ensureInviteCode(() => generateInviteCode());
-        if (code.ok) setInviteCode(code.data);
-      }
-      setLoading(false);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     },
     [configured, myId],
   );
+
+  async function loadAllInner(quiet = false) {
+    if (!configured || !myId) {
+      setLoading(false);
+      return;
+    }
+    if (!quiet) setLoading(true);
+    setLoadError(null);
+    setOffline(false);
+    const me = await getMyProfile();
+    if (!me.ok) {
+      // A network failure means the backend is unreachable, not that the
+      // page failed: render the offline state (empty lists + notice) and
+      // keep any previously loaded data, instead of a hard error panel.
+      // Anything else is a real failure — keep the error panel.
+      if (isOfflineSocialError(me.error)) {
+        setOffline(true);
+        setLoading(false);
+        return;
+      }
+      setLoadError(describeSocialError(me.error, me.message));
+      setLoading(false);
+      return;
+    }
+    setMyProfile(me.data);
+    const [friends, incoming, outgoing, blocked] = await Promise.all([
+      listFriends(),
+      listIncomingRequests(),
+      listOutgoingRequests(),
+      listBlocked(),
+    ]);
+    const failed = [friends, incoming, outgoing, blocked].find((r) => !r.ok);
+    if (failed && !failed.ok) {
+      // Same as above: an unreachable backend degrades to the offline
+      // state with whatever already loaded, never a hard failure.
+      if (isOfflineSocialError(failed.error)) {
+        setOffline(true);
+        setLoading(false);
+        return;
+      }
+      setLoadError(describeSocialError(failed.error, failed.message));
+      setLoading(false);
+      return;
+    }
+    const friendList = friends.ok ? friends.data : [];
+    const incomingList = incoming.ok ? incoming.data : [];
+    const outgoingList = outgoing.ok ? outgoing.data : [];
+    const blockedList = blocked.ok ? blocked.data : [];
+    setFriendRows(friendList);
+    setIncomingRows(incomingList);
+    setOutgoingRows(outgoingList);
+    setBlockedRows(blockedList);
+    const ids = new Set<string>();
+    for (const row of [...friendList, ...incomingList, ...outgoingList, ...blockedList]) {
+      const other = otherUserId(row, myId);
+      if (other) ids.add(other);
+    }
+    const fetched = await getProfilesByIds([...ids]);
+    if (fetched.ok) {
+      setProfiles(new Map(fetched.data.map((p) => [p.id, p])));
+    }
+    // My invite code: only once my profile row exists.
+    if (me.data) {
+      const code = await ensureInviteCode(() => generateInviteCode());
+      if (code.ok) setInviteCode(code.data);
+    }
+    setLoading(false);
+  }
 
   useEffect(() => {
     void loadAll();
@@ -318,9 +345,14 @@ function FriendsPage() {
       study_reason: settings.studyReason,
       focus_subjects: settings.focusSubjects,
       daily_goal: settings.dailyGoal,
-    }).then((result) => {
-      if (result.ok && result.data) void loadAll(true);
-    });
+    })
+      .then((result) => {
+        if (result.ok && result.data) void loadAll(true);
+      })
+      .catch(() => {
+        // Backfill is hardening only; a failure leaves the
+        // set-up-your-profile panel, never a crashed page.
+      });
     // Runs once per mount; settings are read at that moment only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [configured, myId]);

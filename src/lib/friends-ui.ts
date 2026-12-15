@@ -133,7 +133,9 @@ export function describeSocialError(error: SocialErrorCode, fallback: string): s
 
 /** "@username" for display, falling back to a short id when none is claimed. */
 export function displayHandle(profile: Pick<PublicProfileSummary, "username" | "id">): string {
-  return profile.username ? `@${profile.username}` : `user-${profile.id.slice(0, 8)}`;
+  if (profile.username) return `@${profile.username}`;
+  // A malformed row without an id must not crash the Friends page.
+  return profile.id ? `user-${profile.id.slice(0, 8)}` : "user-unknown";
 }
 
 /**
