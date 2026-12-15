@@ -1,5 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Copy, Download, FileJson, CheckCircle2, XCircle, BookOpen, BookMarked } from "lucide-react";
+import {
+  Copy,
+  Download,
+  FileJson,
+  CheckCircle2,
+  XCircle,
+  BookOpen,
+  BookMarked,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
@@ -61,6 +69,7 @@ function FormatPage() {
   return (
     <div className="max-w-5xl">
       <PageHeader
+        eyebrow="Reference"
         title="Content Format Repository"
         description="Complete JSON specifications for all Knowly content types. Copy samples, validate before importing, and reference field documentation."
       />
@@ -93,247 +102,254 @@ function FormatPage() {
 
       {/* Tab panels crossfade on swap instead of hard-cutting. */}
       <div key={activeTab} className="anim-fade-in">
-      {/* Deck Format */}
-      {activeTab === "deck" && (
-        <>
-          <section className="panel p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <FileJson className="size-4 text-primary" /> Complete sample deck
-                </h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  A full deck with questions. Copy this to use as a template for your AI prompt.
-                </p>
+        {/* Deck Format */}
+        {activeTab === "deck" && (
+          <>
+            <section className="panel p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-[-0.01em]">
+                    <FileJson className="size-4 text-primary" /> Complete sample deck
+                  </h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    A full deck with questions. Copy this to use as a template for your AI prompt.
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(SAMPLE_DECK_JSON);
+                      toast.success("Sample copied");
+                    }}
+                  >
+                    <Copy className="size-3.5" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const blob = new Blob([SAMPLE_DECK_JSON], { type: "application/json" });
+                      void downloadOrShare(blob, "knowly-sample-deck.json");
+                    }}
+                  >
+                    <Download className="size-3.5" />
+                  </Button>
+                </div>
               </div>
-              <div className="flex gap-2">
+              <pre className="mt-4 max-h-[420px] overflow-auto rounded-3xl border border-border bg-surface-2/60 p-5 font-mono text-xs leading-6">
+                {SAMPLE_DECK_JSON}
+              </pre>
+            </section>
+
+            <section className="panel mt-6 p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-[-0.01em]">
+                    <FileJson className="size-4 text-primary" /> Question pack
+                  </h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Add questions to an existing deck without re-uploading the entire deck.
+                  </p>
+                </div>
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    navigator.clipboard.writeText(SAMPLE_DECK_JSON);
-                    toast.success("Sample copied");
+                    navigator.clipboard.writeText(SAMPLE_QUESTIONS_JSON);
+                    toast.success("Question pack sample copied");
                   }}
                 >
                   <Copy className="size-3.5" />
                 </Button>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    const blob = new Blob([SAMPLE_DECK_JSON], { type: "application/json" });
-                    void downloadOrShare(blob, "knowly-sample-deck.json");
-                  }}
-                >
-                  <Download className="size-3.5" />
-                </Button>
               </div>
-            </div>
-            <pre className="mt-4 max-h-[420px] overflow-auto rounded-xl bg-surface-2/70 p-4 font-mono text-[11px] leading-relaxed">
-              {SAMPLE_DECK_JSON}
-            </pre>
-          </section>
+              <pre className="mt-4 max-h-80 overflow-auto rounded-3xl border border-border bg-surface-2/60 p-5 font-mono text-xs leading-6 text-muted-foreground">
+                {SAMPLE_QUESTIONS_JSON}
+              </pre>
+            </section>
 
-          <section className="panel mt-6 p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <FileJson className="size-4 text-primary" /> Question pack
-                </h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Add questions to an existing deck without re-uploading the entire deck.
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  navigator.clipboard.writeText(SAMPLE_QUESTIONS_JSON);
-                  toast.success("Question pack sample copied");
-                }}
-              >
-                <Copy className="size-3.5" />
-              </Button>
-            </div>
-            <pre className="mt-4 max-h-80 overflow-auto rounded-xl bg-surface-2/70 p-4 font-mono text-[11px] leading-relaxed text-muted-foreground">
-              {SAMPLE_QUESTIONS_JSON}
-            </pre>
-          </section>
-
-          <section className="panel mt-6 overflow-hidden">
-            <h2 className="border-b border-border p-6 pb-4 text-sm font-semibold">Field reference</h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-surface-2/60 text-xs uppercase tracking-wide text-muted-foreground">
-                  <tr>
-                    <th className="px-6 py-3">Field</th>
-                    <th className="px-6 py-3">Type</th>
-                    <th className="px-6 py-3">Required</th>
-                    <th className="px-6 py-3">Notes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {FIELD_DOCS.map((f) => (
-                    <tr key={f.field} className="border-t border-border align-top">
-                      <td className="px-6 py-3 font-mono text-xs text-primary">{f.field}</td>
-                      <td className="px-6 py-3 font-mono text-[11px] text-muted-foreground">
-                        {f.type}
-                      </td>
-                      <td className="px-6 py-3 text-xs">{f.required ? "Yes" : "Optional"}</td>
-                      <td className="px-6 py-3 text-xs text-muted-foreground">{f.note}</td>
+            <section className="panel mt-6 overflow-hidden">
+              <h2 className="border-b border-border px-6 py-5 font-display text-lg font-semibold tracking-[-0.01em]">
+                Field reference
+              </h2>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-surface-2/60 text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th className="px-6 py-3">Field</th>
+                      <th className="px-6 py-3">Type</th>
+                      <th className="px-6 py-3">Required</th>
+                      <th className="px-6 py-3">Notes</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
-      )}
-
-      {/* Course Format */}
-      {activeTab === "course" && (
-        <>
-          <section className="panel p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <BookOpen className="size-4 text-accent" /> Complete sample course
-                </h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  A full course with modules, lessons, checkpoints, and a final exam.
-                </p>
+                  </thead>
+                  <tbody>
+                    {FIELD_DOCS.map((f) => (
+                      <tr key={f.field} className="border-t border-border align-top">
+                        <td className="px-6 py-3 font-mono text-xs text-primary">{f.field}</td>
+                        <td className="px-6 py-3 font-mono text-[11px] text-muted-foreground">
+                          {f.type}
+                        </td>
+                        <td className="px-6 py-3 text-xs">{f.required ? "Yes" : "Optional"}</td>
+                        <td className="px-6 py-3 text-xs text-muted-foreground">{f.note}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    navigator.clipboard.writeText(SAMPLE_COURSE_JSON);
-                    toast.success("Sample copied");
-                  }}
-                >
-                  <Copy className="size-3.5" />
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    const blob = new Blob([SAMPLE_COURSE_JSON], { type: "application/json" });
-                    void downloadOrShare(blob, "knowly-sample-course.json");
-                  }}
-                >
-                  <Download className="size-3.5" />
-                </Button>
-              </div>
-            </div>
-            <pre className="mt-4 max-h-[420px] overflow-auto rounded-xl bg-surface-2/70 p-4 font-mono text-[11px] leading-relaxed">
-              {SAMPLE_COURSE_JSON}
-            </pre>
-          </section>
+            </section>
+          </>
+        )}
 
-          <section className="panel mt-6 overflow-hidden">
-            <h2 className="border-b border-border p-6 pb-4 text-sm font-semibold">Course field reference</h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-surface-2/60 text-xs uppercase tracking-wide text-muted-foreground">
-                  <tr>
-                    <th className="px-6 py-3">Field</th>
-                    <th className="px-6 py-3">Type</th>
-                    <th className="px-6 py-3">Required</th>
-                    <th className="px-6 py-3">Notes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {COURSE_FIELD_DOCS.map((f) => (
-                    <tr key={f.field} className="border-t border-border align-top">
-                      <td className="px-6 py-3 font-mono text-xs text-accent">{f.field}</td>
-                      <td className="px-6 py-3 font-mono text-[11px] text-muted-foreground">
-                        {f.type}
-                      </td>
-                      <td className="px-6 py-3 text-xs">{f.required ? "Yes" : "Optional"}</td>
-                      <td className="px-6 py-3 text-xs text-muted-foreground">{f.note}</td>
+        {/* Course Format */}
+        {activeTab === "course" && (
+          <>
+            <section className="panel p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-[-0.01em]">
+                    <BookOpen className="size-4 text-accent" /> Complete sample course
+                  </h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    A full course with modules, lessons, checkpoints, and a final exam.
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(SAMPLE_COURSE_JSON);
+                      toast.success("Sample copied");
+                    }}
+                  >
+                    <Copy className="size-3.5" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const blob = new Blob([SAMPLE_COURSE_JSON], { type: "application/json" });
+                      void downloadOrShare(blob, "knowly-sample-course.json");
+                    }}
+                  >
+                    <Download className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+              <pre className="mt-4 max-h-[420px] overflow-auto rounded-3xl border border-border bg-surface-2/60 p-5 font-mono text-xs leading-6">
+                {SAMPLE_COURSE_JSON}
+              </pre>
+            </section>
+
+            <section className="panel mt-6 overflow-hidden">
+              <h2 className="border-b border-border px-6 py-5 font-display text-lg font-semibold tracking-[-0.01em]">
+                Course field reference
+              </h2>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-surface-2/60 text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th className="px-6 py-3">Field</th>
+                      <th className="px-6 py-3">Type</th>
+                      <th className="px-6 py-3">Required</th>
+                      <th className="px-6 py-3">Notes</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
-      )}
-
-      {/* Module Format */}
-      {activeTab === "module" && (
-        <>
-          <section className="panel p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <BookMarked className="size-4 text-chart-2" /> Complete sample module
-                </h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  A standalone learning module with blocks, questions, and linked decks.
-                </p>
+                  </thead>
+                  <tbody>
+                    {COURSE_FIELD_DOCS.map((f) => (
+                      <tr key={f.field} className="border-t border-border align-top">
+                        <td className="px-6 py-3 font-mono text-xs text-accent">{f.field}</td>
+                        <td className="px-6 py-3 font-mono text-[11px] text-muted-foreground">
+                          {f.type}
+                        </td>
+                        <td className="px-6 py-3 text-xs">{f.required ? "Yes" : "Optional"}</td>
+                        <td className="px-6 py-3 text-xs text-muted-foreground">{f.note}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    navigator.clipboard.writeText(SAMPLE_MODULE_JSON);
-                    toast.success("Sample copied");
-                  }}
-                >
-                  <Copy className="size-3.5" />
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    const blob = new Blob([SAMPLE_MODULE_JSON], { type: "application/json" });
-                    void downloadOrShare(blob, "knowly-sample-module.json");
-                  }}
-                >
-                  <Download className="size-3.5" />
-                </Button>
-              </div>
-            </div>
-            <pre className="mt-4 max-h-[420px] overflow-auto rounded-xl bg-surface-2/70 p-4 font-mono text-[11px] leading-relaxed">
-              {SAMPLE_MODULE_JSON}
-            </pre>
-          </section>
+            </section>
+          </>
+        )}
 
-          <section className="panel mt-6 overflow-hidden">
-            <h2 className="border-b border-border p-6 pb-4 text-sm font-semibold">Module field reference</h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-surface-2/60 text-xs uppercase tracking-wide text-muted-foreground">
-                  <tr>
-                    <th className="px-6 py-3">Field</th>
-                    <th className="px-6 py-3">Type</th>
-                    <th className="px-6 py-3">Required</th>
-                    <th className="px-6 py-3">Notes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {MODULE_FIELD_DOCS.map((f) => (
-                    <tr key={f.field} className="border-t border-border align-top">
-                      <td className="px-6 py-3 font-mono text-xs text-chart-2">{f.field}</td>
-                      <td className="px-6 py-3 font-mono text-[11px] text-muted-foreground">
-                        {f.type}
-                      </td>
-                      <td className="px-6 py-3 text-xs">{f.required ? "Yes" : "Optional"}</td>
-                      <td className="px-6 py-3 text-xs text-muted-foreground">{f.note}</td>
+        {/* Module Format */}
+        {activeTab === "module" && (
+          <>
+            <section className="panel p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-[-0.01em]">
+                    <BookMarked className="size-4 text-chart-2" /> Complete sample module
+                  </h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    A standalone learning module with blocks, questions, and linked decks.
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(SAMPLE_MODULE_JSON);
+                      toast.success("Sample copied");
+                    }}
+                  >
+                    <Copy className="size-3.5" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const blob = new Blob([SAMPLE_MODULE_JSON], { type: "application/json" });
+                      void downloadOrShare(blob, "knowly-sample-module.json");
+                    }}
+                  >
+                    <Download className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+              <pre className="mt-4 max-h-[420px] overflow-auto rounded-3xl border border-border bg-surface-2/60 p-5 font-mono text-xs leading-6">
+                {SAMPLE_MODULE_JSON}
+              </pre>
+            </section>
+
+            <section className="panel mt-6 overflow-hidden">
+              <h2 className="border-b border-border px-6 py-5 font-display text-lg font-semibold tracking-[-0.01em]">
+                Module field reference
+              </h2>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-surface-2/60 text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th className="px-6 py-3">Field</th>
+                      <th className="px-6 py-3">Type</th>
+                      <th className="px-6 py-3">Required</th>
+                      <th className="px-6 py-3">Notes</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
-      )}
-
+                  </thead>
+                  <tbody>
+                    {MODULE_FIELD_DOCS.map((f) => (
+                      <tr key={f.field} className="border-t border-border align-top">
+                        <td className="px-6 py-3 font-mono text-xs text-chart-2">{f.field}</td>
+                        <td className="px-6 py-3 font-mono text-[11px] text-muted-foreground">
+                          {f.type}
+                        </td>
+                        <td className="px-6 py-3 text-xs">{f.required ? "Yes" : "Optional"}</td>
+                        <td className="px-6 py-3 text-xs text-muted-foreground">{f.note}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        )}
       </div>
 
       {/* Validator Section */}
       <section className="panel mt-6 p-6">
-        <h2 className="text-sm font-semibold">Check before you import</h2>
+        <h2 className="font-display text-lg font-semibold tracking-[-0.01em]">
+          Check before you import
+        </h2>
         <p className="mt-1 text-xs text-muted-foreground">
           Paste any JSON here to validate it — nothing gets added yet.
         </p>
@@ -354,11 +370,14 @@ function FormatPage() {
           >
             Validate
           </Button>
-          <Button variant="ghost" onClick={() => {
-            if (activeTab === "deck") setTest(SAMPLE_DECK_JSON);
-            else if (activeTab === "course") setTest(SAMPLE_COURSE_JSON);
-            else setTest(SAMPLE_MODULE_JSON);
-          }}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              if (activeTab === "deck") setTest(SAMPLE_DECK_JSON);
+              else if (activeTab === "course") setTest(SAMPLE_COURSE_JSON);
+              else setTest(SAMPLE_MODULE_JSON);
+            }}
+          >
             Load sample
           </Button>
         </div>

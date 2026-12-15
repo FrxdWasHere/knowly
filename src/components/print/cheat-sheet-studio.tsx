@@ -72,9 +72,9 @@ function Pill({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+        "press min-h-11 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40",
         active
-          ? "border-primary bg-primary/15 text-primary"
+          ? "border-primary bg-primary text-primary-foreground shadow-sheet"
           : "text-muted-foreground hover:text-foreground",
       )}
     >
@@ -201,7 +201,10 @@ export function CheatSheetPrintStudio({
         warnings,
         { signal: controller.signal },
       );
-      const result = await downloadBlob(blob, `${sanitizeDocxFilename(sheet.title, "cheat sheet")} — cheat sheet.docx`);
+      const result = await downloadBlob(
+        blob,
+        `${sanitizeDocxFilename(sheet.title, "cheat sheet")} — cheat sheet.docx`,
+      );
       if (result === "cancelled") return;
       toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
         description: warningsToastDescription(warnings),
@@ -244,7 +247,7 @@ export function CheatSheetPrintStudio({
       <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         <div className="space-y-6 self-start print-hide">
           {sidebarTop}
-          <div className="panel space-y-5 p-5">
+          <div className="panel space-y-5 p-6">
             {editIntro}
 
             {cheatSheetExceedsPageBudget(sheet) && (
@@ -253,16 +256,14 @@ export function CheatSheetPrintStudio({
                 className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-800 dark:text-amber-200"
               >
                 This sheet has {cheatSheetStats(sheet).sections} sections and{" "}
-                {cheatSheetStats(sheet).points} points — more than a one-page card holds, so it
-                will print across several pages. Split it into a second sheet, or trim sections,
-                to keep it a cheat sheet.
+                {cheatSheetStats(sheet).points} points — more than a one-page card holds, so it will
+                print across several pages. Split it into a second sheet, or trim sections, to keep
+                it a cheat sheet.
               </p>
             )}
 
             <div className={cn("space-y-3", editIntro && "border-t border-border pt-4")}>
-              <p className="text-xs font-semibold text-muted-foreground">
-                Print options
-              </p>
+              <p className="eyebrow">Print options</p>
               <div className="space-y-2">
                 <span className="text-xs font-medium">Paper theme</span>
                 <PaperThemePicker
@@ -357,7 +358,9 @@ export function CheatSheetPrintStudio({
                 <div className="flex flex-wrap gap-1.5">
                   <Pill
                     active={printOptions.spacing === "compact"}
-                    onClick={() => setPrintOptions((current) => ({ ...current, spacing: "compact" }))}
+                    onClick={() =>
+                      setPrintOptions((current) => ({ ...current, spacing: "compact" }))
+                    }
                   >
                     Compact
                   </Pill>
@@ -376,8 +379,7 @@ export function CheatSheetPrintStudio({
                     <Pill
                       key={scale.id}
                       active={
-                        printOptions.fontSize === scale.id &&
-                        printOptions.fontSizePt === undefined
+                        printOptions.fontSize === scale.id && printOptions.fontSizePt === undefined
                       }
                       onClick={() =>
                         setPrintOptions((current) => ({
@@ -417,8 +419,8 @@ export function CheatSheetPrintStudio({
                   }}
                 />
                 <p className="text-[11px] leading-4 text-muted-foreground">
-                  How much white space the printer leaves around the card. The theme applies on screen
-                  too — the sheet is paper, not app chrome.
+                  How much white space the printer leaves around the card. The theme applies on
+                  screen too — the sheet is paper, not app chrome.
                 </p>
               </div>
 
@@ -428,9 +430,7 @@ export function CheatSheetPrintStudio({
               <div className="space-y-2">
                 <span className="text-xs font-medium">Fits on one page</span>
                 {measuredFit === null ? (
-                  <p className="text-xs leading-5 text-muted-foreground">
-                    Measuring the sheet…
-                  </p>
+                  <p className="text-xs leading-5 text-muted-foreground">Measuring the sheet…</p>
                 ) : measuredFit.fitsOnePage ? (
                   <p className="text-xs leading-5 text-muted-foreground">
                     Fits on one page
@@ -444,24 +444,20 @@ export function CheatSheetPrintStudio({
                   </p>
                 ) : (
                   <p className="text-xs leading-5 text-muted-foreground">
-                    <span className="font-semibold text-foreground">
-                      Still over one page
-                    </span>{" "}
-                    — about {Math.round((measuredFit.contentHeightPx * 25.4) / 96)}mm
-                    of {Math.round((measuredFit.availableHeightPx * 25.4) / 96)}mm
+                    <span className="font-semibold text-foreground">Still over one page</span> —
+                    about {Math.round((measuredFit.contentHeightPx * 25.4) / 96)}mm of{" "}
+                    {Math.round((measuredFit.availableHeightPx * 25.4) / 96)}mm
                     {measuredFit.autoScale
                       ? " even at the smallest auto-scale (0.7×)"
                       : " with auto-scale off"}
-                    . Compact shrinks the type and gaps to pull it back, or split
-                    the sheet.
+                    . Compact shrinks the type and gaps to pull it back, or split the sheet.
                   </p>
                 )}
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-xs font-medium">Auto-scale to fill the page</p>
                     <p className="text-[11px] leading-4 text-muted-foreground">
-                      Scales the type up to fill dead space, or down to fit on one
-                      page (0.7×–1.5×).
+                      Scales the type up to fill dead space, or down to fit on one page (0.7×–1.5×).
                     </p>
                   </div>
                   <Switch
@@ -478,9 +474,9 @@ export function CheatSheetPrintStudio({
                     onClick={() => setPrintOptions((current) => ({ ...current, compact: true }))}
                     aria-pressed={printOptions.compact}
                     className={cn(
-                      "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+                      "press min-h-11 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40",
                       printOptions.compact
-                        ? "border-primary bg-primary/15 text-primary"
+                        ? "border-primary bg-primary text-primary-foreground shadow-sheet"
                         : "text-muted-foreground hover:text-foreground",
                     )}
                   >
@@ -490,7 +486,7 @@ export function CheatSheetPrintStudio({
                     <button
                       type="button"
                       onClick={() => setPrintOptions((current) => ({ ...current, compact: false }))}
-                      className="rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                      className="press min-h-11 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold text-muted-foreground transition-paper hover:border-primary/40 hover:text-foreground"
                     >
                       Normal size
                     </button>
@@ -533,7 +529,7 @@ export function CheatSheetPrintStudio({
         </div>
 
         <div className="cheat-sheet-preview min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-          <div className="preview-stage min-w-0 rounded-3xl bg-surface-2/40 p-6 sm:p-8">
+          <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 sm:p-8">
             <CheatSheetSheet
               sheet={sheet}
               theme={printOptions.theme}

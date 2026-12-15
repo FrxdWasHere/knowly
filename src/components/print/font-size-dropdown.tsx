@@ -1,12 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import {
   FONT_SIZE_PT_MAX,
@@ -54,18 +49,13 @@ export function FontSizeDropdown({
   className?: string;
 }) {
   const effectivePt = fontSizePt ?? scalePt;
-  const isPreset =
-    fontSizePt !== undefined && FONT_SIZE_PT_OPTIONS.includes(fontSizePt);
+  const isPreset = fontSizePt !== undefined && FONT_SIZE_PT_OPTIONS.includes(fontSizePt);
   const [customOpen, setCustomOpen] = useState(false);
   const customInputRef = useRef<HTMLInputElement | null>(null);
   // A non-preset point size (typed earlier, or loaded from a save) shows
   // its own entry box; "Custom…" opens one for a fresh value.
   const showCustom = customOpen || (fontSizePt !== undefined && !isPreset);
-  const selectValue = isPreset
-    ? String(fontSizePt)
-    : showCustom
-      ? CUSTOM_VALUE
-      : "";
+  const selectValue = isPreset ? String(fontSizePt) : showCustom ? CUSTOM_VALUE : "";
 
   const applyCustom = () => {
     const raw = customInputRef.current?.value;
@@ -77,7 +67,7 @@ export function FontSizeDropdown({
 
   return (
     <div className={cn("space-y-2", className)}>
-      <span className="text-xs font-medium">{label}</span>
+      <span className="eyebrow">{label}</span>
       <div className="flex flex-wrap items-center gap-2">
         <Select
           value={selectValue}
@@ -92,7 +82,7 @@ export function FontSizeDropdown({
           }}
         >
           <SelectTrigger
-            className="w-[118px]"
+            className="min-h-11 w-[132px] tabular-nums"
             aria-label={label}
             title={
               fontSizePt !== undefined
@@ -115,7 +105,7 @@ export function FontSizeDropdown({
           <Input
             ref={customInputRef}
             type="number"
-            className="w-[84px]"
+            className="min-h-11 w-[96px] tabular-nums"
             min={FONT_SIZE_PT_MIN}
             max={FONT_SIZE_PT_MAX}
             step={0.5}
@@ -134,8 +124,8 @@ export function FontSizeDropdown({
         )}
       </div>
       <p className="text-[11px] leading-4 text-muted-foreground">
-        Point size, like Word — applies at once. Pick a Small / Normal /
-        Large preset to go back to preset sizes.
+        Point size, like Word — applies at once. Pick a Small / Normal / Large preset to go back to
+        preset sizes.
       </p>
     </div>
   );

@@ -18,8 +18,8 @@ function DeckFlashcardsPage() {
   if (!deck) {
     return (
       <AppPage>
-        <div className="panel mx-auto max-w-lg p-8 text-center">
-          <Layers className="mx-auto size-8 text-muted-foreground" />
+        <div className="empty-state mx-auto max-w-lg">
+          <Layers className="size-8 text-primary" />
           <h1 className="mt-4 font-display text-xl font-semibold">Deck not found</h1>
           <Button asChild className="mt-5">
             <Link to="/decks">Back to decks</Link>

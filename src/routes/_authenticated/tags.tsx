@@ -4,7 +4,6 @@ import { Hash, Lightbulb, Layers, Search, ChevronDown, ChevronRight } from "luci
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { MathText } from "@/components/math/math-text";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useKnowly } from "@/store/knowly";
@@ -127,6 +126,7 @@ function TagExplorerPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Library"
         title="Tag & Concept Explorer"
         description="Every label across your library in one place. Pick a tag or concept to see exactly which cards carry it, which decks they live in, and how well you know them."
         action={
@@ -136,17 +136,26 @@ function TagExplorerPage() {
         }
       />
 
-      <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section
+        className="bento-grid mb-6 sm:grid-cols-2 lg:grid-cols-4"
+        aria-label="Library labels at a glance"
+      >
         {stats.map((s) => (
-          <div key={s.label} className="panel p-5">
-            <s.icon className="size-4 text-primary" />
-            <p className="mt-3 font-display text-2xl font-bold">{s.value}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{s.label}</p>
+          <div key={s.label} className="bento-cell">
+            <span className="icon-tile size-10 bg-primary/10 text-primary">
+              <s.icon className="size-4" aria-hidden />
+            </span>
+            <p className="kpi-value mt-4">{s.value}</p>
+            <p className="kpi-label mt-1.5">{s.label}</p>
           </div>
         ))}
       </section>
 
-      <section className="panel mb-6 flex flex-wrap items-center gap-3 p-5">
+      <section
+        className="panel-quiet mb-6 flex flex-wrap items-center gap-3 p-4 sm:p-5"
+        role="search"
+        aria-label="Tag filters"
+      >
         <div className="relative min-w-56 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -170,15 +179,16 @@ function TagExplorerPage() {
         </div>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-        <section className="panel p-5">
-          <h2 className="text-sm font-semibold">Labels</h2>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+        <section className="panel p-5 sm:p-6 lg:sticky lg:top-24">
+          <p className="eyebrow mb-2">Browse</p>
+          <h2 className="font-display text-lg font-semibold tracking-tight">Labels</h2>
           {filtered.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">
+            <p className="mt-4 text-sm leading-6 text-muted-foreground">
               Nothing matches. Add tags or concepts to your cards and they will show up here.
             </p>
           ) : (
-            <ul className="mt-4 space-y-1.5">
+            <ul className="mt-5 space-y-2">
               {filtered.map((e) => (
                 <li key={e.key}>
                   <button
@@ -188,10 +198,10 @@ function TagExplorerPage() {
                       setOpen(null);
                     }}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors",
+                      "press flex min-h-11 w-full items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition-colors",
                       selected === e.key
-                        ? "border-primary/50 bg-primary/10"
-                        : "border-border hover:bg-surface-hover",
+                        ? "border-primary/40 bg-primary/10"
+                        : "border-border bg-surface hover:border-primary/40 hover:bg-surface-2",
                     )}
                   >
                     {e.kind === "tag" ? (
@@ -210,9 +220,7 @@ function TagExplorerPage() {
                         {e.accuracy}%
                       </span>
                     )}
-                    <Badge variant="outline" className="shrink-0 text-[11px]">
-                      {e.cards.length}
-                    </Badge>
+                    <span className="chip shrink-0 tabular-nums">{e.cards.length}</span>
                   </button>
                 </li>
               ))}
@@ -220,31 +228,40 @@ function TagExplorerPage() {
           )}
         </section>
 
-        <section className="panel p-6">
+        <section className="panel p-5 sm:p-6">
           {!active ? (
-            <p className="text-sm text-muted-foreground">
-              Pick a tag or concept on the left to see every card that carries it.
-            </p>
+            <div className="empty-state border-0 py-10">
+              <span className="icon-tile size-12 bg-primary/10 text-primary">
+                <Hash className="size-5" aria-hidden />
+              </span>
+              <p className="max-w-md text-sm leading-6">
+                Pick a tag or concept on the left to see every card that carries it.
+              </p>
+            </div>
           ) : (
             <>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-display text-xl font-bold">{active.label}</h2>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <h2 className="font-display text-2xl font-semibold tracking-tight">
+                    {active.label}
+                  </h2>
+                  <p className="mt-1.5 text-sm text-muted-foreground">
                     {active.cards.length} card{active.cards.length === 1 ? "" : "s"} ·{" "}
                     {active.mastered} mastered · {active.deckTitles.length} deck
                     {active.deckTitles.length === 1 ? "" : "s"}
                     {active.accuracy !== null ? ` · ${active.accuracy}% accuracy` : ""}
                   </p>
                 </div>
-                <Badge variant="outline">{active.kind === "tag" ? "Tag" : "Concept"}</Badge>
+                <span className="chip border-primary/25 bg-primary/10 text-primary">
+                  {active.kind === "tag" ? "Tag" : "Concept"}
+                </span>
               </div>
 
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {active.deckTitles.map((t) => (
-                  <Badge key={t} variant="secondary" className="text-[11px]">
+                  <span key={t} className="chip">
                     <MathText text={t} />
-                  </Badge>
+                  </span>
                 ))}
               </div>
 
@@ -253,10 +270,10 @@ function TagExplorerPage() {
                   const id = `${deck.id}-${question.id}`;
                   const expanded = open === id;
                   return (
-                    <li key={id} className="rounded-lg border border-border px-4 py-3">
+                    <li key={id} className="panel-quiet px-4 py-2">
                       <button
                         type="button"
-                        className="flex w-full items-start gap-2 text-left"
+                        className="press flex min-h-11 w-full items-start gap-2.5 rounded-2xl py-2 text-left"
                         onClick={() => setOpen(expanded ? null : id)}
                       >
                         {expanded ? (
@@ -265,10 +282,10 @@ function TagExplorerPage() {
                           <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                         )}
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium">
+                          <span className="block truncate text-[15px] font-medium leading-6">
                             <MathText text={question.question} />
                           </span>
-                          <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                             <span className="inline-flex items-center gap-1.5">
                               <span
                                 className="size-2 rounded-full"
@@ -290,13 +307,13 @@ function TagExplorerPage() {
                         </span>
                       </button>
                       {expanded && (
-                        <div className="mt-3 space-y-2 border-t border-border pt-3 text-sm">
+                        <div className="mt-2 space-y-3 border-t border-border py-4 text-sm leading-6">
                           <p>
-                            <span className="text-xs text-muted-foreground">Answer: </span>
+                            <span className="eyebrow mr-2">Answer</span>
                             <MathText text={displayAnswer(question)} />
                           </p>
                           {question.explanation && (
-                            <p className="text-xs text-muted-foreground">
+                            <p className="text-sm leading-6 text-muted-foreground">
                               <MathText text={question.explanation} />
                             </p>
                           )}

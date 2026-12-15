@@ -49,12 +49,18 @@ export function AppPage({ children }: { children: ReactNode }) {
         aria-busy="true"
         aria-label="Loading your study space"
       >
-        <div className="flex flex-col items-center gap-4">
+        <div className="panel anim-fade-up mx-4 flex w-full max-w-sm flex-col items-center gap-5 p-8 text-center">
           <div
             aria-hidden="true"
-            className="size-8 animate-spin rounded-full border-2 border-border border-t-primary"
+            className="size-9 animate-spin rounded-full border-2 border-surface-hover border-t-primary"
           />
-          <p className="text-sm text-muted-foreground">Loading your study space…</p>
+          <div aria-hidden="true" className="w-full space-y-2.5">
+            <div className="skeleton mx-auto h-3.5 w-3/5" />
+            <div className="skeleton mx-auto h-3.5 w-2/5" />
+          </div>
+          <p className="text-sm font-medium text-muted-foreground">
+            Loading your study space…
+          </p>
         </div>
       </div>
     );

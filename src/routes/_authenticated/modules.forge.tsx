@@ -78,10 +78,11 @@ function ModuleForge() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
+        eyebrow="Forge · By hand"
         title="Module Forge"
         description="Hand-build a standalone module block by block. You can add checkpoints, examples and activity squares in the editor."
       />
-      <div className="panel space-y-4 p-5">
+      <div className="panel space-y-4 p-6">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Title</Label>

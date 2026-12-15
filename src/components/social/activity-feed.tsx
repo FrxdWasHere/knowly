@@ -40,33 +40,35 @@ export function FeedList({
 }) {
   if (!items.length) {
     return (
-      <p className="text-sm text-muted-foreground">
-        Nothing here yet — when you or your friends finish a quiz, a deck or a duel, it will
-        show up here.
+      <p className="empty-state text-sm leading-6">
+        Nothing here yet — when you or your friends finish a quiz, a deck or a duel, it will show up
+        here.
       </p>
     );
   }
   return (
     <div>
-      <ul className="space-y-2">
+      <ul className="panel divide-y divide-border overflow-hidden">
         {items.map(({ event, display_name, avatar_emoji, is_verified, is_me }) => {
           const Icon = ACTION_ICON[event.action_type] ?? Activity;
           return (
             <li
               key={event.id}
-              className="flex items-start gap-3 rounded-lg border border-border bg-surface px-3 py-2.5 text-sm"
+              className="flex items-start gap-3.5 px-5 py-4 text-sm transition-colors hover:bg-surface-2/60 sm:px-6"
             >
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-base">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full border border-border bg-primary/10 text-lg">
                 {avatar_emoji}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="font-semibold">{is_me ? "You" : display_name}</span>
                 {!is_me && is_verified ? <VerifiedBadge className="ml-1" /> : null}{" "}
                 <span className="text-muted-foreground">{feedText(event)}</span>
-                {event.xp_earned !== null && event.xp_earned !== undefined && event.xp_earned > 0 && (
-                  <span className="text-muted-foreground"> · +{event.xp_earned} XP</span>
-                )}
-                <span className="block text-xs text-muted-foreground">
+                {event.xp_earned !== null &&
+                  event.xp_earned !== undefined &&
+                  event.xp_earned > 0 && (
+                    <span className="chip ml-1.5 align-middle">+{event.xp_earned} XP</span>
+                  )}
+                <span className="mt-1 block text-xs text-muted-foreground">
                   {relativeTime(event.created_at)}
                   {event.duel_id ? (
                     <>
@@ -74,7 +76,7 @@ export function FeedList({
                       <Link
                         to="/duels/$duelId"
                         params={{ duelId: event.duel_id }}
-                        className="text-primary hover:underline"
+                        className="font-medium text-primary underline-offset-4 hover:underline"
                       >
                         View duel →
                       </Link>
@@ -83,7 +85,9 @@ export function FeedList({
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-1">
-                <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
+                <span className="icon-tile size-9 text-muted-foreground" aria-hidden="true">
+                  <Icon className="size-4" />
+                </span>
                 {is_me && onDelete && (
                   <Button
                     variant="ghost"
@@ -103,7 +107,7 @@ export function FeedList({
         <Button
           variant="outline"
           size="sm"
-          className="mt-3"
+          className="mt-5"
           onClick={onLoadMore}
           disabled={loadingMore}
         >

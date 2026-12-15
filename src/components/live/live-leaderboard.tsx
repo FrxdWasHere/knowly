@@ -34,10 +34,14 @@ export function LiveLeaderboard({
   compact?: boolean;
 }) {
   if (rows.length === 0) {
-    return <p className="text-sm text-muted-foreground">No players yet.</p>;
+    return (
+      <p className="panel-quiet px-5 py-6 text-center text-sm text-muted-foreground">
+        No players yet.
+      </p>
+    );
   }
   return (
-    <ol className="space-y-2">
+    <ol className="space-y-2.5">
       {rows.map((row) => {
         const isMe = row.userId === currentUserId;
         const isHost = row.userId === hostId;
@@ -45,14 +49,16 @@ export function LiveLeaderboard({
           <li
             key={row.userId}
             className={cn(
-              "flex items-center gap-3 rounded-xl border px-3 py-2.5",
-              isMe ? "border-primary/60 bg-primary/5" : "border-border bg-surface",
+              "relative flex items-center gap-3 overflow-hidden rounded-2xl border px-4 py-3 transition-paper",
+              isMe
+                ? "border-primary/40 bg-primary/10 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary"
+                : "border-border bg-surface shadow-sheet",
             )}
           >
             <span
               className={cn(
-                "w-7 shrink-0 text-center text-sm font-bold tabular-nums",
-                row.rank === 1 && !compact ? "text-amber-500" : "text-muted-foreground",
+                "w-7 shrink-0 text-center font-display text-sm font-bold tabular-nums",
+                row.rank === 1 && !compact ? "text-primary" : "text-muted-foreground",
               )}
             >
               {row.rank}
@@ -62,7 +68,7 @@ export function LiveLeaderboard({
                 <span className="truncate">{row.displayName}</span>
                 {verifiedUserIds?.has(row.userId) ? <VerifiedBadge /> : null}
                 {isMe && <span className="shrink-0 text-xs text-muted-foreground">(you)</span>}
-                {isHost && <Crown className="size-3.5 shrink-0 text-amber-500" aria-label="Host" />}
+                {isHost && <Crown className="size-3.5 shrink-0 text-warning" aria-label="Host" />}
               </span>
               <span className="text-xs text-muted-foreground">
                 {row.correctCount} correct · answered {row.answeredCount}
@@ -70,15 +76,15 @@ export function LiveLeaderboard({
             </span>
             <span
               className={cn(
-                "hidden shrink-0 rounded-full px-2 py-0.5 text-xs sm:inline",
+                "hidden shrink-0 rounded-full px-2.5 py-1 text-xs font-medium sm:inline",
                 row.presence === "online" && "bg-success/10 text-success",
-                row.presence === "away" && "bg-amber-500/10 text-amber-600",
-                row.presence === "left" && "bg-muted text-muted-foreground",
+                row.presence === "away" && "bg-warning/15 text-foreground",
+                row.presence === "left" && "bg-surface-2 text-muted-foreground",
               )}
             >
               {PRESENCE_LABEL[row.presence]}
             </span>
-            <span className="w-12 shrink-0 text-right text-sm font-bold tabular-nums">
+            <span className="w-14 shrink-0 text-right font-display text-[15px] font-bold tabular-nums">
               {row.score} pts
             </span>
           </li>

@@ -5,11 +5,7 @@ import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { isSocialConfigured } from "@/lib/social/social-client";
-import {
-  deleteActivityEvent,
-  getFriendsFeed,
-  type FeedItem,
-} from "@/lib/social/activity";
+import { deleteActivityEvent, getFriendsFeed, type FeedItem } from "@/lib/social/activity";
 import { FeedList } from "@/components/social/activity-feed";
 
 export const Route = createFileRoute("/_authenticated/activity")({
@@ -35,7 +31,9 @@ const PAGE_SIZE = 50;
 
 function ActivityPage() {
   const [items, setItems] = useState<FeedItem[]>([]);
-  const [status, setStatus] = useState<"loading" | "unavailable" | "signed-out" | "error" | "ready">("loading");
+  const [status, setStatus] = useState<
+    "loading" | "unavailable" | "signed-out" | "error" | "ready"
+  >("loading");
   const [message, setMessage] = useState("");
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -96,21 +94,26 @@ function ActivityPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Social"
         title="Activity"
         description="What your friends studied — generated from quizzes, decks and duels. Friends only, no posts to write."
       />
       {status === "loading" && (
-        <p className="text-sm text-muted-foreground">Loading your friends' activity…</p>
+        <div className="panel max-w-3xl space-y-3 p-6" role="status">
+          <div className="skeleton h-4 w-2/5" aria-hidden />
+          <div className="skeleton h-4 w-3/5" aria-hidden />
+          <p className="text-sm text-muted-foreground">Loading your friends' activity…</p>
+        </div>
       )}
       {status === "unavailable" && (
-        <p className="text-sm text-muted-foreground">
-          The activity feed needs Knowly's online features, which aren't configured in this
-          install yet.
+        <p className="empty-state max-w-3xl text-sm leading-6">
+          The activity feed needs Knowly's online features, which aren't configured in this install
+          yet.
         </p>
       )}
       {status === "signed-out" && (
-        <p className="text-sm text-muted-foreground">
-          <Link to="/login" className="text-primary hover:underline">
+        <p className="panel max-w-3xl p-6 text-sm leading-6 text-muted-foreground">
+          <Link to="/login" className="font-medium text-primary underline-offset-4 hover:underline">
             Sign in
           </Link>{" "}
           to see your friends' activity.
@@ -125,7 +128,7 @@ function ActivityPage() {
         </div>
       )}
       {status === "ready" && (
-        <div className="max-w-2xl">
+        <div className="max-w-3xl">
           <FeedList
             items={items}
             onDelete={(id) => void remove(id)}

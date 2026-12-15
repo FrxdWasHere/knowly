@@ -284,6 +284,7 @@ function GeneratePage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Prompt Forge"
         title="Prompt Studio · Deck"
         description="Choose what you want to create above, shape the brief, then copy the instructions into the AI you use. Bring the result back to Knowly."
         action={
@@ -303,7 +304,7 @@ function GeneratePage() {
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-6">
-          <section className="panel flex flex-wrap items-center gap-3 p-4">
+          <section className="panel flex flex-wrap items-center gap-3 p-6">
             <div className="flex gap-2">
               {(
                 [
@@ -317,9 +318,9 @@ function GeneratePage() {
                     setMode(m);
                   }}
                   className={cn(
-                    "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+                    "press min-h-11 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40",
                     mode === m
-                      ? "border-primary bg-primary/15 text-primary"
+                      ? "border-primary bg-primary text-primary-foreground shadow-sheet"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -331,7 +332,7 @@ function GeneratePage() {
               <select
                 value={targetId}
                 onChange={(e) => setTargetId(e.target.value)}
-                className="h-9 rounded-md border border-border bg-surface-2/60 px-3 text-xs"
+                className="min-h-11 rounded-full border border-input bg-surface px-4 text-sm"
               >
                 {!state.decks.length && <option value="">No decks yet</option>}
                 {state.decks.map((d) => (
@@ -384,7 +385,7 @@ function GeneratePage() {
                 value={material}
                 onChange={(e) => setMaterial(e.target.value)}
                 placeholder="Paste lecture notes, a textbook chapter, or a summary…"
-                className="min-h-52 font-mono text-xs"
+                className="min-h-52 rounded-2xl bg-surface-2/60 font-mono text-[13px] leading-6"
               />
             </div>
 
@@ -446,7 +447,7 @@ function GeneratePage() {
               )}
             </div>
 
-            <div className="space-y-3 rounded-xl border border-border p-4">
+            <div className="panel-quiet space-y-3 p-5">
               <div>
                 <h3 className="text-sm font-semibold">Learning Path depth</h3>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -474,7 +475,7 @@ function GeneratePage() {
             </div>
 
             {mode === "new" && (
-              <section className="space-y-4 rounded-xl border border-border p-4">
+              <section className="panel-quiet space-y-4 p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-semibold">Learning Path structure</h3>
@@ -536,7 +537,7 @@ function GeneratePage() {
                                     purpose: event.target.value as StagePurpose,
                                   })
                                 }
-                                className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+                                className="min-h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-sm"
                               >
                                 {LEARNING_STAGE_PURPOSES.map((purpose) => (
                                   <option key={purpose} value={purpose}>
@@ -607,9 +608,9 @@ function GeneratePage() {
                     disabled={typesAuto}
                     onClick={() => toggleType(t)}
                     className={cn(
-                      "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+                      "press min-h-11 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40",
                       types.includes(t) && !typesAuto
-                        ? "border-primary bg-primary/15 text-primary"
+                        ? "border-primary bg-primary text-primary-foreground shadow-sheet"
                         : "text-muted-foreground hover:text-foreground",
                       typesAuto && "opacity-40",
                     )}
@@ -651,7 +652,7 @@ function GeneratePage() {
             <div className="space-y-2">
               <Label>Math &amp; science</Label>
               <div className="grid gap-2">
-                <label className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/60 p-3 text-sm">
+                <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border border-border bg-surface-2/60 px-4 py-3 text-sm transition-paper hover:border-primary/40">
                   <input
                     type="checkbox"
                     checked={isSTEM}
@@ -660,7 +661,7 @@ function GeneratePage() {
                   />
                   <span>This is a math or science subject — use clean math notation</span>
                 </label>
-                <label className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/60 p-3 text-sm">
+                <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border border-border bg-surface-2/60 px-4 py-3 text-sm transition-paper hover:border-primary/40">
                   <input
                     type="checkbox"
                     checked={needsEquations}
@@ -669,7 +670,7 @@ function GeneratePage() {
                   />
                   <span>Write equations in LaTeX — Knowly typesets them everywhere</span>
                 </label>
-                <label className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/60 p-3 text-sm">
+                <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border border-border bg-surface-2/60 px-4 py-3 text-sm transition-paper hover:border-primary/40">
                   <input
                     type="checkbox"
                     checked={needsGraphs}
@@ -694,7 +695,7 @@ function GeneratePage() {
           </section>
 
           <section className="panel p-6">
-            <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-[-0.01em]">
               <Save className="size-4 text-primary" /> Saved templates
             </h2>
             <div className="mt-4 flex gap-2">
@@ -714,7 +715,7 @@ function GeneratePage() {
               {state.templates.map((t) => (
                 <li
                   key={t.id}
-                  className="flex items-center justify-between gap-2 rounded-lg bg-surface-2/60 px-3 py-2 text-sm"
+                  className="flex min-h-14 items-center justify-between gap-2 rounded-2xl border border-border bg-surface-2/50 px-4 py-2 text-sm"
                 >
                   <span className="truncate">{t.name}</span>
                   <span className="flex shrink-0 gap-1">
@@ -743,14 +744,12 @@ function GeneratePage() {
 
         <section className="panel flex h-fit flex-col p-6 xl:sticky xl:top-24">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-[-0.01em]">
               <Wand2 className="size-4 text-primary" /> Your instructions, ready to copy
             </h2>
-            <span className="text-xs text-muted-foreground">
-              {prompt.length.toLocaleString()} characters
-            </span>
+            <span className="chip tabular-nums">{prompt.length.toLocaleString()} characters</span>
           </div>
-          <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-xl bg-surface-2/70 p-4 font-mono text-[11px] leading-relaxed text-muted-foreground">
+          <pre className="dot-grid-soft max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-3xl border border-border bg-surface-2/60 p-5 font-mono text-xs leading-6 text-muted-foreground">
             {prompt}
           </pre>
           <div className="mt-4 flex flex-wrap gap-2">

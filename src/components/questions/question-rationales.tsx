@@ -20,11 +20,9 @@ export function QuestionRationales({ question }: { question: Question }) {
     if (!hasExplanations) return null;
 
     return (
-      <div className="mt-3">
-        <p className="text-xs font-semibold text-muted-foreground">
-          Why each option
-        </p>
-        <ul className="mt-2 grid gap-2">
+      <div className="mt-4">
+        <p className="eyebrow">Why each option</p>
+        <ul className="mt-3 grid gap-2.5">
           {choices.map((option) => {
             const correct =
               question.type === "multiple-select"
@@ -34,7 +32,10 @@ export function QuestionRationales({ question }: { question: Question }) {
                 : option.trim().toLowerCase() === question.answer.trim().toLowerCase();
             const explanation = questionOptionExplanation(question, option);
             return (
-              <li key={option} className="flex gap-2 text-sm">
+              <li
+                key={option}
+                className="flex gap-2.5 rounded-2xl bg-surface-2/50 px-4 py-3 text-sm leading-6"
+              >
                 {correct ? (
                   <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
                 ) : (
@@ -64,12 +65,10 @@ export function QuestionRationales({ question }: { question: Question }) {
   if (!question.explanation && !question.incorrectExplanation) return null;
 
   return (
-    <div className="mt-3 space-y-3">
+    <div className="mt-4 space-y-4">
       {question.explanation && (
         <div>
-          <p className="text-xs font-semibold text-muted-foreground">
-            Why this answer is correct
-          </p>
+          <p className="eyebrow">Why this answer is correct</p>
           <p className="mt-1 text-sm text-muted-foreground">
             <MathText text={question.explanation} />
           </p>
@@ -77,9 +76,7 @@ export function QuestionRationales({ question }: { question: Question }) {
       )}
       {question.incorrectExplanation && (
         <div>
-          <p className="text-xs font-semibold text-muted-foreground">
-            Common mistakes
-          </p>
+          <p className="eyebrow">Common mistakes</p>
           <p className="mt-1 text-sm text-muted-foreground">
             <MathText text={question.incorrectExplanation} />
           </p>

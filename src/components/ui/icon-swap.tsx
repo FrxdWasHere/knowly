@@ -34,10 +34,10 @@ export function IconSwap({
       data-icon-swap={active ? "on" : "off"}
       className={cn("relative inline-grid shrink-0 place-items-center", className)}
     >
-      <span className={cn(layer, active ? "scale-100 opacity-100" : "scale-[0.8] opacity-0")}>
+      <span className={cn(layer, active ? "scale-100 opacity-100" : "scale-[0.85] opacity-0")}>
         {on}
       </span>
-      <span className={cn(layer, active ? "scale-[0.8] opacity-0" : "scale-100 opacity-100")}>
+      <span className={cn(layer, active ? "scale-[0.85] opacity-0" : "scale-100 opacity-100")}>
         {off}
       </span>
     </span>

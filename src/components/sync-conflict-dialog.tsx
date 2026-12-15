@@ -29,8 +29,8 @@ function formatUpdatedAt(updatedAt: string | null): string {
 
 function SideCard({ side }: { side: SyncConflictSide }) {
   return (
-    <div className="rounded-xl border border-border bg-surface/60 p-4">
-      <p className="text-sm font-bold">{side.label}</p>
+    <div className="panel-quiet p-5">
+      <p className="font-display text-base font-semibold">{side.label}</p>
       <p className="mt-0.5 text-xs text-muted-foreground">
         Updated {formatUpdatedAt(side.updatedAt)}
       </p>
@@ -81,7 +81,7 @@ export function SyncConflictDialog({
           </DialogDescription>
         </DialogHeader>
         {conflict && (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <SideCard side={conflict.mine} />
             <SideCard side={conflict.theirs} />
           </div>

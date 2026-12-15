@@ -27,11 +27,7 @@ import type { ChatMessage } from "@/lib/social/types";
 /** Minimal sender info: display name for the strip / pane rows. */
 export type ThreadSender = { display_name: string };
 
-function senderName(
-  profiles: Map<string, ThreadSender>,
-  userId: string,
-  myId: string,
-): string {
+function senderName(profiles: Map<string, ThreadSender>, userId: string, myId: string): string {
   if (userId === myId) return "You";
   return profiles.get(userId)?.display_name ?? "Someone";
 }
@@ -63,11 +59,11 @@ export function ChatPinnedStrip({
   if (pinned.length === 0) return null;
   return (
     <div
-      className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-border bg-surface-2/60 px-3 py-1.5"
+      className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-border bg-surface px-4 py-2.5 sm:px-5"
       role="region"
       aria-label={`Pinned messages, ${pinned.length}`}
     >
-      <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-muted-foreground">
+      <span className="eyebrow flex shrink-0 items-center gap-1.5">
         <Pin className="size-3.5" aria-hidden />
         Pinned
       </span>
@@ -77,7 +73,7 @@ export function ChatPinnedStrip({
             type="button"
             onClick={() => onJumpToMessage(message.id)}
             title={`${senderName(profiles, message.sender_id, myId)}: ${message.body}`}
-            className="max-w-56 truncate rounded-full border border-border bg-card px-2.5 py-1 text-left text-xs text-foreground hover:border-primary"
+            className="press min-h-9 max-w-56 truncate rounded-full border border-border bg-surface-2 px-3 py-1.5 text-left text-xs text-foreground shadow-sheet transition-paper hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-primary"
           >
             <span className="font-semibold">{senderName(profiles, message.sender_id, myId)}</span>
             <span className="text-muted-foreground">: {quoteExcerpt(message.body, 60)}</span>
@@ -88,7 +84,7 @@ export function ChatPinnedStrip({
               onClick={() => onUnpin(message)}
               aria-label={`Unpin message from ${senderName(profiles, message.sender_id, myId)}`}
               title="Unpin"
-              className="shrink-0 rounded-full p-0.5 text-muted-foreground hover:text-foreground"
+              className="hit-44 grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-destructive"
             >
               <X className="size-3.5" aria-hidden />
             </button>
@@ -120,7 +116,7 @@ function ThreadRow({
       ? (quotedById.get(message.reply_to_message_id) ?? null)
       : null;
   return (
-    <div className="px-4 py-1.5 hover:bg-surface-2/50">
+    <div className="px-5 py-2 transition-colors hover:bg-surface-2/50">
       <p className="flex flex-wrap items-baseline gap-x-2">
         <span className="text-sm font-semibold text-foreground">
           {senderName(profiles, message.sender_id, myId)}
@@ -133,7 +129,7 @@ function ThreadRow({
         )}
       </p>
       {quoted && (
-        <p className="mt-0.5 truncate border-l-2 border-border pl-2 text-xs text-muted-foreground">
+        <p className="mt-1 truncate rounded-r-lg border-l-[3px] border-primary/40 bg-surface-2/60 py-1 pl-2.5 pr-2 text-xs text-muted-foreground">
           Replying to {senderName(profiles, quoted.sender_id, myId)}:{" "}
           {quoteExcerpt(quoted.body, 80)}
         </p>
@@ -183,11 +179,11 @@ export function ChatThreadPane({
 
   return (
     <aside
-      className="hidden w-80 shrink-0 flex-col border-l border-border bg-surface-2/60 lg:flex"
+      className="hidden w-80 shrink-0 flex-col border-l border-border bg-surface lg:flex"
       aria-label={`Thread: replies to ${senderName(profiles, parent.sender_id, myId)}`}
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
-        <h3 className="min-w-0 truncate text-sm font-semibold">
+      <div className="flex min-h-16 shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <h3 className="min-w-0 truncate font-display text-base font-semibold tracking-tight">
           Thread · {replies.length} {replies.length === 1 ? "reply" : "replies"}
         </h3>
         <Button
@@ -196,23 +192,18 @@ export function ChatThreadPane({
           size="icon"
           onClick={onClose}
           aria-label="Close thread"
-          className="hit-44-sm size-7 shrink-0"
+          className="hit-44 size-9 shrink-0 rounded-full"
         >
           <X className="size-4" aria-hidden />
         </Button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto py-2" role="log" aria-label="Thread replies">
-        <div className="border-b border-border pb-2">
-          <ThreadRow
-            message={parent}
-            profiles={profiles}
-            myId={myId}
-            quotedById={messagesById}
-          />
+      <div className="min-h-0 flex-1 overflow-y-auto py-3" role="log" aria-label="Thread replies">
+        <div className="border-b border-border bg-surface-2/40 pb-3">
+          <ThreadRow message={parent} profiles={profiles} myId={myId} quotedById={messagesById} />
         </div>
         {replies.length === 0 ? (
-          <p className="px-4 py-4 text-sm text-muted-foreground">
+          <p className="px-5 py-6 text-sm text-muted-foreground sm:px-6">
             No replies yet — start the thread.
           </p>
         ) : (
@@ -228,7 +219,7 @@ export function ChatThreadPane({
         )}
       </div>
 
-      <div className="flex shrink-0 items-end gap-2 border-t border-border p-3">
+      <div className="flex shrink-0 items-end gap-2.5 border-t border-border bg-surface p-4">
         <Textarea
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -243,7 +234,7 @@ export function ChatThreadPane({
           maxLength={2000}
           rows={1}
           disabled={sending}
-          className="min-h-9 resize-none text-sm"
+          className="min-h-11 resize-none rounded-[20px] text-sm"
         />
         <Button
           type="button"

@@ -5,7 +5,6 @@ import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { MathText } from "@/components/math/math-text";
 import { QuestionRationales } from "@/components/questions/question-rationales";
-import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { useKnowly } from "@/store/knowly";
 import { TYPE_LABELS } from "@/lib/answers";
@@ -116,26 +115,31 @@ function BookmarksPage() {
 
   const chip = (active: boolean) =>
     cn(
-      "press rounded-full border px-4 py-2 text-sm font-medium transition-colors",
+      "press min-h-11 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
       active
-        ? "border-primary bg-primary/15 text-primary"
-        : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground",
+        ? "border-primary/40 bg-primary/10 text-primary"
+        : "border-border bg-surface text-muted-foreground shadow-sheet hover:border-primary/40 hover:text-foreground",
     );
 
   return (
     <div>
       <PageHeader
+        eyebrow="Library"
         title="Bookmarks & Notes"
         description="Everything you've starred or written about, across every deck — reread it, reword it, or clear it out."
         action={
-          <Badge variant="secondary" className="gap-1.5 px-3 py-1.5">
+          <span className="chip px-3.5 py-2">
             <Star className="size-3.5" /> {starred.length} starred ·{" "}
-            <NotebookPen className="size-3.5" /> {noted.length} noted
-          </Badge>
+            <NotebookPen className="size-3.5" aria-hidden /> {noted.length} noted
+          </span>
         }
       />
 
-      <div className="mb-5 flex flex-wrap items-center gap-2">
+      <div
+        className="panel-quiet mb-6 flex flex-wrap items-center gap-2 p-3 sm:px-4"
+        role="tablist"
+        aria-label="Bookmarks and notes"
+      >
         <button onClick={() => setTab("starred")} className={chip(tab === "starred")}>
           <Bookmark className="mr-1.5 inline size-3.5" /> Starred cards ({starred.length})
         </button>
@@ -145,7 +149,7 @@ function BookmarksPage() {
         {starred.length > 0 && (
           <Link
             to="/quiz"
-            className="press ml-auto rounded-md border border-primary/50 bg-primary/10 px-3 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
+            className="press ml-auto inline-flex min-h-11 items-center rounded-full border border-primary/40 bg-primary/10 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/15"
           >
             Quiz my starred cards
           </Link>
@@ -153,125 +157,128 @@ function BookmarksPage() {
       </div>
 
       <div key={tab} className="anim-fade-in">
-      {list.length === 0 ? (
-        <div className="panel grid place-items-center p-16 text-center">
-          <p className="font-medium">
-            {tab === "starred" ? "No starred cards yet" : "No notes yet"}
-          </p>
-          <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            {tab === "starred"
-              ? "Star a card while studying or in the Card Browser and it will wait for you here."
-              : "Write a note on any card — from its deck page or the Card Browser — and it lands here."}
-          </p>
-        </div>
-      ) : (
-        <section className="panel divide-y divide-border overflow-hidden p-0">
-          {list.map(({ deckId, deckTitle, deckColor, q, note }) => {
-            const key = `${deckId}:${q.id}`;
-            const isOpen = expanded === key;
-            const draft = drafts[key];
-            return (
-              <div
-                key={key}
-                className={cn(
-                  "transition-colors",
-                  isOpen ? "bg-secondary/30" : "hover:bg-surface-hover",
-                )}
-              >
-                <div className="flex items-start gap-3 px-4 py-3 sm:px-5">
-                  {tab === "starred" ? (
-                    <button
-                      onClick={() => toggleBookmark(deckId, q.id)}
-                      aria-label="Remove bookmark"
-                      title="Remove bookmark"
-                      className="press mt-0.5 shrink-0"
-                    >
-                      <Bookmark className="size-4 fill-primary text-primary" />
-                    </button>
-                  ) : (
-                    <NotebookPen className="mt-0.5 size-4 shrink-0 text-primary" />
+        {list.length === 0 ? (
+          <div className="empty-state">
+            <span className="icon-tile size-14 bg-primary/10 text-primary">
+              <Bookmark className="size-6" aria-hidden />
+            </span>
+            <p className="font-display text-xl font-semibold text-foreground">
+              {tab === "starred" ? "No starred cards yet" : "No notes yet"}
+            </p>
+            <p className="max-w-md text-sm leading-6">
+              {tab === "starred"
+                ? "Star a card while studying or in the Card Browser and it will wait for you here."
+                : "Write a note on any card — from its deck page or the Card Browser — and it lands here."}
+            </p>
+          </div>
+        ) : (
+          <section className="panel divide-y divide-border overflow-hidden p-0">
+            {list.map(({ deckId, deckTitle, deckColor, q, note }) => {
+              const key = `${deckId}:${q.id}`;
+              const isOpen = expanded === key;
+              const draft = drafts[key];
+              return (
+                <div
+                  key={key}
+                  className={cn(
+                    "transition-colors",
+                    isOpen ? "bg-primary/5" : "hover:bg-surface-2",
                   )}
-                  <button
-                    onClick={() => setExpanded(isOpen ? null : key)}
-                    className="min-w-0 flex-1 text-left"
-                  >
-                    <p className="truncate text-sm font-medium">
-                      <MathText text={q.question} />
-                    </p>
-                    {note.trim() && (
-                      <p className="mt-0.5 truncate text-xs italic text-muted-foreground">
-                        “{note.trim()}”
-                      </p>
-                    )}
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="size-2 rounded-full" style={{ background: deckColor }} />
-                        {deckTitle}
+                >
+                  <div className="flex items-start gap-2 px-3 py-2 sm:px-4">
+                    {tab === "starred" ? (
+                      <button
+                        onClick={() => toggleBookmark(deckId, q.id)}
+                        aria-label="Remove bookmark"
+                        title="Remove bookmark"
+                        className="press grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-surface-hover"
+                      >
+                        <Bookmark className="size-4 fill-primary text-primary" />
+                      </button>
+                    ) : (
+                      <span className="icon-tile size-11 shrink-0 bg-primary/10 text-primary">
+                        <NotebookPen className="size-4" aria-hidden />
                       </span>
-                      <span>·</span>
-                      <span>{TYPE_LABELS[q.type]}</span>
-                    </div>
-                  </button>
-                  <button
-                    onClick={() => setExpanded(isOpen ? null : key)}
-                    aria-label={isOpen ? "Collapse" : "Expand"}
-                    className="press mt-0.5 shrink-0 text-muted-foreground"
-                  >
-                    <ChevronDown
-                      className={cn("size-4 transition-transform", isOpen && "rotate-180")}
-                    />
-                  </button>
-                </div>
-                {isOpen && (
-                  <div className="border-t border-border bg-background/40 px-4 py-4 sm:px-5">
-                    <p className="text-xs uppercase tracking-wide text-muted-foreground">Answer</p>
-                    <p className="mt-1 text-sm">
-                      <MathText text={displayAnswer(q)} />
-                    </p>
-                    <QuestionRationales question={q} />
-                    <div className="mt-4">
-                      <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                        Your note
+                    )}
+                    <button
+                      onClick={() => setExpanded(isOpen ? null : key)}
+                      className="press min-h-11 min-w-0 flex-1 rounded-2xl px-2 py-2 text-left"
+                    >
+                      <p className="truncate text-[15px] font-medium leading-6">
+                        <MathText text={q.question} />
                       </p>
-                      <Textarea
-                        value={draft ?? note}
-                        onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))}
-                        placeholder="Write anything you want to remember about this card…"
-                        className="mt-2 min-h-20"
-                        aria-label={`Note for ${q.question}`}
+                      {note.trim() && (
+                        <p className="mt-1 truncate text-sm italic text-muted-foreground">
+                          “{note.trim()}”
+                        </p>
+                      )}
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="size-2 rounded-full" style={{ background: deckColor }} />
+                          {deckTitle}
+                        </span>
+                        <span>·</span>
+                        <span>{TYPE_LABELS[q.type]}</span>
+                      </div>
+                    </button>
+                    <button
+                      onClick={() => setExpanded(isOpen ? null : key)}
+                      aria-label={isOpen ? "Collapse" : "Expand"}
+                      className="press grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover"
+                    >
+                      <ChevronDown
+                        className={cn("size-4 transition-transform", isOpen && "rotate-180")}
                       />
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <button
-                          onClick={() => saveNote(deckId, q.id)}
-                          disabled={(draft ?? note).trim() === note.trim()}
-                          className="press rounded-md border border-primary/50 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 disabled:opacity-40"
-                        >
-                          Save note
-                        </button>
-                        {(note.trim() || (draft ?? "").trim()) && (
+                    </button>
+                  </div>
+                  {isOpen && (
+                    <div className="border-t border-border bg-surface-2/60 px-5 py-5 sm:px-6">
+                      <p className="eyebrow">Answer</p>
+                      <p className="mt-2 text-[15px] leading-7">
+                        <MathText text={displayAnswer(q)} />
+                      </p>
+                      <QuestionRationales question={q} />
+                      <div className="mt-4">
+                        <p className="eyebrow">Your note</p>
+                        <Textarea
+                          value={draft ?? note}
+                          onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))}
+                          placeholder="Write anything you want to remember about this card…"
+                          className="mt-3 min-h-24"
+                          aria-label={`Note for ${q.question}`}
+                        />
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
                           <button
-                            onClick={() => deleteNote(deckId, q.id)}
-                            className="press inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-destructive/50 hover:text-destructive"
+                            onClick={() => saveNote(deckId, q.id)}
+                            disabled={(draft ?? note).trim() === note.trim()}
+                            className="press inline-flex min-h-11 items-center rounded-full border border-primary/40 bg-primary/10 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/15 disabled:opacity-40"
                           >
-                            <X className="size-3" /> Delete note
+                            Save note
                           </button>
-                        )}
-                        <Link
-                          to="/decks/$deckId"
-                          params={{ deckId }}
-                          className="press rounded-md border border-border px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary/50"
-                        >
-                          Open deck
-                        </Link>
+                          {(note.trim() || (draft ?? "").trim()) && (
+                            <button
+                              onClick={() => deleteNote(deckId, q.id)}
+                              className="press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-surface px-4 py-2 text-sm text-muted-foreground shadow-sheet transition-colors hover:border-destructive/40 hover:text-destructive"
+                            >
+                              <X className="size-3" /> Delete note
+                            </button>
+                          )}
+                          <Link
+                            to="/decks/$deckId"
+                            params={{ deckId }}
+                            className="press inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium shadow-sheet transition-colors hover:border-primary/40"
+                          >
+                            Open deck
+                          </Link>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </section>
-      )}
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        )}
       </div>
     </div>
   );

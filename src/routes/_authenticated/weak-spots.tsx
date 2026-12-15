@@ -80,10 +80,12 @@ function WeakSpotsPage() {
 
       <section className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((c) => (
-          <div key={c.label} className="panel p-5">
-            <c.icon className="size-4 text-primary" />
-            <p className="mt-3 font-display text-2xl font-bold">{c.value}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{c.label}</p>
+          <div key={c.label} className="panel block-hover p-6">
+            <span className="icon-tile size-9 bg-primary/10 text-primary">
+              <c.icon className="size-4" />
+            </span>
+            <p className="kpi-value mt-4">{c.value}</p>
+            <p className="kpi-label mt-1.5">{c.label}</p>
           </div>
         ))}
       </section>
@@ -94,20 +96,20 @@ function WeakSpotsPage() {
           weak.length > 0 && concepts.length > 0 && "xl:grid-cols-[1.25fr_0.75fr]",
         )}
       >
-        <section className="panel p-6">
-          <h2 className="text-sm font-semibold">Shakiest cards</h2>
+        <section className="panel p-6 sm:p-7">
+          <h2 className="font-display text-base font-semibold tracking-tight">Shakiest cards</h2>
           {weak.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">
+            <p className="empty-state mt-5 text-sm">
               Nothing is lapsing yet. Once you review cards and miss a few, they will collect here.
             </p>
           ) : (
-            <ul className="mt-4 space-y-2">
+            <ul className="mt-5 space-y-2.5">
               {weak.slice(0, 25).map((w) => {
                 const card = w.card as SrsCard;
                 return (
                   <li
                     key={`${w.deckId}-${w.question.id}`}
-                    className="rounded-lg border border-border px-4 py-3"
+                    className="rounded-2xl bg-surface-2/50 px-4 py-3.5 transition-paper hover:bg-surface-2"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -148,7 +150,7 @@ function WeakSpotsPage() {
                         </p>
                       </div>
                     </div>
-                    <div className="mt-3 h-1 overflow-hidden rounded-full bg-secondary">
+                    <div className="mt-3 h-1 overflow-hidden rounded-full bg-surface-hover">
                       <div
                         className="h-full rounded-full bg-destructive/70"
                         style={{
@@ -163,14 +165,16 @@ function WeakSpotsPage() {
           )}
         </section>
 
-        <section className="panel p-6">
-          <h2 className="text-sm font-semibold">Concepts below 80%</h2>
+        <section className="panel p-6 sm:p-7">
+          <h2 className="font-display text-base font-semibold tracking-tight">
+            Concepts below 80%
+          </h2>
           {concepts.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">
+            <p className="empty-state mt-5 text-sm">
               No weak concepts yet — answer more questions tagged with a concept to build this list.
             </p>
           ) : (
-            <div className="mt-4 space-y-3">
+            <div className="mt-5 space-y-4">
               {concepts.map((c) => (
                 <div key={c.name}>
                   <div className="flex justify-between text-xs">
@@ -179,7 +183,7 @@ function WeakSpotsPage() {
                       {c.correct}/{c.total} · {c.pct}%
                     </span>
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-secondary">
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-hover">
                     <div
                       className={cn(
                         "h-full rounded-full",

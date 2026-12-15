@@ -99,8 +99,8 @@ function profileById(map: ProfileMap, id: string): PublicProfileSummary | null {
 
 function Stat({ icon: Icon, value, label }: { icon: typeof Zap; value: number; label: string }) {
   return (
-    <span className="inline-flex items-center gap-1 text-[13px] text-muted-foreground">
-      <Icon className="size-3.5" aria-hidden />
+    <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
+      <Icon className="size-3.5 text-primary" aria-hidden />
       <span className="font-semibold tabular-nums text-foreground">{value.toLocaleString()}</span>
       {label}
     </span>
@@ -117,14 +117,14 @@ function PersonRow({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-3 px-4 py-3">
+    <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3 px-5 py-4 transition-colors hover:bg-surface-2/60 sm:px-6">
       <SocialAvatar
         avatarEmoji={profile.avatar_emoji}
         avatarImage={profile.avatar_image}
         displayName={profile.display_name}
       />
       <div className="min-w-0 flex-1">
-        <p className="flex min-w-0 items-center gap-1 font-medium">
+        <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold">
           <span className="truncate">{profile.display_name}</span>
           {profile.is_verified ? <VerifiedBadge /> : null}
         </p>
@@ -163,16 +163,16 @@ function Section({
   isEmpty?: boolean;
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
-      <div className="border-b border-border px-4 py-3">
-        <h2 className="flex flex-wrap items-center gap-x-2 font-display text-base font-bold">
+    <section className="panel overflow-hidden">
+      <div className="border-b border-border px-5 py-4 sm:px-6">
+        <h2 className="flex flex-wrap items-center gap-x-2 font-display text-base font-semibold tracking-tight">
           {title}
           {typeof count === "number" ? ` (${count})` : ""}
           {badge}
         </h2>
       </div>
       {isEmpty && empty ? (
-        <p className="px-4 py-4 text-sm leading-6 text-muted-foreground">{empty}</p>
+        <p className="px-5 py-6 text-sm leading-6 text-muted-foreground sm:px-6">{empty}</p>
       ) : (
         children
       )}
@@ -224,73 +224,76 @@ function FriendsPage() {
 
   // Quiet reloads (live subscription, post-ensure refresh) must not
   // flash the page's "Loading…" state — only the first load does.
-  const loadAll = useCallback(async (quiet = false) => {
-    if (!configured || !myId) {
-      setLoading(false);
-      return;
-    }
-    if (!quiet) setLoading(true);
-    setLoadError(null);
-    setOffline(false);
-    const me = await getMyProfile();
-    if (!me.ok) {
-      // A network failure means the backend is unreachable, not that the
-      // page failed: render the offline state (empty lists + notice) and
-      // keep any previously loaded data, instead of a hard error panel.
-      // Anything else is a real failure — keep the error panel.
-      if (isOfflineSocialError(me.error)) {
-        setOffline(true);
+  const loadAll = useCallback(
+    async (quiet = false) => {
+      if (!configured || !myId) {
         setLoading(false);
         return;
       }
-      setLoadError(describeSocialError(me.error, me.message));
-      setLoading(false);
-      return;
-    }
-    setMyProfile(me.data);
-    const [friends, incoming, outgoing, blocked] = await Promise.all([
-      listFriends(),
-      listIncomingRequests(),
-      listOutgoingRequests(),
-      listBlocked(),
-    ]);
-    const failed = [friends, incoming, outgoing, blocked].find((r) => !r.ok);
-    if (failed && !failed.ok) {
-      // Same as above: an unreachable backend degrades to the offline
-      // state with whatever already loaded, never a hard failure.
-      if (isOfflineSocialError(failed.error)) {
-        setOffline(true);
+      if (!quiet) setLoading(true);
+      setLoadError(null);
+      setOffline(false);
+      const me = await getMyProfile();
+      if (!me.ok) {
+        // A network failure means the backend is unreachable, not that the
+        // page failed: render the offline state (empty lists + notice) and
+        // keep any previously loaded data, instead of a hard error panel.
+        // Anything else is a real failure — keep the error panel.
+        if (isOfflineSocialError(me.error)) {
+          setOffline(true);
+          setLoading(false);
+          return;
+        }
+        setLoadError(describeSocialError(me.error, me.message));
         setLoading(false);
         return;
       }
-      setLoadError(describeSocialError(failed.error, failed.message));
+      setMyProfile(me.data);
+      const [friends, incoming, outgoing, blocked] = await Promise.all([
+        listFriends(),
+        listIncomingRequests(),
+        listOutgoingRequests(),
+        listBlocked(),
+      ]);
+      const failed = [friends, incoming, outgoing, blocked].find((r) => !r.ok);
+      if (failed && !failed.ok) {
+        // Same as above: an unreachable backend degrades to the offline
+        // state with whatever already loaded, never a hard failure.
+        if (isOfflineSocialError(failed.error)) {
+          setOffline(true);
+          setLoading(false);
+          return;
+        }
+        setLoadError(describeSocialError(failed.error, failed.message));
+        setLoading(false);
+        return;
+      }
+      const friendList = friends.ok ? friends.data : [];
+      const incomingList = incoming.ok ? incoming.data : [];
+      const outgoingList = outgoing.ok ? outgoing.data : [];
+      const blockedList = blocked.ok ? blocked.data : [];
+      setFriendRows(friendList);
+      setIncomingRows(incomingList);
+      setOutgoingRows(outgoingList);
+      setBlockedRows(blockedList);
+      const ids = new Set<string>();
+      for (const row of [...friendList, ...incomingList, ...outgoingList, ...blockedList]) {
+        const other = otherUserId(row, myId);
+        if (other) ids.add(other);
+      }
+      const fetched = await getProfilesByIds([...ids]);
+      if (fetched.ok) {
+        setProfiles(new Map(fetched.data.map((p) => [p.id, p])));
+      }
+      // My invite code: only once my profile row exists.
+      if (me.data) {
+        const code = await ensureInviteCode(() => generateInviteCode());
+        if (code.ok) setInviteCode(code.data);
+      }
       setLoading(false);
-      return;
-    }
-    const friendList = friends.ok ? friends.data : [];
-    const incomingList = incoming.ok ? incoming.data : [];
-    const outgoingList = outgoing.ok ? outgoing.data : [];
-    const blockedList = blocked.ok ? blocked.data : [];
-    setFriendRows(friendList);
-    setIncomingRows(incomingList);
-    setOutgoingRows(outgoingList);
-    setBlockedRows(blockedList);
-    const ids = new Set<string>();
-    for (const row of [...friendList, ...incomingList, ...outgoingList, ...blockedList]) {
-      const other = otherUserId(row, myId);
-      if (other) ids.add(other);
-    }
-    const fetched = await getProfilesByIds([...ids]);
-    if (fetched.ok) {
-      setProfiles(new Map(fetched.data.map((p) => [p.id, p])));
-    }
-    // My invite code: only once my profile row exists.
-    if (me.data) {
-      const code = await ensureInviteCode(() => generateInviteCode());
-      if (code.ok) setInviteCode(code.data);
-    }
-    setLoading(false);
-  }, [configured, myId]);
+    },
+    [configured, myId],
+  );
 
   useEffect(() => {
     void loadAll();
@@ -411,10 +414,7 @@ function FriendsPage() {
     void loadAll();
   };
 
-  const actOnRequest = async (
-    row: Friendship,
-    action: "accept" | "decline" | "cancel",
-  ) => {
+  const actOnRequest = async (row: Friendship, action: "accept" | "decline" | "cancel") => {
     setActionBusy(true);
     const result =
       action === "accept"
@@ -491,8 +491,9 @@ function FriendsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-3xl">
       <PageHeader
+        eyebrow="Social"
         title="Friends"
         description="Study with people you know. Add friends by username or invite code — there's no public directory, so nobody can browse strangers."
         action={
@@ -505,31 +506,39 @@ function FriendsPage() {
       />
 
       {!configured ? (
-        <div className="rounded-2xl border border-border bg-card/80 p-5">
-          <h2 className="font-display text-lg font-bold">Friends aren't set up here yet</h2>
+        <div className="panel p-6">
+          <h2 className="font-display text-lg font-semibold tracking-tight">
+            Friends aren't set up here yet
+          </h2>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
             Friends need Supabase configured on this device — the online account that syncs your
-            library. Until then, everything below stays offline and your solo study works exactly
-            as before.
+            library. Until then, everything below stays offline and your solo study works exactly as
+            before.
           </p>
         </div>
       ) : !user && !isDemoSession ? (
-        <div className="rounded-2xl border border-border bg-card/80 p-5">
-          <h2 className="font-display text-lg font-bold">Sign in to add friends</h2>
+        <div className="panel p-6">
+          <h2 className="font-display text-lg font-semibold tracking-tight">
+            Sign in to add friends
+          </h2>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            Friends live on your Knowly account, so your friends list follows you between
-            devices. Sign in from the account page, then come back here.
+            Friends live on your Knowly account, so your friends list follows you between devices.
+            Sign in from the account page, then come back here.
           </p>
           <Link to="/account" className="mt-4 inline-block">
             <Button size="sm">Go to account &amp; sign in</Button>
           </Link>
         </div>
       ) : loading ? (
-        <p className="text-sm text-muted-foreground">Loading your friends…</p>
+        <div className="panel space-y-3 p-6" role="status">
+          <div className="skeleton h-4 w-2/5" aria-hidden />
+          <div className="skeleton h-4 w-3/5" aria-hidden />
+          <p className="text-sm text-muted-foreground">Loading your friends…</p>
+        </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-8">
           {loadError && (
-            <div className="rounded-2xl border border-border bg-card/80 p-4">
+            <div className="panel p-5 sm:p-6">
               <p className="text-sm leading-6 text-muted-foreground">{loadError}</p>
               <Button variant="outline" size="sm" className="mt-3" onClick={() => void loadAll()}>
                 Try again
@@ -538,11 +547,11 @@ function FriendsPage() {
           )}
 
           {offline && (
-            <div className="rounded-2xl border border-border bg-card/80 p-4">
+            <div className="panel p-5 sm:p-6">
               <p className="text-sm leading-6 text-muted-foreground">
-                You&apos;re offline — friends need a connection to load. Your friends, requests
-                and invite code will show up when you&apos;re back online; everything else in
-                the app still works.
+                You&apos;re offline — friends need a connection to load. Your friends, requests and
+                invite code will show up when you&apos;re back online; everything else in the app
+                still works.
               </p>
               <Button variant="outline" size="sm" className="mt-3" onClick={() => void loadAll()}>
                 Try again
@@ -551,11 +560,13 @@ function FriendsPage() {
           )}
 
           {!myProfile && !loadError && !offline && (
-            <div className="rounded-2xl border border-border bg-card/80 p-5">
-              <h2 className="font-display text-lg font-bold">Set up your social profile first</h2>
+            <div className="panel p-6">
+              <h2 className="font-display text-lg font-semibold tracking-tight">
+                Set up your social profile first
+              </h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                Pick a display name, username and avatar so your friends recognise you — and so
-                you get an invite code to share.
+                Pick a display name, username and avatar so your friends recognise you — and so you
+                get an invite code to share.
               </p>
               <Link to="/social-profile" className="mt-4 inline-block">
                 <Button size="sm">Set up my profile</Button>
@@ -564,15 +575,17 @@ function FriendsPage() {
           )}
 
           {myProfile && inviteCode && (
-            <section className="overflow-hidden rounded-2xl border border-border bg-card/80 p-4">
-              <div className="flex flex-wrap items-start gap-4">
+            <section className="panel p-6 sm:p-7">
+              <div className="flex flex-wrap items-start gap-6">
                 <div className="min-w-0 flex-1">
-                  <h2 className="font-display text-base font-bold">My invite code</h2>
+                  <h2 className="font-display text-base font-semibold tracking-tight">
+                    My invite code
+                  </h2>
                   <p className="mt-1 text-sm leading-6 text-muted-foreground">
                     Share this code — or let a friend scan the QR — and they can add you. Anyone
                     with the code can find your profile, so only share it with people you know.
                   </p>
-                  <p className="mt-3 font-mono text-2xl font-bold tracking-[0.2em]">
+                  <p className="mt-4 inline-block rounded-2xl bg-surface-2 px-4 py-3 font-mono text-2xl font-bold tracking-[0.2em]">
                     {formatInviteCode(inviteCode)}
                   </p>
                   <Button
@@ -581,7 +594,8 @@ function FriendsPage() {
                     className={codeCopied ? "mt-3 anim-confirm" : "mt-3"}
                     onClick={() => void copyInviteCode()}
                   >
-                    <IconSwap active={codeCopied} on={<Check />} off={<Copy />} /> {codeCopied ? "Copied" : "Copy code"}
+                    <IconSwap active={codeCopied} on={<Check />} off={<Copy />} />{" "}
+                    {codeCopied ? "Copied" : "Copy code"}
                   </Button>
                 </div>
                 <div className="flex flex-col items-center gap-2">
@@ -594,20 +608,24 @@ function FriendsPage() {
             </section>
           )}
 
-          <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
-            <div className="border-b border-border px-4 py-3">
-              <h2 className="flex items-center gap-2 font-display text-base font-bold">
+          <section className="panel overflow-hidden">
+            <div className="border-b border-border px-5 py-4 sm:px-6">
+              <h2 className="flex items-center gap-2 font-display text-base font-semibold tracking-tight">
                 <UserPlus className="size-4" aria-hidden /> Add a friend
               </h2>
               <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-                Exact match only — type the username or code your friend shared with you. There
-                is no search or browse.
+                Exact match only — type the username or code your friend shared with you. There is
+                no search or browse.
               </p>
             </div>
-            <div className="space-y-4 px-4 py-4">
-              <div className="flex gap-2" role="tablist" aria-label="Add friend by">
+            <div className="space-y-5 px-5 py-5 sm:px-6">
+              <div
+                className="inline-flex max-w-full gap-1 rounded-full border border-border bg-surface-2 p-1"
+                role="tablist"
+                aria-label="Add friend by"
+              >
                 <Button
-                  variant={addTab === "username" ? "default" : "outline"}
+                  variant={addTab === "username" ? "default" : "ghost"}
                   size="sm"
                   role="tab"
                   aria-selected={addTab === "username"}
@@ -620,7 +638,7 @@ function FriendsPage() {
                   By username
                 </Button>
                 <Button
-                  variant={addTab === "code" ? "default" : "outline"}
+                  variant={addTab === "code" ? "default" : "ghost"}
                   size="sm"
                   role="tab"
                   aria-selected={addTab === "code"}
@@ -701,7 +719,7 @@ function FriendsPage() {
               )}
 
               {lookupResult && (
-                <div className="overflow-hidden rounded-xl border border-border bg-surface">
+                <div className="panel-quiet anim-fade-up overflow-hidden">
                   <PersonRow profile={lookupResult}>
                     <Button size="sm" onClick={() => void sendRequest()} disabled={sendBusy}>
                       <UserPlus /> {sendBusy ? "Sending…" : "Send request"}
@@ -802,9 +820,7 @@ function FriendsPage() {
                         size="sm"
                         variant="outline"
                         disabled={actionBusy}
-                        onClick={() =>
-                          setBlockTarget({ id: p.id, name: p.display_name })
-                        }
+                        onClick={() => setBlockTarget({ id: p.id, name: p.display_name })}
                       >
                         <Ban /> Block
                       </Button>
@@ -844,11 +860,11 @@ function FriendsPage() {
             })}
           </Section>
 
-          <p className="flex items-start gap-2 text-xs leading-5 text-muted-foreground">
+          <p className="panel-quiet flex items-start gap-2.5 px-5 py-4 text-xs leading-5 text-muted-foreground">
             <Users className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            Only you and your friends can see each other&apos;s profiles. Blocking someone
-            removes them from your friends and stops any future requests between you — you can
-            unblock them from the Blocked section above if you change your mind.
+            Only you and your friends can see each other&apos;s profiles. Blocking someone removes
+            them from your friends and stops any future requests between you — you can unblock them
+            from the Blocked section above if you change your mind.
           </p>
         </div>
       )}

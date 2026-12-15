@@ -10,13 +10,13 @@ describe("PresenceDot", () => {
   it("renders an online dot with an Online label", () => {
     const html = renderToStaticMarkup(<PresenceDot status="online" />);
     expect(html).toContain("Online");
-    expect(html).toContain("bg-emerald-500");
+    expect(html).toContain("bg-success");
   });
 
   it("renders an offline dot with the last-seen text as its label", () => {
     const html = renderToStaticMarkup(<PresenceDot status="offline" lastSeen="last seen 2h ago" />);
     expect(html).toContain("last seen 2h ago");
-    expect(html).not.toContain("bg-emerald-500");
+    expect(html).not.toContain("bg-success");
   });
 
   it("renders nothing when there is no presence data", () => {

@@ -1,10 +1,20 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, Eye, EyeOff, Lock, Mail, NotebookPen } from "lucide-react";
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  HardDrive,
+  Lock,
+  Mail,
+  NotebookPen,
+  Sparkles,
+} from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { CloudLoadErrorPanel } from "@/components/cloud-load-error-panel";
 import { CopyrightNotice } from "@/components/copyright-notice";
 import { LoginFeatureShowcase } from "@/components/login-feature-showcase";
+import { PaperTexture } from "@/components/paper-texture";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -149,6 +159,7 @@ function LoginPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
   // FOSS audit items 5/22: explicit agreement + age/guardian
   // attestation at signup, unticked by default, signup mode only.
   const [agreed, setAgreed] = useState(false);
@@ -367,30 +378,75 @@ function LoginPage() {
     }
   };
 
+  // Visible demo entry (configured and unconfigured builds alike): the
+  // same local-only Alex Rivera sample the demo credentials load, fully
+  // offline, never presented as a real sign-in. enterDemoProfile keeps
+  // its own guards (signed-in account, still loading, replace-workspace
+  // confirmation); this wrapper only adds busy/error presentation.
+  const openDemoProfile = async () => {
+    setDemoBusy(true);
+    try {
+      await enterDemoProfile();
+    } catch (demoError) {
+      setError(
+        demoError instanceof Error
+          ? demoError.message
+          : "Couldn't load the demo profile. Try again.",
+      );
+      requestAnimationFrame(() => errorSummaryRef.current?.focus({ preventScroll: true }));
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+
   const copy = MODE_COPY[mode];
-  const localAccountOption = (
-    <div className="space-y-2 border-t-2 border-border pt-4">
+  // Local + demo entry, offered in every signed-out state — including
+  // builds where Supabase is not configured, which used to dead-end here.
+  // Both are honest about what they are: a local account lives only on
+  // this device; the demo is Alex Rivera's offline sample workspace, not
+  // a real account and never sent to an auth provider.
+  const localAndDemoOptions = (
+    <div className="space-y-3 border-t border-border pt-5">
+      <p className="eyebrow">Other ways in</p>
       <Button
         type="button"
         variant="outline"
         size="lg"
-        className="w-full"
+        className="press w-full"
         onClick={() =>
           void navigate({ to: state.onboardingComplete ? "/dashboard" : "/onboarding" })
         }
       >
-        Continue with a local account <ArrowRight />
+        <HardDrive /> Continue with a local account <ArrowRight />
       </Button>
       <p className="text-center text-xs leading-5 text-muted-foreground">
         No email or password needed. Your library stays on this device. You can set up login later
         from Account &amp; sync.
+      </p>
+      <Button
+        type="button"
+        variant="secondary"
+        size="lg"
+        className="press w-full"
+        disabled={busy || demoBusy}
+        aria-busy={demoBusy || undefined}
+        onClick={() => void openDemoProfile()}
+      >
+        <Sparkles /> {demoBusy ? "Loading demo…" : "Try the demo account"}
+      </Button>
+      <p className="text-center text-xs leading-5 text-muted-foreground">
+        Explore Alex Rivera’s sample workspace — decks, friends and chats included. It runs fully
+        offline on this device and isn’t a real account. If you already have a local workspace,
+        Knowly asks before replacing it.
       </p>
     </div>
   );
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-background">
-      <div aria-hidden className="pointer-events-none absolute inset-0 dot-grid-soft opacity-70" />
+      {/* Animated paper texture behind everything; the form itself sits
+          on a solid sheet, so fields and errors never fight it. */}
+      <PaperTexture calm={state.settings.potatoMode || state.settings.reducedMotion} fixed />
       <div className="relative mx-auto grid min-h-screen w-full max-w-6xl items-center gap-12 px-5 py-8 sm:px-8 lg:grid-cols-[0.98fr_1.02fr] lg:gap-16 lg:py-14">
         {/* Account side: first in the DOM, so the form leads on phones and sits left on desktop. */}
         <section className="mx-auto w-full max-w-md">
@@ -399,36 +455,52 @@ function LoginPage() {
             aria-label="Knowly home"
             className="mb-6 flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
-            <span className="grid size-11 place-items-center rounded-xl border-[3px] border-border bg-surface shadow-[3px_3px_0_0_var(--shadow-ink)]">
+            <span className="icon-tile size-11 bg-primary/10 shadow-sheet">
               <Logo className="size-7 rounded-lg" />
             </span>
             <div>
               <p className="font-display text-lg font-bold leading-none tracking-tight">Knowly</p>
-              <p className="mt-1 text-xs font-semibold text-muted-foreground">Study forge</p>
+              <p className="eyebrow mt-1.5">Free study workspace</p>
             </div>
           </Link>
 
           <div className="anim-fade-up panel overflow-hidden">
-            <div className="border-b-[3px] border-border bg-surface-2/60 px-5 py-4 sm:px-6">
-              <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+            <div className="border-b border-border px-6 py-6 sm:px-7">
+              <div className="eyebrow flex items-center gap-2">
                 <Lock className="size-3" />
                 Account
               </div>
-              <h1 className="mt-1 font-display text-2xl font-bold tracking-tight">{copy.title}</h1>
-              <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{copy.subtitle}</p>
+              <h1 className="mt-2.5 font-display text-[28px] font-bold leading-tight tracking-tight">
+                {copy.title}
+              </h1>
+              <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{copy.subtitle}</p>
             </div>
 
-            <div className="space-y-5 p-5 sm:p-6">
+            <div className="space-y-5 p-6 sm:p-7">
               {!configured ? (
                 <>
                   <div
                     role="alert"
-                    className="rounded-xl border-2 border-destructive/40 bg-destructive/10 p-4 text-sm"
+                    className="rounded-2xl border border-warning/50 bg-warning/10 p-4 text-sm leading-6"
                   >
-                    Supabase isn’t configured for this build. Add the Vite Supabase URL and
-                    publishable key to the app environment, then restart or redeploy.
+                    <p className="font-semibold">Online sign-in isn’t set up in this build.</p>
+                    <p className="mt-1 text-muted-foreground">
+                      This copy of Knowly has no Supabase connection configured, so account sync is
+                      unavailable here. You can still study — use a local account on this device, or
+                      explore the offline demo.
+                    </p>
                   </div>
-                  {localAccountOption}
+                  {(sessionError || error) && (
+                    <p
+                      ref={errorSummaryRef}
+                      tabIndex={-1}
+                      role="alert"
+                      className="rounded-2xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                    >
+                      {error || sessionError}
+                    </p>
+                  )}
+                  {localAndDemoOptions}
                 </>
               ) : loading ? (
                 <div
@@ -454,20 +526,20 @@ function LoginPage() {
                     />
                   ) : (
                     <>
-                      <div className="flex items-center gap-3 rounded-xl border-2 border-border bg-surface-2/60 p-3">
+                      <div className="panel-quiet flex items-center gap-3 p-4">
                         {avatarUrl ? (
                           <img
                             src={avatarUrl}
                             alt=""
-                            className="size-11 shrink-0 rounded-lg border-2 border-border object-cover"
+                            className="size-11 shrink-0 rounded-2xl border border-border object-cover"
                           />
                         ) : (
-                          <span className="grid size-11 shrink-0 place-items-center rounded-lg border-2 border-border bg-block-lemon text-xl text-ink">
+                          <span className="icon-tile size-11 shrink-0 bg-primary/10 text-xl">
                             {state.settings.avatarEmoji || "🌊"}
                           </span>
                         )}
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-bold">
+                          <p className="truncate text-sm font-semibold">
                             {state.settings.displayName || "Signed in"}
                           </p>
                           <p className="truncate text-xs text-muted-foreground">
@@ -517,7 +589,7 @@ function LoginPage() {
                       ref={errorSummaryRef}
                       tabIndex={-1}
                       role="alert"
-                      className="rounded-xl border-2 border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      className="rounded-2xl border border-destructive/40 bg-destructive/10 p-3.5 text-sm leading-6 text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                     >
                       {error || sessionError}
                     </p>
@@ -527,13 +599,13 @@ function LoginPage() {
                       ref={messageRef}
                       tabIndex={-1}
                       role="status"
-                      className="rounded-xl border-2 border-success/40 bg-success/10 p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      className="rounded-2xl border border-success/40 bg-success/10 p-3.5 text-sm leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                     >
                       {message}
                     </div>
                   )}
                   {confirmationEmail && (
-                    <div className="rounded-xl border-2 border-border bg-surface-2/60 p-3 text-sm">
+                    <div className="panel-quiet p-4 text-sm">
                       <p className="font-semibold">Didn't get the confirmation email?</p>
                       <p className="mt-1 break-all text-xs leading-5 text-muted-foreground">
                         It was sent to {confirmationEmail}. Resend it, or use a different email if
@@ -565,7 +637,7 @@ function LoginPage() {
                   <div
                     role="tablist"
                     aria-label="Account action"
-                    className="grid grid-cols-2 gap-1 rounded-xl border-2 border-border bg-surface-2/60 p-1"
+                    className="grid grid-cols-2 gap-1 rounded-full border border-border bg-surface-2 p-1"
                   >
                     {(["signin", "signup"] as const).map((value) => (
                       <button
@@ -576,9 +648,9 @@ function LoginPage() {
                         aria-controls="auth-form"
                         onClick={() => switchMode(value)}
                         className={cn(
-                          "press rounded-lg px-3 py-2 text-sm font-bold transition-colors",
+                          "press min-h-11 rounded-full px-3 py-2 text-sm font-semibold transition-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           mode === value
-                            ? "bg-surface text-foreground shadow-[2px_2px_0_0_var(--shadow-ink)]"
+                            ? "bg-surface text-foreground shadow-sheet"
                             : "text-muted-foreground hover:text-foreground",
                         )}
                       >
@@ -634,7 +706,7 @@ function LoginPage() {
                           {mode === "signin" && (
                             <button
                               type="button"
-                              className="text-xs font-semibold text-primary hover:underline"
+                              className="inline-flex min-h-11 items-center rounded-full px-2 text-[13px] font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               onClick={() => switchMode("reset")}
                             >
                               Forgot password?
@@ -673,7 +745,7 @@ function LoginPage() {
                             onClick={() => setShowPassword((shown) => !shown)}
                             aria-label={showPassword ? "Hide password" : "Show password"}
                             aria-pressed={showPassword}
-                            className="press absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="press absolute right-0 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             {showPassword ? (
                               <EyeOff className="size-4" />
@@ -704,7 +776,7 @@ function LoginPage() {
 
                     {mode === "signup" && (
                       <div className="space-y-2">
-                        <label className="flex items-start gap-2.5 text-[13px] leading-5 text-muted-foreground">
+                        <label className="flex min-h-11 cursor-pointer items-start gap-2.5 py-1 text-[13px] leading-5 text-muted-foreground">
                           <input
                             ref={agreementInputRef}
                             id="auth-agreement"
@@ -722,7 +794,7 @@ function LoginPage() {
                                 agreement: undefined,
                               }));
                             }}
-                            className="mt-0.5 size-4 shrink-0 accent-primary"
+                            className="mt-0.5 size-5 shrink-0 accent-primary"
                           />
                           <span>
                             I agree to the{" "}
@@ -770,16 +842,16 @@ function LoginPage() {
                   {mode === "reset" && (
                     <button
                       type="button"
-                      className="w-full text-center text-sm font-bold text-primary hover:underline"
+                      className="inline-flex min-h-11 w-full items-center justify-center rounded-full text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       onClick={() => switchMode("signin")}
                     >
                       Back to sign in
                     </button>
                   )}
 
-                  {localAccountOption}
+                  {localAndDemoOptions}
 
-                  <div className="flex items-start gap-2 border-t-2 border-border pt-4 text-[11px] leading-5 text-muted-foreground">
+                  <div className="flex items-start gap-2 border-t border-border pt-4 text-xs leading-5 text-muted-foreground">
                     <NotebookPen className="mt-0.5 size-3.5 shrink-0" />
                     <span>
                       Your account keeps a private copy of your library so your next device picks up
@@ -793,11 +865,17 @@ function LoginPage() {
           </div>
 
           <p className="mt-5 text-center text-[11px] text-muted-foreground">
-            <Link to="/privacy" className="font-semibold hover:text-foreground hover:underline">
+            <Link
+              to="/privacy"
+              className="inline-flex min-h-11 items-center rounded-full px-1 font-semibold hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               Privacy
             </Link>
             <span className="px-2 opacity-50">·</span>
-            <Link to="/terms" className="font-semibold hover:text-foreground hover:underline">
+            <Link
+              to="/terms"
+              className="inline-flex min-h-11 items-center rounded-full px-1 font-semibold hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               Terms
             </Link>
             <span className="px-2 opacity-50">·</span>
@@ -805,7 +883,7 @@ function LoginPage() {
               href={CONTACT_ISSUES_URL}
               target="_blank"
               rel="noreferrer"
-              className="font-semibold hover:text-foreground hover:underline"
+              className="inline-flex min-h-11 items-center rounded-full px-1 font-semibold hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Contact
             </a>
@@ -816,7 +894,8 @@ function LoginPage() {
         {/* Showcase side: below the form on phones, right column on desktop. */}
         <section className="mx-auto w-full max-w-xl lg:max-w-none">
           <div className="mx-auto mb-6 w-full max-w-[520px]">
-            <h2 className="font-display text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-[1.08] tracking-tight">
+            <p className="eyebrow">Inside Knowly</p>
+            <h2 className="mt-3 font-display text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-[1.08] tracking-[-0.02em]">
               Pick up exactly where you left off.
             </h2>
             <p className="mt-3 max-w-md text-sm leading-6 text-muted-foreground">

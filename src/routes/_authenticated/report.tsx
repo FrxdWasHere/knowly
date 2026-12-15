@@ -116,6 +116,7 @@ function ReportPage() {
     <div>
       <div className="no-print">
         <PageHeader
+          eyebrow="Progress"
           title="Progress Report"
           description="Pick a date range for a clean summary of everything studied in that window — then print it or save it as a PDF."
           action={
@@ -128,7 +129,7 @@ function ReportPage() {
           }
         />
 
-        <div className="mb-8 flex flex-wrap items-end gap-4 rounded-xl border border-border bg-card/70 p-5">
+        <div className="panel mb-8 flex flex-wrap items-end gap-4 p-6">
           <div className="grid gap-2">
             <Label htmlFor="rep-from">From</Label>
             <Input
@@ -176,7 +177,7 @@ function ReportPage() {
 
       {/* A sheet of paper: light in both media (see .light-sheet), so the
           printed report never inherits dark-mode ink on a white page. */}
-      <article className="light-sheet rounded-xl border border-border bg-card/70 p-6 print:border-0 print:bg-white">
+      <article className="light-sheet panel p-6 sm:p-8 print:border-0 print:bg-white print:p-6 print:shadow-none">
         <header className="border-b border-border pb-4 print:border-black">
           <h2 className="font-display text-xl font-bold">Study Report</h2>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -199,7 +200,7 @@ function ReportPage() {
               {stats.map((s) => (
                 <div
                   key={s.label}
-                  className="rounded-lg border border-border/70 p-4 print:border-gray-300"
+                  className="rounded-2xl border border-border bg-surface-2/50 p-5 print:border-gray-300 print:bg-transparent"
                 >
                   <p className="font-display text-2xl font-bold">{s.value}</p>
                   <p className="mt-1 text-xs text-muted-foreground">{s.label}</p>
@@ -209,7 +210,9 @@ function ReportPage() {
 
             {daily.length > 0 && (
               <section className="mt-8">
-                <h3 className="text-sm font-semibold">Questions per day</h3>
+                <h3 className="font-display text-base font-semibold tracking-[-0.01em]">
+                  Questions per day
+                </h3>
                 <div className="mt-3 flex h-28 items-end gap-1" aria-hidden="true">
                   {daily.map(([day, n]) => (
                     <div
@@ -225,7 +228,7 @@ function ReportPage() {
 
             {perDeck.length > 0 && (
               <section className="mt-8">
-                <h3 className="text-sm font-semibold">By deck</h3>
+                <h3 className="font-display text-base font-semibold tracking-[-0.01em]">By deck</h3>
                 <div className="overflow-x-auto">
                   <table className="mt-3 w-full text-sm">
                     <thead>

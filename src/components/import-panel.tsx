@@ -62,9 +62,7 @@ const EMPTY_ERRORS: string[] = [];
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-semibold text-muted-foreground">
-        {label}
-      </span>
+      <span className="mb-1 block text-xs font-semibold text-muted-foreground">{label}</span>
       {children}
     </label>
   );
@@ -444,30 +442,31 @@ export function ImportPanel() {
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/55 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          className="fixed inset-y-0 right-0 z-50 flex h-full w-full max-w-[560px] flex-col border-l border-border bg-surface shadow-[var(--shadow-panel)] outline-none data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:animate-in data-[state=open]:slide-in-from-right [--tw-ease:var(--ease-out-paper)] data-[state=open]:[--tw-animation-duration:var(--motion-emphasized)] data-[state=closed]:[--tw-animation-duration:var(--motion-exit)]"
+          className="fixed inset-y-3 left-3 right-3 z-50 flex flex-col overflow-hidden rounded-[28px] border border-border bg-surface shadow-overlay outline-none sm:left-auto sm:w-full sm:max-w-[560px] data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:animate-in data-[state=open]:slide-in-from-right [--tw-ease:var(--ease-out-paper)] data-[state=open]:[--tw-animation-duration:var(--motion-emphasized)] data-[state=closed]:[--tw-animation-duration:var(--motion-exit)]"
         >
-          <div className="flex shrink-0 items-start gap-3 border-b border-border px-5 py-4">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-primary/25 bg-primary/12 text-primary">
+          <div className="flex shrink-0 items-start gap-4 border-b border-border px-6 py-6">
+            <span className="icon-tile size-12 rounded-2xl bg-primary/10 text-primary">
               <Download className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <DialogPrimitive.Title className="font-display text-base font-semibold leading-tight">
+              <p className="eyebrow mb-1.5">Import</p>
+              <DialogPrimitive.Title className="font-display text-xl font-semibold leading-tight tracking-[-0.01em]">
                 Bring it into Knowly
               </DialogPrimitive.Title>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              <p className="mt-1.5 text-[13px] leading-6 text-muted-foreground">
                 One panel for every Knowly file — decks, question packs, courses, modules, cheat
                 sheets, notebooks and full backups. We work out the format for you.
               </p>
             </div>
             <DialogPrimitive.Close
               aria-label="Close the importer"
-              className="press grid size-8 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground transition-colors hover:text-foreground"
+              className="press grid size-11 shrink-0 place-items-center rounded-full border border-border text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground"
             >
               <X className="size-4" />
             </DialogPrimitive.Close>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-6">
             <div
               onDragOver={(event) => {
                 event.preventDefault();
@@ -481,15 +480,19 @@ export function ImportPanel() {
                 if (file) void loadFile(file);
               }}
               className={cn(
-                "flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border bg-background/40 p-5 text-center transition-colors",
-                dragging && "border-primary bg-primary/5",
+                "flex flex-col items-center gap-2.5 rounded-3xl border-[1.5px] border-dashed border-border bg-surface-2/60 p-8 text-center transition-paper",
+                dragging && "border-primary bg-primary/5 shadow-sheet",
               )}
             >
-              <UploadCloud className="size-6 text-primary" />
-              <p className="text-sm font-medium">{fileName ?? "Drop a .json file here"}</p>
+              <span className="icon-tile size-14 rounded-2xl bg-primary/10 text-primary">
+                <UploadCloud className="size-7" />
+              </span>
+              <p className="font-display text-base font-semibold">
+                {fileName ?? "Drop a .json file here"}
+              </p>
               <p className="max-w-xs text-[11px] leading-5 text-muted-foreground">
-                Deck, questions, course, module, cheat sheet, notebook or full backup — drop any
-                of them.
+                Deck, questions, course, module, cheat sheet, notebook or full backup — drop any of
+                them.
               </p>
               <div className="mt-1 flex gap-2">
                 <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
@@ -521,10 +524,10 @@ export function ImportPanel() {
                   type="button"
                   onClick={() => setChoice(option.id)}
                   className={cn(
-                    "press rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                    "press min-h-11 rounded-full border px-4 py-1 text-[13px] font-semibold transition-paper",
                     choice === option.id
-                      ? "border-primary bg-primary/15 text-primary"
-                      : "border-border text-muted-foreground hover:text-foreground",
+                      ? "border-primary bg-primary text-primary-foreground shadow-sheet"
+                      : "border-border bg-surface text-muted-foreground hover:border-primary/40 hover:text-foreground",
                   )}
                 >
                   {option.label}
@@ -566,7 +569,7 @@ export function ImportPanel() {
                   <select
                     value={targetDeckId}
                     onChange={(event) => setTargetDeckId(event.target.value)}
-                    className="h-9 w-full rounded-md border border-border bg-surface-2/60 px-2 text-xs"
+                    className="min-h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-sm"
                   >
                     <option value="">Create a new deck</option>
                     {state.decks.map((item) => (
@@ -582,7 +585,7 @@ export function ImportPanel() {
                       value={newDeckTitle}
                       onChange={(event) => setNewDeckTitle(event.target.value)}
                       placeholder={questionsResult?.deckTitle ?? "Imported questions"}
-                      className="h-9 w-full rounded-md border border-border bg-surface-2/60 px-2 text-xs"
+                      className="min-h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-sm"
                     />
                   </Field>
                 )}
@@ -596,7 +599,7 @@ export function ImportPanel() {
               sheet ||
               backupResult?.ok ||
               notebookResult?.ok) && (
-              <div className="rounded-2xl border border-border bg-background/40 p-4">
+              <div className="panel-quiet p-6">
                 {deck && (
                   <>
                     <p className="flex items-center gap-2 font-display text-sm font-semibold">
@@ -705,9 +708,7 @@ export function ImportPanel() {
                       {sheet.subject || "Cheat sheet"} · one-page revision card
                     </p>
                     <div className="mt-3 flex flex-wrap gap-1.5">
-                      <Badge variant="secondary">
-                        {cheatSheetStats(sheet).sections} sections
-                      </Badge>
+                      <Badge variant="secondary">{cheatSheetStats(sheet).sections} sections</Badge>
                       <Badge variant="secondary">
                         {cheatSheetStats(sheet).filledPoints} key points
                       </Badge>

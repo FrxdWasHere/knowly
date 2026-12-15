@@ -6,7 +6,8 @@
  *   silently clipped by `body { overflow-x: clip }`.
  * - F7 quiz-engine: question article and round-results screen use
  *   mobile padding with the desktop values kept at `sm:`.
- * - F5 decks.index / cram: empty states use mobile padding.
+ * - F5 decks.index / cram: empty states keep phone-tight padding
+ *   (decks via the shared Bound `empty-state` utility, cram via p-6).
  * - F8 quiz-engine / study / review: results stat grids use tighter
  *   mobile gaps and cell padding.
  * - F9 interactive-question: ordering buttons are 44px and word-bank /
@@ -42,30 +43,43 @@ describe("mobile layout F6: KaTeX overflow", () => {
 });
 
 describe("mobile layout F7/F5: responsive panel padding", () => {
-  it("quiz question article is p-4 on phones, p-8 from sm up", () => {
+  it("quiz question article is p-4 on phones, p-10 from sm up", () => {
+    // Bound Edition: the sheet is `panel` and desktop padding grew to
+    // sm:p-10, but phone padding stays p-4 so question width is kept.
     expect(read("../components/quiz/quiz-engine.tsx")).toContain(
-      '<article className="panel p-4 sm:p-8">',
+      '<article className="panel anim-fade-up p-4 sm:p-10">',
     );
   });
 
   it("quiz round-results screen is p-6 on phones, p-12 from sm up", () => {
+    // Bound Edition: `panel` replaces bg-surface; p-6 phone padding is
+    // restored (the redo had grown it to p-8), sm:p-12 is kept.
     expect(read("../components/quiz/quiz-engine.tsx")).toContain(
-      "bg-surface p-6 text-center sm:p-12",
+      "panel anim-fade-up grid place-items-center gap-7 p-6 text-center sm:p-12",
     );
     expect(read("../components/quiz/quiz-engine.tsx")).not.toContain(
-      "bg-surface p-12 text-center",
+      "place-items-center gap-7 p-12 text-center",
     );
   });
 
-  it("decks empty state is p-8 on phones, p-16 from sm up", () => {
+  it("decks empty state uses the shared empty-state utility", () => {
+    // Bound Edition replaces the old p-8/sm:p-16 one-off with the shared
+    // `empty-state` sheet used by every other empty state. Its 1.5rem
+    // (24px) side padding is tighter than the old p-8 on a 360px phone,
+    // so the phone-width intent holds; only desktop air normalised.
     expect(read("../routes/_authenticated/decks.index.tsx")).toContain(
-      "place-items-center p-8 text-center sm:p-16",
+      '<div className="empty-state">',
     );
+    const block = read("../styles.css").match(/@utility empty-state \{[^}]*\}/);
+    expect(block).not.toBeNull();
+    expect(block![0]).toContain("padding: 2.5rem 1.5rem;");
   });
 
   it("cram empty state is p-6 on phones, p-12 from sm up", () => {
+    // Bound Edition: `panel` sheet; p-6 phone padding restored (the redo
+    // had grown it to p-8), sm:p-12 kept.
     expect(read("../routes/_authenticated/cram.tsx")).toContain(
-      "max-w-xl p-6 text-center sm:p-12",
+      "panel anim-fade-up mx-auto max-w-xl p-6 text-center sm:p-12",
     );
   });
 });
@@ -74,21 +88,27 @@ describe("mobile layout F8: results stat grids", () => {
   it("quiz round-results stats use gap-2 / p-3 on phones", () => {
     const src = read("../components/quiz/quiz-engine.tsx");
     expect(src).toContain("grid grid-cols-3 gap-2 sm:gap-4 w-full");
-    expect(src).toContain("bg-background/50 p-3 sm:p-4");
+    // Bound Edition: `panel-quiet` well replaces bg-background/50; phone
+    // cell padding stays p-3, desktop grows to sm:p-5.
+    expect(src).toContain("panel-quiet p-3 sm:p-5");
   });
 
   it("study stat grids and the shared Stat cell use mobile gaps/padding", () => {
     const src = read("../routes/_authenticated/study.$deckId.tsx");
     expect(src).toContain("grid-cols-3 gap-2 sm:gap-4");
     expect(src).toContain("grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4");
-    expect(src).toContain("rounded-xl bg-surface-2/60 p-3 sm:p-4");
+    // Bound Edition: `panel-quiet` well replaces rounded-xl
+    // bg-surface-2/60; phone cell padding stays p-3, desktop sm:p-5.
+    expect(src).toContain("panel-quiet p-3 sm:p-5");
   });
 
   it("review done-screen stat grids use mobile gaps/padding", () => {
     const src = read("../routes/_authenticated/review.tsx");
     expect(src).toContain("grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4");
     expect(src).toContain("grid grid-cols-2 gap-2 sm:gap-4");
-    expect(src).toContain("rounded-xl bg-surface-2/60 p-3 sm:p-4");
+    // Bound Edition: `panel-quiet` well replaces rounded-xl
+    // bg-surface-2/60; phone cell padding stays p-3, desktop sm:p-5.
+    expect(src).toContain("panel-quiet p-3 sm:p-5");
   });
 });
 
@@ -101,29 +121,37 @@ describe("mobile layout F9: 44px question targets", () => {
 
   it("matching and word-bank chips are at least 44px tall", () => {
     const src = read("../components/questions/interactive-question.tsx");
-    expect(src).toContain(
-      '"min-h-[44px] rounded-full border border-border px-3 py-1.5 text-xs transition-colors"',
-    );
+    // Bound Edition dress only (press settle, white sheet fill, px-4):
+    // min-h-[44px] is unchanged on both chip kinds.
+    const chip =
+      '"press min-h-[44px] rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium transition-paper';
+    expect(src.split(chip).length - 1).toBeGreaterThanOrEqual(2);
   });
 });
 
 describe("mobile layout F4/F13/F14: 44px controls", () => {
   it("dashboard widget hide button is 44px", () => {
+    // Bound Edition: pill radius (rounded-full) replaces rounded-lg;
+    // size-11 is still the 44px target.
     expect(read("../routes/_authenticated/dashboard.tsx")).toContain(
-      '"grid size-11 shrink-0 place-items-center rounded-lg opacity-100',
+      '"grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground opacity-100',
     );
   });
 
   it("slider thumb keeps its 20px look with a 44px transparent hit zone", () => {
     const src = read("../components/ui/slider.tsx");
-    expect(src).toContain("size-5 rounded-full");
+    // Bound Edition inserts cursor-pointer between size and radius; the
+    // thumb is still size-5 (20px) with the -inset-3 (44px) hit zone.
+    expect(src).toContain("size-5 cursor-pointer rounded-full");
     expect(src).toContain("after:-inset-3");
     expect(src).toContain("after:content-['']");
   });
 
   it("settings segmented-control options are at least 44px tall", () => {
+    // Bound Edition: segmented options are full pills (rounded-full
+    // replaces rounded-lg); min-h-11 keeps them at least 44px tall.
     expect(read("../routes/_authenticated/settings.tsx")).toContain(
-      '"flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] transition-paper"',
+      '"flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-[13px] transition-paper"',
     );
   });
 });

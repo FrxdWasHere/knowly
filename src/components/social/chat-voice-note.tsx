@@ -138,10 +138,17 @@ export function VoiceNoteRecorder({
 
   if (state === "error") {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">
+      <div
+        className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm leading-6 text-destructive"
+        role="alert"
+      >
         <Mic className="size-4 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1">{error}</span>
-        <button type="button" onClick={() => setState("idle")} className="shrink-0 rounded-md px-2 py-1 text-xs font-medium hover:bg-destructive/10">
+        <button
+          type="button"
+          onClick={() => setState("idle")}
+          className="press min-h-11 shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors hover:bg-destructive/10"
+        >
           Dismiss
         </button>
       </div>
@@ -150,14 +157,16 @@ export function VoiceNoteRecorder({
 
   if (state === "review" && previewUrl) {
     return (
-      <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2">
+      <div className="flex flex-wrap items-center gap-3 rounded-[20px] border border-border bg-surface px-4 py-3 shadow-sheet">
         <span className="text-sm font-medium tabular-nums">{formatVoiceDuration(elapsedMs)}</span>
-        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">Voice note ready to send</span>
+        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+          Voice note ready to send
+        </span>
         <button
           type="button"
           onClick={discard}
           aria-label="Discard voice note"
-          className="hit-44 grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-surface-2 hover:text-destructive"
+          className="hit-44 grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-destructive"
         >
           <Trash2 className="size-4" aria-hidden />
         </button>
@@ -166,7 +175,7 @@ export function VoiceNoteRecorder({
           onClick={send}
           disabled={disabled}
           aria-label="Send voice note"
-          className="hit-44 grid size-8 place-items-center rounded-full bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50"
+          className="press hit-44 grid size-9 place-items-center rounded-full bg-primary text-primary-foreground shadow-sheet transition-paper hover:bg-primary-hover disabled:opacity-50"
         >
           <Send className="size-4" aria-hidden />
         </button>
@@ -176,7 +185,7 @@ export function VoiceNoteRecorder({
 
   if (state === "recording") {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2.5 rounded-[20px] border border-destructive/40 bg-destructive/10 px-4 py-3">
         <span className="size-2.5 shrink-0 animate-pulse rounded-full bg-destructive" aria-hidden />
         <span className="text-sm font-medium tabular-nums">{formatVoiceDuration(elapsedMs)}</span>
         <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
@@ -186,7 +195,7 @@ export function VoiceNoteRecorder({
           type="button"
           onClick={stop}
           aria-label="Stop recording"
-          className="hit-44 grid size-8 place-items-center rounded-full bg-destructive text-white hover:opacity-90"
+          className="press hit-44 grid size-9 place-items-center rounded-full bg-destructive text-destructive-foreground shadow-sheet transition-paper hover:opacity-90"
         >
           <Pause className="size-4" aria-hidden />
         </button>
@@ -200,7 +209,7 @@ export function VoiceNoteRecorder({
       onClick={() => void start()}
       disabled={disabled}
       aria-label="Record a voice note"
-      className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-50"
+      className="press grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
     >
       <Mic className="size-5" aria-hidden />
     </button>
@@ -249,7 +258,11 @@ export function VoiceNotePlayer({
   };
 
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-surface-2/60 px-2 py-1.5" role="group" aria-label="Voice note player">
+    <div
+      className="flex items-center gap-2.5 rounded-[20px] border border-border bg-surface px-3 py-2.5 shadow-sheet"
+      role="group"
+      aria-label="Voice note player"
+    >
       <audio
         ref={audioRef}
         src={src}
@@ -260,7 +273,9 @@ export function VoiceNotePlayer({
           setPlaying(false);
           setCurrentMs(0);
         }}
-        onTimeUpdate={(event) => setCurrentMs((event.target as HTMLAudioElement).currentTime * 1000)}
+        onTimeUpdate={(event) =>
+          setCurrentMs((event.target as HTMLAudioElement).currentTime * 1000)
+        }
         onLoadedMetadata={(event) => {
           const audio = event.target as HTMLAudioElement;
           if (Number.isFinite(audio.duration) && audio.duration > 0) {
@@ -272,9 +287,13 @@ export function VoiceNotePlayer({
         type="button"
         onClick={toggle}
         aria-label={playing ? "Pause voice note" : "Play voice note"}
-        className="hit-44 grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground hover:opacity-90"
+        className="press hit-44 grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-sheet transition-paper hover:bg-primary-hover"
       >
-        <IconSwap active={playing} on={<Pause className="size-4" aria-hidden />} off={<Play className="size-4" aria-hidden />} />
+        <IconSwap
+          active={playing}
+          on={<Pause className="size-4" aria-hidden />}
+          off={<Play className="size-4" aria-hidden />}
+        />
       </button>
       <input
         type="range"
@@ -294,7 +313,7 @@ export function VoiceNotePlayer({
         onClick={cycleSpeed}
         aria-label={`Playback speed ${speed}x — tap for ${SPEEDS[(speedIndex + 1) % SPEEDS.length]}x`}
         className={cn(
-          "shrink-0 rounded-full px-2 py-1 text-xs font-semibold tabular-nums",
+          "press min-h-9 shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold tabular-nums transition-paper",
           speed === 1 ? "text-muted-foreground hover:bg-surface-2" : "bg-primary/10 text-primary",
         )}
       >

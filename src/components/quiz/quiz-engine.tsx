@@ -321,7 +321,7 @@ export function QuizEngine({
 
   if (!decks.length && !state.savedQuizSessions.length) {
     return (
-      <div className="panel grid place-items-center p-16 text-center">
+      <div className="empty-state mx-auto max-w-xl p-12!">
         <p className="font-medium">No decks yet</p>
         <p className="mt-1 text-sm text-muted-foreground">Import a deck to start quizzing.</p>
         <Button className="mt-5" onClick={() => openImportPanel()}>
@@ -674,7 +674,7 @@ export function QuizEngine({
     setConfig((c) => ({ ...c, [key]: value }));
 
   return (
-    <div className="max-w-4xl">
+    <div className="mx-auto max-w-4xl">
       <PageHeader
         title={exam ? "Exam Simulator" : "Practice Quiz"}
         description={
@@ -698,12 +698,12 @@ export function QuizEngine({
       />
 
       {!exam && visibleSavedSessions.length > 0 && (
-        <section className="panel mb-6 space-y-3 p-5">
-          <h2 className="text-sm font-semibold">Saved quizzes</h2>
+        <section className="panel mb-6 space-y-3 p-6 sm:p-7">
+          <h2 className="font-display text-base font-semibold tracking-tight">Saved quizzes</h2>
           {visibleSavedSessions.map((session) => (
             <div
               key={session.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"
+              className="panel-quiet flex flex-wrap items-center justify-between gap-3 p-4"
             >
               <div>
                 <p className="text-sm font-medium">
@@ -733,10 +733,10 @@ export function QuizEngine({
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <section className="panel space-y-5 p-6">
-          <h2 className="text-sm font-semibold">Decks</h2>
+        <section className="panel space-y-6 p-6 sm:p-7">
+          <h2 className="font-display text-base font-semibold tracking-tight">Decks</h2>
           {lockedDeckId ? (
-            <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+            <p className="panel-quiet px-4 py-3 text-sm leading-6">
               This session is limited to{" "}
               <span className="font-semibold">
                 {decks.find((deck) => deck.id === lockedDeckId)?.title ?? "this deck"}
@@ -745,10 +745,12 @@ export function QuizEngine({
           ) : (
             <div className="flex flex-wrap gap-2">
               <button
+                aria-pressed={!config.deckIds.length}
                 onClick={() => toggle("deckIds", [])}
                 className={cn(
-                  "rounded-full border border-border px-3 py-1.5 text-xs",
-                  !config.deckIds.length && "border-primary bg-primary/15 text-primary",
+                  "press min-h-[44px] rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium transition-paper hover:border-primary/50 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                  !config.deckIds.length &&
+                    "border-primary/60 bg-primary/10 font-semibold text-primary shadow-sheet",
                 )}
               >
                 All decks (mixed)
@@ -756,6 +758,7 @@ export function QuizEngine({
               {decks.map((d) => (
                 <button
                   key={d.id}
+                  aria-pressed={config.deckIds.includes(d.id)}
                   onClick={() =>
                     toggle(
                       "deckIds",
@@ -765,8 +768,9 @@ export function QuizEngine({
                     )
                   }
                   className={cn(
-                    "rounded-full border border-border px-3 py-1.5 text-xs",
-                    config.deckIds.includes(d.id) && "border-primary bg-primary/15 text-primary",
+                    "press min-h-[44px] rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium transition-paper hover:border-primary/50 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                    config.deckIds.includes(d.id) &&
+                      "border-primary/60 bg-primary/10 font-semibold text-primary shadow-sheet",
                   )}
                 >
                   {d.title}
@@ -776,11 +780,14 @@ export function QuizEngine({
           )}
 
           <div>
-            <h2 className="mb-2 text-sm font-semibold">Question types</h2>
+            <h2 className="mb-3 font-display text-base font-semibold tracking-tight">
+              Question types
+            </h2>
             <div className="flex flex-wrap gap-2">
               {questionTypes.map((t) => (
                 <button
                   key={t}
+                  aria-pressed={config.types.includes(t)}
                   onClick={() =>
                     toggle(
                       "types",
@@ -790,8 +797,9 @@ export function QuizEngine({
                     )
                   }
                   className={cn(
-                    "rounded-full border border-border px-3 py-1.5 text-xs",
-                    config.types.includes(t) && "border-primary bg-primary/15 text-primary",
+                    "press min-h-[44px] rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium transition-paper hover:border-primary/50 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                    config.types.includes(t) &&
+                      "border-primary/60 bg-primary/10 font-semibold text-primary shadow-sheet",
                   )}
                 >
                   {TYPE_LABELS[t]}
@@ -801,11 +809,12 @@ export function QuizEngine({
           </div>
 
           <div>
-            <h2 className="mb-2 text-sm font-semibold">Difficulty</h2>
+            <h2 className="mb-3 font-display text-base font-semibold tracking-tight">Difficulty</h2>
             <div className="flex flex-wrap gap-2">
               {(["easy", "medium", "hard"] as Difficulty[]).map((d) => (
                 <button
                   key={d}
+                  aria-pressed={config.difficulties.includes(d)}
                   onClick={() =>
                     toggle(
                       "difficulties",
@@ -815,8 +824,9 @@ export function QuizEngine({
                     )
                   }
                   className={cn(
-                    "rounded-full border border-border px-3 py-1.5 text-xs capitalize",
-                    config.difficulties.includes(d) && "border-primary bg-primary/15 text-primary",
+                    "press min-h-[44px] rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium capitalize transition-paper hover:border-primary/50 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                    config.difficulties.includes(d) &&
+                      "border-primary/60 bg-primary/10 font-semibold text-primary shadow-sheet",
                   )}
                 >
                   {d}
@@ -826,8 +836,8 @@ export function QuizEngine({
           </div>
         </section>
 
-        <section className="panel space-y-5 p-6">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
+        <section className="panel space-y-6 p-6 sm:p-7">
+          <h2 className="flex items-center gap-2.5 font-display text-base font-semibold tracking-tight">
             <Settings2 className="size-4 text-primary" /> Session rules
           </h2>
 
@@ -943,7 +953,7 @@ export function QuizEngine({
           </div>
 
           {!exam && (
-            <div className="space-y-3 rounded-xl border border-border bg-surface/50 p-4">
+            <div className="panel-quiet space-y-4 p-5">
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <Label className="text-sm">Round pauses</Label>
@@ -1021,16 +1031,20 @@ export function QuizEngine({
           )}
         </section>
 
-        <section className="panel p-6 lg:col-span-2">
-          <h2 className="text-sm font-semibold">Visible widgets during the quiz</h2>
+        <section className="panel p-6 sm:p-7 lg:col-span-2">
+          <h2 className="font-display text-base font-semibold tracking-tight">
+            Visible widgets during the quiz
+          </h2>
           <div className="mt-4 flex flex-wrap gap-2">
             {Object.entries(widgets).map(([key, value]) => (
               <button
                 key={key}
+                aria-pressed={value}
                 onClick={() => updateSettings({ quizWidgets: { ...widgets, [key]: !value } })}
                 className={cn(
-                  "rounded-full border border-border px-3 py-1.5 text-xs capitalize",
-                  value && "border-primary bg-primary/15 text-primary",
+                  "press min-h-[44px] rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium capitalize transition-paper hover:border-primary/50 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                  value &&
+                    "border-primary/60 bg-primary/10 font-semibold text-primary shadow-sheet",
                 )}
               >
                 {key.replace(/([A-Z])/g, " $1")}
@@ -1078,21 +1092,16 @@ function QuizFeedbackPanel({
       aria-live="polite"
       className={cn(
         previousQuestion ? "mb-6 anim-fade-up" : "mt-6",
-        "overflow-hidden rounded-xl border shadow-sm",
+        "overflow-hidden rounded-2xl border shadow-sheet",
         feedback.correct
           ? "border-success/30 bg-success/5"
           : "border-destructive/30 bg-destructive/5",
       )}
     >
-      <div
-        className={cn(
-          "flex gap-3 border-l-4 p-4 sm:gap-4 sm:p-5",
-          feedback.correct ? "border-success" : "border-destructive",
-        )}
-      >
+      <div className="flex gap-3.5 p-5 sm:gap-4 sm:p-6">
         <div
           className={cn(
-            "grid size-9 shrink-0 place-items-center rounded-lg",
+            "icon-tile size-10 shrink-0",
             feedback.correct ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive",
           )}
         >
@@ -1108,9 +1117,7 @@ function QuizFeedbackPanel({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {previousQuestion && (
-              <span className="text-xs font-semibold text-muted-foreground">
-                Previous question
-              </span>
+              <span className="text-xs font-semibold text-muted-foreground">Previous question</span>
             )}
             <span
               className={cn(
@@ -1160,10 +1167,8 @@ function QuizFeedbackPanel({
 
           {showExplanation && explanation && (
             <div className="mt-3 border-t border-border/70 pt-3">
-              <p className="text-xs font-semibold text-muted-foreground">
-                {explanationLabel}
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              <p className="eyebrow">{explanationLabel}</p>
+              <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
                 <MathText text={explanation} />
               </p>
             </div>
@@ -1652,7 +1657,7 @@ function QuizRun({
 
   if (!question) {
     return (
-      <div className="panel grid place-items-center p-16 text-center">
+      <div className="empty-state mx-auto max-w-xl p-12!">
         <p>No questions matched your filters.</p>
         <Button className="mt-4" onClick={onQuit}>
           Back to setup
@@ -1665,12 +1670,12 @@ function QuizRun({
     const correctCount = answers.filter((answer) => answer.correct).length;
     return (
       <div className="mx-auto max-w-xl">
-        <div className="panel space-y-5 p-8 text-center">
-          <div className="mx-auto grid size-12 place-items-center rounded-full bg-destructive/10 text-destructive">
+        <div className="panel anim-fade-up space-y-5 p-8 text-center sm:p-10">
+          <span className="icon-tile mx-auto size-14 rounded-full! bg-destructive/10 text-destructive">
             <Heart className="size-6 fill-current" aria-hidden="true" />
-          </div>
+          </span>
           <div>
-            <h2 className="font-display text-2xl font-bold">Out of hearts</h2>
+            <h2 className="font-display text-2xl font-bold tracking-tight">Out of hearts</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               You got {correctCount} right. Buy a heart to continue, or save your progress and come
               back later.
@@ -1716,9 +1721,9 @@ function QuizRun({
 
     return (
       <div className="mx-auto max-w-3xl">
-        <div className="grid place-items-center gap-6 rounded-2xl border-2 border-border bg-surface p-6 text-center sm:p-12">
+        <div className="panel anim-fade-up grid place-items-center gap-7 p-6 text-center sm:p-12">
           <div>
-            <h2 className="font-display text-3xl font-bold">
+            <h2 className="font-display text-3xl font-bold tracking-tight">
               {completedSubtopic ? "Subtopic complete!" : "Round complete!"}
             </h2>
             {completedSubtopic && (
@@ -1730,17 +1735,23 @@ function QuizRun({
           </div>
 
           <div className="grid grid-cols-3 gap-2 sm:gap-4 w-full">
-            <div className="rounded-lg border border-border bg-background/50 p-3 sm:p-4">
+            <div className="panel-quiet p-3 sm:p-5">
               <p className="text-xs font-semibold text-muted-foreground">Correct</p>
-              <p className="mt-2 font-display text-2xl font-bold text-success">{correctCount}</p>
+              <p className="mt-2 font-display text-2xl font-bold tracking-tight text-success">
+                {correctCount}
+              </p>
             </div>
-            <div className="rounded-lg border border-border bg-background/50 p-3 sm:p-4">
+            <div className="panel-quiet p-3 sm:p-5">
               <p className="text-xs font-semibold text-muted-foreground">Accuracy</p>
-              <p className="mt-2 font-display text-2xl font-bold text-primary">{accuracy}%</p>
+              <p className="mt-2 font-display text-2xl font-bold tracking-tight text-primary">
+                {accuracy}%
+              </p>
             </div>
-            <div className="rounded-lg border border-border bg-background/50 p-3 sm:p-4">
+            <div className="panel-quiet p-3 sm:p-5">
               <p className="text-xs font-semibold text-muted-foreground">Remaining</p>
-              <p className="mt-2 font-display text-2xl font-bold">{total - answers.length}</p>
+              <p className="mt-2 font-display text-2xl font-bold tracking-tight">
+                {total - answers.length}
+              </p>
             </div>
           </div>
 
@@ -1808,7 +1819,7 @@ function QuizRun({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="mb-4 flex items-center justify-between">
+      <div className="panel mb-4 flex flex-wrap items-center justify-between gap-3 px-3 py-2 sm:px-4">
         <div className="flex items-center gap-2">
           <Button
             variant="ghost"
@@ -1852,7 +1863,7 @@ function QuizRun({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="min-h-9"
+                  className="min-h-[44px]"
                   onClick={purchaseHeart}
                   disabled={!!feedback || xpBalance < HEART_COST_XP}
                   title={`Buy one heart for ${HEART_COST_XP} XP; you have ${xpBalance} XP`}
@@ -1876,7 +1887,14 @@ function QuizRun({
       </div>
 
       {widgets.progress && settings.showProgressBars && (
-        <div className="mb-5 h-1.5 overflow-hidden rounded-full bg-secondary">
+        <div
+          className="mx-1 mb-5 h-1.5 overflow-hidden rounded-full bg-surface-hover"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={index}
+          aria-label="Quiz progress"
+        >
           <div
             className="h-full rounded-full bg-primary transition-paper"
             style={{ width: `${(index / total) * 100}%` }}
@@ -1885,17 +1903,19 @@ function QuizRun({
       )}
 
       {stats.length > 0 && (
-        <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {stats.map((s) => (
-            <div key={s.label} className="rounded-lg border border-border bg-surface/70 px-3 py-2">
-              <p className="text-xs font-semibold text-muted-foreground">{s.label}</p>
-              <p className="font-display text-sm font-bold">{s.value}</p>
+            <div key={s.label} className="panel-quiet px-4 py-3">
+              <p className="kpi-label">{s.label}</p>
+              <p className="mt-1 font-display text-base font-bold tabular-nums tracking-tight">
+                {s.value}
+              </p>
             </div>
           ))}
         </div>
       )}
 
-      <article className="panel p-4 sm:p-8">
+      <article className="panel anim-fade-up p-4 sm:p-10">
         {previousFeedback && config.feedbackOnNextQuestion && (
           <QuizFeedbackPanel
             feedback={previousFeedback}
@@ -1912,7 +1932,7 @@ function QuizRun({
               type="button"
               variant="ghost"
               size="sm"
-              className="min-h-[40px]"
+              className="min-h-[44px]"
               aria-pressed={thinkFirst}
               onClick={() => {
                 setThinkFirst((current) => !current);
@@ -1927,7 +1947,7 @@ function QuizRun({
               type="button"
               variant="ghost"
               size="icon"
-              className="ml-auto size-10"
+              className="press ml-auto size-11 rounded-full transition-paper hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
               aria-label={bookmarked ? "Remove bookmark" : "Bookmark question"}
               aria-pressed={bookmarked}
               onClick={toggleBookmark}
@@ -1936,19 +1956,19 @@ function QuizRun({
             </Button>
           )}
         </div>
-        <h1 className="mt-4 break-words text-2xl font-semibold leading-snug">
+        <h1 className="mt-5 break-words font-display text-2xl font-semibold leading-snug tracking-tight sm:text-[1.75rem]">
           <MathText text={question.question} />
         </h1>
 
         {showHintText && question.hint && (
-          <p className="mt-3 rounded-lg bg-surface-2/70 px-3 py-2 text-xs text-muted-foreground">
+          <p className="mt-4 rounded-xl bg-surface-2/70 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">
             <Lightbulb className="mr-1 inline size-3.5" />
             <MathText text={question.hint} />
           </p>
         )}
 
         {!exam && thinkFirst && !showOptions && (isChoice || isTrueFalse) && (
-          <div className="mt-6 rounded-xl border border-dashed border-border p-5 text-center">
+          <div className="empty-state mt-6 p-6!">
             <p className="text-sm text-muted-foreground">
               Think of your answer first, then reveal the choices.
             </p>
@@ -1963,7 +1983,7 @@ function QuizRun({
         )}
 
         {isChoice && displayQuestion?.options && showOptions && (
-          <ul className="mt-6 grid gap-2">
+          <ul className="mt-7 grid gap-2.5">
             {displayQuestion.options.map((o, optionIndex) => (
               <li key={`${o}-${optionIndex}`}>
                 <button
@@ -1973,16 +1993,16 @@ function QuizRun({
                     commit(o, false);
                   }}
                   className={cn(
-                    "w-full rounded-lg border border-border break-words px-4 py-3 text-left text-sm transition-colors hover:border-primary/60",
-                    selected === o && "border-primary bg-primary/10",
+                    "press min-h-[44px] w-full break-words rounded-2xl border border-border bg-surface-2/40 px-4 py-3.5 text-left text-sm leading-6 transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:hover:translate-y-0 disabled:hover:shadow-none",
+                    selected === o && "border-primary/60 bg-primary/10 font-medium shadow-sheet",
                     eliminated.includes(o) && "opacity-40 line-through",
                     feedback &&
                       o === displayQuestion.answer &&
-                      "border-success bg-success/10 text-success",
+                      "border-success/60 bg-success/10 font-medium text-success",
                     feedback &&
                       selected === o &&
                       o !== displayQuestion.answer &&
-                      "border-destructive bg-destructive/10 text-destructive",
+                      "border-destructive/60 bg-destructive/10 font-medium text-destructive",
                   )}
                 >
                   <MathText text={o} />
@@ -2003,14 +2023,14 @@ function QuizRun({
                   commit(o, false);
                 }}
                 className={cn(
-                  "rounded-lg border border-border py-4 text-sm font-medium capitalize transition-colors hover:border-primary/60",
+                  "press min-h-[44px] rounded-2xl border border-border bg-surface-2/40 px-4 py-4 text-sm font-semibold capitalize transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                   feedback &&
                     o === question.answer.toLowerCase() &&
-                    "border-success bg-success/10 text-success",
+                    "border-success/60 bg-success/10 font-medium text-success",
                   feedback &&
                     selected === o &&
                     o !== question.answer.toLowerCase() &&
-                    "border-destructive bg-destructive/10 text-destructive",
+                    "border-destructive/60 bg-destructive/10 font-medium text-destructive",
                 )}
               >
                 {o}
@@ -2045,10 +2065,8 @@ function QuizRun({
 
         {question.type === "flashcard" && (
           <div className="mt-6 space-y-3">
-            <div className="rounded-xl border border-border bg-surface-2/50 p-4">
-              <p className="text-xs font-semibold text-muted-foreground">
-                Answer
-              </p>
+            <div className="panel-quiet p-5">
+              <p className="text-xs font-semibold text-muted-foreground">Answer</p>
               <p className="mt-2 text-sm leading-6">
                 <MathText text={displayAnswer(question)} />
               </p>
@@ -2100,7 +2118,7 @@ function QuizRun({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="min-h-[40px]"
+                  className="min-h-[44px]"
                   disabled={!!feedback || (!question.hint && !displayQuestion?.options?.length)}
                   onClick={showHint}
                 >
@@ -2119,7 +2137,7 @@ function QuizRun({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="min-h-[40px]"
+                  className="min-h-[44px]"
                   onClick={() => setExplainOpen((open) => !open)}
                   aria-expanded={explainOpen}
                 >
@@ -2130,7 +2148,7 @@ function QuizRun({
                 type="button"
                 variant={question.tutor ? "secondary" : "outline"}
                 size="sm"
-                className="min-h-[40px]"
+                className="min-h-[44px]"
                 onClick={() => setTutorOpen((open) => !open)}
                 aria-expanded={tutorOpen}
               >
@@ -2141,7 +2159,7 @@ function QuizRun({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="ml-auto min-h-[40px]"
+                  className="ml-auto min-h-[44px]"
                   onClick={() => setNoteOpen((open) => !open)}
                   aria-expanded={noteOpen}
                 >
@@ -2157,7 +2175,7 @@ function QuizRun({
             )}
 
             {explainOpen && (
-              <div className="mt-4 rounded-xl border border-border bg-surface/50 p-4">
+              <div className="panel-quiet mt-4 p-5">
                 <QuestionRationales question={displayQuestion ?? question} />
                 {!question.explanation &&
                   !question.incorrectExplanation &&
@@ -2209,7 +2227,7 @@ function QuizRun({
       </article>
 
       {!exam && (
-        <p className="mt-4 hidden text-center text-[11px] text-muted-foreground sm:block">
+        <p className="mt-4 hidden text-center font-mono text-[11px] tracking-wide text-muted-foreground sm:block">
           Space show choices · H hint · E explain · T tutor · B bookmark
         </p>
       )}

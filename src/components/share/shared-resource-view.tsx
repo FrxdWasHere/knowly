@@ -113,10 +113,7 @@ function QuestionList({
   return (
     <ol className="space-y-3">
       {questions.map((question, index) => (
-        <li
-          key={question.id}
-          className={deckView ? "panel p-5" : "rounded-xl border border-border bg-card p-4"}
-        >
+        <li key={question.id} className={deckView ? "panel p-5 sm:p-6" : "panel-quiet p-4 sm:p-5"}>
           {(() => {
             const practiceQuestion = interactive ? practiceQuestionFromShare(question) : null;
             // Static preview: MC/MS options show in a seeded shuffle
@@ -129,8 +126,7 @@ function QuestionList({
             // shows the left→right mapping itself, so only its row order
             // shuffles.
             const displayOptions =
-              (question.type === "multiple-choice" ||
-                question.type === "multiple-select") &&
+              (question.type === "multiple-choice" || question.type === "multiple-select") &&
               question.options
                 ? seededShuffle(question.options, question.id)
                 : question.options;
@@ -256,8 +252,10 @@ function QuestionList({
                         </div>
                       )}
                       {showAnswers && (question.answer || question.correctOptions?.length) && (
-                        <details className="shared-answer-details rounded-lg bg-muted/40 px-3 py-2 text-sm">
-                          <summary className="cursor-pointer font-medium">Show answer</summary>
+                        <details className="shared-answer-details rounded-2xl bg-surface-2 px-4 py-1.5 text-sm">
+                          <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-primary">
+                            Show answer
+                          </summary>
                           <div className="mt-2 space-y-2 text-muted-foreground">
                             <p className="whitespace-pre-wrap">
                               {question.type === "multiple-select"
@@ -380,7 +378,10 @@ function ContentBlocks({
           );
           if (block.type === "callout" || block.type === "example") {
             return (
-              <aside key={block.id} className="border-l-4 border-primary/60 bg-primary/5 px-4 py-3 sm:px-5">
+              <aside
+                key={block.id}
+                className="border-l-4 border-primary/60 bg-primary/5 px-4 py-3 sm:px-5"
+              >
                 {block.title && <h3 className="mb-2 font-semibold">{block.title}</h3>}
                 {content}
               </aside>
@@ -434,9 +435,9 @@ function ModuleOutline({
   activeId?: string;
 }) {
   return (
-    <nav aria-label="Module contents">
-      <h2 className="font-display text-sm font-semibold">In this module</h2>
-      <ol className="mt-2 space-y-1">
+    <nav aria-label="Module contents" className="panel p-4">
+      <h2 className="eyebrow">In this module</h2>
+      <ol className="mt-2 space-y-0.5">
         {headings.map((heading) => (
           <li
             key={heading.id}
@@ -454,10 +455,11 @@ function ModuleOutline({
           >
             <a
               href={`#${heading.id}`}
+              aria-current={activeId === heading.id ? "true" : undefined}
               className={
                 activeId === heading.id
-                  ? "text-sm font-semibold text-foreground"
-                  : "text-sm text-muted-foreground hover:text-foreground"
+                  ? "flex min-h-11 items-center rounded-xl bg-primary/10 px-2.5 text-sm font-semibold text-foreground"
+                  : "flex min-h-11 items-center rounded-xl px-2.5 text-sm text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
               }
             >
               {heading.text}
@@ -519,9 +521,9 @@ function CourseOutline({
               <a
                 key={`${courseModule.title}-${moduleIndex}`}
                 href={`#${id}`}
-                className={`press flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm transition-colors hover:bg-surface-hover ${
+                className={`press flex min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-colors hover:bg-surface-2 ${
                   activeId === id
-                    ? "font-semibold text-foreground"
+                    ? "bg-primary/10 font-semibold text-foreground"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -544,9 +546,9 @@ function CourseOutline({
           {finalExamTitle && (
             <a
               href="#course-final-exam"
-              className={`press mt-2 flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm transition-colors hover:bg-surface-hover ${
+              className={`press mt-2 flex min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-colors hover:bg-surface-2 ${
                 activeId === "course-final-exam"
-                  ? "font-semibold text-foreground"
+                  ? "bg-primary/10 font-semibold text-foreground"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -573,7 +575,16 @@ export function SharedResourceView({
   previewMode?: boolean;
   onExitPreview?: () => void;
 }) {
-  const { state, hydrated, addDeck, addModule, updateModule, addCheatSheet, updateModuleProgress, recordSession } = useKnowly();
+  const {
+    state,
+    hydrated,
+    addDeck,
+    addModule,
+    updateModule,
+    addCheatSheet,
+    updateModuleProgress,
+    recordSession,
+  } = useKnowly();
   const isDeck = resource.resourceType === "deck";
   const isCourse = resource.resourceType === "course";
   const isModule = resource.resourceType === "module";
@@ -824,7 +835,10 @@ export function SharedResourceView({
     () =>
       payload.objectives ??
       (payload.description
-        ? payload.description.split("\n").map((s) => s.trim()).filter(Boolean)
+        ? payload.description
+            .split("\n")
+            .map((s) => s.trim())
+            .filter(Boolean)
         : []),
     [payload.objectives, payload.description],
   );
@@ -842,9 +856,7 @@ export function SharedResourceView({
   );
   const activeCourseSectionId = useActiveSection(courseSectionIds);
   const hasCourseOutline =
-    courseModules.length > 0 ||
-    Boolean(payload.finalExam) ||
-    (payload.objectives?.length ?? 0) > 0;
+    courseModules.length > 0 || Boolean(payload.finalExam) || (payload.objectives?.length ?? 0) > 0;
   const printCourse = () => {
     const previousOpenModules = openModules;
     setOpenModules(Object.fromEntries(courseModules.map((_, index) => [index, true])));
@@ -1006,93 +1018,93 @@ export function SharedResourceView({
                 ? "shared-resource-article w-full space-y-6"
                 : isModule
                   ? "shared-resource-article mx-auto w-full max-w-6xl space-y-8"
-                  : "shared-resource-article mx-auto max-w-5xl overflow-hidden rounded-[28px] border-2 border-border bg-card shadow-[5px_5px_0_var(--border)]"
+                  : "shared-resource-article panel mx-auto max-w-5xl overflow-hidden"
           }
         >
           {isCourse ? (
-            <section className="space-y-6">
-              <div className="min-w-0">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <BookOpen className="size-4 text-primary" />
-                      <span className="text-xs font-semibold text-muted-foreground">
-                        Knowly · Shared course
-                      </span>
-                      {previewMode && <Badge variant="secondary">DEV preview</Badge>}
-                    </div>
-                    <div className="print-hide flex flex-wrap items-center gap-2">
-                      {/* Shared views default light; the recipient picks explicitly. */}
-                      <SharedThemeToggle size="sm" />
-                      {previewMode && (
-                        <Button type="button" variant="outline" size="sm" onClick={onExitPreview}>
-                          <ArrowLeft className="size-4" />
-                          Back to content
-                        </Button>
-                      )}
-                      <Button type="button" variant="outline" size="sm" onClick={printCourse}>
-                        <Printer className="size-4" />
-                        Print course
-                      </Button>
-                    </div>
+            <section className="panel p-6 sm:p-8">
+              <div className="min-w-0 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <BookOpen className="size-4 text-primary" />
+                    <span className="eyebrow">Knowly · Shared course</span>
+                    {previewMode && <Badge variant="secondary">DEV preview</Badge>}
                   </div>
-
-                  <div className="flex items-start gap-4">
-                    <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-foreground/10 text-4xl">
-                      {payload.emoji || "📘"}
-                    </span>
-                    <div className="min-w-0">
-                      {(payload.subject || payload.level) && (
-                        <p className="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted-foreground">
-                          {payload.subject && <span>{payload.subject}</span>}
-                          {payload.subject && payload.level && <span aria-hidden>·</span>}
-                          {payload.level && <span>{payload.level}</span>}
-                        </p>
-                      )}
-                      <h1 className="mt-2 max-w-3xl font-display text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
-                        <MathText text={resource.title} />
-                      </h1>
-                      {payload.description && (
-                        <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-                          <MathText text={payload.description} />
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {courseModules.length > 0 && (
-                      <Button asChild size="lg" className="rounded-xl">
-                        <a href="#course-module-0">
-                          <Play className="size-4 fill-current" />
-                          Start learning
-                        </a>
+                  <div className="print-hide flex flex-wrap items-center gap-2">
+                    {/* Shared views default light; the recipient picks explicitly. */}
+                    <SharedThemeToggle size="sm" />
+                    {previewMode && (
+                      <Button type="button" variant="outline" size="sm" onClick={onExitPreview}>
+                        <ArrowLeft className="size-4" />
+                        Back to content
                       </Button>
                     )}
-                    {payload.tags?.map((tag) => (
-                      <Badge key={tag} variant="secondary" className="self-center">
-                        #{tag}
-                      </Badge>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Layers className="size-3.5" /> {courseModules.length} modules
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <BookOpenCheck className="size-3.5" /> {courseLessonCount} lessons
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <FileQuestion className="size-3.5" /> {courseQuestionCount} questions
-                    </span>
-                    {payload.estimatedMinutes ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        <Clock3 className="size-3.5" /> {payload.estimatedMinutes} min
-                      </span>
-                    ) : null}
+                    <Button type="button" variant="outline" size="sm" onClick={printCourse}>
+                      <Printer className="size-4" />
+                      Print course
+                    </Button>
                   </div>
                 </div>
 
+                <div className="flex items-start gap-4">
+                  <span
+                    aria-hidden
+                    className="icon-tile size-16 rounded-3xl bg-primary/10 text-4xl"
+                  >
+                    {payload.emoji || "📘"}
+                  </span>
+                  <div className="min-w-0">
+                    {(payload.subject || payload.level) && (
+                      <p className="eyebrow flex flex-wrap items-center gap-2">
+                        {payload.subject && <span>{payload.subject}</span>}
+                        {payload.subject && payload.level && <span aria-hidden>·</span>}
+                        {payload.level && <span>{payload.level}</span>}
+                      </p>
+                    )}
+                    <h1 className="mt-2 max-w-3xl font-display text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
+                      <MathText text={resource.title} />
+                    </h1>
+                    {payload.description && (
+                      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
+                        <MathText text={payload.description} />
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {courseModules.length > 0 && (
+                    <Button asChild size="lg" className="press">
+                      <a href="#course-module-0">
+                        <Play className="size-4 fill-current" />
+                        Start learning
+                      </a>
+                    </Button>
+                  )}
+                  {payload.tags?.map((tag) => (
+                    <Badge key={tag} variant="secondary" className="self-center">
+                      #{tag}
+                    </Badge>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="chip">
+                    <Layers className="size-3.5" /> {courseModules.length} modules
+                  </span>
+                  <span className="chip">
+                    <BookOpenCheck className="size-3.5" /> {courseLessonCount} lessons
+                  </span>
+                  <span className="chip">
+                    <FileQuestion className="size-3.5" /> {courseQuestionCount} questions
+                  </span>
+                  {payload.estimatedMinutes ? (
+                    <span className="chip">
+                      <Clock3 className="size-3.5" /> {payload.estimatedMinutes} min
+                    </span>
+                  ) : null}
+                </div>
+              </div>
             </section>
           ) : (
             <header
@@ -1101,12 +1113,12 @@ export function SharedResourceView({
                   ? "shared-resource-header panel p-5 sm:p-7"
                   : isModule
                     ? "shared-resource-header"
-                    : "shared-resource-header border-b-2 border-border bg-muted/20 p-5 sm:p-9"
+                    : "shared-resource-header border-b border-border bg-surface-2/60 p-6 sm:p-9"
               }
             >
               <div className="flex flex-wrap items-center gap-2">
                 <BookOpen className="size-4 text-primary" />
-                <span className="text-xs font-semibold text-muted-foreground">
+                <span className="eyebrow">
                   {isDeck
                     ? "Knowly · Deck preview"
                     : isModule
@@ -1124,11 +1136,7 @@ export function SharedResourceView({
                   ))}
                 </div>
               )}
-              {!isDeck && payload.subject && (
-                <p className="mt-2 text-xs font-semibold text-muted-foreground">
-                  {payload.subject}
-                </p>
-              )}
+              {!isDeck && payload.subject && <p className="eyebrow mt-3">{payload.subject}</p>}
               {isDeck && payload.description && (
                 <p className="mt-4 max-w-3xl text-sm leading-6 text-muted-foreground">
                   {payload.description}
@@ -1139,7 +1147,13 @@ export function SharedResourceView({
 
           <div
             className={
-              isDeck ? "space-y-6" : isCourse ? "space-y-8" : isModule ? "space-y-8" : "space-y-8 p-5 sm:p-9"
+              isDeck
+                ? "space-y-6"
+                : isCourse
+                  ? "space-y-8"
+                  : isModule
+                    ? "space-y-8"
+                    : "space-y-8 p-5 sm:p-9"
             }
           >
             {payload.stages?.map((stage, index) => {
@@ -1155,9 +1169,7 @@ export function SharedResourceView({
                   className={isDeck ? "panel space-y-4 p-5 sm:p-7" : "space-y-4"}
                 >
                   <div>
-                    <p className="text-xs font-semibold text-primary">
-                      Learning Path · Stage {index + 1}
-                    </p>
+                    <p className="eyebrow">Learning Path · Stage {index + 1}</p>
                     <h2 className="mt-1 font-display text-xl font-semibold">{stage.title}</h2>
                     <p className="mt-1 text-sm text-muted-foreground">{stage.purpose}</p>
                     {stage.description && (
@@ -1181,10 +1193,7 @@ export function SharedResourceView({
                   {stage.activities.length > 0 && (
                     <ul className="grid gap-2 sm:grid-cols-2">
                       {stage.activities.map((activity, activityIndex) => (
-                        <li
-                          key={`${activity.title}-${activityIndex}`}
-                          className="rounded-xl border border-border bg-card p-3"
-                        >
+                        <li key={`${activity.title}-${activityIndex}`} className="panel-quiet p-4">
                           <p className="text-sm font-medium">{activity.title}</p>
                           <p className="mt-1 text-xs text-muted-foreground">
                             {activity.description || activity.objective || activity.type}
@@ -1226,21 +1235,15 @@ export function SharedResourceView({
                   <>
                     <aside className="hidden lg:block">
                       <div className="sticky top-24">
-                        <ModuleOutline
-                          headings={moduleHeadings}
-                          activeId={activeModuleHeadingId}
-                        />
+                        <ModuleOutline headings={moduleHeadings} activeId={activeModuleHeadingId} />
                       </div>
                     </aside>
                     <details className="mb-6 lg:hidden">
-                      <summary className="cursor-pointer text-sm font-semibold text-primary">
+                      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary">
                         Contents
                       </summary>
                       <div className="mt-3">
-                        <ModuleOutline
-                          headings={moduleHeadings}
-                          activeId={activeModuleHeadingId}
-                        />
+                        <ModuleOutline headings={moduleHeadings} activeId={activeModuleHeadingId} />
                       </div>
                     </details>
                   </>
@@ -1318,7 +1321,7 @@ export function SharedResourceView({
                       </div>
                     </aside>
                     <details className="mb-6 lg:hidden">
-                      <summary className="cursor-pointer text-sm font-semibold text-primary">
+                      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary">
                         Contents
                       </summary>
                       <div className="mt-3">
@@ -1532,9 +1535,7 @@ export function SharedResourceView({
                             <GraduationCap className="size-5" />
                           </span>
                           <div>
-                            <p className="text-xs font-semibold text-primary">
-                              Final assessment
-                            </p>
+                            <p className="eyebrow">Final assessment</p>
                             <h2 className="mt-0.5 font-display text-lg font-semibold">
                               <MathText text={payload.finalExam.title} />
                             </h2>
@@ -1551,7 +1552,6 @@ export function SharedResourceView({
                     </section>
                   )}
                 </section>
-
               </div>
             )}
 
@@ -1572,7 +1572,7 @@ export function SharedResourceView({
             {isPrintExam && (
               <section className="space-y-4">
                 {payload.examDetails?.instructions && (
-                  <p className="rounded-lg border-l-2 border-primary bg-muted/30 p-3 text-sm italic">
+                  <p className="rounded-2xl border-l-4 border-primary/60 bg-primary/[0.05] px-4 py-3 text-sm italic">
                     {payload.examDetails.instructions}
                   </p>
                 )}
@@ -1662,21 +1662,14 @@ export function SharedResourceView({
                   </span>
                 </div>
                 {(payload.sections?.length ?? 0) === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    This cheat sheet has no sections.
-                  </p>
+                  <p className="text-sm text-muted-foreground">This cheat sheet has no sections.</p>
                 ) : (
                   <div className="grid gap-4 sm:grid-cols-2">
                     {payload.sections?.map((section, sectionIndex) => (
-                      <section
-                        key={section.id}
-                        className="rounded-xl border border-border bg-card p-4"
-                      >
+                      <section key={section.id} className="panel p-5">
                         <h3 className="flex items-baseline gap-2 font-display text-sm font-semibold">
                           <span className="text-primary">{sectionIndex + 1}.</span>
-                          <span className="min-w-0">
-                            {section.title || "Untitled section"}
-                          </span>
+                          <span className="min-w-0">{section.title || "Untitled section"}</span>
                         </h3>
                         <ul className="mt-2 space-y-1.5 text-sm leading-6 text-muted-foreground">
                           {section.points.map((point) => (

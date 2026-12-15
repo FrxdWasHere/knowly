@@ -56,7 +56,12 @@ function DuelDetailPage() {
   const { state, recordSession } = useKnowly();
   const [load, setLoad] = useState<LoadState>({ status: "loading" });
   const [busy, setBusy] = useState(false);
-  const [h2h, setH2h] = useState<{ wins: number; losses: number; draws: number; total: number } | null>(null);
+  const [h2h, setH2h] = useState<{
+    wins: number;
+    losses: number;
+    draws: number;
+    total: number;
+  } | null>(null);
   const [allDuels, setAllDuels] = useState<Duel[]>([]);
 
   const loadDuel = async () => {
@@ -107,9 +112,7 @@ function DuelDetailPage() {
 
   const duel = load.status === "ready" ? load.duel : null;
   const myId = load.status === "ready" ? load.myId : null;
-  const { profiles } = useProfiles(
-    duel ? [duel.challenger_id, duel.challenged_id] : [],
-  );
+  const { profiles } = useProfiles(duel ? [duel.challenger_id, duel.challenged_id] : []);
   const opponentId = duel && myId ? duelOpponentId(duel, myId) : null;
   const opponentStats =
     duel && myId && opponentId ? headToHeadStats(allDuels, myId, opponentId) : null;
@@ -117,15 +120,22 @@ function DuelDetailPage() {
   if (load.status === "loading") {
     return (
       <div>
-        <PageHeader title="Duel" description="Loading the duel…" />
-        <p className="text-sm text-muted-foreground">Fetching the latest result…</p>
+        <PageHeader eyebrow="Social · Duel" title="Duel" description="Loading the duel…" />
+        <div className="panel space-y-3 p-6" role="status">
+          <div className="skeleton h-4 w-2/5" aria-hidden />
+          <p className="text-sm text-muted-foreground">Fetching the latest result…</p>
+        </div>
       </div>
     );
   }
   if (load.status === "unavailable" || load.status === "signed-out" || load.status === "error") {
     return (
       <div>
-        <PageHeader title="Duel" description="This duel couldn't be opened." />
+        <PageHeader
+          eyebrow="Social · Duel"
+          title="Duel"
+          description="This duel couldn't be opened."
+        />
         <p className="text-sm text-muted-foreground">
           {load.status === "unavailable"
             ? "Duels need Knowly's online features, which aren't configured in this install yet."
@@ -196,6 +206,7 @@ function DuelDetailPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Social · Duel"
         title={duel.deck_title}
         description={
           <>
@@ -222,10 +233,10 @@ function DuelDetailPage() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-6">
-          <section className="panel space-y-4 p-5">
-            <h2 className="text-sm font-semibold">Result</h2>
+          <section className="panel space-y-5 p-6 sm:p-7">
+            <h2 className="font-display text-lg font-semibold tracking-tight">Result</h2>
             <DuelResultTable duel={duel} myId={myId} profiles={profiles} />
           </section>
 
@@ -259,8 +270,8 @@ function DuelDetailPage() {
             )}
             {duel.status === "expired" && (
               <p className="self-center text-sm text-muted-foreground">
-                This duel expired after 7 days. Start a rematch from another finished duel, or
-                send a fresh challenge.
+                This duel expired after 7 days. Start a rematch from another finished duel, or send
+                a fresh challenge.
               </p>
             )}
           </section>
@@ -269,29 +280,34 @@ function DuelDetailPage() {
         <aside className="space-y-6">
           {opponentId && opponentStats && (
             <section>
-              <h2 className="mb-3 text-sm font-semibold">Head-to-head</h2>
+              <h2 className="eyebrow mb-4">Head-to-head</h2>
               <HeadToHeadCard
                 stats={opponentStats}
                 friendId={opponentId}
                 friendName={profileName(profiles, opponentId, myId)}
               />
               {h2h && (
-                <p className="mt-2 text-xs text-muted-foreground">
+                <p className="mt-3 px-1 text-xs leading-5 text-muted-foreground">
                   Server count: {h2h.wins}W · {h2h.losses}L · {h2h.draws}D across {h2h.total}{" "}
                   finished duels.
                 </p>
               )}
             </section>
           )}
-          <section className="panel p-5">
-            <h2 className="text-sm font-semibold">How duels are decided</h2>
+          <section className="panel p-6 sm:p-7">
+            <h2 className="font-display text-lg font-semibold tracking-tight">
+              How duels are decided
+            </h2>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Higher score wins. Tied on score, the faster total time wins. Still tied, fewer
-              hints wins. Identical on all three is a draw. The winner gets +25 XP on top of
-              normal quiz XP — losing still counts as studying.
+              Higher score wins. Tied on score, the faster total time wins. Still tied, fewer hints
+              wins. Identical on all three is a draw. The winner gets +25 XP on top of normal quiz
+              XP — losing still counts as studying.
             </p>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Deck snapshot: <code className="text-xs">{duel.deck_snapshot_id}</code>
+              Deck snapshot:{" "}
+              <code className="break-all rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-xs">
+                {duel.deck_snapshot_id}
+              </code>
             </p>
             <p className="mt-2 text-xs text-muted-foreground">
               Decks in your library: {state.decks.length}

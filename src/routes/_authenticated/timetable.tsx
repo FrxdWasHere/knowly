@@ -150,6 +150,7 @@ function TimetablePage() {
   return (
     <div className="max-w-6xl">
       <PageHeader
+        eyebrow="Plan"
         title="Timetable"
         description="Your week of classes — what's on, when, and what to revise for it."
         action={
@@ -166,7 +167,7 @@ function TimetablePage() {
       />
 
       {comingUp && slots.length > 0 && (
-        <div className="mb-6 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface-2/60 px-4 py-3 text-sm">
+        <div className="panel-quiet mb-6 flex flex-wrap items-center gap-2.5 px-5 py-4 text-sm">
           <GraduationCap className="size-4 text-primary" />
           {comingUp.kind === "now" ? (
             <span>
@@ -184,8 +185,10 @@ function TimetablePage() {
       )}
 
       {slots.length === 0 ? (
-        <div className="panel grid place-items-center p-16 text-center">
-          <CalendarX2 className="mx-auto size-8 text-muted-foreground" />
+        <div className="empty-state py-16">
+          <span className="icon-tile size-14 rounded-2xl bg-primary/10 text-primary">
+            <CalendarX2 className="size-7" />
+          </span>
           <h2 className="mt-4 font-display text-xl font-semibold">Your week is blank</h2>
           <p className="mt-2 max-w-md text-sm text-muted-foreground">
             Add the classes you actually sit each week. Knowly keeps the weekly rhythm in one place,
@@ -414,10 +417,7 @@ function DayColumn({
         )}
       >
         <span
-          className={cn(
-            "text-xs font-boldr",
-            today ? "text-primary" : "text-muted-foreground",
-          )}
+          className={cn("text-xs font-semiboldr", today ? "text-primary" : "text-muted-foreground")}
         >
           {name}
           {today && (
@@ -473,7 +473,7 @@ function SlotCard({
   return (
     <div
       className={cn(
-        "group rounded-xl border p-2.5 text-xs transition-colors",
+        "group rounded-2xl border p-3 text-xs shadow-sheet transition-paper hover:-translate-y-0.5",
         highlighted
           ? "border-primary/50 bg-primary/10"
           : "border-border bg-surface-2/50 hover:border-primary/40",
@@ -492,7 +492,7 @@ function SlotCard({
             type="button"
             aria-label={`Edit ${slot.title}`}
             onClick={() => onEdit(slot)}
-            className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
+            className="hit-44 grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-primary/10 hover:text-primary"
           >
             <Pencil className="size-3" />
           </button>
@@ -500,7 +500,7 @@ function SlotCard({
             type="button"
             aria-label={`Remove ${slot.title}`}
             onClick={() => onDelete(slot)}
-            className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            className="hit-44 grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           >
             <Trash2 className="size-3" />
           </button>

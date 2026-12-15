@@ -154,8 +154,9 @@ function PublicLibraryPage() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-3xl">
       <PageHeader
+        eyebrow="Community"
         title="Public Library"
         description="Decks other students published. Preview one, then remix it into your library — your copy is yours to edit, the original stays untouched."
         action={
@@ -168,31 +169,48 @@ function PublicLibraryPage() {
       />
 
       {!configured ? (
-        <div className="rounded-2xl border border-border bg-card/80 p-5">
-          <h2 className="font-display text-lg font-bold">The library isn&apos;t set up here yet</h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+        <div className="empty-state">
+          <span className="icon-tile size-12 bg-primary/10 text-primary">
+            <Globe className="size-5" aria-hidden />
+          </span>
+          <h2 className="font-display text-xl font-semibold text-foreground">
+            The library isn&apos;t set up here yet
+          </h2>
+          <p className="max-w-md text-sm leading-6">
             The public library needs Supabase configured on this device — the online account that
             syncs your library. Until then, everything below stays offline and your solo study works
             exactly as before.
           </p>
         </div>
       ) : !user ? (
-        <div className="rounded-2xl border border-border bg-card/80 p-5">
-          <h2 className="font-display text-lg font-bold">Sign in to browse the library</h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+        <div className="empty-state">
+          <span className="icon-tile size-12 bg-primary/10 text-primary">
+            <Library className="size-5" aria-hidden />
+          </span>
+          <h2 className="font-display text-xl font-semibold text-foreground">
+            Sign in to browse the library
+          </h2>
+          <p className="max-w-md text-sm leading-6">
             Published decks live on your Knowly account, so the library follows you between devices.
             Sign in from the account page, then come back here.
           </p>
-          <Link to="/account" className="mt-4 inline-block">
+          <Link to="/account" className="mt-2 inline-block">
             <Button size="sm">Go to account &amp; sign in</Button>
           </Link>
         </div>
       ) : loading ? (
-        <p className="text-sm text-muted-foreground">Loading the public library…</p>
+        <div aria-busy="true" aria-label="Loading the public library">
+          <p className="sr-only">Loading the public library…</p>
+          <div className="space-y-4">
+            <div className="skeleton h-11 w-full" />
+            <div className="skeleton h-36 w-full" />
+            <div className="skeleton h-36 w-full" />
+          </div>
+        </div>
       ) : (
         <div className="space-y-6">
           {loadError && (
-            <div className="rounded-2xl border border-border bg-card/80 p-4">
+            <div className="panel border-destructive/30 bg-destructive/5 p-5" role="alert">
               <p className="text-sm leading-6 text-muted-foreground">{loadError}</p>
               <Button variant="outline" size="sm" className="mt-3" onClick={() => void load()}>
                 Try again
@@ -214,12 +232,12 @@ function PublicLibraryPage() {
             />
           </div>
 
-          <section className="flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-card/80 px-4 py-3">
+          <section
+            className="panel-quiet flex flex-wrap items-end gap-4 p-4 sm:p-5"
+            aria-label="Library filters"
+          >
             <div>
-              <label
-                htmlFor="library-subject"
-                className="text-xs font-medium text-muted-foreground"
-              >
+              <label htmlFor="library-subject" className="eyebrow">
                 Subject
               </label>
               <select
@@ -229,7 +247,7 @@ function PublicLibraryPage() {
                   setSubject(e.target.value);
                   setPage(0);
                 }}
-                className="mt-1 block rounded-md border border-border bg-surface px-2 py-1.5 text-sm"
+                className="mt-2 block min-h-11 rounded-full border border-input bg-surface px-4 py-2 text-sm shadow-sheet"
               >
                 <option value="">All subjects</option>
                 {subjects.map((s) => (
@@ -240,8 +258,8 @@ function PublicLibraryPage() {
               </select>
             </div>
             <div>
-              <span className="text-xs font-medium text-muted-foreground">Sort by</span>
-              <div className="mt-1 flex gap-2" role="group" aria-label="Sort library">
+              <span className="eyebrow">Sort by</span>
+              <div className="mt-2 flex gap-2" role="group" aria-label="Sort library">
                 <Button
                   size="sm"
                   variant={sort === "recent" ? "default" : "outline"}
@@ -266,7 +284,7 @@ function PublicLibraryPage() {
                 </Button>
               </div>
             </div>
-            <p className="ml-auto text-xs text-muted-foreground">
+            <p className="chip ml-auto">
               {total} {total === 1 ? "deck" : "decks"} published
             </p>
           </section>
@@ -285,23 +303,26 @@ function PublicLibraryPage() {
           )}
 
           {decks.length === 0 && !loadError ? (
-            <div className="rounded-2xl border border-border bg-card/80 p-5">
-              <h2 className="flex items-center gap-2 font-display text-lg font-bold">
-                <Globe className="size-5" aria-hidden /> Nothing here yet
+            <div className="empty-state">
+              <span className="icon-tile size-12 bg-primary/10 text-primary">
+                <Globe className="size-5" aria-hidden />
+              </span>
+              <h2 className="font-display text-xl font-semibold text-foreground">
+                Nothing here yet
               </h2>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              <p className="max-w-md text-sm leading-6">
                 {debouncedQ
                   ? `No published decks match “${debouncedQ}” — try different words, or clear the search.`
                   : subject
                     ? `No published decks under “${subject}” — try another subject, or be the first to publish one.`
                     : "No one has published a deck yet — be the first. Open one of your decks and hit “Publish to library”."}
               </p>
-              <Link to="/decks" className="mt-4 inline-block">
+              <Link to="/decks" className="mt-2 inline-block">
                 <Button size="sm">Go to my decks</Button>
               </Link>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-4 stagger">
               {decks.map((deck) => (
                 <PublishedDeckCard
                   key={deck.id}
@@ -320,7 +341,10 @@ function PublicLibraryPage() {
           )}
 
           {totalPages > 1 && (
-            <nav className="flex items-center justify-between gap-2" aria-label="Library pages">
+            <nav
+              className="panel-quiet flex flex-wrap items-center justify-between gap-2 p-3"
+              aria-label="Library pages"
+            >
               <Button
                 variant="outline"
                 size="sm"

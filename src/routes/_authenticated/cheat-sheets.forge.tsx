@@ -162,6 +162,7 @@ function CheatSheetForge() {
   return (
     <AppPage>
       <PageHeader
+        eyebrow="Prompt Forge"
         title="Prompt Studio · Cheat Sheet"
         description="Pick a module or course — the prompt is composed from its own topics, level and writing. Copy it into your AI, then bring the JSON file back through Import."
         action={
@@ -215,9 +216,9 @@ function CheatSheetForge() {
                       type="button"
                       onClick={() => pickSourceType(type)}
                       className={cn(
-                        "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+                        "press min-h-11 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40",
                         sourceType === type
-                          ? "border-primary bg-primary/15 text-primary"
+                          ? "border-primary bg-primary text-primary-foreground shadow-sheet"
                           : "text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -232,7 +233,7 @@ function CheatSheetForge() {
                     // A new course starts scoped to every module.
                     setSelectedModuleIds(null);
                   }}
-                  className="h-10 w-full rounded-md border border-border bg-surface-2/60 px-3 text-sm"
+                  className="min-h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-sm"
                   aria-label={sourceType === "module" ? "Module" : "Course"}
                 >
                   {(sourceType === "module" ? state.modules : state.courses).map((item) => (
@@ -327,9 +328,9 @@ function CheatSheetForge() {
                         onClick={() => setDetail(option.id)}
                         aria-pressed={detail === option.id}
                         className={cn(
-                          "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+                          "press min-h-11 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40",
                           detail === option.id
-                            ? "border-primary bg-primary/15 text-primary"
+                            ? "border-primary bg-primary text-primary-foreground shadow-sheet"
                             : "text-muted-foreground hover:text-foreground",
                         )}
                       >
@@ -339,7 +340,8 @@ function CheatSheetForge() {
                   </div>
                   <p className="text-[11px] leading-4 text-muted-foreground">
                     {CHEAT_SHEET_DETAIL_OPTIONS.find((option) => option.id === detail)?.hint}
-                    {auto && " Applies in “Whatever you see fit” too — the model still picks the counts."}
+                    {auto &&
+                      " Applies in “Whatever you see fit” too — the model still picks the counts."}
                   </p>
                 </div>
                 <div className="space-y-2">
@@ -412,14 +414,14 @@ function CheatSheetForge() {
 
           <section className="panel flex h-fit flex-col p-6 xl:sticky xl:top-24">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-[-0.01em]">
                 <Wand2 className="size-4 text-primary" /> Your instructions, ready to copy
               </h2>
               <span className="text-xs text-muted-foreground">
                 {prompt.length.toLocaleString()} characters
               </span>
             </div>
-            <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-xl bg-surface-2/70 p-4 font-mono text-[11px] leading-relaxed text-muted-foreground">
+            <pre className="dot-grid-soft max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-3xl border border-border bg-surface-2/60 p-5 font-mono text-xs leading-6 text-muted-foreground">
               {prompt || "Pick a module or course to compose the prompt."}
             </pre>
             <div className="mt-4 flex flex-wrap gap-2">

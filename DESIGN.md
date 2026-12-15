@@ -1,238 +1,238 @@
-﻿# Knowly Design System & Neo-Brutalist Language Guide
+# Knowly Design System — The Bound Edition
 
-## Overview
+Fred's commission (15 Dec 2026): keep only the colour and the font, redo the
+entire UI. This document describes the system that replaced the old
+neo-brutalist / sticker language. It is the contract later surface phases
+build against: if a surface needs a treatment that is not here, add it here
+first, then use it.
 
-Knowly has been redesigned with a **Neo-Brutalist** aesthetic—a bold, unapologetic design language that rejects minimalism and embrace high-contrast, thick typography, geometric borders, hard shadows, and vibrant color blocking. This design system is intentionally designed to resonate with students and stand out from the sea of bland, corporate study apps.
+## The idea
 
-The language is confident, playful, and deliberately chaotic—rotated elements, contrasting colors, thick 4px borders, hard-shadow effects, and expressive typography create a visual identity that feels human, energetic, and approachable.
+Knowly as a **beautifully bound study book that behaves like premium SaaS**:
+warm paper canvas, white sheets floating on it with soft layered shadow,
+hairline rules instead of ink borders, generous margins, tight display type,
+and exactly one accent doing the talking per surface. Premium here means
+restraint — whitespace, hierarchy, and depth — not more decoration.
 
-## Core Principles
+What survived the redo, by instruction: the Paper & Ink palette (warm paper,
+espresso ink, Coral Ink, grape, the block tints), the three fonts
+(Space Grotesk / DM Sans / JetBrains Mono), dark mode, the motion tokens,
+print output, and every component's props and behaviour.
 
-1. **High Contrast Everything** — Colors should pop against backgrounds; text should be bold and readable; borders should be thick and deliberate.
-2. **Geometric and Intentional** — No accident in layout; rotations, shadows, and color placement are deliberate design choices, not noise.
-3. **Thick Borders, Hard Shadows** — 4px black borders and 8px geometric shadows define spatial hierarchy and component boundaries.
-4. **Vibrant Color Blocking** — Large, solid color areas create visual energy; colors are applied in blocks, not gradients or soft transitions.
-5. **Bold Typography** — Use heavy, confident font weights (700–900); spacing should be generous and deliberate.
-6. **Playful Chaos** — Rotations (±1–2 degrees), emoji accents, and intentional "messiness" make the design feel human and fun, not rigid or sterile.
-7. **Accessibility & Readability** — Despite the boldness, all text must meet WCAG contrast standards; colors and shadows enhance, not obscure, readability.
+What changed: layout language, spacing rhythm, radii, elevation, borders,
+surface treatment, navigation/sidebar/header/mobile composition, page
+chrome, and the styling of every primitive.
 
-## Color Palette
+## Principles
 
-### Primary Colors
+1. **Sheets on paper.** Content lives on white sheets (`panel`, `Card`)
+   floating over the warm paper canvas. The sidebar and header are sheets
+   too — inset, rounded, lifted — not bars welded to the viewport edge.
+2. **Hairlines, not ink rules.** Separation comes from surface steps and
+   elevation. Borders are 1px warm hairlines (`--border`); field boundaries
+   (`--input`) are one step stronger. Thick borders are gone.
+3. **Layered elevation, never offset.** Shadows are a tight contact layer
+   plus a wide warm ambient falloff (`--elevation-1/2/3/overlay`). No hard
+   offset ("sticker") shadows anywhere in new work.
+4. **One accent per surface.** Coral Ink is the accent: primary action,
+   active tick, progress fill, focus. Grape is the secondary voice. Block
+   tints appear as quiet washes (≤10% mixes) or small tiles, never as
+   full-bleed loud fills behind text.
+5. **Generous, rhythmic spacing.** 8pt rhythm with big page gutters
+   (density-aware: 20/28/40px comfortable), 24px card interiors, section
+   gaps of 32–40px. When in doubt, add air before adding a box.
+6. **Hierarchy by type and space.** Display titles are large and tight
+   (−0.03em); section labels are mono eyebrows; body copy is calm
+   15px/1.7 muted. Size and space separate; boxes are the last resort.
+7. **Calm motion.** Transform/opacity only, timed by `--motion-*` tokens,
+   exits faster than entrances, everything still under reduced motion and
+   Potato Mode. Hover lifts a sheet 2px; press settles it. Nothing loops
+   except live states (spinner, typing, recording) and the marquee.
+8. **Accessible by construction.** 44px default touch targets (the control
+   ladder's default height *is* 44px), visible coral focus, WCAG AA text,
+   keyboard paths preserved from the old shell.
 
-| Color | Hex | Usage | Tailwind |
-|-------|-----|-------|----------|
-| **Coral** | #FF6B6B | Primary action, energy, emphasis | g-[#FF6B6B] |
-| **Lemon** | #FFE66D | Accent, highlights, secondary actions | g-[#FFE66D] |
-| **Purple** | #A855F7 | Secondary brand, premium, depth | g-[#A855F7] |
-| **Mint** | #34D399 | Success, positive state, growth | g-[#34D399] |
-| **Blue** | #60A5FA | Information, calm, secondary | g-[#60A5FA] |
-| **Pink** | #EC4899 | Accent, attention, playfulness | g-[#EC4899] |
+## Colour (unchanged palette, new roles)
 
-### Neutral Colors
+Tokens live in `src/styles.css` (`:root` = Daylight, `.dark` = Night).
+Values are oklch; the hex anchors are paper `#FCF9F3`, espresso ink
+`#1B1610`, Coral Ink `#C1282E`.
 
-| Color | Hex | Usage | Tailwind |
-|-------|-----|-------|----------|
-| **Off-White** | #FFFBF5 | Background, breathing room | g-[#FFFBF5] |
-| **Black** | #000000 | Text, borders, shadows | order-black / 	ext-black |
-| **Dark Gray** | #1F2937 | Secondary text, muted elements | 	ext-gray-800 |
+| Token | Role |
+| --- | --- |
+| `--background` | Warm paper canvas |
+| `--foreground` | Espresso ink text |
+| `--surface` | White sheet (cards, rail, header bar, dialogs) |
+| `--surface-2` | Warm inset: wells, segmented tracks, hover fills |
+| `--surface-hover` | One step deeper: tracks, scrollbar thumb, pressed fills |
+| `--primary` / `--primary-hover` | Coral Ink, the one accent; hover moves away from the label colour |
+| `--accent` | Deep grape, secondary voice (sparingly) |
+| `--muted-foreground` | Secondary text, AA on paper and surface |
+| `--border` | Hairline sheet edge (light: warm near-paper; dark: a step above the surface) |
+| `--input` | Field boundary, a step stronger than `--border` |
+| `--ring` | Focus coral |
+| `--success` / `--warning` / `--destructive` | Status, each with a `-foreground` companion |
+| `--block-*` + `--ink` | Fixed brand tints, always paired with black ink; now used as washes/tiles, not loud fills |
+| `--sidebar*` | The floating rail (white sheet in light mode) |
 
-## Typography
+Rules: never hard-code a colour in a component; use tokens. Opacity
+modifiers (`bg-primary/10`) are the tint mechanism. Contrast-high mode
+restores full-strength `--border`/`--input`; colourblind mode remaps
+success/destructive. Both keep working because they only move tokens.
 
-### Font Families
+## Typography (unchanged fonts, new hierarchy)
 
-- **Display/Headlines**: Space Grotesk (900, 700 weights) — bold, geometric, confident
-- **Body/UI**: DM Sans (600, 500 weights) — clean, modern, legible
-- **Fallback**: System sans-serif (Arial, Helvetica)
+- **Display:** Space Grotesk — page titles, card titles, KPI figures,
+  dialog titles. Tight tracking (−0.02 to −0.03em), line-height ≈1.05–1.15.
+- **Body/UI:** DM Sans — 15px body, 14px dense UI, 13px meta. Semibold is
+  the emphasis weight; bold is reserved for figures and the wordmark.
+- **Mono:** JetBrains Mono — eyebrows, kbd chips, tabular meta. Eyebrows are
+  11px, uppercase, 0.16em tracking, muted (`eyebrow` utility).
 
-### Font Sizing & Weights
+Page title: 36–48px display bold. Section title: 20–24px. Card title:
+18px display semibold. Description: 15px/28px muted, max ~65ch.
 
-| Usage | Size | Weight | Notes |
-|-------|------|--------|-------|
-| Page Title | 48–56px | 900 | Bold, commanding presence |
-| Section Heading | 32–40px | 900 | Eye-catching, hierarchy |
-| Subsection | 20–24px | 700 | Clear separation, readable |
-| Button/Label | 14–16px | 700 | Solid, clickable appearance |
-| Body Text | 16px | 500 | Comfortable reading, high legibility |
-| Small/Caption | 12–14px | 600 | Supporting information, still readable |
+## Shape, elevation, spacing
 
-## Spacing & Layout
+- **Radii** derive from `--radius` (the user's Corner radius setting,
+  default 1rem): `rounded-sm` −6px, `md` −4px, `lg` = radius (fields),
+  `xl` +6px, `2xl` +10px (cards/sheets), `3xl` +16px, `4xl` +24px.
+  Buttons, badges, chips, switches, and segmented controls are full pills.
+  Dialogs/sheets are 28px. Never mix a square corner into a sheet.
+- **Elevation:** `shadow-sheet` (resting card/rail/header) <
+  `shadow-lift` (hover, menus) < `shadow-float` (popovers, toasts, mobile
+  More) < `shadow-overlay` (dialogs, sheets). Legacy `--shadow-panel` /
+  `--shadow-forge` alias elevation-1/3 so untouched surfaces inherit the
+  new depth automatically. Potato Mode flattens all of it; hairlines and
+  surface steps carry separation there.
+- **Controls:** one ladder (`--control-h-sm/h/lg` = 38/44/52px,
+  `--control-px-*`, `--control-fs-*`) shared by buttons, inputs, selects.
+  Settings → Button size and small screens move the whole ladder.
+- **Page gutter:** density-aware shell padding (compact 16/20/24,
+  comfortable 20/28/40, spacious 24/36/56). Content caps at 1440px;
+  full-bleed routes (chat) and the dashboard opt out, as before.
 
-- **Padding**: 16px (1rem), 24px (1.5rem), 32px (2rem), 48px (3rem)
-- **Margin**: 16px, 24px, 32px, 48px (align with padding)
-- **Gap (flex/grid)**: 16px (default), 24px (components), 32px (sections)
-- **Line Height**: 1.5 (comfortable reading), 1.3 (headers, dense info)
+## Shell anatomy
 
-## Borders & Shadows
+- **Sidebar rail:** floating inset sheet (12px off the viewport, 28px
+  corners, `shadow-sheet`), 272px wide (320px in course mode, 84px
+  collapsed icon rail). Brand block at top, quiet nav rows, XP card and
+  collapse control in a hairline-divided footer.
+- **Nav rows:** 16px-radius rows; icon in a tile that only tints
+  (`bg-primary/10`, coral glyph) when active. Active row = inset fill +
+  semibold label + short coral tick at the left edge. Group headings are
+  mono eyebrows; the collapse chevron appears on hover/focus.
+- **Header:** floating bar (sticky, 12px inset, `shadow-sheet`) holding the
+  local-first status pill, a quiet command-palette trigger with kbd chip,
+  streak/XP chips on inset fills, and account actions. No lemon fills, no
+  offset shadows.
+- **Mobile nav:** floating segmented bar under the header; the active
+  destination is the one coral pill. "More" opens a floating 24px sheet
+  below the bar (controlled popover, outside-tap/Escape close, text-size
+  stepper keep-open — behaviour unchanged).
+- **Course mode:** the rail becomes the course outline — eyebrow subject,
+  display title, slim progress, module rows with number tiles, lesson rows
+  with completion glyphs, Continue/Print actions in the footer. On mobile
+  it collapses to a floating contents bar.
+- **PageHeader:** coral rule, optional `eyebrow`, 36–48px title, calm
+  description, actions on the baseline, hairline close. This is the page
+  chrome every route inherits; surfaces should not invent their own.
 
-### Borders
+## Primitives (`src/components/ui/*`)
 
-- **Standard Border**: order-4 border-black — Thick, deliberate, visible
-- **Border Radius**: Mostly ounded-none (sharp corners, brutalist), occasionally ounded-md for buttons/inputs
-- **Edge Cases**: When rounding is needed, use ounded-md (6–8px) for softness, not ounded-lg
+Props, variants, and exports are unchanged from the previous system; only
+the dress is new.
 
-### Shadows
+- **Button:** pill; `default`/`destructive` solid with sheet shadow and a
+  1px hover lift; `outline` white sheet with hairline; `secondary` inset
+  fill; `ghost` quiet text that fills on hover; `link` coral underline.
+  Loading spinner + `aria-busy` behaviour unchanged.
+- **Card:** 26px sheet, hairline, `shadow-sheet`, 24px interiors, display
+  title. **Badge:** quiet pill, solid only for accent/destructive states.
+- **Input / Textarea / Select:** 16px-radius fields, hairline-strong
+  boundary, coral border + soft 4px coral halo on focus, 16px text on
+  phones (no iOS zoom). Select menu is a floating sheet; the focused item
+  is an inset fill with a coral check.
+- **Dialog / AlertDialog:** 28px sheet, `shadow-overlay`, 32px interior,
+  display title, left-aligned header, pill actions, round quiet close.
+  Overlay is flat 40% black — no blur (Chromium 109 + old-laptop budget).
+- **Sheet:** floating inset panel, 12px off every edge, 28px corners —
+  a drawer that reads as a sheet of paper, not a wall.
+- **Command:** 56px search row, mono group eyebrows, 44px rows, inset-fill
+  selection, kbd-chip shortcuts, generous empty state.
+- **Switch:** 48×28 pill, coral when on, white thumb with sheet shadow.
+  **Slider:** slim track, coral fill, white thumb with coral rim.
+  **Progress:** slim inset track, coral fill, transform-animated.
+- **Sonner toasts:** floating sheets with pill actions. **Label:** 14px
+  semibold. **IconSwap:** opacity + 0.85 scale crossfade, as before.
 
-- **Hard Shadow** (primary): shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] — Offset 8px, no blur, full black opacity
-- **Medium Shadow**: shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] — Offset 4px for smaller elements
-- **Soft Shadow** (rare): shadow-md or shadow-lg for depth (use sparingly; hard shadows are preferred)
+## Utility vocabulary for later phases
 
-### Shadow Placement
+Defined in `src/styles.css`; prefer these over re-deriving treatments:
 
-- Shadows always offset down-right (positive x, positive y)
-- No blur; hard geometric shadow creates the brutalist feel
-- Use on cards, buttons, major components, and hover states
+| Utility | Use |
+| --- | --- |
+| `panel` | Base sheet: white, hairline, 26px, sheet shadow |
+| `panel-quiet` | Recessed warm well inside a sheet |
+| `panel-outline` | Structure-only grouping, no fill/shadow |
+| `block-hover` | Interactive sheet lift (link/button cards only) |
+| `hover-lift` | Same lift for non-panel elements |
+| `press` | 0.98 press settle |
+| `eyebrow` | Mono small-caps section label |
+| `kpi-label` / `kpi-value` | Stat label + tabular display figure |
+| `chip` | Neutral meta pill (counts, subjects, states) |
+| `icon-tile` | Tinted square behind an icon |
+| `empty-state` | Dashed-hairline centred empty block |
+| `skeleton` | Loading placeholder bar (opacity pulse) |
+| `bento-grid` / `bento-cell` | Feature/stat bento rhythm and cell |
+| `marquee` / `marquee-track` | Subject marquee (duplicate content once) |
+| `dot-grid` / `dot-grid-soft` | Faint paper texture washes |
+| `transition-paper` | Colour/opacity/transform/elevation transitions on motion tokens |
+| `anim-fade-up` / `anim-fade-in` / `anim-pop` / `anim-slide-left` / `anim-confirm` / `stagger` | Entrances on motion tokens |
+| `hit-44` / `hit-44-sm` | Invisible 44px hit-area extension |
+| `shadow-sheet/lift/float/overlay` | Elevation scale |
 
-## Components
+Migration checklist for a surface: replace `border-[2px]/[3px]` with
+`border`, delete hard-offset `shadow-[Npx_Npx_0_0_var(--shadow-ink)]` in
+favour of the elevation scale, replace lemon active fills with inset fill
++ coral tick/figure, swap `font-bold` UI text for semibold, grow padding
+to the 24px interior rhythm, and let `PageHeader` own the top of the page.
 
-### Buttons
+## Motion
 
-- **Style**: Solid background color (coral, mint, or brand color), thick black border (4px), hard shadow (8px)
-- **Hover**: Slight shadow reduction (4px) and subtle shift (1–2px up) to suggest "press"
-- **Text**: Bold, centered, white or black text depending on color contrast
-- **Padding**: 12–16px horizontal, 10–12px vertical
+Tokens unchanged: `--motion-fast/standard/exit/emphasized/entrance`, each
+dividing by `--speed` (Settings animation speed), with `--ease-out-paper`,
+`--ease-standard`, `--ease-pop`. Transform/opacity only. Reduced motion
+and Potato Mode neutralise centrally — components must not add their own
+looping or layout animation. No framer-motion; no view transitions.
 
-### Cards
+## Constraints honoured
 
-- **Border**: order-4 border-black
-- **Shadow**: shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]
-- **Padding**: 24–32px
-- **Rotation**: Optional ±1–2 degree tilt for playfulness
-- **Accent**: Top or left border strip in primary color (optional)
+- Chromium 109: no new `oklch()`/`color-mix()` beyond existing patterns
+  (shadow alphas are `rgba()` literals), no `:has()` tricks, no
+  backdrop-blur dependence, no view transitions.
+- No new dependencies. Print styles and document themes untouched —
+  printed output is byte-for-byte the old behaviour.
+- Dark mode, contrast-high, colourblind, font scale, button size, corner
+  radius, density, wallpaper, and Potato Mode all keep working through
+  the same tokens/settings as before.
 
-### Inputs & Textareas
+## Inspiration and licences
 
-- **Border**: order-4 border-black
-- **Background**: #FFFBF5 (off-white)
-- **Focus**: Add shadow-[inset_0_0_0_2px] with brand color or highlight with colored border
-- **Padding**: 12px
-- **Font**: DM Sans, 16px, 500 weight
+Structure and spacing were reimplemented from free sources; no code was
+vendored. MIT sources may be adapted with notices if a later phase copies
+markup; Commons Clause / proprietary sources are inspiration-only.
 
-### Tabs / Toggles
+| Decision | Source | Licence note |
+| --- | --- | --- |
+| Premium spacing, semantic-token blocks | MiniDev UI, Kairo Blocks Lite, themes.dev free | MIT (themes.dev Pro extras excluded) |
+| Floating inset sidebar/header, dashboard composition | shadcn/ui Blocks (sidebar/dashboard), 21st.dev Dashboard Shell #43212, Sidebar #31454, Dashboard Sidebar #14941 | shadcn MIT; 21st per-component licence unverified — inspiration/reimplement only, code not fetched |
+| Bento grid + subject marquee restraint | Magic UI (bento/marquee), 21st bento shortlist | Magic UI MIT; marquee reimplemented in plain CSS; 21st inspiration-only |
+| Hard-shadow cousin, softened into layered elevation | HyperUI neobrutalism set | MIT |
+| KPI label/figure vocabulary | Tremor | Apache-2.0 components / MIT blocks; vocabulary only |
+| Command menu, dialog, sheet patterns | shadcn/ui + Radix primitives (already the substrate) | MIT |
+| Segmented controls, quiet chips, pill actions | Untitled UI React / HeroUI patterns | MIT core / Apache-2.0; patterns only, restyled to Paper & Ink |
 
-- **Active Tab**: Solid background color (coral, lemon, mint), white or black text, thick border
-- **Inactive Tab**: Transparent or light gray background, muted text
-- **Transition**: Smooth color shift, no animation fade
-
-### Modals / Overlays
-
-- **Background**: Semi-transparent black (gba(0,0,0,0.5))
-- **Modal**: Off-white background (#FFFBF5), thick black border (4px), hard shadow (8px)
-- **Close Button**: Coral (#FF6B6B), thick border, small size
-
-## Rotation & Playfulness
-
-- **Subtle Rotation**: ±1–2 degrees on cards, buttons, stat blocks
-- **Emoji Accents**: Use contextual emojis (⚡, 🎯, 💜, 🔥, 🎓, 📚) to add personality and break text heaviness
-- **Intent**: Rotation should feel intentional, not random; use sparingly on hero elements, stat cards, and call-to-action sections
-- **Consistency**: Establish a pattern (e.g., all stat cards rotate the same direction) for cohesion despite "chaos"
-
-## Usage by Page/Feature
-
-### Landing Page
-
-- **Hero Section**: Large title (56px, 900 weight), thick borders, hard shadows, vibrant color blocking
-- **Navigation**: Subtle links (not buttons), high contrast text, hover underline
-- **Stats Section**: Four stat blocks, each in a different primary color, with ±2 degree rotation, emoji, value, and label
-- **Features**: Grid layout, each feature in a card with title, icon, description
-- **CTA Button**: Large coral button with white text, thick border, hard shadow, hover press effect
-
-### Exam Builder (Print Route)
-
-- **Mode Toggle**: Two buttons ("Create 1 Paper" / "Create Multiple Papers"), thick border, hover press
-- **Single Paper UI**: Existing sidebar, options panel, preview (minimal change)
-- **Bulk Paper UI**: 
-  - Number of papers input (with label)
-  - Distribution strategy radio/select (same-for-all, random-per-paper, sequential, custom-per-paper)
-  - Questions per paper input (dynamic based on strategy)
-  - Auto-numbering toggle + naming prefix input
-  - Download format (ZIP or individual)
-  - Generate button (mint or coral color, thick border, shadow)
-  - Progress bar (coral fill, mint background) during generation
-
-### Configuration Panels
-
-- **Section Title**: 20–24px, 700 weight, bold color (e.g., coral, purple)
-- **Labels**: 14px, 600 weight, dark gray text
-- **Input Groups**: Generous padding (12–16px), clear separation with borders or spacing
-- **Help Text**: 12px, muted color, below input
-
-## Accessibility Notes
-
-1. **Color Contrast**: All text meets WCAG AA (4.5:1) minimum; prefer high contrast combos (black on coral, white on purple)
-2. **Borders & Shadows**: Help users distinguish interactive elements; do not rely on color alone
-3. **Typography Size**: Minimum 14px for body text, 16px on mobile (readable without zoom)
-4. **Focus States**: Visible focus ring (colored border, outline, or shadow change) on all interactive elements
-5. **Emoji**: Decorative only; do not rely on emoji for critical information; include text label
-6. **Responsive**: Borders, shadows, and spacing scale down on mobile; maintain legibility and tap targets (44px minimum)
-
-## Responsive Design
-
-### Mobile (< 768px)
-
-- **Borders**: Reduce to order-2 or order-4 (test for legibility)
-- **Shadows**: Reduce to shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] (8px may feel heavy)
-- **Padding**: Reduce by ~25% (e.g., 24px → 18px, 32px → 24px)
-- **Font Sizes**: Reduce by ~10% (e.g., 48px title → 40px)
-- **Rotation**: Reduce to ±0.5–1 degree (less "chaos" on small screens for legibility)
-- **Grid**: Stack to single column; maintain visual hierarchy with color and borders
-
-### Tablet (768px–1024px)
-
-- **Borders & Shadows**: Use full 4px borders and 8px shadows
-- **Padding**: 20–24px (between desktop and mobile)
-- **Font Sizes**: Use desktop sizes
-- **Rotation**: ±1–1.5 degrees
-
-### Desktop (> 1024px)
-
-- **Full Implementation**: All borders (4px), shadows (8px), padding (24–32px), rotations (±1–2 degrees), emoji accents
-
-## Implementation Checklist
-
-- [ ] Update all primary buttons with coral background, black border (4px), hard shadow (8px), bold text
-- [ ] Add thick black borders (4px) to cards, inputs, modals
-- [ ] Replace soft shadows with hard 8px geometric shadows
-- [ ] Apply Space Grotesk 700–900 to headings; DM Sans 500–600 to body
-- [ ] Add subtle ±1–2 degree rotations to stat cards and hero elements
-- [ ] Use 6-color primary palette consistently (coral, lemon, purple, mint, blue, pink)
-- [ ] Replace off-white backgrounds with #FFFBF5 (off-white)
-- [ ] Add emoji accents to stat labels, section headers (⚡, 🎯, 💜, 🔥, etc.)
-- [ ] Audit all interactive elements for WCAG AA contrast (4.5:1 minimum)
-- [ ] Test responsive design on mobile, tablet, desktop
-- [ ] Update component library (buttons, cards, inputs, modals) to match design system
-- [ ] Update brand colors in Tailwind config (if not already done)
-
-## Tools & Resources
-
-- **Fonts**: [Space Grotesk (Google Fonts)](https://fonts.google.com/specimen/Space+Grotesk), [DM Sans (Google Fonts)](https://fonts.google.com/specimen/DM+Sans)
-- **Colors**: Use hex values provided in Palette section; Tailwind custom classes (g-[#FF6B6B], etc.)
-- **Icons**: Lucide React for consistent, clean iconography
-- **Shadows**: Custom Tailwind shadow classes or CSS ox-shadow: 8px 8px 0px 0px rgba(0,0,0,1)
-
-## Example Component: CTA Button
-
-\\\	sx
-export function CTAButton({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className={cn(
-        "px-8 py-4 rounded-none border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]",
-        "bg-[#FF6B6B] text-white font-bold text-lg",
-        "hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all",
-        "active:shadow-none active:translate-y-2",
-        "disabled:opacity-50 disabled:cursor-not-allowed",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-\\\
-
-## Conclusion
-
-The Neo-Brutalist design language is an intentional departure from minimalism and corporate design. It's bold, playful, and built to capture attention while remaining accessible and functional. Consistency, high contrast, and deliberate geometric choices define the system. When in doubt, favor boldness over subtlety—thick borders over thin ones, hard shadows over soft ones, and vibrant colors over pastels.
-
+Explicitly not used: React Bits, Animate UI, Canvas UI (MIT + Commons
+Clause), Aceternity (proprietary), Cruip (GPL) — inspiration at most, and
+nothing from them is in this system.

@@ -113,9 +113,11 @@ function LiveRoomPage({ code }: { code: string }) {
 
   if (error) {
     return (
-      <div className="mx-auto max-w-lg space-y-4 py-10 text-center">
-        <h1 className="text-2xl font-bold">Couldn&apos;t open this room</h1>
-        <p className="text-sm text-muted-foreground">{error}</p>
+      <div className="panel mx-auto max-w-lg space-y-4 p-8 text-center sm:p-10">
+        <h1 className="font-display text-2xl font-semibold tracking-tight">
+          Couldn&apos;t open this room
+        </h1>
+        <p className="text-sm leading-6 text-muted-foreground">{error}</p>
         <Button onClick={exit}>Back to Live rooms</Button>
       </div>
     );
@@ -123,7 +125,8 @@ function LiveRoomPage({ code }: { code: string }) {
 
   if (!room || !userId) {
     return (
-      <div className="py-10 text-center">
+      <div className="panel mx-auto max-w-lg space-y-3 p-8 text-center" role="status">
+        <div className="skeleton mx-auto h-4 w-2/5" aria-hidden />
         <p className="text-sm text-muted-foreground">Joining room {code}…</p>
       </div>
     );

@@ -95,13 +95,14 @@ function ShortcutsPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Help"
         title="Shortcuts & Help"
         description="Every shortcut in the app, plus quick answers to the questions that come up most."
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
         {GROUPS.map((group) => (
-          <section key={group.title} className="rounded-xl border border-border bg-card/70 p-5">
+          <section key={group.title} className="panel p-6">
             <h2 className="mb-4 flex items-center gap-2 font-display text-lg font-semibold">
               <Keyboard className="size-4 text-primary" />
               {group.title}
@@ -127,11 +128,11 @@ function ShortcutsPage() {
         ))}
       </div>
 
-      <section className="mt-10 rounded-xl border border-border bg-card/50 p-6">
+      <section className="mt-10 panel p-6">
         <h2 className="font-display text-lg font-semibold">Quick answers</h2>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           {FAQ.map((item) => (
-            <div key={item.q} className="rounded-lg border border-border/70 p-4">
+            <div key={item.q} className="rounded-2xl border border-border bg-surface-2/50 p-5">
               <p className="font-medium">{item.q}</p>
               <p className="mt-1.5 text-sm text-muted-foreground">{item.a}</p>
             </div>

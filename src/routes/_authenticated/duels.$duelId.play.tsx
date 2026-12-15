@@ -13,11 +13,7 @@ import { DUEL_WIN_BONUS_XP, isDuelExpired } from "@/lib/social/duel-scoring";
 import type { Duel } from "@/lib/social/types";
 import type { Deck, Question } from "@/lib/types";
 import { ensureDuelDeck } from "@/lib/duel-snapshot";
-import {
-  hasPlayedDuel,
-  isMyTurnToPlay,
-  selectDuelQuestions,
-} from "@/lib/social-helpers";
+import { hasPlayedDuel, isMyTurnToPlay, selectDuelQuestions } from "@/lib/social-helpers";
 import { maybeAwardDuelWinBonus } from "@/lib/social-sync";
 import { QuizEngine, type DuelAttemptResult } from "@/components/quiz/quiz-engine";
 
@@ -194,7 +190,7 @@ function DuelPlayPage() {
   if (load.status === "loading") {
     return (
       <div>
-        <PageHeader title="Duel" description="Loading your duel deck…" />
+        <PageHeader eyebrow="Social · Duel" title="Duel" description="Loading your duel deck…" />
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" /> Resolving the shared deck snapshot…
         </p>
@@ -204,7 +200,11 @@ function DuelPlayPage() {
   if (load.status !== "ready") {
     return (
       <div>
-        <PageHeader title="Duel" description="This duel can't be played right now." />
+        <PageHeader
+          eyebrow="Social · Duel"
+          title="Duel"
+          description="This duel can't be played right now."
+        />
         <p className="text-sm text-muted-foreground">
           {load.status === "unavailable"
             ? "Duels need Knowly's online features, which aren't configured in this install yet."
@@ -224,17 +224,18 @@ function DuelPlayPage() {
   return (
     <div className="relative">
       <PageHeader
+        eyebrow="Social · Duel"
         title={`Duel: ${load.deck.title}`}
         description={`${load.questions.length} questions · same set, same order as your opponent · score, then time, then hints decides it`}
         action={
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold">
+          <span className="chip px-3.5 py-2 text-foreground">
             <Swords className="size-3.5 text-primary" /> Duel mode
           </span>
         }
       />
       {submitting && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-background/70 backdrop-blur-sm">
-          <p className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-sm font-medium shadow-lg">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+          <p className="panel anim-pop flex items-center gap-2.5 px-6 py-5 text-sm font-medium shadow-overlay">
             <Loader2 className="size-4 animate-spin" /> Submitting your duel result…
           </p>
         </div>

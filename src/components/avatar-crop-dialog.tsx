@@ -60,11 +60,7 @@ export function AvatarCropDialog({
     img.src = imageUrl;
   }, [open, imageUrl]);
 
-  const redrawCanvas = (
-    img: HTMLImageElement,
-    z: number,
-    p: { x: number; y: number }
-  ) => {
+  const redrawCanvas = (img: HTMLImageElement, z: number, p: { x: number; y: number }) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -195,7 +191,7 @@ export function AvatarCropDialog({
         0,
         0,
         CROP_SIZE,
-        CROP_SIZE
+        CROP_SIZE,
       );
 
       // Convert to data URL
@@ -224,7 +220,7 @@ export function AvatarCropDialog({
 
         <div className="space-y-4">
           {/* Canvas area */}
-          <div className="relative bg-card border-2 border-border rounded-lg overflow-hidden">
+          <div className="panel-quiet relative overflow-hidden">
             <canvas
               ref={canvasRef}
               width={CANVAS_SIZE}
@@ -237,22 +233,20 @@ export function AvatarCropDialog({
               className={cn(
                 "w-full aspect-square cursor-move transition-opacity duration-(--motion-standard)",
                 isDragging ? "opacity-90" : "opacity-100",
-                "select-none"
+                "select-none",
               )}
             />
             {/* Loading indicator */}
             {!imageLoaded && (
               <div className="absolute inset-0 flex items-center justify-center bg-card/50">
-                <div className="text-sm text-muted-foreground anim-spin-slow">
-                  Loading...
-                </div>
+                <div className="text-sm text-muted-foreground anim-spin-slow">Loading...</div>
               </div>
             )}
           </div>
 
           {/* Zoom slider */}
           <div className="space-y-2 anim-fade-in" style={{ animationDelay: "0.1s" }}>
-            <Label className="text-xs">Zoom</Label>
+            <Label>Zoom</Label>
             <div className="flex items-center gap-3">
               <span className="text-xs text-muted-foreground min-w-6">1x</span>
               <Slider
@@ -304,9 +298,12 @@ export function AvatarCropDialog({
           </div>
 
           {/* Instructions */}
-          <p className="text-xs text-muted-foreground leading-relaxed anim-fade-in" style={{ animationDelay: "0.2s" }}>
-            💡 <strong>Drag</strong> to move the image • <strong>Scroll</strong> to zoom • 
-            Your avatar will be circular
+          <p
+            className="text-xs text-muted-foreground leading-relaxed anim-fade-in"
+            style={{ animationDelay: "0.2s" }}
+          >
+            💡 <strong>Drag</strong> to move the image • <strong>Scroll</strong> to zoom • Your
+            avatar will be circular
           </p>
         </div>
       </DialogContent>

@@ -7,7 +7,6 @@ import { PopoutButton } from "@/components/popout-button";
 import { MathText } from "@/components/math/math-text";
 import { QuestionRationales } from "@/components/questions/question-rationales";
 import { PauseCardButton } from "@/components/srs/pause-card-button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useKnowly } from "@/store/knowly";
@@ -144,10 +143,10 @@ function CardBrowserPage() {
 
   const chip = (active: boolean) =>
     cn(
-      "press rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+      "press min-h-11 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
       active
-        ? "border-primary bg-primary/15 text-primary"
-        : "text-muted-foreground hover:border-primary/50 hover:text-foreground",
+        ? "border-primary/40 bg-primary/10 text-primary"
+        : "border-border bg-surface text-muted-foreground shadow-sheet hover:border-primary/40 hover:text-foreground",
     );
 
   const toggleBookmark = (deckId: string, questionId: string) => {
@@ -162,19 +161,20 @@ function CardBrowserPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Library"
         title="Card Browser"
         description="Every card in your library in one table — search it, filter it, star it, and peek at answers without leaving the page."
         action={
           <>
-            <Badge variant="secondary" className="gap-1.5 px-3 py-1.5">
-              <Table2 className="size-3.5" /> {filtered.length} of {total} cards
-            </Badge>
+            <span className="chip px-3.5 py-2">
+              <Table2 className="size-3.5" aria-hidden /> {filtered.length} of {total} cards
+            </span>
             <PopoutButton />
           </>
         }
       />
 
-      <section className="panel mb-5 space-y-4 p-5">
+      <section className="panel mb-6 space-y-5 p-5 sm:p-6" aria-label="Card filters">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -187,7 +187,7 @@ function CardBrowserPage() {
         </div>
 
         {deckId ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="chip">
             Showing cards from{" "}
             {state.decks.find((deck) => deck.id === deckId)?.title ?? "this deck"}.
           </p>
@@ -249,14 +249,14 @@ function CardBrowserPage() {
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted-foreground">Sort</span>
+            <span className="eyebrow mr-1">Sort</span>
             {SORTS.map((s) => (
               <button key={s.key} onClick={() => setSort(s.key)} className={chip(sort === s.key)}>
                 {s.label}
               </button>
             ))}
           </div>
-          <label className="flex items-center gap-2 text-xs">
+          <label className="flex min-h-11 items-center gap-2.5 text-sm font-medium">
             <Switch
               checked={bookmarkedOnly}
               onCheckedChange={setBookmarkedOnly}
@@ -264,7 +264,7 @@ function CardBrowserPage() {
             />
             Bookmarked only
           </label>
-          <label className="flex items-center gap-2 text-xs">
+          <label className="flex min-h-11 items-center gap-2.5 text-sm font-medium">
             <Switch checked={dueOnly} onCheckedChange={setDueOnly} aria-label="Due only" />
             Due for review
           </label>
@@ -272,9 +272,12 @@ function CardBrowserPage() {
       </section>
 
       {filtered.length === 0 ? (
-        <div className="panel grid place-items-center p-16 text-center">
-          <p className="font-medium">No cards match</p>
-          <p className="mt-1 text-sm text-muted-foreground">
+        <div className="empty-state">
+          <span className="icon-tile size-14 bg-primary/10 text-primary">
+            <Table2 className="size-6" aria-hidden />
+          </span>
+          <p className="font-display text-xl font-semibold text-foreground">No cards match</p>
+          <p className="max-w-md text-sm leading-6">
             {total === 0
               ? "Import a deck to browse its cards here."
               : "Loosen the filters or clear the search."}
@@ -291,16 +294,13 @@ function CardBrowserPage() {
             return (
               <div
                 key={key}
-                className={cn(
-                  "transition-colors",
-                  isOpen ? "bg-secondary/30" : "hover:bg-surface-hover",
-                )}
+                className={cn("transition-colors", isOpen ? "bg-primary/5" : "hover:bg-surface-2")}
               >
-                <div className="flex items-start gap-3 px-4 py-3 sm:px-5">
+                <div className="flex items-start gap-2 px-3 py-2 sm:px-4">
                   <button
                     onClick={() => toggleBookmark(deckId, q.id)}
                     aria-label={bookmarked ? "Remove bookmark" : "Bookmark card"}
-                    className="press mt-0.5 shrink-0"
+                    className="press grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-surface-hover"
                   >
                     <Bookmark
                       className={cn(
@@ -311,12 +311,12 @@ function CardBrowserPage() {
                   </button>
                   <button
                     onClick={() => setExpanded(isOpen ? null : key)}
-                    className="min-w-0 flex-1 text-left"
+                    className="press min-h-11 min-w-0 flex-1 rounded-2xl px-2 py-2 text-left"
                   >
-                    <p className="truncate text-sm font-medium">
+                    <p className="truncate text-[15px] font-medium leading-6">
                       <MathText text={q.question} />
                     </p>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1.5">
                         <span className="size-2 rounded-full" style={{ background: deckColor }} />
                         {deckTitle}
@@ -337,7 +337,7 @@ function CardBrowserPage() {
                   </button>
                   <span
                     className={cn(
-                      "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                      "chip mt-2 shrink-0",
                       !card || card.reps === 0
                         ? "bg-secondary text-muted-foreground"
                         : isDue(card)
@@ -354,7 +354,7 @@ function CardBrowserPage() {
                   <button
                     onClick={() => setExpanded(isOpen ? null : key)}
                     aria-label={isOpen ? "Collapse card" : "Expand card"}
-                    className="press mt-0.5 shrink-0 text-muted-foreground"
+                    className="press grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover"
                   >
                     <ChevronDown
                       className={cn("size-4 transition-transform", isOpen && "rotate-180")}
@@ -362,9 +362,9 @@ function CardBrowserPage() {
                   </button>
                 </div>
                 {isOpen && (
-                  <div className="border-t border-border bg-background/40 px-4 py-4 sm:px-5">
-                    <p className="text-xs uppercase tracking-wide text-muted-foreground">Answer</p>
-                    <p className="mt-1 text-sm">
+                  <div className="border-t border-border bg-surface-2/60 px-5 py-5 sm:px-6">
+                    <p className="eyebrow">Answer</p>
+                    <p className="mt-2 text-[15px] leading-7">
                       <MathText text={displayAnswer(q)} />
                     </p>
                     <QuestionRationales question={q} />
@@ -372,12 +372,12 @@ function CardBrowserPage() {
                       <Link
                         to="/decks/$deckId"
                         params={{ deckId }}
-                        className="press rounded-md border border-border px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary/50"
+                        className="press inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium shadow-sheet transition-colors hover:border-primary/40"
                       >
                         Open deck
                       </Link>
                       <PauseCardButton deckId={deckId} questionId={q.id} />
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         Pause hides the card from study · flag marks it broken
                       </span>
                     </div>

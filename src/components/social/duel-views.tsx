@@ -17,10 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { createDuel } from "@/lib/social/duels";
-import {
-  currentRivalrySeasonBoard,
-  type RivalrySeasonEntry,
-} from "@/lib/social/rivalry-seasons";
+import { currentRivalrySeasonBoard, type RivalrySeasonEntry } from "@/lib/social/rivalry-seasons";
 import { getCurrentUserId } from "@/lib/social/social-client";
 import { saveShareLink } from "@/lib/share-links";
 import { createId } from "@/lib/id";
@@ -88,7 +85,11 @@ export function DuelResultTable({
       : outcome === "challenged"
         ? duel.challenged_id
         : null;
-  const rows: { label: string; value: (r: DuelResult | null) => string; better: (r: DuelResult | null, other: DuelResult | null) => boolean }[] = [
+  const rows: {
+    label: string;
+    value: (r: DuelResult | null) => string;
+    better: (r: DuelResult | null, other: DuelResult | null) => boolean;
+  }[] = [
     {
       label: "Score",
       value: (r) => (r ? `${r.score} / ${r.total}` : "—"),
@@ -108,24 +109,31 @@ export function DuelResultTable({
   const side = (id: string, result: DuelResult | null, other: DuelResult | null) => (
     <div
       className={cn(
-        "min-w-0 rounded-xl border p-4",
-        winnerId === id ? "border-primary/50 bg-primary/5" : "border-border bg-surface",
+        "relative min-w-0 overflow-hidden rounded-[20px] border p-5 transition-paper",
+        winnerId === id
+          ? "border-primary/40 bg-primary/10 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary"
+          : "border-border bg-surface",
       )}
     >
       <div className="flex items-center justify-between gap-2">
         <ProfileChip profiles={profiles} userId={id} myId={myId} />
         {winnerId === id && (
-          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-primary">
+          <span className="chip shrink-0 border-primary/40 bg-primary/10 text-primary">
             <Crown className="size-3.5" /> Winner
           </span>
         )}
       </div>
       {result ? (
-        <dl className="mt-3 space-y-1.5 text-sm">
+        <dl className="mt-4 space-y-2.5 text-sm">
           {rows.map((row) => (
             <div key={row.label} className="flex items-center justify-between gap-2">
               <dt className="text-muted-foreground">{row.label}</dt>
-              <dd className={cn("font-semibold", row.better(result, other) && "text-primary")}>
+              <dd
+                className={cn(
+                  "font-semibold tabular-nums",
+                  row.better(result, other) && "text-primary",
+                )}
+              >
                 {row.value(result)}
               </dd>
             </div>
@@ -139,16 +147,16 @@ export function DuelResultTable({
   return (
     <div>
       {duel.status === "completed" && outcome === "draw" && (
-        <p className="mb-3 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm font-medium">
+        <p className="panel-quiet mb-4 flex items-center gap-2.5 px-5 py-4 text-sm font-medium">
           <Handshake className="size-4" /> Dead tie — same score, time and hints. It's a draw.
         </p>
       )}
       {duel.status === "completed" && winnerId === myId && (
-        <p className="mb-3 flex items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-sm font-medium">
+        <p className="mb-4 flex items-center gap-2.5 rounded-2xl border border-primary/40 bg-primary/10 px-5 py-4 text-sm font-medium">
           <Trophy className="size-4 text-primary" /> You won — +{DUEL_WIN_BONUS_XP} XP bonus.
         </p>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         {side(duel.challenger_id, challenger, challenged)}
         {side(duel.challenged_id, challenged, challenger)}
       </div>
@@ -170,10 +178,10 @@ export function DuelCard({
   const myTurn = isMyTurnToPlay(duel, myId);
   const iChallenged = duelSide(duel, myId) === "challenged" && duel.status === "pending";
   return (
-    <article className="panel space-y-3 p-4">
+    <article className="panel hover-lift space-y-4 p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="flex items-center gap-2 font-display font-bold">
+          <p className="flex items-center gap-2 font-display font-semibold tracking-tight">
             <Swords className="size-4 shrink-0 text-primary" />
             <span className="truncate">{duel.deck_title}</span>
           </p>
@@ -192,7 +200,8 @@ export function DuelCard({
             })}
             {duel.status === "pending" || duel.status === "active" ? (
               <>
-                {" "}· expires{" "}
+                {" "}
+                · expires{" "}
                 {new Date(duel.expires_at).toLocaleDateString(undefined, {
                   month: "short",
                   day: "numeric",
@@ -256,10 +265,10 @@ export function HeadToHeadCard({
   isVerified?: boolean;
 }) {
   return (
-    <article className="panel space-y-2 p-4">
+    <article className="panel hover-lift space-y-3 p-5 sm:p-6">
       <div className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-display font-bold">{friendName}</span>
+          <span className="truncate font-display font-semibold tracking-tight">{friendName}</span>
           {isVerified ? <VerifiedBadge /> : null}
         </span>
         {stats.isRivalry && (
@@ -268,7 +277,7 @@ export function HeadToHeadCard({
           </Badge>
         )}
       </div>
-      <p className="text-sm">
+      <p className="font-display text-lg">
         <span className="font-bold text-success">{stats.wins}W</span>
         {" · "}
         <span className="font-bold text-destructive">{stats.losses}L</span>
@@ -304,13 +313,13 @@ export function RivalryList({
   const grouped = headToHeadByOpponent(duels, myId);
   if (!grouped.length) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="empty-state text-sm leading-6">
         No finished duels yet — challenge a friend and your rivalry record will show up here.
       </p>
     );
   }
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {grouped.map(({ friendId, stats }) => (
         <HeadToHeadCard
           key={friendId}
@@ -350,17 +359,15 @@ export function RivalrySeasonBoard({
   const { seasonLabel, board } = currentRivalrySeasonBoard(duels, myId);
   if (board.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="empty-state text-sm leading-6">
         No finished duels in {seasonLabel} yet — the board fills up as you and your rivals play.
       </p>
     );
   }
   return (
-    <div className="space-y-2">
-      <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
-        {seasonLabel} season
-      </p>
-      <ol className="space-y-2">
+    <div className="space-y-3">
+      <p className="eyebrow">{seasonLabel} season</p>
+      <ol className="space-y-2.5">
         {board.map((entry: RivalrySeasonEntry, index) => {
           const friendName = profileName(profiles, entry.friendId, myId);
           const lastDuel = entry.lastDuelId
@@ -369,13 +376,13 @@ export function RivalrySeasonBoard({
           return (
             <li
               key={entry.friendId}
-              className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5"
+              className="flex flex-wrap items-center gap-3.5 rounded-2xl border border-border bg-surface px-4 py-3.5 shadow-sheet transition-paper hover:bg-surface-2/60"
             >
-              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 font-display text-sm font-bold">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full border border-border bg-primary/10 font-display text-sm font-bold">
                 {index + 1}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 font-display font-bold">
+                <span className="flex items-center gap-1.5 font-display font-semibold tracking-tight">
                   <span className="truncate">{friendName}</span>
                   {profiles.get(entry.friendId)?.is_verified ? <VerifiedBadge /> : null}
                   {entry.stats.isRivalry && (
@@ -484,9 +491,9 @@ export function CreateDuelForm({
 
   if (!friends.length) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm leading-6 text-muted-foreground">
         Add a friend first — duels are between friends. Once you've added someone on the{" "}
-        <Link to="/friends" className="underline">
+        <Link to="/friends" className="font-medium text-primary underline-offset-4 hover:underline">
           Friends page
         </Link>
         , come back here to challenge them.
@@ -494,16 +501,18 @@ export function CreateDuelForm({
     );
   }
   if (!decks.length) {
-    return <p className="text-sm text-muted-foreground">Import a deck first to duel on it.</p>;
+    return (
+      <p className="text-sm leading-6 text-muted-foreground">Import a deck first to duel on it.</p>
+    );
   }
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="duel-friend">Challenge</Label>
           <select
             id="duel-friend"
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            className="min-h-11 w-full rounded-2xl border border-input bg-surface px-3.5 py-2.5 text-sm transition-paper focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
             value={friendId}
             onChange={(e) => setFriendId(e.target.value)}
           >
@@ -518,7 +527,7 @@ export function CreateDuelForm({
           <Label htmlFor="duel-deck">Deck</Label>
           <select
             id="duel-deck"
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            className="min-h-11 w-full rounded-2xl border border-input bg-surface px-3.5 py-2.5 text-sm transition-paper focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
             value={deckId}
             onChange={(e) => setDeckId(e.target.value)}
           >
@@ -540,10 +549,10 @@ export function CreateDuelForm({
           value={questionCount}
           onChange={(e) => setQuestionCount(Number(e.target.value))}
         />
-        <p className="text-xs text-muted-foreground">
-          Both of you play the same {count} questions in the same order (choices still shuffle
-          per player). The deck is published as a share snapshot so your friend gets the exact
-          same questions.
+        <p className="text-xs leading-5 text-muted-foreground">
+          Both of you play the same {count} questions in the same order (choices still shuffle per
+          player). The deck is published as a share snapshot so your friend gets the exact same
+          questions.
         </p>
       </div>
       <Button onClick={() => void submit()} loading={busy} disabled={!deck || maxQuestions === 0}>

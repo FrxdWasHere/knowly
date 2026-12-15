@@ -87,10 +87,12 @@ function CourseEditorPage() {
   if (!course || !draft) {
     return (
       <AppPage>
-        <div className="panel mx-auto max-w-lg p-8 text-center">
-          <BookOpenCheck className="mx-auto size-8 text-muted-foreground" />
-          <h1 className="mt-4 font-display text-xl font-semibold">Course not found</h1>
-          <Button asChild className="mt-5">
+        <div className="empty-state mx-auto max-w-lg">
+          <span className="icon-tile size-14 bg-primary/10 text-primary">
+            <BookOpenCheck className="size-6" aria-hidden />
+          </span>
+          <h1 className="font-display text-xl font-semibold text-foreground">Course not found</h1>
+          <Button asChild className="press mt-2">
             <Link to="/courses">Back to courses</Link>
           </Button>
         </div>
@@ -156,6 +158,7 @@ function CourseEditorPage() {
   return (
     <AppPage>
       <PageHeader
+        eyebrow="Course editor"
         title={`Edit: ${draft.title}`}
         description="Everything is editable. Markdown supports headings, lists, tables, links and code blocks."
         action={
@@ -172,10 +175,13 @@ function CourseEditorPage() {
         }
       />
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.45fr)]">
-        <div className="space-y-5">
-          <section className="panel space-y-4 p-5 sm:p-6">
-            <h2 className="font-display text-lg font-semibold">Course details</h2>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.45fr)]">
+        <div className="space-y-6">
+          <section className="panel space-y-5 p-5 sm:p-6">
+            <div>
+              <p className="eyebrow mb-2">Basics</p>
+              <h2 className="font-display text-xl font-semibold tracking-tight">Course details</h2>
+            </div>
             <div className="grid gap-4 sm:grid-cols-[1fr_160px]">
               <div className="space-y-2">
                 <Label>Title</Label>
@@ -249,7 +255,7 @@ function CourseEditorPage() {
             <div className="space-y-2">
               <Label>Math &amp; science</Label>
               <div className="grid gap-2">
-                <label className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/60 p-3 text-sm">
+                <label className="panel-quiet flex min-h-11 cursor-pointer items-center gap-3 p-4 text-sm transition-colors hover:bg-surface-hover">
                   <input
                     type="checkbox"
                     checked={draft.isSTEM ?? false}
@@ -263,7 +269,7 @@ function CourseEditorPage() {
                     </span>
                   </span>
                 </label>
-                <label className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/60 p-3 text-sm">
+                <label className="panel-quiet flex min-h-11 cursor-pointer items-center gap-3 p-4 text-sm transition-colors hover:bg-surface-hover">
                   <input
                     type="checkbox"
                     checked={draft.needsEquations ?? false}
@@ -277,7 +283,7 @@ function CourseEditorPage() {
                     </span>
                   </span>
                 </label>
-                <label className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/60 p-3 text-sm">
+                <label className="panel-quiet flex min-h-11 cursor-pointer items-center gap-3 p-4 text-sm transition-colors hover:bg-surface-hover">
                   <input
                     type="checkbox"
                     checked={draft.needsGraphs ?? false}
@@ -336,7 +342,7 @@ function CourseEditorPage() {
                     aria-label={`Use ${color}`}
                     onClick={() => patch({ color })}
                     className={cn(
-                      "size-8 rounded-full ring-2 ring-offset-2 ring-offset-background transition-transform",
+                      "press size-11 rounded-full shadow-sheet ring-2 ring-offset-2 ring-offset-background transition-transform",
                       draft.color === color ? "ring-primary" : "ring-transparent",
                     )}
                     style={{ background: color }}
@@ -348,9 +354,11 @@ function CourseEditorPage() {
 
           {draft.modules.map((module, moduleIndex) => (
             <section key={module.id} className="panel overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/60 p-4 sm:px-6">
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline">Module {moduleIndex + 1}</Badge>
+                  <span className="chip border-primary/25 bg-primary/10 text-primary">
+                    Module {moduleIndex + 1}
+                  </span>
                   <span className="text-xs text-muted-foreground">
                     {module.lessons.length} lessons
                   </span>
@@ -386,7 +394,7 @@ function CourseEditorPage() {
                 </div>
               </div>
 
-              <div className="space-y-4 p-4 sm:p-5">
+              <div className="space-y-5 p-5 sm:p-6">
                 <div className="space-y-2">
                   <Label>Module title</Label>
                   <Input
@@ -437,15 +445,20 @@ function CourseEditorPage() {
             </section>
           ))}
 
-          <Button variant="outline" className="w-full" onClick={addModule}>
+          <Button
+            variant="outline"
+            className="press min-h-11 w-full border-dashed"
+            onClick={addModule}
+          >
             <Plus className="size-4" /> Add module
           </Button>
         </div>
 
-        <aside className="space-y-4">
-          <div className="panel p-5">
-            <h2 className="font-display text-lg font-semibold">Editor tips</h2>
-            <ul className="mt-3 space-y-2 text-xs leading-5 text-muted-foreground">
+        <aside className="space-y-5 xl:sticky xl:top-24">
+          <div className="panel p-5 sm:p-6">
+            <p className="eyebrow mb-2">Guidance</p>
+            <h2 className="font-display text-lg font-semibold tracking-tight">Editor tips</h2>
+            <ul className="mt-4 space-y-2.5 text-sm leading-6 text-muted-foreground">
               <li>
                 • Write lesson pages with simple formatting: headings, lists, tables, code and
                 links.
@@ -458,9 +471,10 @@ function CourseEditorPage() {
               <li>• Questions you add show up in this lesson's quizzes automatically.</li>
             </ul>
           </div>
-          <div className="panel p-5">
-            <h2 className="font-display text-lg font-semibold">At a glance</h2>
-            <div className="mt-3 space-y-2 text-sm">
+          <div className="panel p-5 sm:p-6">
+            <p className="eyebrow mb-2">Summary</p>
+            <h2 className="font-display text-lg font-semibold tracking-tight">At a glance</h2>
+            <div className="panel-quiet mt-4 space-y-3 p-4 text-sm">
               <Row label="Modules" value={draft.modules.length} />
               <Row
                 label="Lessons"
@@ -480,7 +494,7 @@ function CourseEditorPage() {
               />
               <Row label="Final exam" value={draft.finalExam ? "Yes" : "No"} />
             </div>
-            <Button className="mt-4 w-full" onClick={save} disabled={!dirty}>
+            <Button className="press mt-5 min-h-11 w-full" onClick={save} disabled={!dirty}>
               <Save className="size-4" /> Save course
             </Button>
           </div>
@@ -501,8 +515,8 @@ function CourseEditorPage() {
 function Row({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="flex justify-between gap-3">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-medium">{value}</span>
+      <span className="kpi-label">{label}</span>
+      <span className="font-display font-semibold tabular-nums">{value}</span>
     </div>
   );
 }
@@ -541,14 +555,14 @@ function LessonEditor({
   const setBlocks = (blocks: CourseBlock[]) => onChange({ blocks });
 
   return (
-    <div className="rounded-xl border border-border bg-surface-2/40">
+    <div className="panel-quiet overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center gap-3 p-3 text-left"
+        className="press flex min-h-11 w-full items-center gap-3 p-4 text-left transition-colors hover:bg-surface-hover"
       >
         <GripVertical className="size-4 shrink-0 text-muted-foreground" />
-        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-background text-xs font-semibold">
+        <span className="icon-tile size-8 shrink-0 rounded-full bg-surface text-xs font-semibold shadow-sheet">
           {index + 1}
         </span>
         <span className="min-w-0 flex-1">
@@ -563,7 +577,7 @@ function LessonEditor({
       </button>
 
       {open && (
-        <div className="space-y-4 border-t border-border p-3 sm:p-4">
+        <div className="space-y-5 border-t border-border bg-surface p-4 sm:p-5">
           <div className="grid gap-4 sm:grid-cols-[1fr_120px]">
             <div className="space-y-2">
               <Label>Lesson title</Label>
@@ -612,7 +626,7 @@ function LessonEditor({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label>Content blocks</Label>
-              <span className="text-xs text-muted-foreground">{lesson.blocks.length} blocks</span>
+              <span className="chip">{lesson.blocks.length} blocks</span>
             </div>
             <div className="space-y-3">
               {lesson.blocks.map((block, blockIndex) => (
@@ -684,16 +698,14 @@ function LessonEditor({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label>Checkpoint questions</Label>
-              <span className="text-xs text-muted-foreground">
-                {lesson.questions.length} questions
-              </span>
+              <span className="chip">{lesson.questions.length} questions</span>
             </div>
             {lesson.questions.length > 0 && (
               <div className="space-y-1.5">
                 {lesson.questions.map((question, questionIndex) => (
                   <div
                     key={question.id}
-                    className="flex items-center gap-2 rounded-lg border border-border bg-background p-2 text-xs"
+                    className="panel-quiet flex min-h-11 items-center gap-2 px-3 py-2 text-sm"
                   >
                     <Badge variant="outline">{question.type}</Badge>
                     <span className="min-w-0 flex-1 truncate">
@@ -701,7 +713,7 @@ function LessonEditor({
                     </span>
                     <button
                       type="button"
-                      className="text-muted-foreground hover:text-destructive"
+                      className="press grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                       aria-label="Remove question"
                       onClick={() =>
                         onChange({
@@ -763,17 +775,32 @@ function BlockEditor({
   onRemove: () => void;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-background p-3">
+    <div className="panel p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <Badge variant="outline">{block.type}</Badge>
+        <span className="chip capitalize">{block.type}</span>
         <div className="flex items-center gap-1">
-          <button type="button" onClick={() => onMove(-1)} aria-label="Move block up">
+          <button
+            type="button"
+            onClick={() => onMove(-1)}
+            aria-label="Move block up"
+            className="press grid size-11 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+          >
             <ArrowUp className="size-3.5" />
           </button>
-          <button type="button" onClick={() => onMove(1)} aria-label="Move block down">
+          <button
+            type="button"
+            onClick={() => onMove(1)}
+            aria-label="Move block down"
+            className="press grid size-11 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+          >
             <ArrowDown className="size-3.5" />
           </button>
-          <button type="button" onClick={onRemove} aria-label="Delete block">
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label="Delete block"
+            className="press grid size-11 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+          >
             <Trash2 className="size-3.5" />
           </button>
         </div>
@@ -792,7 +819,7 @@ function BlockEditor({
           onChange={(event) =>
             onChange({ ...block, tone: event.target.value as CourseBlock["tone"] })
           }
-          className="mb-2 h-9 w-full rounded-lg border border-border bg-background px-2 text-sm"
+          className="mb-3 min-h-11 w-full rounded-full border border-input bg-surface px-4 text-sm shadow-sheet"
         >
           <option value="info">Info</option>
           <option value="tip">Tip</option>

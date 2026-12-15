@@ -15,7 +15,6 @@ import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { MathText } from "@/components/math/math-text";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -76,6 +75,7 @@ function ModulesIndex() {
   return (
     <AppPage>
       <PageHeader
+        eyebrow="Library"
         title="Modules"
         description="Standalone one-off lessons — a single idea, fully editable, with blurbs, checkpoints and activity squares."
         action={
@@ -92,7 +92,11 @@ function ModulesIndex() {
         }
       />
 
-      <div className="mb-6 flex flex-wrap items-center gap-3">
+      <div
+        className="panel-quiet mb-6 flex flex-wrap items-center gap-3 p-4 sm:p-5"
+        role="search"
+        aria-label="Module filters"
+      >
         <div className="relative min-w-0 flex-1 basis-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -129,13 +133,13 @@ function ModulesIndex() {
             </SelectContent>
           </Select>
         )}
-        <Badge variant="outline">{state.modules.length} modules</Badge>
+        <span className="chip">{state.modules.length} modules</span>
       </div>
 
       {filtered.length === 0 ? (
         <EmptyModules hasModules={state.modules.length > 0} />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 stagger">
           {filtered.map((module) => (
             <ModuleCard key={module.id} module={module} onDelete={deleteModule} />
           ))}
@@ -154,26 +158,26 @@ function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: strin
   const blurbCount = module.blocks.filter((block) => block.type === "callout").length;
 
   return (
-    <div className="panel group relative flex min-w-0 flex-col overflow-hidden">
+    <div className="panel block-hover group relative flex min-w-0 flex-col overflow-hidden">
       <div className="h-1.5 w-full" style={{ background: module.color }} />
-      <div className="flex flex-1 flex-col p-5">
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
         <div className="flex items-start gap-3">
           <Link
             to="/modules/$moduleId"
             params={{ moduleId: module.id }}
             className="flex min-w-0 flex-1 items-start gap-3"
           >
-            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-surface-2 text-2xl ring-1 ring-border">
+            <span className="icon-tile size-12 shrink-0 border border-border text-2xl">
               {module.emoji || "📘"}
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h2 className="truncate font-display text-lg font-semibold">
+                <h2 className="truncate font-display text-lg font-semibold tracking-tight">
                   <MathText text={module.title} />
                 </h2>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
               </div>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+              <p className="mt-1 truncate text-sm text-muted-foreground">
                 {module.subject} · {DIFFICULTY_LABEL[module.difficulty]}
               </p>
             </div>
@@ -183,7 +187,7 @@ function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: strin
             aria-label={`Toggle favorite for ${module.title}`}
             aria-pressed={module.favorite ?? false}
             onClick={() => updateModule(module.id, { favorite: !module.favorite })}
-            className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-surface-2"
+            className="press grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-surface-2"
           >
             <Star
               className={cn(
@@ -195,7 +199,7 @@ function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: strin
           <Button
             size="icon"
             variant="ghost"
-            className="hit-44-sm size-7 shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+            className="-mr-2 size-11 shrink-0 rounded-full opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
             aria-label={`Delete ${module.title}`}
             onClick={() => setConfirmDelete(true)}
           >
@@ -216,20 +220,20 @@ function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: strin
         </div>
 
         {module.objectives[0] && (
-          <p className="mt-3 line-clamp-2 text-sm leading-6 text-muted-foreground">
+          <p className="mt-4 line-clamp-2 text-sm leading-6 text-muted-foreground">
             <MathText text={module.objectives[0]} />
           </p>
         )}
 
         <div className="mt-4 flex flex-wrap gap-1.5">
-          <Badge variant="outline">{module.blocks.length} blocks</Badge>
-          {blurbCount > 0 && <Badge variant="outline">{blurbCount} blurbs</Badge>}
-          <Badge variant="outline">{module.questions.length} checkpoints</Badge>
-          {activityCount > 0 && <Badge variant="outline">{activityCount} activities</Badge>}
+          <span className="chip">{module.blocks.length} blocks</span>
+          {blurbCount > 0 && <span className="chip">{blurbCount} blurbs</span>}
+          <span className="chip">{module.questions.length} checkpoints</span>
+          {activityCount > 0 && <span className="chip">{activityCount} activities</span>}
         </div>
 
-        <div className="mt-5">
-          <div className="mb-1.5 flex items-center justify-between text-xs">
+        <div className="mt-6">
+          <div className="mb-2 flex items-center justify-between text-xs">
             <span className="text-muted-foreground">
               {progress?.status === "completed"
                 ? "Complete"
@@ -239,7 +243,7 @@ function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: strin
             </span>
             <span className="font-semibold">{percent}%</span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-surface-2">
+          <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
             <div
               className="h-full rounded-full transition-paper"
               style={{ width: `${Math.max(percent, percent ? 6 : 0)}%`, background: module.color }}
@@ -247,9 +251,9 @@ function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: strin
           </div>
         </div>
 
-        <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3 text-xs">
+        <div className="mt-5 flex items-center justify-between gap-2 border-t border-border pt-4 text-sm">
           <span className="truncate text-muted-foreground">{module.estimatedMinutes} min</span>
-          <Button size="sm" variant="ghost" className="h-7" asChild>
+          <Button size="sm" variant="ghost" className="press min-h-11" asChild>
             <Link to="/modules/$moduleId" params={{ moduleId: module.id }}>
               Open module
             </Link>
@@ -262,20 +266,20 @@ function ModuleCard({ module, onDelete }: { module: Module; onDelete: (id: strin
 
 function EmptyModules({ hasModules }: { hasModules: boolean }) {
   return (
-    <div className="panel flex flex-col items-center px-6 py-16 text-center">
-      <span className="grid size-16 place-items-center rounded-2xl bg-primary/12 text-primary ring-1 ring-primary/20">
+    <div className="empty-state">
+      <span className="icon-tile size-14 bg-primary/10 text-primary">
         {hasModules ? <Search className="size-7" /> : <BookOpen className="size-7" />}
       </span>
-      <h2 className="mt-4 font-display text-xl font-semibold">
+      <h2 className="font-display text-xl font-semibold text-foreground">
         {hasModules ? "No modules match that search" : "Your first module starts here"}
       </h2>
-      <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
+      <p className="max-w-md text-sm leading-6">
         {hasModules
           ? "Try a different search, sort or label."
           : "Get instructions for your AI with Module Prompter, bring a module file in, or hand-build one block by block."}
       </p>
       {!hasModules && (
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <div className="mt-3 flex flex-wrap justify-center gap-2">
           <Button asChild>
             <Link to="/modules/prompter">
               <Plus className="size-4" /> Module Prompter

@@ -38,13 +38,10 @@ import {
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  requestCheatSheetPrompt,
-} from "@/lib/cheat-sheet-prefill";
+import { requestCheatSheetPrompt } from "@/lib/cheat-sheet-prefill";
 import {
   Select,
   SelectContent,
@@ -57,7 +54,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 import { computeHeadingFractions, extractModuleHeadings } from "@/lib/module-headings";
-import { READ_COMPLETE_THRESHOLD, SHORT_CONTENT_DWELL_MS, bucketReadFraction, contentFitsViewport, readFractionForScroll } from "@/lib/courses";
+import {
+  READ_COMPLETE_THRESHOLD,
+  SHORT_CONTENT_DWELL_MS,
+  bucketReadFraction,
+  contentFitsViewport,
+  readFractionForScroll,
+} from "@/lib/courses";
 import type { ExamTheme } from "@/lib/exam-print";
 import { serializeModuleJson } from "@/lib/module-schema";
 import { downloadOrShare } from "@/lib/download-or-share";
@@ -137,9 +140,7 @@ function ModuleEditor() {
     const root = readingRef.current;
     if (!root) return;
     const targets = [
-      ...(module && module.objectives.length > 0
-        ? [root.querySelector("#objectives")]
-        : []),
+      ...(module && module.objectives.length > 0 ? [root.querySelector("#objectives")] : []),
       ...moduleHeadings.map((heading) => document.getElementById(heading.id)),
     ].filter((el): el is HTMLElement => el instanceof HTMLElement);
     if (targets.length === 0) return;
@@ -272,14 +273,11 @@ function ModuleEditor() {
       const spans = moduleHeadings.flatMap((heading, index) => {
         const top = tops[index];
         if (top === null) return [];
-        const nextTop =
-          tops.slice(index + 1).find((t): t is number => t !== null) ?? rootBottom;
+        const nextTop = tops.slice(index + 1).find((t): t is number => t !== null) ?? rootBottom;
         return [{ id: heading.id, top, height: Math.max(0, nextTop - top) }];
       });
       const nextFractions = computeHeadingFractions(viewportBottom, spans);
-      if (
-        JSON.stringify(nextFractions) !== JSON.stringify(headingFractionsRef.current)
-      ) {
+      if (JSON.stringify(nextFractions) !== JSON.stringify(headingFractionsRef.current)) {
         headingFractionsRef.current = nextFractions;
         setHeadingFractions(nextFractions);
       }
@@ -434,12 +432,12 @@ function ModuleEditor() {
   return (
     <div
       ref={readingRef}
-      className="document-reading mx-auto max-w-6xl space-y-6"
+      className="document-reading mx-auto max-w-6xl space-y-8"
       data-document-theme={documentTheme}
       data-document-table-style={getDocumentThemeDesign(documentTheme).tableStyle}
       style={documentThemeStyle(documentTheme)}
     >
-      <div className="flex items-center justify-between gap-3">
+      <div className="panel flex flex-wrap items-center justify-between gap-3 p-3 sm:px-4">
         <Button variant="ghost" size="sm" onClick={() => navigate({ to: "/modules" } as never)}>
           <ArrowLeft className="size-4" /> Modules
         </Button>
@@ -486,41 +484,47 @@ function ModuleEditor() {
               navigate({ to: "/cheat-sheets/forge" });
             }}
           >
-            <LayoutGrid className="size-4" />{" "}
-            <span className="hidden sm:inline">Cheat sheet</span>
+            <LayoutGrid className="size-4" /> <span className="hidden sm:inline">Cheat sheet</span>
           </Button>
           <DocumentThemePicker
             value={documentTheme}
             onChange={(theme) => updateSettings({ documentTheme: theme })}
           />
-          <Label className="text-xs text-muted-foreground">Edit</Label>
+          <Label className="eyebrow">Edit</Label>
           <Switch checked={editing} onCheckedChange={setEditing} />
         </div>
       </div>
 
-      <PageHeader title={module.title} description={module.subject} />
+      <PageHeader eyebrow={module.subject} title={module.title} />
       {module.notes && (
-        <p className="-mt-4 max-w-3xl text-sm leading-6 text-muted-foreground">{module.notes}</p>
+        <p className="-mt-6 max-w-[65ch] text-[15px] leading-7 text-muted-foreground">
+          {module.notes}
+        </p>
       )}
-      <div className="-mt-2">
-        <Badge variant="outline" className="gap-1">
+      <div className="-mt-4">
+        <span className="chip">
           {module.emoji} Module ┬╖ {DIFFICULTY_LABEL[module.difficulty]}
-        </Badge>
+        </span>
       </div>
 
-      {/* Meta strip — light inline row, not a panel */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-border/60 py-2.5 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1">
+      {/* Meta strip — quiet well under the header */}
+      <div className="panel-quiet flex flex-wrap items-center gap-2 p-3 sm:px-4">
+        <span className="chip">
           <Clock3 className="size-3.5" /> {module.estimatedMinutes} min
         </span>
-        <Badge variant="outline">{progress?.status ?? "not-started"}</Badge>
+        <span className="chip capitalize">{progress?.status ?? "not-started"}</span>
         {progress?.status === "in-progress" && (progress?.readFraction ?? 0) > 0 && (
-          <Badge variant="outline">Read {Math.round((progress?.readFraction ?? 0) * 100)}%</Badge>
+          <span className="chip">Read {Math.round((progress?.readFraction ?? 0) * 100)}%</span>
         )}
         {module.linkedDeckIds.length > 0 && (
-          <Badge variant="outline">{module.linkedDeckIds.length} activities</Badge>
+          <span className="chip">{module.linkedDeckIds.length} activities</span>
         )}
-        <Button size="sm" variant="outline" onClick={markComplete} className="ml-auto">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={markComplete}
+          className="press ml-auto min-h-11"
+        >
           <CheckCircle2 className="size-4" /> Mark complete
         </Button>
       </div>
@@ -530,8 +534,7 @@ function ModuleEditor() {
           single-column editing UI. */}
       <div
         className={cn(
-          showOutline &&
-            "lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-10",
+          showOutline && "lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-10",
         )}
       >
         {showOutline && (
@@ -566,9 +569,7 @@ function ModuleEditor() {
             </div>
             {/* Desktop: sticky outline */}
             <nav className="hidden lg:block" aria-label="Module contents">
-              <h2 className="mb-2 px-2 text-[0.72rem] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-                In this module
-              </h2>
+              <h2 className="eyebrow mb-3 px-2">In this module</h2>
               <OutlineList
                 headings={moduleHeadings}
                 showObjectives={module.objectives.length > 0}
@@ -579,10 +580,14 @@ function ModuleEditor() {
           </aside>
         )}
 
-        <div className={cn("min-w-0 space-y-6", !editing && "max-w-3xl")}>
+        <div className={cn("min-w-0 space-y-8", !editing && "max-w-3xl")}>
           {/* Objectives — flowing section, no card */}
-          <section>
-            <h2 id="objectives" className="scroll-mt-24 font-display text-lg font-semibold">
+          <section className="panel-quiet p-5 sm:p-6">
+            <p className="eyebrow mb-2">By the end</p>
+            <h2
+              id="objectives"
+              className="scroll-mt-24 font-display text-xl font-semibold tracking-tight"
+            >
               Objectives
             </h2>
             {editing ? (
@@ -597,10 +602,10 @@ function ModuleEditor() {
                   })
                 }
                 placeholder="One objective per line"
-                className="mt-2 min-h-20"
+                className="mt-4 min-h-20"
               />
             ) : module.objectives.length ? (
-              <ul className="mt-2 space-y-1.5 pl-1 text-sm">
+              <ul className="mt-4 space-y-2.5 text-sm leading-6">
                 {module.objectives.map((o, i) => (
                   <li key={i} className="flex items-start gap-2">
                     <Check className="mt-0.5 size-4 text-success" />
@@ -619,14 +624,17 @@ function ModuleEditor() {
 
           {/* Title + subject (edit) */}
           {editing && (
-            <section className="panel grid gap-3 p-4 sm:grid-cols-2">
+            <section className="panel grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
               <div className="space-y-1.5">
                 <Label>Title</Label>
                 <Input value={module.title} onChange={(e) => patch({ title: e.target.value })} />
               </div>
               <div className="space-y-1.5">
                 <Label>Subject</Label>
-                <Input value={module.subject} onChange={(e) => patch({ subject: e.target.value })} />
+                <Input
+                  value={module.subject}
+                  onChange={(e) => patch({ subject: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label>Description</Label>
@@ -686,7 +694,7 @@ function ModuleEditor() {
           )}
 
           {/* Blocks — flowing document in reading mode, edit panels in edit mode */}
-          <section className={cn("space-y-4", !editing && "space-y-7")}>
+          <section className={cn("space-y-4", !editing && "space-y-8")}>
             {module.blocks.map((block, idx) => (
               <BlockView
                 key={block.id}
@@ -722,7 +730,7 @@ function ModuleEditor() {
       </div>
 
       {editing && (
-        <div className="flex flex-wrap gap-2">
+        <div className="panel-quiet flex flex-wrap gap-2 p-4" aria-label="Add a block">
           <Button size="sm" variant="outline" onClick={() => addBlock("markdown")}>
             <Plus className="size-4" /> Note
           </Button>
@@ -814,16 +822,14 @@ function BlockView({
 
   if (editing) {
     return (
-      <div className="panel space-y-2 p-4">
+      <div className="panel space-y-3 p-5">
         <div className="flex items-center justify-between gap-2">
-          <Badge variant="outline" className="text-xs font-semibold">
-            {block.type}
-          </Badge>
+          <span className="chip capitalize">{block.type}</span>
           <div className="flex gap-1">
             <Button
               size="icon"
               variant="ghost"
-              className="size-8"
+              className="press size-11 rounded-full"
               disabled={isFirst}
               onClick={() => onMove(-1)}
             >
@@ -832,14 +838,20 @@ function BlockView({
             <Button
               size="icon"
               variant="ghost"
-              className="size-8"
+              className="press size-11 rounded-full"
               disabled={isLast}
               aria-label="Move block down"
               onClick={() => onMove(1)}
             >
               <ChevronDown className="size-3.5" />
             </Button>
-            <Button size="icon" variant="ghost" className="size-8" aria-label="Remove block" onClick={onRemove}>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="press size-11 rounded-full"
+              aria-label="Remove block"
+              onClick={onRemove}
+            >
               <Trash2 className="size-3.5" />
             </Button>
           </div>
@@ -957,9 +969,9 @@ function BlockView({
             ? "border-success/70 bg-success/5"
             : "border-foreground/20 bg-foreground/[0.03]";
     return (
-      <div className={`rounded-r-lg border-l-4 py-1 pl-4 ${cls}`}>
+      <div className={`rounded-2xl border border-l-4 p-5 sm:p-6 ${cls}`}>
         {block.title && (
-          <p className="mb-1 text-[0.72em] font-bold uppercase tracking-[0.18em] text-foreground/70">
+          <p className="eyebrow mb-2 text-foreground/70">
             <MathText text={block.title} />
           </p>
         )}
@@ -979,8 +991,8 @@ function BlockView({
   }
   if (block.type === "example") {
     return (
-      <div className="rounded-r-lg border-l-4 border-primary/50 bg-primary/[0.04] py-1 pl-4">
-        <p className="mb-1 inline-flex items-center gap-1.5 text-[0.72em] font-bold uppercase tracking-[0.18em] text-foreground/70">
+      <div className="rounded-2xl border border-l-4 border-primary/40 bg-primary/5 p-5 sm:p-6">
+        <p className="eyebrow mb-2 inline-flex items-center gap-1.5 text-foreground/70">
           <Lightbulb className="size-3.5" /> <MathText text={block.title || "Example"} />
         </p>
         <ModuleMarkdownText
@@ -1008,10 +1020,15 @@ function BlockView({
   }
   if (block.type === "image") {
     return block.url ? (
-      <figure className="overflow-hidden rounded-xl border border-border">
-        <img src={block.url} alt={block.alt ?? ""} referrerPolicy="no-referrer" className="w-full" />
+      <figure className="overflow-hidden rounded-2xl border border-border shadow-sheet">
+        <img
+          src={block.url}
+          alt={block.alt ?? ""}
+          referrerPolicy="no-referrer"
+          className="w-full"
+        />
         {block.caption && (
-          <figcaption className="p-2 text-xs text-muted-foreground">
+          <figcaption className="p-3 text-sm text-muted-foreground">
             <MathText text={block.caption} />
           </figcaption>
         )}
@@ -1021,11 +1038,11 @@ function BlockView({
   if (block.type === "checkpoint") {
     const question = q;
     return (
-      <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
-        <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+      <div className="panel border-primary/25 bg-primary/5 p-5 sm:p-6">
+        <p className="eyebrow mb-3 inline-flex items-center gap-1.5 text-primary">
           <Flag className="size-3.5" /> Checkpoint
         </p>
-        <p className="mb-3 font-medium">
+        <p className="mb-4 text-[15px] font-medium leading-7">
           <MathText text={question?.question ?? "Checkpoint"} />
         </p>
         {question ? (
@@ -1045,17 +1062,17 @@ function BlockView({
   if (block.type === "activity") {
     const deck = decks.find((d) => d.id === block.markdown);
     return (
-      <div className="rounded-xl border border-dashed border-primary/40 bg-primary/5 p-4">
-        <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+      <div className="panel border-dashed border-primary/40 bg-primary/5 p-5 sm:p-6">
+        <p className="eyebrow mb-3 inline-flex items-center gap-1.5 text-primary">
           <BookOpenCheck className="size-3.5" /> Activity square
         </p>
-        <p className="mb-3 font-medium">
+        <p className="mb-4 text-[15px] font-medium leading-7">
           <MathText text={block.title || "Imported activity"} />
         </p>
         {deck ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline">{deck.title}</Badge>
-            <Badge variant="outline">{deck.questions.length} cards</Badge>
+            <span className="chip">{deck.title}</span>
+            <span className="chip">{deck.questions.length} cards</span>
             <Button size="sm" asChild>
               <Link to={"/study/$deckId" as never} params={{ deckId: deck.id } as never}>
                 Start session

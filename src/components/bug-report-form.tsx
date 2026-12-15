@@ -53,7 +53,7 @@ export function BugReportForm() {
 
   return (
     <>
-      <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(true)}>
+      <Button type="button" variant="ghost" onClick={() => setOpen(true)}>
         <Bug />
         Report a bug
       </Button>
@@ -70,7 +70,7 @@ export function BugReportForm() {
 
           {issueUrl ? (
             <div className="space-y-4">
-              <p role="status" className="text-sm text-muted-foreground">
+              <p role="status" className="panel-quiet p-5 text-sm leading-6 text-muted-foreground">
                 Your report is ready. Continue to GitHub to review it and submit the issue.
               </p>
               <div className="flex flex-wrap gap-2">
@@ -143,7 +143,10 @@ export function BugReportForm() {
                 />
               </div>
               {error && (
-                <p role="alert" className="text-sm font-medium text-destructive">
+                <p
+                  role="alert"
+                  className="rounded-2xl border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive"
+                >
                   {error}
                 </p>
               )}

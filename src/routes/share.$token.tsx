@@ -71,16 +71,21 @@ function SharedResourcePage() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-background px-4 py-10">
-      <section className="w-full max-w-md rounded-3xl border border-border bg-card p-7 text-center shadow-sm">
-        <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
+    <main className="relative grid min-h-screen place-items-center bg-background px-5 py-10">
+      <div aria-hidden className="dot-grid-soft pointer-events-none absolute inset-0" />
+      <section
+        aria-live="polite"
+        className="panel anim-fade-up relative w-full max-w-md p-8 text-center shadow-float sm:p-10"
+      >
+        <p className="eyebrow">Shared with you</p>
+        <div className="icon-tile mx-auto mt-5 size-14 bg-primary/10 text-primary">
           {state.status === "loading" ? (
             <Loader2 className="size-5 animate-spin" />
           ) : (
             <BookOpen className="size-5" />
           )}
         </div>
-        <h1 className="mt-4 font-display text-xl font-semibold">
+        <h1 className="mt-5 font-display text-2xl font-bold tracking-tight">
           {state.status === "loading"
             ? "Opening shared resource…"
             : state.status === "error"
@@ -89,7 +94,7 @@ function SharedResourcePage() {
                 ? "Sharing isn’t set up here"
                 : "This link isn’t available"}
         </h1>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+        <p className="mt-3 text-sm leading-6 text-muted-foreground">
           {state.status === "loading"
             ? "Checking the link and its access settings."
             : state.status === "error"
@@ -102,12 +107,17 @@ function SharedResourcePage() {
           state.reason !== "unconfigured" &&
           configured &&
           !user && (
-            <Button asChild className="mt-5">
+            <Button asChild size="lg" className="press mt-6">
               <Link to="/login">Sign in to check access</Link>
             </Button>
           )}
         {state.status === "error" && (
-          <Button className="mt-5" variant="outline" onClick={() => window.location.reload()}>
+          <Button
+            size="lg"
+            className="press mt-6"
+            variant="outline"
+            onClick={() => window.location.reload()}
+          >
             Try again
           </Button>
         )}

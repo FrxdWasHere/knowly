@@ -12,12 +12,13 @@ import { cn } from "@/lib/utils";
  * chat member list uses on phones (see `src/routes/_authenticated/chat.tsx`).
  * There was no drawer primitive in `src/components/ui/` before this one,
  * only one-off custom drawers, so this follows the shadcn sheet pattern
- * on the same Radix Dialog base as `dialog.tsx`, dressed in Knowly's
- * frame language (3px border, hard offset shadow, surface background)
- * so a sheet reads as part of the same UI as a dialog.
+ * on the same Radix Dialog base as `dialog.tsx`, dressed in the Bound
+ * Edition language: a floating inset sheet with a hairline edge and
+ * layered elevation, so it reads as part of the same UI as a dialog.
  *
- * The member sheet is `side="right"` and `w-full max-w-sm`: on a phone
- * that is effectively full-screen, on a wider below-`lg` viewport it
+ * The member sheet is `side="right"`, inset 12px from the viewport
+ * edges and capped at `max-w-sm`: on a phone it is near-full-screen
+ * with paper showing around it, on a wider below-`lg` viewport it
  * caps at the usual drawer width. Desktop never mounts it — the route
  * gates the sheet on a below-`lg` media query and keeps the inline
  * member aside there, so a Radix modal never traps focus behind a
@@ -43,7 +44,7 @@ const SheetOverlay = React.forwardRef<
   <SheetPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-black/55 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 [--tw-ease:var(--ease-out-paper)] data-[state=open]:[--tw-animation-duration:var(--motion-standard)] data-[state=closed]:[--tw-animation-duration:var(--motion-fast)]",
+      "fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 [--tw-ease:var(--ease-out-paper)] data-[state=open]:[--tw-animation-duration:var(--motion-standard)] data-[state=closed]:[--tw-animation-duration:var(--motion-fast)]",
       className,
     )}
     {...props}
@@ -52,16 +53,16 @@ const SheetOverlay = React.forwardRef<
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName;
 
 const sheetVariants = cva(
-  "fixed z-50 flex flex-col gap-4 border-[3px] border-border bg-surface p-4 shadow-[8px_8px_0_0_var(--shadow-ink)] [--tw-ease:var(--ease-out-paper)] data-[state=open]:[--tw-animation-duration:var(--motion-emphasized)] data-[state=closed]:[--tw-animation-duration:var(--motion-exit)] data-[state=open]:animate-in data-[state=closed]:animate-out",
+  "fixed z-50 flex flex-col gap-5 rounded-[28px] border border-border bg-surface p-6 shadow-overlay [--tw-ease:var(--ease-out-paper)] data-[state=open]:[--tw-animation-duration:var(--motion-emphasized)] data-[state=closed]:[--tw-animation-duration:var(--motion-exit)] data-[state=open]:animate-in data-[state=closed]:animate-out",
   {
     variants: {
       side: {
-        top: "inset-x-0 top-0 border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top rounded-b-2xl shadow-[8px_8px_0_0_var(--shadow-ink)]",
+        top: "inset-x-3 top-3 data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
         bottom:
-          "inset-x-0 bottom-0 border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom rounded-t-2xl shadow-[8px_-8px_0_0_var(--shadow-ink)]",
-        left: "inset-y-0 left-0 h-full w-full max-w-sm border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left rounded-r-2xl shadow-[8px_8px_0_0_var(--shadow-ink)]",
+          "inset-x-3 bottom-3 data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+        left: "inset-y-3 left-3 w-[calc(100%-1.5rem)] max-w-sm data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
         right:
-          "inset-y-0 right-0 h-full w-full max-w-sm border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right rounded-l-2xl shadow-[-8px_8px_0_0_var(--shadow-ink)]",
+          "inset-y-3 right-3 w-[calc(100%-1.5rem)] max-w-sm data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
       },
     },
     defaultVariants: {
@@ -83,7 +84,7 @@ const SheetContent = React.forwardRef<
     <SheetOverlay />
     <SheetPrimitive.Content ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
       {children}
-      <SheetPrimitive.Close className="absolute right-2.5 top-2.5 grid size-9 shrink-0 place-items-center rounded-lg border-2 border-transparent opacity-70 after:absolute after:-inset-1 after:content-[''] ring-offset-background cursor-pointer transition-paper hover:border-border hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground sm:right-3 sm:top-3">
+      <SheetPrimitive.Close className="absolute right-3 top-3 grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground after:absolute after:-inset-1 after:content-[''] cursor-pointer transition-paper hover:bg-surface-2 hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none sm:right-4 sm:top-4">
         <X className="size-4" />
         <span className="sr-only">Close</span>
       </SheetPrimitive.Close>
@@ -94,7 +95,7 @@ SheetContent.displayName = SheetPrimitive.Content.displayName;
 
 const SheetHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
-    className={cn("flex shrink-0 flex-col space-y-1.5 pr-8 text-center sm:text-left", className)}
+    className={cn("flex shrink-0 flex-col gap-2 pr-10 text-left", className)}
     {...props}
   />
 );
@@ -103,7 +104,7 @@ SheetHeader.displayName = "SheetHeader";
 const SheetFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      "flex shrink-0 flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2",
+      "flex shrink-0 flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end",
       className,
     )}
     {...props}
@@ -117,7 +118,7 @@ const SheetTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SheetPrimitive.Title
     ref={ref}
-    className={cn("text-lg font-semibold leading-none tracking-tight", className)}
+    className={cn("font-display text-xl font-semibold leading-snug tracking-tight", className)}
     {...props}
   />
 ));
@@ -129,7 +130,7 @@ const SheetDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SheetPrimitive.Description
     ref={ref}
-    className={cn("text-sm text-muted-foreground", className)}
+    className={cn("text-sm leading-relaxed text-muted-foreground", className)}
     {...props}
   />
 ));

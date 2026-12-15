@@ -156,9 +156,9 @@ export function QuizReport({
   const ringOffset = circumference * (1 - result.percentage / 100);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-4xl space-y-5">
       {/* Hero: score ring + headline stats */}
-      <section className="panel anim-fade-up p-8 sm:p-10">
+      <section className="panel anim-fade-up p-6 sm:p-10">
         <div className="grid items-center gap-8 sm:grid-cols-[auto_1fr]">
           <div className="relative mx-auto size-48">
             <svg viewBox="0 0 180 180" className="size-full -rotate-90">
@@ -168,7 +168,7 @@ export function QuizReport({
                 r={radius}
                 fill="none"
                 strokeWidth="14"
-                className="stroke-secondary"
+                className="stroke-surface-hover"
               />
               <circle
                 cx="90"
@@ -189,25 +189,25 @@ export function QuizReport({
               <div>
                 <p
                   className={cn(
-                    "font-display text-5xl font-black",
+                    "font-display text-5xl font-bold tabular-nums tracking-tight",
                     result.passed ? "text-success" : "text-destructive",
                   )}
                 >
                   {gradeFor(result.percentage)}
                 </p>
-                <p className="font-display text-lg font-bold">{result.percentage}%</p>
+                <p className="font-display text-lg font-bold tabular-nums tracking-tight">
+                  {result.percentage}%
+                </p>
               </div>
             </div>
           </div>
 
           <div className="text-center sm:text-left">
-            <p className="text-xs uppercase tracking-[0.25em] text-muted-foreground">
-              {result.deckTitles.join(" · ") || "Mixed decks"}
-            </p>
-            <h1 className="mt-1 font-display text-3xl font-bold">
+            <p className="eyebrow">{result.deckTitles.join(" · ") || "Mixed decks"}</p>
+            <h1 className="mt-2 font-display text-3xl font-bold tabular-nums tracking-tight sm:text-4xl">
               {result.score}/{result.total} correct
             </h1>
-            <p className="mt-1 text-sm text-muted-foreground">{verdict}</p>
+            <p className="mt-2 max-w-prose text-sm leading-6 text-muted-foreground">{verdict}</p>
             <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
               <Badge variant={result.passed ? "default" : "destructive"}>
                 {result.passed
@@ -224,9 +224,11 @@ export function QuizReport({
                 { label: "XP earned", value: `+${result.xpEarned}` },
                 { label: "Missed", value: `${wrong.length}` },
               ].map((s) => (
-                <div key={s.label} className="rounded-xl bg-surface-2/60 p-3 text-center">
-                  <p className="font-display text-base font-bold">{s.value}</p>
-                  <p className="text-[10px] text-muted-foreground">{s.label}</p>
+                <div key={s.label} className="panel-quiet p-4 text-center">
+                  <p className="font-display text-base font-bold tabular-nums tracking-tight">
+                    {s.value}
+                  </p>
+                  <p className="kpi-label mt-1">{s.label}</p>
                 </div>
               ))}
             </div>
@@ -234,17 +236,15 @@ export function QuizReport({
         </div>
 
         {/* Answer timeline strip */}
-        <div className="mt-8">
-          <p className="mb-2 text-xs font-semibold text-muted-foreground">
-            Answer timeline
-          </p>
+        <div className="panel-quiet mt-8 p-5">
+          <p className="eyebrow mb-3">Answer timeline</p>
           <div className="flex flex-wrap gap-1">
             {result.answers.map((a, i) => (
               <div
                 key={i}
                 title={`Q${i + 1}: ${a.skipped ? "Skipped" : a.correct ? "Correct" : "Wrong"}`}
                 className={cn(
-                  "h-6 min-w-2.5 flex-1 rounded-sm",
+                  "h-7 min-w-2.5 flex-1 rounded-md",
                   a.skipped
                     ? "bg-muted-foreground/40"
                     : a.correct
@@ -260,16 +260,16 @@ export function QuizReport({
           </div>
           <div className="mt-2 flex gap-4 text-[10px] text-muted-foreground">
             <span className="flex items-center gap-1">
-              <span className="size-2 rounded-sm bg-success" /> Correct
+              <span className="size-2 rounded-full bg-success" /> Correct
             </span>
             <span className="flex items-center gap-1">
-              <span className="size-2 rounded-sm bg-success/40" /> Marked right
+              <span className="size-2 rounded-full bg-success/40" /> Marked right
             </span>
             <span className="flex items-center gap-1">
-              <span className="size-2 rounded-sm bg-destructive" /> Wrong
+              <span className="size-2 rounded-full bg-destructive" /> Wrong
             </span>
             <span className="flex items-center gap-1">
-              <span className="size-2 rounded-sm bg-muted-foreground/40" /> Skipped
+              <span className="size-2 rounded-full bg-muted-foreground/40" /> Skipped
             </span>
           </div>
         </div>
@@ -306,7 +306,11 @@ export function QuizReport({
           <Button variant="secondary" disabled={!wrong.length} onClick={onRetryIncorrect}>
             <Repeat /> Retry missed ({wrong.length})
           </Button>
-          <Button variant="outline" className={copied ? "anim-confirm" : undefined} onClick={copyReport}>
+          <Button
+            variant="outline"
+            className={copied ? "anim-confirm" : undefined}
+            onClick={copyReport}
+          >
             <IconSwap active={copied} on={<CheckCheck className="text-success" />} off={<Copy />} />
             {copied ? "Copied" : "Copy report"}
           </Button>
@@ -322,12 +326,12 @@ export function QuizReport({
       {/* Insights row */}
       <div className="grid gap-4 sm:grid-cols-3">
         {strongest && strongest[1].correct > 0 && (
-          <div className="panel anim-pop flex items-start gap-3 p-5">
-            <Trophy className="mt-0.5 size-5 shrink-0 text-success" />
+          <div className="panel anim-pop flex items-start gap-3.5 p-6">
+            <span className="icon-tile size-10 shrink-0 bg-success/10 text-success">
+              <Trophy className="size-5" />
+            </span>
             <div>
-              <p className="text-xs font-semibold text-muted-foreground">
-                Strongest concept
-              </p>
+              <p className="kpi-label">Strongest concept</p>
               <p className="text-sm font-semibold">{strongest[0]}</p>
               <p className="text-xs text-muted-foreground">
                 {strongest[1].correct}/{strongest[1].total} correct
@@ -336,12 +340,12 @@ export function QuizReport({
           </div>
         )}
         {weakest && weakest[1].correct < weakest[1].total && (
-          <div className="panel anim-pop flex items-start gap-3 p-5">
-            <TrendingDown className="mt-0.5 size-5 shrink-0 text-destructive" />
+          <div className="panel anim-pop flex items-start gap-3.5 p-6">
+            <span className="icon-tile size-10 shrink-0 bg-destructive/10 text-destructive">
+              <TrendingDown className="size-5" />
+            </span>
             <div>
-              <p className="text-xs font-semibold text-muted-foreground">
-                Weakest concept
-              </p>
+              <p className="kpi-label">Weakest concept</p>
               <p className="text-sm font-semibold">{weakest[0]}</p>
               <p className="text-xs text-muted-foreground">
                 {weakest[1].correct}/{weakest[1].total} correct — retry missed to drill it
@@ -349,10 +353,12 @@ export function QuizReport({
             </div>
           </div>
         )}
-        <div className="panel anim-pop flex items-start gap-3 p-5">
-          <TrendingUp className="mt-0.5 size-5 shrink-0 text-primary" />
+        <div className="panel anim-pop flex items-start gap-3.5 p-6">
+          <span className="icon-tile size-10 shrink-0 bg-primary/10 text-primary">
+            <TrendingUp className="size-5" />
+          </span>
           <div>
-            <p className="text-xs font-semibold text-muted-foreground">Pace</p>
+            <p className="kpi-label">Pace</p>
             <p className="text-sm font-semibold">
               {answered > 0
                 ? `${(fastest / 1000).toFixed(1)}s – ${(slowest / 1000).toFixed(1)}s`
@@ -373,8 +379,10 @@ export function QuizReport({
         <Breakdown title="By question type" rows={byType} />
       </div>
 
-      <section className="panel p-6">
-        <h2 className="text-sm font-semibold">Performance by concept</h2>
+      <section className="panel p-6 sm:p-7">
+        <h2 className="font-display text-base font-semibold tracking-tight">
+          Performance by concept
+        </h2>
         <div className="mt-4 space-y-3">
           {byConcept.map(([concept, s]) => {
             const pct = Math.round((s.correct / s.total) * 100);
@@ -388,7 +396,7 @@ export function QuizReport({
                     {s.correct}/{s.total} · {pct}%
                   </span>
                 </div>
-                <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-hover">
                   <div
                     className={cn(
                       "h-full w-full origin-left rounded-full transition-transform duration-[calc(700ms/var(--speed,1))] ease-(--ease-out-paper)",
@@ -403,8 +411,8 @@ export function QuizReport({
         </div>
       </section>
 
-      <section className="panel p-6">
-        <h2 className="text-sm font-semibold">Question review</h2>
+      <section className="panel p-6 sm:p-7">
+        <h2 className="font-display text-base font-semibold tracking-tight">Question review</h2>
         <ul className="mt-4 space-y-3">
           {result.answers.map((a, i) => (
             <ReviewRow key={`${a.questionId}-${i}`} a={a} index={i} onOverride={onOverride} />
@@ -423,8 +431,8 @@ function Breakdown({
   rows: [string, { correct: number; total: number }][];
 }) {
   return (
-    <section className="panel p-6">
-      <h2 className="text-sm font-semibold">{title}</h2>
+    <section className="panel p-6 sm:p-7">
+      <h2 className="font-display text-base font-semibold tracking-tight">{title}</h2>
       <div className="mt-4 space-y-3">
         {rows.map(([label, s]) => {
           const pct = Math.round((s.correct / s.total) * 100);
@@ -436,7 +444,7 @@ function Breakdown({
                   {s.correct}/{s.total} · {pct}%
                 </span>
               </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary">
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-hover">
                 <div
                   className={cn(
                     "h-full w-full origin-left rounded-full transition-transform duration-[calc(700ms/var(--speed,1))] ease-(--ease-out-paper)",
@@ -471,7 +479,7 @@ function ReviewRow({
   return (
     <li
       className={cn(
-        "rounded-xl border p-4 text-sm",
+        "rounded-2xl border p-4 text-sm leading-6 sm:p-5",
         a.correct ? "border-success/30 bg-success/5" : "border-destructive/30 bg-destructive/5",
       )}
     >

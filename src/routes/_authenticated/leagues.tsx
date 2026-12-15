@@ -23,8 +23,7 @@ export const Route = createFileRoute("/_authenticated/leagues")({
       { title: "Weekly Leagues — Friends XP Leaderboard | Knowly" },
       {
         name: "description",
-        content:
-          "Friends-only weekly XP league. Resets every Monday; ties share a rank.",
+        content: "Friends-only weekly XP league. Resets every Monday; ties share a rank.",
       },
       { property: "og:title", content: "Weekly Leagues — Knowly" },
     ],
@@ -46,7 +45,9 @@ function LeaguesPage() {
   const { state } = useKnowly();
   const [weekStart, setWeekStart] = useState(() => currentWeekStart());
   const [standings, setStandings] = useState<LeagueStandingWithProfile[] | null>(null);
-  const [status, setStatus] = useState<"loading" | "unavailable" | "signed-out" | "error" | "ready">("loading");
+  const [status, setStatus] = useState<
+    "loading" | "unavailable" | "signed-out" | "error" | "ready"
+  >("loading");
   const [message, setMessage] = useState("");
   const [syncing, setSyncing] = useState(false);
   const thisWeek = currentWeekStart();
@@ -107,14 +108,22 @@ function LeaguesPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Social"
         title="Weekly leagues"
         description="Friends-only XP leaderboard. The week starts Monday and resets on its own — no timer, just the calendar."
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => goWeek(-1)} aria-label="Previous week">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => goWeek(-1)}
+              aria-label="Previous week"
+            >
               <ChevronLeft />
             </Button>
-            <span className="min-w-28 text-center text-sm font-semibold">{weekLabel(weekStart)}</span>
+            <span className="chip min-w-28 justify-center px-3 py-2 text-sm text-foreground">
+              {weekLabel(weekStart)}
+            </span>
             <Button
               variant="outline"
               size="sm"
@@ -125,7 +134,15 @@ function LeaguesPage() {
               <ChevronRight />
             </Button>
             {!isCurrentWeek && (
-              <Button variant="outline" size="sm" onClick={() => { setWeekStart(thisWeek); setStandings(null); void load(thisWeek, false); }}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setWeekStart(thisWeek);
+                  setStandings(null);
+                  void load(thisWeek, false);
+                }}
+              >
                 This week
               </Button>
             )}
@@ -143,16 +160,20 @@ function LeaguesPage() {
       />
 
       {status === "loading" && (
-        <p className="text-sm text-muted-foreground">Loading the standings…</p>
+        <div className="panel max-w-3xl space-y-3 p-6" role="status">
+          <div className="skeleton h-4 w-2/5" aria-hidden />
+          <div className="skeleton h-4 w-3/5" aria-hidden />
+          <p className="text-sm text-muted-foreground">Loading the standings…</p>
+        </div>
       )}
       {status === "unavailable" && (
-        <p className="text-sm text-muted-foreground">
+        <p className="empty-state max-w-3xl text-sm leading-6">
           Leagues need Knowly's online features, which aren't configured in this install yet.
         </p>
       )}
       {status === "signed-out" && (
-        <p className="text-sm text-muted-foreground">
-          <Link to="/login" className="text-primary hover:underline">
+        <p className="panel max-w-3xl p-6 text-sm leading-6 text-muted-foreground">
+          <Link to="/login" className="font-medium text-primary underline-offset-4 hover:underline">
             Sign in
           </Link>{" "}
           to see your league.
@@ -167,9 +188,9 @@ function LeaguesPage() {
         </div>
       )}
       {status === "ready" && standings && (
-        <div className="max-w-2xl space-y-4">
+        <div className="max-w-3xl space-y-6">
           {mine && (
-            <p className="flex items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-sm font-medium">
+            <p className="flex items-center gap-2.5 rounded-2xl border border-primary/40 bg-primary/10 px-5 py-4 text-sm font-medium">
               <Trophy className="size-4 text-primary" />
               {mine.rank === 1
                 ? `You're leading the league with ${mine.xp.toLocaleString()} XP.`
@@ -180,10 +201,10 @@ function LeaguesPage() {
             </p>
           )}
           <LeagueTable standings={standings} weekStart={weekStart} />
-          <p className="text-xs text-muted-foreground">
-            XP comes from your local session history and is synced when you open this page or
-            finish a session. Friends who haven't synced yet don't appear — no fake zero rows.
-            Equal XP shares a rank (the next rank skips).
+          <p className="px-1 text-xs leading-5 text-muted-foreground">
+            XP comes from your local session history and is synced when you open this page or finish
+            a session. Friends who haven't synced yet don't appear — no fake zero rows. Equal XP
+            shares a rank (the next rank skips).
           </p>
         </div>
       )}

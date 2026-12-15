@@ -3,16 +3,16 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
-/* Badges are stickers: ink rule, flat fill, bold type. */
+/* Badges are quiet pills: solid only when the state itself is the accent. */
 const badgeVariants = cva(
-  "inline-flex items-center rounded-lg border-[2px] border-border px-2.5 py-0.5 text-xs font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+  "inline-flex items-center gap-1 rounded-full border border-transparent px-2.5 py-1 text-[11px] font-semibold leading-none tracking-[0.02em] transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 [&_svg]:size-3 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground",
-        secondary: "bg-surface-2 text-foreground",
+        secondary: "bg-surface-2 text-muted-foreground",
         destructive: "bg-destructive text-destructive-foreground",
-        outline: "bg-surface text-foreground",
+        outline: "border-border bg-transparent text-muted-foreground",
       },
     },
     defaultVariants: {

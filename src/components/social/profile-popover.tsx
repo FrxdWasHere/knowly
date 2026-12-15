@@ -32,11 +32,7 @@ import {
   getFriendshipWith,
   sendFriendRequest,
 } from "@/lib/social/friendships";
-import {
-  blockUserFromChat,
-  canMessageUser,
-  unblockUserFromChat,
-} from "@/lib/social/chat-safety";
+import { blockUserFromChat, canMessageUser, unblockUserFromChat } from "@/lib/social/chat-safety";
 import { getProfilesByIds } from "@/lib/social/profiles";
 import type { Friendship, SocialProfile } from "@/lib/social/types";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
@@ -57,7 +53,10 @@ export interface ProfilePopoverAnchor {
 export function anchorProfilePopover(clientX: number, clientY: number): ProfilePopoverAnchor {
   if (typeof window === "undefined") return { left: 8, top: 8 };
   const width = 336;
-  const left = Math.min(Math.max(8, clientX - width / 2), Math.max(8, window.innerWidth - width - 8));
+  const left = Math.min(
+    Math.max(8, clientX - width / 2),
+    Math.max(8, window.innerWidth - width - 8),
+  );
   const top = Math.min(Math.max(8, clientY + 8), Math.max(8, window.innerHeight - 320));
   return { left, top };
 }
@@ -75,9 +74,9 @@ function PopoverCard({
   const avatarUrl = useAvatarUrl(profile?.avatar_image);
   if (!profile) {
     return (
-      <article className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+      <article className="panel overflow-hidden">
         <div className="relative h-28 bg-surface-2" />
-        <div className="px-4 pb-4 sm:px-5">
+        <div className="px-5 pb-6 sm:px-6">
           <div className="relative -mt-10 mb-3">
             <SocialAvatar
               avatarEmoji="👤"
@@ -87,7 +86,9 @@ function PopoverCard({
               className="rounded-full"
             />
           </div>
-          <p className="font-display text-2xl font-bold leading-tight">{fallbackName}</p>
+          <p className="font-display text-2xl font-semibold leading-tight tracking-tight">
+            {fallbackName}
+          </p>
           <p className="mt-1 text-sm leading-6 text-muted-foreground">
             No profile yet — they haven&apos;t set one up. You can still send a friend request.
           </p>
@@ -95,7 +96,9 @@ function PopoverCard({
       </article>
     );
   }
-  return <ProfileCard profile={profile} avatarUrl={avatarUrl} status={isSelf ? "online" : "offline"} />;
+  return (
+    <ProfileCard profile={profile} avatarUrl={avatarUrl} status={isSelf ? "online" : "offline"} />
+  );
 }
 
 export function ProfilePopover({
@@ -221,9 +224,7 @@ export function ProfilePopover({
   const handleBlockToggle = async () => {
     setBusy(true);
     const result =
-      status === "blocked"
-        ? await unblockUserFromChat(userId)
-        : await blockUserFromChat(userId);
+      status === "blocked" ? await unblockUserFromChat(userId) : await blockUserFromChat(userId);
     setBusy(false);
     if (!result.ok) {
       toast.error(describeSocialError(result.error, result.message));
@@ -239,20 +240,20 @@ export function ProfilePopover({
         type="button"
         aria-label="Close profile"
         onClick={onClose}
-        className="absolute inset-0 cursor-default bg-black/20"
+        className="absolute inset-0 cursor-default bg-black/40"
       />
       <div
-        className="absolute w-[min(21rem,calc(100vw-1rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl shadow-xl"
+        className="anim-fade-in absolute max-h-[calc(100dvh-2rem)] w-[min(21rem,calc(100vw-1rem))] overflow-y-auto rounded-[28px] shadow-overlay"
         style={{ left: anchor.left, top: anchor.top }}
       >
         {loading ? (
-          <div className="rounded-3xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">
+          <div className="panel p-6 text-center text-sm text-muted-foreground">
             Loading profile…
           </div>
         ) : (
           <>
             <PopoverCard profile={profile} fallbackName={fallbackName} isSelf={isSelf} />
-            <div className="mt-2 flex gap-2 rounded-2xl border border-border bg-card p-2">
+            <div className="panel mt-2.5 flex gap-2 p-2.5">
               {isSelf ? (
                 <Button asChild className="flex-1">
                   <Link to="/social-profile">Edit profile</Link>
@@ -284,11 +285,7 @@ export function ProfilePopover({
                   {status === "blocked" ? "Blocked" : "Request declined"}
                 </Button>
               ) : (
-                <Button
-                  className="flex-1"
-                  onClick={() => void handleAddFriend()}
-                  loading={busy}
-                >
+                <Button className="flex-1" onClick={() => void handleAddFriend()} loading={busy}>
                   <UserPlus className="size-4" aria-hidden />
                   {busy ? "Sending…" : "Add Friend"}
                 </Button>

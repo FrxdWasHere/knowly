@@ -29,7 +29,6 @@ import { ShareButton } from "@/components/share/share-button";
 import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
 import { PopoutButton } from "@/components/popout-button";
 import { MathText } from "@/components/math/math-text";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -77,10 +76,12 @@ function CourseOverviewPage() {
   if (!course || !stats) {
     return (
       <AppPage>
-        <div className="panel mx-auto max-w-lg p-8 text-center">
-          <BookOpenCheck className="mx-auto size-8 text-muted-foreground" />
-          <h1 className="mt-4 font-display text-xl font-semibold">Course not found</h1>
-          <Button asChild className="mt-5">
+        <div className="empty-state mx-auto max-w-lg">
+          <span className="icon-tile size-14 bg-primary/10 text-primary">
+            <BookOpenCheck className="size-6" aria-hidden />
+          </span>
+          <h1 className="font-display text-xl font-semibold text-foreground">Course not found</h1>
+          <Button asChild className="mt-2 press">
             <Link to="/courses">Back to courses</Link>
           </Button>
         </div>
@@ -127,194 +128,198 @@ function CourseOverviewPage() {
   return (
     <AppPage>
       <div className="mx-auto w-full max-w-[1500px]">
-        <section className="border-b border-border pb-8">
-          {/* Header (lesson-reader pattern): the title column keeps a
+        <section className="panel anim-fade-up overflow-hidden">
+          <div className="h-1.5 w-full" style={{ background: course.color }} aria-hidden />
+          <div className="p-6 sm:p-8">
+            {/* Header (lesson-reader pattern): the title column keeps a
               flex-1 basis so the action group wraps BELOW the title when
               space is limited instead of collapsing the title column. */}
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0 flex-1 basis-72">
-              <Link
-                to="/courses"
-                className="press inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-              >
-                <ArrowLeft className="size-3.5" /> All courses
-              </Link>
-              <div className="mt-6 flex items-start gap-4">
-                <span
-                  className="grid size-16 shrink-0 place-items-center rounded-3xl border border-border bg-foreground/10 text-4xl shadow-sm"
-                  style={{
-                    boxShadow: `0 18px 45px -22px color-mix(in oklab, ${course.color} 75%, transparent)`,
-                  }}
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0 flex-1 basis-72">
+                <Link
+                  to="/courses"
+                  className="press inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
                 >
-                  {course.emoji || "📘"}
-                </span>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted-foreground">
-                    <span>
-                      <MathText text={course.subject} />
-                    </span>
-                    {course.level && (
-                      <>
-                        <span aria-hidden>·</span>
-                        <span>{course.level}</span>
-                      </>
+                  <ArrowLeft className="size-3.5" /> All courses
+                </Link>
+                <div className="mt-2 flex items-start gap-4 sm:gap-5">
+                  <span
+                    className="icon-tile size-16 shrink-0 border border-border bg-surface-2 text-4xl shadow-sheet sm:size-20"
+                    style={{
+                      boxShadow: `0 18px 45px -22px color-mix(in oklab, ${course.color} 75%, transparent)`,
+                    }}
+                  >
+                    {course.emoji || "📘"}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="eyebrow flex flex-wrap items-center gap-2">
+                      <span>
+                        <MathText text={course.subject} />
+                      </span>
+                      {course.level && (
+                        <>
+                          <span aria-hidden>·</span>
+                          <span>{course.level}</span>
+                        </>
+                      )}
+                    </div>
+                    <h1 className="mt-3 max-w-3xl font-display text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-5xl">
+                      <MathText text={course.title} />
+                    </h1>
+                    {course.description && (
+                      <p className="mt-4 max-w-[65ch] text-[15px] leading-7 text-muted-foreground">
+                        <MathText text={course.description} />
+                      </p>
                     )}
                   </div>
-                  <h1 className="mt-2 max-w-3xl font-display text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
-                    <MathText text={course.title} />
-                  </h1>
-                  {course.description && (
-                    <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-                      <MathText text={course.description} />
-                    </p>
-                  )}
                 </div>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <ShareButton
-                resourceType="course"
-                resourceId={course.id}
-                title={course.title}
-                payload={buildCourseShareSnapshot(
-                  course,
-                  state.settings.documentTheme ?? "classic",
-                )}
-              />
-              <SendToChatButton
-                resourceType="course"
-                resourceId={course.id}
-                title={course.title}
-                payload={buildCourseShareSnapshot(
-                  course,
-                  state.settings.documentTheme ?? "classic",
-                )}
-              />
-              <PopoutButton />
-              <Button asChild variant="ghost" size="sm">
-                <Link to="/courses/$courseId/print" params={{ courseId: course.id }}>
-                  <Printer className="size-3.5" /> Print course
-                </Link>
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  requestCheatSheetPrompt({ sourceType: "course", sourceId: course.id });
-                  navigate({ to: "/cheat-sheets/forge" });
-                }}
-              >
-                <LayoutGrid className="size-3.5" /> Cheat sheet
-              </Button>
-              <Button asChild variant="ghost" size="sm">
-                <Link to="/courses/$courseId/edit" params={{ courseId: course.id }}>
-                  <Pencil className="size-3.5" /> Edit
-                </Link>
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Delete course"
-                onClick={() => setDeleteOpen(true)}
-              >
-                <Trash2 className="size-4" />
-              </Button>
-            </div>
-          </div>
-
-          <div className="mt-7 flex flex-wrap gap-2">
-            {continueLesson && continueModule && (
-              <Button asChild size="lg" className="rounded-xl">
-                <Link
-                  to="/courses/$courseId/lessons/$lessonId"
-                  params={{ courseId: course.id, lessonId: continueLesson.id }}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <ShareButton
+                  resourceType="course"
+                  resourceId={course.id}
+                  title={course.title}
+                  payload={buildCourseShareSnapshot(
+                    course,
+                    state.settings.documentTheme ?? "classic",
+                  )}
+                />
+                <SendToChatButton
+                  resourceType="course"
+                  resourceId={course.id}
+                  title={course.title}
+                  payload={buildCourseShareSnapshot(
+                    course,
+                    state.settings.documentTheme ?? "classic",
+                  )}
+                />
+                <PopoutButton />
+                <Button asChild variant="ghost" size="sm">
+                  <Link to="/courses/$courseId/print" params={{ courseId: course.id }}>
+                    <Printer className="size-3.5" /> Print course
+                  </Link>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    requestCheatSheetPrompt({ sourceType: "course", sourceId: course.id });
+                    navigate({ to: "/cheat-sheets/forge" });
+                  }}
                 >
-                  <Play className="size-4 fill-current" />
-                  {next ? "Continue learning" : "Review lessons"}
-                </Link>
-              </Button>
-            )}
-            {featuredAssessment && (
-              <Button asChild size="lg" variant="outline" className="rounded-xl">
-                <Link
-                  to="/courses/$courseId/quiz"
-                  params={{ courseId: course.id }}
-                  search={{ assessment: featuredAssessment.id }}
+                  <LayoutGrid className="size-3.5" /> Cheat sheet
+                </Button>
+                <Button asChild variant="ghost" size="sm">
+                  <Link to="/courses/$courseId/edit" params={{ courseId: course.id }}>
+                    <Pencil className="size-3.5" /> Edit
+                  </Link>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Delete course"
+                  onClick={() => setDeleteOpen(true)}
                 >
-                  <FileQuestion className="size-4" />
-                  {featuredAssessment === course.finalExam ? "Final exam" : "Module quiz"}
-                </Link>
-              </Button>
-            )}
-          </div>
-
-          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              <Layers className="size-3.5" /> {course.modules.length} modules
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <BookOpenCheck className="size-3.5" /> {stats.lessons} lessons
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <FileQuestion className="size-3.5" /> {stats.questions} questions
-            </span>
-            {course.estimatedMinutes ? (
-              <span className="inline-flex items-center gap-1.5">
-                <Clock3 className="size-3.5" /> {course.estimatedMinutes} min
-              </span>
-            ) : null}
-          </div>
-
-          <div className="mt-8 border-t border-border/70 pt-5">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
-              <span className="font-semibold">Your progress</span>
-              <span className="tabular-nums text-muted-foreground">
-                {stats.completedLessons} of {stats.lessons} lessons · {stats.percent}%
-              </span>
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
             </div>
-            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
-              <div
-                className="h-full w-full origin-left rounded-full transition-transform duration-(--motion-entrance) ease-(--ease-out-paper)"
-                style={{ transform: `scaleX(${stats.percent / 100})`, background: course.color }}
-              />
-            </div>
-            <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
-              <span>
-                Due now: <span className="font-medium text-foreground">{stats.due}</span>
-              </span>
-              <span>
-                <span className="font-medium text-foreground">{stats.questions}</span> questions
-              </span>
-              <span>
-                Assessments passed:{" "}
-                <span className="font-medium text-foreground">
-                  {stats.passedAssessments}/{stats.assessments}
-                </span>
-              </span>
-              {next && (
-                <span>
-                  Next: <MathText text={next.lesson.title} />
-                </span>
+
+            <div className="mt-8 flex flex-wrap gap-2.5">
+              {continueLesson && continueModule && (
+                <Button asChild size="lg" className="press">
+                  <Link
+                    to="/courses/$courseId/lessons/$lessonId"
+                    params={{ courseId: course.id, lessonId: continueLesson.id }}
+                  >
+                    <Play className="size-4 fill-current" />
+                    {next ? "Continue learning" : "Review lessons"}
+                  </Link>
+                </Button>
               )}
-            </p>
+              {featuredAssessment && (
+                <Button asChild size="lg" variant="outline" className="press">
+                  <Link
+                    to="/courses/$courseId/quiz"
+                    params={{ courseId: course.id }}
+                    search={{ assessment: featuredAssessment.id }}
+                  >
+                    <FileQuestion className="size-4" />
+                    {featuredAssessment === course.finalExam ? "Final exam" : "Module quiz"}
+                  </Link>
+                </Button>
+              )}
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center gap-2">
+              <span className="chip">
+                <Layers className="size-3.5" /> {course.modules.length} modules
+              </span>
+              <span className="chip">
+                <BookOpenCheck className="size-3.5" /> {stats.lessons} lessons
+              </span>
+              <span className="chip">
+                <FileQuestion className="size-3.5" /> {stats.questions} questions
+              </span>
+              {course.estimatedMinutes ? (
+                <span className="chip">
+                  <Clock3 className="size-3.5" /> {course.estimatedMinutes} min
+                </span>
+              ) : null}
+            </div>
+
+            <div className="panel-quiet mt-8 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+                <span className="kpi-label">Your progress</span>
+                <span className="font-display text-lg font-semibold tabular-nums">
+                  {stats.completedLessons} of {stats.lessons} lessons · {stats.percent}%
+                </span>
+              </div>
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-hover">
+                <div
+                  className="h-full w-full origin-left rounded-full transition-transform duration-(--motion-entrance) ease-(--ease-out-paper)"
+                  style={{ transform: `scaleX(${stats.percent / 100})`, background: course.color }}
+                />
+              </div>
+              <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
+                <span>
+                  Due now: <span className="font-medium text-foreground">{stats.due}</span>
+                </span>
+                <span>
+                  <span className="font-medium text-foreground">{stats.questions}</span> questions
+                </span>
+                <span>
+                  Assessments passed:{" "}
+                  <span className="font-medium text-foreground">
+                    {stats.passedAssessments}/{stats.assessments}
+                  </span>
+                </span>
+                {next && (
+                  <span>
+                    Next: <MathText text={next.lesson.title} />
+                  </span>
+                )}
+              </p>
+            </div>
           </div>
         </section>
 
-        <div className="mt-8 grid gap-10 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="mt-10 grid gap-10 xl:grid-cols-[minmax(0,1fr)_320px]">
           <section className="min-w-0">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
               <div>
+                <p className="eyebrow mb-2">Course contents</p>
                 <h2 className="font-display text-2xl font-semibold tracking-tight">Curriculum</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
+                <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
                   Work through each module, then check your understanding.
                 </p>
               </div>
-              <Badge variant="outline">
+              <span className="chip">
                 {stats.completedLessons}/{stats.lessons} complete
-              </Badge>
+              </span>
             </div>
 
-            <div className="space-y-10">
+            <div className="space-y-6">
               {course.modules.map((module, moduleIndex) => {
                 const moduleDone = module.lessons.filter(
                   (lesson) => lessonProgress(progress, lesson.id).status === "completed",
@@ -329,7 +334,7 @@ function CourseOverviewPage() {
                   <div
                     key={module.id}
                     id={`module-${module.id}`}
-                    className="scroll-mt-24 border-b border-border pb-8 last:border-b-0 last:pb-0"
+                    className="panel scroll-mt-24 p-4 sm:p-5"
                   >
                     <button
                       type="button"
@@ -337,10 +342,10 @@ function CourseOverviewPage() {
                         setOpenModules((current) => ({ ...current, [module.id]: !open }))
                       }
                       aria-expanded={open}
-                      className="press flex w-full items-center gap-3 px-1 py-2 text-left"
+                      className="press flex min-h-11 w-full items-center gap-3.5 rounded-2xl px-2 py-2 text-left transition-colors hover:bg-surface-2"
                     >
                       <span
-                        className="grid size-11 shrink-0 place-items-center rounded-2xl text-sm font-semibold"
+                        className="icon-tile size-11 shrink-0 font-mono text-sm font-semibold"
                         style={{
                           background: `color-mix(in oklab, ${course.color} 12%, transparent)`,
                           color: course.color,
@@ -350,14 +355,16 @@ function CourseOverviewPage() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-display text-base font-semibold">
+                          <span className="font-display text-lg font-semibold tracking-tight">
                             <MathText text={module.title} />
                           </span>
                           {moduleActive && (
-                            <Badge className="bg-primary/10 text-primary">Up next</Badge>
+                            <span className="chip border-primary/25 bg-primary/10 text-primary">
+                              Up next
+                            </span>
                           )}
                         </div>
-                        <div className="mt-0.5 block text-xs text-muted-foreground">
+                        <div className="mt-1 block text-sm text-muted-foreground">
                           {module.lessons.length} lessons
                           {module.quiz ? " · module quiz" : ""} · {moduleDone} complete
                         </div>
@@ -385,7 +392,7 @@ function CourseOverviewPage() {
                     </button>
 
                     {open && (
-                      <div className="mt-1">
+                      <div className="mt-3 space-y-1">
                         {module.lessons.map((lesson, lessonIndex) => {
                           const lessonState = lessonProgress(progress, lesson.id);
                           const lessonStat = lessonStats(progress, lesson);
@@ -395,8 +402,8 @@ function CourseOverviewPage() {
                             <div
                               key={lesson.id}
                               className={cn(
-                                "group flex flex-wrap items-center gap-3 border-b border-border/70 py-3.5 transition-colors last:border-b-0",
-                                isNext && "bg-primary/[0.035]",
+                                "group flex flex-wrap items-center gap-3 rounded-2xl px-3 py-3 transition-colors hover:bg-surface-2",
+                                isNext && "bg-primary/5 ring-1 ring-primary/15",
                               )}
                             >
                               <span
@@ -431,7 +438,7 @@ function CourseOverviewPage() {
                                     </span>
                                   )}
                                 </span>
-                                <span className="mt-0.5 block text-xs text-muted-foreground">
+                                <span className="mt-0.5 block text-sm text-muted-foreground">
                                   {lesson.questions.length} checkpoints
                                   {lessonStat.due > 0 ? ` · ${lessonStat.due} due` : ""}
                                   {lesson.estimatedMinutes
@@ -465,9 +472,9 @@ function CourseOverviewPage() {
                         })}
 
                         {module.quiz && module.quiz.questions.length > 0 && (
-                          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 py-3.5">
+                          <div className="panel-quiet mt-3 flex flex-wrap items-center justify-between gap-3 p-4">
                             <div className="flex min-w-0 items-center gap-3">
-                              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+                              <span className="icon-tile size-10 shrink-0 rounded-full bg-primary/10 text-primary">
                                 <FileQuestion className="size-4" />
                               </span>
                               <div className="min-w-0">
@@ -497,16 +504,14 @@ function CourseOverviewPage() {
             </div>
 
             {course.finalExam && course.finalExam.questions.length > 0 && (
-              <div className="mt-10 border-l-4 border-primary/50 bg-primary/[0.04] py-4 pl-5 pr-4">
+              <div className="panel mt-6 bg-primary/5 p-5 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary/12 text-primary">
+                    <span className="icon-tile size-12 shrink-0 bg-primary/10 text-primary">
                       <GraduationCap className="size-5" />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-primary">
-                        Final assessment
-                      </p>
+                      <p className="eyebrow text-primary">Final assessment</p>
                       <h2 className="mt-0.5 truncate font-display text-lg font-semibold">
                         {course.finalExam.title}
                       </h2>
@@ -533,11 +538,13 @@ function CourseOverviewPage() {
             )}
           </section>
 
-          <aside className="space-y-8">
+          <aside className="space-y-5">
             {course.objectives.length > 0 && (
-              <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
-                <div className="flex items-center gap-2">
-                  <Target className="size-4 text-primary" />
+              <section className="panel p-5 sm:p-6">
+                <div className="flex items-center gap-2.5">
+                  <span className="icon-tile size-9 bg-primary/10 text-primary">
+                    <Target className="size-4" aria-hidden />
+                  </span>
                   <h2 className="font-display text-base font-semibold">What you'll learn</h2>
                 </div>
                 <ul className="mt-4 space-y-2.5 pl-1.5 text-sm leading-6 text-muted-foreground">
@@ -553,9 +560,11 @@ function CourseOverviewPage() {
               </section>
             )}
 
-            <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
-              <div className="flex items-center gap-2">
-                <Trophy className="size-4 text-primary" />
+            <section className="panel p-5 sm:p-6">
+              <div className="flex items-center gap-2.5">
+                <span className="icon-tile size-9 bg-primary/10 text-primary">
+                  <Trophy className="size-4" aria-hidden />
+                </span>
                 <h2 className="font-display text-base font-semibold">Course details</h2>
               </div>
               <dl className="mt-4 space-y-2.5 text-sm">
@@ -578,17 +587,19 @@ function CourseOverviewPage() {
               {course.tags.length > 0 && (
                 <div className="mt-4 flex flex-wrap gap-1.5">
                   {course.tags.map((tag) => (
-                    <Badge key={tag} variant="outline">
+                    <span key={tag} className="chip">
                       <MathText text={tag} />
-                    </Badge>
+                    </span>
                   ))}
                 </div>
               )}
             </section>
 
-            <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
-              <div className="flex items-center gap-2">
-                <NotebookPen className="size-4 text-primary" />
+            <section className="panel p-5 sm:p-6">
+              <div className="flex items-center gap-2.5">
+                <span className="icon-tile size-9 bg-primary/10 text-primary">
+                  <NotebookPen className="size-4" aria-hidden />
+                </span>
                 <h2 className="font-display text-base font-semibold">Linked practice</h2>
               </div>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -641,7 +652,7 @@ function CourseOverviewPage() {
               )}
             </section>
 
-            <section className="border-l-4 border-primary/50 bg-primary/[0.04] py-4 pl-4 pr-3">
+            <section className="panel bg-primary/5 p-5 sm:p-6">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <CalendarClock className="size-4 text-primary" /> Study rhythm
               </div>
@@ -679,9 +690,9 @@ function CourseOverviewPage() {
 
 function DetailRow({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="flex justify-between gap-3">
+    <div className="flex justify-between gap-3 border-b border-border/70 pb-2.5 last:border-b-0 last:pb-0">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-medium">{value}</dd>
+      <dd className="font-semibold tabular-nums">{value}</dd>
     </div>
   );
 }

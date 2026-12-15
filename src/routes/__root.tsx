@@ -22,23 +22,19 @@ import { AppInstallProvider } from "@/components/app-install";
 import { Button } from "@/components/ui/button";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme-dom";
 import { watchServiceWorkerUpdates } from "@/lib/service-worker-update";
-import {
-  SITE_NAME,
-  canonicalUrl,
-  socialImageMeta,
-} from "@/lib/site-metadata";
+import { SITE_NAME, canonicalUrl, socialImageMeta } from "@/lib/site-metadata";
 
 function NotFoundComponent() {
   return (
     <div className="grid min-h-screen place-items-center px-4 py-16">
-      <div className="w-full max-w-md rounded-2xl border-[3px] border-border bg-surface p-8 text-center shadow-[6px_6px_0_0_var(--shadow-ink)]">
-        <p className="font-mono text-sm font-semibold text-primary">404</p>
-        <h1 className="mt-3 font-display text-3xl font-bold text-foreground">
+      <div className="panel w-full max-w-md p-8 text-center sm:p-10">
+        <p className="eyebrow">404</p>
+        <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-foreground">
           This page wandered off
         </h1>
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved. Your study space is
-          still right where you left it.
+          The page you're looking for doesn't exist or has been moved. Your study space is still
+          right where you left it.
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
           <Button asChild>
@@ -49,7 +45,10 @@ function NotFoundComponent() {
           </Button>
         </div>
         <p className="mt-5 text-sm">
-          <Link to="/" className="font-medium underline underline-offset-4 hover:text-primary">
+          <Link
+            to="/"
+            className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+          >
             Back to the homepage
           </Link>
         </p>

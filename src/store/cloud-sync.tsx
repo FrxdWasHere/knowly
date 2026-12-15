@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/store/auth-context";
-import { useKnowly } from "@/store/knowly";
+import { useKnowly, withoutDeviceLocalSettings } from "@/store/knowly";
 import { DEFAULT_STATE } from "@/lib/defaults";
 import {
   decideInitialCloudLoad,
@@ -281,7 +281,7 @@ async function captureSnapshot(state: AppState): Promise<CloudSnapshot> {
       `[Cloud sync] Skipped ${skippedEntries} invalid saved ${skippedEntries === 1 ? "entry" : "entries"} while preparing the cloud copy.`,
     );
   }
-  const snapshot = { ...state, ...content, notes };
+  const snapshot = { ...withoutDeviceLocalSettings(state), ...content, notes };
   // Item 101: the upload itself refuses an over-limit snapshot (see
   // checkSnapshotSize in cloud-app-state), but capture feeds the local
   // snapshot too, which has no size ceiling — so warn here instead of

@@ -40,7 +40,7 @@ export function SrsStatusBadge({
   const body = (
     <span
       className={cn(
-        "press flex items-center gap-2 rounded-full border bg-background/80 py-1 pl-1 pr-3 text-[11px] font-semibold shadow-sm transition-colors",
+        "press flex min-h-[36px] items-center gap-2 rounded-full border bg-surface py-1 pl-1 pr-3 text-[11px] font-semibold shadow-sheet transition-paper hover:-translate-y-px hover:shadow-lift",
         caughtUp
           ? "border-success/40 text-success hover:border-success"
           : untouched
@@ -83,7 +83,7 @@ export function SrsDueChip({ deck, className }: { deck: Deck; className?: string
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold",
         s.due ? "bg-primary/15 text-primary" : "bg-success/15 text-success",
         className,
       )}

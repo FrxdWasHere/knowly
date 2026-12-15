@@ -41,13 +41,23 @@
    * animation-speed slider (--speed) instead of fixed 150ms literals. */
   --default-transition-duration: var(--motion-standard);
   --default-transition-timing-function: var(--ease-standard);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  /* Bound Edition radius scale: generous sheet corners, calm controls.
+   * --radius itself is the user's Corner radius setting (default 1rem),
+   * so the whole scale still moves with that one preference. */
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --radius-xl: calc(var(--radius) + 6px);
+  --radius-2xl: calc(var(--radius) + 10px);
+  --radius-3xl: calc(var(--radius) + 16px);
+  --radius-4xl: calc(var(--radius) + 24px);
+  /* Elevation utilities: shadow-sheet / shadow-lift / shadow-float /
+   * shadow-overlay. Values live in --elevation-* below so light and
+   * dark can carry different shadow weight under one name. */
+  --shadow-sheet: var(--elevation-1);
+  --shadow-lift: var(--elevation-2);
+  --shadow-float: var(--elevation-3);
+  --shadow-overlay: var(--elevation-overlay);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -113,7 +123,7 @@
  * anchored to the same warm hues — never a mechanical inversion. */
 :root {
   color-scheme: light;
-  --radius: 0.75rem;
+  --radius: 1rem; /* matches the Settings corner-radius default */
   --font-display-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-sans-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
@@ -150,8 +160,12 @@
   --success-foreground: oklch(1 0 0);
   --warning: oklch(0.55 0.12 75);
   --warning-foreground: oklch(1 0 0);
-  --border: oklch(0.205 0.014 70);
-  --input: oklch(0.205 0.014 70);
+  /* Hairlines, not ink rules: separation now comes from surface steps
+   * and soft elevation; the border only draws the sheet's edge. Field
+   * boundaries (--input) stay a step stronger so a control is findable
+   * without its label. Contrast-high mode restores full-strength ink. */
+  --border: oklch(0.885 0.014 85);
+  --input: oklch(0.68 0.02 80);
   --ring: var(--primary);
   --chart-1: oklch(0.53 0.188 25);
   --chart-2: oklch(0.56 0.21 300);
@@ -164,13 +178,13 @@
   --deck-4: oklch(0.5 0.115 163.2);
   --deck-5: oklch(0.656 0.212 354.3);
   --deck-6: oklch(0.55 0.12 75);
-  --sidebar: oklch(0.968 0.011 85);
+  --sidebar: oklch(1 0 0); /* the floating rail is a white sheet on paper */
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: oklch(0.947 0.016 85);
   --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: oklch(0.205 0.014 70);
+  --sidebar-border: oklch(0.885 0.014 85);
   --sidebar-ring: var(--ring);
 
   /* Brand block colours. Fixed across every theme so a stat tile stays a
@@ -183,9 +197,18 @@
   --block-pink: oklch(0.656 0.212 354.3);
   --block-ink: oklch(0 0 0);
 
+  /* Layered paper elevation (Bound Edition): a tight contact shadow
+   * plus a wide, warm ambient falloff — sheets stacked on a desk, not
+   * stickers offset from the page. rgba() literals, not oklch alpha,
+   * so Chromium 109 paints them as-is. --shadow-ink survives only for
+   * legacy hard-offset classes in surfaces later phases restyle. */
   --shadow-ink: oklch(0.205 0.014 70);
-  --shadow-forge: 5px 5px 0 0 var(--shadow-ink);
-  --shadow-panel: 4px 4px 0 0 var(--shadow-ink);
+  --elevation-1: 0 1px 2px rgba(27, 22, 16, 0.05), 0 10px 28px -14px rgba(27, 22, 16, 0.16);
+  --elevation-2: 0 2px 5px rgba(27, 22, 16, 0.06), 0 20px 40px -18px rgba(27, 22, 16, 0.22);
+  --elevation-3: 0 4px 10px rgba(27, 22, 16, 0.07), 0 32px 56px -24px rgba(27, 22, 16, 0.28);
+  --elevation-overlay: 0 10px 22px rgba(27, 22, 16, 0.1), 0 40px 80px -28px rgba(27, 22, 16, 0.36);
+  --shadow-panel: var(--elevation-1);
+  --shadow-forge: var(--elevation-3);
   --speed: 1;
 
   /* Motion tokens (UI/UX motion audit, 13 Dec 2026). Every duration in
@@ -206,24 +229,25 @@
   /* Shared control ladder: buttons, inputs and selects all read these, so a
    * row never mixes heights. Small-screen overrides and the size preference
    * below move the whole ladder together. */
-  --control-h-sm: 2.25rem;
-  --control-h: 2.5rem;
-  --control-h-lg: 3rem;
-  --control-icon: 2.5rem;
-  --control-px-sm: 0.875rem;
-  --control-px: 1.125rem;
-  --control-px-lg: 1.75rem;
-  --control-fs-sm: 0.75rem;
-  --control-fs: 0.875rem;
-  --control-fs-lg: 0.9375rem;
+  --control-h-sm: 2.375rem;
+  --control-h: 2.75rem; /* 44px: the default control is a full touch target */
+  --control-h-lg: 3.25rem;
+  --control-icon: 2.75rem;
+  --control-px-sm: 1rem;
+  --control-px: 1.375rem;
+  --control-px-lg: 2rem;
+  --control-fs-sm: 0.8125rem;
+  --control-fs: 0.9375rem;
+  --control-fs-lg: 1rem;
 }
 
 /* Night paper: the same language after dark. Warm, relaxed charcoal with
  * soft cream text. Reduced contrast and saturation for comfort.
  *
- * Values are hand-picked, not inverted: --border/--input are a soft light
- * rule (0.75 — the old 0.88 screamed on every 3px border), --shadow-ink is
- * a *lighter* offset (0.52 — a black offset is invisible on a dark page),
+ * Values are hand-picked, not inverted: --border/--input are hairlines a
+ * step above the surface (the old near-white rule screamed on every
+ * border), --shadow-ink stays a *lighter* tone (0.52) for the legacy
+ * hard-offset classes later phases retire,
  * status colours are lightened enough to read as text on dark surfaces
  * (destructive lifted 0.62 → 0.66 to clear 4.5:1 on --surface), and every
  * *-foreground companion is near-black for text on those lightened fills
@@ -264,8 +288,8 @@
   --success-foreground: oklch(0.08 0.005 75);
   --warning: oklch(0.8 0.1 75); /* softer lemon */
   --warning-foreground: oklch(0.08 0.005 75);
-  --border: oklch(0.75 0.008 85); /* soft light rule, not near-white */
-  --input: oklch(0.75 0.008 85);
+  --border: oklch(0.37 0.01 75); /* hairline on night paper, not a light rule */
+  --input: oklch(0.5 0.012 78); /* field boundary, a step stronger */
   --ring: var(--primary);
   --chart-1: oklch(0.68 0.12 27);
   --chart-2: oklch(0.66 0.12 300);
@@ -284,19 +308,25 @@
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: oklch(0.285 0.009 75);
   --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: oklch(0.75 0.008 85);
+  --sidebar-border: oklch(0.34 0.01 75);
   --sidebar-ring: var(--ring);
-  /* Lighter offset shadows for dark mode: the hard offset is the depth
-     language, and a black offset vanishes on a dark page. Potato Mode
-     flattens shadows entirely, so --border carries separation there. */
+  /* Night elevation: deeper, wider black falloff — on a dark page the
+   * ambient layer does the work the contact shadow does in daylight.
+   * Potato Mode flattens shadows entirely, so the hairline and the
+   * surface steps carry separation there. */
   --shadow-ink: oklch(0.52 0.008 75);
-  --shadow-panel: 4px 4px 0 0 var(--shadow-ink);
-  --shadow-forge: 5px 5px 0 0 var(--shadow-ink);
+  --elevation-1: 0 1px 2px rgba(0, 0, 0, 0.32), 0 12px 30px -14px rgba(0, 0, 0, 0.55);
+  --elevation-2: 0 2px 6px rgba(0, 0, 0, 0.36), 0 22px 44px -18px rgba(0, 0, 0, 0.62);
+  --elevation-3: 0 5px 12px rgba(0, 0, 0, 0.4), 0 34px 60px -24px rgba(0, 0, 0, 0.7);
+  --elevation-overlay: 0 12px 26px rgba(0, 0, 0, 0.45), 0 44px 88px -28px rgba(0, 0, 0, 0.8);
+  --shadow-panel: var(--elevation-1);
+  --shadow-forge: var(--elevation-3);
 }
 
 .contrast-high {
   --border: var(--foreground);
   --input: var(--foreground);
+  --sidebar-border: var(--foreground);
   --muted-foreground: color-mix(in oklab, var(--foreground) 88%, var(--background));
 }
 
@@ -348,18 +378,20 @@
     font-size: calc(1rem * var(--font-scale, 1));
   }
 
-body {
+  body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans-family);
-    /* Page-wide paper texture. Every route inherits it; solid cards and
-       controls sit on top so content keeps its contrast. */
+    /* Page-wide paper texture, barely there: a whisper of dot grid at a
+       wide pitch so the canvas reads calm and premium, not graph paper.
+       Solid sheets sit on top so content keeps its contrast. No fixed
+       attachment — repainting a full-viewport texture on scroll costs
+       more than the effect is worth on the old laptop. */
     background-image: radial-gradient(
-      color-mix(in oklab, var(--foreground) 11%, transparent) 1px,
+      color-mix(in oklab, var(--foreground) 5%, transparent) 1px,
       transparent 1px
     );
-    background-size: 24px 24px;
-    background-attachment: fixed;
+    background-size: 32px 32px;
     -webkit-font-smoothing: antialiased;
     /* Decorative rotated blocks must never create a sideways scrollbar.
        `clip` (unlike `hidden`) does not turn the body into a scroll container,
@@ -372,7 +404,34 @@ body {
   h3,
   h4 {
     font-family: var(--font-display-family);
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
+    line-height: 1.12;
+  }
+
+  /* One keyboard-focus language everywhere: a coral outline with air
+   * around it. Primitives that draw their own ring opt out with
+   * focus-visible:outline-none, which wins on specificity. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  /* Quiet warm scrollbars: thin, surface-toned, never a grey slab. */
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: var(--surface-hover) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--surface-hover);
+    border: 3px solid var(--background);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
   }
 
   .reduce-motion *,
@@ -401,8 +460,7 @@ body {
     background-image: none !important;
   }
 
-  
-  /* Flatten the hard offset shadows to a plain border. Focus-visible is
+  /* Flatten elevation to a plain hairline. Focus-visible is
      exempt: the strong-focus halo is a box-shadow and must survive. */
   .potato-mode *:not(:focus-visible) {
     box-shadow: none !important;
@@ -420,8 +478,9 @@ body {
 .legal-copy h2 {
   margin-bottom: 0.75rem;
   font-family: var(--font-display-family);
-  font-size: 1.25rem;
+  font-size: 1.375rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .legal-copy p {
@@ -429,38 +488,144 @@ body {
   color: var(--color-muted-foreground);
 }
 
-
-/* The base surface: white card, 3px rule, hard offset shadow. */
+/* The base surface (Bound Edition): a white sheet with a hairline edge
+ * and layered paper elevation. Panels are calm by default — only
+ * interactive sheets opt into block-hover. */
 @utility panel {
   background: var(--surface);
-  border: 3px solid var(--color-border);
-  border-radius: calc(var(--radius) + 4px);
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius) + 10px);
   box-shadow: var(--shadow-panel);
 }
 
-
-/* Paper textures: the dot grid behind app pages, and ruled lines for lists. */
-@utility dot-grid {
-  background-image: radial-gradient(
-    color-mix(in oklab, var(--foreground) 11%, transparent) 1px,
-    transparent 1px
-  );
-  background-size: 24px 24px;
+/* A recessed well inside a sheet: warm inset, no elevation. For KPI
+ * strips, grouped settings, and quiet sub-sections. */
+@utility panel-quiet {
+  background: var(--surface-2);
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius) + 6px);
 }
 
-@utility dot-grid-soft {
-  background-image: radial-gradient(
-    color-mix(in oklab, var(--foreground) 7%, transparent) 1px,
-    transparent 1px
-  );
-  background-size: 28px 28px;
+/* An outlined sheet with no fill or shadow — secondary groupings that
+ * should read as structure, not as another floating card. */
+@utility panel-outline {
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius) + 10px);
 }
 
-/* Landing subjects strip: slow marquee. When motion is off (Potato Mode,
-   the reduce-motion setting, or the OS preference) the strip becomes a
-   static wrapped row with the duplicate copy hidden, so no subject is
-   left clipped off-screen with no way to reach it. */
-@keyframes landing-marquee {
+/* Small-caps section label: mono, wide tracking, muted. The eyebrow
+ * above a title or the heading over a group — hierarchy without size. */
+@utility eyebrow {
+  font-family: var(--font-mono-family);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/* KPI vocabulary (Tremor-style, restyled): a quiet label over a large
+ * tabular figure. One accent figure per strip at most. */
+@utility kpi-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+@utility kpi-value {
+  font-family: var(--font-display-family);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A quiet pill label for meta (counts, states, subjects). Solid accent
+ * fills belong to the Badge primitive; chips stay neutral. */
+@utility chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  padding: 0.25rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--muted-foreground);
+}
+
+/* The tinted square an icon sits in (nav, feature rows, empty states).
+ * Pair with a block tint at low strength or bg-primary/10. */
+@utility icon-tile {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--surface-2);
+  color: var(--foreground);
+}
+
+/* Empty state: dashed hairline, generous air, centred. The dashed edge
+ * says "nothing here yet" without a heavy box. */
+@utility empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1.5px dashed var(--color-border);
+  border-radius: calc(var(--radius) + 10px);
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+/* Loading placeholder bar. Opacity pulse only — no shimmer sweep, no
+ * layout shift; Potato Mode and reduced motion still it centrally. */
+@keyframes sf-skeleton {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@utility skeleton {
+  border-radius: calc(var(--radius) - 4px);
+  background: var(--surface-hover);
+  animation: sf-skeleton calc(1.6s / var(--speed, 1)) ease-in-out infinite;
+}
+
+/* Bento rhythm for feature/stat grids: one gap, cells are sheets.
+ * Span utilities (sm:col-span-2 etc.) stay with the caller. */
+@utility bento-grid {
+  display: grid;
+  gap: 1rem;
+
+  @media (min-width: 640px) {
+    gap: 1.25rem;
+  }
+}
+
+@utility bento-cell {
+  background: var(--surface);
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius) + 10px);
+  box-shadow: var(--shadow-panel);
+  padding: 1.5rem;
+}
+
+/* Subject marquee (Magic UI pattern, reimplemented in plain CSS):
+ * duplicate the track content once, translate -50%, pause on hover.
+ * Transform only; the global reduce-motion/potato rules still it. */
+@keyframes sf-marquee {
   from {
     transform: translateX(0);
   }
@@ -469,52 +634,54 @@ body {
   }
 }
 
-@utility landing-marquee {
-  animation: landing-marquee 36s linear infinite;
+@utility marquee {
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
 }
 
-.potato-mode .landing-marquee,
-.reduce-motion .landing-marquee {
-  animation: none;
-  flex-wrap: wrap;
-  justify-content: center;
-  width: auto;
-  padding-inline: 1.25rem;
-}
+@utility marquee-track {
+  display: flex;
+  width: max-content;
+  animation: sf-marquee calc(36s / var(--speed, 1)) linear infinite;
 
-.potato-mode .landing-marquee-duplicate,
-.reduce-motion .landing-marquee-duplicate {
-  display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .landing-marquee {
-    animation: none;
-    flex-wrap: wrap;
-    justify-content: center;
-    width: auto;
-    padding-inline: 1.25rem;
-  }
-
-  .landing-marquee-duplicate {
-    display: none;
+  &:hover {
+    animation-play-state: paused;
   }
 }
 
-/* Hard offset shadows. Offset grows with elevation, never blurs. */
+/* Paper textures: the dot grid behind app pages, and ruled lines for lists. */
+@utility dot-grid {
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--foreground) 7%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 28px 28px;
+}
+
+@utility dot-grid-soft {
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--foreground) 4%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 32px 32px;
+}
+
+/* Interactive sheet: lifts straight up a breath and deepens its
+ * ambient shadow; press settles it back. Transform/opacity language
+ * only, timed by the motion tokens. */
 @utility block-hover {
   transition:
     transform var(--motion-fast) var(--ease-out-paper),
     box-shadow var(--motion-fast) var(--ease-out-paper);
 
   &:hover {
-    transform: translate(-2px, -2px);
-    box-shadow: 6px 6px 0 0 var(--shadow-ink);
+    transform: translateY(-2px);
+    box-shadow: var(--elevation-2);
   }
 
   &:active {
-    transform: translate(1px, 1px);
-    box-shadow: 2px 2px 0 0 var(--shadow-ink);
+    transform: translateY(0);
+    box-shadow: var(--elevation-1);
   }
 }
 
@@ -587,10 +754,6 @@ body {
   }
 }
 
-
-
-
-
 @keyframes sf-rise {
   0% {
     opacity: 0;
@@ -605,13 +768,11 @@ body {
   }
 }
 
-
 @keyframes sf-spin-slow {
   to {
     transform: rotate(360deg);
   }
 }
-
 
 /* Profile effects (Knowly 5.2.1, Discord-style card) — subtle overlays
    on the profile banner only. Pure decoration: Potato Mode and
@@ -661,7 +822,13 @@ body {
 }
 
 .profile-effect-aurora {
-  background: linear-gradient(120deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 40%, rgba(255, 255, 255, 0.2) 70%, rgba(255, 255, 255, 0));
+  background: linear-gradient(
+    120deg,
+    rgba(255, 255, 255, 0.14),
+    rgba(255, 255, 255, 0) 40%,
+    rgba(255, 255, 255, 0.2) 70%,
+    rgba(255, 255, 255, 0)
+  );
   background-size: 200% 200%;
   animation: profile-effect-aurora 9s ease-in-out infinite alternate;
 }
@@ -689,12 +856,6 @@ body {
   }
 }
 
-
-
-
-
-
-
 @utility anim-fade-up {
   animation: sf-fade-up var(--motion-entrance) var(--ease-out-paper) both;
 }
@@ -715,11 +876,6 @@ body {
   animation: sf-shake var(--motion-entrance) ease-in-out both;
 }
 
-
-
-
-
-
 @utility anim-rise {
   animation: sf-rise calc(1.1s / var(--speed, 1)) ease-out forwards;
 }
@@ -728,27 +884,14 @@ body {
   animation: sf-spin-slow calc(9s / var(--speed, 1)) linear infinite;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 @utility hover-lift {
   transition:
     transform var(--motion-fast) var(--ease-out-paper),
     box-shadow var(--motion-fast) var(--ease-out-paper);
 
   &:hover {
-    transform: translate(-2px, -2px);
-    box-shadow: 6px 6px 0 0 var(--shadow-ink);
+    transform: translateY(-2px);
+    box-shadow: var(--elevation-2);
   }
 }
 
@@ -756,16 +899,191 @@ body {
   transition: transform var(--motion-fast) var(--ease-standard);
 
   &:active {
-    transform: scale(0.97);
+    transform: scale(0.98);
   }
 }
 
+/* ===== Landing texture (Phase 2A, Fred: "more oomph") =====================
+ * A very visible animated Paper & Ink backdrop for the landing hero/CTA:
+ * drifting graph paper, flat colour blocks, a notebook margin rule and a
+ * red-pen stroke. Transform/opacity only, no blur, no layout work — cheap
+ * on the old laptop and fine on Chromium 109. Potato Mode, the in-app
+ * reduce-motion setting and prefers-reduced-motion all still it completely
+ * (the texture remains as a good static backdrop; the pen stroke rests
+ * fully drawn). Blocks sit at the edges, away from body copy, and their
+ * alpha drops in dark mode so text contrast stays AA over the texture. */
+.landing-texture {
+  --landing-block-opacity: 0.9;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.dark .landing-texture {
+  --landing-block-opacity: 0.3;
+}
+/* Measured: dark muted text is 4.84:1 over a 4% cream grid line (7.47:1
+ * on plain background); at 8% it would fall to 3.57:1. Light mode keeps
+ * 8% (muted 6.69:1 over the line). Colour blocks are positioned at the
+ * edges/behind the screenshot, never under body copy. */
+.dark .landing-texture-grid {
+  background-image:
+    linear-gradient(
+      color-mix(in oklab, var(--foreground) 4%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--foreground) 4%, transparent) 1px,
+      transparent 1px
+    );
+}
+.landing-texture-grid {
+  position: absolute;
+  inset: -56px;
+  background-image:
+    linear-gradient(color-mix(in oklab, var(--foreground) 8%, transparent) 1px, transparent 1px),
+    linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--foreground) 8%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 28px 28px;
+  animation: landing-grid-pan 14s linear infinite;
+  will-change: transform;
+}
+@keyframes landing-grid-pan {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(28px, 28px, 0);
+  }
+}
+.landing-texture-margin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0.75rem;
+  width: 2px;
+  background: color-mix(in oklab, var(--primary) 38%, transparent);
+}
+.landing-texture-block {
+  position: absolute;
+  border-radius: calc(var(--radius) + 10px);
+  opacity: var(--landing-block-opacity);
+  will-change: transform;
+}
+.landing-texture-block--a {
+  animation: landing-drift-a 16s ease-in-out infinite alternate;
+}
+.landing-texture-block--b {
+  animation: landing-drift-b 20s ease-in-out infinite alternate;
+}
+.landing-texture-block--c {
+  animation: landing-drift-a 24s ease-in-out -8s infinite alternate-reverse;
+}
+@keyframes landing-drift-a {
+  from {
+    transform: translate3d(0, 0, 0) rotate(-4deg);
+  }
+  to {
+    transform: translate3d(-26px, 30px, 0) rotate(3deg);
+  }
+}
+@keyframes landing-drift-b {
+  from {
+    transform: translate3d(0, 0, 0) rotate(5deg);
+  }
+  to {
+    transform: translate3d(30px, -24px, 0) rotate(-3deg);
+  }
+}
+.landing-texture-pen {
+  position: absolute;
+  color: var(--primary);
+  opacity: 0.55;
+  animation: landing-pen-drift 18s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+.dark .landing-texture-pen {
+  opacity: 0.4;
+}
+@keyframes landing-pen-drift {
+  from {
+    transform: translate3d(0, 0, 0) rotate(-2deg);
+    opacity: 0.4;
+  }
+  to {
+    transform: translate3d(-18px, 14px, 0) rotate(1deg);
+    opacity: 0.65;
+  }
+}
+/* Red-pen underline under the hero's accent words: draws once on entrance
+ * (scaleX, transform-origin left), rests fully drawn when stilled. */
+.landing-pen-underline {
+  transform-origin: left center;
+  animation: landing-pen-draw calc(900ms / var(--speed, 1)) var(--ease-out-paper) 250ms both;
+}
+@keyframes landing-pen-draw {
+  from {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+.landing-float-chip {
+  animation: landing-chip-float 7s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.landing-float-chip--late {
+  animation-delay: -3.5s;
+}
+@keyframes landing-chip-float {
+  from {
+    transform: translateY(0) rotate(-2deg);
+  }
+  to {
+    transform: translateY(-9px) rotate(1.5deg);
+  }
+}
+/* Still fallback: Potato Mode, in-app reduce-motion, OS reduced motion,
+ * or the component's own calm flag — texture stays, motion stops dead. */
+.landing-texture--still .landing-texture-grid,
+.landing-texture--still .landing-texture-block,
+.landing-texture--still .landing-texture-pen,
+.potato-mode .landing-texture-grid,
+.potato-mode .landing-texture-block,
+.potato-mode .landing-texture-pen,
+.potato-mode .landing-pen-underline,
+.potato-mode .landing-float-chip,
+.reduce-motion .landing-texture-grid,
+.reduce-motion .landing-texture-block,
+.reduce-motion .landing-texture-pen,
+.reduce-motion .landing-pen-underline,
+.reduce-motion .landing-float-chip {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-texture-grid,
+  .landing-texture-block,
+  .landing-texture-pen,
+  .landing-pen-underline,
+  .landing-float-chip {
+    animation: none !important;
+  }
+}
+/* ===== End landing texture =============================================== */
+
 /* Named replacement for Tailwind's bare `transition`, whose property
  * list includes filter/backdrop-filter. Paper transitions only ever
- * move colour, opacity, transform and the sticker shadow. */
+ * move colour, opacity, transform and elevation. */
 @utility transition-paper {
-  transition-property: background-color, border-color, color, fill, stroke,
-    opacity, box-shadow, transform;
+  transition-property:
+    background-color, border-color, color, fill, stroke, opacity, box-shadow, transform;
   /* A duration or ease utility alongside sets --tw-duration/--tw-ease
    * and wins through these vars regardless of cascade order. */
   transition-duration: var(--tw-duration, var(--motion-standard));
@@ -868,54 +1186,73 @@ body {
    (12/16px compact, 20/28/40px spacious) — so the spacing is consistent
    all around. Scoped to the dashboard only; every other page keeps the
    cap. The dashboard is a widget grid, not prose, so it stays readable
-   full-width; the empty-library view keeps its own narrow centred column. */
+   full-width; the empty-library view keeps its own narrow centred column.
+   (Shell gutters grew with the Bound Edition; the cap logic is unchanged.) */
 .workspace main > .dashboard-root {
   max-width: none;
 }
+/* Panels rest still. A sheet that is itself a link/button opts into
+ * block-hover; everything else keeps its elevation so a page of cards
+ * does not ripple under the cursor. */
 .workspace .panel {
   background: var(--surface);
   box-shadow: var(--shadow-panel);
   transition:
-    transform var(--motion-standard) var(--ease-out-paper),
     box-shadow var(--motion-standard) var(--ease-out-paper),
     background-color var(--motion-fast) var(--ease-standard);
-}
-.workspace .panel:hover {
-  box-shadow: 5px 5px 0 0 var(--shadow-ink);
-  transform: translate(-2px, -2px);
 }
 
 /* Vibrant widget animations */
 .workspace .widget-coral {
-  background: linear-gradient(135deg, color-mix(in oklab, var(--block-coral) 18%, transparent), transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--block-coral) 9%, transparent),
+    transparent
+  );
 }
 .workspace .widget-lemon {
-  background: linear-gradient(135deg, color-mix(in oklab, var(--block-lemon) 16%, transparent), transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--block-lemon) 9%, transparent),
+    transparent
+  );
 }
 .workspace .widget-grape {
-  background: linear-gradient(135deg, color-mix(in oklab, var(--block-grape) 18%, transparent), transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--block-grape) 9%, transparent),
+    transparent
+  );
 }
 .workspace .widget-mint {
-  background: linear-gradient(135deg, color-mix(in oklab, var(--block-mint) 16%, transparent), transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--block-mint) 9%, transparent),
+    transparent
+  );
 }
 .workspace .widget-sky {
-  background: linear-gradient(135deg, color-mix(in oklab, var(--block-sky) 16%, transparent), transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--block-sky) 9%, transparent),
+    transparent
+  );
 }
 .workspace .widget-pink {
-  background: linear-gradient(135deg, color-mix(in oklab, var(--block-pink) 18%, transparent), transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--block-pink) 9%, transparent),
+    transparent
+  );
 }
 .workspace :is(h1, h2, h3, h4) {
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 .workspace :is(input, textarea, select) {
   background-color: var(--surface);
 }
-.workspace .rounded-xl {
-  border-radius: calc(var(--radius) + 2px);
-}
-.workspace .rounded-2xl {
-  border-radius: calc(var(--radius) + 6px);
-}
+/* No workspace radius overrides: the theme scale (rounded-xl = radius
+ * + 6px, rounded-2xl = radius + 10px) governs every surface alike. */
 /* Control ladder (Settings > Appearance).
  *
  * Buttons, inputs and selects share these tokens so a row never mixes heights
@@ -923,39 +1260,39 @@ body {
  * Small screens get a taller default target; the preference still wins. */
 @media (max-width: 639px) {
   :root {
-    --control-h-sm: 2.25rem;
-    --control-h: 2.75rem;
-    --control-h-lg: 3.25rem;
-    --control-icon: 2.75rem;
-    --control-px: 1rem;
-    --control-px-lg: 1.5rem;
+    --control-h-sm: 2.5rem;
+    --control-h: 2.875rem;
+    --control-h-lg: 3.375rem;
+    --control-icon: 2.875rem;
+    --control-px: 1.25rem;
+    --control-px-lg: 1.75rem;
   }
 }
 
 :root[data-btn="sm"] {
-  --control-h-sm: 2rem;
-  --control-h: 2.25rem;
-  --control-h-lg: 2.75rem;
-  --control-icon: 2.25rem;
-  --control-px-sm: 0.75rem;
-  --control-px: 1rem;
-  --control-px-lg: 1.5rem;
-  --control-fs-sm: 0.6875rem;
-  --control-fs: 0.8125rem;
-  --control-fs-lg: 0.875rem;
+  --control-h-sm: 2.125rem;
+  --control-h: 2.5rem;
+  --control-h-lg: 3rem;
+  --control-icon: 2.5rem;
+  --control-px-sm: 0.875rem;
+  --control-px: 1.125rem;
+  --control-px-lg: 1.625rem;
+  --control-fs-sm: 0.75rem;
+  --control-fs: 0.875rem;
+  --control-fs-lg: 0.9375rem;
 }
 
 :root[data-btn="lg"] {
-  --control-h-sm: 2.5rem;
-  --control-h: 3rem;
-  --control-h-lg: 3.25rem;
-  --control-icon: 3rem;
-  --control-px-sm: 1.125rem;
-  --control-px: 1.75rem;
-  --control-px-lg: 2rem;
-  --control-fs-sm: 0.875rem;
-  --control-fs: 1rem;
-  --control-fs-lg: 1.0625rem;
+  --control-h-sm: 2.625rem;
+  --control-h: 3.25rem;
+  --control-h-lg: 3.625rem;
+  --control-icon: 3.25rem;
+  --control-px-sm: 1.25rem;
+  --control-px: 2rem;
+  --control-px-lg: 2.375rem;
+  --control-fs-sm: 0.9375rem;
+  --control-fs: 1.0625rem;
+  --control-fs-lg: 1.125rem;
 }
 
 /* Strong focus indicators (Settings > Accessibility). */
@@ -1034,8 +1371,8 @@ body {
     position: relative;
     z-index: 0;
     width: 100% !important;
-    padding: var(--exam-pad-top, 0.5in) var(--exam-pad-right, 0.5in)
-      var(--exam-pad-bottom, 0.5in) var(--exam-pad-left, 0.5in) !important;
+    padding: var(--exam-pad-top, 0.5in) var(--exam-pad-right, 0.5in) var(--exam-pad-bottom, 0.5in)
+      var(--exam-pad-left, 0.5in) !important;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
     /* The full document design reaches the sheet as --document-* tokens
@@ -1600,8 +1937,16 @@ body {
 /* Watercolor: soft, flowing washes. */
 .exam-paper.exam-theme-watercolor {
   background-image:
-    radial-gradient(ellipse at 20% 15%, color-mix(in srgb, var(--exam-accent) 10%, transparent), transparent 50%),
-    radial-gradient(ellipse at 85% 80%, color-mix(in srgb, var(--exam-accent) 8%, transparent), transparent 50%),
+    radial-gradient(
+      ellipse at 20% 15%,
+      color-mix(in srgb, var(--exam-accent) 10%, transparent),
+      transparent 50%
+    ),
+    radial-gradient(
+      ellipse at 85% 80%,
+      color-mix(in srgb, var(--exam-accent) 8%, transparent),
+      transparent 50%
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
 }
 .exam-theme-watercolor .exam-question {
@@ -1623,8 +1968,16 @@ body {
 /* Marble: elegant veined. */
 .exam-paper.exam-theme-marble {
   background-image:
-    radial-gradient(ellipse at 30% 40%, color-mix(in srgb, var(--exam-border) 15%, transparent), transparent 60%),
-    radial-gradient(ellipse at 70% 60%, color-mix(in srgb, var(--exam-border) 10%, transparent), transparent 60%),
+    radial-gradient(
+      ellipse at 30% 40%,
+      color-mix(in srgb, var(--exam-border) 15%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse at 70% 60%,
+      color-mix(in srgb, var(--exam-border) 10%, transparent),
+      transparent 60%
+    ),
     linear-gradient(160deg, var(--exam-soft), #fff);
 }
 .exam-theme-marble .exam-question {
@@ -1665,7 +2018,9 @@ body {
   background-image:
     radial-gradient(circle, rgba(0, 0, 0, 0.015) 1px, transparent 1px),
     linear-gradient(180deg, var(--exam-soft), #fff);
-  background-size: 20px 20px, auto;
+  background-size:
+    20px 20px,
+    auto;
 }
 .exam-theme-concrete .exam-masthead {
   border-bottom: 2px solid var(--exam-accent);
@@ -1674,8 +2029,16 @@ body {
 /* Gold leaf: luxury with gold. */
 .exam-paper.exam-theme-gold-leaf {
   background-image:
-    radial-gradient(circle at 10% 10%, color-mix(in srgb, var(--exam-accent) 15%, transparent), transparent 40%),
-    radial-gradient(circle at 90% 90%, color-mix(in srgb, var(--exam-accent) 10%, transparent), transparent 45%),
+    radial-gradient(
+      circle at 10% 10%,
+      color-mix(in srgb, var(--exam-accent) 15%, transparent),
+      transparent 40%
+    ),
+    radial-gradient(
+      circle at 90% 90%,
+      color-mix(in srgb, var(--exam-accent) 10%, transparent),
+      transparent 45%
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
 }
 .exam-theme-gold-leaf .exam-masthead {
@@ -1686,9 +2049,15 @@ body {
 /* Indigo: deep indigo with traditional patterns. */
 .exam-paper.exam-theme-indigo {
   background-image:
-    radial-gradient(circle, color-mix(in srgb, var(--exam-border) 12%, transparent) 1.5px, transparent 1.5px),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--exam-border) 12%, transparent) 1.5px,
+      transparent 1.5px
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
-  background-size: 24px 24px, auto;
+  background-size:
+    24px 24px,
+    auto;
 }
 .exam-theme-indigo .exam-masthead {
   border-bottom: 2px solid var(--exam-accent);
@@ -1697,8 +2066,16 @@ body {
 /* Coral reef: vibrant coral. */
 .exam-paper.exam-theme-coral {
   background-image:
-    radial-gradient(circle at 20% 30%, color-mix(in srgb, var(--exam-border) 10%, transparent), transparent 50%),
-    radial-gradient(circle at 75% 70%, color-mix(in srgb, var(--exam-border) 8%, transparent), transparent 50%),
+    radial-gradient(
+      circle at 20% 30%,
+      color-mix(in srgb, var(--exam-border) 10%, transparent),
+      transparent 50%
+    ),
+    radial-gradient(
+      circle at 75% 70%,
+      color-mix(in srgb, var(--exam-border) 8%, transparent),
+      transparent 50%
+    ),
     linear-gradient(165deg, var(--exam-soft), #fff);
 }
 .exam-theme-coral .exam-question {
@@ -1708,7 +2085,13 @@ body {
 /* Sage green: muted green. */
 .exam-paper.exam-theme-sage {
   background-image:
-    repeating-linear-gradient(45deg, transparent 0, transparent 10px, rgba(0, 0, 0, 0.02) 10px, rgba(0, 0, 0, 0.02) 12px),
+    repeating-linear-gradient(
+      45deg,
+      transparent 0,
+      transparent 10px,
+      rgba(0, 0, 0, 0.02) 10px,
+      rgba(0, 0, 0, 0.02) 12px
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
 }
 .exam-theme-sage .exam-question {
@@ -1731,8 +2114,16 @@ body {
 /* Mint fresh: bright mint. */
 .exam-paper.exam-theme-mint {
   background-image:
-    radial-gradient(circle at 0% 50%, color-mix(in srgb, var(--exam-accent) 10%, transparent), transparent 50%),
-    radial-gradient(circle at 100% 30%, color-mix(in srgb, var(--exam-accent) 8%, transparent), transparent 50%),
+    radial-gradient(
+      circle at 0% 50%,
+      color-mix(in srgb, var(--exam-accent) 10%, transparent),
+      transparent 50%
+    ),
+    radial-gradient(
+      circle at 100% 30%,
+      color-mix(in srgb, var(--exam-accent) 8%, transparent),
+      transparent 50%
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
 }
 .exam-theme-mint .exam-masthead {
@@ -1753,7 +2144,11 @@ body {
 /* Desert sand: sandy beige. */
 .exam-paper.exam-theme-desert {
   background-image:
-    repeating-linear-gradient(0deg, color-mix(in srgb, var(--exam-border) 20%, transparent) 0, transparent 2px),
+    repeating-linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--exam-border) 20%, transparent) 0,
+      transparent 2px
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
 }
 .exam-theme-desert .exam-masthead {
@@ -1782,9 +2177,15 @@ body {
 /* Arctic ice: crisp white. */
 .exam-paper.exam-theme-arctic {
   background-image:
-    radial-gradient(circle, color-mix(in srgb, var(--exam-accent) 10%, transparent) 1px, transparent 1px),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--exam-accent) 10%, transparent) 1px,
+      transparent 1px
+    ),
     linear-gradient(180deg, #ffffff, var(--exam-soft));
-  background-size: 20px 20px, auto;
+  background-size:
+    20px 20px,
+    auto;
 }
 .exam-theme-arctic .exam-masthead {
   border-bottom: 1px solid var(--exam-accent);
@@ -1793,9 +2194,15 @@ body {
 /* Autumn leaves: rich reds and oranges. */
 .exam-paper.exam-theme-autumn {
   background-image:
-    radial-gradient(circle, color-mix(in srgb, var(--exam-border) 12%, transparent) 3px, transparent 3px),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--exam-border) 12%, transparent) 3px,
+      transparent 3px
+    ),
     linear-gradient(165deg, var(--exam-soft), #fff);
-  background-size: 28px 28px, auto;
+  background-size:
+    28px 28px,
+    auto;
 }
 .exam-theme-autumn .exam-question {
   border-color: color-mix(in srgb, var(--exam-accent) 50%, transparent);
@@ -1804,8 +2211,16 @@ body {
 /* Cherry blossom: soft pinks. */
 .exam-paper.exam-theme-cherry-blossom {
   background-image:
-    radial-gradient(ellipse at 15% 20%, color-mix(in srgb, var(--exam-accent) 12%, transparent), transparent 50%),
-    radial-gradient(ellipse at 80% 75%, color-mix(in srgb, var(--exam-accent) 8%, transparent), transparent 50%),
+    radial-gradient(
+      ellipse at 15% 20%,
+      color-mix(in srgb, var(--exam-accent) 12%, transparent),
+      transparent 50%
+    ),
+    radial-gradient(
+      ellipse at 80% 75%,
+      color-mix(in srgb, var(--exam-accent) 8%, transparent),
+      transparent 50%
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
 }
 .exam-theme-cherry-blossom .exam-question {
@@ -1838,7 +2253,13 @@ body {
 /* Ocean: cool blues. */
 .exam-paper.exam-theme-ocean {
   background-image:
-    repeating-linear-gradient(0deg, transparent 0, transparent 20px, color-mix(in srgb, var(--exam-border) 15%, transparent) 20px, color-mix(in srgb, var(--exam-border) 15%, transparent) 21px),
+    repeating-linear-gradient(
+      0deg,
+      transparent 0,
+      transparent 20px,
+      color-mix(in srgb, var(--exam-border) 15%, transparent) 20px,
+      color-mix(in srgb, var(--exam-border) 15%, transparent) 21px
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff 200px);
 }
 .exam-theme-ocean .exam-question {
@@ -2096,8 +2517,16 @@ body {
 }
 .paper-skin.paper-theme-watercolor .print-page {
   --paper-wash:
-    radial-gradient(ellipse at 20% 15%, color-mix(in srgb, var(--exam-accent) 10%, transparent), transparent 50%),
-    radial-gradient(ellipse at 85% 80%, color-mix(in srgb, var(--exam-accent) 8%, transparent), transparent 50%),
+    radial-gradient(
+      ellipse at 20% 15%,
+      color-mix(in srgb, var(--exam-accent) 10%, transparent),
+      transparent 50%
+    ),
+    radial-gradient(
+      ellipse at 85% 80%,
+      color-mix(in srgb, var(--exam-accent) 8%, transparent),
+      transparent 50%
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
 }
 .paper-skin.paper-theme-denim .print-page {
@@ -2109,8 +2538,16 @@ body {
 }
 .paper-skin.paper-theme-marble .print-page {
   --paper-wash:
-    radial-gradient(ellipse at 30% 40%, color-mix(in srgb, var(--exam-border) 15%, transparent), transparent 60%),
-    radial-gradient(ellipse at 70% 60%, color-mix(in srgb, var(--exam-border) 10%, transparent), transparent 60%),
+    radial-gradient(
+      ellipse at 30% 40%,
+      color-mix(in srgb, var(--exam-border) 15%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse at 70% 60%,
+      color-mix(in srgb, var(--exam-border) 10%, transparent),
+      transparent 60%
+    ),
     linear-gradient(160deg, var(--exam-soft), #fff);
 }
 .paper-skin.paper-theme-leather .print-page {
@@ -2131,25 +2568,51 @@ body {
 }
 .paper-skin.paper-theme-gold-leaf .print-page {
   --paper-wash:
-    radial-gradient(circle at 10% 10%, color-mix(in srgb, var(--exam-accent) 15%, transparent), transparent 40%),
-    radial-gradient(circle at 90% 90%, color-mix(in srgb, var(--exam-accent) 10%, transparent), transparent 45%),
+    radial-gradient(
+      circle at 10% 10%,
+      color-mix(in srgb, var(--exam-accent) 15%, transparent),
+      transparent 40%
+    ),
+    radial-gradient(
+      circle at 90% 90%,
+      color-mix(in srgb, var(--exam-accent) 10%, transparent),
+      transparent 45%
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
 }
 .paper-skin.paper-theme-indigo .print-page {
   --paper-wash:
-    radial-gradient(circle, color-mix(in srgb, var(--exam-border) 12%, transparent) 1.5px, transparent 1.5px),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--exam-border) 12%, transparent) 1.5px,
+      transparent 1.5px
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
   --paper-wash-size: 24px 24px, auto;
 }
 .paper-skin.paper-theme-coral .print-page {
   --paper-wash:
-    radial-gradient(circle at 20% 30%, color-mix(in srgb, var(--exam-border) 10%, transparent), transparent 50%),
-    radial-gradient(circle at 75% 70%, color-mix(in srgb, var(--exam-border) 8%, transparent), transparent 50%),
+    radial-gradient(
+      circle at 20% 30%,
+      color-mix(in srgb, var(--exam-border) 10%, transparent),
+      transparent 50%
+    ),
+    radial-gradient(
+      circle at 75% 70%,
+      color-mix(in srgb, var(--exam-border) 8%, transparent),
+      transparent 50%
+    ),
     linear-gradient(165deg, var(--exam-soft), #fff);
 }
 .paper-skin.paper-theme-sage .print-page {
   --paper-wash:
-    repeating-linear-gradient(45deg, transparent 0, transparent 10px, rgba(0, 0, 0, 0.02) 10px, rgba(0, 0, 0, 0.02) 12px),
+    repeating-linear-gradient(
+      45deg,
+      transparent 0,
+      transparent 10px,
+      rgba(0, 0, 0, 0.02) 10px,
+      rgba(0, 0, 0, 0.02) 12px
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
 }
 .paper-skin.paper-theme-charcoal .print-page {
@@ -2160,8 +2623,16 @@ body {
 }
 .paper-skin.paper-theme-mint .print-page {
   --paper-wash:
-    radial-gradient(circle at 0% 50%, color-mix(in srgb, var(--exam-accent) 10%, transparent), transparent 50%),
-    radial-gradient(circle at 100% 30%, color-mix(in srgb, var(--exam-accent) 8%, transparent), transparent 50%),
+    radial-gradient(
+      circle at 0% 50%,
+      color-mix(in srgb, var(--exam-accent) 10%, transparent),
+      transparent 50%
+    ),
+    radial-gradient(
+      circle at 100% 30%,
+      color-mix(in srgb, var(--exam-accent) 8%, transparent),
+      transparent 50%
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
 }
 .paper-skin.paper-theme-burnt-sienna .print-page {
@@ -2171,7 +2642,11 @@ body {
 }
 .paper-skin.paper-theme-desert .print-page {
   --paper-wash:
-    repeating-linear-gradient(0deg, color-mix(in srgb, var(--exam-border) 20%, transparent) 0, transparent 2px),
+    repeating-linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--exam-border) 20%, transparent) 0,
+      transparent 2px
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
 }
 .paper-skin.paper-theme-sunset .print-page {
@@ -2179,20 +2654,36 @@ body {
 }
 .paper-skin.paper-theme-arctic .print-page {
   --paper-wash:
-    radial-gradient(circle, color-mix(in srgb, var(--exam-accent) 10%, transparent) 1px, transparent 1px),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--exam-accent) 10%, transparent) 1px,
+      transparent 1px
+    ),
     linear-gradient(180deg, #ffffff, var(--exam-soft));
   --paper-wash-size: 20px 20px, auto;
 }
 .paper-skin.paper-theme-autumn .print-page {
   --paper-wash:
-    radial-gradient(circle, color-mix(in srgb, var(--exam-border) 12%, transparent) 3px, transparent 3px),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--exam-border) 12%, transparent) 3px,
+      transparent 3px
+    ),
     linear-gradient(165deg, var(--exam-soft), #fff);
   --paper-wash-size: 28px 28px, auto;
 }
 .paper-skin.paper-theme-cherry-blossom .print-page {
   --paper-wash:
-    radial-gradient(ellipse at 15% 20%, color-mix(in srgb, var(--exam-accent) 12%, transparent), transparent 50%),
-    radial-gradient(ellipse at 80% 75%, color-mix(in srgb, var(--exam-accent) 8%, transparent), transparent 50%),
+    radial-gradient(
+      ellipse at 15% 20%,
+      color-mix(in srgb, var(--exam-accent) 12%, transparent),
+      transparent 50%
+    ),
+    radial-gradient(
+      ellipse at 80% 75%,
+      color-mix(in srgb, var(--exam-accent) 8%, transparent),
+      transparent 50%
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff);
 }
 .paper-skin.paper-theme-forest-green .print-page {
@@ -2208,7 +2699,13 @@ body {
 }
 .paper-skin.paper-theme-ocean .print-page {
   --paper-wash:
-    repeating-linear-gradient(0deg, transparent 0, transparent 20px, color-mix(in srgb, var(--exam-border) 15%, transparent) 20px, color-mix(in srgb, var(--exam-border) 15%, transparent) 21px),
+    repeating-linear-gradient(
+      0deg,
+      transparent 0,
+      transparent 20px,
+      color-mix(in srgb, var(--exam-border) 15%, transparent) 20px,
+      color-mix(in srgb, var(--exam-border) 15%, transparent) 21px
+    ),
     linear-gradient(180deg, var(--exam-soft), #fff 200px);
 }
 
@@ -2241,7 +2738,8 @@ body {
 .document-reading .document-reading-callout {
   color: var(--document-ink);
   background: color-mix(in srgb, var(--document-accent) 7%, var(--document-surface));
-  border: 1px var(--document-callout-border) color-mix(in srgb, var(--document-accent) 46%, transparent);
+  border: 1px var(--document-callout-border)
+    color-mix(in srgb, var(--document-accent) 46%, transparent);
   border-radius: var(--document-callout-radius);
 }
 .document-reading .document-reading-muted {

@@ -23,7 +23,7 @@ export function VerifiedBadge({ className }: { className?: string }) {
   return (
     <span title="Verified by Knowly's operator" className="inline-flex shrink-0">
       <BadgeCheck
-        className={cn("size-4 shrink-0 text-blue-500", className)}
+        className={cn("size-4 shrink-0 text-accent", className)}
         aria-label="Verified by Knowly's operator"
       />
     </span>
@@ -93,14 +93,14 @@ export function ProfileChip({
     <span className="inline-flex min-w-0 items-center gap-2">
       <span
         className={cn(
-          "grid shrink-0 place-items-center rounded-full bg-primary/10",
-          size === "sm" ? "size-6 text-xs" : "size-8 text-base",
+          "grid shrink-0 place-items-center rounded-full border border-border bg-primary/10",
+          size === "sm" ? "size-7 text-xs" : "size-9 text-base",
         )}
         aria-hidden="true"
       >
         {profile?.avatar_emoji ?? "🙂"}
       </span>
-      <span className="truncate font-medium">{name}</span>
+      <span className="truncate text-sm font-medium">{name}</span>
       {profile?.is_verified ? <VerifiedBadge /> : null}
     </span>
   );

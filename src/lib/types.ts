@@ -696,7 +696,15 @@ export interface Settings {
   radius: number;
   buttonSize: "sm" | "default" | "lg";
   animationSpeed: number;
-  /** Barebones mode: no animations, gradients, shadows or wallpaper. */
+  /**
+   * Barebones mode: no animations, gradients, shadows or wallpaper.
+   * DEVICE-LOCAL, unlike every other setting here: the value lives under
+   * its own localStorage key (knowly.potato-mode.v1) and is only mirrored
+   * into settings by the store, so it survives sign-out/account switch/
+   * demo on this device, is never synced with the account, and is
+   * stripped before any serialisation. Read it here and write it via
+   * updateSettings({ potatoMode }) as usual — the store intercepts.
+   */
   potatoMode: boolean;
   /**
    * App colour theme. "system" follows the OS preference (light/dark) via

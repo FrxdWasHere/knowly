@@ -26,9 +26,13 @@ export function ThemePicker({ className }: { className?: string }) {
   const theme: ThemeMode = isThemeMode(raw) ? raw : "light";
 
   return (
-    <div className={cn("px-4 py-3", className)}>
-      <p className="mb-2 text-[15px]">Theme</p>
-      <div role="group" aria-label="App theme" className="flex rounded-xl bg-muted p-1">
+    <div className={cn("px-5 py-4", className)}>
+      <p className="mb-3 text-sm font-semibold">Theme</p>
+      <div
+        role="group"
+        aria-label="App theme"
+        className="flex rounded-full border border-border bg-surface-2 p-1"
+      >
         {THEME_MODES.map((mode) => {
           const active = mode === theme;
           const Icon = MODE_ICONS[mode];
@@ -39,19 +43,19 @@ export function ThemePicker({ className }: { className?: string }) {
               aria-pressed={active}
               onClick={() => updateSettings({ theme: mode })}
               className={cn(
-                "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] transition-paper",
+                "press flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-2 text-[13px] font-medium transition-paper",
                 active
-                  ? "bg-background font-medium shadow-sm"
+                  ? "bg-surface font-semibold text-foreground shadow-sheet"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
-              <Icon className="size-3.5" />
+              <Icon className="size-4" />
               {themeModeLabel(mode)}
             </button>
           );
         })}
       </div>
-      <p className="mt-2 text-[12px] leading-5 text-muted-foreground">
+      <p className="mt-3 text-xs leading-5 text-muted-foreground">
         System follows your device&apos;s light/dark setting. Shared links always open light
         unless the viewer switches them.
       </p>

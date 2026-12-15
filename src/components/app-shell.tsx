@@ -96,23 +96,28 @@ function resolveNavGroups(
   });
 }
 
+/* Bound Edition nav: quiet rows on the floating rail. The active row is
+ * a white sheet lifted off the rail with a short coral tick at its edge
+ * — one accent, no filled block. Structure inspiration: shadcn sidebar
+ * blocks and the 21st dashboard-shell shortlist (reimplemented, not
+ * vendored; per-component licence unverified). */
 const navLinkClass = (active: boolean) =>
   cn(
-    "press group relative mb-1 flex items-center gap-2.5 overflow-hidden rounded-xl border-[2px] px-2.5 py-2 text-sm transition-paper duration-(--motion-fast) [@media(pointer:coarse)]:min-h-11",
+    "press group relative mb-0.5 flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition-paper duration-(--motion-fast) [@media(pointer:coarse)]:min-h-11",
     active
-      ? "border-border bg-block-lemon text-ink shadow-[3px_3px_0_0_var(--shadow-ink)]"
-      : "border-transparent text-sidebar-foreground/75 hover:border-border hover:bg-surface-2 hover:text-sidebar-accent-foreground",
+      ? "bg-surface-2 font-semibold text-foreground before:absolute before:left-0 before:top-1/2 before:h-5 before:w-1 before:-translate-y-1/2 before:rounded-full before:bg-primary"
+      : "font-medium text-sidebar-foreground/70 hover:bg-surface-2/70 hover:text-foreground",
   );
 
 const navIconClass = (active: boolean) =>
   cn(
-    "grid size-7 shrink-0 place-items-center rounded-lg border-[2px] transition-colors duration-(--motion-fast)",
+    "grid size-8 shrink-0 place-items-center rounded-xl transition-colors duration-(--motion-fast)",
     active
-      ? "border-border bg-surface text-foreground"
-      : "border-transparent bg-transparent text-sidebar-foreground/80 group-hover:border-border group-hover:bg-surface group-hover:text-foreground",
+      ? "bg-primary/10 text-primary"
+      : "bg-transparent text-muted-foreground group-hover:text-foreground",
   );
 
-/** Flat, always-labelled nav row: icon · name · one-line hint. */
+/** Quiet, always-labelled nav row: icon tile · name · one-line hint. */
 function NavRow({
   item,
   active,
@@ -131,12 +136,11 @@ function NavRow({
         <item.icon className="size-4" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-semibold leading-tight">{item.label}</span>
+        <span className="block truncate text-sm leading-tight">{item.label}</span>
         {item.hint && (
           <span
             className={cn(
-              "mt-0.5 block truncate text-[10px] leading-tight transition-colors",
-              active ? "text-ink/60" : "text-muted-foreground group-hover:text-muted-foreground",
+              "mt-0.5 block truncate text-xs font-normal leading-tight text-muted-foreground transition-colors",
             )}
           >
             {item.hint}
@@ -154,7 +158,6 @@ function NavRow({
           label={`${pendingFriendRequests} pending friend request${pendingFriendRequests === 1 ? "" : "s"}`}
         />
       )}
-      {active && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-primary" />}
     </>
   );
 
@@ -469,10 +472,10 @@ export function AppShell({
   const density = state.settings.density;
   const pad =
     density === "compact"
-      ? "p-3 sm:p-4"
+      ? "p-4 sm:p-5 lg:p-6"
       : density === "spacious"
-        ? "p-5 sm:p-7 lg:p-10"
-        : "p-4 sm:p-5 lg:p-8";
+        ? "p-6 sm:p-9 lg:p-14"
+        : "p-5 sm:p-7 lg:p-10";
   const wallpaper = useWallpaperUrl(state.settings.wallpaper);
   /** Mobile "More" popover: controlled, so it can close on an outside tap,
    *  Escape, or navigation. The old bare details element only closed when a
@@ -545,13 +548,13 @@ export function AppShell({
     return <main>{children}</main>;
   }
   const mobilePillClass =
-    "press inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[2px] border-border bg-surface px-3 py-2 text-xs font-bold shadow-[2px_2px_0_0_var(--shadow-ink)] transition-colors data-[status=active]:bg-block-lemon data-[status=active]:text-ink";
+    "press inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-primary data-[status=active]:text-primary-foreground";
   const mobileMoreItemClass =
-    "press flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium hover:bg-surface-2";
+    "press flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground data-[status=active]:bg-surface-2 data-[status=active]:font-semibold data-[status=active]:text-foreground";
   const renderMobileItem = (item: NavItem, key: string, className: string) => {
     const label = (
       <>
-        <item.icon className="size-3.5 shrink-0" />
+        <item.icon className="size-4 shrink-0" />
         <span className="truncate">{item.label}</span>
         {item.to === "/review" && dueCount > 0 && (
           <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-primary/15 px-1 text-[10px] font-bold tabular-nums text-primary">
@@ -589,7 +592,7 @@ export function AppShell({
           stop, visible only on focus. */}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:border-2 focus:border-border focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-bold"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:border focus:border-border focus:bg-surface focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:shadow-float"
       >
         Skip to main content
       </a>
@@ -609,8 +612,8 @@ export function AppShell({
       )}
       <aside
         className={cn(
-          "sticky top-0 z-10 hidden h-screen shrink-0 flex-col overflow-hidden border-r-[3px] border-sidebar-border bg-sidebar transition-[width] duration-(--motion-standard) md:flex",
-          courseMode ? "w-64 lg:w-[304px]" : collapsed ? "w-[76px]" : "md:w-56 lg:w-64",
+          "sticky top-3 z-10 ml-3 mt-3 hidden h-[calc(100dvh-1.5rem)] shrink-0 self-start flex-col overflow-hidden rounded-[28px] border border-sidebar-border bg-sidebar shadow-sheet transition-[width] duration-(--motion-standard) md:flex",
+          courseMode ? "w-72 lg:w-[320px]" : collapsed ? "w-[84px]" : "md:w-60 lg:w-[272px]",
         )}
       >
         {activeCourse ? (
@@ -619,24 +622,24 @@ export function AppShell({
           <>
             <div
               className={cn(
-                "relative flex items-center gap-3 px-5 py-5",
+                "relative flex items-center gap-3 px-5 pb-4 pt-6",
                 collapsed && "justify-center px-3",
               )}
             >
               {" "}
-              <span className="anim-pop grid size-11 shrink-0 place-items-center rounded-xl border-[3px] border-border bg-surface shadow-[3px_3px_0_0_var(--shadow-ink)]">
+              <span className="anim-pop grid size-11 shrink-0 place-items-center rounded-2xl border border-border bg-surface-2">
                 <Logo className="size-7 rounded-lg" />
               </span>
               {!collapsed && (
                 <div className="anim-fade-in min-w-0">
                   <div className="flex items-center gap-2">
-                    <p className="font-display text-base font-bold leading-none tracking-tight">
+                    <p className="font-display text-lg font-bold leading-none tracking-tight">
                       Knowly
                     </p>
-                    <span className="size-1.5 rounded-full bg-success shadow-[0_0_8px_var(--success)]" />
+                    <span className="size-1.5 rounded-full bg-success" />
                   </div>
                   {sharedView ? (
-                    <p className="mt-1.5 truncate text-xs font-semibold text-muted-foreground">
+                    <p className="mt-1.5 truncate text-xs font-medium text-muted-foreground">
                       {typeof sharedView === "object"
                         ? sharedView.kind === "module"
                           ? "Module preview"
@@ -644,7 +647,7 @@ export function AppShell({
                         : "Shared resource"}
                     </p>
                   ) : (
-                    <p className="mt-1.5 inline-flex max-w-full items-center gap-1 truncate text-xs font-semibold text-muted-foreground">
+                    <p className="mt-1.5 inline-flex max-w-full items-center gap-1.5 truncate text-xs font-medium text-muted-foreground">
                       {avatarUrl ? (
                         <img
                           src={avatarUrl}
@@ -661,10 +664,10 @@ export function AppShell({
               )}
             </div>
 
-            <nav className="relative flex-1 overflow-y-auto px-3 pb-2">
+            <nav className="relative flex-1 overflow-y-auto px-3 pb-4">
               {collapsed ? (
                 visibleNavGroups.map((group) => (
-                  <div key={group.id} className="mt-5 space-y-0.5 first:mt-1">
+                  <div key={group.id} className="mt-6 space-y-0.5 first:mt-2">
                     {group.items.map((item, index) => {
                       const active = isNavItemActive(item, pathname, search, group.items);
                       const icon = (
@@ -718,33 +721,27 @@ export function AppShell({
                     );
                     const panelId = `sidebar-section-${group.id.replace(/[^a-z0-9]/gi, "-").toLowerCase()}`;
                     return (
-                      <section key={group.id} className="mt-5 first:mt-1" aria-label={group.label}>
+                      <section key={group.id} className="mt-7 first:mt-2" aria-label={group.label}>
                         <button
                           type="button"
                           aria-expanded={!closed}
                           aria-controls={panelId}
                           title={group.hint ? `${group.label} — ${group.hint}` : group.label}
                           onClick={() => toggleGroup(group.id)}
-                          className="press group/head mb-1.5 flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-left [@media(pointer:coarse)]:min-h-11"
+                          className="press group/head mb-2 flex w-full items-center gap-1.5 rounded-xl px-3 py-1 text-left [@media(pointer:coarse)]:min-h-11"
                         >
                           <span
                             className={cn(
-                              "flex-1 truncate text-xs font-semibold transition-colors",
-                              hasActive ? "text-primary" : "text-muted-foreground",
+                              "eyebrow flex-1 truncate transition-colors",
+                              hasActive && "text-foreground",
                             )}
                           >
                             {group.label}
                           </span>
-                          {hasActive && !closed && (
-                            <span
-                              aria-hidden
-                              className="size-1.5 shrink-0 rounded-full bg-primary"
-                            />
-                          )}
                           <ChevronDown
                             className={cn(
-                              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--motion-emphasized) group-hover/head:text-muted-foreground",
-                              closed && "-rotate-90",
+                              "size-3.5 shrink-0 text-muted-foreground opacity-0 transition-[transform,opacity] duration-(--motion-emphasized) group-hover/head:opacity-100 group-focus-visible/head:opacity-100",
+                              closed && "-rotate-90 opacity-100",
                             )}
                           />
                         </button>
@@ -770,10 +767,10 @@ export function AppShell({
             </nav>
 
             {sharedView ? (
-              <div className="relative space-y-3 border-t border-sidebar-border p-3">
-                <div className="rounded-xl border-[2px] border-border bg-surface p-3 shadow-[2px_2px_0_0_var(--shadow-ink)]">
-                  <p className="text-xs font-bold">Limited access</p>
-                  <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+              <div className="relative space-y-3 border-t border-sidebar-border p-4">
+                <div className="rounded-2xl border border-border bg-background p-4">
+                  <p className="text-sm font-semibold">Limited access</p>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
                     {typeof sharedView === "object"
                       ? sharedView.kind === "module"
                         ? "Try the module tools or save a copy to your library."
@@ -788,17 +785,17 @@ export function AppShell({
                 </div>
               </div>
             ) : (
-              <div className="relative space-y-3 border-t border-sidebar-border p-3">
-                <div className="rounded-xl border-[2px] border-border bg-surface p-3 shadow-[2px_2px_0_0_var(--shadow-ink)]">
+              <div className="relative space-y-3 border-t border-sidebar-border p-4">
+                <div className="rounded-2xl border border-border bg-background p-4">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold">Lv {level}</span>
+                    <span className="font-display text-sm font-bold">Lv {level}</span>
                     {!collapsed && (
                       <span className="text-muted-foreground">
                         {intoLevel}/{needed} XP
                       </span>
                     )}
                   </div>
-                  <div className="mt-2 h-2 overflow-hidden rounded-full border-[2px] border-border bg-surface-2">
+                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-hover">
                     <div
                       className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-[calc(700ms/var(--speed,1))] ease-(--ease-out-paper)"
                       style={{ transform: `scaleX(${pct / 100})` }}
@@ -810,7 +807,7 @@ export function AppShell({
                   aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
                   title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
                   onClick={() => updateSettings({ sidebarCollapsed: !collapsed })}
-                  className="press flex w-full items-center gap-3 rounded-xl border-[2px] border-transparent px-3 py-2 text-xs font-bold text-muted-foreground transition-colors hover:border-border hover:bg-surface-2 hover:text-foreground"
+                  className="press flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 py-2 text-[13px] font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
                 >
                   {collapsed ? (
                     <PanelLeft className="size-4" />
@@ -826,15 +823,15 @@ export function AppShell({
       </aside>
 
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex flex-wrap items-center gap-2 border-b-[3px] border-border bg-background px-3 py-2.5 sm:px-4 md:px-8">
+        <header className="sticky top-3 z-30 mx-3 mt-3 flex min-h-14 flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 shadow-sheet sm:mx-4 md:mx-5 md:px-4 lg:mx-6">
           <div className="flex min-w-0 shrink-0 items-center gap-2 md:hidden">
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface shadow-[2px_2px_0_0_var(--shadow-ink)]">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-surface-2">
               <Logo className="size-5 rounded-md" />
             </span>
             <span className="font-display font-bold tracking-tight">Knowly</span>
           </div>
           {sharedView ? (
-            <div className="hidden min-w-0 items-center gap-2 rounded-full border-[2px] border-border bg-surface px-3 py-1.5 text-xs font-bold lg:flex">
+            <div className="hidden min-w-0 items-center gap-2 rounded-full border border-border bg-surface-2/70 px-3.5 py-2 text-xs font-medium text-muted-foreground lg:flex">
               <BookOpen className="size-3.5 shrink-0 text-primary" />
               <span className="truncate">
                 {typeof sharedView === "object"
@@ -845,7 +842,7 @@ export function AppShell({
               </span>
             </div>
           ) : (
-            <div className="hidden min-w-0 items-center gap-2 rounded-full border-[2px] border-border bg-surface px-3 py-1.5 text-xs font-bold lg:flex">
+            <div className="hidden min-w-0 items-center gap-2 rounded-full border border-border bg-surface-2/70 px-3.5 py-2 text-xs font-medium text-muted-foreground lg:flex">
               <span className="inline-flex size-2 shrink-0 rounded-full bg-success" />
               <HardDrive className="size-3.5 shrink-0" />
               <span className="truncate">
@@ -867,19 +864,19 @@ export function AppShell({
                   type="button"
                   onClick={() => palette.setOpen(true)}
                   aria-label="Open command palette"
-                  className="press inline-flex shrink-0 items-center gap-2 rounded-full border-[2px] border-border bg-surface px-2.5 py-1.5 text-xs font-bold shadow-[2px_2px_0_0_var(--shadow-ink)] transition-colors hover:bg-block-lemon hover:text-ink sm:px-3"
+                  className="press inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-border bg-surface-2/70 px-3 py-2 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground [@media(pointer:coarse)]:min-h-11 sm:px-3.5"
                 >
                   <Search className="size-3.5" />
                   <span className="hidden sm:inline">Jump to…</span>
-                  <kbd className="hidden rounded-md border-[2px] border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold sm:inline">
+                  <kbd className="hidden rounded-md border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium sm:inline">
                     Ctrl K
                   </kbd>
                 </button>
-                <span className="press hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[2px] border-border bg-block-lemon px-2.5 py-1.5 text-xs font-bold text-ink shadow-[2px_2px_0_0_var(--shadow-ink)] min-[480px]:inline-flex sm:px-3">
-                  <Flame className="size-3.5" />
+                <span className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-surface-2 px-3 py-2 text-xs font-semibold min-[480px]:inline-flex">
+                  <Flame className="size-3.5 text-primary" />
                   {state.progress.streak} day
                 </span>
-                <span className="press hidden shrink-0 items-center gap-1.5 rounded-full border-[2px] border-border bg-surface px-3 py-1.5 text-xs font-bold shadow-[2px_2px_0_0_var(--shadow-ink)] min-[480px]:inline-flex">
+                <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 py-2 text-xs font-semibold min-[480px]:inline-flex">
                   <Zap className="size-3.5 text-primary" />
                   <span className="max-w-[20vw] truncate">
                     {state.progress.lifetimeXp.toLocaleString()} XP
@@ -927,7 +924,7 @@ export function AppShell({
                       {demoProfile.display_name}
                       {demoProfile.username ? ` @${demoProfile.username}` : ""}
                     </span>
-                    <span className="inline rounded-full border border-border bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary" title="Demo profile — sample data on this device only, not real people">
+                    <span className="inline rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-semibold text-primary" title="Demo profile — sample data on this device only, not real people">
                       Demo
                     </span>
                     <Button
@@ -967,7 +964,7 @@ export function AppShell({
           <div className="print-hide relative md:hidden">
             <nav
               aria-label="Main navigation"
-              className="relative flex gap-1 overflow-x-auto border-b-[3px] border-border bg-surface px-2.5 py-2"
+              className="relative mx-3 mt-2 flex gap-1 overflow-x-auto rounded-2xl border border-border bg-surface p-1.5 shadow-sheet"
             >
               {mobilePrimaryItems.map((item) =>
                 renderMobileItem(item, `${item.to}-${item.label}`, mobilePillClass),
@@ -1005,13 +1002,13 @@ export function AppShell({
                     setMoreOpen(false);
                   }
                 }}
-                className="absolute right-2.5 top-[calc(100%+0.5rem)] z-50 max-h-[calc(100dvh-5rem)] w-[min(22rem,calc(100vw-1.25rem))] overflow-y-auto rounded-xl border-2 border-border bg-surface p-2 text-foreground shadow-[4px_4px_0_0_var(--shadow-ink)]"
+                className="anim-fade-in absolute right-3 top-[calc(100%+0.5rem)] z-50 max-h-[calc(100dvh-5rem)] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-[24px] border border-border bg-surface p-2.5 text-foreground shadow-float"
               >
                 {visibleNavGroups.map((group) => {
                   if (!group.items.length) return null;
                   return (
                     <section key={group.id} className="py-1">
-                      <h2 className="px-3 py-1.5 text-xs font-semibold text-muted-foreground">
+                      <h2 className="eyebrow px-3 pb-1.5 pt-2.5">
                         {group.label}
                       </h2>
                       <div className="space-y-0.5">
@@ -1029,8 +1026,8 @@ export function AppShell({
                 {/* App text size, same setting as Settings → Appearance →
                     Font scale. A− / A+ here so it is one tap away on a
                     phone instead of buried in Settings. */}
-                <section className="border-t border-sidebar-border py-1">
-                  <h2 className="px-3 py-1.5 text-xs font-semibold text-muted-foreground">
+                <section className="mt-1 border-t border-border py-1">
+                  <h2 className="eyebrow px-3 pb-1.5 pt-2.5">
                     Text size
                   </h2>
                   <div className="px-3 py-1">
@@ -1038,7 +1035,7 @@ export function AppShell({
                       value={state.settings.fontScale}
                       onChange={(fontScale) => updateSettings({ fontScale })}
                     />
-                    <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                    <p className="mt-2 text-xs leading-5 text-muted-foreground">
                       App text size — also in Settings → Appearance.
                     </p>
                   </div>
@@ -1061,8 +1058,8 @@ export function AppShell({
           {children}
         </main>
         {!fullBleed && (
-          <footer className="print-hide border-t border-border px-4 py-4 text-center md:px-8">
-            <div className="mx-auto flex max-w-6xl flex-col items-center gap-2">
+          <footer className="print-hide px-4 py-8 text-center md:px-8">
+            <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 border-t border-border pt-8">
               <BugReportForm />
               <CopyrightNotice />
             </div>
@@ -1101,26 +1098,26 @@ function CourseSidebar({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 border-b border-sidebar-border p-4">
+      <div className="shrink-0 border-b border-sidebar-border p-5">
         <Link
           to="/courses"
-          className="press inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+          className="press inline-flex min-h-8 items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="size-3.5" /> Course library
         </Link>
 
         <div className="mt-4 flex items-start gap-3">
           <span
-            className="grid size-11 shrink-0 place-items-center rounded-xl border-[2px] border-border text-xl"
+            className="grid size-12 shrink-0 place-items-center rounded-2xl border border-border text-xl"
             style={{ background: `color-mix(in oklab, ${course.color} 14%, transparent)` }}
           >
             {course.emoji || "📘"}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-muted-foreground">
+            <p className="eyebrow">
               {course.subject}
             </p>
-            <h1 className="mt-0.5 line-clamp-2 font-display text-base font-semibold leading-snug">
+            <h1 className="mt-1 line-clamp-2 font-display text-lg font-semibold leading-snug tracking-tight">
               {course.title}
             </h1>
           </div>
@@ -1128,20 +1125,20 @@ function CourseSidebar({
             to="/courses/$courseId/edit"
             params={{ courseId: course.id }}
             aria-label="Edit course"
-            className="press grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            className="press grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
           >
             <Pencil className="size-3.5" />
           </Link>
         </div>
 
-        <div className="mt-4">
-          <div className="mb-1.5 flex items-center justify-between text-[11px]">
+        <div className="mt-5">
+          <div className="mb-2 flex items-center justify-between text-xs">
             <span className="font-medium text-muted-foreground">{stats.percent}% complete</span>
             <span className="text-muted-foreground">
               {stats.completedLessons}/{stats.lessons} lessons
             </span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-sidebar-accent">
+          <div className="h-1.5 overflow-hidden rounded-full bg-surface-hover">
             <div
               className="h-full w-full origin-left rounded-full transition-transform duration-(--motion-entrance) ease-(--ease-out-paper)"
               style={{ transform: `scaleX(${stats.percent / 100})`, background: course.color }}
@@ -1152,8 +1149,8 @@ function CourseSidebar({
 
       <CourseOutline course={course} pathname={pathname} search={search} />
 
-      <div className="shrink-0 space-y-1.5 border-t border-sidebar-border p-3">
-        <Button asChild className="w-full justify-start rounded-xl" size="sm">
+      <div className="shrink-0 space-y-2 border-t border-sidebar-border p-4">
+        <Button asChild className="w-full justify-start" size="sm">
           <Link
             to={next ? "/courses/$courseId/lessons/$lessonId" : "/courses/$courseId"}
             params={
@@ -1164,14 +1161,14 @@ function CourseSidebar({
             {next ? "Continue learning" : "Review course"}
           </Link>
         </Button>
-        <Button asChild variant="outline" size="sm" className="w-full justify-start rounded-xl">
+        <Button asChild variant="outline" size="sm" className="w-full justify-start">
           <Link to="/courses/$courseId/print" params={{ courseId: course.id }}>
             <Printer className="size-3.5" /> Print course
           </Link>
         </Button>
         <Link
           to="/courses"
-          className="press flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+          className="press flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
         >
           <ArrowLeft className="size-3.5" /> Exit to course library
         </Link>
@@ -1210,28 +1207,26 @@ export function CourseOutline({
   }, [activeLessonId, activeAssessment, course.id, course.modules]);
 
   return (
-    <nav className="min-h-0 flex-1 overflow-y-auto px-2 py-3" aria-label="Course contents">
+    <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4" aria-label="Course contents">
       <Link
         to="/courses/$courseId"
         params={{ courseId: course.id }}
         aria-current={overviewActive ? "page" : undefined}
         className={cn(
-          "press flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors",
+          "press flex min-h-11 items-center gap-2.5 rounded-2xl px-3 py-2.5 text-[13px] font-medium transition-colors",
           overviewActive
-            ? "bg-primary/10 text-foreground ring-1 ring-inset ring-primary/20"
-            : "text-sidebar-foreground/70 hover:bg-surface-hover hover:text-sidebar-accent-foreground",
+            ? "bg-primary/10 font-semibold text-foreground"
+            : "text-sidebar-foreground/70 hover:bg-surface-2 hover:text-foreground",
         )}
       >
-        <span className="grid size-6 place-items-center rounded-md bg-background/60 ring-1 ring-sidebar-border">
+        <span className="grid size-7 place-items-center rounded-lg bg-surface-2">
           <BookOpenCheck className="size-3.5" />
         </span>
         Course home
       </Link>
 
-      <div className="mb-2 mt-5 flex items-center justify-between px-2.5">
-        <p className="text-xs font-semibold text-muted-foreground">
-          Curriculum
-        </p>
+      <div className="mb-2 mt-7 flex items-center justify-between px-3">
+        <p className="eyebrow">Curriculum</p>
         <span className="text-[10px] tabular-nums text-muted-foreground">
           {course.modules.length} modules
         </span>
@@ -1252,8 +1247,8 @@ export function CourseOutline({
             <div
               key={module.id}
               className={cn(
-                "rounded-xl transition-colors",
-                moduleActive && "bg-sidebar-accent/45 ring-1 ring-inset ring-sidebar-border",
+                "rounded-2xl transition-colors",
+                moduleActive && "bg-surface-2/70",
               )}
             >
               <button
@@ -1261,20 +1256,20 @@ export function CourseOutline({
                 onClick={() => setExpanded((current) => ({ ...current, [module.id]: !open }))}
                 aria-expanded={open}
                 aria-controls={panelId}
-                className="press flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-surface-hover"
+                className="press flex min-h-11 w-full items-center gap-2.5 rounded-2xl px-2.5 py-2.5 text-left transition-colors hover:bg-surface-2"
               >
                 <span
                   className={cn(
-                    "grid size-6 shrink-0 place-items-center rounded-lg text-[10px] font-semibold ring-1",
+                    "grid size-7 shrink-0 place-items-center rounded-lg text-[11px] font-semibold",
                     moduleActive
-                      ? "bg-primary/15 text-primary ring-primary/20"
-                      : "bg-background/55 text-muted-foreground ring-sidebar-border",
+                      ? "bg-primary/10 text-primary"
+                      : "bg-surface-2 text-muted-foreground",
                   )}
                 >
                   {moduleIndex + 1}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold leading-5">
+                  <span className="block truncate text-[13px] font-semibold leading-5">
                     {module.title}
                   </span>
                   <span className="block text-[10px] text-muted-foreground">
@@ -1293,7 +1288,7 @@ export function CourseOutline({
               {open && (
                 <div
                   id={panelId}
-                  className="relative ml-4 border-l border-sidebar-border/80 pb-2 pl-2.5 pr-1"
+                  className="relative ml-5 border-l border-border pb-2 pl-3 pr-1"
                 >
                   {module.lessons.map((lesson) => {
                     const lessonState = lessonProgress(progress, lesson.id);
@@ -1314,10 +1309,10 @@ export function CourseOutline({
                         params={{ courseId: course.id, lessonId: lesson.id }}
                         aria-current={active ? "page" : undefined}
                         className={cn(
-                          "press group/lesson relative -ml-3 flex items-center gap-2 rounded-lg py-1.5 pl-3 pr-1.5 text-xs transition-colors",
+                          "press group/lesson relative -ml-3 flex min-h-10 items-center gap-2.5 rounded-xl py-2 pl-3 pr-2 text-[13px] transition-colors",
                           active
                             ? "bg-primary/10 font-semibold text-foreground"
-                            : "text-sidebar-foreground/65 hover:bg-surface-hover hover:text-sidebar-accent-foreground",
+                            : "text-sidebar-foreground/65 hover:bg-surface-2 hover:text-foreground",
                         )}
                       >
                         {complete ? (
@@ -1352,10 +1347,10 @@ export function CourseOutline({
                       search={{ assessment: module.quiz.id }}
                       aria-current={activeAssessment === module.quiz.id ? "page" : undefined}
                       className={cn(
-                        "press relative -ml-3 flex items-center gap-2 rounded-lg py-1.5 pl-3 pr-1.5 text-xs transition-colors",
+                        "press relative -ml-3 flex min-h-10 items-center gap-2.5 rounded-xl py-2 pl-3 pr-2 text-[13px] transition-colors",
                         activeAssessment === module.quiz.id
                           ? "bg-primary/10 font-semibold text-foreground"
-                          : "text-sidebar-foreground/65 hover:bg-surface-hover hover:text-sidebar-accent-foreground",
+                          : "text-sidebar-foreground/65 hover:bg-surface-2 hover:text-foreground",
                       )}
                     >
                       <FileQuestion className="size-3.5 shrink-0 text-muted-foreground" />
@@ -1379,13 +1374,13 @@ export function CourseOutline({
           search={{ assessment: course.finalExam.id }}
           aria-current={activeAssessment === course.finalExam.id ? "page" : undefined}
           className={cn(
-            "press mt-4 flex items-center gap-2.5 rounded-xl border px-2.5 py-2.5 text-xs font-medium transition-colors",
+            "press mt-4 flex min-h-11 items-center gap-2.5 rounded-2xl border px-3 py-3 text-[13px] font-medium transition-colors",
             activeAssessment === course.finalExam.id
-              ? "border-primary/30 bg-primary/10 text-foreground"
-              : "border-sidebar-border bg-background/40 text-sidebar-foreground/75 hover:border-primary/25 hover:bg-surface-hover",
+              ? "border-transparent bg-primary/10 font-semibold text-foreground"
+              : "border-border bg-background text-sidebar-foreground/75 hover:bg-surface-2 hover:text-foreground",
           )}
         >
-          <span className="grid size-6 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
+          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
             <GraduationCap className="size-3.5" />
           </span>
           <span className="min-w-0 flex-1 truncate">{course.finalExam.title}</span>
@@ -1416,12 +1411,12 @@ function CourseMobileBar({
   }, [pathname, search]);
 
   return (
-    <div className="print-hide border-b border-border bg-sidebar/95 md:hidden">
+    <div className="print-hide mx-3 mt-2 overflow-hidden rounded-2xl border border-border bg-surface shadow-sheet md:hidden">
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
-        className="press flex w-full items-center gap-2.5 px-3 py-2.5 text-left"
+        className="press flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left"
       >
         <span
           className="grid size-9 shrink-0 place-items-center rounded-xl text-lg"
@@ -1435,7 +1430,7 @@ function CourseMobileBar({
             {stats.percent}% complete · {stats.completedLessons}/{stats.lessons} lessons
           </span>
         </span>
-        <span className="shrink-0 rounded-full bg-primary/10 px-2 py-1 text-[10px] font-semibold text-primary">
+        <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary">
           Contents
         </span>
         <ChevronDown
@@ -1446,9 +1441,9 @@ function CourseMobileBar({
         />
       </button>
       {open && (
-        <div className="max-h-[62dvh] overflow-y-auto border-t border-border bg-sidebar p-2">
+        <div className="max-h-[62dvh] overflow-y-auto border-t border-border bg-surface p-2">
           <CourseOutline course={course} pathname={pathname} search={search} />
-          <div className="mt-2 border-t border-sidebar-border p-2">
+          <div className="mt-2 border-t border-border p-2">
             <Button asChild variant="outline" size="sm" className="w-full justify-start">
               <Link to="/courses/$courseId/print" params={{ courseId: course.id }}>
                 <Printer className="size-3.5" /> Print course
@@ -1461,28 +1456,42 @@ function CourseMobileBar({
   );
 }
 
+/**
+ * Page chrome (Bound Edition): a short coral rule, an optional mono
+ * eyebrow, a large tight display title, a calm description, and actions
+ * resting on the same baseline — closed by a hairline, not an ink rule.
+ * Existing callers pass title/description/action exactly as before;
+ * `eyebrow` is an optional addition for later surface phases.
+ */
 export function PageHeader({
   title,
   description,
   action,
+  eyebrow,
 }: {
   title: string;
   /** Plain string for most pages; a node when the line carries inline bits (e.g. a verified badge). */
   description?: ReactNode;
   action?: ReactNode;
+  /** Optional small-caps context label above the title (e.g. a subject). */
+  eyebrow?: ReactNode;
 }) {
   return (
-    <div className="anim-fade-up mb-7 flex flex-col gap-4 border-b-[3px] border-border pb-6 lg:flex-row lg:items-end lg:justify-between lg:gap-6 lg:pb-7">
+    <div className="anim-fade-up mb-10 flex flex-col gap-5 border-b border-border pb-8 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
       <div className="min-w-0 flex-1">
-        <h1 className="break-words font-display text-3xl font-bold leading-[1.05] tracking-tight sm:text-4xl">
+        <span aria-hidden className="mb-5 block h-1 w-10 rounded-full bg-primary" />
+        {eyebrow && <p className="eyebrow mb-3">{eyebrow}</p>}
+        <h1 className="break-words font-display text-4xl font-bold leading-[1.04] tracking-[-0.03em] sm:text-5xl">
           {title}
         </h1>
         {description && (
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>
+          <p className="mt-4 max-w-2xl text-[15px] leading-7 text-muted-foreground">
+            {description}
+          </p>
         )}
       </div>
       {action && (
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:max-w-[52%] lg:justify-end">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2.5 lg:w-auto lg:max-w-[52%] lg:justify-end">
           {action}
         </div>
       )}

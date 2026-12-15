@@ -10,6 +10,16 @@ import {
   CommandSeparator,
 } from "@/components/ui/command";
 import { DialogTitle } from "@/components/ui/dialog";
+import {
+  BookOpen,
+  Brain,
+  Keyboard,
+  Moon,
+  PanelLeft,
+  Target,
+  Upload,
+  Zap,
+} from "lucide-react";
 import { openImportPanel } from "@/lib/import-panel";
 import { isThemeMode, nextThemeMode, themeModeLabel } from "@/lib/theme-dom";
 import { useKnowly } from "@/store/knowly";
@@ -43,7 +53,7 @@ export function CommandPalette({
       <DialogTitle className="sr-only">Command palette</DialogTitle>
       <CommandInput placeholder="Jump to a page, deck or action…" />
       <CommandList>
-        <CommandEmpty>Nothing matches that.</CommandEmpty>
+        <CommandEmpty>Nothing matches that. Try a page, deck, or action name.</CommandEmpty>
 
         <CommandGroup heading="Pages">
           {targets.map((t) => (
@@ -63,8 +73,8 @@ export function CommandPalette({
                   value={`deck ${deck.title} ${deck.subject}`}
                   onSelect={() => go(`/decks/${deck.id}`)}
                 >
-                  {deck.title}
-                  <span className="ml-2 text-xs text-muted-foreground">
+                  <span className="min-w-0 flex-1 truncate">{deck.title}</span>
+                  <span className="chip shrink-0 tabular-nums">
                     {deck.questions.length} cards
                   </span>
                 </CommandItem>
@@ -82,18 +92,23 @@ export function CommandPalette({
               openImportPanel();
             }}
           >
+            <Upload />
             Import a Knowly file
           </CommandItem>
           <CommandItem value="action start daily review" onSelect={() => go("/review")}>
+            <Brain />
             Start daily review
           </CommandItem>
           <CommandItem value="action cram mode blitz" onSelect={() => go("/cram")}>
+            <Zap />
             Start a cram blitz
           </CommandItem>
           <CommandItem value="action drill weak spots" onSelect={() => go("/weak-spots")}>
+            <Target />
             Drill weak spots
           </CommandItem>
           <CommandItem value="action new journal entry" onSelect={() => go("/journal")}>
+            <BookOpen />
             Open study journal
           </CommandItem>
           <CommandItem
@@ -103,6 +118,7 @@ export function CommandPalette({
               onOpenChange(false);
             }}
           >
+            <PanelLeft />
             {state.settings.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           </CommandItem>
           <CommandItem
@@ -115,6 +131,7 @@ export function CommandPalette({
               onOpenChange(false);
             }}
           >
+            <Moon />
             Switch theme (currently{" "}
             {themeModeLabel(
               isThemeMode(state.settings.theme) ? state.settings.theme : "light",
@@ -122,6 +139,7 @@ export function CommandPalette({
             )
           </CommandItem>
           <CommandItem value="action keyboard shortcuts help" onSelect={() => go("/shortcuts")}>
+            <Keyboard />
             Keyboard shortcuts
           </CommandItem>
         </CommandGroup>

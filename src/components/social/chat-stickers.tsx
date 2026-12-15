@@ -81,8 +81,10 @@ export function StickerGifPicker({
       aria-selected={tab === id}
       onClick={() => setTab(id)}
       className={cn(
-        "flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium",
-        tab === id ? "bg-surface-2 text-foreground" : "text-muted-foreground hover:text-foreground",
+        "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-paper",
+        tab === id
+          ? "bg-surface text-foreground shadow-sheet"
+          : "text-muted-foreground hover:text-foreground",
       )}
     >
       {icon}
@@ -94,16 +96,24 @@ export function StickerGifPicker({
     <div
       role="dialog"
       aria-label="Stickers, GIFs and emoji"
-      className="w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-card p-2 shadow-lg"
+      className="anim-pop w-80 max-w-[calc(100vw-2rem)] rounded-[24px] border border-border bg-surface p-3 shadow-float"
     >
-      <div className="mb-2 flex gap-1" role="tablist" aria-label="Picker tabs">
+      <div
+        className="mb-3 flex gap-1 rounded-full border border-border bg-surface-2 p-1"
+        role="tablist"
+        aria-label="Picker tabs"
+      >
         {tabButton("stickers", "Stickers", <Sticker className="size-3.5" aria-hidden />)}
         {tabButton("gifs", "GIFs", <Image className="size-3.5" aria-hidden />)}
         {tabButton("emoji", "Emoji", <Smile className="size-3.5" aria-hidden />)}
       </div>
 
       {tab === "stickers" && (
-        <div className="grid max-h-56 grid-cols-6 gap-1 overflow-y-auto" role="tabpanel" aria-label="Stickers">
+        <div
+          className="grid max-h-60 grid-cols-5 gap-1.5 overflow-y-auto"
+          role="tabpanel"
+          aria-label="Stickers"
+        >
           {CHAT_STICKERS.map((sticker) => (
             <button
               key={sticker.id}
@@ -111,7 +121,7 @@ export function StickerGifPicker({
               onClick={() => onPickSticker(sticker.id)}
               title={sticker.label}
               aria-label={`Send sticker: ${sticker.label}`}
-              className="grid aspect-square place-items-center rounded-lg text-3xl transition-colors hover:bg-surface-2"
+              className="press grid aspect-square min-h-11 place-items-center rounded-2xl text-3xl transition-paper hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary"
             >
               {sticker.emoji}
             </button>
@@ -122,14 +132,22 @@ export function StickerGifPicker({
       {tab === "gifs" && (
         <div role="tabpanel" aria-label="GIFs">
           {!isGifPickerConfigured() ? (
-            <p className="rounded-lg bg-surface-2/60 px-3 py-3 text-sm leading-6 text-muted-foreground">
-              GIFs need a Tenor API key. Add <code className="rounded bg-surface px-1 py-0.5 text-xs">VITE_TENOR_API_KEY</code> to{" "}
-              <code className="rounded bg-surface px-1 py-0.5 text-xs">.env.local</code> and rebuild — get a free key at{" "}
-              <span className="text-foreground">developers.google.com/tenor</span> (Google account, no card). Stickers and emoji work without it.
+            <p className="panel-quiet px-4 py-3.5 text-sm leading-6 text-muted-foreground">
+              GIFs need a Tenor API key. Add{" "}
+              <code className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-xs">
+                VITE_TENOR_API_KEY
+              </code>{" "}
+              to{" "}
+              <code className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-xs">
+                .env.local
+              </code>{" "}
+              and rebuild — get a free key at{" "}
+              <span className="text-foreground">developers.google.com/tenor</span> (Google account,
+              no card). Stickers and emoji work without it.
             </p>
           ) : (
             <>
-              <div className="mb-2 flex gap-1">
+              <div className="mb-3 flex gap-2">
                 <input
                   type="search"
                   value={query}
@@ -142,13 +160,13 @@ export function StickerGifPicker({
                   }}
                   placeholder="Search GIFs…"
                   aria-label="Search GIFs"
-                  className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 py-1.5 text-sm"
+                  className="min-h-11 min-w-0 flex-1 rounded-2xl border border-input bg-surface px-3.5 py-2.5 text-sm transition-paper focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
                 />
                 <button
                   type="button"
                   onClick={runSearch}
                   disabled={gifsLoading}
-                  className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                  className="press min-h-11 shrink-0 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sheet transition-paper hover:bg-primary-hover disabled:opacity-50"
                 >
                   Search
                 </button>
@@ -156,20 +174,25 @@ export function StickerGifPicker({
               {gifsLoading ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">Loading GIFs…</p>
               ) : gifsError ? (
-                <p className="rounded-lg bg-destructive/5 px-3 py-3 text-sm text-destructive" role="alert">
+                <p
+                  className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3.5 text-sm leading-6 text-destructive"
+                  role="alert"
+                >
                   {gifsError}
                 </p>
               ) : gifs.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">No GIFs found — try another search.</p>
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  No GIFs found — try another search.
+                </p>
               ) : (
-                <div className="grid max-h-56 grid-cols-3 gap-1 overflow-y-auto">
+                <div className="grid max-h-60 grid-cols-3 gap-1.5 overflow-y-auto">
                   {gifs.map((gif) => (
                     <button
                       key={gif.id}
                       type="button"
                       onClick={() => onPickGif(gif)}
                       aria-label={`Send GIF${gif.title ? `: ${gif.title}` : ""}`}
-                      className="overflow-hidden rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primary"
+                      className="press overflow-hidden rounded-2xl transition-paper hover:opacity-85 focus-visible:outline-2 focus-visible:outline-primary"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -189,14 +212,18 @@ export function StickerGifPicker({
       )}
 
       {tab === "emoji" && (
-        <div className="grid max-h-56 grid-cols-8 gap-0.5 overflow-y-auto" role="tabpanel" aria-label="Emoji">
+        <div
+          className="grid max-h-60 grid-cols-6 gap-1 overflow-y-auto"
+          role="tabpanel"
+          aria-label="Emoji"
+        >
           {CUSTOM_EMOJI_GRID.map((emoji) => (
             <button
               key={emoji}
               type="button"
               onClick={() => onPickEmoji(emoji)}
               aria-label={`Insert emoji ${emoji}`}
-              className="grid size-9 place-items-center rounded-md text-xl transition-colors hover:bg-surface-2"
+              className="press grid size-11 place-items-center rounded-2xl text-xl transition-paper hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary"
             >
               {emoji}
             </button>
@@ -207,7 +234,7 @@ export function StickerGifPicker({
       <button
         type="button"
         onClick={onClose}
-        className="mt-2 w-full rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+        className="mt-3 min-h-11 w-full rounded-full px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
       >
         Close
       </button>

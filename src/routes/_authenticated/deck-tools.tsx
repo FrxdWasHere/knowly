@@ -130,12 +130,13 @@ function DeckToolsPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Deck tools"
         title="Merge & Split"
         description="Reorganise your library without re-importing: fuse decks into one, or break a big deck into smaller ones by tag or size."
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-border bg-card/70 p-6">
+        <section className="panel p-6">
           <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
             <GitMerge className="size-4 text-primary" /> Merge decks
           </h2>
@@ -150,7 +151,7 @@ function DeckToolsPage() {
                 type="button"
                 onClick={() => toggleMerge(d.id)}
                 className={cn(
-                  "flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                  "press flex min-h-14 items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left text-sm transition-paper",
                   mergeIds.includes(d.id)
                     ? "border-primary/50 bg-primary/10"
                     : "border-border hover:bg-surface-hover",
@@ -200,7 +201,7 @@ function DeckToolsPage() {
           </Button>
         </section>
 
-        <section className="rounded-xl border border-border bg-card/70 p-6">
+        <section className="panel p-6">
           <h2 className="flex items-center gap-2 font-semibold font-display text-lg">
             <Split className="size-4 text-primary" /> Split a deck
           </h2>
@@ -217,7 +218,7 @@ function DeckToolsPage() {
                 setSplitId(e.target.value);
                 setSplitTagsPicked([]);
               }}
-              className="h-10 rounded-md border border-border bg-surface px-3 text-sm"
+              className="min-h-11 rounded-xl border border-input bg-surface px-3.5 text-sm"
             >
               <option value="">Choose a deck…</option>
               {state.decks.map((d) => (

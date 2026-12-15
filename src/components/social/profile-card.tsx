@@ -95,15 +95,15 @@ export function ProfileCard({
   ];
 
   return (
-    <article className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+    <article className="panel overflow-hidden">
       {/* Banner — Discord puts the image/colour across the whole top. */}
       <div className="relative h-28 sm:h-32" style={resolveBannerBackground(custom.banner)}>
         {effectClass ? <div aria-hidden className={cn(effectClass, "absolute inset-0")} /> : null}
       </div>
 
-      <div className="px-4 pb-4 sm:px-5">
+      <div className="px-5 pb-6 sm:px-6">
         {/* Avatar overlapping the banner, status dot on its corner. */}
-        <div className="relative -mt-10 mb-3 flex items-end justify-between">
+        <div className="relative -mt-10 mb-4 flex items-end justify-between gap-3">
           <div className="relative">
             <div
               className="rounded-full border-4 border-solid bg-card"
@@ -137,14 +137,12 @@ export function ProfileCard({
               style={{ backgroundColor: STATUS_DOT[status], borderColor: "var(--card)" }}
             />
           </div>
-          <p className="pb-1 text-xs font-medium text-muted-foreground">
-            {status === "online" ? "● Online" : "○ Offline"}
-          </p>
+          <p className="chip mb-1">{status === "online" ? "● Online" : "○ Offline"}</p>
         </div>
 
         {/* Names + badges — display name big, username muted below it. */}
         <div>
-          <p className="flex flex-wrap items-center gap-1.5 font-display text-2xl font-bold leading-tight">
+          <p className="flex flex-wrap items-center gap-1.5 font-display text-2xl font-semibold leading-tight tracking-tight">
             <span style={nameplateStyle ?? undefined}>{profile.display_name}</span>
             {profile.is_verified ? <VerifiedBadge /> : null}
           </p>
@@ -157,11 +155,9 @@ export function ProfileCard({
         </div>
 
         {/* About Me — Discord caps this at 190 characters. */}
-        <section className="mt-4">
-          <h3 className="text-xs font-semibold text-muted-foreground">
-            About Me
-          </h3>
-          <p className="mt-1 text-sm leading-6">
+        <section className="mt-5">
+          <h3 className="eyebrow">About Me</h3>
+          <p className="mt-1.5 text-sm leading-6">
             {custom.bio ? (
               custom.bio
             ) : (
@@ -174,12 +170,12 @@ export function ProfileCard({
 
         {/* Activity — only when genuinely known; never a fake presence. */}
         {activity ? (
-          <section className="mt-4">
-            <h3 className="text-xs font-semibold text-muted-foreground">
+          <section className="mt-5">
+            <h3 className="eyebrow">
               {activity.kind === "study-room" ? "Current Activity" : "Recent Activity"}
             </h3>
             <div
-              className="mt-1.5 flex items-start gap-3 rounded-2xl border border-border bg-surface px-3 py-2.5"
+              className="panel-quiet mt-2 flex items-start gap-3 px-4 py-3.5"
               style={{ borderLeftWidth: 3, borderLeftColor: custom.themeColor }}
             >
               <BookOpen
@@ -199,10 +195,8 @@ export function ProfileCard({
         ) : null}
 
         {/* Social context — member since, friends / mutual friends. */}
-        <section className="mt-4">
-          <h3 className="text-xs font-semibold text-muted-foreground">
-            Member Since
-          </h3>
+        <section className="mt-5">
+          <h3 className="eyebrow">Member Since</h3>
           <p className="mt-1 text-sm">
             {memberSince}
             {mutualFriends !== null ? (
@@ -220,15 +214,13 @@ export function ProfileCard({
         </section>
 
         {/* Showcase — Knowly's answer to Discord's roles/badges row. */}
-        <section className="mt-4">
-          <h3 className="text-xs font-semibold text-muted-foreground">
-            Showcase
-          </h3>
-          <div className="mt-1.5 grid grid-cols-3 divide-x divide-border rounded-2xl border border-border bg-surface">
+        <section className="mt-5">
+          <h3 className="eyebrow">Showcase</h3>
+          <div className="panel-quiet mt-2 grid grid-cols-3 divide-x divide-border overflow-hidden">
             {showcase.map(({ icon: Icon, label, value, suffix }) => (
-              <div key={label} className="px-3 py-3 text-center">
+              <div key={label} className="px-3 py-4 text-center">
                 <Icon className="mx-auto size-4" style={{ color: custom.themeColor }} aria-hidden />
-                <p className="mt-1.5 font-display text-lg font-bold tabular-nums">
+                <p className="mt-1.5 font-display text-lg font-bold tracking-tight tabular-nums">
                   {value.toLocaleString()}
                   {suffix ?? ""}
                 </p>

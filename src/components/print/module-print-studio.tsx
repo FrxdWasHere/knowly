@@ -81,14 +81,14 @@ function Chip({
       title={sub}
       onClick={onClick}
       className={cn(
-        "press rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+        "press min-h-11 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-paper",
         active
-          ? "border-primary bg-primary/15 text-foreground"
-          : "border-border text-muted-foreground hover:border-primary/40",
+          ? "border-primary bg-primary text-primary-foreground shadow-sheet"
+          : "border-border bg-surface text-muted-foreground hover:border-primary/40 hover:text-foreground",
       )}
     >
       {label}
-      {sub && <span className="ml-1.5 text-[10px] text-muted-foreground">{sub}</span>}
+      {sub && <span className="ml-1.5 text-[11px] opacity-70">{sub}</span>}
     </button>
   );
 }
@@ -230,11 +230,8 @@ export function ModulePrintStudio({
     try {
       // docx is a ~1 MB library — keep it out of the route chunk and load it
       // only when a Word export is actually requested.
-      const {
-        moduleDocxBlob,
-        DocxExportWarnings,
-        warningsToastDescription,
-      } = await import("@/lib/docx-export");
+      const { moduleDocxBlob, DocxExportWarnings, warningsToastDescription } =
+        await import("@/lib/docx-export");
       const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
       const warnings = new DocxExportWarnings();
       const blob = await moduleDocxBlob(
@@ -261,7 +258,10 @@ export function ModulePrintStudio({
         warnings,
         { signal: controller.signal },
       );
-      const result = await downloadBlob(blob, `${sanitizeDocxFilename(module.title, "module")} — study sheet.docx`);
+      const result = await downloadBlob(
+        blob,
+        `${sanitizeDocxFilename(module.title, "module")} — study sheet.docx`,
+      );
       if (result === "cancelled") return;
       toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
         description: warningsToastDescription(warnings),
@@ -322,7 +322,7 @@ export function ModulePrintStudio({
         <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
           <div className="space-y-6 self-start print-hide">
             {sidebarTop}
-            <div className="panel space-y-5 p-5">
+            <div className="panel space-y-5 p-6">
               <OptionGroup icon={<Ruler className="size-4 text-primary" />} label="Paper">
                 <div className="flex flex-wrap gap-1.5">
                   {PAPER_SIZE_OPTIONS.map((size) => (
@@ -359,8 +359,8 @@ export function ModulePrintStudio({
                   ))}
                 </div>
                 <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                  Two columns flows the lesson into a dense newspaper-style layout — same
-                  content, about half the pages. Word export stays single-column.
+                  Two columns flows the lesson into a dense newspaper-style layout — same content,
+                  about half the pages. Word export stays single-column.
                 </p>
                 {options.paper === "custom" && (
                   <div className="mt-3">
@@ -381,8 +381,8 @@ export function ModulePrintStudio({
                   />
                 </div>
                 <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                  The margins above are the margins that print — pick “Margins: None” when
-                  printing and the paper art still runs edge to edge.
+                  The margins above are the margins that print — pick “Margins: None” when printing
+                  and the paper art still runs edge to edge.
                 </p>
               </OptionGroup>
 
@@ -394,9 +394,7 @@ export function ModulePrintStudio({
                   {FONT_SCALE_OPTIONS.map((scale) => (
                     <Chip
                       key={scale.id}
-                      active={
-                        options.fontScale === scale.id && options.fontSizePt === undefined
-                      }
+                      active={options.fontScale === scale.id && options.fontSizePt === undefined}
                       onClick={() => patch({ fontScale: scale.id, fontSizePt: undefined })}
                       label={scale.label}
                     />
@@ -434,8 +432,8 @@ export function ModulePrintStudio({
 
               <OptionGroup icon={<ListChecks className="size-4 text-primary" />} label="Questions">
                 <p className="text-[11px] leading-4 text-muted-foreground">
-                  The same question options as exam print — numbering, choice letters and
-                  ruled lines for open questions.
+                  The same question options as exam print — numbering, choice letters and ruled
+                  lines for open questions.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   <Chip
@@ -528,8 +526,8 @@ export function ModulePrintStudio({
                     className={cn(
                       "press flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors",
                       options.coverTheme === "module"
-                        ? "border-primary bg-primary/15 text-foreground"
-                        : "border-border text-muted-foreground hover:border-primary/40",
+                        ? "border-primary bg-primary text-primary-foreground shadow-sheet"
+                        : "border-border bg-surface text-muted-foreground hover:border-primary/40 hover:text-foreground",
                     )}
                   >
                     <span
@@ -592,7 +590,10 @@ export function ModulePrintStudio({
                 />
               </OptionGroup>
 
-              <OptionGroup icon={<Columns2 className="size-4 text-primary" />} label="Page furniture">
+              <OptionGroup
+                icon={<Columns2 className="size-4 text-primary" />}
+                label="Page furniture"
+              >
                 <div className="flex flex-wrap gap-1.5">
                   {FOOTER_OPTIONS.map((footer) => (
                     <Chip
@@ -628,7 +629,10 @@ export function ModulePrintStudio({
                 </div>
               </OptionGroup>
 
-              <OptionGroup icon={<ScrollText className="size-4 text-primary" />} label="Study sheet">
+              <OptionGroup
+                icon={<ScrollText className="size-4 text-primary" />}
+                label="Study sheet"
+              >
                 <div className="space-y-3">
                   <ToggleRow
                     label="Answer key"
@@ -658,8 +662,8 @@ export function ModulePrintStudio({
                 <span>
                   {PAPER_SIZE_OPTIONS.find((s) => s.id === options.paper)?.label} ·{" "}
                   {Math.round((dims.width / 96) * 10) / 10}" ×{" "}
-                  {Math.round((dims.height / 96) * 10) / 10}" — full-page title sheet, then the lesson
-                  flow.
+                  {Math.round((dims.height / 96) * 10) / 10}" — full-page title sheet, then the
+                  lesson flow.
                 </span>
                 <Button
                   variant="ghost"
@@ -674,7 +678,7 @@ export function ModulePrintStudio({
           </div>
 
           <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-            <div className="preview-stage min-w-0 rounded-3xl bg-surface-2/40 p-6 sm:p-8">
+            <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 sm:p-8">
               <ModulePaper module={module} decks={state.decks} options={options} />
             </div>
           </div>
@@ -710,9 +714,7 @@ function OptionGroup({
     <div>
       <div className="flex items-center gap-2">
         {icon}
-        <p className="text-xs font-semibold text-muted-foreground">
-          {label}
-        </p>
+        <p className="eyebrow">{label}</p>
       </div>
       <div className="mt-3">{children}</div>
     </div>

@@ -522,7 +522,7 @@ function RoundsSession() {
 
   if (!deck) {
     return (
-      <div className="panel grid place-items-center p-16 text-center">
+      <div className="empty-state mx-auto max-w-xl p-12!">
         <p>Deck not found.</p>
         <Button className="mt-4" asChild>
           <Link to="/decks">Back to library</Link>
@@ -533,7 +533,7 @@ function RoundsSession() {
 
   if (!deck.questions.length) {
     return (
-      <div className="panel grid place-items-center p-16 text-center">
+      <div className="empty-state mx-auto max-w-xl p-12!">
         <p className="font-medium">This deck has no cards yet</p>
         <Button className="mt-4" asChild>
           <Link to="/decks/$deckId" params={{ deckId: deck.id }}>
@@ -548,7 +548,7 @@ function RoundsSession() {
 
   const shell = (children: React.ReactNode) => (
     <div className="mx-auto max-w-3xl">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="panel mb-5 flex flex-wrap items-center justify-between gap-3 px-3 py-2 sm:px-4">
         <Button
           variant="ghost"
           size="sm"
@@ -580,8 +580,10 @@ function RoundsSession() {
 
   if (selectedStage && deck.learningPath && !isStageUnlocked(deck.learningPath, selectedStage.id)) {
     return shell(
-      <div className="panel p-8 text-center">
-        <h1 className="font-display text-2xl font-bold">This stage is still locked</h1>
+      <div className="panel anim-fade-up p-8 text-center sm:p-10">
+        <h1 className="font-display text-2xl font-bold tracking-tight">
+          This stage is still locked
+        </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Complete the previous stage or reach 60% mastery to continue.
         </p>
@@ -609,13 +611,15 @@ function RoundsSession() {
             action={<PopoutButton />}
           />
           {selectedStage.description && (
-            <p className="panel mb-4 p-4 text-sm text-muted-foreground">
+            <p className="panel mb-4 p-5 text-sm leading-6 text-muted-foreground sm:p-6">
               {selectedStage.description}
             </p>
           )}
           {selectedStage.objectives.length > 0 && (
-            <section className="panel mb-4 p-5">
-              <h2 className="text-sm font-semibold">By the end of this stage, you can…</h2>
+            <section className="panel mb-4 p-6 sm:p-7">
+              <h2 className="font-display text-base font-semibold tracking-tight">
+                By the end of this stage, you can…
+              </h2>
               <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
                 {selectedStage.objectives.map((objective) => (
                   <li key={objective}>{objective}</li>
@@ -628,8 +632,10 @@ function RoundsSession() {
               ) : null}
             </section>
           )}
-          <section className="panel p-5">
-            <h2 className="text-sm font-semibold">Choose a learning activity</h2>
+          <section className="panel p-6 sm:p-7">
+            <h2 className="font-display text-base font-semibold tracking-tight">
+              Choose a learning activity
+            </h2>
             <p className="mt-1 text-xs text-muted-foreground">
               Work through these activities to build toward stage mastery.
             </p>
@@ -650,9 +656,9 @@ function RoundsSession() {
                         stageId: selectedStage.id,
                         activityId: activity.id,
                       }}
-                      className="flex items-center gap-3 rounded-xl border border-border p-3 transition-colors hover:border-primary/50"
+                      className="press flex min-h-[44px] items-center gap-3 rounded-2xl border border-border bg-surface-2/40 p-4 transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                     >
-                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                      <span className="icon-tile size-9 rounded-full! bg-primary/10 text-xs font-bold text-primary">
                         {activity.completed ? <Check className="size-4" /> : index + 1}
                       </span>
                       <span className="min-w-0 flex-1">
@@ -698,7 +704,7 @@ function RoundsSession() {
         />
 
         {selectedStage && selectedActivity && (
-          <div className="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-5">
             <p className="text-sm">
               Stage {selectedStage.index + 1}:{" "}
               <span className="font-medium">{selectedStage.title}</span>
@@ -727,7 +733,7 @@ function RoundsSession() {
           <div className="mb-6 grid gap-3 sm:grid-cols-3">
             <Button
               variant="outline"
-              className="h-auto justify-start gap-3 py-3 text-left"
+              className="h-auto min-h-[44px] justify-start gap-3 rounded-2xl! px-5 py-4 text-left"
               onClick={() => startRound("normal")}
             >
               <Play className="size-4 text-primary" />
@@ -738,7 +744,7 @@ function RoundsSession() {
             </Button>
             <Button
               variant="outline"
-              className="h-auto justify-start gap-3 py-3 text-left"
+              className="h-auto min-h-[44px] justify-start gap-3 rounded-2xl! px-5 py-4 text-left"
               onClick={() => startRound("hard")}
             >
               <Flame className="size-4 text-primary" />
@@ -749,7 +755,7 @@ function RoundsSession() {
             </Button>
             <Button
               variant="outline"
-              className="h-auto justify-start gap-3 py-3 text-left"
+              className="h-auto min-h-[44px] justify-start gap-3 rounded-2xl! px-5 py-4 text-left"
               onClick={() => startRound("speed")}
             >
               <Timer className="size-4 text-primary" />
@@ -763,7 +769,7 @@ function RoundsSession() {
           </div>
         )}
 
-        <div className="panel mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="panel mb-6 flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
           <div>
             <p className="text-sm font-medium">Think first</p>
             <p className="text-xs text-muted-foreground">
@@ -780,8 +786,10 @@ function RoundsSession() {
         </div>
 
         {!selectedActivity && (
-          <section className="panel p-5">
-            <h2 className="text-sm font-semibold">Parts of this deck</h2>
+          <section className="panel p-6 sm:p-7">
+            <h2 className="font-display text-base font-semibold tracking-tight">
+              Parts of this deck
+            </h2>
             <p className="mt-1 text-xs text-muted-foreground">
               Quick topic-based practice, separate from the guided Learning Path.
             </p>
@@ -789,11 +797,12 @@ function RoundsSession() {
               {parts.map((p) => (
                 <li key={p.id}>
                   <button
+                    aria-pressed={p.id === part.id}
                     onClick={() => setPartId(p.id)}
                     className={cn(
-                      "w-full rounded-xl border p-3 text-left transition-colors",
+                      "press min-h-[44px] w-full rounded-2xl border p-4 text-left transition-paper hover:-translate-y-px hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                       p.id === part.id
-                        ? "border-primary bg-primary/10"
+                        ? "border-primary/60 bg-primary/10 font-medium shadow-sheet"
                         : "border-border hover:border-primary/50",
                     )}
                   >
@@ -806,7 +815,7 @@ function RoundsSession() {
                         {p.questions.length} cards · {p.due} due
                       </span>
                     </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-hover">
                       <div
                         className="h-full rounded-full bg-primary"
                         style={{ width: `${p.masteryPct}%` }}
@@ -841,11 +850,11 @@ function RoundsSession() {
 
     return shell(
       <div>
-        <div className="panel p-6 text-center">
-          <p className="text-xs uppercase tracking-widest text-muted-foreground">
+        <div className="panel anim-fade-up p-8 text-center sm:p-10">
+          <p className="eyebrow">
             {isBoss ? "Boss round" : `${modeMeta.label} ${roundIndex + 1} complete`}
           </p>
-          <h1 className="mt-2 font-display text-3xl font-bold">
+          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">
             {isBoss ? "Boss defeated" : pct >= 80 ? "Round complete" : "Round done"}
           </h1>
           <div className="mx-auto mt-6 grid max-w-md grid-cols-3 gap-2 sm:gap-4">
@@ -853,7 +862,7 @@ function RoundsSession() {
             <Stat label="XP" value={`+${roundXp}`} />
             <Stat label="Hearts" value={`${hearts}/${MAX_HEARTS}`} />
           </div>
-          <div className="mx-auto mt-6 h-2 max-w-md overflow-hidden rounded-full bg-secondary">
+          <div className="mx-auto mt-6 h-1.5 max-w-md overflow-hidden rounded-full bg-surface-hover">
             <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
           </div>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -939,13 +948,15 @@ function RoundsSession() {
         </div>
 
         {!moreRounds && bossAvailable && bossQuestions.length > 0 && (
-          <div className="panel mt-4 border-warning/40 bg-warning/5 p-5">
+          <div className="panel mt-4 border-warning/30 bg-warning/5 p-5 sm:p-6">
             <div className="flex flex-wrap items-center gap-3">
               <span className="grid size-11 place-items-center rounded-full bg-warning/15 text-warning">
                 <Skull className="size-5" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="font-display text-lg font-bold">The Forgetting Curve</p>
+                <p className="font-display text-lg font-bold tracking-tight">
+                  The Forgetting Curve
+                </p>
                 <p className="text-xs text-muted-foreground">
                   {bossQuestions.length} of your hardest cards, back to back. Perfect answers only.
                 </p>
@@ -969,11 +980,11 @@ function RoundsSession() {
   if (phase === "failed") {
     const canBuy = state.progress.xp >= HEART_COST_XP;
     return shell(
-      <div className="panel p-8 text-center">
-        <span className="mx-auto grid size-14 place-items-center rounded-full bg-destructive/15 text-destructive">
+      <div className="panel anim-fade-up p-8 text-center sm:p-10">
+        <span className="icon-tile mx-auto size-14 rounded-full! bg-destructive/10 text-destructive">
           <Heart className="size-7" />
         </span>
-        <h1 className="mt-4 font-display text-2xl font-bold">Out of hearts</h1>
+        <h1 className="mt-4 font-display text-2xl font-bold tracking-tight">Out of hearts</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           You have {state.progress.xp.toLocaleString()} XP banked. A fresh heart costs{" "}
           {HEART_COST_XP.toLocaleString()} XP.
@@ -1008,11 +1019,11 @@ function RoundsSession() {
     const correctNow = answers.filter((a) => a.correct).length;
     const pct = answeredNow ? Math.round((correctNow / answeredNow) * 100) : 0;
     return shell(
-      <div className="panel p-8 text-center">
-        <span className="mx-auto grid size-14 place-items-center rounded-full bg-primary/15 text-primary">
+      <div className="panel anim-fade-up p-8 text-center sm:p-10">
+        <span className="icon-tile mx-auto size-14 rounded-full! bg-primary/10 text-primary">
           <Trophy className="size-7" />
         </span>
-        <h1 className="mt-4 font-display text-3xl font-bold">Session complete</h1>
+        <h1 className="mt-4 font-display text-3xl font-bold tracking-tight">Session complete</h1>
         <p className="mt-1 text-sm text-muted-foreground">{deck.title}</p>
         <div className="mx-auto mt-6 grid max-w-lg grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
           <Stat label="Accuracy" value={`${pct}%`} />
@@ -1067,7 +1078,7 @@ function RoundsSession() {
 
   return shell(
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+      <div className="panel mb-4 flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <Badge variant="outline" className="capitalize">
             {modeMeta.label}
@@ -1100,7 +1111,7 @@ function RoundsSession() {
       </div>
 
       {isBoss && (
-        <div className="mb-4 rounded-xl border border-warning/40 bg-warning/5 p-3">
+        <div className="mb-4 rounded-2xl border border-warning/30 bg-warning/5 p-4">
           <div className="flex items-center justify-between text-[11px] text-warning">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <Skull className="size-3.5" /> The Forgetting Curve
@@ -1109,7 +1120,7 @@ function RoundsSession() {
               {bossHp}/{bossMax} HP
             </span>
           </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-hover">
             <div
               className="h-full rounded-full bg-warning transition-paper"
               style={{ width: `${bossMax ? (bossHp / bossMax) * 100 : 0}%` }}
@@ -1119,7 +1130,7 @@ function RoundsSession() {
       )}
 
       {settings.showProgressBars && !isBoss && (
-        <div className="mb-5 h-1.5 overflow-hidden rounded-full bg-secondary">
+        <div className="mx-1 mb-5 h-1.5 overflow-hidden rounded-full bg-surface-hover">
           <div
             className="h-full rounded-full bg-primary transition-paper"
             style={{ width: `${roundPct}%` }}
@@ -1127,7 +1138,7 @@ function RoundsSession() {
         </div>
       )}
 
-      <article className="panel p-6 sm:p-8">
+      <article className="panel anim-fade-up p-6 sm:p-10">
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
           <Badge variant="outline">{TYPE_LABELS[question.type]}</Badge>
           <Badge variant="outline" className="capitalize">
@@ -1139,7 +1150,7 @@ function RoundsSession() {
             </Badge>
           )}
           <button
-            className="ml-auto grid min-h-[44px] min-w-[44px] place-items-center"
+            className="press ml-auto grid min-h-[44px] min-w-[44px] place-items-center rounded-full transition-paper hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             aria-label="Bookmark question"
             onClick={() =>
               updateDeck(deck.id, {
@@ -1153,19 +1164,19 @@ function RoundsSession() {
           </button>
         </div>
 
-        <h1 className="mt-4 break-words text-2xl font-semibold leading-snug">
+        <h1 className="mt-5 break-words font-display text-2xl font-semibold leading-snug tracking-tight sm:text-[1.75rem]">
           <MathText text={question.question} />
         </h1>
 
         {showHintText && question.hint && (
-          <p className="mt-3 rounded-lg bg-surface-2/70 px-3 py-2 text-xs text-muted-foreground">
+          <p className="mt-4 rounded-xl bg-surface-2/70 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">
             <Lightbulb className="mr-1 inline size-3.5" />
             <MathText text={question.hint} />
           </p>
         )}
 
         {(isChoice || isTrueFalse) && thinkFirst && !showOptions && (
-          <div className="mt-6 rounded-xl border border-dashed border-border p-5 text-center">
+          <div className="empty-state mt-6 p-6!">
             <p className="text-sm text-muted-foreground">
               Answer it in your head first — that is where the learning happens.
             </p>
@@ -1176,7 +1187,7 @@ function RoundsSession() {
         )}
 
         {isChoice && displayQuestion?.options && showOptions && (
-          <ul className="mt-6 grid gap-2">
+          <ul className="mt-7 grid gap-2.5">
             {displayQuestion.options.map((option, optionIndex) => {
               const gone = eliminated.includes(option);
               const isAnswer = option === displayQuestion.answer;
@@ -1189,17 +1200,20 @@ function RoundsSession() {
                       commit(checkAnswer(question, option) ? "correct" : "incorrect", option);
                     }}
                     className={cn(
-                      "w-full rounded-lg border border-border break-words px-4 py-3 text-left text-sm transition-colors",
-                      !feedback && "hover:border-primary/60",
+                      "press min-h-[44px] w-full break-words rounded-2xl border border-border bg-surface-2/40 px-4 py-3.5 text-left text-sm leading-6 transition-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                      !feedback &&
+                        "hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet",
                       eliminated.includes(option) && "opacity-40 line-through",
-                      selected === option && !feedback && "border-primary bg-primary/10",
+                      selected === option &&
+                        !feedback &&
+                        "border-primary/60 bg-primary/10 font-medium shadow-sheet",
                       (revealed || feedback) &&
                         isAnswer &&
-                        "border-success bg-success/10 text-success",
+                        "border-success/60 bg-success/10 font-medium text-success",
                       feedback &&
                         selected === option &&
                         !isAnswer &&
-                        "border-destructive bg-destructive/10 text-destructive",
+                        "border-destructive/60 bg-destructive/10 font-medium text-destructive",
                       !gone && revealed && !isAnswer && "opacity-70",
                     )}
                   >
@@ -1224,15 +1238,17 @@ function RoundsSession() {
                     commit(checkAnswer(question, option) ? "correct" : "incorrect", option);
                   }}
                   className={cn(
-                    "rounded-lg border border-border py-4 text-sm font-medium capitalize transition-colors hover:border-primary/60",
-                    selected === option && !feedback && "border-primary bg-primary/10",
+                    "press min-h-[44px] rounded-2xl border border-border bg-surface-2/40 px-4 py-4 text-sm font-semibold capitalize transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                    selected === option &&
+                      !feedback &&
+                      "border-primary/60 bg-primary/10 font-medium shadow-sheet",
                     (revealed || feedback) &&
                       isAnswer &&
-                      "border-success bg-success/10 text-success",
+                      "border-success/60 bg-success/10 font-medium text-success",
                     feedback &&
                       selected === option &&
                       !isAnswer &&
-                      "border-destructive bg-destructive/10 text-destructive",
+                      "border-destructive/60 bg-destructive/10 font-medium text-destructive",
                   )}
                 >
                   {option}
@@ -1314,9 +1330,11 @@ function RoundsSession() {
         )}
 
         {revealed && !feedback && (
-          <div className="mt-6 rounded-xl border border-success/40 bg-success/10 p-5">
-            <p className="text-xs uppercase tracking-widest text-success">Answer</p>
-            <p className="mt-2 text-lg font-medium">
+          <div className="mt-6 rounded-2xl border border-success/30 bg-success/10 p-5 sm:p-6">
+            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-success">
+              Answer
+            </p>
+            <p className="mt-2 font-display text-lg font-semibold leading-snug">
               <MathText text={displayAnswer(question)} />
             </p>
             {question.type === "flashcard" && (
@@ -1342,10 +1360,10 @@ function RoundsSession() {
         {feedback && (
           <div
             className={cn(
-              "mt-6 rounded-xl border p-5",
+              "mt-6 rounded-2xl border p-5 sm:p-6",
               feedback.correct
-                ? "border-success/40 bg-success/10"
-                : "border-destructive/40 bg-destructive/10",
+                ? "border-success/30 bg-success/10"
+                : "border-destructive/30 bg-destructive/10",
             )}
           >
             <p
@@ -1389,7 +1407,7 @@ function RoundsSession() {
           <Button
             variant="outline"
             size="sm"
-            className="min-h-[40px]"
+            className="min-h-[44px]"
             disabled={!!feedback || revealed}
             onClick={hint}
           >
@@ -1401,19 +1419,19 @@ function RoundsSession() {
           <Button
             variant="outline"
             size="sm"
-            className="min-h-[40px]"
+            className="min-h-[44px]"
             disabled={!!feedback || revealed}
             onClick={reveal}
           >
             <Eye /> Reveal
           </Button>
-          <Button variant="outline" size="sm" className="min-h-[40px]" onClick={explain}>
+          <Button variant="outline" size="sm" className="min-h-[44px]" onClick={explain}>
             <Sparkles /> Explain
           </Button>
           <Button
             variant={question.tutor ? "secondary" : "outline"}
             size="sm"
-            className="min-h-[40px]"
+            className="min-h-[44px]"
             onClick={() => setTutorOpen((open) => !open)}
             aria-expanded={tutorOpen}
           >
@@ -1422,7 +1440,7 @@ function RoundsSession() {
           <Button
             variant="ghost"
             size="sm"
-            className="ml-auto min-h-[40px]"
+            className="ml-auto min-h-[44px]"
             onClick={() => setNoteOpen((n) => !n)}
           >
             <StickyNote /> Note
@@ -1488,7 +1506,7 @@ function RoundsSession() {
         )}
       </article>
 
-      <p className="mt-4 hidden text-center text-[11px] text-muted-foreground sm:block">
+      <p className="mt-4 hidden text-center font-mono text-[11px] tracking-wide text-muted-foreground sm:block">
         Space reveal · Enter next · H hint · E explain · T tutor
       </p>
     </div>,
@@ -1516,8 +1534,10 @@ function HeartBar({ hearts }: { hearts: number }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-surface-2/60 p-3 sm:p-4">
-      <p className="font-display text-lg font-bold leading-tight">{value}</p>
+    <div className="panel-quiet p-3 sm:p-5">
+      <p className="font-display text-lg font-bold leading-tight tabular-nums tracking-tight">
+        {value}
+      </p>
       <p className="text-[11px] text-muted-foreground">{label}</p>
     </div>
   );
@@ -1527,15 +1547,15 @@ function RecapList({ answers, questions }: { answers: AnswerRecord[]; questions:
   if (!answers.length) return null;
   const byId = new Map(questions.map((q) => [q.id, q]));
   return (
-    <section className="panel mt-4 p-5">
-      <h2 className="text-sm font-semibold">This round, in order</h2>
+    <section className="panel mt-5 p-6 sm:p-7">
+      <h2 className="font-display text-base font-semibold tracking-tight">This round, in order</h2>
       <ul className="mt-3 grid gap-2">
         {answers.map((a, i) => {
           const q = byId.get(a.questionId);
           return (
             <li
               key={`${a.questionId}-${i}`}
-              className="flex items-start gap-2 rounded-lg bg-surface-2/50 px-3 py-2 text-sm"
+              className="flex items-start gap-2.5 rounded-2xl bg-surface-2/50 px-4 py-3 text-sm leading-6"
             >
               <span
                 className={cn(

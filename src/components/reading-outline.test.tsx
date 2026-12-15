@@ -31,7 +31,7 @@ describe("OutlineList (shared reading outline)", () => {
         fractions={{ "module-m1-block-b1-heading-1": 0.5 }}
       />,
     );
-    expect(html).toContain("bg-primary/10 font-medium text-primary");
+    expect(html).toContain("bg-primary/10 font-semibold text-primary");
     expect(html).toContain('aria-label="Read 50% of Section one"');
     expect(html).toContain('aria-valuenow="50"');
   });
@@ -40,7 +40,7 @@ describe("OutlineList (shared reading outline)", () => {
     const html = renderToStaticMarkup(
       <OutlineList headings={[]} showObjectives={false} activeId={null} />,
     );
-    expect(html).toBe('<ol class="space-y-0.5"></ol>');
+    expect(html).toBe('<ol class="space-y-1"></ol>');
   });
 });
 

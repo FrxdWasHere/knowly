@@ -5,22 +5,31 @@ import {
   ArrowUpRight,
   BookOpen,
   Check,
-  ChevronDown,
+  ClipboardList,
+  Gauge,
   GraduationCap,
+  Hammer,
   Layers,
   LockKeyhole,
   Menu,
+  MessageCircle,
+  MonitorSmartphone,
   NotebookPen,
   Printer,
+  RotateCw,
+  ShieldCheck,
   Sparkles,
   Target,
+  Trophy,
   Users,
-  Zap,
+  WifiOff,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { InstallAppButton } from "@/components/app-install";
 import { CopyrightNotice } from "@/components/copyright-notice";
 import { LandingDeveloperHatch } from "@/components/landing-developer-hatch";
+import { PaperTexture } from "@/components/paper-texture";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
@@ -31,14 +40,32 @@ import {
 } from "@/lib/post-signin-redirect";
 import { isDevHatchEnabled } from "@/lib/developer-mode";
 import { CONTACT_ISSUES_URL, SITE_NAME, canonicalUrl, socialImageMeta } from "@/lib/site-metadata";
-import heroClassmates from "@/assets/landing/hero-classmates.webp";
-import workflowNotebook from "@/assets/landing/workflow-notebook.webp";
-import workflowLaptopNotes from "@/assets/landing/workflow-laptop-notes.webp";
-import workflowHomework from "@/assets/landing/workflow-homework.webp";
-import studyLibrary from "@/assets/landing/study-library.webp";
-import resourceTextbook from "@/assets/landing/resource-textbook.webp";
-import resourceDeskBooks from "@/assets/landing/resource-desk-books.webp";
-import resourceBinder from "@/assets/landing/resource-binder.webp";
+
+/**
+ * Landing (Bound Edition): premium SaaS structure — floating sheet header,
+ * hero with a framed product screenshot, subject marquee, workspace
+ * overview, feature bento, honest proof band, audience, privacy, Prompt
+ * Forge, FAQ, footer. Structure reimplemented from free sources (21st.dev
+ * hero/bento shortlist and Magic UI marquee/bento, MIT/inspiration-only;
+ * MiniDev UI / Kairo Blocks Lite spacing, MIT) — no code vendored, no
+ * stock photography, no invented metrics, testimonials, logos or pricing.
+ *
+ * Imagery is real in-app screenshots captured after the redo lands. Until
+ * then each slot renders a styled placeholder; dropping the .webp files
+ * into src/assets/landing/ (dashboard, daily-review, print-studio, decks,
+ * chat) makes them appear on the next build with no code change, and a
+ * missing file never breaks the build (glob simply finds nothing).
+ */
+const LANDING_SHOTS = import.meta.glob<string>("../assets/landing/*.webp", {
+  eager: true,
+  query: "?url",
+  import: "default",
+});
+
+function landingShot(file: string): string | undefined {
+  const key = Object.keys(LANDING_SHOTS).find((path) => path.endsWith(`/${file}`));
+  return key ? LANDING_SHOTS[key] : undefined;
+}
 
 export const Route = createFileRoute("/")({
   ssr: false,
@@ -71,232 +98,39 @@ export const Route = createFileRoute("/")({
 });
 
 const NAV_LINKS = [
-  ["#platform", "Workspace"],
-  ["#workflows", "How it works"],
+  ["#how-it-works", "How it works"],
+  ["#what-you-get", "What you get"],
   ["#privacy", "Privacy"],
   ["#faq", "FAQ"],
 ] as const;
 
 const SUBJECTS = [
-  "Araling Panlipunan",
-  "Filipino",
-  "ValEd",
+  "Mathematics",
   "Science",
-  "MAPEH",
   "English",
-  "TLE",
-  "Computer",
-  "CLE",
-  "Math",
+  "Filipino",
+  "History",
+  "Biology",
+  "Chemistry",
+  "Literature",
+  "Geography",
+  "Computer studies",
+  "Values education",
+  "Social studies",
 ] as const;
 
-const WORKSPACE_CARDS = [
-  {
-    icon: NotebookPen,
-    title: "Notes and notebooks",
-    description: "Class notes, cheat sheets, and reviewer pages that stay organised by subject.",
-    tone: "bg-block-lemon",
-  },
-  {
-    icon: Layers,
-    title: "Decks and flashcards",
-    description: "Make cards from your notes, import decks you already have, and print them on A4.",
-    tone: "bg-block-sky",
-  },
-  {
-    icon: BookOpen,
-    title: "Courses and modules",
-    description:
-      "Lessons with questions built in, so reading and checking yourself happen together.",
-    tone: "bg-block-mint",
-  },
-  {
-    icon: Target,
-    title: "Daily Review",
-    description: "Spaced review brings back the tricky cards before they disappear from memory.",
-    tone: "bg-block-pink",
-  },
-] as const;
-
-const WORKFLOWS = [
-  {
-    title: "Start with the reviewer, not a blank page",
-    body: "Bring the notes and pointers you already have. Knowly turns them into cheat sheets and decks you can actually study from, instead of another formatting project.",
-    link: "See the workspace",
-    href: "#platform",
-    image: workflowNotebook,
-    alt: "A student writing geometry notes in a grid notebook on a wooden desk.",
-    tone: "bg-block-coral",
-  },
-  {
-    title: "Print flashcards that line up",
-    body: "Tile cards on A4, cut along the guides, and flip the sheet for duplex backs that match. Paper still works when the battery does not.",
-    link: "How printing works",
-    href: "#faq",
-    image: workflowHomework,
-    alt: "A student writing in a notebook beside an open textbook and reviewer sheets.",
-    tone: "bg-block-sky",
-  },
-  {
-    title: "Mock tests before the real one",
-    body: "Mixed question banks and timed practice, so exam day feels like a repeat instead of a surprise.",
-    link: "Try the demo",
-    href: "/login",
-    image: workflowLaptopNotes,
-    alt: "A student taking notes in an agenda beside a laptop and printed pages.",
-    tone: "bg-block-lemon",
-  },
-  {
-    title: "Review a little, often",
-    body: "Daily Review queues what is due, streaks keep the habit honest, and progress shows what is clicking and what needs another look.",
-    link: "Start studying",
-    href: "/login",
-    image: studyLibrary,
-    alt: "A student writing notes at a library desk with bookshelves behind her.",
-    tone: "bg-block-mint",
-  },
-  {
-    title: "Share it with the class",
-    body: "Reviewers are better shared. Send a deck or cheat sheet to classmates, study in rooms together, and keep the group chat in the same place.",
-    link: "Who it is for",
-    href: "#who",
-    image: resourceTextbook,
-    alt: "A hand annotating a textbook page with a pencil at a sunlit desk.",
-    tone: "bg-block-grape",
-  },
-] as const;
-
-const ROLES = [
-  {
-    icon: GraduationCap,
-    title: "Students",
-    description: "One place for notes, decks, and reviews, instead of twelve open tabs.",
-    tone: "bg-block-coral",
-  },
-  {
-    icon: Users,
-    title: "Classmates sharing reviewers",
-    description: "Make the reviewer once, share it with the class, and study the same material.",
-    tone: "bg-block-sky",
-  },
-  {
-    icon: NotebookPen,
-    title: "Note-takers",
-    description: "Cheat sheets and notebooks that print beautifully when you need paper.",
-    tone: "bg-block-lemon",
-  },
-  {
-    icon: Layers,
-    title: "Flashcard people",
-    description: "Decks with spaced review, mixed mocks, and true duplex printing.",
-    tone: "bg-block-mint",
-  },
-  {
-    icon: Printer,
-    title: "Print-first studiers",
-    description: "Exams, cheat sheets, and cards laid out for real paper sizes and real printers.",
-    tone: "bg-block-pink",
-  },
-  {
-    icon: Zap,
-    title: "Last-minute reviewers",
-    description: "Daily Review and mock tests that point at exactly what to look at next.",
-    tone: "bg-block-grape",
-  },
-] as const;
-
-const RESOURCES = [
-  {
-    tag: "Guide",
-    title: "Getting started with Knowly",
-    body: "Bring your notes, make your first deck, and set up Daily Review in a few minutes.",
-    image: resourceDeskBooks,
-    alt: "Open books and a notebook on a wooden study desk.",
-    href: "/login",
-    link: "Start now",
-  },
-  {
-    tag: "Printing",
-    title: "Flashcards on paper, properly",
-    body: "Multi-card sheets, cut guides, and duplex backs that line up on a home printer.",
-    image: resourceBinder,
-    alt: "A student with an open textbook and a blue binder on a white desk.",
-    href: "#faq",
-    link: "Read the FAQ",
-  },
-  {
-    tag: "Help",
-    title: "Questions or a bug to report?",
-    body: "Knowly is built in the open. File an issue on GitHub and it gets looked at.",
-    image: resourceTextbook,
-    alt: "A hand annotating a textbook page with a pencil at a sunlit desk.",
-    href: CONTACT_ISSUES_URL,
-    link: "Open GitHub issues",
-  },
-] as const;
-
-const FAQS = [
-  {
-    question: "Is Knowly really free?",
-    answer:
-      "Yes. Knowly is free forever, with no subscription and no ads. It was built by a Grade 10 student for classmates, and the code is source-available under CC BY-NC-SA 4.0.",
-  },
-  {
-    question: "Do I need an account?",
-    answer:
-      "No. You can keep your whole study space local on your device. A free account is only needed if you want sync across devices and the social features like friends, chat, and study rooms.",
-  },
-  {
-    question: "Does it work offline?",
-    answer:
-      "Yes. Knowly is local-first: your notes, decks, and reviews live on your device and keep working without internet. Sync catches up when you are back online.",
-  },
-  {
-    question: "Can I print my flashcards and reviewers?",
-    answer:
-      "Yes. Flashcards tile onto A4 with cut guides and duplex backs, and cheat sheets, exams, courses, and modules all have print layouts with themes.",
-  },
-  {
-    question: "Does Knowly use AI?",
-    answer:
-      "Knowly itself calls no AI service. Prompt Forge writes a good prompt from your material so you can paste it into your own LLM, then bring the result back as a deck or course.",
-  },
-  {
-    question: "Can I look around before signing up?",
-    answer:
-      "Yes. The demo profile, Alex, is fully offline sample data with decks, courses, and friends, so you can click through everything without an account.",
-  },
-] as const;
-
-const focusRing =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
-
-function Eyebrow({ children, dark = false }: { children: string; dark?: boolean }) {
-  return (
-    <p
-      className={`inline-flex rounded-full border-2 px-3.5 py-1.5 text-xs font-bold ${
-        dark
-          ? "border-white/70 text-white"
-          : "border-black bg-white text-black dark:border-border dark:bg-surface dark:text-foreground"
-      }`}
-    >
-      {children}
-    </p>
-  );
-}
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 function Landing() {
-  // Dark-mode note: the proof band, privacy panel, Prompt Forge panel and
-  // DashboardPreview are intentional brand bands / a keep-light product
-  // mock — they stay bright in dark mode, like the --block-* fills. Only
-  // the chrome around them adapts.
   const navigate = useNavigate();
-  const { state, hydrated } = useKnowly();
+  const { state, hydrated, updateSettings } = useKnowly();
   const { configured, loading: authLoading, user, isDemoSession } = useAuth();
   const { status: cloudStatus } = useCloudSync();
   const [hatchTaps, setHatchTaps] = useState(0);
   const [hatchOpen, setHatchOpen] = useState(false);
-  const [workflow, setWorkflow] = useState(0);
+  const potatoMode = state.settings.potatoMode;
+  const calmTexture = potatoMode || state.settings.reducedMotion;
 
   const tapPreviewControl = () => {
     if (hatchTaps >= 6) {
@@ -324,9 +158,19 @@ function Landing() {
       }),
       onboardingComplete: state.onboardingComplete,
     });
+    // A signed-in account whose cloud state is still loading goes through
+    // /login, which holds until the account's own state is known instead of
+    // routing on the previous account's (or the default) local flag.
     void navigate({ to: destination ?? "/login" });
   };
 
+  // Already signed in? Skip the landing page and go straight to the app —
+  // no click needed. A demo session counts as signed in here, so loading
+  // Alex's demo bounces straight into the dashboard instead of leaving
+  // the landing page's sign-in buttons staring back. Logged-out visitors
+  // stay here, including a user who just signed out (their local workspace
+  // is still complete, and bouncing them back into the dashboard would
+  // make sign-out look broken).
   const landingRedirect = resolveLandingRedirect({
     authLoading,
     hydrated,
@@ -345,66 +189,81 @@ function Landing() {
     }
   }, [landingRedirect, navigate]);
 
-  const activeWorkflow = WORKFLOWS[workflow];
-
   return (
-    <div className="min-h-screen overflow-hidden bg-[#FFFBF5] text-black dark:bg-background dark:text-foreground">
-      <header className="sticky top-0 z-40 border-b-2 border-black bg-[#FFFBF5] dark:border-border dark:bg-surface">
-        <div className="mx-auto flex max-w-7xl items-center gap-2 px-3 py-2.5 sm:gap-4 sm:px-8 sm:py-3">
+    <div className="min-h-screen overflow-x-clip bg-background text-foreground">
+      {/* Floating sheet header, inset like the app shell's header bar. */}
+      <header className="sticky top-3 z-40 px-3 sm:px-5">
+        <div className="panel mx-auto flex max-w-6xl items-center gap-1.5 px-3 py-2 sm:gap-3 sm:px-4">
           <Link
             to="/"
-            className="flex min-w-0 shrink-0 items-center gap-2"
+            className={`flex min-h-11 min-w-0 shrink-0 items-center gap-2.5 rounded-full pr-1 ${FOCUS_RING}`}
             aria-label="Knowly home"
           >
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl border-2 border-black bg-block-coral shadow-[3px_3px_0_0_var(--shadow-ink)] sm:size-10">
-              <Logo className="size-6" />
+            <span className="icon-tile size-10 shrink-0 bg-primary/10">
+              <Logo className="size-6" alt="" />
             </span>
-            <span className="font-display text-lg font-bold tracking-tight sm:text-xl">Knowly</span>
+            <span className="hidden font-display text-lg font-bold tracking-tight min-[420px]:inline">
+              Knowly
+            </span>
           </Link>
 
           <nav
             aria-label="Sections"
-            className="hidden min-w-0 flex-1 items-center justify-center gap-1 md:flex"
+            className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex"
           >
             {NAV_LINKS.map(([href, label]) => (
               <a
                 key={href}
                 href={href}
-                className={`shrink-0 rounded-md px-3 py-2 text-sm font-medium text-black/75 transition-colors hover:bg-block-lemon hover:text-black dark:text-foreground/75 dark:hover:text-black ${focusRing}`}
+                className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-3.5 text-sm font-semibold text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground ${FOCUS_RING}`}
               >
                 {label}
               </a>
             ))}
           </nav>
 
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
-            <InstallAppButton className="hidden lg:inline-flex" />
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <InstallAppButton className="hidden xl:inline-flex" />
+            {/* Potato Mode, reachable signed-out (Fred): toggles the same
+                app-wide setting Settings uses, so the homepage calms the
+                moment it is pressed and the choice persists. */}
+            <button
+              type="button"
+              aria-pressed={potatoMode}
+              aria-label={`Potato Mode ${potatoMode ? "on" : "off"}. Turn it ${potatoMode ? "off" : "on"} to ${potatoMode ? "restore motion and decoration" : "calm motion and decoration for slower devices"}.`}
+              title="Potato Mode: calm motion and decoration for slower devices"
+              onClick={() => updateSettings({ potatoMode: !potatoMode })}
+              className={`press inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition-paper ${FOCUS_RING} ${
+                potatoMode
+                  ? "border-primary/40 bg-primary/10 text-primary"
+                  : "border-border bg-surface text-muted-foreground shadow-sheet hover:bg-surface-2 hover:text-foreground"
+              }`}
+            >
+              <Gauge className="size-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Potato</span>
+              <span aria-hidden="true">{potatoMode ? "On" : "Off"}</span>
+            </button>
             {isDemoSession ? (
               <Link
                 to="/dashboard"
-                className={`hidden rounded-lg px-3 py-2 text-sm font-semibold transition-colors hover:bg-block-lemon hover:text-black md:inline-flex ${focusRing}`}
+                className={`hidden min-h-11 items-center rounded-full px-3.5 text-sm font-semibold text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground md:inline-flex ${FOCUS_RING}`}
               >
                 Open workspace
               </Link>
             ) : (
               <Link
                 to="/login"
-                className={`hidden rounded-lg px-3 py-2 text-sm font-semibold transition-colors hover:bg-block-lemon hover:text-black md:inline-flex ${focusRing}`}
+                className={`hidden min-h-11 items-center rounded-full px-3.5 text-sm font-semibold text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground md:inline-flex ${FOCUS_RING}`}
               >
                 Sign in
               </Link>
             )}
-            <button
-              type="button"
-              onClick={openApp}
-              disabled={authLoading}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border-2 border-black bg-primary px-3 py-2 text-sm font-bold text-white shadow-[3px_3px_0_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[4px_4px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60 sm:gap-2 sm:px-4 ${focusRing}`}
-            >
+            <Button type="button" onClick={openApp} disabled={authLoading} className="press">
               {authLoading ? "Loading…" : "Try Knowly"}
-              <ArrowUpRight className="size-4" />
-            </button>
+              <ArrowUpRight aria-hidden="true" />
+            </Button>
             <details
-              className="relative md:hidden"
+              className="relative lg:hidden"
               onClick={(event) => {
                 if (event.target instanceof Element && event.target.closest("a")) {
                   event.currentTarget.open = false;
@@ -413,19 +272,19 @@ function Landing() {
             >
               <summary
                 aria-label="Open site navigation"
-                className="grid size-9 cursor-pointer list-none place-items-center rounded-lg border-2 border-black bg-white shadow-[2px_2px_0_0_var(--shadow-ink)] [&::-webkit-details-marker]:hidden dark:border-border dark:bg-surface"
+                className={`grid size-11 cursor-pointer list-none place-items-center rounded-full border border-border bg-surface shadow-sheet transition-paper hover:bg-surface-2 [&::-webkit-details-marker]:hidden ${FOCUS_RING}`}
               >
-                <Menu className="size-4" />
+                <Menu className="size-5" aria-hidden="true" />
               </summary>
               <nav
                 aria-label="Mobile sections"
-                className="absolute right-0 top-full z-50 mt-2 w-52 rounded-xl border-2 border-black bg-[#FFFBF5] p-2 text-black shadow-[4px_4px_0_0_var(--shadow-ink)] dark:border-border dark:bg-surface dark:text-foreground"
+                className="panel absolute right-0 top-full z-50 mt-2 w-60 p-2 shadow-float"
               >
                 {NAV_LINKS.map(([href, label]) => (
                   <a
                     key={href}
                     href={href}
-                    className="block rounded-lg px-3 py-2.5 text-sm font-semibold hover:bg-block-lemon hover:text-black"
+                    className={`flex min-h-11 items-center rounded-2xl px-3.5 text-sm font-semibold transition-paper hover:bg-surface-2 ${FOCUS_RING}`}
                   >
                     {label}
                   </a>
@@ -433,14 +292,14 @@ function Landing() {
                 {isDemoSession ? (
                   <Link
                     to="/dashboard"
-                    className="mt-1 block rounded-lg border-t border-black/15 px-3 py-2.5 text-sm font-semibold hover:bg-block-lemon hover:text-black dark:border-border"
+                    className={`mt-1 flex min-h-11 items-center rounded-2xl border-t border-border px-3.5 text-sm font-semibold transition-paper hover:bg-surface-2 ${FOCUS_RING}`}
                   >
                     Open workspace
                   </Link>
                 ) : (
                   <Link
                     to="/login"
-                    className="mt-1 block rounded-lg border-t border-black/15 px-3 py-2.5 text-sm font-semibold hover:bg-block-lemon hover:text-black dark:border-border"
+                    className={`mt-1 flex min-h-11 items-center rounded-2xl border-t border-border px-3.5 text-sm font-semibold transition-paper hover:bg-surface-2 ${FOCUS_RING}`}
                   >
                     Sign in
                   </Link>
@@ -452,673 +311,604 @@ function Landing() {
       </header>
 
       <main>
-        {/* 1 — Hero */}
-        <section className="border-b-2 border-black bg-block-sky/25 px-5 pb-14 pt-12 sm:px-8 sm:pt-16 dark:border-border dark:bg-surface">
-          <div className="mx-auto max-w-7xl text-center">
-            <p className="inline-flex items-center gap-2 rounded-md border-2 border-black bg-white px-3 py-1.5 text-xs font-bold text-black">
-              <span className="rounded-sm bg-block-coral px-1.5 py-0.5 text-[11px] font-bold text-black">
-                New
-              </span>
-              Made by a student. For students.
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </p>
-            <h1 className="mx-auto mt-6 max-w-3xl font-display text-[clamp(2.75rem,6vw,5rem)] font-bold leading-[0.98] tracking-[-0.04em]">
-              A study app
-              <br />
-              that <span className="bg-block-coral px-2 text-black">gets you.</span>
-            </h1>
-            <p className="mx-auto mt-6 max-w-xl text-lg leading-8 text-black/75 dark:text-foreground/75">
-              Notes, flashcards, reviewers, and reviews in one place — built by someone who is in
-              this with you.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={openApp}
-                disabled={authLoading}
-                className={`inline-flex items-center gap-2 rounded-lg border-2 border-black bg-primary px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-[5px_5px_0_0_var(--shadow-ink)] disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
-              >
-                {authLoading ? "Loading…" : "Start studying"}
-                <ArrowRight className="size-4" />
-              </button>
-              <a
-                href="#platform"
-                className={`rounded-lg border-2 border-black bg-white px-5 py-3 font-bold text-black shadow-[4px_4px_0_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 hover:bg-block-lemon ${focusRing}`}
-              >
-                Take a look around.
-              </a>
-            </div>
-            <ul className="mt-7 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm font-medium text-black/70 dark:text-foreground/70">
-              {["Free, with no subscription.", "Free account sync.", "Works offline."].map(
-                (item) => (
-                  <li key={item} className="inline-flex items-center gap-1.5">
-                    <Check className="size-4 text-success" />
-                    {item}
-                  </li>
-                ),
-              )}
-            </ul>
-
-            <div className="dot-grid relative isolate mx-auto mt-12 max-w-6xl overflow-hidden rounded-2xl border-2 border-black bg-white text-left shadow-[8px_8px_0_0_var(--shadow-ink)]">
-              <img
-                src={heroClassmates}
-                alt="Three classmates studying together outdoors with a notebook and a laptop."
-                className="h-64 w-full object-cover sm:h-96"
-                loading="eager"
-              />
-              <div aria-hidden="true" className="absolute right-6 top-6 hidden gap-0 sm:flex">
-                <span className="size-14 rounded-full border-2 border-black bg-block-grape" />
-                <span className="-ml-3 size-14 rounded-full border-2 border-black bg-block-sky" />
-                <span className="-ml-3 size-14 rounded-full border-2 border-black bg-block-lemon" />
-              </div>
-              <div className="absolute bottom-5 left-5 max-w-xs rounded-xl border-2 border-black bg-white p-4 text-black shadow-[4px_4px_0_0_var(--shadow-ink)]">
-                <p className="flex items-center gap-2 font-display font-bold">
-                  <span className="grid size-8 place-items-center rounded-md border-2 border-black bg-block-coral">
-                    <Target className="size-4" />
-                  </span>
-                  Daily Review
-                </p>
-                <p className="mt-2 text-sm leading-6 text-black/70">
-                  12 cards are due. A little progress still counts.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 2 — Subjects strip */}
-        <section
-          aria-label="Subjects"
-          className="overflow-hidden border-b-2 border-black py-10 dark:border-border"
-        >
-          <h2 className="px-5 text-center font-display text-2xl font-bold tracking-tight sm:text-3xl">
-            Reviewers for the subjects you actually take
-          </h2>
-          <div className="relative mt-8">
-            <div className="landing-marquee flex w-max items-center gap-4 pr-4">
-              {[...SUBJECTS, ...SUBJECTS].map((subject, index) => (
-                <span
-                  key={`${subject}-${index}`}
-                  aria-hidden={index >= SUBJECTS.length}
-                  className={`whitespace-nowrap rounded-lg border-2 border-black bg-white px-5 py-3 font-display text-lg font-bold text-black shadow-[3px_3px_0_0_var(--shadow-ink)] dark:border-border dark:bg-surface dark:text-foreground ${
-                    index >= SUBJECTS.length ? "landing-marquee-duplicate" : ""
-                  }`}
-                >
-                  {subject}
-                </span>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 3 — Workspace overview */}
-        <section id="platform" className="scroll-mt-24 px-5 py-16 sm:px-8 sm:py-24">
-          <div className="mx-auto max-w-7xl text-center">
-            <Eyebrow>The Knowly workspace</Eyebrow>
-            <h2 className="mx-auto mt-5 max-w-2xl font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-              Put your whole study life in one place
-            </h2>
-            <p className="mx-auto mt-5 max-w-xl leading-7 text-black/70 dark:text-foreground/70">
-              Notes, decks, courses, and reviews belong together. Knowly keeps them in one workspace
-              that makes sense to you — not to another app company.
-            </p>
-            <button
-              type="button"
-              onClick={openApp}
-              disabled={authLoading}
-              className={`mt-7 inline-flex items-center gap-2 rounded-lg border-2 border-black bg-primary px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
-            >
-              {authLoading ? "Loading…" : "Explore the workspace"}
-            </button>
-
-            <div className="mt-12 grid gap-4 text-left sm:grid-cols-2 lg:grid-cols-4">
-              {WORKSPACE_CARDS.map((card) => (
-                <article
-                  key={card.title}
-                  className="flex flex-col rounded-xl border-2 border-black bg-white p-5 text-black shadow-[4px_4px_0_0_var(--shadow-ink)] transition-paper hover:-translate-y-1 dark:border-border dark:bg-surface dark:text-foreground"
-                >
-                  <h3 className="font-display text-xl font-bold">{card.title}</h3>
-                  <div
+        {/* Hero */}
+        <section className="relative isolate overflow-hidden px-5 pb-16 pt-12 sm:px-8 sm:pb-20 sm:pt-16">
+          <PaperTexture calm={calmTexture} />
+          <div className="relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[0.92fr_1.08fr] lg:gap-14">
+            <div className="anim-fade-up max-w-xl">
+              <p className="chip">
+                <GraduationCap className="size-3.5 text-primary" aria-hidden="true" />
+                Made by a student. For students.
+              </p>
+              <h1 className="mt-6 font-display text-[clamp(2.75rem,6vw,4.75rem)] font-bold leading-[1.02] tracking-[-0.03em]">
+                A study app
+                <br />
+                that{" "}
+                <span className="relative inline-block text-primary">
+                  gets you.
+                  <svg
                     aria-hidden="true"
-                    className={`dot-grid-soft mt-5 grid h-32 place-items-center rounded-lg border-2 border-black ${card.tone}`}
+                    viewBox="0 0 220 14"
+                    preserveAspectRatio="none"
+                    className="landing-pen-underline absolute -bottom-2 left-0 h-3 w-full text-primary"
                   >
-                    <card.icon className="size-12 text-black" />
-                  </div>
-                  <p className="mt-5 flex-1 text-sm leading-6 text-black/70 dark:text-foreground/70">
-                    {card.description}
-                  </p>
-                  <ArrowRight className="mt-4 size-4 self-end" aria-hidden="true" />
-                </article>
-              ))}
+                    <path
+                      d="M3 10 C 60 3, 150 3, 217 8"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </span>
+              </h1>
+              <p className="mt-6 max-w-lg text-lg leading-8 text-muted-foreground">
+                No lectures about “unlocking your potential.” Just the notes, flashcards, and
+                reviews you need, in one place, built by someone who’s in this with you. Create a
+                free account to sync across devices, or keep your study space local. Knowly is free
+                forever either way.
+              </p>
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  size="lg"
+                  onClick={openApp}
+                  disabled={authLoading}
+                  className="press"
+                >
+                  {authLoading ? "Loading…" : "Start studying"}
+                  <ArrowRight aria-hidden="true" />
+                </Button>
+                <Button asChild variant="outline" size="lg" className="press">
+                  <a href="#what-you-get">Take a look around</a>
+                </Button>
+              </div>
+              <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-muted-foreground">
+                {["Free, with no subscription.", "Free account sync.", "Works offline."].map(
+                  (item) => (
+                    <li key={item} className="inline-flex items-center gap-1.5">
+                      <Check className="size-4 text-success" aria-hidden="true" />
+                      {item}
+                    </li>
+                  ),
+                )}
+              </ul>
             </div>
 
-            <div className="relative mx-auto mt-14 max-w-4xl text-left">
-              <div
+            <div className="relative">
+              <span
                 aria-hidden="true"
-                className="absolute -inset-2 rotate-1 rounded-2xl border-2 border-black bg-block-grape"
-              />
-              <div className="relative z-10">
-                <DashboardPreview onSecretTap={tapPreviewControl} />
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 4 — Study workflows */}
-        <section
-          id="workflows"
-          className="scroll-mt-24 border-y-2 border-black bg-white px-5 py-16 sm:px-8 sm:py-24 dark:border-border dark:bg-surface"
-        >
-          <div className="mx-auto max-w-7xl">
-            <h2 className="max-w-xl font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-              You are studying, but the needle is not moving
-            </h2>
-            <p className="mt-5 max-w-xl leading-7 text-black/70 dark:text-foreground/70">
-              Rereading notes only gets you so far. Knowly turns the material you already have into
-              reviewers, cards, mocks, and reviews that actually stick.
-            </p>
-
-            <div className="mt-12 grid items-start gap-10 lg:grid-cols-2">
-              <div className="divide-y-2 divide-black/15 border-y-2 border-black dark:divide-border dark:border-border">
-                {WORKFLOWS.map((item, index) => {
-                  const open = workflow === index;
-                  return (
-                    <div key={item.title}>
-                      <button
-                        type="button"
-                        aria-expanded={open}
-                        onClick={() => setWorkflow(index)}
-                        className={`flex w-full items-center justify-between gap-4 py-5 text-left ${focusRing}`}
-                      >
-                        <span className="font-display text-xl font-bold leading-snug sm:text-2xl">
-                          {item.title}
-                        </span>
-                        <ChevronDown
-                          aria-hidden="true"
-                          className={`size-5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
-                        />
-                      </button>
-                      {open && (
-                        <div className="pb-6">
-                          <p className="max-w-lg leading-7 text-black/70 dark:text-foreground/70">
-                            {item.body}
-                          </p>
-                          {item.href.startsWith("/") ? (
-                            <Link
-                              to="/login"
-                              className={`mt-3 inline-flex items-center gap-1.5 font-bold underline decoration-2 underline-offset-4 hover:text-primary ${focusRing}`}
-                            >
-                              {item.link}
-                              <ArrowRight className="size-4" aria-hidden="true" />
-                            </Link>
-                          ) : (
-                            <a
-                              href={item.href}
-                              className={`mt-3 inline-flex items-center gap-1.5 font-bold underline decoration-2 underline-offset-4 hover:text-primary ${focusRing}`}
-                            >
-                              {item.link}
-                              <ArrowRight className="size-4" aria-hidden="true" />
-                            </a>
-                          )}
-                          <img
-                            src={item.image}
-                            alt={item.alt}
-                            loading="lazy"
-                            className="mt-5 aspect-[3/2] w-full rounded-xl border-2 border-black object-cover lg:hidden"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className={`relative isolate hidden p-6 lg:block ${activeWorkflow.tone}`}>
-                <img
-                  key={activeWorkflow.image}
-                  src={activeWorkflow.image}
-                  alt={activeWorkflow.alt}
-                  loading="lazy"
-                  className="aspect-[4/3] w-full border-2 border-black object-cover shadow-[8px_8px_0_0_var(--shadow-ink)]"
-                />
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 5 — Honest proof band */}
-        <section className="relative isolate overflow-hidden bg-[#1d1430] px-5 py-16 text-white sm:px-8 sm:py-24">
-          <div
-            aria-hidden="true"
-            className="absolute -right-24 -top-24 flex rotate-12 gap-0 opacity-90"
-          >
-            <span className="size-40 rounded-full bg-block-coral" />
-            <span className="-ml-10 size-40 rounded-full bg-block-pink" />
-            <span className="-ml-10 size-40 rounded-full bg-block-grape" />
-          </div>
-          <div className="relative z-10 mx-auto max-w-7xl">
-            <div className="text-center">
-              <Eyebrow dark>Built for real classwork</Eyebrow>
-              <h2 className="mx-auto mt-5 max-w-2xl font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-                Made for term reviewers, not demos
-              </h2>
-              <p className="mx-auto mt-5 max-w-xl leading-7 text-white/80">
-                Knowly grew out of Grade 10 second-term reviewers shared with classmates. No fake
-                testimonials, no invented numbers — just what it does.
-              </p>
-            </div>
-
-            <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <article className="rounded-xl border-2 border-black bg-white p-5 text-black">
-                <p className="font-display text-4xl font-bold">Free</p>
-                <p className="mt-2 text-sm leading-6 text-black/70">
-                  Forever, with no subscription and no ads.
-                </p>
-                <p className="mt-6 border-t border-black/15 pt-3 text-sm font-bold">Knowly</p>
-              </article>
-              <article className="rounded-xl border-2 border-black bg-white p-5 text-black">
-                <p className="font-display text-4xl font-bold">Offline</p>
-                <p className="mt-2 text-sm leading-6 text-black/70">
-                  Local-first, so studying works with or without internet.
-                </p>
-                <p className="mt-6 border-t border-black/15 pt-3 text-sm font-bold">Your device</p>
-              </article>
-              <article className="overflow-hidden rounded-xl border-2 border-black bg-white text-black sm:col-span-2">
-                <img
-                  src={studyLibrary}
-                  alt="A student writing notes at a library desk with bookshelves behind her."
-                  loading="lazy"
-                  className="h-44 w-full object-cover"
-                />
-                <div className="p-5">
-                  <p className="leading-7">
-                    Reviewers, decks, and mock tests for the subjects on your schedule — AP,
-                    Filipino, Science, Math, and the rest.
-                  </p>
-                  <p className="mt-4 border-t border-black/15 pt-3 text-sm font-bold">
-                    Grade 10 subjects
-                  </p>
-                </div>
-              </article>
-              <article className="overflow-hidden rounded-xl border-2 border-black bg-white text-black sm:col-span-2">
-                <img
-                  src={workflowHomework}
-                  alt="A student writing in a notebook beside an open textbook and reviewer sheets."
-                  loading="lazy"
-                  className="h-44 w-full object-cover"
-                />
-                <div className="p-5">
-                  <p className="leading-7">
-                    Print flashcards and cheat sheets on real paper, with cut guides and duplex
-                    backs that line up.
-                  </p>
-                  <p className="mt-4 border-t border-black/15 pt-3 text-sm font-bold">
-                    Print studio
-                  </p>
-                </div>
-              </article>
-              <article className="rounded-xl border-2 border-black bg-white p-5 text-black">
-                <p className="font-display text-4xl font-bold">0</p>
-                <p className="mt-2 text-sm leading-6 text-black/70">
-                  Trackers, analytics, or ads. Your study habits stay yours.
-                </p>
-                <p className="mt-6 border-t border-black/15 pt-3 text-sm font-bold">Privacy</p>
-              </article>
-              <article className="rounded-xl border-2 border-black bg-white p-5 text-black">
-                <p className="font-display text-4xl font-bold">A4</p>
-                <p className="mt-2 text-sm leading-6 text-black/70">
-                  Multi-card sheets with true duplex alignment for home printers.
-                </p>
-                <p className="mt-6 border-t border-black/15 pt-3 text-sm font-bold">Flashcards</p>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        {/* 6 — Who it is for */}
-        <section id="who" className="scroll-mt-24 px-5 py-16 sm:px-8 sm:py-24">
-          <div className="mx-auto max-w-7xl text-center">
-            <Eyebrow>For every kind of studier</Eyebrow>
-            <h2 className="mx-auto mt-5 max-w-2xl font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-              From scattered notes to a system that sticks
-            </h2>
-            <p className="mx-auto mt-5 max-w-xl leading-7 text-black/70 dark:text-foreground/70">
-              However you study, Knowly meets you there — no perfect system required before you can
-              start.
-            </p>
-            <div className="mt-12 grid gap-4 text-left sm:grid-cols-2 lg:grid-cols-3">
-              {ROLES.map((role) => (
-                <article
-                  key={role.title}
-                  className="rounded-xl border-2 border-black bg-white p-6 text-black shadow-[4px_4px_0_0_var(--shadow-ink)] transition-paper hover:-translate-y-1 dark:border-border dark:bg-surface dark:text-foreground"
-                >
-                  <span
-                    className={`grid size-12 place-items-center rounded-lg border-2 border-black ${role.tone}`}
-                  >
-                    <role.icon className="size-6 text-black" />
-                  </span>
-                  <h3 className="mt-14 font-display text-xl font-bold">{role.title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-black/70 dark:text-foreground/70">
-                    {role.description}
-                  </p>
-                  <ArrowRight className="mt-4 size-4" aria-hidden="true" />
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 7 — Privacy / local-first */}
-        <section
-          id="privacy"
-          className="dot-grid-soft scroll-mt-24 border-y-2 border-black px-5 py-16 sm:px-8 sm:py-24 dark:border-border"
-        >
-          <div className="mx-auto max-w-4xl border-2 border-black bg-block-sky/30 px-6 py-14 text-center text-black shadow-[10px_10px_0_0_var(--shadow-ink)] sm:px-12 dark:border-border dark:text-foreground">
-            <Eyebrow>Privacy first</Eyebrow>
-            <h2 className="mx-auto mt-5 max-w-xl font-display text-4xl font-bold leading-tight tracking-tight">
-              Your study life stays yours
-            </h2>
-            <p className="mx-auto mt-5 max-w-xl leading-7 text-black/75 dark:text-foreground/75">
-              Knowly is local-first: your library lives on your device, sync is optional, and there
-              is no tracking or advertising. New chat attachments are private to your thread; older
-              uploads may still be reachable by their original link until deleted, as the privacy
-              policy explains. You can delete your account in the app, and if deletion is
-              unavailable for any reason, the operator can do it on request.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <Link
-                to="/privacy"
-                className={`inline-flex items-center gap-2 rounded-lg border-2 border-black bg-primary px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 hover:bg-primary-hover ${focusRing}`}
+                className="landing-float-chip chip absolute -left-3 top-10 z-10 hidden rotate-[-2deg] bg-surface px-3.5 py-2 text-[13px] shadow-lift lg:inline-flex"
               >
-                <LockKeyhole className="size-4" aria-hidden="true" />
-                Read the privacy policy
-              </Link>
-              <span className="rounded-md border-2 border-black bg-white px-3 py-2 text-sm font-bold text-black">
-                No ads, no analytics. No subscription.
+                <RotateCw className="size-3.5 text-primary" /> Daily Review is ready
               </span>
+              <span
+                aria-hidden="true"
+                className="landing-float-chip landing-float-chip--late chip absolute -right-2 bottom-14 z-10 hidden rotate-[1.5deg] bg-surface px-3.5 py-2 text-[13px] shadow-lift lg:inline-flex"
+              >
+                <Printer className="size-3.5 text-primary" /> A4 reviewer, print-ready
+              </span>
+              <ScreenshotSlot
+                file="dashboard.webp"
+                label="Knowly dashboard"
+                alt="The Knowly dashboard, showing today's review queue, study progress, and recent decks."
+                caption="Your home screen: what’s due, what’s next, and where you left off."
+                eager
+                onSecretTap={tapPreviewControl}
+                className="anim-fade-up shadow-float"
+              />
             </div>
           </div>
         </section>
 
-        {/* 8 — Resources */}
+        <SubjectMarquee calm={potatoMode || state.settings.reducedMotion} />
+
+        {/* Workspace overview */}
         <section className="px-5 py-16 sm:px-8 sm:py-24">
-          <div className="mx-auto max-w-7xl">
-            <h2 className="max-w-xl font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-              Learn more about studying with Knowly
-            </h2>
-            <div className="mt-12 flex snap-x gap-4 overflow-x-auto pb-4">
-              {RESOURCES.map((resource) => (
-                <article
-                  key={resource.title}
-                  className="flex w-[85vw] max-w-md shrink-0 snap-start flex-col overflow-hidden rounded-xl border-2 border-black bg-[#1d1430] text-white shadow-[6px_6px_0_0_var(--shadow-ink)] sm:w-[26rem]"
-                >
-                  <img
-                    src={resource.image}
-                    alt={resource.alt}
-                    loading="lazy"
-                    className="h-48 w-full object-cover"
-                  />
-                  <div className="flex flex-1 flex-col p-6">
-                    <span className="w-fit rounded-full bg-block-coral px-3 py-1 text-xs font-bold text-black">
-                      {resource.tag}
+          <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2 lg:gap-16">
+            <div>
+              <p className="eyebrow">One workspace</p>
+              <h2 className="mt-3 max-w-md font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+                Less app juggling. More actual studying.
+              </h2>
+              <p className="mt-4 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
+                You already have enough tabs open. Knowly brings the parts of studying that work
+                together, without making you learn a whole new productivity religion.
+              </p>
+              <ul className="mt-8 space-y-5">
+                {[
+                  {
+                    icon: Hammer,
+                    title: "Make the materials, not busywork.",
+                    description:
+                      "Turn notes and PDFs into flashcards, or bring in the decks you already have. Spend your time learning, not formatting.",
+                  },
+                  {
+                    icon: Target,
+                    title: "Know what to study next.",
+                    description:
+                      "Smart reviews help you revisit the tricky stuff before it disappears from your memory. No guessing, no guilt trip.",
+                  },
+                  {
+                    icon: NotebookPen,
+                    title: "Keep your study life in one place.",
+                    description:
+                      "Notes, decks, courses, and progress belong together. Your study setup should make sense to you — not another app company.",
+                  },
+                ].map((tool) => (
+                  <li key={tool.title} className="flex gap-4">
+                    <span className="icon-tile size-11 bg-primary/10 text-primary">
+                      <tool.icon className="size-5" aria-hidden="true" />
                     </span>
-                    <h3 className="mt-4 font-display text-2xl font-bold leading-tight">
-                      {resource.title}
-                    </h3>
-                    <p className="mt-3 flex-1 text-sm leading-6 text-white/80">{resource.body}</p>
-                    {resource.href.startsWith("http") ? (
-                      <a
-                        href={resource.href}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={`mt-5 inline-flex items-center gap-1.5 font-bold underline decoration-2 underline-offset-4 hover:text-block-lemon ${focusRing}`}
-                      >
-                        {resource.link}
-                        <ArrowRight className="size-4" aria-hidden="true" />
-                      </a>
-                    ) : resource.href.startsWith("/") ? (
-                      <Link
-                        to="/login"
-                        className={`mt-5 inline-flex items-center gap-1.5 font-bold underline decoration-2 underline-offset-4 hover:text-block-lemon ${focusRing}`}
-                      >
-                        {resource.link}
-                        <ArrowRight className="size-4" aria-hidden="true" />
-                      </Link>
-                    ) : (
-                      <a
-                        href={resource.href}
-                        className={`mt-5 inline-flex items-center gap-1.5 font-bold underline decoration-2 underline-offset-4 hover:text-block-lemon ${focusRing}`}
-                      >
-                        {resource.link}
-                        <ArrowRight className="size-4" aria-hidden="true" />
-                      </a>
-                    )}
+                    <div className="min-w-0">
+                      <h3 className="font-display text-lg font-semibold leading-snug">
+                        {tool.title}
+                      </h3>
+                      <p className="mt-1 max-w-xl text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
+                        {tool.description}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <ScreenshotSlot
+              file="decks.webp"
+              label="Deck library"
+              alt="The Knowly deck library, showing study decks grouped by subject with their card counts."
+              caption="Every deck, course and notebook in one library — yours, on your device."
+            />
+          </div>
+        </section>
+
+        {/* Workflows / features bento */}
+        <section id="what-you-get" className="scroll-mt-28 px-5 py-16 sm:px-8 sm:py-24">
+          <div className="mx-auto max-w-6xl">
+            <div className="grid gap-6 md:grid-cols-[0.8fr_1.2fr] md:items-end">
+              <div>
+                <p className="eyebrow">The useful stuff</p>
+                <h2 className="mt-3 max-w-md font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+                  Built around how studying actually happens.
+                </h2>
+              </div>
+              <p className="max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
+                Review a little every day, print the reviewer the night before, then duel a
+                classmate after class. One app, the whole routine.
+              </p>
+            </div>
+
+            <div className="bento-grid mt-10 md:grid-cols-3">
+              <article className="bento-cell block-hover md:col-span-2">
+                <div className="grid items-center gap-6 sm:grid-cols-2">
+                  <div>
+                    <span className="icon-tile size-11 bg-primary/10 text-primary">
+                      <RotateCw className="size-5" aria-hidden="true" />
+                    </span>
+                    <h3 className="mt-4 font-display text-xl font-semibold">Daily Review</h3>
+                    <p className="mt-2 text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
+                      Spaced repetition brings cards back right before you forget them, so a short
+                      session keeps a whole subject alive.
+                    </p>
                   </div>
+                  <ScreenshotSlot
+                    file="daily-review.webp"
+                    label="Daily Review"
+                    alt="A Daily Review flashcard in Knowly, with Again, Good and Easy grading buttons."
+                    caption="Cards return right before you forget them."
+                    compact
+                  />
+                </div>
+              </article>
+
+              <article className="bento-cell block-hover">
+                <span className="icon-tile size-11 bg-accent/10 text-accent">
+                  <Layers className="size-5" aria-hidden="true" />
+                </span>
+                <h3 className="mt-4 font-display text-xl font-semibold">Decks your way</h3>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
+                  Flashcards, multiple choice, matching, ordering and more — make them by hand,
+                  import what you have, or generate a set and check it.
+                </p>
+              </article>
+
+              <article className="bento-cell block-hover">
+                <span className="icon-tile size-11 bg-accent/10 text-accent">
+                  <BookOpen className="size-5" aria-hidden="true" />
+                </span>
+                <h3 className="mt-4 font-display text-xl font-semibold">Courses and modules</h3>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
+                  Whole subjects broken into lessons with checkpoints, so “study Science” becomes a
+                  list you can actually finish.
+                </p>
+              </article>
+
+              <article className="bento-cell block-hover md:col-span-2">
+                <div className="grid items-center gap-6 sm:grid-cols-2">
+                  <ScreenshotSlot
+                    file="print-studio.webp"
+                    label="Print studio"
+                    alt="Knowly's print studio laying out flashcards and a reviewer sheet for A4 printing."
+                    caption="Reviewers and flashcard sheets that line up after cutting."
+                    compact
+                  />
+                  <div>
+                    <span className="icon-tile size-11 bg-primary/10 text-primary">
+                      <Printer className="size-5" aria-hidden="true" />
+                    </span>
+                    <h3 className="mt-4 font-display text-xl font-semibold">
+                      Print it, hold it, learn it
+                    </h3>
+                    <p className="mt-2 text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
+                      Cheat sheets, exam papers and multi-card flashcard sheets with backs that line
+                      up after cutting — made for the printer you actually have.
+                    </p>
+                  </div>
+                </div>
+              </article>
+
+              <article className="bento-cell block-hover md:col-span-2">
+                <div className="grid items-center gap-6 sm:grid-cols-2">
+                  <div>
+                    <span className="icon-tile size-11 bg-primary/10 text-primary">
+                      <MessageCircle className="size-5" aria-hidden="true" />
+                    </span>
+                    <h3 className="mt-4 font-display text-xl font-semibold">
+                      Study with your class
+                    </h3>
+                    <p className="mt-2 text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
+                      Friends, group chat, duels and weekly leagues. Share a reviewer with the
+                      class, then settle who actually read it.
+                    </p>
+                    <p className="mt-4 flex flex-wrap gap-2">
+                      <span className="chip">
+                        <Trophy className="size-3.5" aria-hidden="true" /> Weekly leagues
+                      </span>
+                      <span className="chip">
+                        <Users className="size-3.5" aria-hidden="true" /> Friends only
+                      </span>
+                    </p>
+                  </div>
+                  <ScreenshotSlot
+                    file="chat.webp"
+                    label="Class chat"
+                    alt="A Knowly group chat where classmates share a Science reviewer and arrange a duel."
+                    caption="Reviewers, duels and leagues with the people you study with."
+                    compact
+                  />
+                </div>
+              </article>
+
+              <article className="bento-cell block-hover">
+                <span className="icon-tile size-11 bg-accent/10 text-accent">
+                  <NotebookPen className="size-5" aria-hidden="true" />
+                </span>
+                <h3 className="mt-4 font-display text-xl font-semibold">Notebooks too</h3>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
+                  Handwritten pages and notes live beside your decks, not in a separate app you
+                  forget to open.
+                </p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        {/* Honest proof band: only claims that are true by construction. */}
+        <section aria-label="What Knowly promises" className="px-5 sm:px-8">
+          <div className="panel mx-auto max-w-6xl border-t-4 border-t-primary/70 px-6 py-8 sm:px-10">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4">
+              {[
+                { value: "Free", label: "No subscription, no paid tier" },
+                { value: "Offline", label: "Your library works without a connection" },
+                { value: "0", label: "Trackers, ads or analytics" },
+                { value: "A4", label: "Print-ready reviewers and flashcards" },
+              ].map((proof) => (
+                <div key={proof.label}>
+                  <dt className="kpi-label">{proof.label}</dt>
+                  <dd className="kpi-value mt-2 text-primary">{proof.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        {/* How it works */}
+        <section id="how-it-works" className="scroll-mt-28 px-5 py-16 sm:px-8 sm:py-24">
+          <div className="mx-auto grid max-w-6xl gap-10 md:grid-cols-[0.8fr_1.2fr]">
+            <div>
+              <p className="eyebrow">No big setup</p>
+              <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+                Start where you are.
+              </h2>
+              <p className="mt-4 max-w-md leading-7 text-muted-foreground">
+                Use the notes you already have. Pick the tools that help. You don’t need a perfect
+                system before you can get started.
+              </p>
+            </div>
+            <ol className="panel divide-y divide-border px-6 sm:px-8">
+              {[
+                {
+                  title: "Bring your study stuff.",
+                  description: "Add notes, PDFs, or flashcards you’ve already made.",
+                },
+                {
+                  title: "Pick what helps today.",
+                  description: "Make cards, review a deck, write notes, or work through a course.",
+                },
+                {
+                  title: "Keep moving at your pace.",
+                  description: "See what’s clicking and what could use another look.",
+                },
+              ].map((step, index) => (
+                <li key={step.title} className="flex gap-5 py-6">
+                  <span className="icon-tile size-9 shrink-0 bg-primary/10 font-mono text-sm font-semibold text-primary">
+                    {index + 1}
+                  </span>
+                  <div>
+                    <h3 className="font-display text-lg font-semibold">{step.title}</h3>
+                    <p className="mt-1 text-sm leading-6 text-muted-foreground sm:text-base">
+                      {step.description}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* Who it's for */}
+        <section className="px-5 pb-16 sm:px-8 sm:pb-24">
+          <div className="mx-auto max-w-6xl">
+            <p className="eyebrow">Who it’s for</p>
+            <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+              If you have an exam coming, you’re in the right place.
+            </h2>
+            <div className="bento-grid mt-10 md:grid-cols-3">
+              {[
+                {
+                  icon: GraduationCap,
+                  title: "Students cramming honestly",
+                  description:
+                    "Pointers in, reviewer out. Daily Review keeps last week’s lesson from evaporating before the quiz.",
+                },
+                {
+                  icon: Users,
+                  title: "Classes that share",
+                  description:
+                    "One person makes the reviewer, everyone studies from it — then duels and leagues keep it friendly.",
+                },
+                {
+                  icon: MonitorSmartphone,
+                  title: "Old laptops welcome",
+                  description:
+                    "Knowly runs in the browser, works offline, and Potato Mode calms the decoration down for slower devices.",
+                },
+              ].map((audience) => (
+                <article key={audience.title} className="bento-cell block-hover">
+                  <span className="icon-tile size-11 bg-primary/10 text-primary">
+                    <audience.icon className="size-5" aria-hidden="true" />
+                  </span>
+                  <h3 className="mt-4 font-display text-xl font-semibold">{audience.title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
+                    {audience.description}
+                  </p>
                 </article>
               ))}
             </div>
           </div>
         </section>
 
-        {/* 9 — Prompt Forge */}
-        <section className="px-5 pb-16 sm:px-8 sm:pb-24">
-          <div className="relative isolate mx-auto max-w-7xl overflow-hidden rounded-2xl border-2 border-black bg-block-pink/40 px-6 py-16 text-center text-black sm:px-12 sm:py-20 dark:border-border dark:text-foreground">
-            <div aria-hidden="true" className="absolute inset-0">
-              <span className="absolute left-[6%] top-8 size-10 bg-block-coral" />
-              <span className="absolute left-[14%] top-24 size-10 bg-white" />
-              <span className="absolute bottom-10 left-[10%] size-12 bg-[#1d1430]" />
-              <span className="absolute right-[8%] top-10 size-12 bg-[#1d1430]" />
-              <span className="absolute bottom-16 right-[14%] size-10 bg-block-coral" />
-              <span className="absolute bottom-8 right-[26%] size-8 bg-white" />
-            </div>
-            <div className="relative z-10">
-              <Eyebrow>Prompt Forge</Eyebrow>
-              <h2 className="mx-auto mt-5 max-w-2xl font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-                Bring your own AI, keep your material
+        {/* Privacy / local-first */}
+        <section id="privacy" className="scroll-mt-28 px-5 pb-16 sm:px-8 sm:pb-24">
+          <div className="panel mx-auto grid max-w-6xl gap-8 px-6 py-10 sm:px-10 lg:grid-cols-[auto_1fr_auto] lg:items-center">
+            <span className="icon-tile size-14 bg-primary/10 text-primary">
+              <LockKeyhole className="size-6" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="eyebrow">Privacy, plainly</p>
+              <h2 className="mt-2 font-display text-2xl font-bold tracking-tight sm:text-3xl">
+                Your study life is yours.
               </h2>
-              <p className="mx-auto mt-5 max-w-xl leading-7 text-black/75 dark:text-foreground/75">
-                Knowly calls no AI service. Prompt Forge turns your notes into a sharp prompt for
-                the LLM you already use, then imports the result as a deck or course.
+              <p className="mt-3 max-w-2xl leading-7 text-muted-foreground">
+                Knowly is local-first: your library can live entirely on your device. Sign in or
+                create a free account only if you want it in sync across devices. Your study habits
+                are never used for ads, and there is no subscription.
               </p>
-              <button
-                type="button"
-                onClick={openApp}
-                disabled={authLoading}
-                className={`mt-8 inline-flex items-center gap-2 rounded-lg border-2 border-black bg-primary px-5 py-3 font-bold text-white shadow-[4px_4px_0_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
-              >
-                <Sparkles className="size-4" aria-hidden="true" />
-                {authLoading ? "Loading…" : "Try Prompt Forge"}
-              </button>
+              <p className="mt-5 flex flex-wrap gap-2">
+                <span className="chip">
+                  <ShieldCheck className="size-3.5" aria-hidden="true" /> No ads, no analytics
+                </span>
+                <span className="chip">
+                  <WifiOff className="size-3.5" aria-hidden="true" /> Works offline
+                </span>
+                <span className="chip">
+                  <Check className="size-3.5" aria-hidden="true" /> Export your library anytime
+                </span>
+              </p>
+            </div>
+            <Button asChild variant="outline" size="lg" className="press w-fit">
+              <Link to="/privacy">Read the privacy policy</Link>
+            </Button>
+          </div>
+        </section>
+
+        {/* Prompt Forge */}
+        <section className="px-5 pb-16 sm:px-8 sm:pb-24">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-2 lg:gap-16">
+            <div>
+              <p className="eyebrow">Prompt Forge</p>
+              <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+                Bring your own AI. Knowly checks the homework.
+              </h2>
+              <p className="mt-4 max-w-xl leading-7 text-muted-foreground sm:text-lg sm:leading-8">
+                Knowly never sends your materials to an AI provider. Prompt Forge writes the prompt,
+                you paste it into the AI you already use, and Knowly validates what comes back
+                before it becomes a deck, course or reviewer.
+              </p>
+              <ol className="mt-8 grid gap-3 sm:grid-cols-3">
+                {[
+                  { step: "Forge", detail: "Pick a subject and pointers." },
+                  { step: "Paste", detail: "Run it in your AI of choice." },
+                  { step: "Check", detail: "Knowly validates the result." },
+                ].map((item, index) => (
+                  <li key={item.step} className="panel-quiet p-4">
+                    <p className="font-mono text-xs font-semibold text-primary">0{index + 1}</p>
+                    <p className="mt-1.5 font-display text-base font-semibold">{item.step}</p>
+                    <p className="mt-1 text-sm leading-5 text-muted-foreground">{item.detail}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="panel p-6 sm:p-8">
+              <div className="flex items-center justify-between gap-3">
+                <p className="eyebrow">Prompt Forge · Science</p>
+                <span className="chip">
+                  <Sparkles className="size-3.5" aria-hidden="true" /> Copy prompt
+                </span>
+              </div>
+              <div className="panel-quiet mt-5 p-5 font-mono text-[13px] leading-6">
+                <p>Make a reviewer from these pointers.</p>
+                <p>Return Knowly JSON only.</p>
+                <p>Every answer needs an explanation.</p>
+              </div>
+              <p className="mt-5 flex items-center gap-2 text-sm font-semibold">
+                <Check className="size-4 text-success" aria-hidden="true" />
+                Import-ready when it comes back — no account with an AI required by Knowly.
+              </p>
+              <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
+                <ClipboardList className="size-4 shrink-0" aria-hidden="true" />
+                Decks, courses, modules and reviewers all forge the same way.
+              </p>
             </div>
           </div>
         </section>
 
-        {/* 10 — FAQ */}
-        <section
-          id="faq"
-          className="scroll-mt-24 border-t-2 border-black px-5 py-16 sm:px-8 sm:py-24 dark:border-border"
-        >
-          <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.8fr_1.2fr]">
-            <h2 className="max-w-sm font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-              Frequently asked questions about Knowly
+        {/* FAQ */}
+        <section id="faq" className="scroll-mt-28 px-5 pb-16 sm:px-8 sm:pb-24">
+          <div className="mx-auto max-w-3xl">
+            <p className="eyebrow text-center">Questions</p>
+            <h2 className="mt-3 text-center font-display text-3xl font-bold tracking-tight sm:text-4xl">
+              Asked by students, answered plainly.
             </h2>
-            <div className="divide-y-2 divide-black/15 border-2 border-black bg-white text-black dark:divide-border dark:border-border dark:bg-surface dark:text-foreground">
-              {FAQS.map((faq, index) => (
-                <details key={faq.question} open={index === 0} className="group">
+            <div className="panel mt-10 divide-y divide-border px-6 sm:px-8">
+              {[
+                {
+                  q: "Is Knowly really free?",
+                  a: "Yes. There is no subscription, paid tier or trial, and accounts and sync are free too. The core study service stays free for as long as Knowly is offered.",
+                },
+                {
+                  q: "Do I need an account?",
+                  a: "No. You can study locally on this device with no email or password. An account only adds sync across devices and the social features — friends, chat, duels and leagues.",
+                },
+                {
+                  q: "Does it work offline?",
+                  a: "Yes. Your library lives on your device first, so decks, reviews and notebooks keep working without a connection. Sync catches up when you are back online.",
+                },
+                {
+                  q: "Does Knowly send my notes to an AI?",
+                  a: "No. Prompt Forge creates text for you to copy into an AI you choose; Knowly itself does not send your study materials to any AI provider.",
+                },
+                {
+                  q: "Can I print my flashcards and reviewers?",
+                  a: "Yes — that is a headline feature. Multi-card flashcard sheets with aligned backs, cheat sheets and exam papers are laid out for ordinary A4 printing.",
+                },
+                {
+                  q: "My laptop is old. Will it cope?",
+                  a: "That is who Potato Mode is for: it calms motion and decoration across the app. You can switch it on right from the top of this page.",
+                },
+              ].map((item) => (
+                <details key={item.q} className="group py-2">
                   <summary
-                    className={`flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-5 font-display text-lg font-bold [&::-webkit-details-marker]:hidden ${focusRing}`}
+                    className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-2 py-2 font-display text-base font-semibold sm:text-lg [&::-webkit-details-marker]:hidden ${FOCUS_RING}`}
                   >
-                    {faq.question}
-                    <span className="grid size-8 shrink-0 place-items-center rounded-md border-2 border-black bg-block-sky/40">
-                      <ChevronDown
-                        aria-hidden="true"
-                        className="size-4 transition-transform group-open:rotate-180"
-                      />
+                    {item.q}
+                    <span
+                      aria-hidden="true"
+                      className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-muted-foreground transition-paper group-open:rotate-45"
+                    >
+                      +
                     </span>
                   </summary>
-                  <p className="max-w-2xl px-5 pb-6 leading-7 text-black/70 dark:text-foreground/70">
-                    {faq.answer}
-                  </p>
+                  <p className="px-2 pb-4 pt-1 leading-7 text-muted-foreground">{item.a}</p>
                 </details>
               ))}
             </div>
           </div>
         </section>
-      </main>
 
-      {/* 11 — Footer */}
-      <footer className="bg-[#1d1430] px-5 pb-10 pt-16 text-white sm:px-8">
-        <div className="mx-auto max-w-7xl">
-          <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
-            <nav aria-label="Workspace">
-              <h2 className="flex items-center gap-2 border-b border-white/25 pb-3 font-display font-bold">
-                Workspace <ArrowRight className="size-4" aria-hidden="true" />
-              </h2>
-              <ul className="mt-4 space-y-2.5 text-sm text-white/80">
-                <li>
-                  <a className="hover:text-block-lemon" href="#platform">
-                    Notes and notebooks
-                  </a>
-                </li>
-                <li>
-                  <a className="hover:text-block-lemon" href="#platform">
-                    Decks and flashcards
-                  </a>
-                </li>
-                <li>
-                  <a className="hover:text-block-lemon" href="#platform">
-                    Courses and modules
-                  </a>
-                </li>
-                <li>
-                  <a className="hover:text-block-lemon" href="#platform">
-                    Daily Review
-                  </a>
-                </li>
-              </ul>
-            </nav>
-            <nav aria-label="Study tools">
-              <h2 className="flex items-center gap-2 border-b border-white/25 pb-3 font-display font-bold">
-                Study tools <ArrowRight className="size-4" aria-hidden="true" />
-              </h2>
-              <ul className="mt-4 space-y-2.5 text-sm text-white/80">
-                <li>
-                  <a className="hover:text-block-lemon" href="#workflows">
-                    Reviewers
-                  </a>
-                </li>
-                <li>
-                  <a className="hover:text-block-lemon" href="#workflows">
-                    Flashcard printing
-                  </a>
-                </li>
-                <li>
-                  <a className="hover:text-block-lemon" href="#workflows">
-                    Mock tests
-                  </a>
-                </li>
-                <li>
-                  <a className="hover:text-block-lemon" href="#who">
-                    Who it is for
-                  </a>
-                </li>
-              </ul>
-            </nav>
-            <nav aria-label="Resources">
-              <h2 className="flex items-center gap-2 border-b border-white/25 pb-3 font-display font-bold">
-                Resources <ArrowRight className="size-4" aria-hidden="true" />
-              </h2>
-              <ul className="mt-4 space-y-2.5 text-sm text-white/80">
-                <li>
-                  <a className="hover:text-block-lemon" href="#faq">
-                    FAQ
-                  </a>
-                </li>
-                <li>
-                  <a
-                    className="hover:text-block-lemon"
-                    href={CONTACT_ISSUES_URL}
-                    target="_blank"
-                    rel="noreferrer"
+        {/* Final CTA */}
+        <section className="px-5 pb-20 sm:px-8">
+          <div className="panel relative mx-auto max-w-6xl overflow-hidden px-6 py-12 sm:px-10 sm:py-14">
+            <PaperTexture calm={calmTexture} />
+            <div className="relative flex flex-col gap-8 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="eyebrow">You’ve got this</p>
+                <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold tracking-tight sm:text-4xl">
+                  Let’s make studying a little less painful.
+                </h2>
+                <p className="mt-3 max-w-xl leading-7 text-muted-foreground">
+                  Already have an account?{" "}
+                  <Link
+                    to="/login"
+                    className={`font-semibold text-primary underline underline-offset-4 hover:text-primary-hover ${FOCUS_RING}`}
                   >
-                    Contact / report an issue
-                  </a>
-                </li>
-                <li>
-                  <Link className="hover:text-block-lemon" to="/login">
-                    Demo profile
-                  </Link>
-                </li>
-                <li>
-                  <Link className="hover:text-block-lemon" to="/login">
                     Sign in
-                  </Link>
-                </li>
-              </ul>
-            </nav>
-            <nav aria-label="Knowly">
-              <h2 className="flex items-center gap-2 border-b border-white/25 pb-3 font-display font-bold">
-                Knowly <ArrowRight className="size-4" aria-hidden="true" />
-              </h2>
-              <ul className="mt-4 space-y-2.5 text-sm text-white/80">
-                <li>
-                  <a className="hover:text-block-lemon" href="#privacy">
-                    Privacy first
-                  </a>
-                </li>
-                <li>
-                  <Link className="hover:text-block-lemon" to="/privacy">
-                    Privacy policy
-                  </Link>
-                </li>
-                <li>
-                  <Link className="hover:text-block-lemon" to="/terms">
-                    Terms of use
-                  </Link>
-                </li>
-              </ul>
-              <button
+                  </Link>{" "}
+                  and pick up where you left off. New here? Create one for free — or just start
+                  locally. Knowly is free forever, with no subscription.
+                </p>
+              </div>
+              <Button
                 type="button"
+                size="lg"
                 onClick={openApp}
                 disabled={authLoading}
-                className={`mt-6 inline-flex items-center gap-2 rounded-lg border-2 border-black bg-white px-4 py-2.5 font-bold text-black shadow-[3px_3px_0_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 hover:bg-block-lemon disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
+                className="press w-fit shrink-0"
               >
-                {authLoading ? "Loading…" : "Start studying"}
-              </button>
-              <div className="mt-3">
-                <InstallAppButton />
-              </div>
-            </nav>
+                {authLoading ? "Loading…" : "Try Knowly"}
+                <ArrowUpRight aria-hidden="true" />
+              </Button>
+            </div>
           </div>
+        </section>
+      </main>
 
-          <div className="mt-14 flex flex-col gap-5 border-t border-white/25 pt-7 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex items-center gap-3">
-              <span className="grid size-10 place-items-center rounded-lg border-2 border-black bg-block-coral">
-                <Logo className="size-6" />
-              </span>
-              <div>
-                <p className="font-display text-xl font-bold">Knowly</p>
-                <p className="text-sm text-white/70">Made with students in mind.</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/75">
-              <CopyrightNotice />
-              <Link to="/privacy" className="underline underline-offset-4 hover:text-block-lemon">
-                Privacy policy
-              </Link>
-              <Link to="/terms" className="underline underline-offset-4 hover:text-block-lemon">
-                Terms of use
-              </Link>
-              <a
-                href={CONTACT_ISSUES_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="underline underline-offset-4 hover:text-block-lemon"
-              >
-                GitHub
-              </a>
+      <footer className="border-t border-border">
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-10 sm:px-8 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-3">
+            <span className="icon-tile size-10 bg-primary/10">
+              <Logo className="size-6" alt="" />
+            </span>
+            <div>
+              <p className="font-display font-bold leading-tight">Knowly</p>
+              <p className="text-sm text-muted-foreground">Made with students in mind.</p>
             </div>
           </div>
+          <nav aria-label="Legal" className="flex flex-wrap gap-x-2 gap-y-1 text-sm font-semibold">
+            {(
+              [
+                ["/privacy", "Privacy policy"],
+                ["/terms", "Terms of use"],
+                ["/login", "Sign in"],
+              ] as const
+            ).map(([to, label]) => (
+              <Link
+                key={to}
+                to={to}
+                className={`inline-flex min-h-11 items-center rounded-full px-3 text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground ${FOCUS_RING}`}
+              >
+                {label}
+              </Link>
+            ))}
+            <a
+              href={CONTACT_ISSUES_URL}
+              target="_blank"
+              rel="noreferrer"
+              className={`inline-flex min-h-11 items-center rounded-full px-3 text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground ${FOCUS_RING}`}
+            >
+              Contact / report an issue
+            </a>
+          </nav>
+          <CopyrightNotice className="text-sm text-muted-foreground" />
         </div>
       </footer>
       <LandingDeveloperHatch open={hatchOpen} onOpenChange={setHatchOpen} />
@@ -1126,146 +916,134 @@ function Landing() {
   );
 }
 
-function DashboardPreview({ onSecretTap }: { onSecretTap: () => void }) {
+/**
+ * Subject marquee (Magic UI pattern, reimplemented): the track content is
+ * duplicated once for the loop, the copy is aria-hidden, and under Potato
+ * Mode / reduced motion it renders as a static wrapped list instead.
+ */
+function SubjectMarquee({ calm }: { calm: boolean }) {
+  const [prefersReduced, setPrefersReduced] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setPrefersReduced(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
+  const still = calm || prefersReduced;
+  const row = (hidden: boolean) => (
+    <ul aria-hidden={hidden || undefined} className="flex shrink-0 items-center gap-3 pr-3">
+      {SUBJECTS.map((subject) => (
+        <li key={subject} className="chip whitespace-nowrap px-3.5 py-1.5 text-[13px]">
+          {subject}
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
-    <div
-      role="img"
-      aria-label="Preview of the Knowly home screen, showing a study dashboard, review progress, and recent decks."
-      className="min-w-0 overflow-hidden rounded-xl border-2 border-black bg-white text-black shadow-[8px_8px_0_0_var(--shadow-ink)] sm:rounded-2xl"
-    >
-      <div className="flex h-10 items-center gap-2 border-b-2 border-black px-4">
-        {isDevHatchEnabled() ? (
+    <section aria-label="Subjects you can study with Knowly" className="px-5 sm:px-8">
+      <div className="mx-auto max-w-6xl">
+        <p className="eyebrow text-center">Whatever subject is next</p>
+        {still ? (
+          <div className="mt-5 flex flex-wrap justify-center">{row(false)}</div>
+        ) : (
+          <div className="marquee mt-5">
+            <div className="marquee-track">
+              {row(false)}
+              {row(true)}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Framed screenshot slot. The real capture (src/assets/landing/<file>)
+ * slots in when present; until then — or if the image fails to load — a
+ * styled placeholder panel sits behind it, so the layout never shifts and
+ * the build never breaks on a missing asset.
+ */
+function ScreenshotSlot({
+  file,
+  label,
+  alt,
+  caption,
+  compact = false,
+  eager = false,
+  onSecretTap,
+  className = "",
+}: {
+  file: string;
+  label: string;
+  alt: string;
+  caption: string;
+  compact?: boolean;
+  eager?: boolean;
+  onSecretTap?: () => void;
+  className?: string;
+}) {
+  const src = landingShot(file);
+  const [failed, setFailed] = useState(false);
+  const showImage = Boolean(src) && !failed;
+
+  return (
+    <figure className={`panel min-w-0 overflow-hidden ${className}`}>
+      <div className="flex h-11 items-center gap-1 border-b border-border px-3">
+        {onSecretTap && isDevHatchEnabled() ? (
           <button
             type="button"
             aria-label="Preview window control"
             title=""
             onClick={onSecretTap}
-            className="size-2.5 rounded-full border border-black bg-block-coral focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          />
+            className={`grid size-8 place-items-center rounded-full ${FOCUS_RING}`}
+          >
+            <span className="size-2.5 rounded-full bg-primary/70" aria-hidden="true" />
+          </button>
         ) : (
-          <span className="size-2.5 rounded-full border border-black bg-block-coral" />
+          <span className="grid size-8 place-items-center" aria-hidden="true">
+            <span className="size-2.5 rounded-full bg-primary/70" />
+          </span>
         )}
-        <span className="size-2.5 rounded-full border border-black bg-block-lemon" />
-        <span className="size-2.5 rounded-full border border-black bg-block-mint" />
-        <span className="ml-2 truncate text-xs font-medium text-black/70">
-          knowly.app / dashboard
-        </span>
+        <span className="size-2.5 rounded-full bg-surface-hover" aria-hidden="true" />
+        <span className="size-2.5 rounded-full bg-surface-hover" aria-hidden="true" />
+        <span className="ml-2 truncate font-mono text-xs text-muted-foreground">{label}</span>
       </div>
-      <div className="grid min-h-[360px] sm:grid-cols-[140px_1fr]">
-        <aside className="hidden border-r border-black/15 bg-[#FFFBF5] p-3 sm:block">
-          <div className="mb-6 flex items-center gap-2 px-1">
-            <span className="grid size-7 place-items-center rounded-md border border-black bg-block-coral">
-              <Logo className="size-4" />
+      <div className={`relative ${compact ? "aspect-[4/3]" : "aspect-[16/10]"}`}>
+        {/* Placeholder behind the image: visible until the capture lands. */}
+        <div
+          aria-hidden={showImage || undefined}
+          className="dot-grid-soft absolute inset-0 grid place-items-center bg-surface-2/60 p-6 text-center"
+        >
+          <div>
+            <span className="icon-tile mx-auto size-12 bg-surface shadow-sheet">
+              <Logo className="size-7" alt="" />
             </span>
-            <span className="font-display text-sm font-bold">Knowly</span>
-          </div>
-          <p className="px-2 text-xs font-semibold text-black/70">Workspace</p>
-          <div className="mt-2 space-y-1 text-[11px] font-medium">
-            <p className="rounded-md border border-black/10 bg-block-lemon px-2 py-1.5">Home</p>
-            <p className="px-2 py-1.5 text-black/80">My decks</p>
-            <p className="px-2 py-1.5 text-black/80">Courses</p>
-            <p className="px-2 py-1.5 text-black/80">Notebooks</p>
-            <p className="px-2 py-1.5 text-black/80">Review</p>
-          </div>
-          <div className="mt-7 rounded-md border border-black/15 bg-white p-2">
-            <p className="text-[11px] font-bold text-black/70">Today’s goal</p>
-            <p className="mt-1 text-xs font-bold">25 of 40 min</p>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/10">
-              <div className="h-full w-3/5 bg-block-mint" />
-            </div>
-          </div>
-        </aside>
-
-        <div className="min-w-0 p-4 sm:p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h3 className="font-display text-lg font-bold tracking-tight sm:text-xl">
-                Saturday, 13 December
-              </h3>
-              <p className="mt-1 text-[11px] text-black/70 sm:text-xs">
-                Good afternoon, Alex. A little progress still counts.
-              </p>
-            </div>
-            <span className="hidden rounded-md border border-black bg-block-lemon px-2 py-1 text-[11px] font-bold sm:inline-block">
-              Study session
-            </span>
-          </div>
-
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            {[
-              { label: "Review due", value: "12 cards", tone: "bg-block-lemon" },
-              { label: "This week", value: "3.5 hrs", tone: "bg-block-mint" },
-              { label: "Streak", value: "4 days", tone: "bg-block-sky" },
-            ].map((stat) => (
-              <div
-                key={stat.label}
-                className={`min-w-0 rounded-md border border-black p-2 ${stat.tone}`}
-              >
-                <p className="truncate text-[11px] font-semibold text-black/80">{stat.label}</p>
-                <p className="mt-1 truncate text-[11px] font-bold sm:text-xs">{stat.value}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-4">
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="text-xs font-bold">Pick up where you left off.</h4>
-              <span className="text-[11px] text-black/70">View all</span>
-            </div>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {[
-                {
-                  icon: BookOpen,
-                  subject: "Biology",
-                  deck: "Cell structure",
-                  progress: "8 of 20 cards",
-                  width: "w-2/5",
-                },
-                {
-                  icon: NotebookPen,
-                  subject: "History",
-                  deck: "Industrial Revolution",
-                  progress: "12 of 18 cards",
-                  width: "w-2/3",
-                },
-              ].map((deck) => (
-                <div key={deck.deck} className="min-w-0 rounded-md border border-black/20 p-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="grid size-7 shrink-0 place-items-center rounded bg-[#FFFBF5]">
-                      <deck.icon className="size-3.5" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-black/70">{deck.subject}</p>
-                      <p className="truncate text-[11px] font-bold">{deck.deck}</p>
-                    </div>
-                  </div>
-                  <div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-black/70">
-                    <span>{deck.progress}</span>
-                    <span>Keep going</span>
-                  </div>
-                  <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-black/10">
-                    <div className={`h-full bg-block-grape ${deck.width}`} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-3 flex items-center gap-2 rounded-md border border-black/15 bg-[#FFFBF5] p-2.5">
-            <span className="grid size-7 shrink-0 place-items-center rounded bg-block-coral">
-              <Target className="size-3.5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold">A quick review is ready.</p>
-              <p className="text-[11px] text-black/70">12 cards are waiting when you are.</p>
-            </div>
-            <ArrowRight className="size-3.5 shrink-0" />
+            <p className="mt-4 font-display text-base font-semibold">{label}</p>
+            <p className="mx-auto mt-1 max-w-[34ch] text-sm leading-6 text-muted-foreground">
+              {caption}
+            </p>
+            <p className="mt-3 font-mono text-[11px] text-muted-foreground">
+              src/assets/landing/{file}
+            </p>
           </div>
         </div>
+        {showImage && (
+          <img
+            src={src}
+            alt={alt}
+            loading={eager ? "eager" : "lazy"}
+            onError={() => setFailed(true)}
+            className="absolute inset-0 size-full object-cover object-top"
+          />
+        )}
       </div>
-      <p className="border-t border-black/15 px-4 py-2 text-center text-[11px] text-black/70">
-        A peek at your Knowly home screen.
-      </p>
-    </div>
+      <figcaption className="border-t border-border px-4 py-3 text-center text-[13px] text-muted-foreground">
+        {caption}
+      </figcaption>
+    </figure>
   );
 }

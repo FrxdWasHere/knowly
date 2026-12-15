@@ -42,18 +42,18 @@ export function ContentBlockEditor({
   if (!isContentBlockType(block.type) || !block.content) return null;
   const set = (content: ContentBlockData) => onChange({ content });
   return (
-    <div className="space-y-3">
-      <Input
+    <div className="space-y-4">
+      <Field
+        label="Block title"
         value={block.title ?? ""}
-        onChange={(e) => onChange({ title: e.target.value })}
+        onChange={(v) => onChange({ title: v })}
         placeholder="Block title"
-        aria-label="Block title"
       />
-      <Input
+      <Field
+        label="Intro line (optional)"
         value={block.markdown ?? ""}
-        onChange={(e) => onChange({ markdown: e.target.value })}
+        onChange={(v) => onChange({ markdown: v })}
         placeholder="Optional one-line intro"
-        aria-label="Optional intro line"
       />
       {block.type === "timeline" && (
         <TimelineEditor content={block.content as TimelineContent} onChange={set} />
@@ -104,8 +104,8 @@ function Field({
 }) {
   const id = useId();
   return (
-    <div className="space-y-1">
-      <Label htmlFor={id} className="text-xs">
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="text-[13px]">
         {label}
       </Label>
       <Input
@@ -135,8 +135,8 @@ function AreaField({
 }) {
   const id = useId();
   return (
-    <div className="space-y-1">
-      <Label htmlFor={id} className="text-xs">
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="text-[13px]">
         {label}
       </Label>
       <Textarea
@@ -165,15 +165,15 @@ function SelectField({
 }) {
   const id = useId();
   return (
-    <div className="space-y-1">
-      <Label htmlFor={id} className="text-xs">
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="text-[13px]">
         {label}
       </Label>
       <select
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-11 w-full rounded-lg border border-border bg-background px-2 text-sm"
+        className="min-h-[var(--control-h)] w-full rounded-lg border border-input bg-surface px-4 py-2 text-base font-medium transition-paper hover:border-muted-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15 sm:text-[15px]"
       >
         {children}
       </select>
@@ -193,14 +193,14 @@ function RowShell({
   children: React.ReactNode;
 }) {
   return (
-    <fieldset className="space-y-2 rounded-lg border border-border bg-background p-3">
-      <legend className="flex items-center gap-2 px-1 text-xs font-semibold">
+    <fieldset className="panel-quiet space-y-3 p-4">
+      <legend className="eyebrow rounded-full bg-surface-2 px-2 py-0.5">
         {label}
         {onRemove && (
           <button
             type="button"
             aria-label={removeLabel}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center text-muted-foreground hover:text-destructive"
+            className="press ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full align-middle text-muted-foreground transition-paper hover:bg-destructive/10 hover:text-destructive"
             onClick={onRemove}
           >
             <Trash2 className="size-3.5" aria-hidden />
@@ -235,7 +235,7 @@ function TimelineEditor({
   const patch = (index: number, p: Partial<TimelineContent["events"][number]>) =>
     onChange({ events: content.events.map((e, i) => (i === index ? { ...e, ...p } : e)) });
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {content.events.map((event, index) => (
         <RowShell
           key={index}
@@ -281,7 +281,7 @@ function WorkedProblemEditor({
       steps: content.steps.map((s, i) => (i === index ? { ...s, ...p } : s)),
     });
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <AreaField
         label="Problem"
         value={content.problem}
@@ -339,7 +339,7 @@ function ComparisonTableEditor({
   onChange: (c: ComparisonTableContent) => void;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {/* Explicit column controls: renaming a heading never removes a
           column, and removing one removes its cells from every row —
           neighbours never shift into the removed column's place. */}
@@ -361,7 +361,7 @@ function ComparisonTableEditor({
             <button
               type="button"
               aria-label={`Remove column ${column || colIndex + 1}`}
-              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-muted-foreground hover:text-destructive"
+              className="press inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-paper hover:bg-destructive/10 hover:text-destructive"
               onClick={() => onChange(removeComparisonColumn(content, colIndex))}
             >
               <Trash2 className="size-3.5" aria-hidden />
@@ -437,7 +437,7 @@ function FlowchartEditor({
   const patch = (index: number, p: Partial<FlowchartContent["steps"][number]>) =>
     onChange({ steps: content.steps.map((s, i) => (i === index ? { ...s, ...p } : s)) });
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {content.steps.map((step, index) => (
         <RowShell
           key={index}
@@ -496,7 +496,7 @@ function ChoiceQuestionsEditor({
   const patch = (index: number, p: Partial<(typeof questions)[number]>) =>
     onChange(questions.map((q, i) => (i === index ? { ...q, ...p } : q)));
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {questions.map((question, index) => (
         <RowShell
           key={index}
@@ -569,7 +569,7 @@ function ChartEditor({
   onChange: (c: ChartContent) => void;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <SelectField
         label="Chart type"
         value={content.chartType}
@@ -655,7 +655,7 @@ function ReadingPassageEditor({
   onChange: (c: ReadingPassageContent) => void;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <AreaField
         label="Passage (one line per row; lines are numbered)"
         value={content.passage}
@@ -683,7 +683,7 @@ function VocabularyEditor({
   const patch = (index: number, p: Partial<VocabularyContent["entries"][number]>) =>
     onChange({ entries: content.entries.map((e, i) => (i === index ? { ...e, ...p } : e)) });
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {content.entries.map((entry, index) => (
         <RowShell
           key={index}
@@ -738,7 +738,7 @@ function FormulaEditor({
       variables: content.variables.map((v, i) => (i === index ? { ...v, ...p } : v)),
     });
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <Field
         label="Formula (LaTeX, no $ delimiters)"
         value={content.latex}
@@ -799,7 +799,7 @@ function MindMapEditor({
       branches: content.branches.map((b, i) => (i === index ? { ...b, ...p } : b)),
     });
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <Field
         label="Center idea"
         value={content.center}
@@ -855,7 +855,7 @@ function ScenarioEditor({
       choices: content.choices.map((c, i) => (i === index ? { ...c, ...p } : c)),
     });
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <AreaField
         label="Situation"
         value={content.situation}

@@ -86,10 +86,7 @@ export function LiveRoom({
   // only (RLS), so a stranger in the room simply shows no badge.
   const { profiles } = useProfiles(players.map((p) => p.user_id));
   const verifiedUserIds = useMemo(
-    () =>
-      new Set(
-        [...profiles.values()].filter((p) => p.is_verified).map((p) => p.id),
-      ),
+    () => new Set([...profiles.values()].filter((p) => p.is_verified).map((p) => p.id)),
     [profiles],
   );
   const [questions, setQuestions] = useState<Question[] | null>(null);
@@ -368,6 +365,7 @@ export function LiveRoom({
   return (
     <div>
       <PageHeader
+        eyebrow="Social · Live room"
         title={room.deck_title}
         description={
           room.status === "lobby"
@@ -385,7 +383,7 @@ export function LiveRoom({
       />
 
       {error && (
-        <p className="mb-4 rounded-xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <p className="mb-4 rounded-2xl border border-destructive/40 bg-destructive/10 px-5 py-4 text-sm text-destructive">
           {error}
         </p>
       )}
@@ -408,14 +406,17 @@ export function LiveRoom({
       {room.status === "active" && (
         <div>
           {questionsError ? (
-            <p className="rounded-xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <p className="rounded-2xl border border-destructive/40 bg-destructive/10 px-5 py-4 text-sm text-destructive">
               {questionsError}
             </p>
           ) : !currentQuestion ? (
-            <p className="text-sm text-muted-foreground">Loading the next question…</p>
+            <div className="panel space-y-3 p-6" role="status">
+              <div className="skeleton h-4 w-2/5" aria-hidden />
+              <p className="text-sm text-muted-foreground">Loading the next question…</p>
+            </div>
           ) : (
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-              <div className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+            <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+              <div className="panel p-6 sm:p-7">
                 <LiveQuestion
                   key={`${room.id}:${currentIndex}`}
                   question={currentQuestion}
@@ -425,7 +426,7 @@ export function LiveRoom({
                   submitted={myAnswer}
                   onSubmit={(given) => void submitAnswer(given)}
                 />
-                <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+                <div className="mt-8 flex flex-wrap items-center gap-2.5 border-t border-border pt-5">
                   <span className="text-sm text-muted-foreground">
                     {answeredCount} of {players.filter((p) => p.left_at === null).length} answered
                   </span>
@@ -451,8 +452,8 @@ export function LiveRoom({
                 </div>
               </div>
               <div>
-                <h2 className="text-base font-semibold">Live leaderboard</h2>
-                <div className="mt-3">
+                <h2 className="eyebrow">Live leaderboard</h2>
+                <div className="mt-4">
                   <LiveLeaderboard
                     rows={leaderboardRows}
                     currentUserId={userId}
@@ -467,9 +468,9 @@ export function LiveRoom({
       )}
 
       {room.status === "finished" && (
-        <div className="space-y-6">
-          <div className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
-            <h2 className="text-lg font-semibold">Final standings</h2>
+        <div className="space-y-8">
+          <div className="panel p-6 sm:p-7">
+            <h2 className="font-display text-xl font-semibold tracking-tight">Final standings</h2>
             {myResult && (
               <p className="mt-1 text-sm text-muted-foreground">
                 You placed #{myResult.rank} with {myResult.score} points · {myResult.correctCount}{" "}
@@ -482,19 +483,21 @@ export function LiveRoom({
                 )}
               </p>
             )}
-            <ol className="mt-4 space-y-2">
+            <ol className="mt-5 space-y-2.5">
               {results.map((row) => (
                 <li
                   key={row.userId}
                   className={cn(
-                    "flex items-center gap-3 rounded-xl border px-3 py-2.5",
-                    row.userId === userId ? "border-primary/60 bg-primary/5" : "border-border",
+                    "relative flex items-center gap-3 overflow-hidden rounded-2xl border px-4 py-3",
+                    row.userId === userId
+                      ? "border-primary/40 bg-primary/10 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary"
+                      : "border-border bg-surface",
                   )}
                 >
                   <span
                     className={cn(
-                      "w-7 shrink-0 text-center text-sm font-bold tabular-nums",
-                      row.rank === 1 ? "text-amber-500" : "text-muted-foreground",
+                      "w-7 shrink-0 text-center font-display text-sm font-bold tabular-nums",
+                      row.rank === 1 ? "text-primary" : "text-muted-foreground",
                     )}
                   >
                     {row.rank}
@@ -515,14 +518,16 @@ export function LiveRoom({
                       {room.question_count} · {formatLiveDuration(row.totalTimeMs)}
                     </span>
                   </span>
-                  <span className="w-16 shrink-0 text-right text-sm font-bold tabular-nums">
+                  <span className="w-16 shrink-0 text-right font-display text-[15px] font-bold tabular-nums">
                     {row.score} pts
                   </span>
                 </li>
               ))}
             </ol>
             {results.length === 0 && (
-              <p className="mt-2 text-sm text-muted-foreground">No results yet.</p>
+              <p className="panel-quiet mt-4 px-5 py-6 text-center text-sm text-muted-foreground">
+                No results yet.
+              </p>
             )}
           </div>
           <div className="flex flex-wrap gap-2">

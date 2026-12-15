@@ -24,8 +24,10 @@ export function CloudLoadErrorPanel({
 }) {
   return (
     <div role="alert" className="space-y-3 text-left">
-      <p className="flex items-start gap-2 text-sm font-bold">
-        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+      <p className="flex items-center gap-3 font-display text-base font-semibold">
+        <span className="icon-tile size-10 shrink-0 rounded-xl bg-destructive/10 text-destructive">
+          <AlertTriangle className="size-5" aria-hidden />
+        </span>
         Couldn&apos;t load your account
       </p>
       <p className="text-sm leading-6 text-muted-foreground">
@@ -34,10 +36,10 @@ export function CloudLoadErrorPanel({
         {error ? ` (${error})` : ""}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" onClick={onRetry}>
+        <Button variant="outline" onClick={onRetry}>
           <RefreshCw className="size-4" /> Retry
         </Button>
-        <Button variant="ghost" size="sm" onClick={onContinueOffline}>
+        <Button variant="ghost" onClick={onContinueOffline}>
           Continue offline
         </Button>
       </div>

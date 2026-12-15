@@ -967,7 +967,13 @@ function NotebookEditorPage() {
   const addPage = () => {
     if (!notebook || !currentPage) return;
     const page = {
-      ...emptyPage(notebook.id, currentPage.template, currentPage.width, currentPage.height, appThemeMode),
+      ...emptyPage(
+        notebook.id,
+        currentPage.template,
+        currentPage.width,
+        currentPage.height,
+        appThemeMode,
+      ),
       sectionId: activeSection?.id,
       templateOpacity: clampTemplateOpacity(currentPage.templateOpacity),
     };
@@ -2058,10 +2064,7 @@ function NotebookEditorPage() {
   };
 
   /** Feature 132: copy a summary / quiz prompt built from a voice note's transcript. */
-  const copyAudioStudyPrompt = async (
-    element: AudioElement,
-    mode: "summary" | "quiz",
-  ) => {
+  const copyAudioStudyPrompt = async (element: AudioElement, mode: "summary" | "quiz") => {
     if (!notebook || !element.transcript?.trim()) return;
     const prompt =
       mode === "summary"
@@ -2113,7 +2116,10 @@ function NotebookEditorPage() {
     setExporting(true);
     try {
       const dataUrl = await renderPageForExport(currentPage, 2);
-      const result = await downloadDataUrl(dataUrl, `${notebook.title}-page-${pages.indexOf(currentPage) + 1}.png`);
+      const result = await downloadDataUrl(
+        dataUrl,
+        `${notebook.title}-page-${pages.indexOf(currentPage) + 1}.png`,
+      );
       if (result === "cancelled") return;
       toast.success(result === "shared" ? "Page shared as PNG" : "Page exported as PNG");
     } catch {
@@ -2163,7 +2169,7 @@ function NotebookEditorPage() {
   if (loading) {
     return (
       <div className="fixed inset-0 z-40 grid place-items-center bg-background">
-        <div className="size-8 animate-spin rounded-full border-2 border-border border-t-primary" />
+        <div className="size-8 animate-spin rounded-full border border-border border-t-primary" />
       </div>
     );
   }
@@ -2171,12 +2177,12 @@ function NotebookEditorPage() {
   if (loadError) {
     return (
       <div className="fixed inset-0 z-40 grid place-items-center bg-background p-6">
-        <div className="panel max-w-lg p-8 text-center">
-          <NotebookPen className="mx-auto size-8 text-muted-foreground" />
+        <div className="empty-state max-w-lg">
+          <NotebookPen className="size-8 text-primary" />
           <h1 className="mt-4 font-display text-xl font-semibold">Couldn't open this notebook</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            The notes stored on this device couldn't be read — the browser's storage may be
-            blocked or unavailable. Your notes are still on the device; try again.
+            The notes stored on this device couldn't be read — the browser's storage may be blocked
+            or unavailable. Your notes are still on the device; try again.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             <Button onClick={() => window.location.reload()}>Try again</Button>
@@ -2192,8 +2198,8 @@ function NotebookEditorPage() {
   if (!notebook || !currentPage) {
     return (
       <div className="fixed inset-0 z-40 grid place-items-center bg-background p-6">
-        <div className="panel max-w-lg p-8 text-center">
-          <NotebookPen className="mx-auto size-8 text-muted-foreground" />
+        <div className="empty-state max-w-lg">
+          <NotebookPen className="size-8 text-primary" />
           <h1 className="mt-4 font-display text-xl font-semibold">Notebook not found</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             It may have been deleted from this device.
@@ -2231,7 +2237,7 @@ function NotebookEditorPage() {
         }}
       />
 
-      <header className="flex flex-wrap items-center gap-2 border-b border-border bg-background px-2 py-2 sm:px-3">
+      <header className="z-10 m-2 mb-0 flex flex-wrap items-center gap-2 rounded-3xl border border-border bg-surface px-3 py-2 shadow-sheet sm:m-3 sm:mb-0 sm:px-4">
         <Button asChild variant="ghost" size="sm" aria-label="Back to notebooks">
           <Link to="/notes">
             <ArrowLeft className="size-4" />
@@ -2242,7 +2248,7 @@ function NotebookEditorPage() {
           <Input
             value={notebook.title}
             onChange={(event) => touchNotebook({ title: event.target.value })}
-            className="h-9 min-w-0 max-w-xs border-transparent bg-transparent px-2 font-display text-base font-semibold shadow-none focus-visible:border-border"
+            className="min-h-11 min-w-0 max-w-xs border-transparent bg-transparent px-2 font-display text-lg font-semibold tracking-[-0.01em] shadow-none focus-visible:border-border"
             aria-label="Notebook title"
           />
           <Badge
@@ -2258,7 +2264,7 @@ function NotebookEditorPage() {
         </div>
 
         <div className="hidden items-center gap-2 text-[11px] text-muted-foreground lg:flex">
-          <span className="rounded-full bg-surface-2 px-2 py-1">Local notebook</span>
+          <span className="chip">Local notebook</span>
           {linkedCourse && (
             <Link
               to="/courses/$courseId"
@@ -2330,9 +2336,7 @@ function NotebookEditorPage() {
           {/* OneNote-style section tabs */}
           <div className="border-b border-border p-2">
             <div className="flex items-center justify-between px-1 pb-1.5">
-              <span className="text-xs font-semibold text-muted-foreground">
-                Sections
-              </span>
+              <span className="text-xs font-semibold text-muted-foreground">Sections</span>
               <Button
                 variant="ghost"
                 size="icon"
@@ -2400,9 +2404,7 @@ function NotebookEditorPage() {
           {notebook?.type === "textbook" && (
             <div className="border-b border-border p-2">
               <div className="flex items-center justify-between px-1 pb-1.5">
-                <span className="text-xs font-semibold text-muted-foreground">
-                  Modules
-                </span>
+                <span className="text-xs font-semibold text-muted-foreground">Modules</span>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -2467,9 +2469,7 @@ function NotebookEditorPage() {
             </div>
           )}
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Pages
-            </span>
+            <span className="text-xs font-semibold text-muted-foreground">Pages</span>
             <Button
               variant="ghost"
               size="icon"
@@ -2490,7 +2490,7 @@ function NotebookEditorPage() {
                     type="button"
                     onClick={() => setCurrentId(page.id)}
                     className={cn(
-                      "relative block w-full overflow-hidden rounded-lg border-2 bg-card shadow-sm transition-paper",
+                      "relative block w-full overflow-hidden rounded-2xl border bg-surface shadow-sheet transition-paper hover:-translate-y-0.5 hover:shadow-lift",
                       active
                         ? "border-primary ring-2 ring-primary/20"
                         : "border-border hover:border-primary/40",
@@ -2654,7 +2654,7 @@ function NotebookEditorPage() {
             >
               <div className="flex min-h-full justify-center p-3 sm:p-6">
                 <div
-                  className="relative h-fit shrink-0 shadow-[var(--shadow-panel)]"
+                  className="relative h-fit shrink-0 shadow-sheet"
                   style={{
                     width: currentPage.width * zoom,
                     minHeight: currentPage.height * zoom,
@@ -2876,8 +2876,8 @@ function NotebookEditorPage() {
                               summary / quiz prompt flow like written notes. */}
                           <div className="mt-1.5 space-y-1.5">
                             <label className="block text-[10px] font-medium text-muted-foreground">
-                              Transcript — type what was said (or paste from dictation) to make
-                              this recording searchable and studyable
+                              Transcript — type what was said (or paste from dictation) to make this
+                              recording searchable and studyable
                             </label>
                             <textarea
                               defaultValue={element.transcript ?? ""}
@@ -3009,7 +3009,9 @@ function NotebookEditorPage() {
           </span>
           {selectedIds.length > 0 && <span>{selectedIds.length} selected</span>}
           {recording && (
-            <span className="text-destructive">Recording {formatRecordingElapsed(recordingElapsed)}</span>
+            <span className="text-destructive">
+              Recording {formatRecordingElapsed(recordingElapsed)}
+            </span>
           )}
         </div>
         <div className="flex items-center gap-3">
@@ -3412,7 +3414,7 @@ function InkSizeDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-inner">
+        <div className="panel-quiet p-5">
           <svg viewBox="0 0 280 64" className="h-16 w-full" aria-hidden>
             <path
               d="M12 44 C 44 8, 72 58, 102 26 S 156 8, 184 36 S 232 58, 268 18"
@@ -3572,7 +3574,7 @@ function ToolRibbon({
   return (
     <section
       aria-label="Notebook tools ribbon"
-      className="shrink-0 border-b border-border bg-surface/80 shadow-sm"
+      className="mx-2 mt-2 shrink-0 rounded-3xl border border-border bg-surface shadow-sheet sm:mx-3"
     >
       <div className="flex items-stretch gap-1.5 overflow-x-auto px-2 py-1.5 [scrollbar-width:thin] sm:gap-2 sm:px-3">
         <RibbonGroup label="History">
@@ -3668,7 +3670,7 @@ function ToolRibbon({
                   aria-pressed={textBold}
                   title="Bold"
                   className={cn(
-                    "h-7 w-9 rounded-md border text-xs font-bold transition-colors",
+                    "h-7 w-9 rounded-md border text-xs font-semibold transition-colors",
                     textBold
                       ? "border-primary/30 bg-primary/10 text-primary"
                       : "border-border bg-background text-muted-foreground hover:border-primary/25 hover:text-foreground",
@@ -3797,9 +3799,7 @@ function ToolRibbon({
                 <span className="text-[10px] font-semibold tabular-nums">
                   {pageNumber}/{pageCount}
                 </span>
-                <span className="text-xs font-semibold text-muted-foreground">
-                  page
-                </span>
+                <span className="text-xs font-semibold text-muted-foreground">page</span>
               </div>
               <RibbonIconButton
                 icon={ChevronRight}
@@ -3925,9 +3925,7 @@ function RibbonGroup({
       )}
     >
       <div className="flex items-start gap-0.5">{children}</div>
-      <p className="mt-0.5 text-center text-xs font-semibold text-muted-foreground/65">
-        {label}
-      </p>
+      <p className="mt-0.5 text-center text-xs font-semibold text-muted-foreground/65">{label}</p>
     </div>
   );
 }
@@ -3960,7 +3958,7 @@ function RibbonButton({
       aria-pressed={pressed}
       disabled={disabled}
       className={cn(
-        "flex h-9 w-[52px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 text-[10px] leading-none transition-colors",
+        "press flex min-h-11 w-[56px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 text-[10px] font-medium leading-none transition-paper",
         active
           ? "bg-primary/15 text-primary ring-1 ring-inset ring-primary/25"
           : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",

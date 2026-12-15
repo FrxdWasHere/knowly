@@ -37,6 +37,11 @@
  * in `chat-logic.ts`. All data access, sending and Realtime stay in
  * `src/lib/social/chat.ts` / `study-rooms.ts` and the `chat.tsx` route.
  *
+ * Bound Edition dress (Phase 2D): sheets on paper — white rail/header/
+ * member columns, hairlines, a floating composer sheet and hover
+ * toolbar (shadcn AI Elements / prompt-kit patterns, reimplemented;
+ * MIT inspiration, no code vendored). Grouped no-bubble rows stay.
+ *
  * Colours are theme tokens only (bg-primary / bg-surface-2 / bg-muted /
  * text-muted-foreground / border-border, …) — no hardcoded light-only
  * colours, so the chat reads in both Daylight and Night. Brand block
@@ -82,12 +87,7 @@ import { VerifiedBadge } from "@/components/social/profile-chip";
 import { SharedResourceView } from "@/components/share/shared-resource-view";
 import { PopoutButton } from "@/components/popout-button";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { splitShareMessage } from "@/lib/send-to-chat";
@@ -100,7 +100,11 @@ import {
   ChatMessageEditor,
 } from "@/components/social/chat-message-actions";
 import { ChatMessageMedia } from "@/components/social/chat-message-media";
-import { DeliveryReceipt, PresenceDot, TypingIndicator } from "@/components/social/chat-presence-ui";
+import {
+  DeliveryReceipt,
+  PresenceDot,
+  TypingIndicator,
+} from "@/components/social/chat-presence-ui";
 import { ChatReactionPicker, ChatReactionsRow } from "@/components/social/chat-reactions";
 import { StickerGifPicker } from "@/components/social/chat-stickers";
 import { VoiceNoteRecorder } from "@/components/social/chat-voice-note";
@@ -242,20 +246,17 @@ function ShareMessageCard({
   onOpenDemoShare?: () => void;
 }) {
   return (
-    <span className="mt-1 flex w-full max-w-md items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-left">
-      <Share2 className="size-4 shrink-0 text-primary" aria-hidden />
+    <span className="mt-2 flex w-full max-w-md items-center gap-3.5 rounded-[20px] border border-border bg-surface px-4 py-3.5 text-left shadow-sheet">
+      <span className="icon-tile size-10 shrink-0 bg-primary/10 text-primary" aria-hidden>
+        <Share2 className="size-4" />
+      </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold">{title}</span>
         <span className="block text-xs text-muted-foreground">{label}</span>
       </span>
       {url && token ? (
         onOpenShare ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => onOpenShare(token, url)}
-          >
+          <Button type="button" size="sm" variant="outline" onClick={() => onOpenShare(token, url)}>
             Open
           </Button>
         ) : (
@@ -268,7 +269,7 @@ function ShareMessageCard({
           Open
         </Button>
       ) : (
-        <span className="shrink-0 text-xs text-muted-foreground">Unavailable</span>
+        <span className="chip shrink-0">Unavailable</span>
       )}
     </span>
   );
@@ -329,9 +330,7 @@ export function renderMessageBody(
             : "Shared content"
         }
         onOpenDemoShare={
-          resource
-            ? () => share?.onOpenDemoShare?.(parts.demoShareId ?? "", resource)
-            : undefined
+          resource ? () => share?.onOpenDemoShare?.(parts.demoShareId ?? "", resource) : undefined
         }
       />,
     );
@@ -362,14 +361,14 @@ function renderMentionText(
             type="button"
             onClick={(event) => onMentionClick(profile.id, event)}
             aria-label={`View ${profile.display_name}'s profile`}
-            className="rounded bg-primary/15 px-1 py-px font-medium text-primary hover:bg-primary/25"
+            className="rounded-md bg-primary/15 px-1.5 py-0.5 font-semibold text-primary transition-colors hover:bg-primary/25 focus-visible:outline-2 focus-visible:outline-primary"
           >
             {label}
           </button>
         ) : (
           <span
             key={`mention-${key++}`}
-            className="rounded bg-primary/15 px-1 py-px font-medium text-primary"
+            className="rounded-md bg-primary/15 px-1.5 py-0.5 font-semibold text-primary"
           >
             {label}
           </span>
@@ -452,7 +451,7 @@ export function ChatRail({
   return (
     <nav
       aria-label="Conversations"
-      className="hidden w-[72px] shrink-0 flex-col items-center gap-2 overflow-y-auto overflow-x-hidden border-r border-border bg-surface-2/60 py-3 lg:flex"
+      className="hidden w-[76px] shrink-0 flex-col items-center gap-2.5 overflow-y-auto overflow-x-hidden border-r border-border bg-surface py-4 lg:flex"
     >
       <RailIcon
         label="Direct Messages home"
@@ -462,7 +461,7 @@ export function ChatRail({
         onClick={onHome}
         shape="circle"
       >
-        <span className="grid size-12 place-items-center rounded-full bg-surface-2 text-foreground transition-colors hover:bg-surface-hover">
+        <span className="grid size-12 place-items-center rounded-full border border-border bg-primary/10 text-primary shadow-sheet transition-paper hover:bg-primary/15">
           <MessageCircle className="size-6" aria-hidden />
         </span>
       </RailIcon>
@@ -498,12 +497,12 @@ export function ChatRail({
                 referrerPolicy="no-referrer"
                 alt=""
                 aria-hidden
-                className="size-12 rounded-2xl object-cover transition-[border-radius] hover:rounded-full"
+                className="size-12 rounded-2xl border border-border object-cover shadow-sheet transition-[border-radius] hover:rounded-full"
               />
             ) : (
               <span
                 className={cn(
-                  "grid size-12 place-items-center rounded-2xl text-xl font-bold text-ink transition-[border-radius] hover:rounded-full",
+                  "grid size-12 place-items-center rounded-2xl border border-border text-xl font-semibold text-ink shadow-sheet transition-[border-radius] hover:rounded-full",
                   groupTileColor(summary.thread.id),
                   selected && "rounded-full",
                 )}
@@ -530,7 +529,7 @@ export function ChatRail({
               shape="squircle"
             >
               <span
-                className="grid size-12 place-items-center rounded-2xl border border-border bg-surface-2 text-foreground transition-[border-radius] hover:rounded-full"
+                className="grid size-12 place-items-center rounded-2xl border border-border bg-surface-2 text-primary shadow-sheet transition-[border-radius] hover:rounded-full"
                 aria-hidden
               >
                 <BookOpen className="size-5" aria-hidden />
@@ -545,7 +544,7 @@ export function ChatRail({
         onClick={onCreateGroup}
         aria-label="Create a group chat"
         title="Create a group chat"
-        className="grid size-12 shrink-0 place-items-center rounded-full border-2 border-dashed border-border bg-surface text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+        className="press grid size-12 shrink-0 place-items-center rounded-full border border-dashed border-input bg-surface text-muted-foreground transition-paper hover:border-primary hover:bg-primary/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
       >
         <Plus className="size-5" aria-hidden />
       </button>
@@ -574,7 +573,7 @@ function RailIcon({
     <div className="relative shrink-0">
       <span
         className={cn(
-          "absolute -left-3 top-1/2 w-1 -translate-y-1/2 rounded-r-full bg-foreground transition-paper",
+          "absolute -left-3.5 top-1/2 w-1 -translate-y-1/2 rounded-r-full bg-primary transition-paper",
           selected ? "h-10" : unread ? "h-2.5" : "h-0",
         )}
         aria-hidden
@@ -586,9 +585,9 @@ function RailIcon({
         aria-current={selected || undefined}
         title={title}
         className={cn(
-          "block shrink-0 transition-shadow hover:ring-2 hover:ring-primary/50",
+          "press block shrink-0 transition-paper hover:ring-2 hover:ring-primary/50 focus-visible:outline-2 focus-visible:outline-primary",
           shape === "circle" ? "rounded-full" : "rounded-2xl",
-          selected && "ring-2 ring-primary",
+          selected && "shadow-lift ring-2 ring-primary",
         )}
       >
         {children}
@@ -619,15 +618,13 @@ export function StudyRoomList({
 }) {
   return (
     <div>
-      <h3 className="px-3 pb-1 pt-3 text-xs font-semibold text-muted-foreground">
-        Study Rooms — {rooms.length}
-      </h3>
+      <h3 className="eyebrow px-4 pb-2 pt-5">Study Rooms — {rooms.length}</h3>
       {rooms.length === 0 ? (
-        <p className="px-3 py-1 text-sm leading-6 text-muted-foreground">
+        <p className="px-4 py-1 text-sm leading-6 text-muted-foreground">
           No rooms yet — browse rooms below to join or start one.
         </p>
       ) : (
-        <ul className="space-y-0.5 px-2 py-1">
+        <ul className="space-y-1 px-2.5 py-1">
           {rooms.map((room) => {
             const selected = selectedCode === room.code;
             return (
@@ -638,12 +635,13 @@ export function StudyRoomList({
                   aria-current={selected || undefined}
                   aria-label={`Open study room ${room.title}`}
                   className={cn(
-                    "flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-2",
-                    selected && "bg-surface-2",
+                    "relative flex min-h-14 w-full items-center gap-3 overflow-hidden rounded-2xl px-3 py-2.5 text-left transition-paper hover:bg-surface-2/70 focus-visible:outline-2 focus-visible:outline-primary",
+                    selected &&
+                      "bg-surface shadow-sheet before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
                   )}
                 >
                   <span
-                    className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 text-foreground"
+                    className="icon-tile size-10 shrink-0 bg-primary/10 text-primary"
                     aria-hidden
                   >
                     <BookOpen className="size-4" aria-hidden />
@@ -660,7 +658,7 @@ export function StudyRoomList({
           })}
         </ul>
       )}
-      <div className="px-2 pb-2">
+      <div className="px-2.5 pb-3 pt-1">
         <Button
           type="button"
           variant="ghost"
@@ -718,29 +716,30 @@ export function ChatThreadListItem({
     <li>
       <div
         className={cn(
-          "flex w-full items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2",
-          selected && "bg-surface-2",
-          unread && "bg-primary/5",
+          "relative flex min-h-14 w-full items-center gap-3 overflow-hidden rounded-2xl px-3 py-2.5 transition-paper hover:bg-surface-2/70",
+          selected &&
+            "bg-surface shadow-sheet before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
+          unread && !selected && "bg-primary/10",
         )}
       >
         {other ? (
           <span className="relative shrink-0">
-          <button
-            type="button"
-            onClick={(event) => {
-              if (otherId) onAvatarClick?.(otherId, event);
-            }}
-            aria-label={`View ${other.display_name}'s profile`}
-            className="rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-primary"
-          >
-            <SocialAvatar
-              avatarEmoji={other.avatar_emoji}
-              avatarImage={other.avatar_image}
-              displayName={other.display_name}
-              size="sm"
-              className="rounded-full"
-            />
-          </button>
+            <button
+              type="button"
+              onClick={(event) => {
+                if (otherId) onAvatarClick?.(otherId, event);
+              }}
+              aria-label={`View ${other.display_name}'s profile`}
+              className="rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <SocialAvatar
+                avatarEmoji={other.avatar_emoji}
+                avatarImage={other.avatar_image}
+                displayName={other.display_name}
+                size="sm"
+                className="size-10 rounded-full text-xl"
+              />
+            </button>
             {otherId && (
               <PresenceDot
                 status={
@@ -758,12 +757,12 @@ export function ChatThreadListItem({
             referrerPolicy="no-referrer"
             alt=""
             aria-hidden
-            className="size-9 shrink-0 rounded-lg object-cover"
+            className="size-10 shrink-0 rounded-xl border border-border object-cover"
           />
         ) : (
           <span
             className={cn(
-              "grid size-9 shrink-0 place-items-center rounded-lg text-sm font-bold text-ink",
+              "grid size-10 shrink-0 place-items-center rounded-xl border border-border text-sm font-semibold text-ink shadow-sheet",
               groupTileColor(summary.thread.id),
             )}
             aria-hidden
@@ -778,49 +777,51 @@ export function ChatThreadListItem({
           aria-label={`Open chat with ${name}${unread ? ", unread messages" : ""}`}
           className="flex min-w-0 flex-1 items-center gap-3 text-left"
         >
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5">
-            <span className={cn("truncate text-sm", unread ? "font-bold" : "font-semibold")}>
-              {name}
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5">
+              <span
+                className={cn(
+                  "truncate text-[15px]",
+                  unread ? "font-semibold text-foreground" : "font-medium",
+                )}
+              >
+                {name}
+              </span>
+              {muted && (
+                <BellOff className="size-3.5 shrink-0 text-muted-foreground" aria-label="Muted" />
+              )}
+              {other?.is_verified ? <VerifiedBadge /> : null}
             </span>
-            {muted && (
-              <BellOff
-                className="size-3.5 shrink-0 text-muted-foreground"
-                aria-label="Muted"
-              />
-            )}
-            {other?.is_verified ? <VerifiedBadge /> : null}
-          </span>
-          <span
-            className={cn(
-              "block truncate text-[13px]",
-              unread ? "font-medium text-foreground" : "text-muted-foreground",
-            )}
-          >
-            {threadPreview(summary)}
-          </span>
-        </span>
-        <span className="flex shrink-0 flex-col items-end gap-1">
-          {summary.last_message_at && (
-            <time
-              dateTime={summary.last_message_at}
+            <span
               className={cn(
-                "text-xs",
-                unread ? "font-semibold text-primary" : "text-muted-foreground",
+                "block truncate text-[13px]",
+                unread ? "font-medium text-foreground" : "text-muted-foreground",
               )}
             >
-              {formatMessageTime(summary.last_message_at)}
-            </time>
-          )}
-          {unread && (
-            <span
-              className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground"
-              aria-label="Unread messages"
-            >
-              New
+              {threadPreview(summary)}
             </span>
-          )}
-        </span>
+          </span>
+          <span className="flex shrink-0 flex-col items-end gap-1">
+            {summary.last_message_at && (
+              <time
+                dateTime={summary.last_message_at}
+                className={cn(
+                  "text-xs",
+                  unread ? "font-semibold text-primary" : "text-muted-foreground",
+                )}
+              >
+                {formatMessageTime(summary.last_message_at)}
+              </time>
+            )}
+            {unread && (
+              <span
+                className="rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow-sheet"
+                aria-label="Unread messages"
+              >
+                New
+              </span>
+            )}
+          </span>
         </button>
       </div>
     </li>
@@ -853,13 +854,13 @@ export function ChatThreadList({
 }) {
   if (threads.length === 0) {
     return (
-      <p className="px-2 py-3 text-sm leading-6 text-muted-foreground">
+      <p className="px-4 py-4 text-sm leading-6 text-muted-foreground">
         No chats yet — message a friend below to start one. DMs need an accepted friendship.
       </p>
     );
   }
   return (
-    <ul className="space-y-0.5 px-2 py-1">
+    <ul className="space-y-1 px-2.5 py-1">
       {threads.map((summary) => (
         <ChatThreadListItem
           key={summary.thread.id}
@@ -939,7 +940,7 @@ export function ChatHeaderBar({
 }) {
   const [searchOpen, setSearchOpen] = useState(defaultSearchOpen);
   return (
-    <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-3 border-b border-border px-3 py-2">
+    <div className="flex min-h-16 shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3 sm:px-5">
       <Button variant="ghost" size="sm" className="shrink-0 lg:hidden" onClick={onBack}>
         <ArrowLeft className="size-4" aria-hidden />
         Back
@@ -959,10 +960,10 @@ export function ChatHeaderBar({
         </Button>
       )}
       <div className="min-w-0 flex-1">
-        <h2 className="flex items-center gap-1.5 truncate font-display text-base font-bold">
+        <h2 className="flex items-center gap-1.5 truncate font-display text-base font-semibold tracking-tight">
           {title}
         </h2>
-        <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">{subtitle}</p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <Button
@@ -994,7 +995,7 @@ export function ChatHeaderBar({
             onChange={(event) => onSearchQuery(event.target.value)}
             placeholder="Search loaded messages"
             aria-label="Search loaded messages in this conversation"
-            className="w-44 pr-7 lg:w-56"
+            className="w-48 rounded-full pr-10 lg:w-60"
           />
           <span
             className="pointer-events-none absolute inset-y-0 right-2.5 grid place-items-center text-muted-foreground"
@@ -1004,9 +1005,7 @@ export function ChatHeaderBar({
           </span>
         </div>
         {searchResultCount && (
-          <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">
-            {searchResultCount}
-          </span>
+          <span className="chip hidden shrink-0 sm:inline-flex">{searchResultCount}</span>
         )}
         {onOpenGlobalSearch && (
           <Button
@@ -1064,7 +1063,7 @@ export function ChatHeaderBar({
               onChange={(event) => onSearchQuery(event.target.value)}
               placeholder="Search loaded messages"
               aria-label="Search loaded messages in this conversation"
-              className="w-full pr-7"
+              className="w-full rounded-full pr-10"
               autoFocus
             />
             <span
@@ -1075,7 +1074,7 @@ export function ChatHeaderBar({
             </span>
           </div>
           {searchResultCount && (
-            <p className="mt-1 text-xs text-muted-foreground">{searchResultCount}</p>
+            <p className="mt-2 text-xs text-muted-foreground">{searchResultCount}</p>
           )}
         </div>
       )}
@@ -1189,9 +1188,7 @@ function ChatMessageRow({
   // renders as markdown, and the share reference renders as an Open
   // card below it (never as a raw URL/marker line).
   const shareParts = splitShareMessage(message.body);
-  const demoShareResource = shareParts.demoShareId
-    ? demoGetShare(shareParts.demoShareId)
-    : null;
+  const demoShareResource = shareParts.demoShareId ? demoGetShare(shareParts.demoShareId) : null;
   // The card's title is the body's last readable line — the resource
   // title `sendContentToChat` composes.
   const shareTitleLine =
@@ -1204,9 +1201,12 @@ function ChatMessageRow({
   return (
     <div
       id={`message-${message.id}`}
-      className="group relative flex gap-3 px-4 py-0.5 hover:bg-surface-2/50 scroll-mt-4"
+      className={cn(
+        "group relative flex scroll-mt-6 gap-3.5 px-4 pb-1 transition-colors hover:bg-surface-2/50 focus-within:bg-surface-2/50 sm:px-6",
+        runStart ? "pt-4" : "pt-0.5",
+      )}
     >
-      <div className="w-10 shrink-0">
+      <div className="w-11 shrink-0">
         {runStart ? (
           <button
             type="button"
@@ -1222,11 +1222,11 @@ function ChatMessageRow({
                 avatarImage={sender.avatar_image}
                 displayName={sender.display_name}
                 size="sm"
-                className="rounded-full"
+                className="size-10 rounded-full text-xl"
               />
             ) : (
               <span
-                className="grid size-9 shrink-0 place-items-center rounded-full border-[3px] border-border bg-block-lemon text-ink"
+                className="grid size-10 shrink-0 place-items-center rounded-full border border-border bg-primary/10 text-primary shadow-sheet"
                 aria-hidden
               >
                 <Users className="size-4" aria-hidden />
@@ -1236,7 +1236,7 @@ function ChatMessageRow({
         ) : (
           <time
             dateTime={message.created_at}
-            className="hidden w-full pt-1 text-center text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 md:block"
+            className="hidden w-full pt-1.5 text-center text-[10px] tabular-nums text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 md:block"
           >
             {formatMessageTime(message.created_at)}
           </time>
@@ -1244,8 +1244,8 @@ function ChatMessageRow({
       </div>
       <div className="min-w-0 flex-1">
         {runStart && (
-          <p className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-sm font-semibold text-foreground">{displayName}</span>
+          <p className="flex flex-wrap items-baseline gap-x-2.5">
+            <span className="text-[15px] font-semibold text-foreground">{displayName}</span>
             {sender?.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
             <time dateTime={message.created_at} className="text-xs text-muted-foreground">
               {formatMessageHeaderTime(message.created_at)}
@@ -1256,7 +1256,7 @@ function ChatMessageRow({
           <button
             type="button"
             onClick={() => onJumpToMessage?.(message.reply_to_message_id as string)}
-            className="mb-0.5 block max-w-full truncate rounded border-l-2 border-border pl-2 text-left text-xs text-muted-foreground hover:text-foreground"
+            className="mb-1.5 block min-h-9 max-w-full truncate rounded-r-xl border-l-[3px] border-primary/40 bg-surface-2/60 py-1.5 pl-3 pr-2.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
           >
             Replying to{" "}
             {profiles.get(messagesById.get(message.reply_to_message_id)?.sender_id ?? "")
@@ -1265,7 +1265,7 @@ function ChatMessageRow({
           </button>
         )}
         {message.forwarded_from && (
-          <p className="text-xs italic text-muted-foreground">Forwarded</p>
+          <p className="mb-0.5 text-xs italic text-muted-foreground">Forwarded</p>
         )}
         {editing ? (
           <ChatMessageEditor
@@ -1300,14 +1300,16 @@ function ChatMessageRow({
             }
             onOpenDemoShare={
               demoShareResource
-                ? () => setDemoShare({ id: shareParts.demoShareId ?? "", resource: demoShareResource })
+                ? () =>
+                    setDemoShare({ id: shareParts.demoShareId ?? "", resource: demoShareResource })
                 : undefined
             }
           />
         )}
         <ChatMessageMedia message={message} />
         {(() => {
-          const url = message.kind === "text" || !message.kind ? firstUrlInText(shareParts.text) : null;
+          const url =
+            message.kind === "text" || !message.kind ? firstUrlInText(shareParts.text) : null;
           if (!url) return null;
           const preview = linkPreviews?.get(message.id);
           if (preview) return <ChatLinkPreview preview={preview} />;
@@ -1318,7 +1320,9 @@ function ChatMessageRow({
           reactions={reactionsByMessage?.get(message.id) ?? []}
           myId={myId}
           onToggle={(emoji) => onToggleReaction?.(message.id, emoji)}
-          profileNames={new Map([...profilesByUsernameMap.values()].map((p) => [p.id, p.display_name]))}
+          profileNames={
+            new Map([...profilesByUsernameMap.values()].map((p) => [p.id, p.display_name]))
+          }
         />
         <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
           {message.edited_at && <span className="italic">(edited)</span>}
@@ -1326,7 +1330,7 @@ function ChatMessageRow({
             <button
               type="button"
               onClick={() => onOpenThread(message)}
-              className="font-medium hover:text-foreground"
+              className="inline-flex min-h-9 items-center rounded-full px-2.5 font-semibold text-primary transition-colors hover:bg-primary/10"
             >
               View replies ({replyCount([...(messagesById?.values() ?? [])], message.id)})
             </button>
@@ -1336,19 +1340,19 @@ function ChatMessageRow({
           <DeliveryReceipt state={receipt ?? null} readerNames={readerNames} className="pt-0.5" />
         )}
       </div>
-      <div className="absolute right-2 top-1 flex items-center gap-1 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100">
+      <div className="absolute -top-3 right-4 z-10 flex items-center gap-0.5 rounded-full border border-border bg-surface p-1 shadow-float transition-opacity focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100">
         <div className="relative">
           <button
             type="button"
             onClick={() => setReactionPickerOpen((v) => !v)}
             aria-label="React to this message"
             aria-expanded={reactionPickerOpen}
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] text-muted-foreground shadow-sm transition-opacity hover:text-foreground"
+            className="press inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
           >
             <Smile className="size-3" aria-hidden />
           </button>
           {reactionPickerOpen && (
-            <div className="absolute right-0 top-8 z-20">
+            <div className="absolute right-0 top-11 z-20">
               <ChatReactionPicker
                 onPick={(emoji) => {
                   setReactionPickerOpen(false);
@@ -1374,7 +1378,7 @@ function ChatMessageRow({
             type="button"
             onClick={() => onReport(message)}
             aria-label="Report message"
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] text-muted-foreground shadow-sm transition-opacity hover:text-destructive"
+            className="press inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-paper hover:bg-destructive/10 hover:text-destructive focus-visible:outline-2 focus-visible:outline-primary"
           >
             <Flag className="size-3" aria-hidden />
             <span className="hidden sm:inline">Report</span>
@@ -1493,7 +1497,7 @@ export function ChatMessageList({
   return (
     <div
       ref={listRef}
-      className="min-h-0 flex-1 overflow-y-auto py-4"
+      className="min-h-0 flex-1 overflow-y-auto py-5"
       role="log"
       aria-label="Messages"
       aria-live="polite"
@@ -1503,10 +1507,10 @@ export function ChatMessageList({
       }}
     >
       {hasOlder && (
-        <div className="flex justify-center pb-2">
+        <div className="flex justify-center pb-3">
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={onLoadOlder}
             disabled={loadingOlder}
@@ -1516,7 +1520,7 @@ export function ChatMessageList({
         </div>
       )}
       {messages.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">No messages yet — say hi.</p>
+        <p className="empty-state mx-5 my-8 text-sm leading-6 sm:mx-6">No messages yet — say hi.</p>
       ) : (
         messages.map((message, index) => {
           const mine = message.sender_id === myId;
@@ -1529,12 +1533,12 @@ export function ChatMessageList({
             <div key={message.id}>
               {index === unreadDividerIndex && (
                 <div
-                  className="flex items-center gap-2 px-4 py-2"
+                  className="flex items-center gap-3 px-5 py-3 sm:px-6"
                   role="separator"
                   aria-label="New messages"
                 >
                   <span className="h-px flex-1 bg-primary/40" aria-hidden />
-                  <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">
+                  <span className="rounded-full bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-sheet">
                     New messages
                   </span>
                   <span className="h-px flex-1 bg-primary/40" aria-hidden />
@@ -1542,13 +1546,15 @@ export function ChatMessageList({
               )}
               {dayChanged && (
                 <div
-                  className="flex justify-center py-2"
+                  className="flex items-center gap-3 px-5 py-3 sm:px-6"
                   role="separator"
                   aria-label={formatDayLabel(message.created_at)}
                 >
-                  <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
+                  <span className="h-px flex-1 bg-border" aria-hidden />
+                  <span className="chip bg-surface px-3 py-1 shadow-sheet">
                     {formatDayLabel(message.created_at)}
                   </span>
+                  <span className="h-px flex-1 bg-border" aria-hidden />
                 </div>
               )}
               <ChatMessageRow
@@ -1576,9 +1582,7 @@ export function ChatMessageList({
                 onCancelEdit={onCancelEdit}
                 savingEdit={savingEdit}
                 receipt={
-                  index === lastMyIndex
-                    ? computeDeliveryState(message, members, myId)
-                    : null
+                  index === lastMyIndex ? computeDeliveryState(message, members, myId) : null
                 }
                 readerNames={
                   index === lastMyIndex
@@ -1600,7 +1604,7 @@ export function ChatMessageList({
       <TypingIndicator typingNames={typingNames} />
       <div ref={endRef} />
       {!atBottom && (
-        <div className="sticky bottom-2 flex justify-center">
+        <div className="sticky bottom-4 flex justify-center">
           <Button
             type="button"
             size="sm"
@@ -1611,7 +1615,7 @@ export function ChatMessageList({
                 behavior: smoothScrollBehavior(),
               })
             }
-            className="shadow-md"
+            className="shadow-float"
           >
             <ArrowDown className="size-4" aria-hidden />
             Jump to latest
@@ -1678,9 +1682,7 @@ export function ChatMemberList({
   onBlock?: (userId: string) => void;
 }) {
   const onlineIdsSet = onlineIds ?? new Set<string>();
-  const orderedIds = presenceAvailable
-    ? sortMembersByPresence(memberIds, onlineIdsSet)
-    : memberIds;
+  const orderedIds = presenceAvailable ? sortMembersByPresence(memberIds, onlineIdsSet) : memberIds;
   const onlineOrdered = orderedIds.filter((id) => onlineIdsSet.has(id));
   const offlineOrdered = orderedIds.filter((id) => !onlineIdsSet.has(id));
   const renderMemberRow = (id: string) => {
@@ -1689,7 +1691,7 @@ export function ChatMemberList({
     const mine = id === myId;
     return (
       <li key={id}>
-        <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-2">
+        <div className="flex min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-2 transition-colors hover:bg-surface-2">
           <span className="relative shrink-0">
             <button
               type="button"
@@ -1703,11 +1705,11 @@ export function ChatMemberList({
                   avatarImage={profile.avatar_image}
                   displayName={profile.display_name}
                   size="sm"
-                  className="size-8 rounded-full text-base"
+                  className="size-9 rounded-full text-base"
                 />
               ) : (
                 <span
-                  className="grid size-8 shrink-0 place-items-center rounded-full border-[3px] border-border bg-block-lemon text-ink"
+                  className="grid size-9 shrink-0 place-items-center rounded-full border border-border bg-primary/10 text-primary shadow-sheet"
                   aria-hidden
                 >
                   <Users className="size-3.5" aria-hidden />
@@ -1715,9 +1717,7 @@ export function ChatMemberList({
               )}
             </button>
             <PresenceDot
-              status={
-                !presenceAvailable ? "unknown" : onlineIdsSet.has(id) ? "online" : "offline"
-              }
+              status={!presenceAvailable ? "unknown" : onlineIdsSet.has(id) ? "online" : "offline"}
               lastSeen={formatLastSeen(lastSeenById?.get(id) ?? null)}
             />
           </span>
@@ -1733,7 +1733,7 @@ export function ChatMemberList({
               variant="ghost"
               onClick={() => onMessage(id)}
               aria-label={`Message ${name}`}
-              className="h-7 shrink-0 px-2"
+              className="hit-44 size-9 shrink-0 rounded-full px-0"
             >
               <MessageCircle className="size-4" aria-hidden />
             </Button>
@@ -1745,7 +1745,7 @@ export function ChatMemberList({
               variant="ghost"
               onClick={() => onRemoveMember(id)}
               aria-label={`Remove ${name} from the group`}
-              className="h-7 shrink-0 px-2 text-destructive hover:text-destructive"
+              className="hit-44 size-9 shrink-0 rounded-full px-0 text-destructive hover:text-destructive"
             >
               <UserMinus className="size-4" aria-hidden />
             </Button>
@@ -1757,7 +1757,7 @@ export function ChatMemberList({
               variant="ghost"
               onClick={() => onBlock(id)}
               aria-label={blockedIds?.has(id) ? `Unblock ${name}` : `Block ${name}`}
-              className="h-7 shrink-0 px-2 text-destructive hover:text-destructive"
+              className="hit-44 size-9 shrink-0 rounded-full px-0 text-destructive hover:text-destructive"
             >
               <Ban className="size-4" aria-hidden />
             </Button>
@@ -1767,7 +1767,7 @@ export function ChatMemberList({
     );
   };
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-4">
       {addMember}
       {memberIds.length === 0 ? (
         <p className="px-1 text-sm text-muted-foreground">Loading members…</p>
@@ -1775,31 +1775,25 @@ export function ChatMemberList({
         <>
           {onlineOrdered.length > 0 && (
             <>
-              <h3 className="px-1 pb-2 pt-1 text-xs font-semibold text-muted-foreground">
-                Online — {onlineOrdered.length}
-              </h3>
+              <h3 className="eyebrow px-2 pb-2.5 pt-2">Online — {onlineOrdered.length}</h3>
               <ul className="space-y-0.5">{onlineOrdered.map(renderMemberRow)}</ul>
             </>
           )}
           {offlineOrdered.length > 0 && (
             <>
-              <h3 className="px-1 pb-2 pt-1 text-xs font-semibold text-muted-foreground">
-                Offline — {offlineOrdered.length}
-              </h3>
+              <h3 className="eyebrow px-2 pb-2.5 pt-2">Offline — {offlineOrdered.length}</h3>
               <ul className="space-y-0.5">{offlineOrdered.map(renderMemberRow)}</ul>
             </>
           )}
         </>
       ) : (
         <>
-          <h3 className="px-1 pb-2 pt-1 text-xs font-semibold text-muted-foreground">
-            Members — {memberIds.length}
-          </h3>
+          <h3 className="eyebrow px-2 pb-2.5 pt-2">Members — {memberIds.length}</h3>
           <ul className="space-y-0.5">{memberIds.map(renderMemberRow)}</ul>
         </>
       )}
       {!isGroup && (
-        <p className="mt-4 px-1 text-xs leading-5 text-muted-foreground">
+        <p className="panel-quiet mt-5 px-4 py-3.5 text-xs leading-5 text-muted-foreground">
           Direct message — only the two of you can see this conversation.
         </p>
       )}
@@ -1905,12 +1899,12 @@ export function ChatComposer({
   };
 
   return (
-    <div className="relative flex shrink-0 items-end gap-2 border-t border-border bg-card px-3 py-3">
+    <div className="relative m-3 mt-1 flex shrink-0 items-end gap-1.5 rounded-[24px] border border-border bg-surface p-2 shadow-lift transition-paper focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10 sm:mx-5 sm:mb-4">
       {popupOpen && (
         <div
           role="listbox"
           aria-label="Mention a member"
-          className="absolute bottom-full left-3 right-3 mb-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-lg"
+          className="anim-pop absolute bottom-full left-0 right-0 mb-2 max-h-72 overflow-y-auto rounded-[24px] border border-border bg-surface p-2 shadow-float"
         >
           {matches.map((profile, index) => (
             <button
@@ -1926,7 +1920,7 @@ export function ChatComposer({
               }}
               onMouseEnter={() => setActiveIndex(index)}
               className={cn(
-                "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left",
+                "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
                 index === activeIndex ? "bg-surface-2" : "hover:bg-surface-2/60",
               )}
             >
@@ -1935,7 +1929,7 @@ export function ChatComposer({
                 avatarImage={profile.avatar_image}
                 displayName={profile.display_name}
                 size="sm"
-                className="size-8 rounded-full text-base"
+                className="size-9 rounded-full text-base"
               />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
@@ -1968,7 +1962,7 @@ export function ChatComposer({
         onClick={() => fileInputRef.current?.click()}
         disabled={disabled || sending}
         aria-label="Attach a photo, video or file"
-        className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-50"
+        className="press grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
       >
         <Paperclip className="size-5" aria-hidden />
       </button>
@@ -1978,7 +1972,7 @@ export function ChatComposer({
         disabled={disabled || sending}
         aria-label="Stickers, GIFs and emoji"
         aria-expanded={pickerOpen}
-        className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-50"
+        className="press grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
       >
         <Smile className="size-5" aria-hidden />
       </button>
@@ -1997,13 +1991,13 @@ export function ChatComposer({
           onClick={() => setVoiceOpen(true)}
           disabled={disabled || sending}
           aria-label="Record a voice note"
-          className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-50"
+          className="press grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
         >
           <Mic className="size-5" aria-hidden />
         </button>
       )}
       {pickerOpen && (
-        <div className="absolute bottom-full left-3 mb-2">
+        <div className="absolute bottom-full left-0 mb-2">
           <StickerGifPicker
             onPickSticker={(stickerId) => {
               setPickerOpen(false);
@@ -2070,7 +2064,7 @@ export function ChatComposer({
         rows={1}
         maxLength={2000}
         disabled={disabled || sending}
-        className="min-h-[var(--control-h)] resize-none py-2"
+        className="min-h-11 resize-none border-0 bg-transparent px-2 py-2.5 shadow-none hover:border-transparent focus-visible:border-transparent focus-visible:ring-0"
         aria-label="Message"
       />
       <Button
@@ -2079,7 +2073,7 @@ export function ChatComposer({
         onClick={onSend}
         disabled={disabled || sending || !value.trim()}
         aria-label="Send message"
-        className="rounded-full"
+        className="size-11 shrink-0 rounded-full shadow-sheet"
       >
         <Send className="size-4" aria-hidden />
       </Button>

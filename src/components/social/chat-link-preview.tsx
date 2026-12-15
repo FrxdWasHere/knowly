@@ -38,7 +38,7 @@ export function ChatLinkPreview({ preview }: { preview: LinkPreview }) {
       target="_blank"
       rel="noreferrer noopener"
       aria-label={`Open link: ${preview.title ?? preview.url}`}
-      className="mt-1.5 flex max-w-md gap-3 overflow-hidden rounded-xl border border-border bg-surface text-left transition-colors hover:border-primary/50"
+      className="hover-lift mt-2 flex max-w-md gap-4 overflow-hidden rounded-[20px] border border-border bg-surface text-left shadow-sheet transition-paper hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-primary"
     >
       {imageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -51,21 +51,22 @@ export function ChatLinkPreview({ preview }: { preview: LinkPreview }) {
           className="h-24 w-24 shrink-0 object-cover sm:h-28 sm:w-28"
         />
       ) : (
-        <span className="grid h-24 w-24 shrink-0 place-items-center bg-surface-2 text-muted-foreground sm:h-28 sm:w-28" aria-hidden>
+        <span
+          className="grid h-24 w-24 shrink-0 place-items-center bg-surface-2 text-muted-foreground sm:h-28 sm:w-28"
+          aria-hidden
+        >
           <Link2 className="size-6" />
         </span>
       )}
-      <span className="min-w-0 flex-1 py-2 pr-3">
-        <span className="block truncate text-xs font-medium text-muted-foreground">
-          {preview.site_name ?? domainOf(preview.url)}
-        </span>
+      <span className="min-w-0 flex-1 py-3.5 pr-4">
+        <span className="eyebrow block truncate">{preview.site_name ?? domainOf(preview.url)}</span>
         {preview.title && (
-          <span className="mt-0.5 block text-sm font-semibold leading-5 text-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
+          <span className="mt-1.5 block text-sm font-semibold leading-5 text-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
             {preview.title}
           </span>
         )}
         {preview.description && (
-          <span className="mt-0.5 block text-xs leading-5 text-muted-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
+          <span className="mt-1 block text-xs leading-5 text-muted-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
             {preview.description}
           </span>
         )}
@@ -77,12 +78,16 @@ export function ChatLinkPreview({ preview }: { preview: LinkPreview }) {
 /** Loading skeleton while the edge function fetches the preview. */
 export function ChatLinkPreviewSkeleton() {
   return (
-    <div className="mt-1.5 flex h-24 max-w-md animate-pulse gap-3 overflow-hidden rounded-xl border border-border bg-surface sm:h-28" aria-label="Loading link preview">
+    <div
+      className="mt-2 flex h-24 max-w-md gap-4 overflow-hidden rounded-[20px] border border-border bg-surface shadow-sheet sm:h-28"
+      aria-label="Loading link preview"
+      role="status"
+    >
       <div className="h-full w-24 shrink-0 bg-surface-2 sm:w-28" />
-      <div className="flex-1 space-y-2 py-3 pr-3">
-        <div className="h-3 w-1/3 rounded bg-surface-2" />
-        <div className="h-3 w-4/5 rounded bg-surface-2" />
-        <div className="h-3 w-3/5 rounded bg-surface-2" />
+      <div className="flex-1 space-y-2.5 py-4 pr-4">
+        <div className="skeleton h-3 w-1/3" aria-hidden />
+        <div className="skeleton h-3 w-4/5" aria-hidden />
+        <div className="skeleton h-3 w-3/5" aria-hidden />
       </div>
     </div>
   );

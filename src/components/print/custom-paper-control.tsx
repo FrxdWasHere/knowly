@@ -77,10 +77,10 @@ export function CustomPaperControl({
             onClick={() => setUnit(unit)}
             aria-pressed={size.unit === unit}
             className={cn(
-              "press rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+              "press min-h-11 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-paper",
               size.unit === unit
-                ? "border-primary bg-primary/15 text-foreground"
-                : "border-border text-muted-foreground hover:border-primary/40",
+                ? "border-primary bg-primary text-primary-foreground shadow-sheet"
+                : "border-border bg-surface text-muted-foreground hover:border-primary/40 hover:text-foreground",
             )}
           >
             {unit === "mm" ? "Millimetres" : "Inches"}
@@ -88,9 +88,8 @@ export function CustomPaperControl({
         ))}
       </div>
       <p className="text-[11px] leading-4 text-muted-foreground">
-        {size.width} × {size.height} {unitLabel} — the sheet prints at exactly
-        this size. Pick the matching size in the print dialog, or the printer
-        will scale it.
+        {size.width} × {size.height} {unitLabel} — the sheet prints at exactly this size. Pick the
+        matching size in the print dialog, or the printer will scale it.
       </p>
     </div>
   );

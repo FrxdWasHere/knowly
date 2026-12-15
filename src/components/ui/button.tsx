@@ -5,34 +5,34 @@ import { Loader2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-/* Paper buttons: an ink rule, a hard offset shadow, and a lift on hover.
- * No gradients and no glow — the shadow is the only depth cue.
+/* Bound Edition buttons: full pills, one solid accent, quiet neutrals.
+ * Depth is layered paper elevation, never a hard offset or a glow.
  *
  * Sizes come from the shared control ladder in styles.css
  * (--control-h-* / --control-px-* / --control-fs-*). That keeps every button,
  * input and select on one rhythm, gives touch screens a taller target, and
  * lets Settings > Button size shift the whole ladder in one place. */
 const buttonVariants = cva(
-  "inline-flex min-w-0 max-w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-border text-center font-bold leading-tight transition-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none sm:border-[3px] [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex min-w-0 max-w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-transparent text-center font-semibold leading-tight tracking-[-0.01em] transition-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-[2px_2px_0_0_var(--shadow-ink)] hover:bg-primary-hover hover:shadow-[4px_4px_0_0_var(--shadow-ink)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none sm:shadow-[3px_3px_0_0_var(--shadow-ink)] sm:hover:-translate-x-0.5 sm:hover:-translate-y-0.5 sm:hover:shadow-[5px_5px_0_0_var(--shadow-ink)]",
+          "bg-primary text-primary-foreground shadow-sheet hover:-translate-y-px hover:bg-primary-hover hover:shadow-lift active:translate-y-0 active:shadow-sheet",
         destructive:
-          "bg-destructive text-destructive-foreground shadow-[2px_2px_0_0_var(--shadow-ink)] hover:bg-destructive-hover hover:shadow-[4px_4px_0_0_var(--shadow-ink)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none sm:shadow-[3px_3px_0_0_var(--shadow-ink)] sm:hover:-translate-x-0.5 sm:hover:-translate-y-0.5 sm:hover:shadow-[5px_5px_0_0_var(--shadow-ink)]",
+          "bg-destructive text-destructive-foreground shadow-sheet hover:-translate-y-px hover:bg-destructive-hover hover:shadow-lift active:translate-y-0 active:shadow-sheet",
         outline:
-          "bg-surface text-foreground shadow-[2px_2px_0_0_var(--shadow-ink)] hover:shadow-[4px_4px_0_0_var(--shadow-ink)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none hover:-translate-x-0.5 hover:-translate-y-0.5 sm:shadow-[3px_3px_0_0_var(--shadow-ink)] sm:hover:-translate-x-0.5 sm:hover:-translate-y-0.5 sm:hover:shadow-[5px_5px_0_0_var(--shadow-ink)] hover:bg-block-lemon hover:text-ink hover:border-ink",
+          "border-border bg-surface text-foreground shadow-sheet hover:-translate-y-px hover:border-input hover:shadow-lift active:translate-y-0 active:shadow-sheet",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-surface-hover hover:text-foreground active:translate-x-[1px] active:translate-y-[1px] active:bg-surface-hover",
+          "bg-secondary text-secondary-foreground hover:bg-surface-hover hover:text-foreground active:translate-y-px active:bg-surface-hover",
         ghost:
-          "border-transparent bg-transparent text-foreground hover:border-border hover:bg-surface-hover active:translate-x-[1px] active:translate-y-[1px] active:bg-surface-hover",
-        link: "border-transparent text-primary underline-offset-4 hover:text-primary-hover hover:underline active:scale-[0.97]",
+          "bg-transparent text-muted-foreground hover:bg-surface-2 hover:text-foreground active:translate-y-px active:bg-surface-hover",
+        link: "text-primary underline-offset-4 hover:text-primary-hover hover:underline active:scale-[0.98]",
       },
       size: {
         default:
           "min-h-[var(--control-h)] px-[var(--control-px)] py-2 [font-size:var(--control-fs)]",
-        sm: "min-h-[var(--control-h-sm)] rounded-lg px-[var(--control-px-sm)] py-1.5 [font-size:var(--control-fs-sm)]",
+        sm: "min-h-[var(--control-h-sm)] px-[var(--control-px-sm)] py-1.5 [font-size:var(--control-fs-sm)]",
         lg: "min-h-[var(--control-h-lg)] px-[var(--control-px-lg)] py-2.5 [font-size:var(--control-fs-lg)]",
         icon: "size-[var(--control-icon)] shrink-0 p-0",
       },

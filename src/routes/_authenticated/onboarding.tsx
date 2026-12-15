@@ -924,16 +924,14 @@ function Onboarding() {
 
   return (
     <div className="relative flex h-dvh min-h-dvh flex-col overflow-hidden bg-background">
-      <header className="relative z-20 flex min-h-16 shrink-0 items-center justify-between gap-4 border-b border-border/70 bg-background/75 px-4 backdrop-blur-md sm:px-7">
+      <header className="panel relative z-20 m-3 mb-0 flex min-h-16 shrink-0 items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-border bg-block-lemon shadow-[2px_2px_0_0_var(--shadow-ink)]">
+          <span className="icon-tile size-11 shrink-0 rounded-2xl bg-primary/10">
             <Logo className="size-7 rounded-lg" />
           </span>
           <div className="min-w-0">
             <p className="font-display text-base font-bold leading-tight tracking-tight">Knowly</p>
-            <p className="text-xs font-semibold text-muted-foreground">
-              Your study space
-            </p>
+            <p className="text-xs font-semibold text-muted-foreground">Your study space</p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-3">
@@ -953,7 +951,7 @@ function Onboarding() {
               style={{ transform: `scaleX(${progress / 100})` }}
             />
           </div>
-          <span className="text-xs font-bold tabular-nums text-foreground">
+          <span className="text-xs font-semibold tabular-nums text-foreground">
             {String(step + 1).padStart(2, "0")}
             <span className="text-muted-foreground">
               /{String(STEP_META.length).padStart(2, "0")}
@@ -964,17 +962,15 @@ function Onboarding() {
 
       <main className="relative z-10 flex min-h-0 flex-1 flex-col">
         <div className="relative flex min-h-0 flex-1">
-          <div className="grid min-h-0 w-full flex-1 overflow-hidden bg-background/55 lg:grid-cols-[0.82fr_1.18fr]">
-            <aside className="relative hidden flex-col overflow-hidden border-r border-border/60 bg-surface-2/65 p-8 text-foreground lg:flex">
+          <div className="grid min-h-0 w-full flex-1 gap-3 overflow-hidden p-3 lg:grid-cols-[0.82fr_1.18fr]">
+            <aside className="panel relative hidden flex-col overflow-hidden p-8 text-foreground lg:flex">
               <div
                 aria-hidden
                 className="absolute inset-0 opacity-[0.06] [background-image:radial-gradient(circle_at_1px_1px,currentColor_1px,transparent_0)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_78%)]"
               />
 
               <div className="relative flex items-center justify-between gap-3">
-                <div className="text-xs font-semibold text-muted-foreground">
-                  Knowly · Setup
-                </div>
+                <div className="text-xs font-semibold text-muted-foreground">Knowly · Setup</div>
                 <span className="rounded-full border border-border bg-foreground/[0.04] px-2.5 py-1 text-[10px] font-medium tabular-nums text-muted-foreground">
                   {String(step + 1).padStart(2, "0")} / {String(STEP_META.length).padStart(2, "0")}
                 </span>
@@ -982,7 +978,7 @@ function Onboarding() {
 
               <div className="relative mt-4 flex flex-1 flex-col items-center justify-center sm:mt-6">
                 <div className="relative">
-                  <div className="relative grid size-16 place-items-center rounded-[1.25rem] border-[3px] border-border bg-block-lemon text-ink shadow-[5px_5px_0_0_var(--shadow-ink)] sm:size-24 sm:rounded-[1.75rem] lg:size-32 lg:rounded-[2rem]">
+                  <div className="relative grid size-16 place-items-center rounded-[1.25rem] border border-border bg-primary/10 text-primary shadow-float sm:size-24 sm:rounded-[1.75rem] lg:size-32 lg:rounded-[2rem]">
                     <StepIcon className="relative size-7 sm:size-10 lg:size-14" strokeWidth={1.4} />
                   </div>
                   <span className="absolute -left-16 top-1 hidden rounded-full border border-border bg-foreground/5 px-2.5 py-1 text-[10px] font-medium text-foreground/80 shadow-sm sm:block">
@@ -996,16 +992,14 @@ function Onboarding() {
                   </span>
                 </div>
                 <div className="mt-5 text-center">
-                  <p className="text-xs font-semibold text-muted-foreground">
-                    Now setting up
-                  </p>
+                  <p className="text-xs font-semibold text-muted-foreground">Now setting up</p>
                   <p className="mt-1 font-display text-lg font-semibold text-foreground">
                     {STEP_META[step].label}
                   </p>
                 </div>
               </div>
 
-              <div className="relative mt-4 hidden rounded-2xl border-[3px] border-border bg-surface p-3 shadow-[3px_3px_0_0_var(--shadow-ink)] sm:block">
+              <div className="relative mt-4 hidden rounded-2xl border border-border bg-surface p-3 shadow-sheet sm:block">
                 <div className="flex items-center gap-3">
                   <div className="relative grid size-11 shrink-0 place-items-center">
                     <svg
@@ -1063,12 +1057,13 @@ function Onboarding() {
                       onClick={() => go(i)}
                       aria-current={active ? "step" : undefined}
                       className={cn(
-                        "group flex items-center gap-3 rounded-xl px-3 py-1.5 text-left text-[13px] transition-colors",
-                        active && "bg-foreground/10 text-foreground ring-1 ring-primary/25",
-                        done && "text-foreground/70 hover:bg-foreground/5 hover:text-foreground",
+                        "group relative flex min-h-11 items-center gap-3 rounded-2xl px-3.5 py-1.5 text-left text-[13px] transition-paper",
+                        active &&
+                          "bg-surface-2 font-semibold text-foreground shadow-sheet before:absolute before:left-0 before:top-1/2 before:h-5 before:w-1 before:-translate-y-1/2 before:rounded-full before:bg-primary",
+                        done && "text-foreground/70 hover:bg-surface-2 hover:text-foreground",
                         !done &&
                           !active &&
-                          "text-muted-foreground hover:bg-foreground/5 hover:text-foreground/80",
+                          "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
                       )}
                     >
                       <span
@@ -1099,7 +1094,7 @@ function Onboarding() {
               </div>
             </aside>
 
-            <section className="relative flex min-h-0 flex-col overflow-hidden bg-background">
+            <section className="panel relative flex min-h-0 flex-col overflow-hidden">
               <div className="relative h-1 shrink-0 bg-border/60">
                 <div
                   className="h-full origin-left bg-primary transition-transform duration-(--motion-entrance) ease-out"
@@ -1110,13 +1105,11 @@ function Onboarding() {
               <div className="relative shrink-0 border-b border-border px-5 py-4 sm:px-8">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary shadow-[0_10px_28px_-14px_var(--primary)] ring-1 ring-primary/25">
+                    <span className="icon-tile size-11 shrink-0 rounded-2xl bg-primary/10 text-primary">
                       <StepIcon className="size-5" />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-primary">
-                        {STEP_META[step].label}
-                      </p>
+                      <p className="eyebrow text-primary">{STEP_META[step].label}</p>
                       <p className="mt-1 truncate text-[11px] text-muted-foreground">
                         {librarySummary} · Saved as you go
                       </p>
@@ -1143,7 +1136,7 @@ function Onboarding() {
                       <span className="anim-pop inline-flex items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary">
                         <HardDrive className="size-3.5" /> Made by a student. For students.
                       </span>
-                      <h1 className="mt-4 font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+                      <h1 className="mt-4 font-display text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-5xl">
                         {settings.displayName
                           ? `Welcome back, ${settings.displayName}.`
                           : "Everything you study, in one place."}
@@ -1171,10 +1164,7 @@ function Onboarding() {
                           "Offline by default — on your device, with your data",
                           "No subscriptions. No lock-in. No “your free trial has ended.”",
                         ].map((p) => (
-                          <li
-                            key={p}
-                            className="flex items-start gap-3 rounded-xl border border-border bg-surface/60 p-4"
-                          >
+                          <li key={p} className="flex items-start gap-3 panel p-5">
                             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
                             <span>{p}</span>
                           </li>
@@ -1185,7 +1175,7 @@ function Onboarding() {
 
                   {step === 4 && (
                     <div>
-                      <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+                      <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-5xl">
                         The magic trick: you bring the AI, Knowly does the rest
                       </h1>
                       <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
@@ -1215,11 +1205,8 @@ function Onboarding() {
                             line: "Knowly validates it, catches mistakes, and imports it cleanly.",
                           },
                         ].map((s, i) => (
-                          <div
-                            key={s.label}
-                            className="hover-lift relative rounded-xl border border-border bg-surface/60 p-4 text-center"
-                          >
-                            <span className="absolute left-2 top-2 text-[10px] font-bold text-muted-foreground">
+                          <div key={s.label} className="hover-lift relative panel p-5 text-center">
+                            <span className="absolute left-2 top-2 text-[10px] font-semibold text-muted-foreground">
                               {i + 1}
                             </span>
                             <s.icon className="mx-auto size-5 text-primary" />
@@ -1243,7 +1230,7 @@ function Onboarding() {
 
                   {step === 5 && (
                     <div>
-                      <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+                      <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-5xl">
                         What you get once a deck lands
                       </h1>
                       <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
@@ -1261,7 +1248,7 @@ function Onboarding() {
                   {step === 1 && (
                     <div className="space-y-8">
                       <div>
-                        <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+                        <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-5xl">
                           Who are you on Knowly?
                         </h1>
                         <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
@@ -1271,12 +1258,12 @@ function Onboarding() {
                         </p>
                       </div>
 
-                      <div className="flex flex-col gap-6 rounded-xl border border-border bg-surface/60 p-5 sm:flex-row sm:items-center">
+                      <div className="flex flex-col gap-6 panel p-6 sm:flex-row sm:items-center">
                         {avatarUrl ? (
                           <img
                             src={avatarUrl}
                             alt="Your avatar"
-                            className="size-20 shrink-0 rounded-lg object-cover border border-primary/40 shadow-[3px_3px_0_0_var(--shadow-ink)]"
+                            className="size-20 shrink-0 rounded-lg object-cover border border-primary/40 shadow-sheet"
                           />
                         ) : (
                           <div className="anim-pop grid size-20 shrink-0 place-items-center rounded-lg border border-primary/40 bg-primary/10 text-4xl">
@@ -1322,7 +1309,7 @@ function Onboarding() {
                             type="button"
                             onClick={() => avatarRef.current?.click()}
                             className={cn(
-                              "press inline-flex items-center gap-1.5 px-3 h-10 rounded-lg border-2 border-border bg-surface text-sm font-semibold transition-paper hover:shadow-[3px_3px_0_0_var(--shadow-ink)] hover:-translate-x-0.5 hover:-translate-y-0.5",
+                              "press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-surface px-4 text-sm font-semibold transition-paper hover:shadow-lift hover:-translate-y-0.5",
                               avatarUrl && "border-primary bg-primary/10",
                             )}
                             title="Upload a custom image"
@@ -1371,7 +1358,7 @@ function Onboarding() {
                         )}
                       </div>
 
-                      <div className="rounded-xl border border-border bg-surface/60 p-5">
+                      <div className="panel p-6">
                         <Label className="text-xs">Your handle — how friends find you</Label>
                         <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
                           Unique across Knowly, 3–20 characters, starting with a letter. Your
@@ -1461,7 +1448,9 @@ function Onboarding() {
 
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
-                          <Label className="text-xs">School / institution (optional, shown to friends)</Label>
+                          <Label className="text-xs">
+                            School / institution (optional, shown to friends)
+                          </Label>
                           <Input
                             value={settings.school}
                             onChange={(e) => updateSettings({ school: e.target.value })}
@@ -1474,7 +1463,7 @@ function Onboarding() {
                           <select
                             value={settings.gradeLevel}
                             onChange={(e) => updateSettings({ gradeLevel: e.target.value })}
-                            className="h-9 w-full rounded-md border border-border bg-surface/60 px-3 text-sm outline-none focus-visible:border-primary"
+                            className="min-h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <option value="">Prefer not to say</option>
                             {GRADE_LEVELS.map((g) => (
@@ -1491,7 +1480,7 @@ function Onboarding() {
                   {step === 2 && (
                     <div className="space-y-8">
                       <div>
-                        <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+                        <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-5xl">
                           Find your people
                         </h1>
                         <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
@@ -1502,7 +1491,7 @@ function Onboarding() {
                       </div>
 
                       {socialNote ? (
-                        <div className="rounded-xl border border-border bg-surface/60 p-5">
+                        <div className="panel p-6">
                           <p className="flex items-start gap-2 text-sm leading-6 text-muted-foreground">
                             <Users className="mt-0.5 size-4 shrink-0 text-primary" />
                             {socialNote}
@@ -1514,7 +1503,7 @@ function Onboarding() {
                         </div>
                       ) : (
                         <>
-                          <div className="rounded-xl border border-border bg-surface/60 p-5">
+                          <div className="panel p-6">
                             <Label className="text-xs">Your invite code</Label>
                             <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-center">
                               {myInviteQr ? (
@@ -1529,7 +1518,7 @@ function Onboarding() {
                                 </div>
                               )}
                               <div className="min-w-0 flex-1">
-                                <p className="font-mono text-2xl font-bold tracking-[0.2em]">
+                                <p className="font-mono text-2xl font-semibold tracking-[0.2em]">
                                   {myInviteCode ? formatInviteCode(myInviteCode) : "······"}
                                 </p>
                                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -1551,7 +1540,7 @@ function Onboarding() {
                             </div>
                           </div>
 
-                          <div className="rounded-xl border border-border bg-surface/60 p-5">
+                          <div className="panel p-6">
                             <Label className="text-xs">Add a friend</Label>
                             <div className="mt-3 flex flex-wrap gap-2">
                               {(["username", "code"] as const).map((mode) => (
@@ -1651,13 +1640,13 @@ function Onboarding() {
                             </p>
                           )}
                           {incomingRequests.length > 0 && (
-                            <div className="rounded-xl border border-border bg-surface/60 p-5">
+                            <div className="panel p-6">
                               <Label className="text-xs">Requests waiting for you</Label>
                               <ul className="mt-3 space-y-3">
                                 {incomingRequests.map(({ friendshipId, person }) => (
                                   <li
                                     key={friendshipId}
-                                    className="flex items-center gap-3 rounded-xl border border-border bg-background/50 p-3"
+                                    className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 shadow-sheet"
                                   >
                                     <div className="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-surface text-xl">
                                       {person?.avatar_emoji || "🌊"}
@@ -1691,7 +1680,7 @@ function Onboarding() {
                           )}
 
                           {addedFriends.length > 0 && (
-                            <div className="rounded-xl border border-border bg-surface/60 p-5">
+                            <div className="panel p-6">
                               <Label className="text-xs">Friends added</Label>
                               <div className="mt-3 flex flex-wrap gap-2">
                                 {addedFriends.map((f) => (
@@ -1720,7 +1709,7 @@ function Onboarding() {
                   {step === 3 && (
                     <div className="space-y-8">
                       <div>
-                        <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+                        <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-5xl">
                           What are you studying?
                         </h1>
                         <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
@@ -1729,7 +1718,7 @@ function Onboarding() {
                         </p>
                       </div>
 
-                      <div className="rounded-xl border border-border bg-surface/60 p-5">
+                      <div className="panel p-6">
                         <Label className="text-xs">
                           Subjects you're focusing on
                           {settings.focusSubjects.length > 0 && (
@@ -1779,7 +1768,7 @@ function Onboarding() {
                       </div>
 
                       <div className="grid gap-4 lg:grid-cols-2">
-                        <div className="rounded-xl border border-border bg-surface/60 p-5">
+                        <div className="panel p-6">
                           <Label className="text-xs">Why are you studying?</Label>
                           <div className="mt-3 flex flex-wrap gap-2">
                             {STUDY_REASONS.map((r) => (
@@ -1797,7 +1786,7 @@ function Onboarding() {
                             ))}
                           </div>
                         </div>
-                        <div className="rounded-xl border border-border bg-surface/60 p-5">
+                        <div className="panel p-6">
                           <Label className="flex items-center gap-2 text-xs">
                             <Clock className="size-3.5 text-primary" /> When do you usually study?
                           </Label>
@@ -1815,7 +1804,7 @@ function Onboarding() {
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-border bg-surface/60 p-5">
+                      <div className="panel p-6">
                         <Label className="text-xs">Session style</Label>
                         <div className="stagger mt-3 grid gap-3 sm:grid-cols-4">
                           {SESSION_LENGTHS.map((s) => (
@@ -1823,7 +1812,7 @@ function Onboarding() {
                               key={s.label}
                               onClick={() => updateSettings({ dailyGoal: s.goal })}
                               className={cn(
-                                "press hover-lift rounded-xl border border-border bg-background/50 p-3 text-left transition-paper",
+                                "press hover-lift rounded-2xl border border-border bg-surface p-4 shadow-sheet text-left transition-paper",
                                 settings.dailyGoal === s.goal && "border-primary bg-primary/12",
                               )}
                             >
@@ -1853,7 +1842,7 @@ function Onboarding() {
                   {step === 6 && (
                     <div className="space-y-8">
                       <div>
-                        <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+                        <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-5xl">
                           Make it look right
                         </h1>
                         <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
@@ -1861,7 +1850,7 @@ function Onboarding() {
                         </p>
                       </div>
 
-                      <div className="rounded-xl border border-border bg-surface/60 p-5">
+                      <div className="panel p-6">
                         <Label className="text-xs">Theme</Label>
                         <p className="mt-1 text-[11px] text-muted-foreground">
                           Light, dark, or follow your device. You can change this later in Settings.
@@ -1870,7 +1859,7 @@ function Onboarding() {
                       </div>
 
                       <div className="grid gap-4 lg:grid-cols-2">
-                        <div className="rounded-xl border border-border bg-surface/60 p-5">
+                        <div className="panel p-6">
                           <Label className="text-xs">Layout density</Label>
                           <div className="mt-3 flex flex-wrap gap-2">
                             {(["compact", "cozy", "spacious"] as const).map((d) => (
@@ -1884,7 +1873,7 @@ function Onboarding() {
                             ))}
                           </div>
                         </div>
-                        <div className="rounded-xl border border-border bg-surface/60 p-5">
+                        <div className="panel p-6">
                           <Label className="text-xs">Comfort toggles</Label>
                           <div className="mt-3 grid gap-3 sm:grid-cols-2">
                             {[
@@ -1925,7 +1914,7 @@ function Onboarding() {
                                 key={o.label}
                                 onClick={o.set}
                                 className={cn(
-                                  "press flex items-center justify-between gap-3 rounded-xl border border-border bg-background/50 p-3 text-left",
+                                  "press flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4 shadow-sheet text-left",
                                   o.on && "border-primary/60 bg-primary/10",
                                 )}
                               >
@@ -1954,7 +1943,7 @@ function Onboarding() {
                   {step === 7 && (
                     <div className="space-y-6">
                       <div>
-                        <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+                        <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-5xl">
                           Bring your library
                         </h1>
                         <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
@@ -1970,7 +1959,7 @@ function Onboarding() {
                           onClick={() => setLibraryMode("deck")}
                           aria-pressed={libraryMode === "deck"}
                           className={cn(
-                            "press group flex items-center gap-4 rounded-2xl border border-border bg-surface/60 p-5 text-left transition-paper",
+                            "panel press block-hover group flex items-center gap-4 p-6 text-left",
                             libraryMode === "deck" && "border-primary bg-primary/12",
                           )}
                         >
@@ -1989,7 +1978,7 @@ function Onboarding() {
                           onClick={() => setLibraryMode("backup")}
                           aria-pressed={libraryMode === "backup"}
                           className={cn(
-                            "press group flex items-center gap-4 rounded-2xl border border-border bg-surface/60 p-5 text-left transition-paper",
+                            "panel press block-hover group flex items-center gap-4 p-6 text-left",
                             libraryMode === "backup" && "border-primary bg-primary/12",
                           )}
                         >
@@ -2006,7 +1995,7 @@ function Onboarding() {
                       </div>
 
                       {libraryMode === "deck" ? (
-                        <div className="space-y-4 rounded-xl border border-border bg-surface/60 p-5">
+                        <div className="space-y-4 panel p-6">
                           <Button
                             variant="outline"
                             className="press"
@@ -2071,7 +2060,7 @@ function Onboarding() {
                           )}
                         </div>
                       ) : (
-                        <div className="space-y-4 rounded-xl border border-border bg-surface/60 p-5">
+                        <div className="space-y-4 panel p-6">
                           <p className="text-sm text-muted-foreground">
                             Choose the backup file you saved in Settings or Snapshots. Restoring
                             replaces everything currently on this device.
@@ -2155,7 +2144,7 @@ function Onboarding() {
                   {step === 8 && (
                     <div className="space-y-8">
                       <div>
-                        <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+                        <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-5xl">
                           Your first move
                         </h1>
                         <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
@@ -2166,7 +2155,7 @@ function Onboarding() {
                       </div>
 
                       {firstMoment.kind === "solo" && (
-                        <div className="rounded-xl border border-border bg-surface/60 p-5">
+                        <div className="panel p-6">
                           <p className="flex items-start gap-2 text-sm leading-6 text-muted-foreground">
                             <Users className="mt-0.5 size-4 shrink-0 text-primary" />
                             {socialNote ??
@@ -2208,7 +2197,7 @@ function Onboarding() {
                                         : (addedFriends[0]?.id ?? ""))
                                     }
                                     onChange={(e) => setDuelFriendId(e.target.value)}
-                                    className="h-9 w-full rounded-md border border-border bg-surface/60 px-3 text-sm outline-none focus-visible:border-primary"
+                                    className="min-h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring"
                                   >
                                     {addedFriends.map((f) => (
                                       <option key={f.id} value={f.id}>
@@ -2228,7 +2217,7 @@ function Onboarding() {
                                         : (suggestedDuelDeck?.id ?? ""))
                                     }
                                     onChange={(e) => setDuelDeckId(e.target.value)}
-                                    className="h-9 w-full rounded-md border border-border bg-surface/60 px-3 text-sm outline-none focus-visible:border-primary"
+                                    className="min-h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring"
                                   >
                                     {decksWithQuestions.map((d) => (
                                       <option key={d.id} value={d.id}>
@@ -2251,7 +2240,7 @@ function Onboarding() {
                         )}
 
                       {signedIn && socialAvailable && decksWithQuestions.length > 0 && (
-                        <div className="rounded-xl border border-border bg-surface/60 p-5">
+                        <div className="panel p-6">
                           <p className="flex items-center gap-2 text-sm font-semibold">
                             <Users className="size-4 text-primary" />
                             Start a live room
@@ -2266,7 +2255,7 @@ function Onboarding() {
                               <p className="text-xs text-muted-foreground">
                                 Room code for {createdRoom.deckTitle} — share it
                               </p>
-                              <p className="mt-1 font-mono text-3xl font-bold tracking-[0.2em]">
+                              <p className="mt-1 font-mono text-3xl font-semibold tracking-[0.2em]">
                                 {formatInviteCode(createdRoom.code)}
                               </p>
                               <Button
@@ -2285,7 +2274,7 @@ function Onboarding() {
                                 <select
                                   value={roomDeckId || suggestedDuelDeck?.id || ""}
                                   onChange={(e) => setRoomDeckId(e.target.value)}
-                                  className="h-9 w-full rounded-md border border-border bg-surface/60 px-3 text-sm outline-none focus-visible:border-primary"
+                                  className="min-h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring"
                                 >
                                   {decksWithQuestions.map((d) => (
                                     <option key={d.id} value={d.id}>
@@ -2307,7 +2296,7 @@ function Onboarding() {
                       )}
 
                       {signedIn && socialAvailable && (
-                        <div className="rounded-xl border border-border bg-surface/60 p-5">
+                        <div className="panel p-6">
                           <p className="flex items-center gap-2 text-sm font-semibold">
                             <QrCode className="size-4 text-primary" />
                             Join a room with a code
@@ -2362,7 +2351,7 @@ function Onboarding() {
                         socialAvailable &&
                         addedFriends.length === 0 &&
                         decksWithQuestions.length === 0 && (
-                          <div className="rounded-xl border border-border bg-surface/60 p-5">
+                          <div className="panel p-6">
                             <p className="flex items-center gap-2 text-sm font-semibold">
                               <UserPlus className="size-4 text-primary" />
                               Invite your first friend
@@ -2380,7 +2369,7 @@ function Onboarding() {
                                 />
                               )}
                               <div>
-                                <p className="font-mono text-2xl font-bold tracking-[0.2em]">
+                                <p className="font-mono text-2xl font-semibold tracking-[0.2em]">
                                   {myInviteCode ? formatInviteCode(myInviteCode) : "······"}
                                 </p>
                                 <Button
@@ -2400,10 +2389,10 @@ function Onboarding() {
                         )}
 
                       <div className="text-center">
-                        <div className="anim-pop mx-auto grid size-20 place-items-center rounded-[28px] border-[3px] border-border bg-block-lemon text-ink shadow-[5px_5px_0_0_var(--shadow-ink)]">
+                        <div className="anim-pop mx-auto grid size-20 place-items-center rounded-[28px] border border-border bg-primary/10 text-primary shadow-float">
                           <Rocket className="size-9" />
                         </div>
-                        <h1 className="mt-6 font-display text-3xl leading-tight tracking-tight sm:text-4xl">
+                        <h1 className="mt-6 font-display text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-5xl">
                           The forge is lit{settings.displayName ? `, ${settings.displayName}` : ""}.
                         </h1>
                         <p className="mx-auto mt-4 max-w-md text-muted-foreground">
@@ -2414,19 +2403,19 @@ function Onboarding() {
                               : "Head to Prompt Forge to build your first deck — it stays on this device, and you can save a backup any time."}
                         </p>
                         <div className="anim-fade-up mt-6 flex flex-wrap justify-center gap-2 text-xs">
-                          <span className="rounded-full border border-border bg-surface/60 px-3 py-1.5 text-muted-foreground">
+                          <span className="chip px-3.5 py-1.5">
                             {settings.focusSubjects.length > 0
                               ? `${settings.focusSubjects.length} subject${settings.focusSubjects.length === 1 ? "" : "s"}`
                               : "No subjects picked"}
                           </span>
-                          <span className="rounded-full border border-border bg-surface/60 px-3 py-1.5 text-muted-foreground">
+                          <span className="chip px-3.5 py-1.5">
                             {settings.dailyGoal} questions / day
                           </span>
                           <span className="rounded-full border border-primary/40 bg-primary/10 px-3 py-1.5 text-primary">
                             {librarySummary}
                           </span>
                         </div>
-                        <div className="anim-fade-up mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface/60 p-4 text-left [animation-delay:60ms]">
+                        <div className="anim-fade-up mx-auto mt-6 max-w-md panel p-5 text-left [animation-delay:60ms]">
                           <p className="flex items-center gap-2 text-sm font-semibold">
                             <ShieldCheck className="size-4 text-primary" /> Your data is yours
                           </p>
@@ -2472,14 +2461,12 @@ function Onboarding() {
                     </div>
                   )}
 
-                  <div className="mt-8 flex items-start gap-3 rounded-xl border border-primary/20 bg-primary/[0.06] p-4">
+                  <div className="mt-8 flex items-start gap-3.5 rounded-3xl border border-primary/20 bg-primary/[0.06] p-5">
                     <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                       <Lightbulb className="size-4" />
                     </span>
                     <div>
-                      <p className="text-xs font-semibold text-primary">
-                        Good to know
-                      </p>
+                      <p className="eyebrow text-primary">Good to know</p>
                       <p className="mt-1 text-sm leading-6 text-muted-foreground">
                         {STEP_TIPS[step]}
                       </p>
@@ -2505,23 +2492,18 @@ function Onboarding() {
                   <button
                     type="button"
                     onClick={() => finish("/dashboard")}
-                    className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                    className="min-h-11 px-2 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
                   >
                     Skip setup
                   </button>
                   <div className="flex items-center gap-2">
                     {step > 0 && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="press"
-                        onClick={() => go(step - 1)}
-                      >
+                      <Button variant="outline" className="press" onClick={() => go(step - 1)}>
                         <ArrowLeft className="size-4" /> Back
                       </Button>
                     )}
                     {step < last ? (
-                      <Button size="sm" className="press group" onClick={() => go(step + 1)}>
+                      <Button className="press group" onClick={() => go(step + 1)}>
                         Continue
                         <ArrowRight className="size-4 transition-transform duration-(--motion-emphasized) group-hover:translate-x-1" />
                       </Button>
@@ -2535,17 +2517,17 @@ function Onboarding() {
           </div>
         </div>
 
-        <div className="anim-fade-in flex shrink-0 flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-border/60 bg-background/75 px-4 py-2 text-xs text-muted-foreground backdrop-blur-md">
+        <div className="anim-fade-in mx-3 flex shrink-0 flex-wrap items-center justify-center gap-x-6 gap-y-1 rounded-full border border-border bg-surface px-4 py-1 text-xs text-muted-foreground shadow-sheet">
           <button
             type="button"
-            className="underline-offset-4 transition-colors hover:text-foreground hover:underline"
+            className="min-h-11 underline-offset-4 transition-colors hover:text-foreground hover:underline"
             onClick={() => finish("/format")}
           >
             Show me what a deck file looks like first
           </button>
           <button
             type="button"
-            className="underline-offset-4 transition-colors hover:text-foreground hover:underline"
+            className="min-h-11 underline-offset-4 transition-colors hover:text-foreground hover:underline"
             onClick={() => go(7)}
           >
             I have a deck or backup — bring it now

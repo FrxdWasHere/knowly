@@ -35,7 +35,7 @@ export function ChatReactionsRow({
   const groups = groupReactions(reactions, myId);
   if (groups.length === 0) return null;
   return (
-    <div className="mt-1 flex flex-wrap gap-1" aria-label="Reactions">
+    <div className="mt-1.5 flex flex-wrap gap-1.5" aria-label="Reactions">
       {groups.map((group) => {
         const names = group.userIds
           .map((id) => (id === myId ? "You" : (profileNames.get(id) ?? "Someone")))
@@ -55,7 +55,7 @@ export function ChatReactionsRow({
             aria-label={`${title} — tap to ${group.mine ? "remove your" : "add your"} reaction`}
             aria-pressed={group.mine}
             className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs leading-5 transition-colors",
+              "press inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs leading-5 shadow-sheet transition-paper focus-visible:outline-2 focus-visible:outline-primary",
               group.mine
                 ? "border-primary bg-primary/10 text-foreground"
                 : "border-border bg-surface text-muted-foreground hover:border-primary/50 hover:text-foreground",
@@ -83,17 +83,23 @@ export function ChatReactionPicker({
     <div
       role="dialog"
       aria-label="React with an emoji"
-      className="w-64 rounded-xl border border-border bg-card p-2 shadow-lg"
+      className="anim-pop w-80 max-w-[calc(100vw-2rem)] rounded-[24px] border border-border bg-surface p-3 shadow-float"
     >
-      <div className="mb-2 flex gap-1" role="tablist" aria-label="Emoji picker tabs">
+      <div
+        className="mb-3 flex gap-1 rounded-full border border-border bg-surface-2 p-1"
+        role="tablist"
+        aria-label="Emoji picker tabs"
+      >
         <button
           type="button"
           role="tab"
           aria-selected={tab === "quick"}
           onClick={() => setTab("quick")}
           className={cn(
-            "flex-1 rounded-md px-2 py-1 text-xs font-medium",
-            tab === "quick" ? "bg-surface-2 text-foreground" : "text-muted-foreground hover:text-foreground",
+            "min-h-11 flex-1 rounded-full px-3 py-2 text-xs font-semibold transition-paper",
+            tab === "quick"
+              ? "bg-surface text-foreground shadow-sheet"
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
           Quick react
@@ -104,36 +110,38 @@ export function ChatReactionPicker({
           aria-selected={tab === "emoji"}
           onClick={() => setTab("emoji")}
           className={cn(
-            "flex-1 rounded-md px-2 py-1 text-xs font-medium",
-            tab === "emoji" ? "bg-surface-2 text-foreground" : "text-muted-foreground hover:text-foreground",
+            "min-h-11 flex-1 rounded-full px-3 py-2 text-xs font-semibold transition-paper",
+            tab === "emoji"
+              ? "bg-surface text-foreground shadow-sheet"
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
           All emoji
         </button>
       </div>
       {tab === "quick" ? (
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1.5">
           {REACTION_EMOJIS.map((emoji) => (
             <button
               key={emoji}
               type="button"
               onClick={() => onPick(emoji)}
               aria-label={`React ${emoji}`}
-              className="grid size-9 place-items-center rounded-lg text-xl transition-colors hover:bg-surface-2"
+              className="press grid size-11 place-items-center rounded-2xl text-xl transition-paper hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary"
             >
               {emoji}
             </button>
           ))}
         </div>
       ) : (
-        <div className="grid max-h-44 grid-cols-8 gap-0.5 overflow-y-auto">
+        <div className="grid max-h-56 grid-cols-6 gap-1 overflow-y-auto">
           {CUSTOM_EMOJI_GRID.map((emoji) => (
             <button
               key={emoji}
               type="button"
               onClick={() => onPick(emoji)}
               aria-label={`React ${emoji}`}
-              className="grid size-8 place-items-center rounded-md text-lg transition-colors hover:bg-surface-2"
+              className="press grid size-11 place-items-center rounded-2xl text-lg transition-paper hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary"
             >
               {emoji}
             </button>
@@ -143,7 +151,7 @@ export function ChatReactionPicker({
       <button
         type="button"
         onClick={onClose}
-        className="mt-2 w-full rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+        className="mt-3 min-h-11 w-full rounded-full px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
       >
         Close
       </button>

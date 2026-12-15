@@ -23,7 +23,6 @@ export function PopoutButton({
     <Button
       type="button"
       variant="outline"
-      size="sm"
       className={className}
       onClick={() => openPopupWindow()}
       aria-label="Open in popup window"

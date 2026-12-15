@@ -146,7 +146,7 @@ function Tile({ icon: Icon, tint }: { icon: LucideIcon; tint: string }) {
   // recolor with the active theme instead of a fixed palette.
   return (
     <span
-      className="grid size-8 shrink-0 place-items-center rounded-[9px]"
+      className="grid size-9 shrink-0 place-items-center rounded-xl"
       style={{
         background: `color-mix(in oklab, var(${tint}, var(--primary)) 18%, transparent)`,
         color: `var(${tint}, var(--primary))`,
@@ -168,12 +168,10 @@ function Group({
 }) {
   return (
     <section className="anim-fade-up">
-      <h2 className="px-4 pb-1.5 text-[13px] text-muted-foreground">{title}</h2>
-      <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card/80">
-        {children}
-      </div>
+      <h2 className="eyebrow px-1 pb-2.5">{title}</h2>
+      <div className="panel divide-y divide-border overflow-hidden">{children}</div>
       {footer && (
-        <p className="px-4 pt-1.5 text-[13px] leading-5 text-muted-foreground">{footer}</p>
+        <p className="px-1 pt-2.5 text-[13px] leading-5 text-muted-foreground">{footer}</p>
       )}
     </section>
   );
@@ -195,7 +193,7 @@ function ToggleRow({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <div className="flex items-center gap-3 px-4 py-2.5">
+    <div className="flex min-h-14 items-center gap-3.5 px-5 py-3">
       <Tile icon={icon} tint={tint} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px]">{label}</span>
@@ -222,15 +220,15 @@ function SliderBlock({
   children: React.ReactNode;
 }) {
   return (
-    <div className="px-4 py-3">
+    <div className="px-5 py-4">
       <div className="flex items-center gap-3">
         {icon && tint && <Tile icon={icon} tint={tint} />}
         <span className="min-w-0 flex-1 truncate text-[15px]">{label}</span>
         <span className="shrink-0 text-[15px] tabular-nums text-muted-foreground">{value}</span>
       </div>
-      <div className={cn(icon && tint && "pl-11", "mt-2")}>{children}</div>
+      <div className={cn(icon && tint && "pl-[50px]", "mt-2")}>{children}</div>
       {hint && (
-        <p className={cn(icon && tint && "pl-11", "mt-1.5 text-[13px] text-muted-foreground")}>
+        <p className={cn(icon && tint && "pl-[50px]", "mt-1.5 text-[13px] text-muted-foreground")}>
           {hint}
         </p>
       )}
@@ -257,7 +255,7 @@ function ActionRow({
     <button
       type="button"
       onClick={onClick}
-      className="press flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-hover"
+      className="press flex min-h-14 w-full items-center gap-3.5 px-5 py-3 text-left transition-colors hover:bg-surface-2"
     >
       <Tile icon={icon} tint={tint} />
       <span className="min-w-0 flex-1">
@@ -285,9 +283,13 @@ function Segmented<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="px-4 py-3">
-      <p className="mb-2 text-[15px]">{label}</p>
-      <div role="group" aria-label={ariaLabel} className="flex rounded-xl bg-muted p-1">
+    <div className="px-5 py-4">
+      <p className="mb-2.5 text-[15px] font-medium">{label}</p>
+      <div
+        role="group"
+        aria-label={ariaLabel}
+        className="flex rounded-full border border-border bg-surface-2 p-1"
+      >
         {options.map((o) => {
           const active = o.value === value;
           const OptionIcon = o.icon;
@@ -298,9 +300,9 @@ function Segmented<T extends string>({
               aria-pressed={active}
               onClick={() => onChange(o.value)}
               className={cn(
-                "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] transition-paper",
+                "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-[13px] transition-paper",
                 active
-                  ? "bg-background font-medium shadow-sm"
+                  ? "bg-surface font-semibold shadow-sheet"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -324,8 +326,8 @@ function ChipRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="px-4 py-3">
-      <p className="mb-2 text-[15px]">
+    <div className="px-5 py-4">
+      <p className="mb-2.5 text-[15px] font-medium">
         {label}
         {count !== undefined && count > 0 && (
           <span className="ml-2 text-muted-foreground">{count} selected</span>
@@ -351,8 +353,8 @@ function Chip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "press rounded-full border border-border px-3 py-1.5 text-[13px] transition-colors",
-        active && "border-primary bg-primary/15 font-medium text-primary",
+        "press min-h-11 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-medium transition-paper hover:border-primary/40",
+        active && "border-primary bg-primary font-semibold text-primary-foreground shadow-sheet",
       )}
     >
       {children}
@@ -381,9 +383,7 @@ function SettingsPage() {
   const [chatPrefs, setChatPrefs] = useChatNotificationPreferences();
   // Privacy preferences (FOSS audit item 6): per-device opt-outs for
   // presence, typing, read receipts, activity feed and leagues.
-  const [privacyPrefs, setPrivacyPrefsState] = useState<PrivacyPreferences>(
-    getPrivacyPreferences,
-  );
+  const [privacyPrefs, setPrivacyPrefsState] = useState<PrivacyPreferences>(getPrivacyPreferences);
   const setPrivacyPref = (patch: Partial<PrivacyPreferences>) => {
     const next = { ...privacyPrefs, ...patch };
     if (!savePrivacyPreferences(next)) {
@@ -395,10 +395,7 @@ function SettingsPage() {
     setPrivacyPrefsState(next);
   };
   // Keep the switches in step with changes from another tab.
-  useEffect(
-    () => subscribePrivacyPreferences((prefs) => setPrivacyPrefsState(prefs)),
-    [],
-  );
+  useEffect(() => subscribePrivacyPreferences((prefs) => setPrivacyPrefsState(prefs)), []);
   const [chatPermission, setChatPermission] = useState<ChatNotificationPermission>(
     getChatNotificationPermission,
   );
@@ -681,8 +678,9 @@ function SettingsPage() {
   const profileSubtitle = [s.school, s.gradeLevel].filter(Boolean).join(" · ") || "Study profile";
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-3xl">
       <PageHeader
+        eyebrow="Preferences"
         title="Settings"
         description="Everything is stored on this device and kept in step with your account."
         action={
@@ -692,35 +690,34 @@ function SettingsPage() {
         }
       />
 
-      <div className="space-y-6">
+      <div className="space-y-9">
         {/* Profile banner, iOS Apple-Account style */}
-        <div className="anim-fade-up overflow-hidden rounded-2xl border border-border bg-card/80 p-4">
-          <div className="flex items-center gap-4">
+        <div className="panel anim-fade-up p-6 sm:p-7">
+          <div className="flex items-center gap-5">
             {avatarUrl ? (
               <img
                 src={avatarUrl}
                 alt="Your avatar"
-                className="size-16 shrink-0 rounded-lg object-cover border-[3px] border-border shadow-[3px_3px_0_0_var(--shadow-ink)]"
+                className="size-[72px] shrink-0 rounded-2xl object-cover border border-border shadow-sheet"
               />
             ) : (
-              <span className="grid size-16 shrink-0 place-items-center rounded-lg border-[3px] border-border bg-block-lemon text-3xl text-ink shadow-[3px_3px_0_0_var(--shadow-ink)]">
+              <span className="grid size-[72px] shrink-0 place-items-center rounded-2xl border border-border bg-primary/10 text-3xl shadow-sheet">
                 {s.avatarEmoji || "🌊"}
               </span>
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate font-display text-xl font-bold">
+              <p className="truncate font-display text-2xl font-bold tracking-[-0.02em]">
                 {s.displayName || "Study Profile"}
               </p>
               <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{profileSubtitle}</p>
             </div>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </div>
         </div>
 
         <Group title="Account" footer="Your library follows this account between devices.">
           <Link
             to="/account"
-            className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-hover"
+            className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-surface-2"
           >
             <Tile icon={Cloud} tint="--primary" />
             <div className="min-w-0 flex-1">
@@ -734,7 +731,7 @@ function SettingsPage() {
           {!user && demoDataPresent && (
             <button
               type="button"
-              className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
+              className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-surface-2"
               onClick={() => {
                 exitDemoSession();
                 setDemoDataPresent(false);
@@ -754,7 +751,7 @@ function SettingsPage() {
         </Group>
 
         <Group title="Profile" footer="Used across the dashboard, arena and reports.">
-          <div className="px-4 py-3">
+          <div className="px-5 py-4">
             <Label className="text-[15px]">Avatar</Label>
             <div className="mt-2 flex flex-wrap gap-1.5 items-center">
               {AVATAR_EMOJIS.map((e) => (
@@ -767,7 +764,7 @@ function SettingsPage() {
                   }}
                   aria-pressed={s.avatarEmoji === e && !avatarUrl}
                   className={cn(
-                    "press grid size-10 place-items-center rounded-xl border border-transparent text-lg transition-paper",
+                    "press grid size-11 place-items-center rounded-2xl border border-transparent text-lg transition-paper hover:bg-surface-2",
                     s.avatarEmoji === e && !avatarUrl && "scale-110 border-primary bg-primary/15",
                   )}
                 >
@@ -778,7 +775,7 @@ function SettingsPage() {
                 type="button"
                 onClick={() => avatarRef.current?.click()}
                 className={cn(
-                  "press inline-flex items-center gap-1.5 px-3 h-10 rounded-lg border-2 border-border bg-surface text-sm font-semibold transition-paper hover:shadow-[3px_3px_0_0_var(--shadow-ink)] hover:-translate-x-0.5 hover:-translate-y-0.5",
+                  "press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-surface px-4 text-sm font-semibold transition-paper hover:shadow-lift hover:-translate-y-0.5",
                   avatarUrl && "border-primary bg-primary/10",
                 )}
                 title="Upload a custom image"
@@ -826,7 +823,7 @@ function SettingsPage() {
               </div>
             )}
           </div>
-          <div className="flex items-center gap-3 px-4 py-2.5">
+          <div className="flex items-center gap-3 px-5 py-3">
             <Tile icon={UserRound} tint="--primary" />
             <label htmlFor="settings-display-name" className="shrink-0 text-[15px]">
               Name
@@ -841,7 +838,7 @@ function SettingsPage() {
               className="min-w-0 flex-1 rounded-md border-0 bg-transparent px-2 py-1 text-right text-[15px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
-          <div className="flex items-center gap-3 px-4 py-2.5">
+          <div className="flex items-center gap-3 px-5 py-3">
             <Tile icon={GraduationCap} tint="--accent" />
             <label htmlFor="settings-school" className="shrink-0 text-[15px]">
               School
@@ -922,7 +919,7 @@ function SettingsPage() {
         >
           <Link
             to="/social-profile"
-            className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-hover"
+            className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-surface-2"
           >
             <Tile icon={Users} tint="--primary" />
             <div className="min-w-0 flex-1">
@@ -967,7 +964,7 @@ function SettingsPage() {
             checked={chatPrefs.mentionsOnly}
             onChange={(v) => setChatPrefs({ mentionsOnly: v })}
           />
-          <div className="px-4 py-2.5">
+          <div className="px-5 py-3">
             <ChatPushSetup />
           </div>
         </Group>
@@ -1022,7 +1019,7 @@ function SettingsPage() {
           title="Wallpaper"
           footer="Upload any image from this device. It is stored locally in this browser, kept separate from your study data."
         >
-          <div className="flex items-center gap-3 px-4 py-2.5">
+          <div className="flex items-center gap-3 px-5 py-3">
             <Tile icon={ImagePlus} tint="--accent" />
             <span className="flex-1 text-[15px]">
               {s.wallpaper ? "Current image" : "No wallpaper"}
@@ -1055,7 +1052,7 @@ function SettingsPage() {
             />
           </div>
           {wallpaperUrl && (
-            <div className="space-y-3 px-4 py-3">
+            <div className="space-y-3 px-5 py-4">
               <div className="anim-pop relative h-40 overflow-hidden rounded-xl border border-border">
                 <img
                   src={wallpaperUrl}
@@ -1106,7 +1103,7 @@ function SettingsPage() {
           footer="Choose which sections appear, rename them, and set their order. Hidden sections remain reachable again from here."
         >
           {s.sidebarGroups?.map((group, index, groups) => (
-            <div key={group.id} className="flex items-center gap-2 px-4 py-2.5">
+            <div key={group.id} className="flex items-center gap-2 px-5 py-3">
               <input
                 aria-label={`Rename ${group.label} section`}
                 value={group.label}
@@ -1161,7 +1158,7 @@ function SettingsPage() {
               </button>
             </div>
           ))}
-          <div className="px-4 py-2">
+          <div className="px-5 py-3">
             <Button
               variant="outline"
               size="sm"
@@ -1179,7 +1176,7 @@ function SettingsPage() {
 
         <Group title="Appearance" footer="Density, type size and control size are yours to tune.">
           <ThemePicker />
-          <div className="px-4 py-3">
+          <div className="px-5 py-4">
             <p className="mb-2 text-[15px]">Document theme</p>
             <DocumentThemePicker
               value={s.documentTheme ?? "classic"}
@@ -1449,7 +1446,7 @@ function SettingsPage() {
           title="Offline & install"
           footer="The website and its installed version share the same local library. The desktop app keeps a separate local copy; use free account sync or a backup to move your data."
         >
-          <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3 px-5 py-4">
             <Tile icon={HardDrive} tint="--success" />
             <div className="min-w-0 flex-1">
               <p className="text-[15px] font-medium">
@@ -1504,7 +1501,7 @@ function SettingsPage() {
             }}
           />
           {backupPreview && (
-            <div className="space-y-2 px-4 py-3">
+            <div className="space-y-2 px-5 py-4">
               <p className="text-[15px] font-medium">Restore this backup?</p>
               <p className="text-[13px] leading-5 text-muted-foreground">
                 {describeBackupPreview(backupPreview.preview)}
@@ -1534,7 +1531,7 @@ function SettingsPage() {
               </div>
             </div>
           )}
-          <div className="flex items-center gap-3 px-4 py-2.5">
+          <div className="flex items-center gap-3 px-5 py-3">
             <Tile icon={Trash2} tint="--destructive" />
             <button
               type="button"
@@ -1544,7 +1541,7 @@ function SettingsPage() {
               Erase all data
             </button>
           </div>
-          <div className="space-y-2 px-4 py-3">
+          <div className="space-y-2 px-5 py-4">
             <div className="flex items-center justify-between text-[13px]">
               <span className="flex items-center gap-1.5 text-muted-foreground">
                 <HardDrive className="size-3.5" aria-hidden /> Space Knowly is using
@@ -1616,7 +1613,7 @@ function SettingsPage() {
 
         {isDevHatchEnabled() && secretRevealed && (
           <Group title="The Knowledge Attic">
-            <div className="flex gap-3 px-4 py-4">
+            <div className="flex gap-3 px-5 py-5">
               <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
                 <KeyRound className="size-4" aria-hidden="true" />
               </span>
@@ -1670,7 +1667,7 @@ function SettingsPage() {
         )}
 
         <Group title="About">
-          <div className="px-4 py-3 space-y-3">
+          <div className="px-5 py-4 space-y-3">
             <div>
               <p className="text-[13px] text-muted-foreground mb-1">Version</p>
               {isDevHatchEnabled() ? (
@@ -1739,7 +1736,7 @@ function SettingsPage() {
           </div>
         </Group>
 
-        <div className="px-4 py-2 text-center">
+        <div className="px-5 py-3 text-center">
           <p className="text-[13px] text-muted-foreground">
             Knowly · study workspace · local-first, free for everyone
           </p>

@@ -18,7 +18,7 @@ export function NotificationBadge({
   if (count <= 0) return null;
   return (
     <span
-      className="inline-grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-destructive px-1.5 text-[10px] font-bold tabular-nums text-destructive-foreground"
+      className="inline-grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-destructive px-1.5 ring-2 ring-surface text-[10px] font-bold tabular-nums text-destructive-foreground"
       aria-label={label}
     >
       {count > 99 ? "99+" : count}
