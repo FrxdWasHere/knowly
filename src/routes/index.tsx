@@ -540,7 +540,9 @@ function Landing() {
                 <span
                   key={`${subject}-${index}`}
                   aria-hidden={index >= SUBJECTS.length}
-                  className="whitespace-nowrap rounded-lg border-2 border-black bg-white px-5 py-3 font-display text-lg font-bold text-black shadow-[3px_3px_0_0_var(--shadow-ink)] dark:border-border dark:bg-surface dark:text-foreground"
+                  className={`whitespace-nowrap rounded-lg border-2 border-black bg-white px-5 py-3 font-display text-lg font-bold text-black shadow-[3px_3px_0_0_var(--shadow-ink)] dark:border-border dark:bg-surface dark:text-foreground ${
+                    index >= SUBJECTS.length ? "landing-marquee-duplicate" : ""
+                  }`}
                 >
                   {subject}
                 </span>
@@ -811,15 +813,17 @@ function Landing() {
           id="privacy"
           className="dot-grid-soft scroll-mt-24 border-y-2 border-black px-5 py-16 sm:px-8 sm:py-24 dark:border-border"
         >
-          <div className="mx-auto max-w-4xl border-2 border-black bg-block-sky/30 px-6 py-14 text-center text-black shadow-[10px_10px_0_0_var(--shadow-ink)] sm:px-12">
+          <div className="mx-auto max-w-4xl border-2 border-black bg-block-sky/30 px-6 py-14 text-center text-black shadow-[10px_10px_0_0_var(--shadow-ink)] sm:px-12 dark:border-border dark:text-foreground">
             <Eyebrow>Privacy first</Eyebrow>
             <h2 className="mx-auto mt-5 max-w-xl font-display text-4xl font-bold leading-tight tracking-tight">
               Your study life stays yours
             </h2>
-            <p className="mx-auto mt-5 max-w-xl leading-7 text-black/75">
+            <p className="mx-auto mt-5 max-w-xl leading-7 text-black/75 dark:text-foreground/75">
               Knowly is local-first: your library lives on your device, sync is optional, and there
-              is no tracking or advertising. Chat attachments are private to your thread, and an
-              account can be deleted for real.
+              is no tracking or advertising. New chat attachments are private to your thread; older
+              uploads may still be reachable by their original link until deleted, as the privacy
+              policy explains. You can delete your account in the app, and if deletion is
+              unavailable for any reason, the operator can do it on request.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               <Link
@@ -829,7 +833,7 @@ function Landing() {
                 <LockKeyhole className="size-4" aria-hidden="true" />
                 Read the privacy policy
               </Link>
-              <span className="rounded-md border-2 border-black bg-white px-3 py-2 text-sm font-bold">
+              <span className="rounded-md border-2 border-black bg-white px-3 py-2 text-sm font-bold text-black">
                 No ads, no analytics. No subscription.
               </span>
             </div>
@@ -898,7 +902,7 @@ function Landing() {
 
         {/* 9 — Prompt Forge */}
         <section className="px-5 pb-16 sm:px-8 sm:pb-24">
-          <div className="relative isolate mx-auto max-w-7xl overflow-hidden rounded-2xl border-2 border-black bg-block-pink/40 px-6 py-16 text-center text-black sm:px-12 sm:py-20">
+          <div className="relative isolate mx-auto max-w-7xl overflow-hidden rounded-2xl border-2 border-black bg-block-pink/40 px-6 py-16 text-center text-black sm:px-12 sm:py-20 dark:border-border dark:text-foreground">
             <div aria-hidden="true" className="absolute inset-0">
               <span className="absolute left-[6%] top-8 size-10 bg-block-coral" />
               <span className="absolute left-[14%] top-24 size-10 bg-white" />
@@ -912,7 +916,7 @@ function Landing() {
               <h2 className="mx-auto mt-5 max-w-2xl font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
                 Bring your own AI, keep your material
               </h2>
-              <p className="mx-auto mt-5 max-w-xl leading-7 text-black/75">
+              <p className="mx-auto mt-5 max-w-xl leading-7 text-black/75 dark:text-foreground/75">
                 Knowly calls no AI service. Prompt Forge turns your notes into a sharp prompt for
                 the LLM you already use, then imports the result as a deck or course.
               </p>
