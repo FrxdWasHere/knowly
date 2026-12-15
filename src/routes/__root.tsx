@@ -8,7 +8,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import appCss from "../styles.css?url";
@@ -27,6 +27,7 @@ import {
   canonicalUrl,
   socialImageMeta,
 } from "@/lib/site-metadata";
+import { isChunkLoadError, readErrorHomeSignals, resolveErrorHomeHref } from "@/lib/error-home";
 
 function NotFoundComponent() {
   return (
@@ -61,9 +62,41 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
+  // Signed-in / demo / local users go back to their dashboard, never
+  // the landing page (Fred, 15 Dec 2026, from the Friends crash).
+  const [homeHref, setHomeHref] = useState(() =>
+    resolveErrorHomeHref(readErrorHomeSignals()),
+  );
+  useEffect(() => {
+    // Local-account state lives in IndexedDB, which the sync check
+    // cannot read; upgrade the link when it turns out to exist.
+    let cancelled = false;
+    void import("@/lib/storage")
+      .then((storage) => storage.getItem("studyforge.state.v1"))
+      .then((raw) => {
+        if (!cancelled && raw !== null) setHomeHref("/dashboard");
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const chunkError = isChunkLoadError(error);
   useEffect(() => {
     // Report error to console only — no Lovable telemetry
-  }, [error]);
+    if (!chunkError) return;
+    // Stale bundle after a deploy: a lazy route chunk no longer
+    // exists. Reload once per path to fetch the current bundle
+    // instead of stranding the user on this page.
+    try {
+      const key = `knowly.chunk-reload.${window.location.pathname}`;
+      if (window.sessionStorage.getItem(key)) return;
+      window.sessionStorage.setItem(key, "1");
+    } catch {
+      return;
+    }
+    window.location.reload();
+  }, [error, chunkError]);
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
@@ -72,11 +105,17 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           This page didn't load
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+          {chunkError
+            ? "Knowly was updated while this tab was open. Reloading to get the latest version…"
+            : "Something went wrong on our end. You can try refreshing or head back home."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Button
             onClick={() => {
+              if (chunkError) {
+                window.location.reload();
+                return;
+              }
               router.invalidate();
               reset();
             }}
@@ -84,7 +123,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             Try again
           </Button>
           <Button asChild variant="outline">
-            <a href="/">Go home</a>
+            <a href={homeHref}>Go home</a>
           </Button>
         </div>
       </div>

@@ -122,6 +122,22 @@ function readStorage(): DemoSocialData | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as DemoSocialData;
     if (!parsed || parsed.version !== 1 || !parsed.me || !parsed.me.id) return null;
+    // Older blobs predate some collections; a missing array must read
+    // as empty, never crash a social page on `.filter` of undefined.
+    parsed.profiles = Array.isArray(parsed.profiles) ? parsed.profiles : [];
+    parsed.friendships = Array.isArray(parsed.friendships) ? parsed.friendships : [];
+    parsed.threads = Array.isArray(parsed.threads) ? parsed.threads : [];
+    parsed.members = Array.isArray(parsed.members) ? parsed.members : [];
+    parsed.messages = Array.isArray(parsed.messages) ? parsed.messages : [];
+    parsed.bulletin = Array.isArray(parsed.bulletin) ? parsed.bulletin : [];
+    parsed.inviteCodes =
+      parsed.inviteCodes && typeof parsed.inviteCodes === "object" ? parsed.inviteCodes : {};
+    parsed.duels = Array.isArray(parsed.duels) ? parsed.duels : [];
+    parsed.leagueEntries = Array.isArray(parsed.leagueEntries) ? parsed.leagueEntries : [];
+    parsed.rooms = Array.isArray(parsed.rooms) ? parsed.rooms : [];
+    parsed.roomMembers = Array.isArray(parsed.roomMembers) ? parsed.roomMembers : [];
+    parsed.feed = Array.isArray(parsed.feed) ? parsed.feed : [];
+    parsed.streakRaces = Array.isArray(parsed.streakRaces) ? parsed.streakRaces : [];
     return parsed;
   } catch {
     return null;

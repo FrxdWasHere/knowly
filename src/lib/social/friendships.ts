@@ -327,17 +327,23 @@ export function subscribeToFriendshipChanges(onChange: () => void): () => void {
   if (hasDemoSocial()) return () => {};
   const client = getSocialClient();
   if (!client) return () => {};
-  const channel = client.channel("friendships:incoming");
-  channel
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "friendships" },
-      () => {
+  try {
+    const channel = client.channel("friendships:incoming");
+    channel
+      .on("postgres_changes", { event: "*", schema: "public", table: "friendships" }, () => {
         onChange();
-      },
-    )
-    .subscribe();
-  return () => {
-    void client.removeChannel(channel);
-  };
+      })
+      .subscribe();
+    return () => {
+      try {
+        void client.removeChannel(channel);
+      } catch {
+        // Cleanup must never throw into an unmount.
+      }
+    };
+  } catch {
+    // Live updates are an enhancement; a realtime failure must not
+    // crash the Friends page that subscribed.
+    return () => {};
+  }
 }

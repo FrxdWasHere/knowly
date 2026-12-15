@@ -1,7 +1,11 @@
 /**
  * Standalone error page. Always light, by design: it renders when theming
  * itself may be broken, so it pins its own light tokens and never reads
- * the app theme, the .dark class, or localStorage.
+ * the app theme or the .dark class. The one exception is key-presence
+ * checks in localStorage (never values) so "Go home" sends a signed-in,
+ * demo, or local-account user to their dashboard instead of the
+ * landing page — same rule as the React error boundary
+ * (src/lib/error-home.ts).
  */
 export function renderErrorPage(): string {
   return `<!doctype html>
@@ -90,9 +94,57 @@ export function renderErrorPage(): string {
       <p>Something went wrong on our end. You can try refreshing or head back home.</p>
       <div class="actions">
         <button class="primary" onclick="location.reload()">Try again</button>
-        <a class="secondary" href="/">Go home</a>
+        <a class="secondary" id="go-home" href="/">Go home</a>
       </div>
     </div>
+    <script>
+      (function () {
+        var path = location.pathname;
+        var publicPaths = ["/", "/login", "/privacy", "/terms"];
+        var insideApp = path && publicPaths.indexOf(path) === -1;
+        var signedIn = false;
+        try {
+          for (var i = 0; i < localStorage.length; i += 1) {
+            var key = localStorage.key(i);
+            if (!key) continue;
+            if (
+              key === "knowly.demo-social.v1" ||
+              key === "studyforge.state.v1" ||
+              key === "knowly.has-local-state.v1" ||
+              (key.indexOf("sb-") === 0 && key.slice(-11) === "-auth-token")
+            ) {
+              signedIn = true;
+              break;
+            }
+          }
+        } catch (e) {
+          /* Storage unavailable: decide from the pathname alone. */
+        }
+        function goDashboard() {
+          document.getElementById("go-home").setAttribute("href", "/dashboard");
+        }
+        if (insideApp || signedIn) {
+          goDashboard();
+          return;
+        }
+        // Local-account state lives in IndexedDB; check it async and
+        // upgrade the link when it exists.
+        try {
+          var open = indexedDB.open("knowly-db", 1);
+          open.onsuccess = function () {
+            try {
+              var req = open.result
+                .transaction("data", "readonly")
+                .objectStore("data")
+                .get("studyforge.state.v1");
+              req.onsuccess = function () {
+                if (req.result != null) goDashboard();
+              };
+            } catch (e) {}
+          };
+        } catch (e) {}
+      })();
+    </script>
   </body>
 </html>`;
 }
