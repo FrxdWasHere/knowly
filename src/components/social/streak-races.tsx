@@ -55,19 +55,19 @@ export function CreateRaceForm({
 
   if (!friends.length) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm leading-6 text-muted-foreground">
         Add a friend first to race them. Streak races are head-to-head: miss a day and you lose.
       </p>
     );
   }
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="race-friend">Race</Label>
           <select
             id="race-friend"
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            className="min-h-11 w-full rounded-2xl border border-input bg-surface px-3.5 py-2.5 text-sm transition-paper focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
             value={friendId}
             onChange={(e) => setFriendId(e.target.value)}
           >
@@ -82,7 +82,7 @@ export function CreateRaceForm({
           <Label htmlFor="race-duration">Length</Label>
           <select
             id="race-duration"
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            className="min-h-11 w-full rounded-2xl border border-input bg-surface px-3.5 py-2.5 text-sm transition-paper focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
             value={duration}
             onChange={(e) => setDuration(Number(e.target.value) as 7 | 14 | 30)}
           >
@@ -92,9 +92,9 @@ export function CreateRaceForm({
           </select>
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Both of you must study every day. The first to miss a day loses; if you both miss the
-        same day it's a draw. Studying is counted automatically after any session.
+      <p className="text-xs leading-5 text-muted-foreground">
+        Both of you must study every day. The first to miss a day loses; if you both miss the same
+        day it's a draw. Studying is counted automatically after any session.
       </p>
       <Button onClick={() => void submit()} loading={busy}>
         <Flame className="size-4" /> {busy ? "Sending…" : "Send race challenge"}
@@ -113,18 +113,21 @@ function DayDots({
   color: "primary" | "success";
 }) {
   return (
-    <span className="flex flex-wrap gap-1" aria-label={`${studied.size} of ${dayKeys.length} days studied`}>
+    <span
+      className="flex flex-wrap gap-1.5"
+      aria-label={`${studied.size} of ${dayKeys.length} days studied`}
+    >
       {dayKeys.map((key) => (
         <span
           key={key}
           title={key}
           className={cn(
-            "size-3 rounded-full border",
+            "size-3.5 rounded-full border",
             studied.has(key)
               ? color === "primary"
                 ? "border-primary bg-primary"
                 : "border-success bg-success"
-              : "border-border bg-muted/40",
+              : "border-transparent bg-surface-hover",
           )}
         />
       ))}
@@ -185,18 +188,16 @@ export function RaceCard({
   };
 
   return (
-    <article className="panel space-y-3 p-4">
+    <article className="panel hover-lift space-y-4 p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="flex items-center gap-2 font-display font-bold">
+        <p className="flex items-center gap-2 font-display font-semibold tracking-tight">
           <Swords className="size-4 shrink-0 text-primary" />
           <span>
             {race.duration_days}-day streak race vs{" "}
             <ProfileChip profiles={profiles} userId={opponentId} myId={myId} size="sm" />
           </span>
         </p>
-        <span className="rounded-full border border-border px-2 py-0.5 text-xs font-semibold text-muted-foreground">
-          {race.status}
-        </span>
+        <span className="chip">{race.status}</span>
       </div>
 
       {race.status === "pending" && (
@@ -226,12 +227,12 @@ export function RaceCard({
       )}
 
       {summary && (
-        <div className="space-y-2 text-sm">
+        <div className="panel-quiet space-y-3 p-4 text-sm">
           <div className="flex items-center justify-between gap-2">
             <ProfileChip profiles={profiles} userId={race.player_a_id} myId={myId} size="sm" />
             <span className="flex items-center gap-2">
               <DayDots dayKeys={summary.dayKeys} studied={summary.aStudied} color="primary" />
-              <span className="font-bold tabular-nums">
+              <span className="font-display font-bold tabular-nums">
                 {summary.aCount}/{race.duration_days}
               </span>
             </span>
@@ -240,7 +241,7 @@ export function RaceCard({
             <ProfileChip profiles={profiles} userId={race.player_b_id} myId={myId} size="sm" />
             <span className="flex items-center gap-2">
               <DayDots dayKeys={summary.dayKeys} studied={summary.bStudied} color="success" />
-              <span className="font-bold tabular-nums">
+              <span className="font-display font-bold tabular-nums">
                 {summary.bCount}/{race.duration_days}
               </span>
             </span>
@@ -288,7 +289,9 @@ export function RaceCard({
           <Button
             size="sm"
             disabled={busy}
-            onClick={() => void act(() => acceptStreakRace(race.id), "Race accepted — the clock is running.")}
+            onClick={() =>
+              void act(() => acceptStreakRace(race.id), "Race accepted — the clock is running.")
+            }
           >
             Accept race
           </Button>

@@ -55,8 +55,8 @@ function MultipleSelectQuestion({
   };
 
   return (
-    <div className="mt-6 space-y-3">
-      <p className="text-xs text-muted-foreground">Select every correct answer.</p>
+    <div className="mt-7 space-y-3.5">
+      <p className="eyebrow">Select every correct answer</p>
       <div className="grid gap-2">
         {options.map((option, optionIndex) => {
           const isSelected = selected.includes(option);
@@ -70,20 +70,22 @@ function MultipleSelectQuestion({
               disabled={disabled}
               onClick={() => toggle(option)}
               className={cn(
-                "flex min-h-12 items-center gap-3 rounded-xl border border-border px-4 py-3 text-left text-sm transition-colors",
+                "press flex min-h-[52px] items-center gap-3 rounded-2xl border border-border bg-surface-2/40 px-4 py-3.5 text-left text-sm leading-6 transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                 !disabled && "hover:border-primary/60",
-                isSelected && !revealed && "border-primary bg-primary/10",
-                revealed && isCorrect && "border-success bg-success/10 text-success",
+                isSelected &&
+                  !revealed &&
+                  "border-primary/60 bg-primary/10 font-medium shadow-sheet",
+                revealed && isCorrect && "border-success/60 bg-success/10 font-medium text-success",
                 revealed &&
                   isSelected &&
                   !isCorrect &&
-                  "border-destructive bg-destructive/10 text-destructive",
+                  "border-destructive/60 bg-destructive/10 font-medium text-destructive",
               )}
             >
               <span
                 aria-hidden="true"
                 className={cn(
-                  "grid size-4 shrink-0 place-items-center rounded border border-current",
+                  "grid size-5 shrink-0 place-items-center rounded-md border border-current",
                   isSelected && "bg-current/10",
                 )}
               >
@@ -215,7 +217,7 @@ function OrderingQuestion({ question, value, onChange, disabled, revealed }: Int
   };
 
   return (
-    <div className="mt-6 space-y-2">
+    <div className="mt-7 space-y-3">
       <p className="text-xs text-muted-foreground">
         Drag the rows — or use the arrows — to put these in the correct order.
       </p>
@@ -237,18 +239,18 @@ function OrderingQuestion({ question, value, onChange, disabled, revealed }: Int
               className={cn(
                 // touch-pan-y: vertical page scroll always wins on touch; the arrow
                 // buttons (and mouse drag) remain the reorder path.
-                "flex touch-pan-y select-none items-center gap-3 rounded-lg border border-border bg-surface-2/60 px-3 py-2.5 text-sm",
+                "flex min-h-[52px] touch-pan-y select-none items-center gap-3 rounded-2xl border border-border bg-surface-2/50 px-4 py-2 text-sm leading-6 transition-paper hover:bg-surface-2",
                 !disabled && "cursor-grab active:cursor-grabbing hover:border-primary/60",
-                isDragging && "cursor-grabbing border-primary bg-primary/10 opacity-70 shadow-lg",
+                isDragging && "cursor-grabbing border-primary bg-primary/10 opacity-70 shadow-lift",
                 isDropTarget && "border-dashed border-primary/70",
                 revealed &&
                   (rightSpot
-                    ? "border-success bg-success/10"
+                    ? "border-success/60 bg-success/10"
                     : "border-destructive/60 bg-destructive/10"),
               )}
             >
               <GripVertical className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="w-5 shrink-0 text-xs font-semibold text-muted-foreground">
+              <span className="icon-tile size-7 shrink-0 rounded-full! bg-surface text-xs font-bold tabular-nums text-muted-foreground">
                 {i + 1}
               </span>
               <span className="flex-1">
@@ -321,10 +323,7 @@ function MatchingQuestion({ question, value, onChange, disabled, revealed }: Int
   useEffect(() => {
     const storedLefts = pairs.map((p) => p.left);
     let nextLefts = shuffleArray(storedLefts);
-    if (
-      storedLefts.length > 1 &&
-      nextLefts.every((value, index) => value === storedLefts[index])
-    ) {
+    if (storedLefts.length > 1 && nextLefts.every((value, index) => value === storedLefts[index])) {
       nextLefts = [...nextLefts].reverse();
     }
     setLefts(nextLefts);
@@ -361,7 +360,7 @@ function MatchingQuestion({ question, value, onChange, disabled, revealed }: Int
   const used = new Set(assigned.values());
 
   return (
-    <div className="mt-6 space-y-4">
+    <div className="mt-7 space-y-4">
       <p className="text-xs text-muted-foreground">
         Pick an answer from the bank, then tap the item it belongs to. Tap a filled row to clear it.
       </p>
@@ -375,9 +374,10 @@ function MatchingQuestion({ question, value, onChange, disabled, revealed }: Int
             aria-pressed={picked === r}
             onClick={() => setPicked((p) => (p === r ? null : r))}
             className={cn(
-              "min-h-[44px] rounded-full border border-border px-3 py-1.5 text-xs transition-colors",
+              "press min-h-[44px] rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium transition-paper hover:border-primary/50 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
               used.has(r) && "opacity-30",
-              picked === r && "border-primary bg-primary/15 text-primary",
+              picked === r &&
+                "border-primary/60 bg-primary/10 font-semibold text-primary shadow-sheet",
               !disabled && !used.has(r) && "hover:border-primary/60",
             )}
           >
@@ -403,11 +403,11 @@ function MatchingQuestion({ question, value, onChange, disabled, revealed }: Int
                 aria-label={`${left}: ${chosen ?? "no answer yet"}`}
                 onClick={() => place(left)}
                 className={cn(
-                  "grid w-full grid-cols-1 items-center gap-2 rounded-lg border border-border bg-surface-2/60 px-4 py-3 text-left text-sm sm:grid-cols-2",
+                  "press grid min-h-[52px] w-full grid-cols-1 items-center gap-2 rounded-2xl border border-border bg-surface-2/50 px-4 py-3.5 text-left text-sm leading-6 transition-paper hover:border-primary/50 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 sm:grid-cols-2",
                   !disabled && "hover:border-primary/60",
                   revealed &&
                     (isRight
-                      ? "border-success bg-success/10"
+                      ? "border-success/60 bg-success/10"
                       : "border-destructive/60 bg-destructive/10"),
                 )}
               >
@@ -416,7 +416,7 @@ function MatchingQuestion({ question, value, onChange, disabled, revealed }: Int
                 </span>
                 <span
                   className={cn(
-                    "rounded-md border border-dashed border-border px-3 py-1.5 text-xs",
+                    "rounded-xl border border-dashed border-input bg-surface px-3.5 py-2 text-xs",
                     chosen
                       ? "border-solid border-primary/50 text-foreground"
                       : "text-muted-foreground",
@@ -482,12 +482,12 @@ function WordBankQuestion({ question, value, onChange, disabled, revealed }: Int
   const available = (w: string) => pool.filter((x) => x === w).length > (usedCounts[w] ?? 0);
 
   return (
-    <div className="mt-6 space-y-4">
+    <div className="mt-7 space-y-4">
       <p className="text-xs text-muted-foreground">
         Choose a word, then tap a blank. Tap a filled blank to send the word back.
       </p>
 
-      <p className="rounded-xl border border-border bg-surface-2/50 p-4 text-base leading-loose">
+      <p className="panel-quiet p-5 text-base leading-loose">
         {segments.map((seg, i) => (
           <span key={i}>
             <MathText text={seg} />
@@ -498,15 +498,15 @@ function WordBankQuestion({ question, value, onChange, disabled, revealed }: Int
                 aria-label={filled[i] ? `Blank ${i + 1}: ${filled[i]}` : `Blank ${i + 1}, empty`}
                 onClick={() => setSlot(i)}
                 className={cn(
-                  "mx-1 inline-block min-w-24 max-w-full break-words rounded-md border-b-2 border-dashed border-border px-2 py-0.5 text-sm",
+                  "mx-1 inline-block min-w-24 max-w-full break-words rounded-lg border-b-2 border-dashed border-input bg-surface px-2.5 py-1 text-sm font-medium",
                   filled[i]
                     ? "border-solid border-primary/60 text-foreground"
                     : "text-muted-foreground",
                   !disabled && "hover:border-primary",
                   revealed &&
                     (eq(filled[i] ?? "", blanks[i] ?? "")
-                      ? "border-success bg-success/10 text-success"
-                      : "border-destructive bg-destructive/10 text-destructive"),
+                      ? "border-success/60 bg-success/10 font-medium text-success"
+                      : "border-destructive/60 bg-destructive/10 font-medium text-destructive"),
                 )}
               >
                 {filled[i] || `blank ${i + 1}`}
@@ -525,9 +525,10 @@ function WordBankQuestion({ question, value, onChange, disabled, revealed }: Int
             aria-pressed={picked === w}
             onClick={() => setPicked((p) => (p === w ? null : w))}
             className={cn(
-              "min-h-[44px] rounded-full border border-border px-3 py-1.5 text-xs transition-colors",
+              "press min-h-[44px] rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium transition-paper hover:border-primary/50 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
               !available(w) && "opacity-30",
-              picked === w && "border-primary bg-primary/15 text-primary",
+              picked === w &&
+                "border-primary/60 bg-primary/10 font-semibold text-primary shadow-sheet",
               !disabled && available(w) && "hover:border-primary/60",
             )}
           >

@@ -57,7 +57,7 @@ function MenuItem({
       onClick={onClick}
       aria-label={label}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-2",
+        "flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary",
         destructive ? "text-destructive" : "text-foreground",
       )}
     >
@@ -98,7 +98,7 @@ export function ChatMessageActionsMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         title="Message actions"
-        className="size-7 text-muted-foreground hover:text-foreground"
+        className="hit-44 size-9 rounded-full text-muted-foreground hover:text-foreground"
       >
         <MoreHorizontal className="size-4" aria-hidden />
       </Button>
@@ -114,7 +114,7 @@ export function ChatMessageActionsMenu({
           <div
             role="menu"
             aria-label="Message actions"
-            className="absolute right-0 z-50 mt-1 w-52 rounded-lg border border-border bg-card p-1 shadow-lg"
+            className="anim-pop absolute right-0 z-50 mt-2 w-60 rounded-[24px] border border-border bg-surface p-2 shadow-float"
           >
             <MenuItem onClick={pick(onReply)} label="Reply">
               <Reply className="size-4" aria-hidden />
@@ -165,7 +165,7 @@ export function ChatMessageEditor({
   const canSave = trimmed.length > 0 && trimmed.length <= 2000 && trimmed !== message.body;
 
   return (
-    <div className="mt-1">
+    <div className="panel-quiet mt-2 p-3">
       <Textarea
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
@@ -182,10 +182,10 @@ export function ChatMessageEditor({
         disabled={saving}
         className="text-sm"
       />
-      <p className="mt-1 text-xs text-muted-foreground">
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">
         Escape to cancel · Ctrl+Enter to save · {trimmed.length}/2000
       </p>
-      <div className="mt-2 flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         <Button
           type="button"
           size="sm"
@@ -236,32 +236,30 @@ export function ChatForwardPicker({
     <div
       role="dialog"
       aria-label="Forward message to…"
-      className="w-full max-w-sm rounded-lg border border-border bg-card p-3 shadow-lg"
+      className="anim-pop w-full max-w-sm rounded-[28px] border border-border bg-surface p-6 shadow-overlay"
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Forward to…</h3>
+        <h3 className="font-display text-lg font-semibold tracking-tight">Forward to…</h3>
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
           Cancel
         </Button>
       </div>
-      <p className="mt-1 truncate text-xs text-muted-foreground">
+      <p className="panel-quiet mt-3 truncate px-3.5 py-2.5 text-xs text-muted-foreground">
         “{quoteExcerpt(message.body, 80)}”
       </p>
       {targets.length === 0 ? (
-        <p className="py-4 text-center text-sm text-muted-foreground">
-          No conversations to forward to yet.
-        </p>
+        <p className="empty-state mt-4 text-sm leading-6">No conversations to forward to yet.</p>
       ) : (
-        <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto">
+        <ul className="mt-4 max-h-72 space-y-1 overflow-y-auto">
           {targets.map((target) => (
             <li key={target.id}>
               <button
                 type="button"
                 onClick={() => onPick(target.id)}
-                className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-surface-2"
+                className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary"
               >
                 <span className="min-w-0 truncate">{target.title}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
+                <span className="chip shrink-0">
                   {target.kind === "group" ? "Group" : "Direct"}
                 </span>
               </button>

@@ -81,13 +81,13 @@ export function LiveQuestion({
   return (
     <div>
       <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        <span className="eyebrow">
           {question.type.replace(/-/g, " ")}
           {question.concept ? ` · ${question.concept}` : ""}
         </span>
         <span
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm font-semibold tabular-nums",
+            "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold tabular-nums shadow-sheet",
             urgent
               ? "border-destructive/50 bg-destructive/10 text-destructive"
               : "border-border bg-surface text-foreground",
@@ -99,12 +99,12 @@ export function LiveQuestion({
         </span>
       </div>
 
-      <div className="mt-3 text-lg font-semibold leading-snug">
+      <div className="mt-4 font-display text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
         <MathText text={question.question} />
       </div>
 
       <div
-        className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
+        className="mt-4 h-2 overflow-hidden rounded-full bg-surface-hover"
         role="progressbar"
         aria-valuenow={Math.round((timeLeftMs / timeLimitMs) * 100)}
         aria-valuemin={0}
@@ -120,7 +120,7 @@ export function LiveQuestion({
       </div>
 
       {question.type === "multiple-choice" || question.type === "true-false" ? (
-        <div className="mt-5 grid gap-2">
+        <div className="mt-6 grid gap-2.5">
           {choiceOptions.map((option) => {
             const isChosen = submitted ? submitted.given === option : selected === option;
             const isCorrectOption = option === question.answer;
@@ -131,14 +131,14 @@ export function LiveQuestion({
                 disabled={submitted !== null}
                 onClick={() => submitChoice(option)}
                 className={cn(
-                  "flex min-h-12 items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-colors",
-                  !submitted && "hover:border-primary/60",
+                  "press flex min-h-14 items-center gap-3 rounded-2xl border border-border bg-surface px-5 py-4 text-left text-[15px] transition-paper focus-visible:outline-2 focus-visible:outline-primary",
+                  !submitted && "hover:border-primary/50 hover:bg-surface-2/60",
                   submitted && isCorrectOption && "border-success bg-success/10 font-semibold",
                   submitted &&
                     isChosen &&
                     !isCorrectOption &&
                     "border-destructive bg-destructive/10",
-                  !submitted && isChosen && "border-primary bg-primary/10",
+                  !submitted && isChosen && "border-primary bg-primary/10 font-medium",
                   submitted && !isChosen && !isCorrectOption && "opacity-60",
                 )}
               >
@@ -163,13 +163,13 @@ export function LiveQuestion({
             revealed={submitted !== null}
           />
           {!submitted && (
-            <Button className="mt-4 w-full" disabled={!canSubmit} onClick={submitValue}>
+            <Button className="mt-5 w-full" disabled={!canSubmit} onClick={submitValue}>
               Submit answer
             </Button>
           )}
         </div>
       ) : typed ? (
-        <div className="mt-5 flex gap-2">
+        <div className="mt-6 flex gap-2.5">
           <Input
             value={value}
             onChange={(event) => setValue(event.target.value)}
@@ -192,7 +192,7 @@ export function LiveQuestion({
       {submitted && (
         <div
           className={cn(
-            "mt-5 rounded-xl border px-4 py-3 text-sm",
+            "anim-fade-up mt-6 rounded-2xl border px-5 py-4 text-sm leading-6",
             submitted.correct
               ? "border-success/50 bg-success/10 text-success"
               : "border-destructive/50 bg-destructive/10 text-destructive",

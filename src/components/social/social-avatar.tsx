@@ -2,8 +2,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * A social profile avatar: a custom uploaded image when one exists, else
- * the emoji avatar. Same look as the Settings profile banner, sized by
- * the caller.
+ * the emoji avatar. Bound Edition dress: a quiet coral wash behind the emoji (or the
+ * uploaded image), hairline edge and sheet shadow — no sticker border
+ * or offset shadow. Sized by the caller; callers may round it fully.
  */
 export function SocialAvatar({
   avatarEmoji,
@@ -27,7 +28,7 @@ export function SocialAvatar({
         referrerPolicy="no-referrer"
         alt={`${displayName}'s avatar`}
         className={cn(
-          "shrink-0 rounded-lg border-[3px] border-border object-cover shadow-[3px_3px_0_0_var(--shadow-ink)]",
+          "shrink-0 rounded-2xl border border-border object-cover shadow-sheet",
           sizeClass,
           className,
         )}
@@ -38,7 +39,7 @@ export function SocialAvatar({
     <span
       aria-hidden
       className={cn(
-        "grid shrink-0 place-items-center rounded-lg border-[3px] border-border bg-block-lemon text-ink shadow-[3px_3px_0_0_var(--shadow-ink)]",
+        "grid shrink-0 place-items-center rounded-2xl border border-border bg-primary/10 shadow-sheet",
         sizeClass,
         className,
       )}

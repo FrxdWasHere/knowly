@@ -267,9 +267,7 @@ function ReviewSession() {
       // third lapse earns a leech-drill offer on the done screen.
       let nextTray = tray;
       if (!inTray && g === "again") {
-        nextTray = tray.some((x) => x.question.id === item.question.id)
-          ? tray
-          : [...tray, item];
+        nextTray = tray.some((x) => x.question.id === item.question.id) ? tray : [...tray, item];
         setTray(nextTray);
         if ((item.card?.lapses ?? 0) >= 2) setLeechOffer(true);
       }
@@ -342,8 +340,8 @@ function ReviewSession() {
     )
   ) {
     return (
-      <div className="panel mx-auto max-w-xl p-12 text-center">
-        <h1 className="font-display text-2xl font-bold">Deck not found</h1>
+      <div className="panel anim-fade-up mx-auto max-w-xl p-8 text-center sm:p-12">
+        <h1 className="font-display text-2xl font-bold tracking-tight">Deck not found</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           That deck isn&apos;t in your library anymore — it may have been deleted or never finished
           importing.
@@ -362,9 +360,11 @@ function ReviewSession() {
 
   if (!total) {
     return (
-      <div className="panel mx-auto max-w-xl p-12 text-center">
-        <CheckCircle2 className="mx-auto size-10 text-success" />
-        <h1 className="mt-5 font-display text-2xl font-bold">
+      <div className="panel anim-fade-up mx-auto max-w-xl p-8 text-center sm:p-12">
+        <span className="icon-tile mx-auto size-14 rounded-full! bg-success/10 text-success">
+          <CheckCircle2 className="size-7" />
+        </span>
+        <h1 className="mt-5 font-display text-2xl font-bold tracking-tight">
           {weakMode ? "No weak spots found" : "Nothing due right now"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -405,9 +405,11 @@ function ReviewSession() {
 
   if (done) {
     return (
-      <div className="panel mx-auto max-w-xl p-10 text-center">
-        <CheckCircle2 className="mx-auto size-9 text-primary" />
-        <h1 className="mt-4 font-display text-3xl font-bold">
+      <div className="panel anim-fade-up mx-auto max-w-xl p-8 text-center sm:p-10">
+        <span className="icon-tile mx-auto size-14 rounded-full! bg-primary/10 text-primary">
+          <CheckCircle2 className="size-7" />
+        </span>
+        <h1 className="mt-4 font-display text-3xl font-bold tracking-tight">
           {weakMode ? "Drill complete" : "Review complete"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -415,19 +417,23 @@ function ReviewSession() {
         </p>
         <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
           {(["again", "hard", "good", "easy"] as SrsGrade[]).map((g) => (
-            <div key={g} className="rounded-xl bg-surface-2/60 p-3 sm:p-4">
-              <p className="font-display text-xl font-bold">{gradeCounts[g]}</p>
+            <div key={g} className="panel-quiet p-3 sm:p-5">
+              <p className="font-display text-xl font-bold tabular-nums tracking-tight">
+                {gradeCounts[g]}
+              </p>
               <p className="text-[11px] capitalize text-muted-foreground">{g}</p>
             </div>
           ))}
         </div>
         <div className="mt-6 grid grid-cols-2 gap-2 sm:gap-4">
-          <div className="rounded-xl bg-surface-2/60 p-3 sm:p-4">
-            <p className="font-display text-xl font-bold">+{settings.xpEnabled ? xp : 0}</p>
+          <div className="panel-quiet p-3 sm:p-5">
+            <p className="font-display text-xl font-bold tabular-nums tracking-tight">
+              +{settings.xpEnabled ? xp : 0}
+            </p>
             <p className="text-[11px] text-muted-foreground">XP earned</p>
           </div>
-          <div className="rounded-xl bg-surface-2/60 p-3 sm:p-4">
-            <p className="font-display text-xl font-bold">
+          <div className="panel-quiet p-3 sm:p-5">
+            <p className="font-display text-xl font-bold tabular-nums tracking-tight">
               {formatDuration(Date.now() - started.current)}
             </p>
             <p className="text-[11px] text-muted-foreground">Time</p>
@@ -442,11 +448,11 @@ function ReviewSession() {
           </Button>
         </div>
         {leechOffer && (
-          <div className="mt-6 rounded-xl border border-warning/40 bg-warning/8 p-4 text-left">
+          <div className="mt-6 rounded-2xl border border-warning/30 bg-warning/10 p-5 text-left">
             <p className="text-sm font-semibold">A card just became a leech</p>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              One of the cards you missed has now lapsed 3 times. Drill the 5 weakest cards
-              right now instead of letting it keep coming back.
+              One of the cards you missed has now lapsed 3 times. Drill the 5 weakest cards right
+              now instead of letting it keep coming back.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" onClick={startLeechDrill}>
@@ -460,8 +466,8 @@ function ReviewSession() {
         )}
         {deferredNew > 0 && (
           <p className="mt-4 text-xs text-muted-foreground">
-            {deferredNew} new card{deferredNew === 1 ? "" : "s"} held back by your daily
-            new-card cap — {deferredNew === 1 ? "it" : "they"} wait for tomorrow&apos;s review.
+            {deferredNew} new card{deferredNew === 1 ? "" : "s"} held back by your daily new-card
+            cap — {deferredNew === 1 ? "it" : "they"} wait for tomorrow&apos;s review.
           </p>
         )}
       </div>
@@ -474,7 +480,7 @@ function ReviewSession() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="mb-5 flex items-center justify-between gap-4">
+      <div className="panel mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2 sm:px-4">
         <Button variant="ghost" size="sm" onClick={returnToDeck}>
           <ArrowLeft />
           {deckFilter ? "Back to deck" : weakMode ? "Weak spots drill" : "Daily review"}
@@ -504,17 +510,24 @@ function ReviewSession() {
         </div>
       </div>
 
-      <div className="mb-6 h-1.5 overflow-hidden rounded-full bg-secondary">
+      <div
+        className="mx-1 mb-5 h-1.5 overflow-hidden rounded-full bg-surface-hover"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={index}
+        aria-label="Review progress"
+      >
         <div
           className="h-full rounded-full bg-primary transition-paper"
           style={{ width: `${progress}%` }}
         />
       </div>
 
-      <article className="panel p-8">
+      <article className="panel anim-fade-up p-6 sm:p-10">
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
           <span
-            className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 font-medium"
+            className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 font-medium"
             title={item.deckTitle}
           >
             <span className="size-2 rounded-full" style={{ background: item.deckColor }} />
@@ -536,26 +549,26 @@ function ReviewSession() {
           </span>
         </div>
 
-        <h1 className="mt-6 break-words text-2xl font-semibold leading-snug">
+        <h1 className="mt-6 break-words font-display text-2xl font-semibold leading-snug tracking-tight sm:text-[1.75rem]">
           <MathText text={question.question} />
         </h1>
 
         {question.hint && settings.showHints && !revealed && (
-          <p className="mt-3 text-xs text-muted-foreground">
+          <p className="mt-4 rounded-xl bg-surface-2/70 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">
             Hint: <MathText text={question.hint} />
           </p>
         )}
 
         {question.type === "multiple-choice" && displayQuestion?.options && (
-          <ul className="mt-6 grid gap-2">
+          <ul className="mt-7 grid gap-2.5">
             {displayQuestion.options.map((o, optionIndex) => (
               <li
                 key={`${o}-${optionIndex}`}
                 className={cn(
-                  "rounded-lg border border-border break-words px-4 py-3 text-sm",
+                  "min-h-[44px] break-words rounded-2xl border border-border bg-surface-2/40 px-4 py-3.5 text-sm leading-6",
                   revealed &&
                     o === displayQuestion.answer &&
-                    "border-success bg-success/10 text-success",
+                    "border-success/60 bg-success/10 font-medium text-success",
                 )}
               >
                 <MathText text={o} />
@@ -594,16 +607,18 @@ function ReviewSession() {
 
         {revealed ? (
           <>
-            <div className="mt-6 rounded-xl border border-success/40 bg-success/10 p-5">
-              <p className="text-xs uppercase tracking-widest text-success">Answer</p>
-              <p className="mt-2 text-lg font-medium">
+            <div className="mt-6 rounded-2xl border border-success/30 bg-success/10 p-5 sm:p-6">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-success">
+                Answer
+              </p>
+              <p className="mt-2 font-display text-lg font-semibold leading-snug">
                 <MathText text={displayAnswer(question)} />
               </p>
               {settings.showExplanations && (
                 <QuestionRationales question={displayQuestion ?? question} />
               )}
             </div>
-            <p className="mt-6 text-xs text-muted-foreground">
+            <p className="eyebrow mt-7">
               How well did you recall it? Your answer sets the next review date.
             </p>
             <GradeButtons
@@ -625,7 +640,7 @@ function ReviewSession() {
         )}
       </article>
 
-      <p className="mt-4 hidden text-center text-[11px] text-muted-foreground sm:block">
+      <p className="mt-4 hidden text-center font-mono text-[11px] tracking-wide text-muted-foreground sm:block">
         Space reveals · 1 Again ({state.settings.srs.learningStepMinutes}m) · 2 Hard · 3 Good · 4
         Easy
       </p>

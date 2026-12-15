@@ -102,6 +102,7 @@ function GradebookPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Progress"
         title="Gradebook"
         description="Every quiz, exam and course score in one place — per deck, per course and per subject, with trends and the topics holding you back. Everything here is computed from results you already have; nothing new is tracked."
         action={
@@ -117,9 +118,26 @@ function GradebookPage() {
         }
       />
 
+      <section className="bento-grid mb-5 grid-cols-2 xl:grid-cols-4" aria-label="Grade summary">
+        {[
+          { label: "Overall average", value: formatPct(data.overall.average) },
+          { label: "Graded attempts", value: `${data.overall.attempts}` },
+          { label: "Decks attempted", value: `${attemptedDecks.length}` },
+          { label: "Courses attempted", value: `${attemptedCourses.length}` },
+        ].map((c) => (
+          <div key={c.label} className="bento-cell">
+            <p className="kpi-label">{c.label}</p>
+            <p className="kpi-value mt-2">{c.value}</p>
+          </div>
+        ))}
+      </section>
+
       {/* What's dragging me down */}
-      <section className="panel mb-6 p-6" aria-label="What's dragging you down">
-        <h2 className="text-base font-semibold">What&rsquo;s dragging you down</h2>
+      <section className="panel mb-5 p-6 sm:p-7" aria-label="What's dragging you down">
+        <p className="eyebrow">Focus</p>
+        <h2 className="mt-2 font-display text-xl font-semibold tracking-[-0.01em]">
+          What&rsquo;s dragging you down
+        </h2>
         <ul className="mt-3 space-y-2">
           {data.dragSummary.map((line) => (
             <li key={line} className="flex gap-2 text-sm leading-6">
@@ -131,15 +149,15 @@ function GradebookPage() {
       </section>
 
       {/* Subjects */}
-      <section className="panel mb-6 overflow-hidden p-0" aria-label="Grades by subject">
-        <div className="border-b border-border px-5 py-4">
-          <h2 className="text-base font-semibold">By subject</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+      <section className="panel mb-5 overflow-hidden p-0" aria-label="Grades by subject">
+        <div className="border-b border-border px-6 py-5">
+          <h2 className="font-display text-lg font-semibold tracking-[-0.01em]">By subject</h2>
+          <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
             Question-weighted across quiz answers and course assessments, lowest first.
           </p>
         </div>
         {data.subjects.length === 0 ? (
-          <p className="p-5 text-sm text-muted-foreground">
+          <p className="px-6 py-6 text-sm text-muted-foreground">
             No decks or courses yet — import one to see grades here.
           </p>
         ) : (
@@ -147,7 +165,7 @@ function GradebookPage() {
             {data.subjects.map((subject) => (
               <div
                 key={subject.subject}
-                className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4"
+                className="flex flex-wrap items-center gap-x-6 gap-y-2 px-6 py-4 transition-colors hover:bg-surface-2/60"
               >
                 <div className="min-w-40 flex-1">
                   <p className="font-medium">{subject.subject}</p>
@@ -170,34 +188,34 @@ function GradebookPage() {
       </section>
 
       {/* Decks */}
-      <section className="panel mb-6 overflow-hidden p-0" aria-label="Grades by deck">
-        <div className="border-b border-border px-5 py-4">
-          <h2 className="text-base font-semibold">By deck</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+      <section className="panel mb-5 overflow-hidden p-0" aria-label="Grades by deck">
+        <div className="border-b border-border px-6 py-5">
+          <h2 className="font-display text-lg font-semibold tracking-[-0.01em]">By deck</h2>
+          <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
             Accuracy is question-weighted across attempts; trend compares your last 3 attempts with
             everything before them.
           </p>
         </div>
         {data.decks.length === 0 ? (
-          <p className="p-5 text-sm text-muted-foreground">No decks yet.</p>
+          <p className="px-6 py-6 text-sm text-muted-foreground">No decks yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead>
-                <tr className="border-b border-border text-xs text-muted-foreground">
-                  <th className="px-5 py-3 font-medium">Deck</th>
+                <tr className="border-b border-border bg-surface-2/60 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                  <th className="px-6 py-3.5 font-medium">Deck</th>
                   <th className="px-3 py-3 font-medium">Mastery</th>
                   <th className="px-3 py-3 font-medium">Attempts</th>
                   <th className="px-3 py-3 font-medium">Average</th>
                   <th className="px-3 py-3 font-medium">Best</th>
                   <th className="px-3 py-3 font-medium">Last</th>
-                  <th className="px-5 py-3 font-medium">Trend</th>
+                  <th className="px-6 py-3.5 font-medium">Trend</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {data.decks.map((deck) => (
                   <tr key={deck.deckId}>
-                    <td className="px-5 py-3">
+                    <td className="px-6 py-3.5">
                       <Link
                         to="/decks/$deckId"
                         params={{ deckId: deck.deckId }}
@@ -232,7 +250,7 @@ function GradebookPage() {
                         </span>
                       )}
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-6 py-3.5">
                       <TrendCell trend={deck.trend} />
                     </td>
                   </tr>
@@ -244,15 +262,15 @@ function GradebookPage() {
       </section>
 
       {/* Courses */}
-      <section className="panel mb-6 overflow-hidden p-0" aria-label="Grades by course">
-        <div className="border-b border-border px-5 py-4">
-          <h2 className="text-base font-semibold">By course</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+      <section className="panel mb-5 overflow-hidden p-0" aria-label="Grades by course">
+        <div className="border-b border-border px-6 py-5">
+          <h2 className="font-display text-lg font-semibold tracking-[-0.01em]">By course</h2>
+          <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
             Module quizzes and final exams, from stored assessment attempts.
           </p>
         </div>
         {data.courses.length === 0 ? (
-          <p className="p-5 text-sm text-muted-foreground">No courses yet.</p>
+          <p className="px-6 py-6 text-sm text-muted-foreground">No courses yet.</p>
         ) : (
           <div className="divide-y divide-border">
             {data.courses.map((course) => (
@@ -281,7 +299,7 @@ function GradebookPage() {
                   <div className="mt-3 overflow-x-auto">
                     <table className="w-full min-w-[480px] text-left text-sm">
                       <thead>
-                        <tr className="border-b border-border text-xs text-muted-foreground">
+                        <tr className="border-b border-border bg-surface-2/60 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
                           <th className="py-2 pr-3 font-medium">Assessment</th>
                           <th className="px-3 py-2 font-medium">Attempts</th>
                           <th className="px-3 py-2 font-medium">Average</th>
@@ -320,16 +338,16 @@ function GradebookPage() {
       </section>
 
       {/* Weakest concepts */}
-      <section className="panel mb-6 overflow-hidden p-0" aria-label="Weakest topics">
-        <div className="border-b border-border px-5 py-4">
-          <h2 className="text-base font-semibold">Weakest topics</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+      <section className="panel mb-5 overflow-hidden p-0" aria-label="Weakest topics">
+        <div className="border-b border-border px-6 py-5">
+          <h2 className="font-display text-lg font-semibold tracking-[-0.01em]">Weakest topics</h2>
+          <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
             Lifetime accuracy per concept — only concepts you&rsquo;ve answered at least 3 times,
             lowest first.
           </p>
         </div>
         {data.weakestConcepts.length === 0 ? (
-          <p className="p-5 text-sm text-muted-foreground">
+          <p className="px-6 py-6 text-sm text-muted-foreground">
             {data.overall.attempts === 0
               ? "Sit a quiz first — concepts you answer will rank here."
               : "No concept has 3 attempts yet — keep answering and the weak spots will show up."}
@@ -355,8 +373,8 @@ function GradebookPage() {
       </section>
 
       {attemptedDecks.length === 0 && attemptedCourses.length === 0 && (
-        <div className="panel grid place-items-center p-10 text-center">
-          <p className="font-medium">No grades yet</p>
+        <div className="empty-state">
+          <p className="font-display text-lg font-semibold text-foreground">No grades yet</p>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
             Your grades will appear here after your first quiz or course assessment.
           </p>

@@ -150,8 +150,11 @@ export function LandingDeveloperHatch({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <FlaskConical className="size-5 text-primary" />
+            <p className="eyebrow">Developer hatch</p>
+            <DialogTitle className="mt-2 flex items-center gap-3">
+              <span className="icon-tile size-10 bg-primary/10 text-primary">
+                <FlaskConical className="size-5" aria-hidden="true" />
+              </span>
               The Knowly study lab
             </DialogTitle>
             <DialogDescription>
@@ -159,7 +162,7 @@ export function LandingDeveloperHatch({
               workspace. Existing local study data will be protected by a confirmation.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={unlock} className="space-y-3">
+          <form onSubmit={unlock} className="space-y-4">
             <Input
               aria-label="Local developer passphrase"
               type="password"
@@ -172,15 +175,23 @@ export function LandingDeveloperHatch({
               }}
             />
             {error && (
-              <p role="alert" className="text-sm text-destructive">
+              <p
+                role="alert"
+                className="rounded-2xl border border-destructive/40 bg-destructive/10 p-3.5 text-sm leading-6 text-destructive"
+              >
                 {error}
               </p>
             )}
-            <p className="text-xs text-muted-foreground">
+            <p className="panel-quiet p-3.5 text-xs leading-5 text-muted-foreground">
               Vite makes `VITE_` variables visible in the browser. This is a local speed bump, not
               production security.
             </p>
-            <Button type="submit" className="w-full" disabled={!password.trim() || !hatchPassword}>
+            <Button
+              type="submit"
+              size="lg"
+              className="press w-full"
+              disabled={!password.trim() || !hatchPassword}
+            >
               <KeyRound />
               Unlock &amp; load sample profile
             </Button>

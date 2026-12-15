@@ -99,7 +99,7 @@ function renderInlineTokens(
       nodes.push(
         <code
           key={key}
-          className="rounded bg-muted px-1 py-px font-mono text-[0.85em] text-foreground"
+          className="rounded-md bg-surface-2 px-1.5 py-px font-mono text-[0.85em] text-foreground"
         >
           {token.text}
         </code>,
@@ -224,7 +224,7 @@ export function ChatMarkdown({ body, profilesByUsername, onMentionClick }: ChatM
           return (
             <pre
               key={`block-${blockIndex}`}
-              className="my-1 overflow-x-auto rounded-lg bg-muted p-3 text-[13px] leading-5"
+              className="my-2 overflow-x-auto rounded-2xl border border-border bg-surface-2 p-4 text-[13px] leading-5"
             >
               <code className="font-mono">{block.text}</code>
             </pre>
@@ -236,7 +236,9 @@ export function ChatMarkdown({ body, profilesByUsername, onMentionClick }: ChatM
             <ListTag
               key={`block-${blockIndex}`}
               className={
-                block.ordered ? "my-1 list-decimal pl-5" : "my-1 list-disc pl-5"
+                block.ordered
+                  ? "my-1.5 list-decimal space-y-1 pl-5"
+                  : "my-1.5 list-disc space-y-1 pl-5"
               }
             >
               {block.items.map((item, itemIndex) => (
@@ -253,7 +255,7 @@ export function ChatMarkdown({ body, profilesByUsername, onMentionClick }: ChatM
           );
         }
         return (
-          <span key={`block-${blockIndex}`} className={blockIndex > 0 ? "mt-1 block" : "block"}>
+          <span key={`block-${blockIndex}`} className={blockIndex > 0 ? "mt-1.5 block" : "block"}>
             {renderInlineTokens(
               tokenizeInline(block.text),
               profilesByUsername,

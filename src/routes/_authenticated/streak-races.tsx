@@ -100,8 +100,11 @@ function StreakRacesPage() {
   if (load.status === "loading") {
     return (
       <div>
-        <PageHeader title="Streak races" description="Loading your races…" />
-        <p className="text-sm text-muted-foreground">Checking who you're racing…</p>
+        <PageHeader eyebrow="Social" title="Streak races" description="Loading your races…" />
+        <div className="panel space-y-3 p-6" role="status">
+          <div className="skeleton h-4 w-2/5" aria-hidden />
+          <p className="text-sm text-muted-foreground">Checking who you're racing…</p>
+        </div>
       </div>
     );
   }
@@ -112,9 +115,8 @@ function StreakRacesPage() {
           title="Streak races"
           description="Both of you study every day for 7, 14 or 30 days. First to miss a day loses."
         />
-        <p className="text-sm text-muted-foreground">
-          Streak races need Knowly's online features, which aren't configured in this install
-          yet.
+        <p className="empty-state text-sm leading-6">
+          Streak races need Knowly's online features, which aren't configured in this install yet.
         </p>
       </div>
     );
@@ -126,8 +128,8 @@ function StreakRacesPage() {
           title="Streak races"
           description="Both of you study every day for 7, 14 or 30 days. First to miss a day loses."
         />
-        <p className="text-sm text-muted-foreground">
-          <Link to="/login" className="text-primary hover:underline">
+        <p className="panel p-6 text-sm leading-6 text-muted-foreground">
+          <Link to="/login" className="font-medium text-primary underline-offset-4 hover:underline">
             Sign in
           </Link>{" "}
           to race your friends.
@@ -138,7 +140,11 @@ function StreakRacesPage() {
   if (load.status === "error") {
     return (
       <div>
-        <PageHeader title="Streak races" description="Something went wrong loading your races." />
+        <PageHeader
+          eyebrow="Social"
+          title="Streak races"
+          description="Something went wrong loading your races."
+        />
         <p className="text-sm text-muted-foreground">{load.message}</p>
         <Button className="mt-4" variant="outline" onClick={() => void loadRaces()}>
           Try again
@@ -150,28 +156,27 @@ function StreakRacesPage() {
   const incoming = races.filter((r) => r.status === "pending" && r.player_b_id === load.myId);
   const active = races.filter((r) => r.status === "active");
   const done = races.filter((r) => r.status === "completed" || r.status === "cancelled");
-  const waiting = races.filter(
-    (r) => r.status === "pending" && r.player_a_id === load.myId,
-  );
+  const waiting = races.filter((r) => r.status === "pending" && r.player_a_id === load.myId);
 
   return (
     <div>
       <PageHeader
+        eyebrow="Social"
         title="Streak races"
         description="Both of you study every day for 7, 14 or 30 days. First to miss a day loses; both miss the same day and it's a draw. Studying is counted automatically after any session."
       />
 
-      <section className="panel mb-6 space-y-4 p-5">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
+      <section className="panel mb-10 space-y-5 p-6 sm:p-7">
+        <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-tight">
           <Flame className="size-4 text-primary" /> Start a race
         </h2>
         <CreateRaceForm friends={load.friends} onCreated={() => void loadRaces()} />
       </section>
 
       {incoming.length > 0 && (
-        <section className="mb-6">
-          <h2 className="mb-3 text-sm font-semibold">Challenges for you</h2>
-          <div className="grid gap-3 lg:grid-cols-2">
+        <section className="mb-10">
+          <h2 className="eyebrow mb-4">Challenges for you</h2>
+          <div className="grid gap-4 lg:grid-cols-2">
             {incoming.map((r) => (
               <RaceCard
                 key={r.id}
@@ -186,9 +191,9 @@ function StreakRacesPage() {
       )}
 
       {waiting.length > 0 && (
-        <section className="mb-6">
-          <h2 className="mb-3 text-sm font-semibold">Waiting for acceptance</h2>
-          <div className="grid gap-3 lg:grid-cols-2">
+        <section className="mb-10">
+          <h2 className="eyebrow mb-4">Waiting for acceptance</h2>
+          <div className="grid gap-4 lg:grid-cols-2">
             {waiting.map((r) => (
               <RaceCard
                 key={r.id}
@@ -202,12 +207,12 @@ function StreakRacesPage() {
         </section>
       )}
 
-      <section className="mb-6">
-        <h2 className="mb-3 text-sm font-semibold">Active races</h2>
+      <section className="mb-10">
+        <h2 className="eyebrow mb-4">Active races</h2>
         {active.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No active races right now.</p>
+          <p className="empty-state text-sm leading-6">No active races right now.</p>
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             {active.map((r) => (
               <RaceCard
                 key={r.id}
@@ -222,9 +227,9 @@ function StreakRacesPage() {
       </section>
 
       {done.length > 0 && (
-        <section className="mb-6">
-          <h2 className="mb-3 text-sm font-semibold">Finished</h2>
-          <div className="grid gap-3 lg:grid-cols-2">
+        <section className="mb-10">
+          <h2 className="eyebrow mb-4">Finished</h2>
+          <div className="grid gap-4 lg:grid-cols-2">
             {done.map((r) => (
               <RaceCard
                 key={r.id}

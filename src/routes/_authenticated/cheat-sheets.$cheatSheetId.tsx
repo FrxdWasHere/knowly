@@ -75,8 +75,8 @@ function CheatSheetEditorPage() {
   if (!stored || !draft) {
     return (
       <AppPage>
-        <div className="panel mx-auto max-w-lg p-8 text-center">
-          <LayoutGrid className="mx-auto size-8 text-muted-foreground" />
+        <div className="empty-state mx-auto max-w-lg">
+          <LayoutGrid className="size-8 text-primary" />
           <h1 className="mt-4 font-display text-xl font-semibold">Cheat sheet not found</h1>
           <Button asChild className="mt-5">
             <Link to="/cheat-sheets">Back to cheat sheets</Link>
@@ -141,7 +141,7 @@ function CheatSheetEditorPage() {
         editIntro={
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <label htmlFor="cs-title" className="text-xs font-medium">
+              <label htmlFor="cs-title" className="eyebrow">
                 Title
               </label>
               <Input
@@ -152,7 +152,7 @@ function CheatSheetEditorPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="cs-subject" className="text-xs font-medium">
+              <label htmlFor="cs-subject" className="eyebrow">
                 Subject
               </label>
               <Input
@@ -163,7 +163,7 @@ function CheatSheetEditorPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <span className="text-xs font-medium">Colour</span>
+              <span className="eyebrow">Colour</span>
               <div className="flex items-center gap-1.5" role="group" aria-label="Colour">
                 {CHEAT_SHEET_COLORS.map((c) => (
                   <button
@@ -174,10 +174,8 @@ function CheatSheetEditorPage() {
                     aria-pressed={draft.color === c}
                     onClick={() => patch({ color: c })}
                     className={cn(
-                      "press size-7 rounded-full border-2 transition-transform",
-                      draft.color === c
-                        ? "scale-110 border-foreground"
-                        : "border-transparent",
+                      "press hit-44 size-8 rounded-full border-2 transition-paper",
+                      draft.color === c ? "scale-110 border-foreground" : "border-transparent",
                     )}
                     style={{ background: c }}
                   />
@@ -188,18 +186,15 @@ function CheatSheetEditorPage() {
         }
         editSections={
           <div className="space-y-4">
-            <p className="text-xs font-semibold text-muted-foreground">
-              Sections
-            </p>
+            <p className="eyebrow">Sections</p>
             {draft.sections.map((section, sectionIndex) => (
-              <div key={section.id} className="space-y-2 rounded-xl border border-border p-3">
+              <div key={section.id} className="panel-quiet space-y-3 p-4">
                 <div className="flex items-center gap-1.5">
                   <Input
                     value={section.title}
                     onChange={(e) => patchSection(section.id, { title: e.target.value })}
                     placeholder="Section title"
                     aria-label="Section title"
-                    className="h-9"
                   />
                   <Button
                     variant="ghost"
@@ -262,7 +257,7 @@ function CheatSheetEditorPage() {
                         }}
                         placeholder="Key point — **bold** the key term"
                         aria-label="Key point"
-                        className="h-9 text-[13px]"
+                        className="text-sm"
                       />
                       <Button
                         variant="ghost"

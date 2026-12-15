@@ -155,6 +155,7 @@ function GoalsPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Progress"
         title="Goals & Streaks"
         description="Set the bar for each day, watch your streak grow, and see every study day of the last four months at a glance — all from data kept in this browser."
         action={
@@ -167,8 +168,8 @@ function GoalsPage() {
       />
 
       {/* Hero: today's ring + streak numbers */}
-      <section className="mb-6 grid gap-4 xl:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.2fr)]">
-        <div className="panel flex items-center gap-6 p-6">
+      <section className="mb-5 grid gap-5 xl:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.2fr)]">
+        <div className="panel flex items-center gap-6 p-6 sm:p-7">
           <div className="relative size-32 shrink-0">
             <svg viewBox="0 0 128 128" className="size-full -rotate-90">
               <circle
@@ -195,12 +196,13 @@ function GoalsPage() {
               />
             </svg>
             <div className="absolute inset-0 grid place-content-center text-center">
-              <p className="font-display text-2xl font-bold leading-none">{todayCount}</p>
+              <p className="kpi-value leading-none">{todayCount}</p>
               <p className="mt-1 text-[10px] text-muted-foreground">/ {goal} today</p>
             </div>
           </div>
           <div className="min-w-0">
-            <p className="font-display text-lg font-semibold">
+            <p className="eyebrow mb-1.5">Today</p>
+            <p className="font-display text-xl font-semibold tracking-[-0.01em]">
               {goalMet ? "Goal smashed" : "Today's goal"}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -217,10 +219,10 @@ function GoalsPage() {
                     updateSettings({ dailyGoal: g });
                   }}
                   className={cn(
-                    "press rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+                    "press min-h-11 rounded-full border px-4 py-1 text-[13px] font-semibold transition-paper",
                     settings.dailyGoal === g
-                      ? "border-primary bg-primary/15 text-primary"
-                      : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground",
+                      ? "border-primary bg-primary text-primary-foreground shadow-sheet"
+                      : "border-border bg-surface text-muted-foreground hover:border-primary/50 hover:text-foreground",
                   )}
                 >
                   {g}
@@ -252,7 +254,7 @@ function GoalsPage() {
                   setDraftGoal(null);
                 }}
                 aria-label="Daily goal in questions"
-                className="w-16 rounded-md border border-border bg-surface px-2 py-1 text-center text-sm"
+                className="min-h-11 w-20 rounded-full border border-input bg-surface px-2 py-1 text-center text-sm tabular-nums"
               />
               <Button
                 variant="ghost"
@@ -269,32 +271,38 @@ function GoalsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-rows-2">
-          <div className="panel p-5">
-            <Flame className="size-4 text-primary" />
-            <p className="mt-3 font-display text-2xl font-bold">{progress.streak}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Current streak (days)</p>
+        <div className="bento-grid grid-cols-2 md:grid-cols-4 xl:grid-rows-2">
+          <div className="panel p-6">
+            <span className="icon-tile size-9 rounded-xl bg-primary/10 text-primary">
+              <Flame className="size-4" />
+            </span>
+            <p className="kpi-value mt-3">{progress.streak}</p>
+            <p className="kpi-label mt-2">Current streak (days)</p>
           </div>
-          <div className="panel p-5">
-            <Trophy className="size-4 text-primary" />
-            <p className="mt-3 font-display text-2xl font-bold">{progress.longestStreak}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Longest streak (days)</p>
+          <div className="panel p-6">
+            <span className="icon-tile size-9 rounded-xl bg-primary/10 text-primary">
+              <Trophy className="size-4" />
+            </span>
+            <p className="kpi-value mt-3">{progress.longestStreak}</p>
+            <p className="kpi-label mt-2">Longest streak (days)</p>
           </div>
-          <div className="panel p-5">
-            <Target className="size-4 text-primary" />
-            <p className="mt-3 font-display text-2xl font-bold">
-              {stats.bestDay ? stats.bestDay.c : 0}
-            </p>
-            <p className="mt-1 truncate text-xs text-muted-foreground">
+          <div className="panel p-6">
+            <span className="icon-tile size-9 rounded-xl bg-primary/10 text-primary">
+              <Target className="size-4" />
+            </span>
+            <p className="kpi-value mt-3">{stats.bestDay ? stats.bestDay.c : 0}</p>
+            <p className="kpi-label mt-2 truncate">
               Best day{stats.bestDay ? ` · ${stats.bestDay.k}` : ""}
             </p>
           </div>
-          <div className="panel p-5">
-            <TrendingUp className="size-4 text-primary" />
-            <p className="mt-3 font-display text-2xl font-bold">{stats.avgActive}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Avg / active day</p>
+          <div className="panel p-6">
+            <span className="icon-tile size-9 rounded-xl bg-primary/10 text-primary">
+              <TrendingUp className="size-4" />
+            </span>
+            <p className="kpi-value mt-3">{stats.avgActive}</p>
+            <p className="kpi-label mt-2">Avg / active day</p>
           </div>
-          <div className="panel col-span-2 p-5 md:col-span-4">
+          <div className="panel col-span-2 p-6 md:col-span-4">
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
               <span>
                 Last 7 days: <strong className="text-foreground">{stats.last7Total}</strong>{" "}
@@ -320,9 +328,12 @@ function GoalsPage() {
       </section>
 
       {/* Heatmap */}
-      <section className="panel mb-6 p-6">
+      <section className="panel mb-5 p-6 sm:p-7">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold">Activity calendar</h2>
+          <div>
+            <p className="eyebrow">Activity</p>
+            <h2 className="mt-2 font-display text-xl font-semibold tracking-[-0.01em]">Calendar</h2>
+          </div>
           <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
             less
             {[0, 1, 2, 3, 4].map((lvl) => (
@@ -359,17 +370,23 @@ function GoalsPage() {
       </section>
 
       {/* Milestones */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         <section className="panel p-6">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Flame className="size-4 text-primary" /> Streak milestones
+          <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-[-0.01em]">
+            <span className="icon-tile size-9 rounded-xl bg-primary/10 text-primary">
+              <Flame className="size-4" />
+            </span>{" "}
+            Streak milestones
           </h2>
           <ul className="mt-4 space-y-3">
             {STREAK_MILESTONES.map((m) => {
               const achieved = progress.longestStreak >= m.days;
               const pct = Math.min(100, (progress.streak / m.days) * 100);
               return (
-                <li key={m.days} className="rounded-lg border border-border px-4 py-3">
+                <li
+                  key={m.days}
+                  className="rounded-2xl border border-border bg-surface-2/50 px-4 py-3.5"
+                >
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-medium">{m.label}</p>
@@ -400,7 +417,7 @@ function GoalsPage() {
         </section>
 
         <section className="panel p-6">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-[-0.01em]">
             <Zap className="size-4 text-primary" /> Answer milestones
           </h2>
           <ul className="mt-4 space-y-3">
@@ -408,7 +425,10 @@ function GoalsPage() {
               const achieved = progress.totalAnswered >= m.n;
               const pct = (progress.totalAnswered / m.n) * 100;
               return (
-                <li key={m.n} className="rounded-lg border border-border px-4 py-3">
+                <li
+                  key={m.n}
+                  className="rounded-2xl border border-border bg-surface-2/50 px-4 py-3.5"
+                >
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-medium">{m.label}</p>

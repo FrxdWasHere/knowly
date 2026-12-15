@@ -184,10 +184,7 @@ import {
   type PresenceMap,
   type TypingUser,
 } from "@/lib/social/chat-presence";
-import {
-  markThreadRead as markThreadReadServer,
-  shouldMarkRead,
-} from "@/lib/social/chat-receipts";
+import { markThreadRead as markThreadReadServer, shouldMarkRead } from "@/lib/social/chat-receipts";
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
@@ -266,9 +263,7 @@ function ChatPage() {
   // Report target: a message, or a user (from the profile popover).
   // The dialog lists CHAT_REPORT_REASONS; confirm calls handleConfirmReport.
   const [reportTarget, setReportTarget] = useState<
-    | { message: ChatMessage; userId?: never }
-    | { userId: string; message?: never }
-    | null
+    { message: ChatMessage; userId?: never } | { userId: string; message?: never } | null
   >(null);
   const [reportReason, setReportReason] = useState<string>(CHAT_REPORT_REASONS[0]);
   // Message actions (theme B): reply target, open thread pane, inline edit, forward picker.
@@ -287,9 +282,9 @@ function ChatPage() {
   >([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Reactions + link previews (theme C): live per-message state.
-  const [reactionsByMessage, setReactionsByMessage] = useState<
-    Map<string, ChatMessageReaction[]>
-  >(new Map());
+  const [reactionsByMessage, setReactionsByMessage] = useState<Map<string, ChatMessageReaction[]>>(
+    new Map(),
+  );
   const [linkPreviews, setLinkPreviews] = useState<Map<string, LinkPreview>>(new Map());
   const [previewLoading, setPreviewLoading] = useState<Set<string>>(new Set());
   const [members, setMembers] = useState<string[]>([]);
@@ -636,9 +631,7 @@ function ChatPage() {
       return;
     }
     if (result.data.length < CHAT_HISTORY_LIMIT) setHasOlderMessages(false);
-    setMessages((prev) =>
-      sortMessagesForDisplay(mergeMessagesById(result.data, prev)),
-    );
+    setMessages((prev) => sortMessagesForDisplay(mergeMessagesById(result.data, prev)));
   }, [selectedId, loadingOlder, hasOlderMessages]);
 
   // Realtime: one channel per open thread; refetch on any message change.
@@ -674,20 +667,15 @@ function ChatPage() {
     setPresence({});
     setTypingUsers([]);
     setPresenceAvailable(false);
-    const sub = subscribeToChatPresence(
-      selectedId,
-      myId,
-      myProfile?.display_name ?? "Someone",
-      {
-        onPresenceSync: (state) => {
-          setPresence(state);
-          setPresenceAvailable(true);
-          for (const id of Object.keys(state)) recordSeenOnline(id);
-        },
-        onTypingChange: (typing) => setTypingUsers(typing),
-        onPresenceUnavailable: () => setPresenceAvailable(false),
+    const sub = subscribeToChatPresence(selectedId, myId, myProfile?.display_name ?? "Someone", {
+      onPresenceSync: (state) => {
+        setPresence(state);
+        setPresenceAvailable(true);
+        for (const id of Object.keys(state)) recordSeenOnline(id);
       },
-    );
+      onTypingChange: (typing) => setTypingUsers(typing),
+      onPresenceUnavailable: () => setPresenceAvailable(false),
+    });
     presenceSubRef.current = sub;
     return () => {
       presenceSubRef.current = null;
@@ -709,77 +697,75 @@ function ChatPage() {
   // while the page is open.
   useEffect(() => {
     if (!configured || !myId) return;
-    const unsubscribe = subscribeToNewMessages((message) => {
-      const myThreadIds = new Set(threadsRef.current.map((t) => t.thread.id));
-      const myUsername = myUsernameRef.current;
-      // Item 72: a null username used to silently disable mention
-      // notifications. Match my display-name token too, so members who
-      // never claimed a username still get "mentioned you" toasts.
-      const myProfile = myId ? profilesRef.current.get(myId) : undefined;
-      const myTokens = new Set<string>();
-      if (myUsername) myTokens.add(myUsername.toLowerCase());
-      if (myProfile) myTokens.add(mentionTokenFor(myProfile).toLowerCase());
-      // Item 23: a muted thread never notifies except on a direct
-      // @mention of me (shouldNotifyForMessageWithMute extends the
-      // base rule — own sends and the open thread still never notify).
-      if (
-        !shouldNotifyForMessageWithMute(message, {
-          myId,
-          openThreadId: selectedIdRef.current,
-          myThreadIds,
-          mutedThreadIds: mutedThreadIdsRef.current,
-          myMentionTokens: myTokens,
-        })
-      ) {
-        return;
-      }
-      const sender = profilesRef.current.get(message.sender_id);
-      const thread = threadsRef.current.find((t) => t.thread.id === message.thread_id);
-      const threadName = thread ? threadDisplayName(thread, myId, profilesRef.current) : "Chat";
-      const senderName = sender?.display_name ?? "Someone";
-      const mentioned = extractMentionedUsernames(message.body).some((token) =>
-        myTokens.has(token),
-      );
-      const preview =
-        message.body.length > 80 ? `${message.body.slice(0, 80)}…` : message.body;
-      toast(mentioned ? `${senderName} mentioned you` : `${senderName} · ${threadName}`, {
-        description: preview,
-        action: {
-          label: "View",
+    const unsubscribe = subscribeToNewMessages(
+      (message) => {
+        const myThreadIds = new Set(threadsRef.current.map((t) => t.thread.id));
+        const myUsername = myUsernameRef.current;
+        // Item 72: a null username used to silently disable mention
+        // notifications. Match my display-name token too, so members who
+        // never claimed a username still get "mentioned you" toasts.
+        const myProfile = myId ? profilesRef.current.get(myId) : undefined;
+        const myTokens = new Set<string>();
+        if (myUsername) myTokens.add(myUsername.toLowerCase());
+        if (myProfile) myTokens.add(mentionTokenFor(myProfile).toLowerCase());
+        // Item 23: a muted thread never notifies except on a direct
+        // @mention of me (shouldNotifyForMessageWithMute extends the
+        // base rule — own sends and the open thread still never notify).
+        if (
+          !shouldNotifyForMessageWithMute(message, {
+            myId,
+            openThreadId: selectedIdRef.current,
+            myThreadIds,
+            mutedThreadIds: mutedThreadIdsRef.current,
+            myMentionTokens: myTokens,
+          })
+        ) {
+          return;
+        }
+        const sender = profilesRef.current.get(message.sender_id);
+        const thread = threadsRef.current.find((t) => t.thread.id === message.thread_id);
+        const threadName = thread ? threadDisplayName(thread, myId, profilesRef.current) : "Chat";
+        const senderName = sender?.display_name ?? "Someone";
+        const mentioned = extractMentionedUsernames(message.body).some((token) =>
+          myTokens.has(token),
+        );
+        const preview = message.body.length > 80 ? `${message.body.slice(0, 80)}…` : message.body;
+        toast(mentioned ? `${senderName} mentioned you` : `${senderName} · ${threadName}`, {
+          description: preview,
+          action: {
+            label: "View",
+            onClick: () => void openThread(message.thread_id),
+          },
+        });
+        // Item #82: the OS side — only fires while the tab is hidden and
+        // the user opted in (mentions-only by default).
+        notifyChatMessage({
+          title: mentioned ? `${senderName} mentioned you` : `${senderName} · ${threadName}`,
+          body: preview,
+          threadId: message.thread_id,
+          mentioned,
           onClick: () => void openThread(message.thread_id),
-        },
-      });
-      // Item #82: the OS side — only fires while the tab is hidden and
-      // the user opted in (mentions-only by default).
-      notifyChatMessage({
-        title: mentioned ? `${senderName} mentioned you` : `${senderName} · ${threadName}`,
-        body: preview,
-        threadId: message.thread_id,
-        mentioned,
-        onClick: () => void openThread(message.thread_id),
-      });
-      void refreshThreads();
-    }, () => {
-      // Item 69: the channel just went live — close the gap between
-      // the first thread-list load and the subscription.
-      void refreshThreads();
-    });
+        });
+        void refreshThreads();
+      },
+      () => {
+        // Item 69: the channel just went live — close the gap between
+        // the first thread-list load and the subscription.
+        void refreshThreads();
+      },
+    );
     return unsubscribe;
   }, [configured, myId, openThread, refreshThreads]);
 
   // Global presence for DM-row dots (chat features, theme A).
   useEffect(() => {
     if (!configured || !myId) return;
-    const unsubscribe = subscribeToGlobalChatPresence(
-      myId,
-      myProfile?.display_name ?? "Someone",
-      {
-        onPresenceSync: (state) => {
-          setGlobalPresence(state);
-          for (const id of Object.keys(state)) recordSeenOnline(id);
-        },
+    const unsubscribe = subscribeToGlobalChatPresence(myId, myProfile?.display_name ?? "Someone", {
+      onPresenceSync: (state) => {
+        setGlobalPresence(state);
+        for (const id of Object.keys(state)) recordSeenOnline(id);
       },
-    );
+    });
     return unsubscribe;
   }, [configured, myId, myProfile?.display_name]);
 
@@ -1027,9 +1013,7 @@ function ChatPage() {
       setThreadError(describeSocialError(result.error, result.message));
       return;
     }
-    setMemberRows((prev) =>
-      prev.map((m) => (m.user_id === myId ? { ...m, muted: next } : m)),
-    );
+    setMemberRows((prev) => prev.map((m) => (m.user_id === myId ? { ...m, muted: next } : m)));
     toast.success(next ? "Muted — only @mentions will notify" : "Unmuted");
     void refreshMuted();
   }, [selectedId, memberRows, myId, refreshMuted]);
@@ -1039,9 +1023,7 @@ function ChatPage() {
     const profile = profiles.get(userId);
     const name = profile?.display_name ?? "this person";
     const isBlocked = blockedIds.has(userId);
-    const result = isBlocked
-      ? await unblockUserFromChat(userId)
-      : await blockUserFromChat(userId);
+    const result = isBlocked ? await unblockUserFromChat(userId) : await blockUserFromChat(userId);
     if (!result.ok) {
       setThreadError(describeSocialError(result.error, result.message));
       return;
@@ -1073,7 +1055,13 @@ function ChatPage() {
       const list = [...(next.get(messageId) ?? [])];
       const at = list.findIndex((r) => r.user_id === myId && r.emoji === emoji);
       if (at !== -1) list.splice(at, 1);
-      else if (myId) list.push({ message_id: messageId, user_id: myId, emoji, created_at: new Date().toISOString() });
+      else if (myId)
+        list.push({
+          message_id: messageId,
+          user_id: myId,
+          emoji,
+          created_at: new Date().toISOString(),
+        });
       next.set(messageId, list);
       return next;
     });
@@ -1109,10 +1097,7 @@ function ChatPage() {
         authorIds = resolveAuthorIds(profilesRef.current.values(), authorToken);
         bodyQuery = rest.join(" ");
       }
-      const result = await searchChatMessages(
-        bodyQuery,
-        authorIds ? { authorIds } : undefined,
-      );
+      const result = await searchChatMessages(bodyQuery, authorIds ? { authorIds } : undefined);
       setGlobalSearchLoading(false);
       if (!result.ok) {
         setGlobalSearchError(describeSocialError(result.error, result.message));
@@ -1127,8 +1112,7 @@ function ChatPage() {
             threadName: thread
               ? threadDisplayName(thread, myIdForNames, profilesRef.current)
               : "Chat",
-            senderName:
-              profilesRef.current.get(message.sender_id)?.display_name ?? "Someone",
+            senderName: profilesRef.current.get(message.sender_id)?.display_name ?? "Someone",
             snippet: searchSnippet(message.body, bodyQuery),
           };
         }),
@@ -1299,9 +1283,7 @@ function ChatPage() {
       ? selected.member_ids.find((id) => id !== myId)
       : undefined;
   const selectedOther = selectedOtherId ? (profiles.get(selectedOtherId) ?? null) : null;
-  const myThreadRole = myId
-    ? (memberRows.find((m) => m.user_id === myId)?.role ?? null)
-    : null;
+  const myThreadRole = myId ? (memberRows.find((m) => m.user_id === myId)?.role ?? null) : null;
   // Item 73: built from thread member ids, not from the profiles map —
   // a member with no profile row is still mentionable (as "Someone"),
   // instead of being silently dropped from the popup.
@@ -1380,7 +1362,7 @@ function ChatPage() {
           avatarImage={selectedOther.avatar_image}
           displayName={selectedOther.display_name}
           size="sm"
-          className="rounded-full"
+          className="size-10 rounded-full text-xl"
         />
       </button>
     ) : selected.thread.icon_image ? (
@@ -1389,12 +1371,12 @@ function ChatPage() {
         referrerPolicy="no-referrer"
         alt=""
         aria-hidden
-        className="size-9 shrink-0 rounded-lg object-cover"
+        className="size-10 shrink-0 rounded-xl border border-border object-cover shadow-sheet"
       />
     ) : (
       <span
         className={cn(
-          "grid size-9 shrink-0 place-items-center rounded-lg text-sm font-bold text-ink",
+          "grid size-10 shrink-0 place-items-center rounded-xl border border-border text-sm font-semibold text-ink shadow-sheet",
           groupTileColor(selected.thread.id),
         )}
         aria-hidden
@@ -1412,10 +1394,8 @@ function ChatPage() {
   const memberPanel = selected ? (
     <>
       {selectedIsGroup && (
-        <div className="space-y-2 border-b border-border px-3 py-3">
-          <h3 className="px-1 text-xs font-semibold text-muted-foreground">
-            Group settings
-          </h3>
+        <div className="space-y-3 border-b border-border px-4 py-4">
+          <h3 className="eyebrow px-1">Group settings</h3>
           {myThreadRole === "admin" ? (
             <div className="flex gap-2">
               <Input
@@ -1425,14 +1405,14 @@ function ChatPage() {
                 maxLength={100}
                 disabled={!configured || groupManageBusy}
                 aria-label="Group name"
-                className="h-8 min-w-0 flex-1"
+                className="min-h-11 min-w-0 flex-1"
               />
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => void handleRenameGroup()}
                 disabled={!configured || groupManageBusy}
-                className="h-8 shrink-0"
+                className="min-h-11 shrink-0"
               >
                 Rename
               </Button>
@@ -1489,11 +1469,8 @@ function ChatPage() {
         }}
         addMember={
           selectedIsGroup && addableFriends.length > 0 ? (
-            <div className="mb-3 space-y-2 border-b border-border pb-3">
-              <Label
-                htmlFor="add-member"
-                className="block text-xs font-semibold text-muted-foreground"
-              >
+            <div className="mb-4 space-y-2.5 border-b border-border pb-4">
+              <Label htmlFor="add-member" className="block eyebrow">
                 Add a friend
               </Label>
               <select
@@ -1502,7 +1479,7 @@ function ChatPage() {
                 onChange={(event) => setAddPick(event.target.value)}
                 disabled={!configured || addBusy}
                 aria-label="Add a friend to this group"
-                className="w-full rounded-lg border border-border bg-surface px-2 py-1.5 text-sm"
+                className="min-h-11 w-full rounded-2xl border border-input bg-surface px-3.5 py-2.5 text-sm transition-paper focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
               >
                 <option value="">Add a friend…</option>
                 {addableFriends.map((profile) => (
@@ -1531,22 +1508,34 @@ function ChatPage() {
   const somethingSelected = selectedId !== null || selectedRoomCode !== null || roomHubOpen;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // Full-bleed under the shell's floating header (+ mobile nav): the
+    // shell column is min-h-screen with a sticky header, and <main> is
+    // flex-1/min-h-0, so this root taking flex-1/min-h-0 (with every
+    // column scrolling internally) pins the composer to the viewport
+    // bottom at any header height — no fixed dvh arithmetic to drift
+    // when the header wraps.
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {!configured && (
-        <p className="mb-4 ml-4 mr-4 mt-4 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300 sm:ml-5 sm:mr-5 sm:mt-5 lg:ml-8 lg:mr-8 lg:mt-8">
+        <p className="mx-3 mb-3 mt-3 shrink-0 rounded-2xl border border-warning/50 bg-warning/10 px-5 py-4 text-sm leading-6 text-foreground sm:mx-5 lg:mx-6">
           Chat is off in this build — Supabase isn&apos;t configured, so there&apos;s no account to
           message from. Solo study still works as normal.
         </p>
       )}
 
       {loadError && (
-        <p className="mb-4 ml-4 mr-4 mt-4 rounded-xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive sm:ml-5 sm:mr-5 sm:mt-5 lg:ml-8 lg:mr-8 lg:mt-8">
+        <p className="mx-3 mb-3 mt-3 shrink-0 rounded-2xl border border-destructive/40 bg-destructive/10 px-5 py-4 text-sm leading-6 text-destructive sm:mx-5 lg:mx-6">
           {loadError}
         </p>
       )}
 
       {loading ? (
-        <p className="px-4 py-10 text-center text-sm text-muted-foreground">Loading your chats…</p>
+        <div className="flex flex-1 items-center justify-center p-6" role="status">
+          <div className="panel w-full max-w-sm space-y-3 p-8 text-center">
+            <div className="skeleton mx-auto h-4 w-2/5" aria-hidden />
+            <div className="skeleton mx-auto h-4 w-3/5" aria-hidden />
+            <p className="text-sm text-muted-foreground">Loading your chats…</p>
+          </div>
+        </div>
       ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* Far-left rail: DM home, conversations, study rooms, create. */}
@@ -1568,11 +1557,11 @@ function ChatPage() {
           {/* Second column: conversation list, rooms, friends, new group. */}
           <div
             className={cn(
-              "flex w-full min-w-0 flex-col border-r border-border bg-surface-2/60 lg:w-60 lg:shrink-0",
+              "flex w-full min-w-0 flex-col border-r border-border bg-surface-2/50 lg:w-72 lg:shrink-0",
               somethingSelected && "hidden lg:flex",
             )}
           >
-            <div className="shrink-0 px-3 pb-2 pt-3">
+            <div className="shrink-0 px-3.5 pb-2 pt-4">
               <div className="relative">
                 <Input
                   type="search"
@@ -1580,7 +1569,7 @@ function ChatPage() {
                   onChange={(event) => setThreadQuery(event.target.value)}
                   placeholder="Find or start a conversation"
                   aria-label="Find a conversation"
-                  className="pr-8"
+                  className="rounded-full pr-10"
                 />
                 <span
                   className="pointer-events-none absolute inset-y-0 right-2.5 grid place-items-center text-muted-foreground"
@@ -1591,26 +1580,24 @@ function ChatPage() {
               </div>
             </div>
 
-            <div className="shrink-0 space-y-0.5 px-2 pb-2">
+            <div className="shrink-0 space-y-0.5 px-2.5 pb-2">
               <Link
                 to="/friends"
-                className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-sm font-medium transition-colors hover:bg-surface-2"
+                className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary"
               >
                 <Users className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 Friends
               </Link>
             </div>
 
-            <div className="flex shrink-0 items-center justify-between px-4 pb-1">
-              <h2 className="text-xs font-semibold text-muted-foreground">
-                Direct Messages
-              </h2>
+            <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2">
+              <h2 className="eyebrow">Direct Messages</h2>
               <button
                 type="button"
                 onClick={() => setShowGroupForm((v) => !v)}
                 aria-label={showGroupForm ? "Hide new group form" : "Create a group chat"}
                 aria-expanded={showGroupForm}
-                className="grid size-5 place-items-center rounded text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+                className="hit-44 grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
               >
                 <Plus className="size-4" aria-hidden />
               </button>
@@ -1618,7 +1605,7 @@ function ChatPage() {
 
             <div className="min-h-0 flex-1 overflow-y-auto pb-3">
               {visibleThreads.length === 0 && threadQuery.trim() ? (
-                <p className="px-4 py-3 text-sm text-muted-foreground">
+                <p className="px-4 py-4 text-sm leading-6 text-muted-foreground">
                   No conversations match “{threadQuery.trim()}”.
                 </p>
               ) : (
@@ -1636,9 +1623,7 @@ function ChatPage() {
                           onlineIds: new Set(Object.keys(globalPresence)),
                           lastSeenById: new Map(
                             visibleThreads.flatMap((s) =>
-                              s.member_ids.map(
-                                (id) => [id, readLastSeenOnline(id)] as const,
-                              ),
+                              s.member_ids.map((id) => [id, readLastSeenOnline(id)] as const),
                             ),
                           ),
                         }
@@ -1655,10 +1640,8 @@ function ChatPage() {
                 onBrowse={() => openRoomHub()}
               />
 
-              <div className="mt-3 px-2">
-                <h3 className="px-2 pb-1 text-xs font-semibold text-muted-foreground">
-                  Message a friend
-                </h3>
+              <div className="mt-4 px-2.5">
+                <h3 className="eyebrow px-2 pb-2">Message a friend</h3>
                 {friendProfiles.length === 0 ? (
                   <p className="px-2 py-2 text-sm leading-6 text-muted-foreground">
                     No friends yet — add friends from the Friends page first, then you can message
@@ -1669,7 +1652,7 @@ function ChatPage() {
                     {friendProfiles.map((profile) => (
                       <li
                         key={profile.id}
-                        className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-2"
+                        className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-surface-2"
                       >
                         <SocialAvatar
                           avatarEmoji={profile.avatar_emoji}
@@ -1693,7 +1676,7 @@ function ChatPage() {
                           onClick={() => void handleCreateDM(profile.id)}
                           disabled={!configured}
                           aria-label={`Message ${profile.display_name}`}
-                          className="h-8 shrink-0 px-2"
+                          className="hit-44 size-9 shrink-0 rounded-full px-0"
                         >
                           <MessageCircle className="size-4" aria-hidden />
                         </Button>
@@ -1703,23 +1686,21 @@ function ChatPage() {
                 )}
               </div>
 
-              <div className="mt-3 px-2">
+              <div className="mt-4 px-2.5">
                 {showGroupForm ? (
                   <div>
-                    <div className="flex items-center justify-between px-2 pb-1">
-                      <h3 className="text-xs font-semibold text-muted-foreground">
-                        New group (up to 20 people)
-                      </h3>
+                    <div className="flex items-center justify-between px-2 pb-2">
+                      <h3 className="eyebrow">New group (up to 20 people)</h3>
                       <button
                         type="button"
                         onClick={() => setShowGroupForm(false)}
                         aria-label="Hide new group form"
-                        className="grid size-5 place-items-center rounded text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+                        className="hit-44 grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
                       >
                         <X className="size-4" aria-hidden />
                       </button>
                     </div>
-                    <div className="space-y-3 px-2 py-2">
+                    <div className="panel-quiet space-y-4 p-4">
                       <div>
                         <Label htmlFor="group-title">Group name</Label>
                         <Input
@@ -1749,7 +1730,7 @@ function ChatPage() {
                                 <label
                                   key={profile.id}
                                   className={cn(
-                                    "flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-surface-2",
+                                    "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors hover:bg-surface-2",
                                     capped && "cursor-not-allowed opacity-50",
                                   )}
                                 >
@@ -1764,7 +1745,7 @@ function ChatPage() {
                                           : prev.filter((id) => id !== profile.id),
                                       )
                                     }
-                                    className="size-4 accent-primary"
+                                    className="size-5 shrink-0 accent-primary"
                                   />
                                   <span className="truncate">{profile.display_name}</span>
                                   {profile.is_verified ? (
@@ -1794,7 +1775,7 @@ function ChatPage() {
                   <button
                     type="button"
                     onClick={() => setShowGroupForm(true)}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-sm font-medium transition-colors hover:bg-surface-2"
+                    className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     <Plus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     New group chat
@@ -1804,7 +1785,7 @@ function ChatPage() {
             </div>
 
             {/* Bottom user panel (Discord's bottom-left user card). */}
-            <div className="flex shrink-0 items-center gap-2.5 border-t border-border px-3 py-2.5">
+            <div className="flex shrink-0 items-center gap-3 border-t border-border bg-surface px-4 py-3">
               <button
                 type="button"
                 onClick={(event) => {
@@ -1823,7 +1804,7 @@ function ChatPage() {
                   />
                 ) : (
                   <span
-                    className="grid size-9 shrink-0 place-items-center rounded-full border-[3px] border-border bg-block-lemon text-ink"
+                    className="grid size-10 shrink-0 place-items-center rounded-full border border-border bg-primary/10 text-primary shadow-sheet"
                     aria-hidden
                   >
                     <Users className="size-4" aria-hidden />
@@ -1841,7 +1822,7 @@ function ChatPage() {
               <Link
                 to="/settings"
                 aria-label="Settings"
-                className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+                className="press grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
               >
                 <Settings className="size-4" aria-hidden />
               </Link>
@@ -1850,7 +1831,10 @@ function ChatPage() {
 
           {/* Main center area: thread, room, or hub. */}
           <div
-            className={cn("relative flex min-w-0 flex-1 flex-col", !somethingSelected && "hidden lg:flex")}
+            className={cn(
+              "relative flex min-w-0 flex-1 flex-col bg-background",
+              !somethingSelected && "hidden lg:flex",
+            )}
           >
             {selectedRoomCode ? (
               <StudyRoomPane
@@ -1861,12 +1845,16 @@ function ChatPage() {
             ) : roomHubOpen ? (
               <StudyRoomsHubPane onOpenRoom={(room) => selectRoom(room)} />
             ) : !selected ? (
-              <div className="flex flex-1 flex-col items-center justify-center px-4 py-10 text-center">
-                <MessageCircle className="size-8 text-muted-foreground" aria-hidden />
-                <p className="mt-3 text-sm font-medium">Pick a chat to read it</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Or message a friend to start a new one.
-                </p>
+              <div className="flex flex-1 items-center justify-center px-6 py-10">
+                <div className="empty-state w-full max-w-sm">
+                  <span className="icon-tile size-14 bg-primary/10 text-primary" aria-hidden>
+                    <MessageCircle className="size-6" />
+                  </span>
+                  <p className="font-display text-lg font-semibold tracking-tight text-foreground">
+                    Pick a chat to read it
+                  </p>
+                  <p className="text-sm leading-6">Or message a friend to start a new one.</p>
+                </div>
               </div>
             ) : (
               <>
@@ -1939,7 +1927,10 @@ function ChatPage() {
                 />
 
                 {threadBusy ? (
-                  <p className="flex-1 py-6 text-center text-sm text-muted-foreground">
+                  <p
+                    className="flex-1 px-6 py-10 text-center text-sm text-muted-foreground"
+                    role="status"
+                  >
                     Loading messages…
                   </p>
                 ) : (
@@ -1965,10 +1956,14 @@ function ChatPage() {
                     onSaveEdit={(body) => void handleSaveEdit(body)}
                     onCancelEdit={() => setEditingMessageId(null)}
                     savingEdit={savingEdit}
-                    typingNames={typingUsers.map((u) => profiles.get(u.user_id)?.display_name ?? "Someone")}
+                    typingNames={typingUsers.map(
+                      (u) => profiles.get(u.user_id)?.display_name ?? "Someone",
+                    )}
                     members={memberRows}
                     reactionsByMessage={reactionsByMessage}
-                    onToggleReaction={(messageId, emoji) => void handleToggleReaction(messageId, emoji)}
+                    onToggleReaction={(messageId, emoji) =>
+                      void handleToggleReaction(messageId, emoji)
+                    }
                     linkPreviews={linkPreviews}
                     previewLoading={previewLoading}
                     onReportMessage={(message) => setReportTarget({ message })}
@@ -1981,16 +1976,15 @@ function ChatPage() {
                 )}
 
                 {threadError && (
-                  <p className="shrink-0 border-t border-border px-4 py-2 text-sm text-destructive">
+                  <p className="mx-3 mb-2 shrink-0 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm leading-6 text-destructive sm:mx-5">
                     {threadError}
                   </p>
                 )}
 
                 {replyingTo && (
-                  <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-surface-2/60 px-4 py-1.5 text-xs">
+                  <div className="mx-3 mb-1 flex shrink-0 items-center justify-between gap-3 rounded-2xl border border-border bg-surface-2 px-4 py-2 text-xs sm:mx-5">
                     <span className="min-w-0 truncate text-muted-foreground">
-                      Replying to{" "}
-                      {profiles.get(replyingTo.sender_id)?.display_name ?? "Someone"}:{" "}
+                      Replying to {profiles.get(replyingTo.sender_id)?.display_name ?? "Someone"}:{" "}
                       {replyingTo.body.length > 80
                         ? `${replyingTo.body.slice(0, 80)}…`
                         : replyingTo.body}
@@ -1998,7 +1992,7 @@ function ChatPage() {
                     <button
                       type="button"
                       onClick={() => setReplyingTo(null)}
-                      className="shrink-0 font-medium hover:text-foreground"
+                      className="press min-h-9 shrink-0 rounded-full px-3 py-1.5 font-semibold text-primary transition-colors hover:bg-primary/10"
                     >
                       Cancel
                     </button>
@@ -2048,10 +2042,11 @@ function ChatPage() {
               messagesById={messagesById}
             />
           ) : (
-            selected && membersOpen && (
-            <aside className="hidden w-60 shrink-0 flex-col border-l border-border bg-surface-2/60 lg:flex">
-              {memberPanel}
-            </aside>
+            selected &&
+            membersOpen && (
+              <aside className="hidden w-72 shrink-0 flex-col border-l border-border bg-surface lg:flex">
+                {memberPanel}
+              </aside>
             )
           )}
 
@@ -2143,32 +2138,32 @@ function ChatPage() {
           aria-modal="true"
           aria-label="Report"
         >
-          <div className="w-full max-w-sm rounded-xl border border-border bg-card p-4 shadow-lg">
-            <h2 className="text-base font-bold">
+          <div className="anim-pop w-full max-w-sm rounded-[28px] border border-border bg-surface p-6 shadow-overlay sm:p-7">
+            <h2 className="font-display text-xl font-semibold tracking-tight">
               Report {reportTarget.message ? "message" : "person"}
             </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Choose a reason. Reports go to a moderator — the person won&apos;t know you
-              reported them.
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              Choose a reason. Reports go to a moderator — the person won&apos;t know you reported
+              them.
             </p>
-            <div className="mt-3 space-y-1" role="radiogroup" aria-label="Report reason">
+            <div className="mt-4 space-y-1" role="radiogroup" aria-label="Report reason">
               {CHAT_REPORT_REASONS.map((reason) => (
                 <label
                   key={reason}
-                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-surface-2"
+                  className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors hover:bg-surface-2"
                 >
                   <input
                     type="radio"
                     name="report-reason"
                     checked={reportReason === reason}
                     onChange={() => setReportReason(reason)}
-                    className="size-4 accent-primary"
+                    className="size-5 shrink-0 accent-primary"
                   />
                   {reason}
                 </label>
               ))}
             </div>
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setReportTarget(null)}>
                 Cancel
               </Button>

@@ -74,7 +74,7 @@ export function PauseCardButton({
             : "Pause this card — it stops appearing in study, quizzes and review"
         }
         className={cn(
-          "press hit-44 grid size-8 place-items-center rounded-md transition-colors",
+          "press hit-44 grid size-8 place-items-center rounded-full transition-paper hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
           paused
             ? "bg-warning/15 text-warning hover:bg-warning/25"
             : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
@@ -93,7 +93,7 @@ export function PauseCardButton({
               : "Flag this card as broken — adds a note on the deck page"
           }
           className={cn(
-            "press hit-44 grid size-8 place-items-center rounded-md transition-colors",
+            "press hit-44 grid size-8 place-items-center rounded-full transition-paper hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
             flagged
               ? "bg-warning/15 text-warning hover:bg-warning/25"
               : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",

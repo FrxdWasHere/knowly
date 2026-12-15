@@ -29,42 +29,42 @@ export const LOGIN_FEATURE_CARDS = [
     id: "daily-review",
     title: "Daily Review",
     copy: "Spaced repetition brings cards back right before you forget them.",
-    tone: "bg-block-lemon",
+    tone: "bg-block-lemon/25",
     icon: RotateCw,
   },
   {
     id: "print-flashcards",
     title: "Print your flashcards",
     copy: "Multi-card sheets with backs that line up after cutting.",
-    tone: "bg-block-coral",
+    tone: "bg-block-coral/25",
     icon: Printer,
   },
   {
     id: "reviewers",
     title: "Reviewers that print beautifully",
     copy: "Cheat sheets and exam papers in 35 print themes.",
-    tone: "bg-block-mint",
+    tone: "bg-block-mint/25",
     icon: ClipboardList,
   },
   {
     id: "courses-modules",
     title: "Courses and modules",
     copy: "Whole subjects broken into lessons with checkpoints.",
-    tone: "bg-block-sky",
+    tone: "bg-block-sky/25",
     icon: BookOpen,
   },
   {
     id: "study-with-class",
     title: "Study with your class",
     copy: "Friends, group chat, duels and weekly leagues.",
-    tone: "bg-block-pink",
+    tone: "bg-block-pink/25",
     icon: MessageCircle,
   },
   {
     id: "prompt-forge",
     title: "Prompt Forge",
     copy: "Knowly writes the prompt, your AI writes the reviewer, Knowly checks it.",
-    tone: "bg-block-grape",
+    tone: "bg-block-grape/25",
     icon: Sparkles,
   },
 ] as const;
@@ -79,12 +79,7 @@ export function getShowcaseIndex(current: number, delta: number, count: number):
 
 function ArtifactShell({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div
-      className={cn(
-        "min-h-[248px] rounded-xl border-[3px] border-black bg-white p-4 text-black shadow-[4px_4px_0_0_var(--shadow-ink)] sm:min-h-[264px] sm:p-5",
-        className,
-      )}
-    >
+    <div className={cn("panel-quiet min-h-[248px] p-5 sm:min-h-[264px] sm:p-6", className)}>
       {children}
     </div>
   );
@@ -93,20 +88,22 @@ function ArtifactShell({ children, className }: { children: ReactNode; className
 function DailyReviewArtifact() {
   return (
     <ArtifactShell>
-      <div className="flex items-center justify-between gap-3 text-[11px] font-bold">
+      <div className="flex items-center justify-between gap-3 text-[11px] font-semibold">
         <span>Science 10 · Cell biology</span>
-        <span className="rounded-md border-2 border-black bg-block-lemon px-2 py-1 font-mono">
+        <span className="rounded-full border border-border bg-block-lemon/25 px-2 py-1 font-mono">
           12 due today
         </span>
       </div>
-      <p className="mt-7 font-display text-[22px] font-bold leading-tight sm:text-2xl">
+      <p className="mt-7 font-display text-[22px] font-semibold leading-tight sm:text-2xl">
         Which organelle releases energy from glucose?
       </p>
-      <p className="mt-4 text-[13px] font-semibold text-black/60">Tap to reveal the answer</p>
-      <div className="mt-8 grid grid-cols-3 gap-2 text-center text-[12px] font-bold">
-        <span className="rounded-lg border-2 border-black bg-block-pink px-2 py-2.5">Again</span>
-        <span className="rounded-lg border-2 border-black bg-block-mint px-2 py-2.5">Good</span>
-        <span className="rounded-lg border-2 border-black bg-block-sky px-2 py-2.5">Easy</span>
+      <p className="mt-4 text-[13px] font-semibold text-muted-foreground">
+        Tap to reveal the answer
+      </p>
+      <div className="mt-8 grid grid-cols-3 gap-2 text-center text-[12px] font-semibold">
+        <span className="rounded-2xl border border-border bg-block-pink/25 px-2 py-2.5">Again</span>
+        <span className="rounded-2xl border border-border bg-block-mint/25 px-2 py-2.5">Good</span>
+        <span className="rounded-2xl border border-border bg-block-sky/25 px-2 py-2.5">Easy</span>
       </div>
     </ArtifactShell>
   );
@@ -115,28 +112,28 @@ function DailyReviewArtifact() {
 function PrintFlashcardsArtifact() {
   return (
     <ArtifactShell>
-      <div className="flex items-center justify-between text-[11px] font-bold">
+      <div className="flex items-center justify-between text-[11px] font-semibold">
         <span>A4 sheet · 4 × A6 landscape</span>
         <span className="font-mono">duplex</span>
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-0 rounded-lg border-2 border-dashed border-black/70 p-1.5">
+      <div className="mt-4 grid grid-cols-2 gap-0 rounded-2xl border border-dashed border-border p-1.5">
         {["Front", "Front", "Front", "Front"].map((label, index) => (
           <div
             key={index}
             className={cn(
-              "min-h-[72px] border border-dashed border-black/50 p-2.5",
-              index % 2 === 0 ? "bg-block-lemon" : "bg-block-sky",
+              "min-h-[72px] border border-dashed border-border p-2.5",
+              index % 2 === 0 ? "bg-block-lemon/25" : "bg-block-sky/25",
             )}
           >
-            <p className="text-[11px] font-bold">{label}</p>
-            <div className="mt-2 h-1.5 w-4/5 rounded-full bg-black/25" />
-            <div className="mt-1.5 h-1.5 w-3/5 rounded-full bg-black/20" />
+            <p className="text-[11px] font-semibold">{label}</p>
+            <div className="mt-2 h-1.5 w-4/5 rounded-full bg-foreground/20" />
+            <div className="mt-1.5 h-1.5 w-3/5 rounded-full bg-foreground/15" />
           </div>
         ))}
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 text-[11px] font-bold">
-        <span className="rounded-lg border-2 border-black bg-white px-3 py-2">Fronts</span>
-        <span className="rounded-lg border-2 border-black bg-block-mint px-3 py-2">
+      <div className="mt-4 grid grid-cols-2 gap-3 text-[11px] font-semibold">
+        <span className="rounded-2xl border border-border bg-surface px-3 py-2">Fronts</span>
+        <span className="rounded-2xl border border-border bg-block-mint/25 px-3 py-2">
           Mirrored backs
         </span>
       </div>
@@ -149,32 +146,32 @@ function ReviewersArtifact() {
     <ArtifactShell>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-bold">Filipino 10 · Cheat sheet</p>
-          <p className="mt-1 font-display text-xl font-bold leading-tight">Mga tayutay</p>
+          <p className="text-[11px] font-semibold">Filipino 10 · Cheat sheet</p>
+          <p className="mt-1 font-display text-xl font-semibold leading-tight">Mga tayutay</p>
         </div>
-        <span className="rounded-md border-2 border-black bg-block-mint px-2 py-1 font-mono text-[11px] font-bold">
+        <span className="rounded-full border border-border bg-block-mint/25 px-2 py-1 font-mono text-[11px] font-semibold">
           35 themes
         </span>
       </div>
       <div className="mt-5 space-y-2.5" aria-hidden="true">
-        <div className="h-2 w-full rounded-full bg-black/20" />
-        <div className="h-2 w-11/12 rounded-full bg-black/15" />
-        <div className="h-2 w-4/5 rounded-full bg-black/20" />
-        <div className="h-2 w-full rounded-full bg-black/15" />
-        <div className="h-2 w-3/5 rounded-full bg-black/20" />
+        <div className="h-2 w-full rounded-full bg-foreground/15" />
+        <div className="h-2 w-11/12 rounded-full bg-foreground/10" />
+        <div className="h-2 w-4/5 rounded-full bg-foreground/15" />
+        <div className="h-2 w-full rounded-full bg-foreground/10" />
+        <div className="h-2 w-3/5 rounded-full bg-foreground/15" />
       </div>
       <div className="mt-6 flex items-center gap-2" aria-hidden="true">
         {[
-          "bg-block-coral",
-          "bg-block-lemon",
-          "bg-block-mint",
-          "bg-block-sky",
-          "bg-block-pink",
-          "bg-block-grape",
+          "bg-block-coral/25",
+          "bg-block-lemon/25",
+          "bg-block-mint/25",
+          "bg-block-sky/25",
+          "bg-block-pink/25",
+          "bg-block-grape/25",
         ].map((tone) => (
-          <span key={tone} className={cn("size-7 rounded-md border-2 border-black", tone)} />
+          <span key={tone} className={cn("size-7 rounded-full border border-border", tone)} />
         ))}
-        <span className="ml-1 text-[11px] font-bold">Pick a paper style</span>
+        <span className="ml-1 text-[11px] font-semibold">Pick a paper style</span>
       </div>
     </ArtifactShell>
   );
@@ -182,22 +179,22 @@ function ReviewersArtifact() {
 
 function CoursesArtifact() {
   const lessons = [
-    { title: "Cells and organelles", state: "Done", width: "w-full", tone: "bg-block-mint" },
-    { title: "Cell division", state: "In progress", width: "w-2/3", tone: "bg-block-lemon" },
-    { title: "Checkpoint quiz", state: "Next", width: "w-1/5", tone: "bg-block-sky" },
+    { title: "Cells and organelles", state: "Done", width: "w-full", tone: "bg-block-mint/25" },
+    { title: "Cell division", state: "In progress", width: "w-2/3", tone: "bg-block-lemon/25" },
+    { title: "Checkpoint quiz", state: "Next", width: "w-1/5", tone: "bg-block-sky/25" },
   ];
   return (
     <ArtifactShell>
-      <p className="text-[11px] font-bold">Science 10 · Module 2</p>
-      <p className="mt-1 font-display text-xl font-bold">The cell</p>
+      <p className="text-[11px] font-semibold">Science 10 · Module 2</p>
+      <p className="mt-1 font-display text-xl font-semibold">The cell</p>
       <div className="mt-5 space-y-3">
         {lessons.map((lesson) => (
-          <div key={lesson.title} className="rounded-lg border-2 border-black p-3">
-            <div className="flex items-center justify-between gap-3 text-[12px] font-bold">
+          <div key={lesson.title} className="rounded-2xl border border-border p-3">
+            <div className="flex items-center justify-between gap-3 text-[12px] font-semibold">
               <span>{lesson.title}</span>
-              <span className="shrink-0 text-black/60">{lesson.state}</span>
+              <span className="shrink-0 text-muted-foreground">{lesson.state}</span>
             </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full border border-black bg-white">
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-hover">
               <div className={cn("h-full", lesson.width, lesson.tone)} />
             </div>
           </div>
@@ -210,20 +207,20 @@ function CoursesArtifact() {
 function StudyWithClassArtifact() {
   return (
     <ArtifactShell>
-      <p className="text-[11px] font-bold">Grade 10 reviewers</p>
+      <p className="text-[11px] font-semibold">Grade 10 reviewers</p>
       <div className="mt-4 space-y-3 text-[13px] font-semibold leading-5">
-        <p className="max-w-[85%] rounded-xl rounded-bl-sm border-2 border-black bg-block-sky px-3 py-2">
+        <p className="max-w-[85%] rounded-3xl rounded-bl-md border border-border bg-block-sky/25 px-3 py-2">
           Science reviewer is up. Cell division pointers included.
         </p>
-        <p className="ml-auto max-w-[78%] rounded-xl rounded-br-sm border-2 border-black bg-block-lemon px-3 py-2">
+        <p className="ml-auto max-w-[78%] rounded-3xl rounded-br-md border border-border bg-block-lemon/25 px-3 py-2">
           Duel after class? Loser prints the flashcards.
         </p>
       </div>
-      <div className="mt-5 grid grid-cols-2 gap-3 text-[12px] font-bold">
-        <span className="flex items-center gap-2 rounded-lg border-2 border-black bg-block-pink px-3 py-2.5">
+      <div className="mt-5 grid grid-cols-2 gap-3 text-[12px] font-semibold">
+        <span className="flex items-center gap-2 rounded-2xl border border-border bg-block-pink/25 px-3 py-2.5">
           <Layers className="size-4 shrink-0" /> Async duel
         </span>
-        <span className="flex items-center gap-2 rounded-lg border-2 border-black bg-block-mint px-3 py-2.5">
+        <span className="flex items-center gap-2 rounded-2xl border border-border bg-block-mint/25 px-3 py-2.5">
           <Trophy className="size-4 shrink-0" /> Weekly league
         </span>
       </div>
@@ -235,24 +232,24 @@ function PromptForgeArtifact() {
   return (
     <ArtifactShell>
       <div className="flex items-center justify-between gap-3">
-        <p className="text-[11px] font-bold">Prompt Forge · Science 10</p>
-        <span className="flex items-center gap-1.5 rounded-md border-2 border-black bg-block-grape px-2 py-1 text-[11px] font-bold">
+        <p className="text-[11px] font-semibold">Prompt Forge · Science 10</p>
+        <span className="flex items-center gap-1.5 rounded-full border border-border bg-block-grape/25 px-2 py-1 text-[11px] font-semibold">
           <Copy className="size-3.5" /> Copy prompt
         </span>
       </div>
-      <div className="mt-4 rounded-lg border-2 border-black bg-black p-3.5 font-mono text-[11px] leading-5 text-white">
+      <div className="mt-4 rounded-2xl border border-border bg-foreground p-4 font-mono text-[11px] leading-5 text-background">
         <p>Make a reviewer from these pointers.</p>
         <p>Return Knowly JSON only.</p>
         <p>Every answer needs an explanation.</p>
       </div>
-      <ol className="mt-5 grid grid-cols-3 gap-2 text-center text-[11px] font-bold">
+      <ol className="mt-5 grid grid-cols-3 gap-2 text-center text-[11px] font-semibold">
         {["Forge", "Paste", "Check"].map((step, index) => (
-          <li key={step} className="rounded-lg border-2 border-black bg-white px-2 py-2.5">
+          <li key={step} className="rounded-2xl border border-border bg-surface px-2 py-2.5">
             <span className="mr-1 font-mono">{index + 1}</span> {step}
           </li>
         ))}
       </ol>
-      <p className="mt-4 flex items-center gap-2 text-[12px] font-bold">
+      <p className="mt-4 flex items-center gap-2 text-[12px] font-semibold">
         <Check className="size-4" /> Import-ready when it comes back
       </p>
     </ArtifactShell>
@@ -269,10 +266,10 @@ const ARTIFACTS: Record<LoginFeatureCardId, () => ReactNode> = {
 };
 
 function stackTransform(offset: number): string {
-  if (offset === 0) return "translate(0, 0) rotate(-0.5deg) scale(1)";
-  if (offset === 1) return "translate(14px, 12px) rotate(2deg) scale(0.97)";
-  if (offset === 2) return "translate(26px, 24px) rotate(4deg) scale(0.94)";
-  if (offset === -1) return "translate(-14px, 12px) rotate(-2deg) scale(0.97)";
+  if (offset === 0) return "translate(0, 0) rotate(0deg) scale(1)";
+  if (offset === 1) return "translate(12px, 10px) rotate(1deg) scale(0.98)";
+  if (offset === 2) return "translate(24px, 20px) rotate(2deg) scale(0.96)";
+  if (offset === -1) return "translate(-12px, 10px) rotate(-1deg) scale(0.98)";
   return "translate(0, 28px) rotate(0deg) scale(0.92)";
 }
 
@@ -301,7 +298,7 @@ export function LoginFeatureShowcase() {
       aria-label="Knowly features"
       tabIndex={0}
       onKeyDown={onKeyDown}
-      className="rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      className="rounded-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
       <div className="relative mx-auto h-[486px] w-full max-w-[520px] sm:h-[512px] lg:h-[540px]">
         {LOGIN_FEATURE_CARDS.map((card, index) => {
@@ -323,8 +320,7 @@ export function LoginFeatureShowcase() {
               aria-label={`${index + 1} of ${LOGIN_FEATURE_CARDS.length}: ${card.title}`}
               aria-hidden={!isActive}
               className={cn(
-                "absolute left-0 top-0 w-[calc(100%-28px)] rounded-2xl border-[3px] border-black p-4 text-black shadow-[6px_6px_0_0_var(--shadow-ink)] transition-[transform,opacity] duration-(--motion-emphasized) ease-out sm:p-5",
-                card.tone,
+                "panel absolute left-0 top-0 w-[calc(100%-28px)] p-5 shadow-float transition-[transform,opacity] duration-(--motion-emphasized) ease-out sm:p-6",
                 isActive ? "pointer-events-auto" : "pointer-events-none",
                 isVisible ? "opacity-100" : "opacity-0",
               )}
@@ -334,17 +330,17 @@ export function LoginFeatureShowcase() {
               }}
             >
               <div className="flex items-center gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-black bg-white">
+                <span className={cn("icon-tile size-11 shrink-0", card.tone)}>
                   <Icon className="size-5" aria-hidden="true" />
                 </span>
-                <h3 className="font-display text-xl font-bold leading-tight tracking-tight sm:text-2xl">
+                <h3 className="font-display text-xl font-semibold leading-tight tracking-[-0.02em] sm:text-2xl">
                   {card.title}
                 </h3>
               </div>
               <div className="mt-4">
                 <Artifact />
               </div>
-              <p className="mt-4 text-sm font-semibold leading-6">{card.copy}</p>
+              <p className="mt-4 text-sm leading-6 text-muted-foreground">{card.copy}</p>
             </article>
           );
         })}
@@ -355,7 +351,7 @@ export function LoginFeatureShowcase() {
           type="button"
           onClick={() => move(-1)}
           aria-label="Show previous feature"
-          className="press grid size-11 shrink-0 place-items-center rounded-xl border-[3px] border-border bg-surface text-foreground shadow-[3px_3px_0_0_var(--shadow-ink)] transition-colors hover:bg-block-lemon hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="press grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface text-foreground shadow-sheet transition-paper hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <ArrowLeft className="size-5" aria-hidden="true" />
         </button>
@@ -373,15 +369,20 @@ export function LoginFeatureShowcase() {
               <span
                 aria-hidden="true"
                 className={cn(
-                  "h-2.5 w-full rounded-full border-2 border-border transition-colors",
-                  index === activeIndex ? "bg-primary" : "bg-surface group-hover:bg-block-lemon",
+                  "h-2 w-full rounded-full transition-paper",
+                  index === activeIndex
+                    ? "bg-primary"
+                    : "bg-surface-hover group-hover:bg-muted-foreground/50",
                 )}
               />
             </button>
           ))}
         </div>
 
-        <span className="shrink-0 font-mono text-xs font-bold tabular-nums" aria-hidden="true">
+        <span
+          className="shrink-0 font-mono text-xs font-medium tabular-nums text-muted-foreground"
+          aria-hidden="true"
+        >
           {activeIndex + 1} / {LOGIN_FEATURE_CARDS.length}
         </span>
 
@@ -389,7 +390,7 @@ export function LoginFeatureShowcase() {
           type="button"
           onClick={() => move(1)}
           aria-label="Show next feature"
-          className="press grid size-11 shrink-0 place-items-center rounded-xl border-[3px] border-border bg-surface text-foreground shadow-[3px_3px_0_0_var(--shadow-ink)] transition-colors hover:bg-block-lemon hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="press grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface text-foreground shadow-sheet transition-paper hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <ArrowRight className="size-5" aria-hidden="true" />
         </button>
@@ -400,7 +401,7 @@ export function LoginFeatureShowcase() {
         {activeCard.copy}
       </p>
 
-      <p className="mx-auto mt-3 w-full max-w-[520px] text-center text-xs font-bold leading-5 text-muted-foreground">
+      <p className="eyebrow mx-auto mt-4 w-full max-w-[520px] text-center leading-5">
         Free forever · Works offline · Your library stays yours
       </p>
     </div>

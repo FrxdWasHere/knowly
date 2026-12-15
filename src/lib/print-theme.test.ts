@@ -92,7 +92,11 @@ describe("print regression: the stylesheet pins light ink on print sheets", () =
 
   it("the report page wraps its printable article in the light sheet scope", () => {
     const report = read("../routes/_authenticated/report.tsx");
-    expect(report).toContain("light-sheet rounded-xl");
+    // Bound Edition: `panel` supplies the sheet radius, replacing
+    // rounded-xl. The light-sheet ink scope and every print: override
+    // are unchanged, so printed output does not change.
+    expect(report).toContain("light-sheet panel");
+    expect(report).toContain("print:border-0 print:bg-white print:p-6 print:shadow-none");
     expect(read("../styles.css")).toContain(".light-sheet {");
   });
 });

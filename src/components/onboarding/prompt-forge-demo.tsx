@@ -1,11 +1,5 @@
 import { useRef, useState } from "react";
-import {
-  Check,
-  ChevronDown,
-  ClipboardCheck,
-  Copy,
-  WandSparkles,
-} from "lucide-react";
+import { Check, ChevronDown, ClipboardCheck, Copy, WandSparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   clearPromptForgeCopied,
@@ -54,15 +48,12 @@ export function PromptForgeDemo() {
     if (!ok) return;
     setState(markPromptForgeCopied);
     if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-    copyTimer.current = window.setTimeout(
-      () => setState(clearPromptForgeCopied),
-      1800,
-    );
+    copyTimer.current = window.setTimeout(() => setState(clearPromptForgeCopied), 1800);
   };
 
   return (
     <div className="rounded-2xl border border-border bg-surface p-4">
-      <div className="mb-3 flex items-center gap-2 text-sm font-bold text-foreground">
+      <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
         <WandSparkles className="size-4 text-primary" aria-hidden />
         Prompt Forge — the magic trick
       </div>
@@ -73,7 +64,7 @@ export function PromptForgeDemo() {
           return (
             <li
               key={step.title}
-              className="overflow-hidden rounded-xl border-2 border-border bg-surface-2"
+              className="overflow-hidden rounded-xl border border-border bg-surface-2"
             >
               <button
                 type="button"
@@ -81,12 +72,10 @@ export function PromptForgeDemo() {
                 aria-expanded={expanded}
                 className="flex w-full cursor-pointer items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
                   {index + 1}
                 </span>
-                <span className="text-sm font-bold text-foreground">
-                  {step.title}
-                </span>
+                <span className="text-sm font-semibold text-foreground">{step.title}</span>
                 <ChevronDown
                   className={cn(
                     "ml-auto size-4 shrink-0 text-muted-foreground transition-transform",
@@ -107,14 +96,12 @@ export function PromptForgeDemo() {
 
       <div className="mt-3 rounded-xl border border-border bg-surface-2">
         <div className="flex items-center justify-between border-b border-border px-3 py-2">
-          <span className="text-xs font-bold text-muted-foreground">
-            Sample prompt
-          </span>
+          <span className="text-xs font-semibold text-muted-foreground">Sample prompt</span>
           <button
             type="button"
             onClick={handleCopy}
             className={cn(
-              "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border-2 px-2.5 py-1 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               state.copied
                 ? "border-success bg-success text-success-foreground"
                 : "border-border bg-surface text-foreground hover:bg-surface-hover",
@@ -141,15 +128,14 @@ export function PromptForgeDemo() {
       <button
         type="button"
         onClick={() => setState(validatePromptForge)}
-        className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-2 border-border bg-surface-2 px-3 py-1.5 text-xs font-bold text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-surface-2 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ClipboardCheck className="size-3.5" aria-hidden />
         Validate
       </button>
       {state.validated && (
-        <p className="mt-2 flex w-fit items-center gap-1.5 rounded-xl bg-success px-3 py-2 text-sm font-bold text-success-foreground motion-safe:anim-fade-in">
-          <Check className="size-4" aria-hidden />
-          ✓ Valid — 12 questions ready
+        <p className="mt-2 flex w-fit items-center gap-1.5 rounded-xl bg-success px-3 py-2 text-sm font-semibold text-success-foreground motion-safe:anim-fade-in">
+          <Check className="size-4" aria-hidden />✓ Valid — 12 questions ready
         </p>
       )}
     </div>

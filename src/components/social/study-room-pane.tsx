@@ -259,33 +259,44 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
 
   if (error) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
-        <h2 className="text-2xl font-bold">Couldn&apos;t open this room</h2>
-        <p className="text-sm text-muted-foreground">{error}</p>
-        <Button onClick={onExit}>Back to chat</Button>
+      <div className="flex min-h-0 flex-1 items-center justify-center p-6">
+        <div className="panel flex max-w-md flex-col items-center gap-4 p-8 text-center">
+          <h2 className="font-display text-2xl font-semibold tracking-tight">
+            Couldn&apos;t open this room
+          </h2>
+          <p className="text-sm leading-6 text-muted-foreground">{error}</p>
+          <Button onClick={onExit}>Back to chat</Button>
+        </div>
       </div>
     );
   }
 
   if (!room || !userId) {
     return (
-      <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-        <p className="text-sm text-muted-foreground">Joining room {code}…</p>
+      <div className="flex min-h-0 flex-1 items-center justify-center p-6" role="status">
+        <div className="panel space-y-3 p-8 text-center">
+          <div className="skeleton mx-auto h-4 w-32" aria-hidden />
+          <p className="text-sm text-muted-foreground">Joining room {code}…</p>
+        </div>
       </div>
     );
   }
 
   if (room.status === "closed") {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
-        <h2 className="text-2xl font-bold">This room is closed</h2>
-        <p className="text-sm text-muted-foreground">
-          {isHost
-            ? "You closed this room (or left as its last member)."
-            : "The host closed the room."}{" "}
-          Create a new one to keep studying together.
-        </p>
-        <Button onClick={onExit}>Back to chat</Button>
+      <div className="flex min-h-0 flex-1 items-center justify-center p-6">
+        <div className="panel flex max-w-md flex-col items-center gap-4 p-8 text-center">
+          <h2 className="font-display text-2xl font-semibold tracking-tight">
+            This room is closed
+          </h2>
+          <p className="text-sm leading-6 text-muted-foreground">
+            {isHost
+              ? "You closed this room (or left as its last member)."
+              : "The host closed the room."}{" "}
+            Create a new one to keep studying together.
+          </p>
+          <Button onClick={onExit}>Back to chat</Button>
+        </div>
       </div>
     );
   }
@@ -296,14 +307,16 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Slim pane header (same height as the chat header bar). Actions
           wrap below the title on narrow screens — never collapse it. */}
-      <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-3 py-2">
+      <div className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface px-4 py-3 sm:px-5">
         <Button variant="ghost" size="sm" className="shrink-0 lg:hidden" onClick={onExit}>
           <ArrowLeft className="size-4" aria-hidden />
           Back
         </Button>
         <div className="min-w-0 flex-1">
-          <h2 className="flex items-center gap-1.5 truncate font-display text-base font-bold">
-            <UsersRound className="size-4 shrink-0" aria-hidden />
+          <h2 className="flex items-center gap-2.5 truncate font-display text-base font-semibold tracking-tight">
+            <span className="icon-tile size-9 shrink-0 bg-primary/10 text-primary">
+              <UsersRound className="size-4" aria-hidden />
+            </span>
             {room.title}
           </h2>
           <p className="truncate text-xs text-muted-foreground">
@@ -316,29 +329,39 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {isHost && (
-            <Button variant="secondary" size="sm" onClick={() => void handleClose()} disabled={actionBusy}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleClose()}
+              disabled={actionBusy}
+            >
               Close room
             </Button>
           )}
-          <Button variant="secondary" size="sm" onClick={() => void handleLeave()} disabled={actionBusy}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleLeave()}
+            disabled={actionBusy}
+          >
             <LogOut className="size-4" aria-hidden />
             Leave room
           </Button>
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+      <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-8">
         {actionError && (
-          <p className="mb-4 rounded-xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <p className="mb-4 rounded-2xl border border-destructive/40 bg-destructive/10 px-5 py-4 text-sm text-destructive">
             {actionError}
           </p>
         )}
 
-        <div className="space-y-4">
+        <div className="mx-auto max-w-3xl space-y-6">
           {/* Item 75: the host is away — say who hosting passes to, and
               let that person claim it so the room never freezes. */}
           {hostAway && nextHostId !== null && (
-            <div className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
+            <div className="panel-quiet p-5 sm:p-6">
               <p className="text-sm leading-6">
                 The host is away — hosting passes to {nextHostName}.
               </p>
@@ -356,9 +379,11 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
           )}
 
           {/* Shared focus timer. */}
-          <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
-            <h3 className="flex items-center gap-2 text-lg font-semibold">
-              <Timer className="size-5" aria-hidden />
+          <section className="panel dot-grid-soft p-6 text-center sm:p-8">
+            <h3 className="flex items-center justify-center gap-3 font-display text-xl font-semibold tracking-tight">
+              <span className="icon-tile size-10 bg-primary/10 text-primary">
+                <Timer className="size-5" aria-hidden />
+              </span>
               Shared focus timer
             </h3>
             {phase === "idle" && (
@@ -367,12 +392,12 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
                   No focus block running yet. The host starts one and everyone sees the same
                   countdown.
                 </p>
-                <p className="mt-4 font-display text-5xl font-bold tabular-nums">
+                <p className="mt-6 font-display text-6xl font-bold tracking-tight tabular-nums sm:text-7xl">
                   {room.focus_minutes}:00
                 </p>
                 {isHost && (
                   <Button
-                    className="mt-5 w-full"
+                    className="mx-auto mt-7 w-full max-w-md"
                     size="lg"
                     onClick={() => void handleStartFocus()}
                     disabled={actionBusy}
@@ -382,7 +407,7 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
                   </Button>
                 )}
                 {!isHost && (
-                  <p className="mt-4 text-sm text-muted-foreground">
+                  <p className="mt-5 text-sm text-muted-foreground">
                     Waiting for the host to start the timer.
                   </p>
                 )}
@@ -391,14 +416,14 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
             {cycle?.phase === "focus" && (
               <>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  Focus block {cycle.cycleIndex + 1} running — everyone finishes together, then
-                  a {FOCUS_BREAK_MINUTES}-minute break.
+                  Focus block {cycle.cycleIndex + 1} running — everyone finishes together, then a{" "}
+                  {FOCUS_BREAK_MINUTES}-minute break.
                 </p>
-                <p className="mt-4 font-display text-5xl font-bold tabular-nums">
+                <p className="mt-6 font-display text-6xl font-bold tracking-tight tabular-nums sm:text-7xl">
                   {formatFocusRemaining(cycle.remainingMs)}
                 </p>
                 <div
-                  className="mt-4 h-3 overflow-hidden rounded-full border border-border bg-surface-2"
+                  className="mx-auto mt-6 h-2 max-w-md overflow-hidden rounded-full bg-surface-hover"
                   role="progressbar"
                   aria-valuenow={Math.round(
                     (1 - cycle.remainingMs / Math.max(1, focusTotalMs)) * 100,
@@ -413,13 +438,13 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
                     }}
                   />
                 </div>
-                <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
+                <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
                   <Clock className="size-3" aria-hidden />
                   {room.focus_minutes}-minute block · ends together
                 </p>
                 {isHost && (
                   <Button
-                    className="mt-5 w-full"
+                    className="mx-auto mt-7 w-full max-w-md"
                     size="lg"
                     variant="secondary"
                     onClick={() => void handleStartFocus()}
@@ -433,14 +458,14 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
             {cycle?.phase === "break" && (
               <>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  Break time — stretch, grab water. Focus block {cycle.cycleIndex + 2} starts
-                  on its own when the break ends.
+                  Break time — stretch, grab water. Focus block {cycle.cycleIndex + 2} starts on its
+                  own when the break ends.
                 </p>
-                <p className="mt-4 font-display text-5xl font-bold tabular-nums">
+                <p className="mt-6 font-display text-6xl font-bold tracking-tight tabular-nums sm:text-7xl">
                   {formatFocusRemaining(cycle.remainingMs)}
                 </p>
                 <div
-                  className="mt-4 h-3 overflow-hidden rounded-full border border-border bg-surface-2"
+                  className="mx-auto mt-6 h-2 max-w-md overflow-hidden rounded-full bg-surface-hover"
                   role="progressbar"
                   aria-valuenow={Math.round(
                     (1 - cycle.remainingMs / Math.max(1, FOCUS_BREAK_MINUTES * 60_000)) * 100,
@@ -455,7 +480,7 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
                     }}
                   />
                 </div>
-                <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
+                <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
                   <Clock className="size-3" aria-hidden />
                   {FOCUS_BREAK_MINUTES}-minute break · next focus starts automatically
                 </p>
@@ -466,10 +491,12 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">
                   Focus block done — take a break, stretch, then start another one.
                 </p>
-                <p className="mt-4 font-display text-5xl font-bold tabular-nums">0:00</p>
+                <p className="mt-6 font-display text-6xl font-bold tracking-tight tabular-nums sm:text-7xl">
+                  0:00
+                </p>
                 {isHost && (
                   <Button
-                    className="mt-5 w-full"
+                    className="mx-auto mt-7 w-full max-w-md"
                     size="lg"
                     onClick={() => void handleStartFocus()}
                     disabled={actionBusy}
@@ -488,15 +515,17 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
           </section>
 
           {/* What I'm studying. */}
-          <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
-            <h3 className="text-lg font-semibold">What are you studying?</h3>
-            <p className="mt-1 text-sm text-muted-foreground">
+          <section className="panel p-6 sm:p-7">
+            <h3 className="font-display text-xl font-semibold tracking-tight">
+              What are you studying?
+            </h3>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
               Everyone in the room sees this — share a deck or topic name, not your answers.
             </p>
-            <Label className="mt-4 block text-sm font-medium" htmlFor="studying-text">
+            <Label className="mt-6 block text-sm font-semibold" htmlFor="studying-text">
               I&apos;m studying
             </Label>
-            <div className="mt-1 flex gap-2">
+            <div className="mt-1.5 flex flex-wrap gap-2.5">
               <Input
                 id="studying-text"
                 value={studyingDraft}
@@ -518,15 +547,15 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
           </section>
 
           {/* Members + presence. */}
-          <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
-            <div className="border-b border-border px-4 py-3">
-              <h3 className="flex items-center gap-2 font-display text-base font-bold">
+          <section className="panel overflow-hidden">
+            <div className="border-b border-border px-5 py-4 sm:px-6">
+              <h3 className="flex items-center gap-2 font-display text-base font-semibold tracking-tight">
                 <UsersRound className="size-5" aria-hidden />
                 In this room ({members.length}/30)
               </h3>
             </div>
             {sortedMembers.length === 0 ? (
-              <p className="px-4 py-4 text-sm text-muted-foreground">
+              <p className="px-5 py-6 text-sm text-muted-foreground sm:px-6">
                 No one here yet — share the code{" "}
                 <span className="font-mono font-semibold text-foreground">
                   {formatInviteCode(room.code)}
@@ -540,11 +569,14 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
                   const onlineNow = presenceIds.has(member.user_id);
                   const mine = member.user_id === userId;
                   return (
-                    <li key={member.user_id} className="flex items-center gap-3 px-4 py-3">
+                    <li
+                      key={member.user_id}
+                      className="flex items-center gap-3.5 px-5 py-3.5 transition-colors hover:bg-surface-2/60 sm:px-6"
+                    >
                       <span
                         className={cn(
                           "size-2.5 shrink-0 rounded-full",
-                          away ? "bg-muted-foreground/50" : "bg-primary",
+                          away ? "bg-muted-foreground/50" : "bg-success",
                         )}
                         aria-label={away ? "Away" : "Here"}
                       />
@@ -563,7 +595,7 @@ export function StudyRoomPane({ code, onExit }: { code: string; onExit: () => vo
                       </div>
                       <span
                         className={cn(
-                          "shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                          "shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold",
                           away
                             ? "border-border text-muted-foreground"
                             : "border-primary/30 bg-primary/10 text-primary",

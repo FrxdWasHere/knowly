@@ -41,8 +41,8 @@ export function PresenceDot({
       aria-label={online ? "Online" : (lastSeen ?? "Offline")}
       title={online ? "Online" : (lastSeen ?? "Offline")}
       className={cn(
-        "pointer-events-none absolute bottom-0 right-0 size-2.5 rounded-full ring-2 ring-card",
-        online ? "bg-emerald-500" : "bg-muted-foreground/50",
+        "pointer-events-none absolute bottom-0 right-0 size-3 rounded-full ring-2 ring-surface",
+        online ? "bg-success" : "bg-muted-foreground/50",
         className,
       )}
     />
@@ -66,13 +66,16 @@ export function TypingIndicator({
   return (
     <p
       aria-live="polite"
-      className={cn("flex shrink-0 items-center gap-1.5 px-4 py-1.5 text-xs text-muted-foreground", className)}
+      className={cn(
+        "flex shrink-0 items-center gap-2 px-5 py-2 text-xs text-muted-foreground",
+        className,
+      )}
     >
-      <span className="flex items-center gap-0.5" aria-hidden>
+      <span className="flex items-center gap-1" aria-hidden>
         {[0, 1, 2].map((i) => (
           <span
             key={i}
-            className="size-1 animate-bounce rounded-full bg-muted-foreground"
+            className="size-1.5 animate-bounce rounded-full bg-primary/60"
             style={{ animationDelay: `${i * 150}ms` }}
           />
         ))}

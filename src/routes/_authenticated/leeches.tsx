@@ -192,15 +192,17 @@ function LeechesPage() {
 
       <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (
-          <div key={s.label} className="panel p-5">
-            <s.icon className="size-4 text-primary" />
-            <p className="mt-3 truncate font-display text-2xl font-bold">{s.value}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{s.label}</p>
+          <div key={s.label} className="panel block-hover p-6">
+            <span className="icon-tile size-9 bg-primary/10 text-primary">
+              <s.icon className="size-4" />
+            </span>
+            <p className="kpi-value mt-4 truncate">{s.value}</p>
+            <p className="kpi-label mt-1.5">{s.label}</p>
           </div>
         ))}
       </section>
 
-      <section className="panel mb-6 flex flex-wrap items-center gap-4 p-5">
+      <section className="panel mb-6 flex flex-wrap items-center gap-4 p-5 sm:p-6">
         <Label className="text-xs text-muted-foreground">
           Shows up here after you miss it {threshold} time{threshold === 1 ? "" : "s"}
         </Label>
@@ -214,23 +216,25 @@ function LeechesPage() {
         />
       </section>
 
-      <section className="panel p-6">
-        <h2 className="text-sm font-semibold">Trouble cards</h2>
+      <section className="panel p-6 sm:p-7">
+        <h2 className="font-display text-base font-semibold tracking-tight">Trouble cards</h2>
         {leeches.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">
+          <p className="empty-state mt-5 text-sm">
             Nothing is lapsing repeatedly. Keep reviewing — any card you miss {threshold} or more
             times will show up here.
           </p>
         ) : (
-          <ul className="mt-4 space-y-2">
+          <ul className="mt-5 space-y-2.5">
             {leeches.map((item) => {
               const isEditing = editing === item.question.id;
               return (
                 <li
                   key={`${item.deckId}-${item.question.id}`}
                   className={cn(
-                    "rounded-lg border px-4 py-3",
-                    item.suspended ? "border-border bg-secondary/30" : "border-border",
+                    "rounded-2xl border px-4 py-3.5 transition-paper",
+                    item.suspended
+                      ? "border-border bg-surface-2/70"
+                      : "border-border bg-surface-2/40 hover:bg-surface-2",
                   )}
                 >
                   {isEditing ? (
@@ -319,7 +323,7 @@ function LeechesPage() {
                           </Badge>
                         </div>
                       </div>
-                      <div className="mt-3 flex flex-wrap gap-2">
+                      <div className="mt-4 flex flex-wrap gap-2 border-t border-border/60 pt-3.5">
                         <Button size="sm" variant="outline" onClick={() => toggleSuspend(item)}>
                           {item.suspended ? <PlayCircle /> : <PauseCircle />}
                           {item.suspended ? "Resume" : "Pause"}

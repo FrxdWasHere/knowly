@@ -85,10 +85,10 @@ export function ChatPushSetup() {
   };
 
   return (
-    <div className="space-y-2">
+    <div className="panel-quiet space-y-3 p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-medium">Push notifications</p>
+          <p className="text-sm font-semibold">Push notifications</p>
           <p className="text-xs leading-5 text-muted-foreground">
             {status.supported
               ? "Get notified about new messages even when Knowly is closed."
@@ -110,8 +110,8 @@ export function ChatPushSetup() {
       )}
       {status.permission === "denied" && (
         <p className="text-xs leading-5 text-muted-foreground">
-          Notifications are blocked for Knowly in this browser — allow them in your browser
-          settings to turn push on.
+          Notifications are blocked for Knowly in this browser — allow them in your browser settings
+          to turn push on.
         </p>
       )}
       {status.demo && status.subscribed && (
@@ -120,7 +120,14 @@ export function ChatPushSetup() {
           pushes.
         </p>
       )}
-      {error && <p className="text-xs leading-5 text-destructive">{error}</p>}
+      {error && (
+        <p
+          className="rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs leading-5 text-destructive"
+          role="alert"
+        >
+          {error}
+        </p>
+      )}
       {notice && <p className="text-xs leading-5 text-muted-foreground">{notice}</p>}
       {status.subscribed && (
         <Button

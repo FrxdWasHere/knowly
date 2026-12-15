@@ -28,7 +28,7 @@ export function SuperappTable() {
 
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-      <div className="flex items-center gap-2 border-b border-border bg-surface-2 px-4 py-3 text-sm font-bold text-foreground">
+      <div className="flex items-center gap-2 border-b border-border bg-surface-2 px-4 py-3 text-sm font-semibold text-foreground">
         <LayoutGrid className="size-4 text-primary" aria-hidden />
         One app for the whole study loop
         <span className="ml-auto text-xs font-semibold text-muted-foreground">
@@ -49,11 +49,9 @@ export function SuperappTable() {
                   expanded && "bg-surface-2",
                 )}
               >
-                <span className="text-sm font-bold text-foreground">
-                  {row.title}
-                </span>
+                <span className="text-sm font-semibold text-foreground">{row.title}</span>
                 {row.demo && (
-                  <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">
+                  <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
                     Try it
                   </span>
                 )}
@@ -67,9 +65,7 @@ export function SuperappTable() {
               </button>
               {expanded && (
                 <div className="border-t border-border px-4 py-3 motion-safe:anim-fade-in">
-                  <p className="text-sm text-muted-foreground">
-                    {row.description}
-                  </p>
+                  <p className="text-sm text-muted-foreground">{row.description}</p>
                   {row.demo && (
                     <div className="mt-3">
                       <DemoEmbed kind={row.demo} />

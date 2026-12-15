@@ -13,15 +13,15 @@ export function QuestionTutorPanel({
   const tutor = question.tutor;
 
   return (
-    <div className="mt-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
+    <div className="mt-4 rounded-2xl border border-primary/25 bg-primary/5 p-5 sm:p-6">
       <div className="flex items-start justify-between gap-2">
-        <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+        <p className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-primary">
           <GraduationCap className="size-3.5" /> Tutor
         </p>
         <button
           onClick={onClose}
           aria-label="Close tutor notes"
-          className="grid min-h-[28px] min-w-[28px] place-items-center rounded-md text-muted-foreground hover:text-foreground"
+          className="press grid min-h-[44px] min-w-[44px] place-items-center rounded-full text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         >
           <X className="size-3.5" />
         </button>
@@ -36,9 +36,7 @@ export function QuestionTutorPanel({
 
       {tutor?.simple && (
         <div className="mt-3">
-          <p className="text-xs font-semibold text-muted-foreground">
-            In plain words
-          </p>
+          <p className="eyebrow">In plain words</p>
           <p className="mt-1 text-sm">
             <MathText text={tutor.simple} />
           </p>
@@ -47,7 +45,7 @@ export function QuestionTutorPanel({
 
       {tutor?.mnemonic && (
         <div className="mt-3">
-          <p className="text-xs font-semibold text-muted-foreground">Remember it</p>
+          <p className="eyebrow">Remember it</p>
           <p className="mt-1 text-sm font-medium text-primary">
             <MathText text={tutor.mnemonic} />
           </p>
@@ -56,7 +54,7 @@ export function QuestionTutorPanel({
 
       {tutor?.example && (
         <div className="mt-3">
-          <p className="text-xs font-semibold text-muted-foreground">Example</p>
+          <p className="eyebrow">Example</p>
           <p className="mt-1 text-sm text-muted-foreground">
             <MathText text={tutor.example} />
           </p>

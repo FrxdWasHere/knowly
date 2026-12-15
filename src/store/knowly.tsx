@@ -22,13 +22,17 @@ import {
 } from "@/lib/defaults";
 import { DEFAULT_CUSTOM_THEME } from "@/lib/themes";
 import { evaluateAchievements, levelFromXp, ACHIEVEMENTS } from "@/lib/gamification";
-import {
-  addLeagueWeekXp,
-  backfillLeagueXpWeek,
-  weekStartKey,
-} from "@/lib/social/league-logic";
+import { addLeagueWeekXp, backfillLeagueXpWeek, weekStartKey } from "@/lib/social/league-logic";
 import { dayKey } from "@/lib/answers";
-import { applyThemeToRoot, clampFontScale, isThemeMode } from "@/lib/theme-dom";
+import {
+  POTATO_MODE_KEY,
+  applyThemeToRoot,
+  clampFontScale,
+  getDevicePotatoMode,
+  isThemeMode,
+  refreshDevicePotatoMode,
+  setDevicePotatoMode,
+} from "@/lib/theme-dom";
 import { loadWallpaper, saveWallpaper } from "@/lib/wallpaper-store";
 import { loadAvatar, saveAvatar } from "@/lib/avatar-store";
 import { normalizeSidebarGroups } from "@/lib/sidebar-preferences";
@@ -37,7 +41,16 @@ import { normalizeLauncherApps } from "@/lib/dashboard-launcher";
 import { createId } from "@/lib/id";
 import { isDocumentTheme } from "@/lib/document-themes";
 import { syncSocialAfterSession } from "@/lib/social-sync";
-import { amendSrsGrade, clampDailyNewCardCap, clampSrsConfig, schedule, DAY_MS, type SrsCard, type SrsConfig, type SrsGrade } from "@/lib/srs";
+import {
+  amendSrsGrade,
+  clampDailyNewCardCap,
+  clampSrsConfig,
+  schedule,
+  DAY_MS,
+  type SrsCard,
+  type SrsConfig,
+  type SrsGrade,
+} from "@/lib/srs";
 import {
   applyLearningPathAnswer,
   buildLearningPath,
@@ -99,6 +112,65 @@ const STORAGE_KEY = "studyforge.state.v1";
 export const STORAGE_CORRUPT_KEY = `${STORAGE_KEY}.corrupt`;
 const HISTORY_LIMIT = 200;
 const RESULTS_LIMIT = 50;
+
+/**
+ * Potato Mode is device-local (Fred, 15 Dec 2026): it belongs to this
+ * device/browser, not the account. The value lives under its own
+ * localStorage key (`knowly.potato-mode.v1`, see theme-dom.ts) and is
+ * mirrored into `state.settings.potatoMode` so every existing reader —
+ * the Settings toggle, the homepage button, the app shell — keeps using
+ * `state.settings.potatoMode` + `updateSettings({ potatoMode })`
+ * unchanged. The store is the one place that keeps the mirror honest:
+ *
+ * - `updateSettings({ potatoMode })` writes the device key;
+ * - the public `setState` forces the device value back onto any state an
+ *   updater produces, so no path (cloud snapshot apply, account switch,
+ *   demo/sample import, restore point, reset) can overwrite it with an
+ *   account's value, and sign-out — which touches no settings at all —
+ *   leaves it standing;
+ * - serialisation boundaries strip it (`withoutDeviceLocalSettings`), so
+ *   it is never written into the state blob, a backup file, or (via the
+ *   same helper in cloud-sync's capture) the Supabase account snapshot.
+ *   Another device therefore never inherits it.
+ */
+
+/** The state with `settings.potatoMode` forced to this device's value (`fallback` when never set here). */
+export function withDevicePotatoMode(state: AppState, fallback = false): AppState {
+  const potatoMode = getDevicePotatoMode() ?? fallback;
+  if (state.settings.potatoMode === potatoMode) return state;
+  return { ...state, settings: { ...state.settings, potatoMode } };
+}
+
+/**
+ * The state as it may leave this device / be persisted as account data:
+ * device-local settings removed. Potato Mode is omitted entirely (not
+ * written as false), so an account snapshot or backup file carries no
+ * trace of this device's choice. The cast is deliberate — the result is
+ * for serialisation, and `normalizeState` refills the field (then the
+ * device value overrides it) on the way back in.
+ */
+export function withoutDeviceLocalSettings(state: AppState): AppState {
+  const { potatoMode: _deviceLocal, ...settings } = state.settings;
+  void _deviceLocal;
+  return { ...state, settings: settings as Settings };
+}
+
+/**
+ * One-time migration for a state that came from THIS device's own storage
+ * (the persisted blob, or its quarantined copy): when the device key has
+ * never been set, adopt the settings value the old account-shaped storage
+ * held, so an existing Potato Mode user keeps it across the move. States
+ * arriving from elsewhere (cloud snapshot, backup import, demo sample)
+ * must NOT go through here — adopting their value is exactly the
+ * cross-device inheritance this change removes; they use
+ * `withDevicePotatoMode` with its `false` fallback instead.
+ */
+function adoptLocalPotatoMode(state: AppState): AppState {
+  if (getDevicePotatoMode() === null) {
+    setDevicePotatoMode(state.settings.potatoMode === true);
+  }
+  return withDevicePotatoMode(state);
+}
 
 /** Non-array (including explicit `null`) → empty array. */
 function asArray<T>(value: unknown): T[] {
@@ -304,9 +376,7 @@ function normalizeSettings(input: unknown): Settings {
     easyBonus: asFiniteNumber(srsRaw.easyBonus, d.srs.easyBonus),
     intervalModifier: asFiniteNumber(srsRaw.intervalModifier, d.srs.intervalModifier),
     maxIntervalDays: asFiniteNumber(srsRaw.maxIntervalDays, d.srs.maxIntervalDays),
-    dailyNewCardCap: clampDailyNewCardCap(
-      srsRaw.dailyNewCardCap ?? d.srs.dailyNewCardCap,
-    ),
+    dailyNewCardCap: clampDailyNewCardCap(srsRaw.dailyNewCardCap ?? d.srs.dailyNewCardCap),
   });
   const quizWidgetsRaw = asRecord(raw.quizWidgets);
   const quizWidgets: QuizWidgets = {
@@ -353,6 +423,10 @@ function normalizeSettings(input: unknown): Settings {
         ? raw.buttonSize
         : d.buttonSize,
     animationSpeed: asFiniteNumber(raw.animationSpeed, d.animationSpeed),
+    // Device-local (see withDevicePotatoMode): the parsed value is kept
+    // here only as the one-time migration candidate for this device's own
+    // blob; normalizeState overrides it with the device value whenever
+    // one is set, and import paths ignore it outright.
     potatoMode: asBoolean(raw.potatoMode, d.potatoMode),
     theme,
     showProgressBars: asBoolean(raw.showProgressBars, d.showProgressBars),
@@ -698,8 +772,7 @@ function normalizeModule(raw: unknown): Module | null {
         .filter((question): question is Question => question !== null),
       linkedDeckIds: asStringArray(m.linkedDeckIds),
       estimatedMinutes: asFiniteNumber(m.estimatedMinutes, 0),
-      difficulty:
-        m.difficulty === 1 || m.difficulty === 2 || m.difficulty === 3 ? m.difficulty : 2,
+      difficulty: m.difficulty === 1 || m.difficulty === 2 || m.difficulty === 3 ? m.difficulty : 2,
       createdAt: asFiniteNumber(m.createdAt, Date.now()),
       updatedAt: asFiniteNumber(m.updatedAt, Date.now()),
       archived: Boolean(m.archived),
@@ -722,8 +795,7 @@ function normalizeTimetableSlot(raw: unknown): TimetableSlot | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const s = raw as Partial<TimetableSlot>;
   if (typeof s.id !== "string" || !s.id) return null;
-  if (typeof s.day !== "number" || !Number.isFinite(s.day) || s.day < 0 || s.day > 6)
-    return null;
+  if (typeof s.day !== "number" || !Number.isFinite(s.day) || s.day < 0 || s.day > 6) return null;
   if (typeof s.start !== "string" || typeof s.end !== "string") return null;
   if (typeof s.title !== "string") return null;
   return {
@@ -1022,6 +1094,11 @@ export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeRe
       settings: {
         ...settings,
         colorTheme: "default",
+        // Device-local: once this device has a Potato Mode value, no
+        // blob — account snapshot, backup, restore point — overrides it.
+        // Before that, the blob's value survives as the migration
+        // candidate adoptLocalPotatoMode may adopt (local loads only).
+        potatoMode: getDevicePotatoMode() ?? settings.potatoMode,
       },
       decks,
       courses,
@@ -1156,7 +1233,9 @@ export function recoverCorruptState(raw: string): {
   }
   try {
     const { state, dropped } = normalizeStateWithReport(parsed as Partial<AppState>);
-    return { ok: true, state, dropped };
+    // The quarantined blob is this device's own storage, so it is a valid
+    // one-time migration source for Potato Mode (see adoptLocalPotatoMode).
+    return { ok: true, state: adoptLocalPotatoMode(state), dropped };
   } catch (err) {
     console.error("[Storage] Could not recover the quarantined state blob:", err);
     return { ok: false, reason: "The preserved copy could not be repaired." };
@@ -1222,11 +1301,13 @@ export async function loadPersistedState(): Promise<LoadPersistedResult> {
     return { state: DEFAULT_STATE, loadFailed: false, dropped: {} };
   try {
     const raw = await storage.getItem(STORAGE_KEY);
-    if (!raw) return { state: DEFAULT_STATE, loadFailed: false, dropped: {} };
-    const { state, dropped } = normalizeStateWithReport(
-      JSON.parse(raw) as Partial<AppState>,
-    );
-    return { state, loadFailed: false, dropped };
+    // No blob: a fresh device. Adopting the default (off) seals the
+    // one-time migration, so signing into an account whose old snapshot
+    // carries potatoMode can never switch this device on.
+    if (!raw) return { state: adoptLocalPotatoMode(DEFAULT_STATE), loadFailed: false, dropped: {} };
+    const { state, dropped } = normalizeStateWithReport(JSON.parse(raw) as Partial<AppState>);
+    // This device's own blob: the one-time Potato Mode migration source.
+    return { state: adoptLocalPotatoMode(state), loadFailed: false, dropped };
   } catch (err) {
     console.error("[Storage] Error loading persisted state:", err);
     try {
@@ -1245,7 +1326,11 @@ export async function loadPersistedState(): Promise<LoadPersistedResult> {
     } catch (quarantineErr) {
       console.error("[Storage] Could not quarantine the corrupt state blob:", quarantineErr);
     }
-    return { state: DEFAULT_STATE, loadFailed: true, dropped: {} };
+    // Load failed: the quarantined blob may still hold the pre-migration
+    // Potato Mode value, so do not seal the migration here — recovery
+    // (recoverCorruptState) can still adopt it. The device value, if one
+    // is already set, still applies to the empty fallback state.
+    return { state: withDevicePotatoMode(DEFAULT_STATE), loadFailed: true, dropped: {} };
   }
 }
 
@@ -1286,7 +1371,8 @@ export function formatDroppedCounts(dropped: Record<string, number>): string {
 
 /**
  * The exact shape the autosave writes to storage: the in-memory state with
- * the wallpaper and the avatar stripped out (both live in IndexedDB
+ * Potato Mode (device-local, its own localStorage key) and the wallpaper
+ * and the avatar stripped out (both live in IndexedDB
  * separately, and a large image must never exhaust the state blob's quota).
  * One definition, used by the autosave, the hydration seed and the
  * cross-tab reload, so the no-op-save check always compares like with like.
@@ -1297,9 +1383,14 @@ export function formatDroppedCounts(dropped: Record<string, number>): string {
  * (see below), so stripping it here loses nothing.
  */
 export function buildAutosaveSnapshot(state: AppState): AppState {
+  // Potato Mode is device-local: it lives under its own localStorage key,
+  // never in the state blob (which is account data — it syncs). Stripping
+  // it here is also what stops the blob resurrecting an old value after
+  // the one-time migration has run.
+  const stripped = withoutDeviceLocalSettings(state);
   return {
-    ...state,
-    settings: { ...state.settings, wallpaper: null, avatarImage: null },
+    ...stripped,
+    settings: { ...stripped.settings, wallpaper: null, avatarImage: null },
   };
 }
 
@@ -1525,7 +1616,11 @@ const g = globalThis as unknown as { __knowlyCtx?: import("react").Context<Ctx |
 const KnowlyContext = (g.__knowlyCtx ??= createContext<Ctx | null>(null));
 
 export function KnowlyProvider({ children }: { children: ReactNode }) {
-  const [state, setInternal] = useState<AppState>(DEFAULT_STATE);
+  // Seed from the device-local Potato Mode value so state.settings is
+  // already correct on the first render (homepage button, app shell) —
+  // the bootstrap script has painted the class, this keeps React in step
+  // before hydration swaps the persisted library in.
+  const [state, setInternal] = useState<AppState>(() => withDevicePotatoMode(DEFAULT_STATE));
   const [hydrated, setHydrated] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [externalStateChange, setExternalStateChange] = useState<ExternalStateChange | null>(null);
@@ -1680,7 +1775,39 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setState = useCallback((updater: (s: AppState) => AppState) => {
-    setInternal((prev) => updater(prev));
+    setInternal((prev) => {
+      const next = updater(prev);
+      // Potato Mode is device-local: whatever an updater produced — a
+      // cloud snapshot being applied on account switch, the demo sample
+      // profile, a restore point, a settings reset — this device's value
+      // wins. The only way to change it is updateSettings({ potatoMode }),
+      // which writes the device key first. Before the device value exists
+      // (pre-migration), the current in-memory value is kept rather than
+      // adopting whatever the updater carried in.
+      if (!next.settings) return next;
+      const potatoMode = getDevicePotatoMode() ?? prev.settings.potatoMode;
+      if (next.settings.potatoMode === potatoMode) return next;
+      return { ...next, settings: { ...next.settings, potatoMode } };
+    });
+  }, []);
+
+  // Potato Mode toggled in another tab of this browser: the device key is
+  // shared, so follow it here too (the settings effect re-applies the
+  // theme classes). Sign-out/account events never touch the key, so this
+  // listener is the only external writer it ever hears from.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== POTATO_MODE_KEY) return;
+      const potatoMode = refreshDevicePotatoMode() ?? false;
+      setInternal((prev) =>
+        prev.settings.potatoMode === potatoMode
+          ? prev
+          : { ...prev, settings: { ...prev.settings, potatoMode } },
+      );
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   useEffect(() => {
@@ -2040,7 +2167,13 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
             lastStudiedAt: Date.now(),
             srs: {
               ...(d.srs ?? {}),
-              [questionId]: amendSrsGrade(card, previousGrade, newGrade, Date.now(), s.settings.srs),
+              [questionId]: amendSrsGrade(
+                card,
+                previousGrade,
+                newGrade,
+                Date.now(),
+                s.settings.srs,
+              ),
             },
           };
         }),
@@ -2966,7 +3099,13 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       reloadExternalState,
       keepLocalState,
       setState,
-      updateSettings: (patch) => setState((s) => ({ ...s, settings: { ...s.settings, ...patch } })),
+      updateSettings: (patch) => {
+        // Potato Mode is device-local: write the device key (the setState
+        // guard then mirrors it into settings). Every other field is an
+        // ordinary account setting. API unchanged for callers.
+        if (typeof patch.potatoMode === "boolean") setDevicePotatoMode(patch.potatoMode);
+        setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
+      },
       setWallpaper: (dataUrl) => {
         setState((s) => ({ ...s, settings: { ...s.settings, wallpaper: dataUrl } }));
         void saveWallpaper(dataUrl);
@@ -2978,7 +3117,13 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       resetSettings: () => {
         setState((s) => ({
           ...s,
-          settings: { ...DEFAULT_SETTINGS, developerMode: s.settings.developerMode },
+          // Potato Mode is this device's, not the account's — resetting
+          // account settings does not clear it (same as developerMode).
+          settings: {
+            ...DEFAULT_SETTINGS,
+            developerMode: s.settings.developerMode,
+            potatoMode: s.settings.potatoMode,
+          },
         }));
         void saveWallpaper(null);
         void saveAvatar(null);
@@ -3038,7 +3183,13 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         setState((s) => ({
           ...DEFAULT_STATE,
           onboardingComplete: true,
-          settings: { ...DEFAULT_SETTINGS, developerMode: s.settings.developerMode },
+          // Potato Mode survives even a full library wipe: it describes
+          // this device, not the library being erased.
+          settings: {
+            ...DEFAULT_SETTINGS,
+            developerMode: s.settings.developerMode,
+            potatoMode: s.settings.potatoMode,
+          },
         }));
         void saveWallpaper(null);
         // The avatar lives in IndexedDB, not the state blob — clear it too,
@@ -3054,12 +3205,16 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       // same waste as in the autosave. (Importing such a backup clears
       // the avatar via importState, exactly as a backup taken with no
       // avatar would; the avatar itself stays in this device's IndexedDB.)
-      exportState: () =>
-        JSON.stringify(
-          { ...state, settings: { ...state.settings, avatarImage: null } },
+      exportState: () => {
+        // Device-local settings (Potato Mode) never leave this device,
+        // not even in a backup file.
+        const stripped = withoutDeviceLocalSettings(state);
+        return JSON.stringify(
+          { ...stripped, settings: { ...stripped.settings, avatarImage: null } },
           null,
           2,
-        ),
+        );
+      },
       importState: (json) => {
         try {
           const parsed = JSON.parse(json) as Partial<AppState> | null;
@@ -3070,6 +3225,13 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
             settings: {
               ...next.settings,
               developerMode: current.settings.developerMode,
+              // Potato Mode is device-local: an imported state — cloud
+              // snapshot on sign-in/account switch, backup file, demo
+              // sample profile — never sets it. This device's value (or
+              // off, if never set here) stands, whatever the import
+              // carried. The setState guard enforces the same rule; this
+              // makes the intent explicit at the import boundary.
+              potatoMode: getDevicePotatoMode() ?? false,
             },
           }));
           void saveWallpaper(next.settings.wallpaper ?? null);
@@ -3147,9 +3309,9 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       {hydrated && externalStateChange ? (
         <div
           role="alert"
-          className="fixed bottom-4 left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 rounded-xl border-2 border-border bg-surface p-4 shadow-[4px_4px_0_0_var(--shadow-ink)]"
+          className="panel fixed bottom-4 left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 p-5 shadow-float"
         >
-          <p className="font-bold">This library changed in another tab</p>
+          <p className="font-display font-semibold">This library changed in another tab</p>
           <p className="mt-1 text-sm text-muted-foreground">
             Another tab saved a newer version of your library. Reload to switch to it — your unsaved
             edits in this tab will be lost — or keep your version, which saves it over the other
@@ -3159,7 +3321,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => void reloadExternalState()}
-              className="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-lg border-2 border-border bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground shadow-[2px_2px_0_0_var(--shadow-ink)] transition-paper hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
+              className="press inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground shadow-sheet transition-paper hover:-translate-y-px hover:bg-primary-hover hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-0"
             >
               Reload
             </button>
@@ -3172,7 +3334,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
                   : undefined
               }
               onClick={() => void keepLocalState()}
-              className="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-lg border-2 border-border bg-surface px-3 py-1.5 text-sm font-bold text-foreground shadow-[2px_2px_0_0_var(--shadow-ink)] transition-paper hover:bg-block-lemon hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none"
+              className="press inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-border bg-surface px-5 py-2 text-sm font-semibold text-foreground shadow-sheet transition-paper hover:-translate-y-px hover:bg-surface-2 hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none"
             >
               Keep mine
             </button>

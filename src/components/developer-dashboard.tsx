@@ -85,11 +85,11 @@ const QUICK_LINKS = [
 
 function Metric({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="min-w-0 rounded-xl border border-border bg-background/70 p-3">
-      <p className="truncate text-xs font-semibold text-muted-foreground">
-        {label}
+    <div className="panel-quiet min-w-0 p-4">
+      <p className="kpi-label truncate">{label}</p>
+      <p className="mt-1.5 truncate font-display text-xl font-bold tabular-nums tracking-[-0.01em]">
+        {value}
       </p>
-      <p className="mt-1 truncate font-display text-lg font-bold tabular-nums">{value}</p>
     </div>
   );
 }
@@ -295,14 +295,14 @@ export function DeveloperDashboard() {
         aria-label="Open developer dashboard"
         title="Developer dashboard"
         onClick={() => setOpen(true)}
-        className="press fixed bottom-4 right-4 z-40 inline-flex min-h-11 items-center gap-2 rounded-full border-[2px] border-border bg-surface px-3.5 py-2 text-xs font-bold shadow-[3px_3px_0_0_var(--shadow-ink)] transition-colors hover:bg-block-lemon hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+        className="press fixed bottom-4 right-4 z-40 inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-2 text-xs font-semibold shadow-sheet transition-colors hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
       >
         <Bug className="size-4 text-primary" />
         DEV
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="fixed inset-y-0 right-0 left-auto top-0 flex h-dvh max-h-dvh w-full max-w-[34rem] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-l-2xl rounded-r-none border-y-0 border-r-0 p-0 sm:w-[34rem]">
+        <DialogContent className="fixed inset-y-3 right-3 left-auto top-3 flex h-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-[34rem] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-[28px] p-0 shadow-overlay sm:w-[34rem]">
           <DialogHeader className="shrink-0 border-b border-border bg-card/80 p-5 pr-14">
             <div className="flex items-center gap-2">
               <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary">
@@ -318,11 +318,14 @@ export function DeveloperDashboard() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5 sm:p-6">
             <section aria-labelledby="dev-runtime-heading">
               <div className="mb-2 flex items-center gap-2">
                 <Activity className="size-4 text-primary" />
-                <h2 id="dev-runtime-heading" className="text-sm font-semibold">
+                <h2
+                  id="dev-runtime-heading"
+                  className="font-display text-lg font-semibold tracking-[-0.01em]"
+                >
                   Runtime snapshot
                 </h2>
                 <span
@@ -347,13 +350,13 @@ export function DeveloperDashboard() {
               </div>
             </section>
 
-            <section
-              aria-labelledby="dev-storage-heading"
-              className="rounded-2xl border border-border p-3"
-            >
+            <section aria-labelledby="dev-storage-heading" className="panel-quiet p-5">
               <div className="flex items-center gap-2">
                 <HardDrive className="size-4 text-primary" />
-                <h2 id="dev-storage-heading" className="text-sm font-semibold">
+                <h2
+                  id="dev-storage-heading"
+                  className="font-display text-lg font-semibold tracking-[-0.01em]"
+                >
                   Storage
                 </h2>
                 <Button
@@ -390,7 +393,10 @@ export function DeveloperDashboard() {
             <section aria-labelledby="dev-tools-heading">
               <div className="mb-2 flex items-center gap-2">
                 <Gauge className="size-4 text-primary" />
-                <h2 id="dev-tools-heading" className="text-sm font-semibold">
+                <h2
+                  id="dev-tools-heading"
+                  className="font-display text-lg font-semibold tracking-[-0.01em]"
+                >
                   Developer tools
                 </h2>
               </div>
@@ -479,7 +485,10 @@ export function DeveloperDashboard() {
             <section aria-labelledby="dev-routes-heading">
               <div className="mb-2 flex items-center gap-2">
                 <ExternalLink className="size-4 text-primary" />
-                <h2 id="dev-routes-heading" className="text-sm font-semibold">
+                <h2
+                  id="dev-routes-heading"
+                  className="font-display text-lg font-semibold tracking-[-0.01em]"
+                >
                   Feature launchpad
                 </h2>
               </div>
@@ -489,7 +498,7 @@ export function DeveloperDashboard() {
                     key={route.to}
                     to={route.to}
                     onClick={() => setOpen(false)}
-                    className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary/40 hover:bg-primary/5"
+                    className="press inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40 hover:bg-primary/5"
                   >
                     {route.label}
                   </Link>
@@ -507,7 +516,7 @@ export function DeveloperDashboard() {
                         to="/decks/$deckId"
                         params={{ deckId: deck.id }}
                         onClick={() => setOpen(false)}
-                        className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary/40 hover:bg-primary/5"
+                        className="press inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40 hover:bg-primary/5"
                       >
                         Deck: {deck.title}
                       </Link>
@@ -518,7 +527,7 @@ export function DeveloperDashboard() {
                         params={{ deckId: state.decks[0].id }}
                         search={{ part: undefined, stageId: undefined, activityId: undefined }}
                         onClick={() => setOpen(false)}
-                        className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary/40 hover:bg-primary/5"
+                        className="press inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40 hover:bg-primary/5"
                       >
                         Study first deck
                       </Link>
@@ -528,7 +537,7 @@ export function DeveloperDashboard() {
                         to="/arena/$deckId"
                         params={{ deckId: state.decks[0].id }}
                         onClick={() => setOpen(false)}
-                        className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary/40 hover:bg-primary/5"
+                        className="press inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40 hover:bg-primary/5"
                       >
                         Arena
                       </Link>
@@ -539,7 +548,7 @@ export function DeveloperDashboard() {
                         to="/courses/$courseId"
                         params={{ courseId: course.id }}
                         onClick={() => setOpen(false)}
-                        className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary/40 hover:bg-primary/5"
+                        className="press inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40 hover:bg-primary/5"
                       >
                         Course: {course.title}
                       </Link>
@@ -550,7 +559,7 @@ export function DeveloperDashboard() {
                           to="/courses/$courseId/edit"
                           params={{ courseId: state.courses[0].id }}
                           onClick={() => setOpen(false)}
-                          className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary/40 hover:bg-primary/5"
+                          className="press inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40 hover:bg-primary/5"
                         >
                           Edit first course
                         </Link>
@@ -558,7 +567,7 @@ export function DeveloperDashboard() {
                           to="/courses/$courseId/quiz"
                           params={{ courseId: state.courses[0].id }}
                           onClick={() => setOpen(false)}
-                          className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary/40 hover:bg-primary/5"
+                          className="press inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40 hover:bg-primary/5"
                         >
                           Course quiz
                         </Link>
@@ -570,7 +579,7 @@ export function DeveloperDashboard() {
                               lessonId: state.courses[0].modules[0].lessons[0].id,
                             }}
                             onClick={() => setOpen(false)}
-                            className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary/40 hover:bg-primary/5"
+                            className="press inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40 hover:bg-primary/5"
                           >
                             Sample lesson
                           </Link>
@@ -583,7 +592,7 @@ export function DeveloperDashboard() {
                         to="/modules/$moduleId"
                         params={{ moduleId: module.id }}
                         onClick={() => setOpen(false)}
-                        className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary/40 hover:bg-primary/5"
+                        className="press inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40 hover:bg-primary/5"
                       >
                         Module: {module.title}
                       </Link>
@@ -593,7 +602,7 @@ export function DeveloperDashboard() {
                         to="/modules/$moduleId/print"
                         params={{ moduleId: state.modules[0].id }}
                         onClick={() => setOpen(false)}
-                        className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary/40 hover:bg-primary/5"
+                        className="press inline-flex min-h-11 items-center rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40 hover:bg-primary/5"
                       >
                         Print first module
                       </Link>
@@ -603,11 +612,11 @@ export function DeveloperDashboard() {
               )}
             </section>
 
-            <details className="rounded-2xl border border-border p-3">
-              <summary className="cursor-pointer text-sm font-semibold">
+            <details className="panel-quiet p-5">
+              <summary className="flex min-h-11 cursor-pointer items-center font-display text-base font-semibold">
                 Inspect redacted state summary
               </summary>
-              <pre className="mt-3 max-h-56 overflow-auto rounded-lg bg-background p-3 text-[10px] leading-5 text-muted-foreground">
+              <pre className="mt-3 max-h-56 overflow-auto rounded-2xl border border-border bg-surface p-4 font-mono text-[11px] leading-5 text-muted-foreground">
                 {JSON.stringify(diagnostics, null, 2)}
               </pre>
             </details>

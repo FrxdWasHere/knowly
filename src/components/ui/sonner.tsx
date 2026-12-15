@@ -33,12 +33,15 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast:
-            "group toast group-[.toaster]:bg-surface group-[.toaster]:text-foreground group-[.toaster]:border-[3px] group-[.toaster]:border-border group-[.toaster]:rounded-xl group-[.toaster]:font-medium group-[.toaster]:shadow-[5px_5px_0_0_var(--shadow-ink)]",
-          description: "group-[.toast]:text-muted-foreground",
+            "group toast group-[.toaster]:bg-surface group-[.toaster]:text-foreground group-[.toaster]:border group-[.toaster]:border-border group-[.toaster]:rounded-2xl group-[.toaster]:p-4 group-[.toaster]:font-medium group-[.toaster]:shadow-float",
+          title: "group-[.toast]:font-semibold group-[.toast]:tracking-[-0.01em]",
+          description: "group-[.toast]:leading-relaxed group-[.toast]:text-muted-foreground",
           actionButton:
-            "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground group-[.toast]:rounded-lg group-[.toast]:border-[2px] group-[.toast]:border-border group-[.toast]:font-bold",
+            "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground group-[.toast]:rounded-full group-[.toast]:px-3.5 group-[.toast]:font-semibold",
           cancelButton:
-            "group-[.toast]:bg-surface-2 group-[.toast]:text-foreground group-[.toast]:rounded-lg group-[.toast]:border-[2px] group-[.toast]:border-border",
+            "group-[.toast]:bg-surface-2 group-[.toast]:text-foreground group-[.toast]:rounded-full group-[.toast]:px-3.5 group-[.toast]:font-semibold",
+          closeButton:
+            "group-[.toast]:border-border group-[.toast]:bg-surface group-[.toast]:text-muted-foreground",
         },
       }}
       {...props}

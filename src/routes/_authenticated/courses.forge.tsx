@@ -272,6 +272,7 @@ function CourseForgePage() {
   return (
     <AppPage>
       <PageHeader
+        eyebrow="Prompt Forge"
         title="Prompt Studio · Course"
         description="Build a complete course from a topic or source files. Materials are processed on this device; copy the prompt to your chosen AI, then import the finished course."
         action={
@@ -282,8 +283,16 @@ function CourseForgePage() {
             <Button variant="outline" onClick={createEmpty}>
               <BookPlus className="size-4" /> Blank course
             </Button>
-            <Button className={copied ? "anim-confirm" : undefined} onClick={copyPrompt} disabled={smartMode.isLoading || needsFileProcessing}>
-              <IconSwap active={copied} on={<Check className="size-4" />} off={<ClipboardCopy className="size-4" />} />
+            <Button
+              className={copied ? "anim-confirm" : undefined}
+              onClick={copyPrompt}
+              disabled={smartMode.isLoading || needsFileProcessing}
+            >
+              <IconSwap
+                active={copied}
+                on={<Check className="size-4" />}
+                off={<ClipboardCopy className="size-4" />}
+              />
               {copied ? "Copied" : "Copy instructions"}
             </Button>
           </>
@@ -294,7 +303,7 @@ function CourseForgePage() {
         <PromptStudioNav active="course" />
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <section className="panel space-y-5 p-5 sm:p-6">
+        <section className="panel space-y-5 p-6 sm:p-6">
           <div className="flex items-center gap-2">
             <Wand2 className="size-4 text-primary" />
             <h2 className="font-display text-lg font-semibold">Course brief</h2>
@@ -441,7 +450,7 @@ function CourseForgePage() {
             </div>
           </div>
 
-          <div className="space-y-3 rounded-xl border border-border p-4">
+          <div className="panel-quiet space-y-3 p-5">
             <div>
               <h3 className="text-sm font-semibold">Length and detail</h3>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -577,7 +586,7 @@ function CourseForgePage() {
 
           <div className="space-y-2">
             <Label>Math & science</Label>
-            <label className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/60 p-3 text-sm">
+            <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border border-border bg-surface-2/60 px-4 py-3 text-sm transition-paper hover:border-primary/40">
               <input
                 type="checkbox"
                 checked={isSTEM}
@@ -591,7 +600,7 @@ function CourseForgePage() {
                 </span>
               </span>
             </label>
-            <label className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/60 p-3 text-sm">
+            <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border border-border bg-surface-2/60 px-4 py-3 text-sm transition-paper hover:border-primary/40">
               <input
                 type="checkbox"
                 checked={needsEquations}
@@ -605,7 +614,7 @@ function CourseForgePage() {
                 </span>
               </span>
             </label>
-            <label className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/60 p-3 text-sm">
+            <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border border-border bg-surface-2/60 px-4 py-3 text-sm transition-paper hover:border-primary/40">
               <input
                 type="checkbox"
                 checked={needsGraphs}
@@ -621,7 +630,7 @@ function CourseForgePage() {
             </label>
           </div>
 
-          <label className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/60 p-3 text-sm">
+          <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border border-border bg-surface-2/60 px-4 py-3 text-sm transition-paper hover:border-primary/40">
             <input
               type="checkbox"
               checked={includeAssessments}
@@ -676,11 +685,15 @@ function CourseForgePage() {
               onClick={copyPrompt}
               disabled={smartMode.isLoading || needsFileProcessing}
             >
-              <IconSwap active={copied} on={<Check className="size-4" />} off={<ClipboardCopy className="size-4" />} />
+              <IconSwap
+                active={copied}
+                on={<Check className="size-4" />}
+                off={<ClipboardCopy className="size-4" />}
+              />
               {copied ? "Copied" : "Copy"}
             </Button>
           </div>
-          <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-4 text-xs leading-6 text-muted-foreground sm:p-5">
+          <pre className="dot-grid-soft min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-surface-2/40 p-5 font-mono text-xs leading-6 text-muted-foreground sm:p-6">
             {prompt}
           </pre>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-4 text-xs text-muted-foreground">

@@ -39,7 +39,14 @@ import { TYPE_LABELS } from "@/lib/answers";
 import { buildDeckShareSnapshot } from "@/lib/share-content";
 import { cardStage, deckSrs, formatDue, formatInterval, STAGE_META } from "@/lib/srs";
 import { fragmentDeck, partCleared } from "@/lib/rounds";
-import { activityLabel, auditLearningPath, isStageUnlocked, pathStats, purposeLabel, repairLearningPath } from "@/lib/learning-paths";
+import {
+  activityLabel,
+  auditLearningPath,
+  isStageUnlocked,
+  pathStats,
+  purposeLabel,
+  repairLearningPath,
+} from "@/lib/learning-paths";
 import { openImportPanel } from "@/lib/import-panel";
 import { deckExportFilename } from "@/lib/deck-export";
 import { downloadOrShare } from "@/lib/download-or-share";
@@ -121,9 +128,9 @@ function DeckDetail() {
 
   if (!deck) {
     return (
-      <div className="panel grid place-items-center p-16 text-center">
-        <p className="font-medium">Deck not found</p>
-        <Button className="mt-4" asChild>
+      <div className="empty-state mx-auto max-w-lg">
+        <p className="font-display text-xl font-semibold text-foreground">Deck not found</p>
+        <Button className="mt-2 press" asChild>
           <Link to="/decks">Back to library</Link>
         </Button>
       </div>
@@ -167,15 +174,12 @@ function DeckDetail() {
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const result = await downloadOrShare(blob, deckExportFilename(deck.title));
     if (result === "cancelled") return;
-    toast.success(
-      result === "shared" ? `Shared “${deck.title}”` : `Exported “${deck.title}”`,
-      {
-        description:
-          result === "shared"
-            ? `${deck.questions.length} questions shared as JSON.`
-            : `${deck.questions.length} questions saved as JSON.`,
-      },
-    );
+    toast.success(result === "shared" ? `Shared “${deck.title}”` : `Exported “${deck.title}”`, {
+      description:
+        result === "shared"
+          ? `${deck.questions.length} questions shared as JSON.`
+          : `${deck.questions.length} questions saved as JSON.`,
+    });
   };
 
   const handlePublish = async () => {
@@ -211,13 +215,14 @@ function DeckDetail() {
     <div className="max-w-5xl">
       <Link
         to="/decks"
-        className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+        className="press mb-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
         <ArrowLeft className="size-3.5" /> Deck library
       </Link>
       <PageHeader
+        eyebrow={deck.subject}
         title={deck.title}
-        description={`${deck.subject} · ${deck.questions.length} questions · ${pct}% mastered`}
+        description={`${deck.questions.length} questions · ${pct}% mastered`}
         action={
           <div className="flex flex-wrap gap-2">
             <ShareButton
@@ -333,19 +338,45 @@ function DeckDetail() {
         }}
       />
 
-      {deck.description && <p className="mb-6 text-sm text-muted-foreground">{deck.description}</p>}
+      {deck.description && (
+        <p className="mb-6 max-w-[65ch] text-[15px] leading-7 text-muted-foreground">
+          {deck.description}
+        </p>
+      )}
 
-      <div className="mb-6 flex flex-wrap items-center gap-2">
+      <dl
+        className="panel mb-6 grid grid-cols-2 gap-x-4 gap-y-5 p-5 sm:grid-cols-4 sm:p-6"
+        aria-label="Deck at a glance"
+      >
+        <div>
+          <dt className="kpi-label">Questions</dt>
+          <dd className="kpi-value mt-1.5">{deck.questions.length}</dd>
+        </div>
+        <div>
+          <dt className="kpi-label">Mastered</dt>
+          <dd className="kpi-value mt-1.5">{pct}%</dd>
+        </div>
+        <div>
+          <dt className="kpi-label">Due now</dt>
+          <dd className="kpi-value mt-1.5 text-primary">{srs.due}</dd>
+        </div>
+        <div>
+          <dt className="kpi-label">Solid</dt>
+          <dd className="kpi-value mt-1.5 text-success">{srs.mature}</dd>
+        </div>
+      </dl>
+
+      <div className="mb-8 flex flex-wrap items-center gap-2">
         {deck.tags.map((t) => (
-          <Badge key={t} variant="secondary">
+          <span key={t} className="chip">
             #{t}
-          </Badge>
+          </span>
         ))}
         {state.labels.length > 0 && (
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 px-2 text-xs"
+            className="press min-h-11 rounded-full px-3 text-sm"
             onClick={() => setLabelPickerOpen(true)}
           >
             <Tag className="size-3.5" /> Labels
@@ -369,11 +400,14 @@ function DeckDetail() {
       />
 
       {learningPath && learningPathStats && (
-        <section className="panel mb-6 p-5">
+        <section className="panel mb-6 p-5 sm:p-6">
+          <p className="eyebrow mb-3">Learning path</p>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-xl font-bold">{learningPath.title}</h2>
+                <h2 className="font-display text-xl font-semibold tracking-tight">
+                  {learningPath.title}
+                </h2>
                 <Badge variant="secondary">
                   {learningPathStats.completedStages}/{learningPathStats.totalStages} stages
                 </Badge>
@@ -390,7 +424,9 @@ function DeckDetail() {
                   ))}
               </div>
               {learningPath.description && (
-                <p className="mt-1 text-sm text-muted-foreground">{learningPath.description}</p>
+                <p className="mt-2 max-w-[65ch] text-sm leading-6 text-muted-foreground">
+                  {learningPath.description}
+                </p>
               )}
             </div>
             {learningPathStats.currentStage && (
@@ -410,26 +446,26 @@ function DeckDetail() {
             )}
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            <span>{learningPath.conceptsCovered.length} concepts</span>
-            <span>{learningPath.estimatedMinutes} min estimated</span>
-            <span>{learningPathStats.masteryPct}% questions mastered</span>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="chip">{learningPath.conceptsCovered.length} concepts</span>
+            <span className="chip">{learningPath.estimatedMinutes} min estimated</span>
+            <span className="chip">{learningPathStats.masteryPct}% questions mastered</span>
           </div>
 
           {pathAudit && !pathAudit.healthy && (
-            <div className="mt-4 rounded-xl border border-warning/40 bg-warning/8 p-4">
+            <div className="panel-quiet mt-5 border-warning/40 bg-warning/10 p-5" role="alert">
               <p className="text-sm font-medium">This path has gone stale</p>
               <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                 {pathAudit.uncovered > 0 && (
                   <li>
-                    · {pathAudit.uncovered} question{pathAudit.uncovered === 1 ? "" : "s"} not
-                    on the path
+                    · {pathAudit.uncovered} question{pathAudit.uncovered === 1 ? "" : "s"} not on
+                    the path
                   </li>
                 )}
                 {pathAudit.dangling > 0 && (
                   <li>
-                    · {pathAudit.dangling} reference{pathAudit.dangling === 1 ? "" : "s"} to
-                    missing or paused cards
+                    · {pathAudit.dangling} reference{pathAudit.dangling === 1 ? "" : "s"} to missing
+                    or paused cards
                   </li>
                 )}
                 {pathAudit.duplicates > 0 && (
@@ -447,19 +483,19 @@ function DeckDetail() {
               </Button>
             </div>
           )}
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
+          <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-surface-2">
             <div
               className="h-full rounded-full bg-primary transition-paper"
               style={{ width: `${learningPathStats.masteryPct}%` }}
             />
           </div>
 
-          <ol className="mt-5 space-y-3">
+          <ol className="mt-6 space-y-3 stagger">
             {learningPath.stages.map((stage, index) => {
               const unlocked = isStageUnlocked(learningPath, stage.id);
               const body = (
                 <>
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-bold text-primary">
+                  <span className="icon-tile size-10 shrink-0 rounded-full bg-primary/10 text-sm font-semibold text-primary">
                     {stage.progress.status === "completed" ? (
                       <Check className="size-4" />
                     ) : (
@@ -480,7 +516,7 @@ function DeckDetail() {
                     <span className="mt-1 block text-xs text-muted-foreground">
                       {stage.description} · {stage.concepts.join(", ")}
                     </span>
-                    <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-secondary">
+                    <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-surface-hover">
                       <span
                         className="block h-full rounded-full bg-primary transition-paper"
                         style={{ width: `${stage.masteryPct}%` }}
@@ -509,12 +545,15 @@ function DeckDetail() {
                       to="/study/$deckId"
                       params={{ deckId: deck.id }}
                       search={{ part: undefined, stageId: stage.id, activityId: undefined }}
-                      className="flex items-start gap-3 rounded-xl border border-border p-3 transition-colors hover:border-primary/50"
+                      className="panel-quiet block-hover press flex items-start gap-3.5 p-4 sm:p-5"
                     >
                       {body}
                     </Link>
                   ) : (
-                    <div className="flex items-start gap-3 rounded-xl border border-border/60 p-3 opacity-60">
+                    <div
+                      className="panel-outline flex items-start gap-3.5 p-4 opacity-60 sm:p-5"
+                      aria-disabled="true"
+                    >
                       {body}
                     </div>
                   )}
@@ -525,8 +564,8 @@ function DeckDetail() {
         </section>
       )}
 
-      <details className="panel mb-6 p-5">
-        <summary className="cursor-pointer text-sm font-medium">
+      <details className="panel group mb-6 p-5 sm:p-6">
+        <summary className="press flex min-h-11 cursor-pointer list-none items-center text-sm font-semibold [&::-webkit-details-marker]:hidden">
           <span className="inline-flex items-center gap-2">
             <Sigma className="size-4 text-primary" />
             Math &amp; science
@@ -537,8 +576,8 @@ function DeckDetail() {
             )}
           </span>
         </summary>
-        <div className="mt-4 grid gap-2">
-          <label className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/60 p-3 text-sm">
+        <div className="mt-4 grid gap-3">
+          <label className="panel-quiet flex min-h-11 cursor-pointer items-center gap-3 p-4 text-sm transition-colors hover:bg-surface-hover">
             <input
               type="checkbox"
               checked={deck.isSTEM ?? false}
@@ -552,7 +591,7 @@ function DeckDetail() {
               </span>
             </span>
           </label>
-          <label className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/60 p-3 text-sm">
+          <label className="panel-quiet flex min-h-11 cursor-pointer items-center gap-3 p-4 text-sm transition-colors hover:bg-surface-hover">
             <input
               type="checkbox"
               checked={deck.needsEquations ?? false}
@@ -567,7 +606,7 @@ function DeckDetail() {
               </span>
             </span>
           </label>
-          <label className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/60 p-3 text-sm">
+          <label className="panel-quiet flex min-h-11 cursor-pointer items-center gap-3 p-4 text-sm transition-colors hover:bg-surface-hover">
             <input
               type="checkbox"
               checked={deck.needsGraphs ?? false}
@@ -584,7 +623,7 @@ function DeckDetail() {
         </div>
       </details>
 
-      <section className="panel mb-6 flex flex-wrap items-center gap-6 p-5">
+      <section className="panel mb-6 flex flex-wrap items-center gap-6 p-5 sm:p-6">
         <SrsRing
           value={srs.due ? Math.min(100, (srs.due / Math.max(1, srs.total)) * 100) : 100}
           size={72}
@@ -592,17 +631,17 @@ function DeckDetail() {
           color={srs.due ? "var(--primary)" : "var(--success)"}
         >
           <span className="text-center">
-            <span className="block font-display text-lg font-bold leading-none">{srs.due}</span>
+            <span className="kpi-value block text-lg leading-none">{srs.due}</span>
             <span className="block text-[10px] text-muted-foreground">due</span>
           </span>
         </SrsRing>
         <div className="min-w-48 flex-1">
-          <p className="text-sm font-semibold">
+          <p className="font-display text-lg font-semibold tracking-tight">
             {srs.due
               ? `${srs.due} card${srs.due === 1 ? "" : "s"} ready to review`
               : `Caught up — next card ${formatDue(srs.nextDue)}`}
           </p>
-          <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-secondary">
+          <div className="mt-4 flex h-1.5 overflow-hidden rounded-full bg-surface-2">
             {(["new", "learning", "young", "mature"] as const).map((stage) => {
               const count =
                 stage === "new"
@@ -626,28 +665,31 @@ function DeckDetail() {
               );
             })}
           </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">
+          <p className="mt-3 text-xs leading-5 text-muted-foreground">
             {srs.fresh} new · {srs.learning} learning · {srs.young} getting there · {srs.mature}{" "}
             solid · difficulty {srs.ease} · you remember {srs.retention}% of your reviews
           </p>
         </div>
       </section>
 
-      <section className="panel mb-6 p-5">
+      <section className="panel mb-8 p-5 sm:p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold">Parts</h2>
+          <div>
+            <p className="eyebrow mb-2">Study in rounds</p>
+            <h2 className="font-display text-xl font-semibold tracking-tight">Parts</h2>
+          </div>
           <p className="text-xs text-muted-foreground">
             {parts.length} sub-topic{parts.length === 1 ? "" : "s"} · studied in short rounds
           </p>
         </div>
-        <ul className="mt-4 grid gap-2">
+        <ul className="mt-5 grid gap-3">
           {parts.map((part) => (
             <li key={part.id}>
               <Link
                 to="/study/$deckId"
                 params={{ deckId: deck.id }}
                 search={{ part: part.id, stageId: undefined, activityId: undefined }}
-                className="flex flex-wrap items-center gap-3 rounded-xl border border-border p-3 transition-colors hover:border-primary/50"
+                className="panel-quiet block-hover press flex flex-wrap items-center gap-3 p-4"
               >
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
@@ -661,14 +703,14 @@ function DeckDetail() {
                     {part.roundCount === 1 ? "" : "s"} · {part.due} due · {part.masteryPct}%
                     mastered
                   </span>
-                  <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-secondary">
+                  <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-surface-hover">
                     <span
                       className="block h-full rounded-full bg-primary"
                       style={{ width: `${part.masteryPct}%` }}
                     />
                   </span>
                 </span>
-                <span className="inline-flex items-center gap-1 text-xs text-primary">
+                <span className="inline-flex items-center gap-1 text-sm font-semibold text-primary">
                   Study <Play className="size-3.5" />
                 </span>
               </Link>
@@ -677,16 +719,17 @@ function DeckDetail() {
         </ul>
       </section>
 
-      <div className="space-y-3">
+      <p className="eyebrow mb-4">Questions</p>
+      <div className="space-y-4">
         {deck.questions.map((q, i) => {
           const mastered = deck.masteredIds.includes(q.id);
           const bookmarked = deck.bookmarks.includes(q.id);
           const card = deck.srs?.[q.id];
           const stage = cardStage(card);
           return (
-            <article key={q.id} className="panel p-5">
+            <article key={q.id} className="panel p-5 sm:p-6">
               <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                <span className="font-mono">#{i + 1}</span>
+                <span className="chip font-mono">#{i + 1}</span>
                 <Badge variant="outline">{TYPE_LABELS[q.type]}</Badge>
                 <Badge variant="outline" className="capitalize">
                   {q.difficulty}
@@ -698,7 +741,7 @@ function DeckDetail() {
                 )}
                 {mastered && <Badge className="bg-success text-success-foreground">Mastered</Badge>}
                 <span
-                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5"
+                  className="chip"
                   title={
                     card ? `Shows up again in ${formatInterval(card.interval)}` : "Not reviewed yet"
                   }
@@ -710,11 +753,7 @@ function DeckDetail() {
                   {STAGE_META[stage].label}
                   {card ? ` · ${formatDue(card.due)}` : ""}
                 </span>
-                <PauseCardButton
-                  deckId={deck.id}
-                  questionId={q.id}
-                  className="ml-auto"
-                />
+                <PauseCardButton deckId={deck.id} questionId={q.id} className="ml-auto" />
                 <button
                   className="grid min-h-[44px] min-w-[44px] place-items-center"
                   aria-label="Toggle bookmark"
@@ -731,18 +770,20 @@ function DeckDetail() {
                   />
                 </button>
               </div>
-              <p className="mt-3 break-words font-medium">
+              <p className="mt-4 break-words text-[15px] font-medium leading-7">
                 <MathText text={q.question} />
               </p>
-              <p className="mt-3 text-sm">
-                <span className="text-muted-foreground">Answer: </span>
-                <span className="text-success">
-                  <MathText text={displayAnswer(q)} />
-                </span>
-              </p>
+              <div className="panel-quiet mt-4 p-4">
+                <p className="text-sm leading-6">
+                  <span className="eyebrow mr-2">Answer</span>
+                  <span className="text-success">
+                    <MathText text={displayAnswer(q)} />
+                  </span>
+                </p>
+              </div>
               <QuestionRationales question={q} />
               {deck.notes[q.id] && (
-                <p className="mt-2 rounded-md bg-surface-2/60 px-3 py-2 text-xs">
+                <p className="panel-quiet mt-3 px-4 py-3 text-sm leading-6">
                   <span className="text-muted-foreground">Your note: </span>
                   {deck.notes[q.id]}
                 </p>

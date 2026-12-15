@@ -334,9 +334,9 @@ const LAYOUT_LABELS: Record<HeroLayout, string> = {
 
 const chipClass = (active: boolean) =>
   cn(
-    "press flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+    "press flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-paper",
     active
-      ? "border-primary bg-primary/15 text-foreground"
+      ? "border-primary bg-primary text-primary-foreground shadow-sheet"
       : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground",
   );
 
@@ -402,7 +402,7 @@ export function PrintMarketplace({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[92dvh] w-[calc(100vw-1.5rem)] max-w-6xl flex-col gap-0 overflow-hidden p-0 sm:w-[calc(100vw-3rem)]">
-        <DialogHeader className="shrink-0 space-y-1 border-b-2 border-border/70 px-5 pb-3 pt-5 pr-12 text-left sm:px-6">
+        <DialogHeader className="shrink-0 space-y-1 border-b border-border px-5 pb-3 pt-5 pr-12 text-left sm:px-6">
           <DialogTitle className="flex items-center gap-2">
             <Sparkles className="size-4 text-primary" />
             Design marketplace
@@ -422,14 +422,14 @@ export function PrintMarketplace({
               placeholder="Search themes, moods, styles…"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-9 text-sm transition-shadow duration-(--motion-standard) focus:outline-none focus:ring-2 focus:ring-primary/40"
+              className="min-h-11 w-full rounded-full border border-input bg-surface py-2 pl-10 pr-11 text-sm transition-paper focus:outline-none focus:ring-2 focus:ring-ring"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
                 aria-label="Clear search"
-                className="press absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="press hit-44 absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground"
               >
                 <X className="size-3.5" />
               </button>
@@ -585,7 +585,7 @@ function ThemeDetails({
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold">{theme.label}</h3>
+          <h3 className="font-display text-base font-semibold tracking-[-0.01em]">{theme.label}</h3>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">{theme.description}</p>
         </div>
         {isCurrent && (
@@ -704,7 +704,7 @@ function ThemeCard({
       onClick={onSelect}
       aria-pressed={isSelected}
       className={cn(
-        "group relative flex flex-col gap-2 rounded-xl border bg-card p-2.5 text-left transition-paper duration-(--motion-standard)",
+        "group relative flex flex-col gap-2.5 rounded-3xl border bg-surface p-3 text-left shadow-sheet transition-paper hover:-translate-y-0.5 hover:shadow-lift",
         "hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         isSelected && "border-primary ring-1 ring-primary/40",

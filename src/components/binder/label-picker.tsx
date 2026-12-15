@@ -26,7 +26,7 @@ export function LabelChips({
 }) {
   if (!labelIds?.length) return null;
   return (
-    <span className={cn("flex flex-wrap gap-1", className)}>
+    <span className={cn("flex flex-wrap gap-1.5", className)}>
       {labelIds.map((id) => {
         const label = labelById(labels, id);
         if (!label) return null;
@@ -34,7 +34,7 @@ export function LabelChips({
           <Badge
             key={id}
             variant="outline"
-            className={cn("px-1.5 py-0 text-[10px]", LABEL_STYLES[label.color].chip)}
+            className={cn("px-2 py-0.5 text-[11px] font-medium", LABEL_STYLES[label.color].chip)}
           >
             {label.emoji} {label.name}
           </Badge>
@@ -76,7 +76,7 @@ export function LabelPickerDialog({
           </DialogDescription>
         </DialogHeader>
         {labels.length === 0 ? (
-          <p className="rounded-xl border border-border bg-surface-2/60 p-4 text-sm text-muted-foreground">
+          <p className="empty-state text-sm">
             No labels yet. Make your first label in the label manager.
           </p>
         ) : (
@@ -90,10 +90,10 @@ export function LabelPickerDialog({
                   onClick={() => toggle(label.id)}
                   aria-pressed={on}
                   className={cn(
-                    "flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors",
+                    "press flex min-h-11 items-center gap-2.5 rounded-2xl border px-4 py-2.5 text-left text-sm font-medium transition-colors",
                     on
-                      ? "border-primary/50 bg-primary/10"
-                      : "border-border hover:border-primary/40",
+                      ? "border-primary/40 bg-primary/10"
+                      : "border-border bg-surface hover:border-primary/40 hover:bg-surface-2",
                   )}
                 >
                   <span
@@ -104,7 +104,7 @@ export function LabelPickerDialog({
                     {label.name}
                   </span>
                   {!on && (
-                    <span className="ml-auto text-[10px] text-muted-foreground">tap to stick</span>
+                    <span className="ml-auto text-xs text-muted-foreground">tap to stick</span>
                   )}
                 </button>
               );
@@ -144,11 +144,11 @@ export function LabelColorRow({
           aria-pressed={value === color}
           onClick={() => onChange(color)}
           className={cn(
-            "size-7 rounded-full ring-2 ring-offset-2 ring-offset-transparent transition-transform",
+            "press grid size-11 place-items-center rounded-full ring-2 ring-offset-2 ring-offset-transparent transition-transform",
             value === color ? "ring-primary" : "ring-transparent",
           )}
         >
-          <span className={cn("mx-auto block size-4 rounded-full", LABEL_STYLES[color].dot)} />
+          <span className={cn("block size-5 rounded-full shadow-sheet", LABEL_STYLES[color].dot)} />
         </button>
       ))}
     </div>

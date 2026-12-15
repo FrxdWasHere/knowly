@@ -62,38 +62,56 @@ export function LiveLobby({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="rounded-2xl border border-border bg-surface p-5 text-center sm:p-6">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Room code — friends join at
-        </p>
-        <p className="mt-1 text-sm font-medium text-primary">
+    <div className="space-y-8">
+      <div className="panel dot-grid-soft p-6 text-center sm:p-8">
+        <p className="eyebrow">Room code — friends join at</p>
+        <p className="mt-2 break-all text-sm font-medium text-primary">
           {joinUrl.replace(/^https?:\/\//, "")}
         </p>
         <p
-          className="mt-3 font-mono text-5xl font-bold tracking-[0.2em] sm:text-6xl"
+          className="mt-5 inline-block rounded-[24px] bg-surface-2 px-6 py-4 font-mono text-5xl font-bold tracking-[0.18em] sm:text-6xl"
           aria-label={`Room code ${room.code}`}
         >
           {formatInviteCode(room.code)}
         </p>
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-          <Button variant="outline" size="sm" className={copied === "code" ? "anim-confirm" : undefined} onClick={() => void copy("code", room.code)}>
-            <IconSwap active={copied === "code"} on={<Check className="size-4" />} off={<Copy className="size-4" />} />
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+          <Button
+            variant="outline"
+            size="sm"
+            className={copied === "code" ? "anim-confirm" : undefined}
+            onClick={() => void copy("code", room.code)}
+          >
+            <IconSwap
+              active={copied === "code"}
+              on={<Check className="size-4" />}
+              off={<Copy className="size-4" />}
+            />
             Copy code
           </Button>
-          <Button variant="outline" size="sm" className={copied === "link" ? "anim-confirm" : undefined} onClick={() => void copy("link", joinUrl)}>
-            <IconSwap active={copied === "link"} on={<Check className="size-4" />} off={<Link2 className="size-4" />} />
+          <Button
+            variant="outline"
+            size="sm"
+            className={copied === "link" ? "anim-confirm" : undefined}
+            onClick={() => void copy("link", joinUrl)}
+          >
+            <IconSwap
+              active={copied === "link"}
+              on={<Check className="size-4" />}
+              off={<Link2 className="size-4" />}
+            />
             Copy invite link
           </Button>
         </div>
       </div>
 
       <div>
-        <h2 className="flex items-center gap-2 text-base font-semibold">
-          <Users className="size-4" />
+        <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-tight">
+          <span className="icon-tile size-9 text-primary">
+            <Users className="size-4" />
+          </span>
           Players ({activeCount})
         </h2>
-        <div className="mt-3">
+        <div className="mt-4">
           <LiveLeaderboard
             rows={rows}
             currentUserId={currentUserId}
@@ -105,7 +123,7 @@ export function LiveLobby({
       </div>
 
       {startError && (
-        <p className="rounded-xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <p className="rounded-2xl border border-destructive/40 bg-destructive/10 px-5 py-4 text-sm text-destructive">
           {startError}
         </p>
       )}
@@ -117,7 +135,9 @@ export function LiveLobby({
             {starting ? "Starting…" : "Start quiz"}
           </Button>
         ) : (
-          <p className="text-sm text-muted-foreground">Waiting for the host to start the quiz…</p>
+          <p className="panel-quiet self-center px-5 py-3.5 text-sm text-muted-foreground">
+            Waiting for the host to start the quiz…
+          </p>
         )}
         <Button variant="outline" onClick={onLeave} size="lg">
           <LogOut className="size-4" />
@@ -125,7 +145,7 @@ export function LiveLobby({
         </Button>
       </div>
       {isHost && activeCount < 2 && (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm leading-6 text-muted-foreground">
           Need at least 2 players to start — share the code above.
         </p>
       )}

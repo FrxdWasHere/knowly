@@ -119,7 +119,10 @@ function CheatSheetsPage() {
         warnings,
         { signal: controller.signal },
       );
-      const result = await downloadBlob(blob, `${sanitizeDocxFilename(sheet.title, "cheat sheet")} — cheat sheet.docx`);
+      const result = await downloadBlob(
+        blob,
+        `${sanitizeDocxFilename(sheet.title, "cheat sheet")} — cheat sheet.docx`,
+      );
       if (result === "cancelled") return;
       toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
         description: warningsToastDescription(warnings),
@@ -141,14 +144,18 @@ function CheatSheetsPage() {
   return (
     <AppPage>
       <PageHeader
+        eyebrow="Revision"
         title="Cheat Sheets"
         description="Dense one-page revision cards — short titled sections with tight key points, made to print."
       />
 
-      <div className="panel space-y-3 p-5">
-        <p className="text-xs font-semibold text-muted-foreground">
-          New cheat sheet
-        </p>
+      <div className="panel space-y-4 p-6 sm:p-7">
+        <div>
+          <p className="eyebrow">Create</p>
+          <h2 className="mt-2 font-display text-xl font-semibold tracking-[-0.01em]">
+            New cheat sheet
+          </h2>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Input
             value={title}
@@ -180,10 +187,8 @@ function CheatSheetsPage() {
                 aria-pressed={color === c}
                 onClick={() => setColor(c)}
                 className={cn(
-                  "press size-7 rounded-full border-2 transition-transform",
-                  color === c
-                    ? "scale-110 border-foreground"
-                    : "border-transparent",
+                  "press hit-44 size-8 rounded-full border-2 transition-paper",
+                  color === c ? "scale-110 border-foreground" : "border-transparent",
                 )}
                 style={{ background: c }}
               />
@@ -200,7 +205,7 @@ function CheatSheetsPage() {
         </div>
       </div>
 
-      <div className="mb-6 mt-4 flex flex-wrap gap-3">
+      <div className="mb-6 mt-5 flex flex-wrap gap-3">
         <div className="relative min-w-56 flex-1">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -230,8 +235,10 @@ function CheatSheetsPage() {
       </div>
 
       {state.cheatSheets.length === 0 ? (
-        <div className="panel p-8 text-center">
-          <LayoutGrid className="mx-auto size-8 text-muted-foreground" />
+        <div className="empty-state">
+          <span className="icon-tile size-14 rounded-2xl bg-primary/10 text-primary">
+            <LayoutGrid className="size-7" />
+          </span>
           <h2 className="mt-4 font-display text-lg font-semibold">No cheat sheets yet</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
             A cheat sheet is a compact reference card, not a notebook: a few sections, a few key
@@ -239,8 +246,10 @@ function CheatSheetsPage() {
           </p>
         </div>
       ) : sheets.length === 0 ? (
-        <div className="panel grid place-items-center p-16 text-center">
-          <LayoutGrid className="size-8 text-muted-foreground" />
+        <div className="empty-state">
+          <span className="icon-tile size-14 rounded-2xl bg-primary/10 text-primary">
+            <LayoutGrid className="size-7" />
+          </span>
           <p className="mt-4 font-medium">No cheat sheets match those filters</p>
           <p className="mt-1 text-sm text-muted-foreground">
             Try a different search term, or clear the filters to see the whole library.
@@ -250,21 +259,24 @@ function CheatSheetsPage() {
           </Button>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        <div className="bento-grid sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {sheets.map((sheet) => {
             const stats = cheatSheetStats(sheet);
             return (
-              <article key={sheet.id} className="panel group relative overflow-hidden p-0">
-                <div className="h-20 w-full" style={{ background: sheet.color, opacity: 0.85 }} />
-                <div className="p-5">
+              <article
+                key={sheet.id}
+                className="panel block-hover group relative overflow-hidden p-0"
+              >
+                <div className="h-1.5 w-full" style={{ background: sheet.color }} aria-hidden />
+                <div className="p-6">
                   <Link
                     to="/cheat-sheets/$cheatSheetId"
                     params={{ cheatSheetId: sheet.id }}
-                    className="font-display text-lg font-bold hover:text-primary"
+                    className="font-display text-lg font-semibold tracking-[-0.01em] transition-colors hover:text-primary"
                   >
                     {hasLatex(sheet.title) ? <MathText text={sheet.title} /> : sheet.title}
                   </Link>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1.5 text-[13px] text-muted-foreground">
                     {[
                       sheet.subject,
                       `${stats.sections} sections`,
@@ -276,7 +288,7 @@ function CheatSheetsPage() {
                   <p className="mt-2 text-[11px] text-muted-foreground">
                     Updated {new Date(sheet.updatedAt).toLocaleDateString()}
                   </p>
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div className="mt-5 flex flex-wrap gap-2 border-t border-border pt-4">
                     <Button size="sm" asChild className="flex-1">
                       <Link to="/cheat-sheets/$cheatSheetId" params={{ cheatSheetId: sheet.id }}>
                         Edit

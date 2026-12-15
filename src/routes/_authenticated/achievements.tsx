@@ -38,6 +38,7 @@ function AchievementsPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Social"
         title="Achievements"
         description={`${unlocked.length} of ${ACHIEVEMENTS.length} unlocked.`}
         action={
@@ -48,21 +49,25 @@ function AchievementsPage() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {ACHIEVEMENTS.map((a) => {
           const has = unlocked.includes(a.id);
           return (
             <article
               key={a.id}
               className={cn(
-                "panel flex gap-4 p-5 transition-colors",
-                has ? "border-primary/40" : "opacity-70",
+                "panel hover-lift relative flex gap-4 overflow-hidden p-6 transition-paper",
+                has
+                  ? "border-primary/40 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary"
+                  : "opacity-70",
               )}
             >
               <div
                 className={cn(
-                  "grid size-11 shrink-0 place-items-center rounded-xl text-lg",
-                  has ? "bg-primary/15 text-primary" : "bg-secondary text-muted-foreground",
+                  "grid size-12 shrink-0 place-items-center rounded-2xl border text-lg",
+                  has
+                    ? "border-primary/30 bg-primary/10 text-primary"
+                    : "border-border bg-surface-2 text-muted-foreground",
                 )}
               >
                 {has ? (
@@ -75,10 +80,12 @@ function AchievementsPage() {
                 )}
               </div>
               <div className="min-w-0">
-                <p className="font-semibold">{a.name}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{a.description}</p>
+                <p className="font-display font-semibold tracking-tight">{a.name}</p>
+                <p className="mt-1.5 text-[13px] leading-5 text-muted-foreground">
+                  {a.description}
+                </p>
                 {has && (
-                  <Badge variant="outline" className="mt-2 text-[10px] text-primary">
+                  <Badge variant="outline" className="mt-3 text-[10px] text-primary">
                     Unlocked
                   </Badge>
                 )}

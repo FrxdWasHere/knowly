@@ -18,8 +18,8 @@ function CoursePrintPage() {
   if (!course) {
     return (
       <AppPage>
-        <div className="panel mx-auto max-w-lg p-8 text-center">
-          <BookOpenCheck className="mx-auto size-8 text-muted-foreground" />
+        <div className="empty-state mx-auto max-w-lg">
+          <BookOpenCheck className="size-8 text-primary" />
           <h1 className="mt-4 font-display text-xl font-semibold">Course not found</h1>
           <Button asChild className="mt-5">
             <Link to="/courses">Back to courses</Link>

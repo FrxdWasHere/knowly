@@ -80,7 +80,9 @@ import { cn } from "@/lib/utils";
 import { useKnowly } from "@/store/knowly";
 
 export const Route = createFileRoute("/_authenticated/print")({
-  validateSearch: (search: Record<string, unknown>): {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): {
     paper?: string;
     deckId?: string;
     type?: PrintType;
@@ -123,9 +125,24 @@ export type PrintType = (typeof PRINT_TYPES)[number];
 const PRINT_TABS: { id: PrintType; label: string; icon: LucideIcon; hint: string }[] = [
   { id: "exam", label: "Exam Print", icon: FileText, hint: "Paper exam + answer key" },
   { id: "module", label: "Module Print", icon: BookOpen, hint: "One module as a study sheet" },
-  { id: "course", label: "Course Print", icon: GraduationCap, hint: "A whole course as a book set" },
-  { id: "cheat-sheet", label: "Cheat Sheet Print", icon: LayoutGrid, hint: "Dense one-page revision cards" },
-  { id: "flashcard", label: "Flashcard Print", icon: Layers, hint: "Front and back cards, down to A7" },
+  {
+    id: "course",
+    label: "Course Print",
+    icon: GraduationCap,
+    hint: "A whole course as a book set",
+  },
+  {
+    id: "cheat-sheet",
+    label: "Cheat Sheet Print",
+    icon: LayoutGrid,
+    hint: "Dense one-page revision cards",
+  },
+  {
+    id: "flashcard",
+    label: "Flashcard Print",
+    icon: Layers,
+    hint: "Front and back cards, down to A7",
+  },
 ];
 
 /**
@@ -145,7 +162,11 @@ function PrintHubPage() {
 
   return (
     <div className="max-w-6xl">
-      <div className="print-hide mb-6 flex flex-wrap gap-1.5" role="tablist" aria-label="Print types">
+      <div
+        className="print-hide mb-7 flex flex-wrap gap-1.5 rounded-full border border-border bg-surface-2 p-1.5 shadow-sheet"
+        role="tablist"
+        aria-label="Print types"
+      >
         {PRINT_TABS.map((tab) => {
           const Icon = tab.icon;
           const active = tab.id === activeType;
@@ -153,8 +174,8 @@ function PrintHubPage() {
             <Button
               key={tab.id}
               asChild
-              size="sm"
-              variant={active ? "default" : "outline"}
+              variant={active ? "default" : "ghost"}
+              className={active ? "shadow-sheet" : "text-muted-foreground"}
               role="tab"
               aria-selected={active}
               title={tab.hint}
@@ -166,11 +187,7 @@ function PrintHubPage() {
           );
         })}
       </div>
-      {activeType === "exam" ? (
-        <PrintExamPage />
-      ) : (
-        <PrintHubContent type={activeType} />
-      )}
+      {activeType === "exam" ? <PrintExamPage /> : <PrintHubContent type={activeType} />}
     </div>
   );
 }
@@ -250,9 +267,12 @@ export function PrintHubPickerSection({
     : rows;
 
   return (
-    <section className="panel print-hide p-5" aria-label={`Pick a ${singular} to print`}>
-      <h2 className="text-sm font-semibold">Pick a {singular} to print</h2>
-      <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+    <section className="panel print-hide p-6" aria-label={`Pick a ${singular} to print`}>
+      <p className="eyebrow">Source</p>
+      <h2 className="mt-2 font-display text-lg font-semibold tracking-[-0.01em]">
+        Pick a {singular} to print
+      </h2>
+      <p className="mt-1.5 text-[13px] leading-5 text-muted-foreground">{hint}</p>
       <div className="relative mt-4">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -280,12 +300,12 @@ export function PrintHubPickerSection({
               aria-current={active ? true : undefined}
               onClick={() => onSelect(row.id)}
               className={cn(
-                "press flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                "press relative flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left text-sm transition-paper",
                 row.disabled
                   ? "cursor-not-allowed border-border opacity-60"
                   : active
-                    ? "border-primary bg-primary/10"
-                    : "border-border hover:border-primary/40",
+                    ? "border-primary bg-primary/10 shadow-sheet"
+                    : "border-border bg-surface hover:border-primary/40 hover:shadow-sheet",
               )}
             >
               <span className="flex min-w-0 items-center gap-2.5">
@@ -430,8 +450,8 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
           {/* Empty preview pane: same sticky wrapper and paper frame as the
               exam studio, until an item is picked. */}
           <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-            <div className="overflow-hidden rounded-xl border border-border shadow-sm">
-              <p className="p-10 text-center text-sm text-muted-foreground">
+            <div className="empty-state">
+              <p className="text-sm">
                 Pick a {tab.label.toLowerCase().replace(" print", "")} to see its paper preview
                 here.
               </p>
@@ -475,10 +495,10 @@ function Chip({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "press rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+        "press min-h-11 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-paper",
         active
-          ? "border-primary bg-primary/15 text-foreground"
-          : "border-border text-muted-foreground hover:border-primary/40",
+          ? "border-primary bg-primary text-primary-foreground shadow-sheet"
+          : "border-border bg-surface text-muted-foreground hover:border-primary/40 hover:text-foreground",
         disabled && "cursor-not-allowed opacity-50 hover:border-border",
       )}
     >
@@ -667,11 +687,8 @@ function PrintExamPage() {
     exportAbortRef.current = controller;
     setExportState({ kind: "working", message: "Preparing the export…" });
     try {
-      const {
-        examDocxBlob,
-        DocxExportWarnings,
-        warningsToastDescription,
-      } = await import("@/lib/docx-export");
+      const { examDocxBlob, DocxExportWarnings, warningsToastDescription } =
+        await import("@/lib/docx-export");
       const { defaultCoursePrintOptions } = await import("@/lib/print-options");
       const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
       const warnings = new DocxExportWarnings();
@@ -685,7 +702,10 @@ function PrintExamPage() {
         warnings,
         { signal: controller.signal },
       );
-      const result = await downloadBlob(blob, `${sanitizeDocxFilename(options.title || "exam")}.docx`);
+      const result = await downloadBlob(
+        blob,
+        `${sanitizeDocxFilename(options.title || "exam")}.docx`,
+      );
       setExportState({ kind: "idle" });
       if (result === "cancelled") return;
       toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
@@ -714,6 +734,7 @@ function PrintExamPage() {
     <div className="max-w-6xl">
       <div className="print-hide">
         <PageHeader
+          eyebrow="Print studio"
           title={fromPaper ? "Reprint Paper" : "Printable Exam"}
           description={
             mode === "bulk"
@@ -885,7 +906,7 @@ function PrintExamPage() {
 
       <div className="print-hide grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         <div className="space-y-6">
-          <section className="panel p-5">
+          <section className="panel p-6">
             {fromPaper ? (
               <p className="mt-4 text-xs leading-5 text-muted-foreground">
                 Reprinting “{fromPaper.title}” — this saved paper always prints exactly as it was,
@@ -957,10 +978,10 @@ function PrintExamPage() {
                           if (!active) applyDeckTitle(next);
                         }}
                         className={cn(
-                          "press flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                          "press relative flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left text-sm transition-paper",
                           active
-                            ? "border-primary bg-primary/10"
-                            : "border-border hover:border-primary/40",
+                            ? "border-primary bg-primary/10 shadow-sheet"
+                            : "border-border bg-surface hover:border-primary/40 hover:shadow-sheet",
                         )}
                       >
                         <span className="min-w-0">
@@ -1005,8 +1026,10 @@ function PrintExamPage() {
             )}
           </section>
 
-          <section className="panel space-y-4 p-5">
-            <h2 className="text-sm font-semibold">What goes on the paper</h2>
+          <section className="panel space-y-4 p-6">
+            <h2 className="font-display text-lg font-semibold tracking-[-0.01em]">
+              What goes on the paper
+            </h2>
             {fromPaper && (
               <p className="text-xs leading-5 text-muted-foreground">
                 A saved paper reprints exactly as it was — question count, types, difficulty and
@@ -1104,8 +1127,8 @@ function PrintExamPage() {
             />
           )}
 
-          <section className="panel space-y-4 p-5">
-            <h2 className="text-sm font-semibold">Look & style</h2>
+          <section className="panel space-y-4 p-6">
+            <h2 className="font-display text-lg font-semibold tracking-[-0.01em]">Look & style</h2>
             <div className="space-y-2">
               <Label className="text-xs">Paper</Label>
               <div className="flex flex-wrap gap-1.5">
@@ -1144,17 +1167,13 @@ function PrintExamPage() {
               )}
               <div className="mt-3">
                 <MarginControl
-                  value={resolvePrintMargins(
-                    options.margins,
-                    undefined,
-                    PRINT_MARGIN_HALF_INCH_MM,
-                  )}
+                  value={resolvePrintMargins(options.margins, undefined, PRINT_MARGIN_HALF_INCH_MM)}
                   onChange={(margins) => set({ margins })}
                 />
               </div>
               <p className="text-[11px] leading-4 text-muted-foreground">
-                The margins above are the margins that print — pick “Margins:
-                None” when printing and the paper still sits inside them.
+                The margins above are the margins that print — pick “Margins: None” when printing
+                and the paper still sits inside them.
               </p>
             </div>
             <div className="space-y-2">
@@ -1320,8 +1339,10 @@ function PrintExamPage() {
             </div>
           </section>
 
-          <section className="panel space-y-4 p-5">
-            <h2 className="text-sm font-semibold">Header & layout</h2>
+          <section className="panel space-y-4 p-6">
+            <h2 className="font-display text-lg font-semibold tracking-[-0.01em]">
+              Header & layout
+            </h2>
 
             <div className="space-y-2">
               <Label className="text-xs">Exam title</Label>
@@ -1536,7 +1557,7 @@ function PrintExamPage() {
               )}
             </div>
             {!bulkPapers?.length ? (
-              <div className="panel grid place-items-center p-10 text-center">
+              <div className="empty-state">
                 <Layers className="size-7 text-muted-foreground" />
                 <p className="mt-3 max-w-sm text-sm text-muted-foreground">
                   Choose how many papers you need, then generate them. Every paper gets its own
@@ -1555,8 +1576,8 @@ function PrintExamPage() {
                       className={cn(
                         "press rounded-lg border px-3 py-2 text-left text-xs transition-colors",
                         previewBulk === index
-                          ? "border-primary bg-primary/10"
-                          : "border-border hover:border-primary/40",
+                          ? "border-primary bg-primary/10 shadow-sheet"
+                          : "border-border bg-surface hover:border-primary/40 hover:shadow-sheet",
                       )}
                     >
                       <span className="block font-semibold">Paper {paper.paperNumber}</span>

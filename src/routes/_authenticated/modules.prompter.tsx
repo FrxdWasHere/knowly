@@ -165,6 +165,7 @@ function ModulePrompter() {
   return (
     <AppPage>
       <PageHeader
+        eyebrow="Prompt Forge"
         title="Prompt Studio · Module"
         description="Shape a standalone, textbook-style learning resource, then copy the instructions into the AI you use. Bring the finished module back through Import a module."
         action={
@@ -188,7 +189,7 @@ function ModulePrompter() {
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-4">
-          <div className="panel space-y-3 p-5">
+          <div className="panel space-y-3 p-6">
             <h3 className="font-display text-sm font-semibold">Module brief</h3>
             <SmartModeToggle
               enabled={smartMode.config.enabled}
@@ -246,7 +247,7 @@ function ModulePrompter() {
               <div className="space-y-1.5">
                 <Label>Difficulty</Label>
                 <select
-                  className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
+                  className="min-h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-sm"
                   value={difficultyAuto ? "auto" : difficulty}
                   onChange={(e) => {
                     if (e.target.value === "auto") {
@@ -310,7 +311,7 @@ function ModulePrompter() {
                 placeholder="Paste notes or source text here. You can combine this with Smart Mode uploads."
               />
             </div>
-            <div className="space-y-3 rounded-xl border border-border p-4">
+            <div className="panel-quiet space-y-3 p-5">
               <div>
                 <h3 className="text-sm font-semibold">Length and detail</h3>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -353,7 +354,7 @@ function ModulePrompter() {
             </div>
           </div>
 
-          <div className="panel space-y-3 p-5">
+          <div className="panel space-y-3 p-6">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-sm font-semibold">Blurb toolkit</h3>
               <Button size="sm" variant="outline" onClick={addBlurb}>
@@ -405,7 +406,7 @@ function ModulePrompter() {
             <h3 className="font-display text-sm font-semibold">Your instructions, ready to copy</h3>
             <Badge variant="outline">Outputs one JSON file</Badge>
           </div>
-          <div className="panel p-4">
+          <div className="panel p-6">
             <Textarea
               value={prompt}
               readOnly

@@ -101,6 +101,8 @@ export const DEFAULT_SETTINGS: Settings = {
   radius: 1,
   buttonSize: "default",
   animationSpeed: 1,
+  // Device-local (see types.ts): this default is only the never-set-on-
+  // this-device fallback; the store mirrors the device value over it.
   potatoMode: false,
   // Dark mode is setting-gated: new installs start light until the sweep
   // passes, and the user picks light / dark / system explicitly.

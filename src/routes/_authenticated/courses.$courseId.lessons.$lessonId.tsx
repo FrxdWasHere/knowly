@@ -357,10 +357,12 @@ function CourseLessonPage() {
   if (!course || !found || !lessonState) {
     return (
       <AppPage>
-        <div className="panel mx-auto max-w-lg p-8 text-center">
-          <BookOpenCheck className="mx-auto size-8 text-muted-foreground" />
-          <h1 className="mt-4 font-display text-xl font-semibold">Lesson not found</h1>
-          <Button asChild className="mt-5">
+        <div className="empty-state mx-auto max-w-lg">
+          <span className="icon-tile size-14 bg-primary/10 text-primary">
+            <BookOpenCheck className="size-6" aria-hidden />
+          </span>
+          <h1 className="font-display text-xl font-semibold text-foreground">Lesson not found</h1>
+          <Button asChild className="mt-2 press">
             <Link to="/courses">Back to courses</Link>
           </Button>
         </div>
@@ -465,13 +467,13 @@ function CourseLessonPage() {
   return (
     <AppPage>
       <div className="mx-auto w-full max-w-[1400px]">
-        <header className="mb-4 flex flex-wrap items-start justify-between gap-4">
+        <header className="panel anim-fade-up mb-5 flex flex-wrap items-start justify-between gap-4 p-6 sm:p-8">
           <div className="min-w-0 flex-1 basis-72">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+            <div className="eyebrow flex flex-wrap items-center gap-1.5">
               <Link
                 to="/courses/$courseId"
                 params={{ courseId: course.id }}
-                className="transition-colors hover:text-foreground"
+                className="press inline-flex min-h-11 items-center transition-colors hover:text-foreground"
               >
                 <MathText text={course.title} />
               </Link>
@@ -480,18 +482,18 @@ function CourseLessonPage() {
                 <MathText text={module.title} />
               </span>
             </div>
-            <div className="mt-3 flex items-start gap-3">
+            <div className="mt-1 flex items-start gap-4">
               <span
-                className="grid size-12 shrink-0 place-items-center rounded-2xl text-2xl ring-1 ring-border"
+                className="icon-tile size-14 shrink-0 border border-border text-2xl shadow-sheet"
                 style={{ background: `color-mix(in oklab, ${course.color} 11%, transparent)` }}
               >
                 {course.emoji || "📘"}
               </span>
               <div className="min-w-0">
-                <h1 className="font-display text-2xl font-semibold leading-tight sm:text-3xl">
+                <h1 className="font-display text-3xl font-bold leading-[1.08] tracking-[-0.03em] sm:text-4xl">
                   <MathText text={lesson.title} />
                 </h1>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Badge variant="outline">
                     Lesson {currentIndex + 1} of {flatLessons.length}
                   </Badge>
@@ -558,10 +560,8 @@ function CourseLessonPage() {
           </div>
         </header>
 
-        <div className="mb-6 flex items-center gap-3 border-b border-border/70 pb-4">
-          <span className="shrink-0 text-xs font-semibold text-muted-foreground">
-            Course progress
-          </span>
+        <div className="panel-quiet mb-8 flex flex-wrap items-center gap-3 p-4 sm:px-5">
+          <span className="kpi-label shrink-0">Course progress</span>
           <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2">
             <div
               className="h-full w-full origin-left rounded-full transition-transform duration-(--motion-entrance) ease-(--ease-out-paper)"
@@ -571,7 +571,7 @@ function CourseLessonPage() {
               }}
             />
           </div>
-          <span className="shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">
+          <span className="chip shrink-0 tabular-nums">
             {completedLessons}/{flatLessons.length} lessons
           </span>
         </div>
@@ -619,9 +619,7 @@ function CourseLessonPage() {
               </div>
               {/* Desktop: sticky outline */}
               <nav className="hidden lg:block" aria-label="Lesson contents">
-                <h2 className="mb-2 px-2 text-[0.72rem] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-                  In this lesson
-                </h2>
+                <h2 className="eyebrow mb-3 px-2">In this lesson</h2>
                 <OutlineList
                   headings={lessonHeadings}
                   showObjectives={lesson.objectives.length > 0}
@@ -641,8 +639,8 @@ function CourseLessonPage() {
                 data-document-table-style={getDocumentThemeDesign(documentTheme).tableStyle}
                 style={documentThemeStyle(documentTheme, "screen", course.color)}
               >
-                <div className="mx-auto w-full max-w-[74ch] px-5 py-6 sm:px-8 sm:py-8">
-                  <div className="border-b border-border/70 pb-6">
+                <div className="mx-auto w-full max-w-[74ch] px-5 py-8 sm:px-10 sm:py-10">
+                  <div className="border-b border-border pb-8">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="outline">Module {course.modules.indexOf(module) + 1}</Badge>
                       {lesson.objectives.length > 0 && (
@@ -652,7 +650,7 @@ function CourseLessonPage() {
                       )}
                     </div>
                     {lesson.summary ? (
-                      <p className="mt-3 max-w-3xl text-sm leading-7 text-muted-foreground">
+                      <p className="mt-4 max-w-[65ch] text-[15px] leading-7 text-muted-foreground">
                         <MathText text={lesson.summary} />
                       </p>
                     ) : (
@@ -662,18 +660,18 @@ function CourseLessonPage() {
                     )}
                   </div>
 
-                  <div className="pt-6">
+                  <div className="pt-8">
                     {/* Objectives — flowing section, no card (module reader parity).
                   The outline links here via #objectives. */}
                     {lesson.objectives.length > 0 && (
-                      <section className="mb-8">
+                      <section className="panel-quiet mb-10 p-5 sm:p-6">
                         <h2
                           id="objectives"
-                          className="scroll-mt-24 font-display text-lg font-semibold"
+                          className="scroll-mt-24 font-display text-xl font-semibold tracking-tight"
                         >
                           Objectives
                         </h2>
-                        <ul className="mt-2 space-y-1.5 pl-1 text-sm">
+                        <ul className="mt-4 space-y-2.5 text-sm leading-6">
                           {lesson.objectives.map((objective) => (
                             <li key={objective} className="flex items-start gap-2">
                               <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
@@ -687,23 +685,25 @@ function CourseLessonPage() {
                     )}
 
                     {lesson.blocks.length === 0 ? (
-                      <div className="py-10 text-center">
-                        <BookOpen className="mx-auto size-7 text-primary" />
-                        <h2 className="mt-3 font-display text-lg font-semibold">
+                      <div className="empty-state">
+                        <span className="icon-tile size-14 bg-primary/10 text-primary">
+                          <BookOpen className="size-6" aria-hidden />
+                        </span>
+                        <h2 className="font-display text-xl font-semibold text-foreground">
                           This lesson is a shell
                         </h2>
-                        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
+                        <p className="max-w-md text-sm leading-6">
                           Add content in the editor, or generate a lesson pack with Course Forge and
                           import it.
                         </p>
-                        <Button asChild variant="outline" className="mt-4">
+                        <Button asChild variant="outline" className="press mt-2">
                           <Link to="/courses/$courseId/edit" params={{ courseId: course.id }}>
                             Open editor
                           </Link>
                         </Button>
                       </div>
                     ) : (
-                      <div className="space-y-5">
+                      <div className="space-y-7">
                         {lesson.blocks.map((block) => (
                           <LessonBlock
                             key={block.id}
@@ -728,21 +728,21 @@ function CourseLessonPage() {
                     )}
 
                     {checkpointQuestions.length > 0 && (
-                      <section className="mt-10 border-t border-border pt-8">
+                      <section className="mt-12 border-t border-border pt-10">
                         <div className="mb-4 flex items-center gap-2">
-                          <span className="grid size-8 place-items-center rounded-xl bg-primary/10 text-primary">
+                          <span className="icon-tile size-11 bg-primary/10 text-primary">
                             <ClipboardCheck className="size-4" />
                           </span>
                           <div>
-                            <h2 className="font-display text-xl font-semibold">
+                            <h2 className="font-display text-2xl font-semibold tracking-tight">
                               Check your understanding
                             </h2>
-                            <p className="text-xs text-muted-foreground">
+                            <p className="mt-1 text-sm text-muted-foreground">
                               Answer each checkpoint to feed your course review schedule.
                             </p>
                           </div>
                         </div>
-                        <div className="space-y-8">
+                        <div className="space-y-4">
                           {checkpointQuestions.map((question, index) => (
                             <Checkpoint
                               key={question.id}
@@ -764,7 +764,7 @@ function CourseLessonPage() {
                       </section>
                     )}
 
-                    <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+                    <div className="panel-quiet mt-12 flex flex-wrap items-center justify-between gap-3 p-4">
                       {previous ? (
                         <Button asChild variant="outline" size="sm">
                           <Link
@@ -789,15 +789,17 @@ function CourseLessonPage() {
                 </div>
               </article>
 
-              <aside className="space-y-8 xl:sticky xl:top-24 xl:self-start">
-                <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
-                  <div className="flex items-center gap-2">
-                    <NotebookPen className="size-4 text-primary" />
+              <aside className="space-y-5 xl:sticky xl:top-24 xl:self-start">
+                <section className="panel p-5 sm:p-6">
+                  <div className="flex items-center gap-2.5">
+                    <span className="icon-tile size-9 bg-primary/10 text-primary">
+                      <NotebookPen className="size-4" aria-hidden />
+                    </span>
                     <h2 className="font-display text-base font-semibold">Lesson notebook</h2>
                   </div>
                   {notebook ? (
                     <>
-                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                      <p className="mt-3 text-sm leading-6 text-muted-foreground">
                         {notebook.title} · {notebook.pageIds.length} pages
                       </p>
                       <Button asChild variant="outline" size="sm" className="mt-3 w-full">
@@ -808,7 +810,7 @@ function CourseLessonPage() {
                     </>
                   ) : (
                     <>
-                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                      <p className="mt-3 text-sm leading-6 text-muted-foreground">
                         Create a linked notebook for handwriting, PDFs and study pages.
                       </p>
                       <Button
@@ -825,22 +827,22 @@ function CourseLessonPage() {
                   )}
                 </section>
 
-                <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
+                <section className="panel p-5 sm:p-6">
                   <h2 className="font-display text-base font-semibold">Quick notes</h2>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  <p className="mt-3 text-sm leading-6 text-muted-foreground">
                     Saved with this lesson. Use the notebook for handwriting and pages.
                   </p>
                   <Textarea
                     value={notes}
                     onChange={(event) => saveNotes(event.target.value)}
                     placeholder="Write a summary, questions to ask, or what to review…"
-                    className="mt-3 min-h-48 bg-surface/40"
+                    className="mt-4 min-h-48"
                   />
                 </section>
 
-                <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
+                <section className="panel p-5 sm:p-6">
                   <h2 className="font-display text-base font-semibold">Lesson progress</h2>
-                  <div className="mt-3 space-y-2.5 text-sm">
+                  <div className="panel-quiet mt-4 space-y-3 p-4 text-sm">
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-muted-foreground">Status</span>
                       <Badge
@@ -902,11 +904,11 @@ function LessonBlock({
             src={block.url}
             referrerPolicy="no-referrer"
             alt={block.alt ?? ""}
-            className="mx-auto max-h-[520px] rounded-xl border border-border object-contain"
+            className="mx-auto max-h-[520px] rounded-2xl border border-border object-contain shadow-sheet"
           />
         )}
         {block.caption && (
-          <figcaption className="mt-2 text-center text-xs text-muted-foreground">
+          <figcaption className="mt-3 text-center text-sm text-muted-foreground">
             <MathText text={block.caption} />
           </figcaption>
         )}
@@ -918,7 +920,7 @@ function LessonBlock({
     return (
       <div
         className={cn(
-          "border-l-4 py-1 pl-4 sm:pl-5",
+          "rounded-2xl border border-l-4 p-5 sm:p-6",
           block.type === "example"
             ? "border-success/60 bg-success/[0.06]"
             : block.tone === "warning"
@@ -1039,10 +1041,8 @@ function Checkpoint({
   };
 
   return (
-    <div className="border-t border-border/70 pt-6 first:border-t-0 first:pt-0">
-      <p className="text-xs font-semibold text-muted-foreground">
-        Checkpoint {index + 1}
-      </p>
+    <div className="panel-quiet p-5 first:pt-5 sm:p-6">
+      <p className="eyebrow">Checkpoint {index + 1}</p>
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         <Badge variant="outline">{TYPE_LABELS[question.type]}</Badge>
         {question.concept && (
@@ -1052,7 +1052,7 @@ function Checkpoint({
         )}
         {question.difficulty && <Badge variant="outline">{question.difficulty}</Badge>}
       </div>
-      <p className="mt-3 font-medium leading-6">
+      <p className="mt-4 text-[15px] font-medium leading-7">
         <MathText text={question.question} />
       </p>
 
@@ -1068,12 +1068,12 @@ function Checkpoint({
                 submit(option);
               }}
               className={cn(
-                "min-h-11 rounded-xl border px-3 py-2 text-left text-sm transition-colors",
+                "press min-h-11 rounded-2xl border bg-surface px-4 py-3 text-left text-sm shadow-sheet transition-colors",
                 result !== null && option === displayQuestion.answer
                   ? "border-success/50 bg-success/15 text-success"
                   : result !== null
                     ? "border-border opacity-60"
-                    : "border-border bg-background hover:border-primary/40",
+                    : "border-border hover:border-primary/40 hover:bg-surface-2",
               )}
             >
               <MathText text={option} />
@@ -1112,7 +1112,7 @@ function Checkpoint({
               Reveal answer
             </Button>
           ) : (
-            <div className="border-l-4 border-primary/40 bg-primary/[0.05] p-3 pl-4 text-sm leading-6">
+            <div className="panel border-primary/25 bg-primary/5 p-5 text-sm leading-6">
               <p>
                 <MathText text={displayAnswer(question)} />
               </p>
@@ -1137,7 +1137,7 @@ function Checkpoint({
             onChange={(event) => setValue(event.target.value)}
             disabled={result !== null}
             placeholder="Your answer…"
-            className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary"
+            className="min-h-11 min-w-0 flex-1 rounded-full border border-input bg-surface px-4 text-sm shadow-sheet outline-none transition-colors focus:border-primary"
             onKeyDown={(event) => {
               if (event.key === "Enter" && value.trim()) submit(value);
             }}
@@ -1174,11 +1174,11 @@ function Checkpoint({
       {result !== null && (
         <div
           className={cn(
-            "mt-3 rounded-xl border p-3 text-sm leading-6",
+            "mt-4 rounded-2xl border p-4 text-sm leading-6",
             result ? "border-success/30 bg-success/10" : "border-destructive/30 bg-destructive/10",
           )}
         >
-          <p className="font-medium">{result ? "Correct" : "Not quite"}</p>
+          <p className="font-display text-base font-semibold">{result ? "Correct" : "Not quite"}</p>
           <p className="mt-1 text-muted-foreground">
             Answer:{" "}
             <span className="font-medium text-foreground">

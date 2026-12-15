@@ -7,7 +7,6 @@ import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -82,6 +81,7 @@ function LabelsPage() {
   return (
     <div className="max-w-3xl">
       <PageHeader
+        eyebrow="Library"
         title="Binder Labels"
         description="Colour-code your library like sticky tabs in a binder — group decks, courses and papers your way."
         action={
@@ -92,29 +92,31 @@ function LabelsPage() {
       />
 
       {state.labels.length === 0 ? (
-        <div className="panel grid place-items-center p-16 text-center">
-          <Tag className="mx-auto size-8 text-muted-foreground" />
-          <h2 className="mt-4 font-display text-xl font-semibold">No labels yet</h2>
-          <p className="mt-2 max-w-md text-sm text-muted-foreground">
+        <div className="empty-state">
+          <span className="icon-tile size-14 bg-primary/10 text-primary">
+            <Tag className="size-6" aria-hidden />
+          </span>
+          <h2 className="font-display text-xl font-semibold text-foreground">No labels yet</h2>
+          <p className="max-w-md text-sm leading-6">
             Make a few — like “Term 1”, “Exam board”, or “Needs practice” — then stick them on any
             deck or course and filter your library by them.
           </p>
-          <Button className="mt-6" onClick={() => setDraft(emptyDraft())}>
+          <Button className="press mt-2" onClick={() => setDraft(emptyDraft())}>
             <Plus /> Create a label
           </Button>
         </div>
       ) : (
-        <div className="grid gap-3">
+        <div className="grid gap-3 stagger">
           {state.labels.map((label) => {
             const count = counts(label.id);
             return (
               <div
                 key={label.id}
-                className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface/60 px-4 py-3"
+                className="panel block-hover flex flex-wrap items-center gap-3.5 p-4 sm:px-5"
               >
                 <span
                   className={cn(
-                    "grid size-9 shrink-0 place-items-center rounded-xl text-base",
+                    "icon-tile size-11 shrink-0 border border-border text-base",
                     LABEL_COLORS.includes(label.color) && "bg-surface-2",
                   )}
                   style={{ background: labelChipBg(label.color) }}
@@ -122,12 +124,12 @@ function LabelsPage() {
                   {label.emoji || "🏷️"}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">{label.name}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="font-display text-base font-semibold">{label.name}</p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
                     stuck on {count} {count === 1 ? "item" : "items"}
                   </p>
                 </div>
-                <div className="flex gap-1.5">
+                <div className="flex gap-1">
                   <Button
                     variant="ghost"
                     size="icon"
@@ -155,7 +157,7 @@ function LabelsPage() {
               </div>
             );
           })}
-          <p className="mt-2 text-xs text-muted-foreground">
+          <p className="mt-3 text-sm leading-6 text-muted-foreground">
             Removing a label unsticks it from everything — your decks, courses and papers stay put.
           </p>
         </div>
@@ -175,7 +177,7 @@ function LabelsPage() {
             </DialogDescription>
           </DialogHeader>
           {draft && (
-            <div className="grid gap-4">
+            <div className="grid gap-5">
               <div className="grid grid-cols-[72px_1fr] gap-3">
                 <div className="space-y-2">
                   <Label htmlFor="label-emoji">Icon</Label>
@@ -204,10 +206,11 @@ function LabelsPage() {
                   onChange={(color) => setDraft({ ...draft, color: color as BinderLabelColor })}
                 />
               </div>
-              <div>
-                <Badge variant="outline" className="px-2 py-1">
+              <div className="panel-quiet p-4">
+                <p className="eyebrow mb-2.5">Preview</p>
+                <span className="chip px-3 py-1.5 text-sm">
                   {draft.emoji} {draft.name || "Preview"}
-                </Badge>
+                </span>
               </div>
             </div>
           )}

@@ -38,17 +38,21 @@ function SharePreviewPage() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-background px-4 py-10">
-      <section className="w-full max-w-md rounded-3xl border border-border bg-card p-7 text-center shadow-sm">
-        <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
+    <main className="relative grid min-h-screen place-items-center bg-background px-5 py-10">
+      <div aria-hidden className="dot-grid-soft pointer-events-none absolute inset-0" />
+      <section className="panel anim-fade-up relative w-full max-w-md p-8 text-center shadow-float sm:p-10">
+        <p className="eyebrow">Share preview</p>
+        <div className="icon-tile mx-auto mt-5 size-14 bg-primary/10 text-primary">
           <BookOpen className="size-5" />
         </div>
-        <h1 className="mt-4 font-display text-xl font-semibold">This preview has expired</h1>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+        <h1 className="mt-5 font-display text-2xl font-bold tracking-tight">
+          This preview has expired
+        </h1>
+        <p className="mt-3 text-sm leading-6 text-muted-foreground">
           Share previews only live in this development session. Reopen the content and start a new
           preview.
         </p>
-        <Button asChild className="mt-5">
+        <Button asChild size="lg" className="press mt-6">
           <Link to="/dashboard">Back to Knowly</Link>
         </Button>
       </section>

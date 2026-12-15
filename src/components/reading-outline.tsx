@@ -86,17 +86,17 @@ export function OutlineList({
   };
 
   return (
-    <ol className="space-y-0.5">
+    <ol className="space-y-1">
       {showObjectives && (
         <li>
           <a
             href="#objectives"
             onClick={(event) => handleNavigate(event, "objectives")}
             className={cn(
-              "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-foreground/5",
+              "press relative flex min-h-11 items-center gap-2 rounded-2xl px-3 py-2 text-sm transition-colors hover:bg-surface-2",
               activeId === "objectives"
-                ? "bg-primary/10 font-medium text-primary"
-                : "text-foreground/80",
+                ? "bg-primary/10 font-semibold text-primary before:absolute before:left-0 before:top-1/2 before:h-5 before:w-1 before:-translate-y-1/2 before:rounded-full before:bg-primary"
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             <Check className="size-3.5 shrink-0" /> Objectives
@@ -126,10 +126,10 @@ export function OutlineList({
               href={`#${heading.id}`}
               onClick={(event) => handleNavigate(event, heading.id)}
               className={cn(
-                "block rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-foreground/5",
+                "press relative block min-h-11 rounded-2xl px-3 py-2 text-sm leading-6 transition-colors hover:bg-surface-2",
                 activeId === heading.id
-                  ? "bg-primary/10 font-medium text-primary"
-                  : "text-foreground/80",
+                  ? "bg-primary/10 font-semibold text-primary before:absolute before:left-0 before:top-1/2 before:h-5 before:w-1 before:-translate-y-1/2 before:rounded-full before:bg-primary"
+                  : "text-muted-foreground hover:text-foreground",
                 heading.level === 1 && "font-medium",
               )}
             >
@@ -138,7 +138,7 @@ export function OutlineList({
                   under the heading, filled by how far through that
                   section the reader has got. */}
               <span
-                className="mt-1 block h-0.5 overflow-hidden rounded-full bg-foreground/10"
+                className="mt-1.5 block h-0.5 overflow-hidden rounded-full bg-surface-hover"
                 role="progressbar"
                 aria-label={`Read ${Math.round(fraction * 100)}% of ${heading.text}`}
                 aria-valuenow={Math.round(fraction * 100)}

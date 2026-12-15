@@ -12,6 +12,7 @@ import {
   recoverCorruptState,
   discardCorruptState,
   type CorruptStateInfo,
+  withoutDeviceLocalSettings,
 } from "@/store/knowly";
 import { saveAvatar } from "@/lib/avatar-store";
 import { saveWallpaper } from "@/lib/wallpaper-store";
@@ -95,7 +96,7 @@ function SnapshotsPage() {
       createdAt: Date.now(),
       deckCount: state.decks.length,
       cardCount,
-      data: state,
+      data: withoutDeviceLocalSettings(state),
     };
     const list = [snap, ...loadRestorePoints()].slice(0, 20);
     // Item #85: the save can fail when localStorage is full — offer the
@@ -182,7 +183,10 @@ function SnapshotsPage() {
 
   const download = (snap: RestorePoint) => {
     const blob = new Blob([JSON.stringify(snap.data, null, 2)], { type: "application/json" });
-    void downloadOrShare(blob, `knowly-backup-${new Date(snap.createdAt).toISOString().slice(0, 10)}.json`);
+    void downloadOrShare(
+      blob,
+      `knowly-backup-${new Date(snap.createdAt).toISOString().slice(0, 10)}.json`,
+    );
   };
 
   const uploadFile = async (file: File) => {
@@ -219,6 +223,7 @@ function SnapshotsPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Your data"
         title="Snapshots & Backup"
         description="Save a restore point before big changes, or download a backup file. Restore points sync to your account when signed in."
         action={
@@ -234,7 +239,7 @@ function SnapshotsPage() {
                   e.target.value = "";
                 }}
               />
-              <span className="press inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-border bg-surface px-4 text-sm font-medium hover:border-primary/50">
+              <span className="press inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-border bg-surface px-5 text-sm font-semibold shadow-sheet transition-paper hover:-translate-y-0.5 hover:shadow-lift">
                 <Upload className="size-4" /> Import backup
               </span>
             </label>
@@ -245,29 +250,29 @@ function SnapshotsPage() {
         }
       />
 
-      <section className="mb-6 grid gap-3 sm:grid-cols-3">
-        <div className="panel p-5">
-          <p className="font-display text-2xl font-bold">{state.decks.length}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Decks right now</p>
+      <section className="bento-grid mb-6 sm:grid-cols-3">
+        <div className="bento-cell">
+          <p className="kpi-value">{state.decks.length}</p>
+          <p className="kpi-label mt-2">Decks right now</p>
         </div>
-        <div className="panel p-5">
-          <p className="font-display text-2xl font-bold">{cardCount}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Cards right now</p>
+        <div className="bento-cell">
+          <p className="kpi-value">{cardCount}</p>
+          <p className="kpi-label mt-2">Cards right now</p>
         </div>
-        <div className="panel p-5">
-          <p className="font-display text-2xl font-bold">{snapshots.length}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Saved snapshots</p>
+        <div className="bento-cell">
+          <p className="kpi-value">{snapshots.length}</p>
+          <p className="kpi-label mt-2">Saved snapshots</p>
         </div>
       </section>
 
       {notice && (
-        <div className="mb-6 rounded-lg border border-primary/40 bg-primary/10 px-4 py-3 text-sm">
+        <div className="mb-6 rounded-2xl border border-primary/30 bg-primary/10 px-5 py-4 text-sm">
           {notice}
         </div>
       )}
 
       {loadFailed && (
-        <div className="mb-6 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
+        <div className="mb-6 rounded-2xl border border-destructive/30 bg-destructive/10 px-5 py-4 text-sm">
           <p className="font-medium">Your saved library couldn&apos;t be loaded.</p>
           <p className="mt-1 text-muted-foreground">
             Knowly started empty and a copy of the unreadable data was preserved, so nothing has
@@ -280,14 +285,13 @@ function SnapshotsPage() {
       )}
 
       {corrupt && (
-        <div className="mb-6 rounded-xl border border-amber-500/40 bg-amber-500/10 p-5">
+        <div className="mb-6 rounded-3xl border border-warning/40 bg-warning/10 p-6">
           <p className="flex items-center gap-2 font-medium">
-            <AlertTriangle className="size-4 shrink-0" />
-            A preserved copy of your library was found
+            <AlertTriangle className="size-4 shrink-0" />A preserved copy of your library was found
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Knowly couldn&apos;t read your saved library, so it kept the unreadable copy instead
-            of overwriting it.
+            Knowly couldn&apos;t read your saved library, so it kept the unreadable copy instead of
+            overwriting it.
             {corrupt.savedAt ? ` Preserved ${fmt(corrupt.savedAt)} · ` : " "}
             {fmtSize(corrupt.size)}
             {corrupt.deckCount !== null
@@ -308,7 +312,7 @@ function SnapshotsPage() {
 
       <div className="grid gap-3">
         {!loaded ? null : snapshots.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border p-10 text-center">
+          <div className="empty-state">
             <Camera className="mx-auto mb-3 size-8 text-muted-foreground" />
             <p className="font-medium">No snapshots yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -319,7 +323,7 @@ function SnapshotsPage() {
           snapshots.map((snap) => (
             <div
               key={snap.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/70 p-5"
+              className="flex flex-wrap items-center justify-between gap-3 panel p-6"
             >
               <div>
                 <p className="font-medium">{fmt(snap.createdAt)}</p>

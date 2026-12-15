@@ -22,10 +22,10 @@ export function AutoChoice({
       aria-pressed={active}
       onClick={onToggle}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+        "press inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
         active
-          ? "border-primary bg-primary/15 text-primary"
-          : "border-border text-muted-foreground hover:border-primary/60 hover:text-foreground",
+          ? "border-primary/60 bg-primary/10 font-semibold text-primary shadow-sheet"
+          : "border-border bg-surface text-muted-foreground hover:border-primary/50 hover:bg-surface-2 hover:text-foreground",
         className,
       )}
     >

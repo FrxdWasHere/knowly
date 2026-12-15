@@ -38,14 +38,16 @@ export function IosInstallSheet() {
     <div
       role="dialog"
       aria-label="Install Knowly on your iPhone"
-      className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md rounded-2xl border-[3px] border-border bg-surface p-4 shadow-[6px_6px_0_0_var(--shadow-ink)] sm:inset-x-auto sm:right-4 sm:w-[26rem]"
+      className="panel fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md p-6 shadow-float sm:inset-x-auto sm:right-4 sm:w-[26rem]"
     >
       <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/25">
+        <span className="icon-tile size-11 shrink-0 rounded-2xl bg-primary/10 text-primary">
           <Smartphone className="size-5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-display text-base font-bold">Install Knowly on your iPhone</p>
+          <p className="font-display text-lg font-semibold tracking-[-0.01em]">
+            Install Knowly on your iPhone
+          </p>
           <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">
             Add it to your home screen — it opens full-screen, works offline, and your library stays
             on your device.
@@ -55,7 +57,7 @@ export function IosInstallSheet() {
           type="button"
           onClick={dismiss}
           aria-label="Dismiss install help"
-          className="hit-44 grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5"
+          className="hit-44 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-paper hover:bg-surface-2"
         >
           <X className="size-4" />
         </button>
@@ -63,7 +65,7 @@ export function IosInstallSheet() {
       <ol className="mt-3 space-y-2">
         {IOS_INSTALL_STEPS.map((item) => (
           <li key={item.step} className="flex items-start gap-3 text-[13px] leading-5">
-            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
               {item.step}
             </span>
             <span>

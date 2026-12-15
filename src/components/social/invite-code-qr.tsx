@@ -39,7 +39,7 @@ export function InviteCodeQr({ code, size = 168 }: { code: string; size?: number
   if (failed || !dataUrl) {
     return (
       <div
-        className="grid place-items-center rounded-xl border border-border bg-surface text-center"
+        className="panel-quiet grid place-items-center text-center"
         style={{ width: size, height: size }}
       >
         <p className="px-3 text-xs leading-5 text-muted-foreground">
@@ -57,7 +57,7 @@ export function InviteCodeQr({ code, size = 168 }: { code: string; size?: number
       alt={`QR code for invite code ${code}`}
       width={size}
       height={size}
-      className="rounded-xl border border-border bg-white"
+      className="rounded-2xl border border-border bg-white p-2 shadow-sheet"
     />
   );
 }

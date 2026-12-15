@@ -180,6 +180,7 @@ function JournalPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Reflect"
         title="Study Journal"
         description="Write down what you covered, how it went, and what to fix next time. Everything stays on this device."
         action={
@@ -190,7 +191,7 @@ function JournalPage() {
       />
 
       {composing && (
-        <div className="anim-fade-up mb-8 rounded-xl border border-border bg-card/70 p-6">
+        <div className="anim-fade-up mb-8 panel p-6">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-display text-lg font-semibold">
               {editingId ? "Edit entry" : "New entry"}
@@ -339,7 +340,7 @@ function JournalPage() {
 
       <div className="grid gap-4">
         {filtered.length === 0 && (
-          <div className="rounded-xl border border-dashed border-border p-10 text-center">
+          <div className="empty-state">
             <NotebookPen className="mx-auto mb-3 size-8 text-muted-foreground" />
             <p className="font-medium">
               {entries.length === 0 ? "No journal entries yet" : "Nothing matches that search"}
@@ -364,12 +365,7 @@ function JournalPage() {
           const m = moodMeta(entry.mood);
           const session = entry.sessionId ? sessionById.get(entry.sessionId) : undefined;
           return (
-            <article
-              key={entry.id}
-              className={cn(
-                "anim-fade-up rounded-xl border border-border bg-card/70 p-5 transition-colors hover:border-primary/40",
-              )}
-            >
+            <article key={entry.id} className={cn("panel block-hover anim-fade-up p-6")}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h3 className="font-display text-lg font-semibold">
@@ -427,7 +423,7 @@ function JournalPage() {
       </div>
 
       {recentSessions.length > 0 && (
-        <div className="mt-10 rounded-xl border border-border bg-card/50 p-6">
+        <div className="mt-10 panel p-6">
           <h2 className="font-display text-lg font-semibold">Recent sessions</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Turn any session into a journal entry in one click.
@@ -436,7 +432,7 @@ function JournalPage() {
             {recentSessions.slice(0, 6).map((s) => (
               <div
                 key={s.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 px-4 py-3"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface-2/50 px-5 py-4"
               >
                 <div className="min-w-0 text-sm">
                   <p className="truncate font-medium">

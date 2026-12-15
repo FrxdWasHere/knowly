@@ -94,8 +94,8 @@ function Chip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "press rounded-full border border-border px-3 py-1.5 text-[13px] transition-colors",
-        active && "border-primary bg-primary/15 font-medium text-primary",
+        "press min-h-11 rounded-full border border-border bg-surface px-4 py-2 text-[13px] font-medium transition-paper hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary",
+        active && "border-primary/60 bg-primary/10 text-primary",
       )}
     >
       {children}
@@ -547,8 +547,9 @@ function SocialProfilePage() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-3xl">
       <PageHeader
+        eyebrow="Social"
         title="My social profile"
         description="Your Discord-style profile card — banner, avatar, About Me and live activity — with free customization for everyone. It starts from your local profile and syncs online when you're signed in."
         action={
@@ -560,9 +561,9 @@ function SocialProfilePage() {
         }
       />
 
-      <div className="space-y-6">
+      <div className="space-y-8">
         {!configured && (
-          <div className="rounded-2xl border border-border bg-card/80 p-4">
+          <div className="panel p-5 sm:p-6">
             <p className="text-sm leading-6 text-muted-foreground">
               Supabase isn&apos;t configured on this device, so this profile is saved locally only.
               It will sync to your friends once social is set up and you&apos;re signed in.
@@ -570,10 +571,13 @@ function SocialProfilePage() {
           </div>
         )}
         {configured && !user && !isDemoSession && (
-          <div className="rounded-2xl border border-border bg-card/80 p-4">
+          <div className="panel p-5 sm:p-6">
             <p className="text-sm leading-6 text-muted-foreground">
               You&apos;re not signed in, so this profile is saved locally only.{" "}
-              <Link to="/account" className="font-medium text-primary underline">
+              <Link
+                to="/account"
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
                 Sign in
               </Link>{" "}
               to share it with friends.
@@ -590,18 +594,18 @@ function SocialProfilePage() {
             activity={activity}
             friendsCount={friendsCount}
           />
-          <p className="mt-2 text-center text-xs leading-5 text-muted-foreground">
+          <p className="mt-3 text-center text-xs leading-5 text-muted-foreground">
             Live preview — change anything below and the card updates instantly.
           </p>
         </section>
 
         {/* Identity */}
-        <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
-          <div className="border-b border-border px-4 py-3">
-            <h2 className="font-display text-base font-bold">Identity</h2>
+        <section className="panel overflow-hidden">
+          <div className="border-b border-border px-5 py-4 sm:px-6">
+            <h2 className="font-display text-lg font-semibold tracking-tight">Identity</h2>
           </div>
-          <div className="space-y-5 px-4 py-4">
-            <div className="flex items-center gap-4">
+          <div className="space-y-6 px-5 py-6 sm:px-6">
+            <div className="panel-quiet flex flex-wrap items-center gap-4 px-5 py-4">
               <SocialAvatar
                 avatarEmoji={avatarEmoji}
                 avatarImage={avatarUrl}
@@ -609,7 +613,7 @@ function SocialProfilePage() {
                 size="lg"
               />
               <div>
-                <p className="flex items-center gap-1.5 font-display text-xl font-bold">
+                <p className="flex items-center gap-1.5 font-display text-xl font-semibold tracking-tight">
                   <span>{displayName.trim() || "Student"}</span>
                   {myProfile?.is_verified ? <VerifiedBadge /> : null}
                 </p>
@@ -635,8 +639,10 @@ function SocialProfilePage() {
                     }}
                     aria-pressed={avatarEmoji === e && !avatarUrl}
                     className={cn(
-                      "press grid size-10 place-items-center rounded-xl border border-transparent text-lg transition-paper",
-                      avatarEmoji === e && !avatarUrl && "scale-110 border-primary bg-primary/15",
+                      "press grid size-11 place-items-center rounded-2xl border border-transparent text-lg transition-paper hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary",
+                      avatarEmoji === e &&
+                        !avatarUrl &&
+                        "border-primary/60 bg-primary/10 ring-2 ring-primary/30",
                     )}
                   >
                     {e}
@@ -646,7 +652,7 @@ function SocialProfilePage() {
                   type="button"
                   onClick={() => avatarRef.current?.click()}
                   className={cn(
-                    "press inline-flex h-10 items-center gap-1.5 rounded-lg border-2 border-border bg-surface px-3 text-sm font-semibold transition-paper hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_0_var(--shadow-ink)]",
+                    "press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-surface px-4 text-sm font-semibold shadow-sheet transition-paper hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-primary",
                     avatarUrl && "border-primary bg-primary/10",
                   )}
                   title="Upload a custom image"
@@ -676,8 +682,9 @@ function SocialProfilePage() {
                   <button
                     type="button"
                     onClick={() => setAvatarImage(null)}
-                    className="text-muted-foreground transition-colors hover:text-foreground"
+                    className="hit-44 grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-destructive"
                     title="Remove custom avatar"
+                    aria-label="Remove custom avatar"
                   >
                     <X className="size-4" />
                   </button>
@@ -816,17 +823,20 @@ function SocialProfilePage() {
         </section>
 
         {/* Customize — Discord-style, free for everyone. No paywall, no tiers. */}
-        <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
-          <div className="border-b border-border px-4 py-3">
-            <h2 className="flex items-center gap-2 font-display text-base font-bold">
-              <Palette className="size-4 text-primary" aria-hidden /> Customize your profile
+        <section className="panel overflow-hidden">
+          <div className="border-b border-border px-5 py-4 sm:px-6">
+            <h2 className="flex items-center gap-3 font-display text-lg font-semibold tracking-tight">
+              <span className="icon-tile size-9 bg-primary/10 text-primary">
+                <Palette className="size-4" aria-hidden />
+              </span>{" "}
+              Customize your profile
             </h2>
             <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
               Banners, theme colours, avatar frames, nameplates and effects — all free, for
               everyone. Your card above previews every choice as you make it.
             </p>
           </div>
-          <div className="space-y-6 px-4 py-4">
+          <div className="space-y-7 px-5 py-6 sm:px-6">
             <div>
               <Label htmlFor="social-bio">About Me</Label>
               <Textarea
@@ -854,7 +864,7 @@ function SocialProfilePage() {
                     aria-pressed={banner === preset.id}
                     title={preset.label}
                     className={cn(
-                      "press h-12 w-20 rounded-xl border-2 transition-paper",
+                      "press h-14 w-24 rounded-2xl border transition-paper hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-primary",
                       banner === preset.id
                         ? "border-primary ring-2 ring-primary/40"
                         : "border-border",
@@ -938,7 +948,7 @@ function SocialProfilePage() {
                     aria-pressed={themeColor.toLowerCase() === preset.value}
                     title={preset.label}
                     className={cn(
-                      "press size-10 rounded-full border-2 transition-paper",
+                      "press size-11 rounded-full border transition-paper hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-primary",
                       themeColor.toLowerCase() === preset.value
                         ? "border-primary ring-2 ring-primary/40"
                         : "border-border",
@@ -1012,9 +1022,11 @@ function SocialProfilePage() {
         </section>
 
         {/* Showcase */}
-        <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
-          <div className="border-b border-border px-4 py-3">
-            <h2 className="font-display text-base font-bold">Showcase — what friends see</h2>
+        <section className="panel overflow-hidden">
+          <div className="border-b border-border px-5 py-4 sm:px-6">
+            <h2 className="font-display text-lg font-semibold tracking-tight">
+              Showcase — what friends see
+            </h2>
             <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
               Your XP and streaks, from your local progress. They sync to your online profile when
               you save.
@@ -1022,9 +1034,9 @@ function SocialProfilePage() {
           </div>
           <div className="grid grid-cols-3 divide-x divide-border">
             {showcase.map(({ icon: Icon, label, value, suffix }) => (
-              <div key={label} className="px-4 py-4 text-center">
+              <div key={label} className="px-4 py-6 text-center">
                 <Icon className="mx-auto size-5 text-primary" aria-hidden />
-                <p className="mt-2 font-display text-xl font-bold tabular-nums">
+                <p className="mt-2 font-display text-2xl font-bold tracking-tight tabular-nums">
                   {value.toLocaleString()}
                   {suffix ?? ""}
                 </p>
@@ -1040,13 +1052,15 @@ function SocialProfilePage() {
           </p>
         )}
 
-        <Button size="lg" className="w-full" onClick={() => void save()} loading={saving}>
-          {saving ? "Saving…" : "Save social profile"}
-        </Button>
-        <p className="text-center text-xs leading-5 text-muted-foreground">
-          Saving also updates your local profile, so your name and avatar stay the same everywhere —
-          online or offline.
-        </p>
+        <div className="panel sticky bottom-4 z-10 space-y-2.5 p-3 shadow-float">
+          <Button size="lg" className="w-full" onClick={() => void save()} loading={saving}>
+            {saving ? "Saving…" : "Save social profile"}
+          </Button>
+          <p className="px-2 text-center text-xs leading-5 text-muted-foreground">
+            Saving also updates your local profile, so your name and avatar stay the same everywhere
+            — online or offline.
+          </p>
+        </div>
       </div>
 
       <AvatarCropDialog

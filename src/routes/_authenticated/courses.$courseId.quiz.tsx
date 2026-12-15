@@ -34,8 +34,13 @@ export const Route = createFileRoute("/_authenticated/courses/$courseId/quiz")({
 function CourseQuizPage() {
   const { courseId } = Route.useParams();
   const { assessment } = Route.useSearch();
-  const { state, recordCourseAssessment, recordCourseQuestion, recordCourseQuestionStats, recordSession } =
-    useKnowly();
+  const {
+    state,
+    recordCourseAssessment,
+    recordCourseQuestion,
+    recordCourseQuestionStats,
+    recordSession,
+  } = useKnowly();
   const course = state.courses.find((item) => item.id === courseId);
   const assessmentList = useMemo(
     () =>
@@ -103,7 +108,7 @@ function CourseQuizPage() {
   if (!course) {
     return (
       <AppPage>
-        <div className="panel mx-auto max-w-lg p-8 text-center">
+        <div className="panel anim-fade-up mx-auto max-w-lg p-8 text-center sm:p-10">
           <FileQuestion className="mx-auto size-8 text-muted-foreground" />
           <h1 className="mt-4 font-display text-xl font-semibold">Course not found</h1>
           <Button asChild className="mt-5">
@@ -131,7 +136,7 @@ function CourseQuizPage() {
             </>
           }
         />
-        <div className="panel p-10 text-center text-sm text-muted-foreground">
+        <div className="empty-state p-10! text-sm">
           Add checkpoint questions or import an assessment to start practising.
         </div>
       </AppPage>
@@ -282,7 +287,7 @@ function CourseQuizPage() {
             </Button>
           }
         />
-        <div className="panel mx-auto max-w-2xl p-6 text-center sm:p-10">
+        <div className="panel anim-fade-up mx-auto max-w-2xl p-6 text-center sm:p-10">
           <span
             className={cn(
               "mx-auto grid size-20 place-items-center rounded-full",
@@ -291,7 +296,9 @@ function CourseQuizPage() {
           >
             <Trophy className="size-9" />
           </span>
-          <p className="mt-5 font-display text-5xl font-semibold">{result.percentage}%</p>
+          <p className="mt-5 font-display text-5xl font-bold tabular-nums tracking-tight">
+            {result.percentage}%
+          </p>
           <p className="mt-2 text-sm text-muted-foreground">
             {result.score} of {result.total} correct ·{" "}
             {result.passed ? "passed" : `needed ${selected?.passingScore ?? 80}%`}
@@ -301,7 +308,7 @@ function CourseQuizPage() {
               <div
                 key={`${answer.question.id}-${answerIndex}`}
                 className={cn(
-                  "rounded-xl border p-3 text-sm",
+                  "rounded-2xl border p-4 text-sm leading-6",
                   answer.correct
                     ? "border-success/30 bg-success/8"
                     : "border-destructive/30 bg-destructive/8",
@@ -362,14 +369,21 @@ function CourseQuizPage() {
       />
 
       <div className="mx-auto max-w-3xl">
-        <div className="mb-4 h-2 overflow-hidden rounded-full bg-surface-2">
+        <div
+          className="mx-1 mb-5 h-1.5 overflow-hidden rounded-full bg-surface-hover"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={index + 1}
+          aria-label="Quiz progress"
+        >
           <div
             className="h-full rounded-full bg-primary transition-paper"
             style={{ width: `${((index + 1) / total) * 100}%` }}
           />
         </div>
 
-        <div className="panel p-5 sm:p-8">
+        <div className="panel anim-fade-up p-6 sm:p-10">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline">{TYPE_LABELS[current.type]}</Badge>
             {current.concept && <Badge variant="outline">{current.concept}</Badge>}
@@ -380,22 +394,22 @@ function CourseQuizPage() {
               </Badge>
             )}
           </div>
-          <h1 className="mt-4 font-display text-2xl font-semibold leading-snug">
+          <h1 className="mt-5 break-words font-display text-2xl font-semibold leading-snug tracking-tight sm:text-[1.75rem]">
             <MathText text={current.question} />
           </h1>
 
           {current.type === "multiple-choice" && (
-            <div className="mt-5 grid gap-2 sm:grid-cols-2">
+            <div className="mt-7 grid gap-2.5 sm:grid-cols-2">
               {displayQuestion.options?.map((option) => (
                 <button
                   key={option}
                   type="button"
                   onClick={() => setValue(option)}
                   className={cn(
-                    "min-h-12 rounded-xl border px-4 py-3 text-left text-sm transition-colors",
+                    "press min-h-[52px] rounded-2xl border border-border bg-surface-2/40 px-4 py-3.5 text-left text-sm leading-6 transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                     value === option
-                      ? "border-primary/50 bg-primary/10 text-primary"
-                      : "border-border bg-background hover:border-primary/30",
+                      ? "border-primary/60 bg-primary/10 font-medium text-primary shadow-sheet"
+                      : "border-border",
                   )}
                 >
                   <MathText text={option} />
@@ -419,10 +433,8 @@ function CourseQuizPage() {
           )}
 
           {current.type === "flashcard" && (
-            <div className="mt-5 rounded-xl border border-border bg-surface-2/50 p-4">
-              <p className="text-xs font-semibold text-muted-foreground">
-                Answer
-              </p>
+            <div className="panel-quiet mt-6 p-5">
+              <p className="text-xs font-semibold text-muted-foreground">Answer</p>
               <p className="mt-2 text-sm leading-6">
                 <MathText text={current.answer} />
               </p>
@@ -454,7 +466,7 @@ function CourseQuizPage() {
                 value={value}
                 onChange={(event) => setValue(event.target.value)}
                 placeholder="Type your answer…"
-                className="mt-5 min-h-12 w-full rounded-xl border border-border bg-background px-4 text-sm outline-none focus:border-primary"
+                className="mt-6 min-h-[52px] w-full rounded-2xl border border-input bg-surface px-4 text-sm outline-none transition-paper placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/15"
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && canSubmit) submit();
                 }}

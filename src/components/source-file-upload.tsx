@@ -38,13 +38,11 @@ export function SourceFileUpload({
   const processFiles = useCallback(
     (newFiles: File[]) => {
       // Filter out unsupported files
-      const supportedFiles = newFiles.filter((file) =>
-        isSupportedFileType(file.type, file.name)
-      );
+      const supportedFiles = newFiles.filter((file) => isSupportedFileType(file.type, file.name));
 
       if (supportedFiles.length === 0) {
         alert(
-          "No supported files found. Please upload TXT, MD, PDF, DOCX, PPTX, RTF, or HTML files."
+          "No supported files found. Please upload TXT, MD, PDF, DOCX, PPTX, RTF, or HTML files.",
         );
         return;
       }
@@ -55,7 +53,9 @@ export function SourceFileUpload({
       const remaining = supportedFiles.length - allowedFiles.length;
 
       if (remaining > 0) {
-        alert(`Too many files. Only ${maxFiles} files are allowed. ${remaining} files were skipped.`);
+        alert(
+          `Too many files. Only ${maxFiles} files are allowed. ${remaining} files were skipped.`,
+        );
       }
 
       if (allowedFiles.length === 0) return;
@@ -65,7 +65,7 @@ export function SourceFileUpload({
 
       onFilesChange([...files, ...newFileEntries]);
     },
-    [files, onFilesChange, maxFiles]
+    [files, onFilesChange, maxFiles],
   );
 
   // Handle file selection
@@ -111,7 +111,7 @@ export function SourceFileUpload({
     (fileId: string) => {
       onFilesChange(files.filter((f) => f.id !== fileId));
     },
-    [files, onFilesChange]
+    [files, onFilesChange],
   );
 
   // Process all files
@@ -166,10 +166,10 @@ export function SourceFileUpload({
       {/* Upload Area */}
       <div
         className={cn(
-          "mb-6 rounded-lg border-2 border-dashed p-6 text-center transition-colors",
+          "mb-6 rounded-3xl border-[1.5px] border-dashed p-6 text-center transition-colors",
           isDragging
             ? "border-primary bg-primary/5"
-            : "border-border bg-surface-2/30 hover:bg-surface-2/50"
+            : "border-border bg-surface-2/30 hover:bg-surface-2/50",
         )}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -235,9 +235,7 @@ export function SourceFileUpload({
                 className="flex items-center gap-3 rounded-lg border border-border bg-surface-2/40 p-3"
               >
                 {/* File Icon */}
-                <div className="flex-shrink-0 rounded bg-primary/10 p-2">
-                  {getStatusIcon(file)}
-                </div>
+                <div className="flex-shrink-0 rounded bg-primary/10 p-2">{getStatusIcon(file)}</div>
 
                 {/* File Info */}
                 <div className="flex-1 min-w-0">
@@ -295,7 +293,8 @@ export function SourceFileUpload({
             <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive flex items-center gap-2">
               <AlertCircle className="size-4" />
               {files.filter((f) => f.processingStatus === "failed").length} file
-              {files.filter((f) => f.processingStatus === "failed").length !== 1 ? "s" : ""} failed to process
+              {files.filter((f) => f.processingStatus === "failed").length !== 1 ? "s" : ""} failed
+              to process
             </div>
           )}
         </div>

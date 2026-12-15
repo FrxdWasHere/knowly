@@ -17,10 +17,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Activity, EyeOff, GripVertical, RotateCcw, Swords, Trophy } from "lucide-react";
 import { useKnowly } from "@/store/knowly";
-import {
-  type DashboardPanelChrome,
-  type DashboardPanelId,
-} from "@/lib/dashboard-layout";
+import { type DashboardPanelChrome, type DashboardPanelId } from "@/lib/dashboard-layout";
 import { getCurrentUserId, isSocialConfigured } from "@/lib/social/social-client";
 import { getLeagueStandings, syncWeeklyXp, currentWeekStart } from "@/lib/social/leagues";
 import type { LeagueStandingWithProfile } from "@/lib/social/leagues";
@@ -57,24 +54,26 @@ function SocialWidget({
       data-dashboard-panel={id}
       style={{ order: chrome.order }}
       className={cn(
-        "panel group relative min-w-0 rounded-2xl border border-border/70 p-4 shadow-sm hover:shadow-md",
+        "panel group relative min-w-0 p-5 transition-shadow sm:p-6",
         chrome.spanClass,
-        chrome.dragging && "pointer-events-none z-20 opacity-60 shadow-lg",
+        chrome.dragging && "pointer-events-none z-20 opacity-60 shadow-float",
         className,
       )}
     >
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           <button
             type="button"
             {...chrome.gripProps}
-            className="grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10"
+            className="hit-44-sm -ml-1.5 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
           >
             <GripVertical className="size-4" />
           </button>
-          <h2 className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-            <Icon className="size-4 text-primary" />
-            {title}
+          <h2 className="eyebrow flex min-w-0 items-center gap-2.5">
+            <span className="icon-tile size-8 bg-primary/10 text-primary">
+              <Icon className="size-4" aria-hidden />
+            </span>
+            <span className="truncate">{title}</span>
           </h2>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -84,7 +83,7 @@ function SocialWidget({
               aria-label={`Reset ${title} to auto size`}
               title="Reset to auto size"
               onClick={chrome.onResetSize}
-              className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10"
+              className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
             >
               <RotateCcw className="size-3.5" />
             </button>
@@ -92,7 +91,7 @@ function SocialWidget({
           <button
             aria-label={`Hide ${title} widget`}
             onClick={() => onHide(id)}
-            className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground opacity-100 transition-colors hover:bg-black/5 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10"
+            className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground opacity-100 transition-colors hover:bg-surface-2 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
           >
             <EyeOff className="size-3.5" />
           </button>
@@ -103,7 +102,7 @@ function SocialWidget({
         <button
           type="button"
           {...chrome.resizeProps}
-          className="absolute bottom-1 right-1 hidden size-6 cursor-ew-resize touch-none place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-black/5 group-hover:opacity-100 group-focus-within:opacity-100 xl:grid dark:hover:bg-white/10"
+          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-ew-resize touch-none place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-surface-2 group-hover:opacity-100 group-focus-within:opacity-100 xl:grid"
         >
           <span className="block size-2.5 border-b-2 border-r-2 border-current" aria-hidden />
         </button>
@@ -184,7 +183,7 @@ export function DashboardSocialCards({
 
   const signInNote = (
     <p className="text-sm text-muted-foreground">
-      <Link to="/login" className="text-primary hover:underline">
+      <Link to="/login" className="font-medium text-primary underline-offset-4 hover:underline">
         Sign in
       </Link>{" "}
       to use social features.
@@ -217,7 +216,7 @@ export function DashboardSocialCards({
               <LeagueTable standings={standings} weekStart={weekStart} compact />
               <Link
                 to="/leagues"
-                className="mt-2 inline-block text-xs text-primary hover:underline"
+                className="mt-1 inline-flex min-h-11 items-center text-xs font-medium text-primary underline-offset-4 hover:underline"
               >
                 Open leagues →
               </Link>
@@ -244,7 +243,7 @@ export function DashboardSocialCards({
               <FeedList items={feed} />
               <Link
                 to="/activity"
-                className="mt-2 inline-block text-xs text-primary hover:underline"
+                className="mt-1 inline-flex min-h-11 items-center text-xs font-medium text-primary underline-offset-4 hover:underline"
               >
                 Full activity feed →
               </Link>
@@ -271,16 +270,22 @@ export function DashboardSocialCards({
                   No duels waiting. Challenge a friend to a deck and race them on it.
                 </p>
               ) : (
-                <ul className="space-y-1.5 text-sm">
+                <ul className="space-y-2 text-sm leading-6">
                   {pendingDuels.length > 0 && (
                     <li>
-                      <span className="font-bold">{pendingDuels.length}</span> challenge
+                      <span className="font-display font-semibold tabular-nums">
+                        {pendingDuels.length}
+                      </span>{" "}
+                      challenge
                       {pendingDuels.length === 1 ? "" : "s"} waiting for you
                     </li>
                   )}
                   {myTurnDuels.length > 0 && (
                     <li>
-                      <span className="font-bold">{myTurnDuels.length}</span> duel
+                      <span className="font-display font-semibold tabular-nums">
+                        {myTurnDuels.length}
+                      </span>{" "}
+                      duel
                       {myTurnDuels.length === 1 ? "" : "s"} waiting for your turn
                     </li>
                   )}
@@ -288,7 +293,7 @@ export function DashboardSocialCards({
               )}
               <Link
                 to="/duels"
-                className="mt-2 inline-block text-xs text-primary hover:underline"
+                className="mt-1 inline-flex min-h-11 items-center text-xs font-medium text-primary underline-offset-4 hover:underline"
               >
                 Open duels →
               </Link>

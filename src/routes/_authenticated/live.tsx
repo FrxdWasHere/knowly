@@ -153,33 +153,36 @@ function LiveHub() {
   return (
     <div>
       <PageHeader
+        eyebrow="Social"
         title="Live Rooms"
         description="Pick a deck, share a 6-letter code, and race your friends through the same questions — 10 points per correct answer, plus up to 5 for speed."
       />
 
       {!configured && (
-        <p className="mb-6 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+        <p className="mb-6 rounded-2xl border border-warning/50 bg-warning/10 px-5 py-4 text-sm text-foreground">
           Live rooms are off in this build — Supabase isn&apos;t configured, so there&apos;s no
           account to host or join with. Solo study still works as normal.
         </p>
       )}
 
       {error && (
-        <p className="mb-6 rounded-xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <p className="mb-6 rounded-2xl border border-destructive/40 bg-destructive/10 px-5 py-4 text-sm text-destructive">
           {error}
         </p>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <Plus className="size-5" />
+      <div className="grid gap-6 lg:grid-cols-2 xl:gap-8">
+        <section className="panel p-6 sm:p-7">
+          <h2 className="flex items-center gap-3 font-display text-xl font-semibold tracking-tight">
+            <span className="icon-tile size-10 bg-primary/10 text-primary">
+              <Plus className="size-5" />
+            </span>
             Create a room
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
             You&apos;re the host: you start the quiz and move the questions along.
           </p>
-          <label className="mt-4 block text-sm font-medium" htmlFor="live-deck">
+          <label className="mt-6 block text-sm font-semibold" htmlFor="live-deck">
             Deck
           </label>
           <Select value={deckId} onValueChange={setDeckId} disabled={!configured}>
@@ -194,7 +197,7 @@ function LiveHub() {
               ))}
             </SelectContent>
           </Select>
-          <label className="mt-4 block text-sm font-medium" htmlFor="live-count">
+          <label className="mt-5 block text-sm font-semibold" htmlFor="live-count">
             How many questions?
           </label>
           <Select value={questionCount} onValueChange={setQuestionCount} disabled={!configured}>
@@ -213,24 +216,27 @@ function LiveHub() {
             Flashcards are skipped — they&apos;re self-graded, so they can&apos;t be raced.
           </p>
           <Button
-            className="mt-5 w-full"
+            className="mt-7 w-full"
             size="lg"
             onClick={() => void handleCreate()}
-            loading={creating} disabled={!configured || !selectedDeck}
+            loading={creating}
+            disabled={!configured || !selectedDeck}
           >
             {creating ? "Creating room…" : "Create room"}
           </Button>
         </section>
 
-        <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <Users className="size-5" />
+        <section className="panel p-6 sm:p-7">
+          <h2 className="flex items-center gap-3 font-display text-xl font-semibold tracking-tight">
+            <span className="icon-tile size-10 bg-primary/10 text-primary">
+              <Users className="size-5" />
+            </span>
             Join a room
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
             Got a code from a friend? Type it in — no late join once the quiz has started.
           </p>
-          <label className="mt-4 block text-sm font-medium" htmlFor="live-code">
+          <label className="mt-6 block text-sm font-semibold" htmlFor="live-code">
             Room code
           </label>
           <Input
@@ -245,13 +251,13 @@ function LiveHub() {
             autoComplete="off"
             maxLength={7}
             disabled={!configured}
-            className="mt-1 font-mono text-lg uppercase tracking-[0.2em]"
+            className="mt-1.5 text-center font-mono text-xl font-semibold uppercase tracking-[0.25em]"
           />
           <p className="mt-2 text-xs text-muted-foreground">
             6 characters, letters A–Z and digits 2–9 — codes never use 0, 1, I or L.
           </p>
           <Button
-            className="mt-5 w-full"
+            className="mt-7 w-full"
             size="lg"
             variant="secondary"
             onClick={() => void handleJoin()}

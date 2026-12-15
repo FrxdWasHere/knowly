@@ -64,10 +64,7 @@ function useResolvedAttachmentUrl(value: string | null): {
       // resolve mints a fresh one before expiry — however old the
       // cached URL was when we mounted. Scheduled regardless of
       // outcome so one failed refresh does not end the chain.
-      refreshTimer = setTimeout(
-        resolve,
-        Math.min(4 * 60 * 1000, SIGNED_URL_TTL_SECONDS * 1000),
-      );
+      refreshTimer = setTimeout(resolve, Math.min(4 * 60 * 1000, SIGNED_URL_TTL_SECONDS * 1000));
       void resolveChatAttachmentUrl(value).then((url) => {
         if (cancelled) return;
         if (url) {
@@ -113,7 +110,7 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
     // in the same footprint, never a broken-image glyph.
     return (
       <div
-        className="mt-1.5 flex max-w-md items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-muted-foreground"
+        className="mt-2 flex max-w-md items-center gap-3 rounded-[20px] border border-border bg-surface px-4 py-3 text-sm text-muted-foreground shadow-sheet"
         role="status"
       >
         <FileText className="size-5 shrink-0" aria-hidden />
@@ -122,7 +119,7 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
           <button
             type="button"
             onClick={retry}
-            className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-surface-2"
+            className="press min-h-11 shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
           >
             Retry
           </button>
@@ -134,7 +131,11 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
   if (kind === "sticker") {
     const sticker = findSticker(url.replace("sticker://", ""));
     return (
-      <div className="mt-1 text-6xl leading-none" role="img" aria-label={sticker ? `Sticker: ${sticker.label}` : "Sticker"}>
+      <div
+        className="mt-2 text-6xl leading-none"
+        role="img"
+        aria-label={sticker ? `Sticker: ${sticker.label}` : "Sticker"}
+      >
         {sticker ? sticker.emoji : "⭐"}
       </div>
     );
@@ -142,14 +143,20 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
 
   if (kind === "image") {
     return (
-      <a href={url} target="_blank" rel="noreferrer noopener" aria-label="Open image full size" className="mt-1.5 block max-w-md">
+      <a
+        href={url}
+        target="_blank"
+        rel="noreferrer noopener"
+        aria-label="Open image full size"
+        className="mt-2 block max-w-md rounded-[20px] focus-visible:outline-2 focus-visible:outline-primary"
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={url}
           referrerPolicy="no-referrer"
           alt={meta?.name ?? "Shared image"}
           loading="lazy"
-          className="max-h-80 w-auto max-w-full rounded-xl border border-border object-contain"
+          className="max-h-80 w-auto max-w-full rounded-[20px] border border-border object-contain shadow-sheet"
         />
       </a>
     );
@@ -163,7 +170,7 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
         preload="metadata"
         playsInline
         aria-label={meta?.name ?? "Shared video"}
-        className="mt-1.5 max-h-80 w-full max-w-md rounded-xl border border-border bg-black"
+        className="mt-2 max-h-80 w-full max-w-md rounded-[20px] border border-border bg-black shadow-sheet"
       />
     );
   }
@@ -176,14 +183,14 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
         referrerPolicy="no-referrer"
         alt={meta?.name ?? "Shared GIF"}
         loading="lazy"
-        className="mt-1.5 max-h-80 w-auto max-w-full rounded-xl border border-border"
+        className="mt-2 max-h-80 w-auto max-w-full rounded-[20px] border border-border shadow-sheet"
       />
     );
   }
 
   if (kind === "voice") {
     return (
-      <div className="mt-1.5 max-w-md">
+      <div className="mt-2 max-w-md">
         <VoiceNotePlayer src={url} durationMs={meta?.duration_ms} />
       </div>
     );
@@ -197,13 +204,15 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
       target="_blank"
       rel="noreferrer noopener"
       aria-label={`Download ${meta?.name ?? "file"}`}
-      className="mt-1.5 flex max-w-md items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 transition-colors hover:border-primary/50"
+      className="hover-lift mt-2 flex max-w-md items-center gap-3.5 rounded-[20px] border border-border bg-surface px-4 py-3.5 shadow-sheet transition-paper hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-primary"
     >
-      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted-foreground" aria-hidden>
+      <span className="icon-tile size-11 shrink-0 bg-primary/10 text-primary" aria-hidden>
         <FileText className="size-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-foreground">{meta?.name ?? "File"}</span>
+        <span className="block truncate text-sm font-semibold text-foreground">
+          {meta?.name ?? "File"}
+        </span>
         <span className="block text-xs text-muted-foreground">
           {meta?.size_bytes !== undefined ? formatFileSize(meta.size_bytes) : "Unknown size"}
           {meta?.mime ? ` · ${meta.mime}` : ""}

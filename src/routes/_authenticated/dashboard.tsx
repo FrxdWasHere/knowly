@@ -106,14 +106,16 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   ),
 });
 
-/** Brand blocks used for headline numbers. */
+/** Bound Edition: headline widgets keep their identity as a quiet
+ * block-tint wash over the sheet (styles.css .widget-*), never a
+ * full-bleed loud fill behind text. */
 const BLOCK_TONES = {
-  coral: "bg-block-coral",
-  lemon: "bg-block-lemon",
-  grape: "bg-block-grape",
-  mint: "bg-block-mint",
-  sky: "bg-block-sky",
-  pink: "bg-block-pink",
+  coral: "widget-coral",
+  lemon: "widget-lemon",
+  grape: "widget-grape",
+  mint: "widget-mint",
+  sky: "widget-sky",
+  pink: "widget-pink",
 } as const;
 
 type BlockTone = keyof typeof BLOCK_TONES;
@@ -159,7 +161,7 @@ function Widget({
   children: ReactNode;
   className?: string;
   onHide: (id: string) => void;
-  /** Paint the widget as a brand block instead of a white card. */
+  /** Wash the sheet with a quiet block tint (KPI widgets). */
   tone?: BlockTone;
   /** Grid position, width and drag/resize handles from the dashboard layout. */
   chrome: DashboardPanelChrome;
@@ -171,43 +173,32 @@ function Widget({
       data-dashboard-panel={id}
       style={{ order: chrome.order }}
       className={cn(
-        "group relative min-w-0 rounded-2xl p-4 transition-shadow",
-        tone
-          ? cn(
-              "border-2 border-border text-ink shadow-[3px_3px_0_0_var(--shadow-ink)]",
-              BLOCK_TONES[tone],
-            )
-          : "panel",
+        "panel group relative min-w-0 p-5 transition-shadow sm:p-6",
+        tone && BLOCK_TONES[tone],
         chrome.spanClass,
         // While dragging, the panel lets the pointer see through it so
         // elementFromPoint finds the panel underneath (the grip itself
         // keeps pointer capture, so the drag keeps flowing).
-        chrome.dragging && "pointer-events-none z-20 opacity-60 shadow-lg",
+        chrome.dragging && "pointer-events-none z-20 opacity-60 shadow-float",
         className,
       )}
     >
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           <button
             type="button"
             {...chrome.gripProps}
             className={cn(
-              "grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-md transition-colors active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
-              tone
-                ? "text-ink/60 hover:bg-black/5 hover:text-ink"
-                : "text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10",
+              "hit-44-sm -ml-1.5 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
             )}
           >
             <GripVertical className="size-4" />
           </button>
-          <h2
-            className={cn(
-              "flex items-center gap-2 text-xs font-semibold",
-              tone ? "text-ink/75" : "text-muted-foreground",
-            )}
-          >
-            <Icon className={cn("size-4", tone ? "text-ink" : "text-primary")} />
-            {title}
+          <h2 className="eyebrow flex min-w-0 items-center gap-2.5">
+            <span className="icon-tile size-8 bg-primary/10 text-primary">
+              <Icon className="size-4" aria-hidden />
+            </span>
+            <span className="truncate">{title}</span>
           </h2>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -219,8 +210,7 @@ function Widget({
               title="Reset to auto size"
               onClick={chrome.onResetSize}
               className={cn(
-                "grid size-9 shrink-0 place-items-center rounded-lg transition-colors hover:bg-black/5 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10",
-                tone ? "text-ink/80 hover:text-ink" : "text-muted-foreground hover:text-foreground",
+                "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
               )}
             >
               <RotateCcw className="size-3.5" />
@@ -230,10 +220,7 @@ function Widget({
             aria-label={`Hide ${title} widget`}
             onClick={() => onHide(id)}
             className={cn(
-              "grid size-11 shrink-0 place-items-center rounded-lg opacity-100 transition-colors hover:bg-black/5 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10",
-              tone
-                ? "text-ink/80 hover:text-ink"
-                : "text-muted-foreground hover:text-foreground",
+              "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground opacity-100 transition-colors hover:bg-surface-2 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
             )}
           >
             <EyeOff className="size-3.5" />
@@ -245,7 +232,7 @@ function Widget({
         <button
           type="button"
           {...chrome.resizeProps}
-          className="absolute bottom-1 right-1 hidden size-6 cursor-ew-resize touch-none place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-black/5 group-hover:opacity-100 group-focus-within:opacity-100 xl:grid dark:hover:bg-white/10"
+          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-ew-resize touch-none place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-surface-2 group-hover:opacity-100 group-focus-within:opacity-100 xl:grid"
         >
           <span className="block size-2.5 border-b-2 border-r-2 border-current" aria-hidden />
         </button>
@@ -342,7 +329,9 @@ function Dashboard() {
     setPreviewOrder(next);
   };
   const [dragId, setDragId] = useState<DashboardPanelId | null>(null);
-  const [previewSpans, setPreviewSpans] = useState<Partial<Record<DashboardPanelId, number>> | null>(null);
+  const [previewSpans, setPreviewSpans] = useState<Partial<
+    Record<DashboardPanelId, number>
+  > | null>(null);
   const dragRef = useRef<DashboardPanelId | null>(null);
   const resizeRef = useRef<{
     id: DashboardPanelId;
@@ -402,18 +391,19 @@ function Dashboard() {
     setDragId(null);
     applyPreviewOrder(null);
   };
-  const moveWithKeyboard = (id: DashboardPanelId) => (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    const index = resolved.order.indexOf(id);
-    if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-      if (index <= 0) return;
-      e.preventDefault();
-      commitOrder(movePanel(resolved.order, id, index - 1));
-    } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-      if (index >= resolved.order.length - 1) return;
-      e.preventDefault();
-      commitOrder(movePanel(resolved.order, id, index + 1));
-    }
-  };
+  const moveWithKeyboard =
+    (id: DashboardPanelId) => (e: React.KeyboardEvent<HTMLButtonElement>) => {
+      const index = resolved.order.indexOf(id);
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        if (index <= 0) return;
+        e.preventDefault();
+        commitOrder(movePanel(resolved.order, id, index - 1));
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        if (index >= resolved.order.length - 1) return;
+        e.preventDefault();
+        commitOrder(movePanel(resolved.order, id, index + 1));
+      }
+    };
 
   // Resizing maps a dragged width onto the 12-column grid, so it only
   // applies at the xl breakpoint; below that the handle is hidden and
@@ -461,15 +451,16 @@ function Dashboard() {
     resizeRef.current = null;
     clearPreviewSpan(id);
   };
-  const resizeWithKeyboard = (id: DashboardPanelId) => (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      commitSpan(id, resolved.spans[id] - 1);
-    } else if (e.key === "ArrowRight") {
-      e.preventDefault();
-      commitSpan(id, resolved.spans[id] + 1);
-    }
-  };
+  const resizeWithKeyboard =
+    (id: DashboardPanelId) => (e: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        commitSpan(id, resolved.spans[id] - 1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        commitSpan(id, resolved.spans[id] + 1);
+      }
+    };
 
   const chromeFor = (id: DashboardPanelId): DashboardPanelChrome => {
     const span = previewSpans?.[id] ?? resolved.spans[id];
@@ -590,7 +581,7 @@ function Dashboard() {
     if (notesLoading) {
       return (
         <div className="mx-auto max-w-3xl">
-          <PageHeader title={todayTitle} description="Loading your library…" />
+          <PageHeader eyebrow="Dashboard" title={todayTitle} description="Loading your library…" />
           <p className="text-sm text-muted-foreground">Checking what you have so far…</p>
         </div>
       );
@@ -598,6 +589,7 @@ function Dashboard() {
     return (
       <div className="mx-auto max-w-3xl">
         <PageHeader
+          eyebrow="Dashboard"
           title={todayTitle}
           description={
             settings.focusSubjects.length
@@ -613,23 +605,24 @@ function Dashboard() {
 
   return (
     <div className="dashboard-root">
-      <div className="panel mb-5 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div className="panel anim-fade-up mb-5 flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="shrink-0">
             {avatarUrl ? (
               <img
                 src={avatarUrl}
                 alt="Your avatar"
-                className="size-12 rounded-xl border border-border object-cover sm:size-14"
+                className="size-14 rounded-2xl border border-border object-cover shadow-sheet sm:size-16"
               />
             ) : (
-              <span className="grid size-12 place-items-center rounded-xl bg-primary/10 text-2xl text-primary sm:size-14 sm:text-3xl">
+              <span className="icon-tile size-14 bg-primary/10 text-2xl text-primary sm:size-16 sm:text-3xl">
                 {settings.avatarEmoji || "🌊"}
               </span>
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="break-words font-display text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
+            <p className="eyebrow mb-2">{hello}</p>
+            <h1 className="break-words font-display text-3xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-4xl">
               {todayTitle}
             </h1>
             {(() => {
@@ -643,47 +636,46 @@ function Dashboard() {
                 .filter(Boolean)
                 .join(" · ");
               return (
-                <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground sm:text-sm">
-                  {hello}.{desc ? ` ${desc}` : ""}
-                </p>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{desc}</p>
               );
             })()}
           </div>
         </div>
         {(() => {
-          const actionNode = hidden.length || hasCustomLayout || hasCustomLauncher ? (
-            <Button variant="outline" size="sm" onClick={resetLayout}>
-              <RotateCcw /> Reset layout
-            </Button>
-          ) : dueNow ? (
-            <Button className="press" asChild>
-              <Link to="/review">
-                <Brain /> Review {dueNow} due
-              </Link>
-            </Button>
-          ) : target?.kind === "deck" ? (
-            <Button className="press" asChild>
-              <Link
-                to="/study/$deckId"
-                params={{ deckId: target.deckId }}
-                search={{ part: undefined, stageId: target.stageId, activityId: undefined }}
-              >
-                <Play /> Study
-              </Link>
-            </Button>
-          ) : target?.kind === "course" ? (
-            <Button className="press" asChild>
-              <Link to="/courses/$courseId" params={{ courseId: target.courseId }}>
-                <GraduationCap /> Open course
-              </Link>
-            </Button>
-          ) : target?.kind === "module" ? (
-            <Button className="press" asChild>
-              <Link to="/modules/$moduleId" params={{ moduleId: target.moduleId }}>
-                <Layers /> Open module
-              </Link>
-            </Button>
-          ) : null;
+          const actionNode =
+            hidden.length || hasCustomLayout || hasCustomLauncher ? (
+              <Button variant="outline" size="sm" onClick={resetLayout}>
+                <RotateCcw /> Reset layout
+              </Button>
+            ) : dueNow ? (
+              <Button className="press" asChild>
+                <Link to="/review">
+                  <Brain /> Review {dueNow} due
+                </Link>
+              </Button>
+            ) : target?.kind === "deck" ? (
+              <Button className="press" asChild>
+                <Link
+                  to="/study/$deckId"
+                  params={{ deckId: target.deckId }}
+                  search={{ part: undefined, stageId: target.stageId, activityId: undefined }}
+                >
+                  <Play /> Study
+                </Link>
+              </Button>
+            ) : target?.kind === "course" ? (
+              <Button className="press" asChild>
+                <Link to="/courses/$courseId" params={{ courseId: target.courseId }}>
+                  <GraduationCap /> Open course
+                </Link>
+              </Button>
+            ) : target?.kind === "module" ? (
+              <Button className="press" asChild>
+                <Link to="/modules/$moduleId" params={{ moduleId: target.moduleId }}>
+                  <Layers /> Open module
+                </Link>
+              </Button>
+            ) : null;
           return actionNode ? (
             <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:max-w-[45%] sm:justify-end">
               {actionNode}
@@ -692,7 +684,7 @@ function Dashboard() {
         })()}
       </div>
 
-      <div ref={gridRef} className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-12 stagger">
+      <div ref={gridRef} className="bento-grid items-start md:grid-cols-2 xl:grid-cols-12 stagger">
         {show("launcher") && (
           <Widget
             id="launcher"
@@ -700,7 +692,7 @@ function Dashboard() {
             icon={LayoutGrid}
             onHide={hide}
             chrome={chromeFor("launcher")}
-           
+
             actions={
               launcherDraft === null ? (
                 <button
@@ -708,7 +700,7 @@ function Dashboard() {
                   aria-label="Customise launcher apps"
                   title="Customise launcher apps"
                   onClick={openLauncherEditor}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-white/10"
+                  className="press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
                 >
                   <Pencil className="size-3.5" aria-hidden /> Customise
                 </button>
@@ -727,9 +719,7 @@ function Dashboard() {
                 onRemove={(id) =>
                   setLauncherDraft((prev) => (prev ? removeLauncherApp(prev, id) : prev))
                 }
-                onAdd={(id) =>
-                  setLauncherDraft((prev) => (prev ? addLauncherApp(prev, id) : prev))
-                }
+                onAdd={(id) => setLauncherDraft((prev) => (prev ? addLauncherApp(prev, id) : prev))}
                 onDone={saveLauncherEditor}
                 onReset={resetLauncherApps}
                 onCancel={() => setLauncherDraft(null)}
@@ -745,7 +735,6 @@ function Dashboard() {
             icon={Brain}
             onHide={hide}
             chrome={chromeFor("srs")}
-           
           >
             <SrsDashboardWidget
               decks={decks}
@@ -761,12 +750,13 @@ function Dashboard() {
             icon={Play}
             onHide={hide}
             chrome={chromeFor("continue")}
-           
           >
             <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
               <div className="min-w-0">
-                <p className="truncate font-display text-xl font-bold">{target.title}</p>
-                <p className="truncate text-xs text-muted-foreground">{target.subtitle}</p>
+                <p className="truncate font-display text-xl font-semibold tracking-tight">
+                  {target.title}
+                </p>
+                <p className="mt-1 truncate text-sm text-muted-foreground">{target.subtitle}</p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 {target.kind === "deck" ? (
@@ -804,7 +794,7 @@ function Dashboard() {
               </div>
             </div>
             {target.progress && settings.showProgressBars && (
-              <div className="mt-4 h-2.5 overflow-hidden rounded-full border-[2px] border-border bg-surface-2">
+              <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-surface-2">
                 <div
                   className="h-full rounded-full bg-primary"
                   style={{
@@ -826,25 +816,25 @@ function Dashboard() {
             className="widget-sky"
             tone="sky"
           >
-            <p className="font-display text-3xl font-bold tabular-nums">
+            <p className="kpi-value text-4xl">
               {todayCount}
-              <span className="text-base text-ink/60">
+              <span className="text-base font-semibold text-muted-foreground">
                 {" "}
                 / {settings.dailyGoal}
               </span>
             </p>
             {settings.showProgressBars && (
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/15">
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-hover">
                 <div
-                  className="h-full rounded-full bg-ink"
+                  className="h-full rounded-full bg-primary transition-paper"
                   style={{ width: `${goalPct}%` }}
                 />
               </div>
             )}
             <p
               className={cn(
-                "mt-2 text-xs font-bold",
-                goalMet ? "text-ink" : "text-ink/70",
+                "mt-3 text-sm font-semibold",
+                goalMet ? "text-success" : "text-muted-foreground",
               )}
             >
               {goalMet
@@ -861,7 +851,6 @@ function Dashboard() {
             icon={BookOpen}
             onHide={hide}
             chrome={chromeFor("subjects")}
-           
           >
             <div className="grid gap-3 sm:grid-cols-2">
               {rows.map((s) => {
@@ -871,14 +860,14 @@ function Dashboard() {
                     key={s.subject}
                     to="/decks"
                     search={{ q: s.subject }}
-                    className="rounded-xl border border-border/70 bg-surface p-2.5 transition-paper hover:border-primary/40 hover:bg-surface-hover press"
+                    className="panel-quiet block-hover press p-4"
                   >
-                    <p className="text-sm font-bold">{s.subject}</p>
+                    <p className="font-display text-base font-semibold">{s.subject}</p>
                     <p className="mt-1 text-xs font-medium text-muted-foreground">
                       {subjectRowLabel(s)}
                     </p>
                     {settings.showProgressBars && bar && (
-                      <div className="mt-2 h-2 overflow-hidden rounded-full border-[2px] border-border bg-surface-2">
+                      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2">
                         <div
                           className="h-full rounded-full bg-primary"
                           style={{ width: `${(bar.done / bar.total) * 100}%` }}
@@ -903,22 +892,20 @@ function Dashboard() {
             tone="grape"
           >
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0">
-              <span className="font-display text-3xl font-bold tabular-nums">
-                Lv {level}
-              </span>
-              <span className="text-xs font-bold text-ink/70">
+              <span className="kpi-value text-4xl">Lv {level}</span>
+              <span className="chip">
                 {intoLevel}/{needed} XP
               </span>
             </div>
             {settings.showProgressBars && (
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/15">
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-hover">
                 <div
-                  className="h-full rounded-full bg-ink"
+                  className="h-full rounded-full bg-accent transition-paper"
                   style={{ width: `${pct}%` }}
                 />
               </div>
             )}
-            <p className="mt-2 text-xs font-bold text-ink/70">
+            <p className="mt-3 text-sm text-muted-foreground">
               {progress.lifetimeXp.toLocaleString()} lifetime XP
             </p>
           </Widget>
@@ -934,10 +921,11 @@ function Dashboard() {
             className="widget-coral"
             tone="coral"
           >
-            <p className="font-display text-3xl font-bold tabular-nums">
-              {progress.streak} days
+            <p className="kpi-value text-4xl">
+              {progress.streak}
+              <span className="text-base font-semibold text-muted-foreground"> days</span>
             </p>
-            <p className="mt-2 text-xs font-bold text-ink/70">
+            <p className="mt-3 text-sm text-muted-foreground">
               Longest {progress.longestStreak} · {formatDuration(progress.studyTimeMs)} studied
             </p>
           </Widget>
@@ -953,14 +941,14 @@ function Dashboard() {
             className="widget-lemon"
             tone="lemon"
           >
-            <p className="font-display text-3xl font-bold tabular-nums">{dueNow}</p>
-            <p className="mt-2 text-xs font-bold text-ink/70">
+            <p className="kpi-value text-4xl text-primary">{dueNow}</p>
+            <p className="mt-3 text-sm text-muted-foreground">
               due now · {unmastered} still unmastered · {accuracy}% lifetime accuracy
             </p>
             {dueNow > 0 && (
               <Link
                 to="/review"
-                className="mt-2 inline-block text-xs font-bold text-ink underline underline-offset-4"
+                className="press mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
               >
                 Start review →
               </Link>
@@ -975,17 +963,16 @@ function Dashboard() {
             icon={BarChart3}
             onHide={hide}
             chrome={chromeFor("activity")}
-           
           >
             {history.length ? (
               <ul className="space-y-2">
                 {history.slice(0, 5).map((h) => (
                   <li
                     key={h.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface-2 px-3 py-1.5 text-sm transition-colors hover:bg-surface-hover press"
+                    className="panel-quiet press flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm transition-colors hover:bg-surface-hover"
                   >
                     <span className="truncate">
-                      <span className="font-bold capitalize">{h.mode}</span> ·{" "}
+                      <span className="font-semibold capitalize">{h.mode}</span> ·{" "}
                       {h.deckTitles.join(", ") || "Mixed"}
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">
@@ -1014,12 +1001,12 @@ function Dashboard() {
                 {weak.map((w) => (
                   <li
                     key={w.concept}
-                    className="flex items-center justify-between gap-2"
+                    className="panel-quiet flex min-h-11 items-center justify-between gap-2 px-3.5 py-2"
                   >
                     <span className="truncate">
                       <MathText text={w.concept} />
                     </span>
-                    <span className="shrink-0 text-xs text-destructive">
+                    <span className="chip shrink-0 border-destructive/30 bg-destructive/10 font-mono text-destructive">
                       {Math.round(w.acc * 100)}%
                     </span>
                   </li>
@@ -1042,7 +1029,6 @@ function Dashboard() {
             icon={Library}
             onHide={hide}
             chrome={chromeFor("decks")}
-           
           >
             <div className="grid gap-3 sm:grid-cols-2">
               {[...decks]
@@ -1053,14 +1039,14 @@ function Dashboard() {
                     key={d.id}
                     to="/decks/$deckId"
                     params={{ deckId: d.id }}
-                    className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-paper hover:border-primary/40 hover:bg-surface-hover press"
+                    className="panel-quiet block-hover press flex min-w-0 items-center gap-3 p-3.5"
                   >
                     <span
-                      className="size-9 shrink-0 rounded-lg border-[2px] border-border"
+                      className="icon-tile size-10 shrink-0 border border-border"
                       style={{ background: d.color }}
                     />
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-bold">{d.title}</span>
+                      <span className="block truncate text-sm font-semibold">{d.title}</span>
                       <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
                         {d.questions.length} questions
                         <SrsDueChip deck={d} />
@@ -1079,7 +1065,6 @@ function Dashboard() {
             icon={GraduationCap}
             onHide={hide}
             chrome={chromeFor("courses")}
-           
           >
             <div className="grid gap-3 sm:grid-cols-2">
               {courseList.map((c) => {
@@ -1089,13 +1074,13 @@ function Dashboard() {
                     key={c.id}
                     to="/courses/$courseId"
                     params={{ courseId: c.id }}
-                    className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-paper hover:border-primary/40 hover:bg-surface-hover press"
+                    className="panel-quiet block-hover press flex min-w-0 items-center gap-3 p-3.5"
                   >
-                    <span className="grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-lg">
+                    <span className="icon-tile size-10 shrink-0 border border-border text-lg">
                       {c.emoji || "📘"}
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-bold">{c.title}</span>
+                      <span className="block truncate text-sm font-semibold">{c.title}</span>
                       <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                         {c.modules.length} modules · {stats.completedLessons}/{stats.lessons}{" "}
                         lessons · {c.subject}
@@ -1109,13 +1094,13 @@ function Dashboard() {
                   key={m.id}
                   to="/modules/$moduleId"
                   params={{ moduleId: m.id }}
-                  className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-paper hover:border-primary/40 hover:bg-surface-hover press"
+                  className="panel-quiet block-hover press flex min-w-0 items-center gap-3 p-3.5"
                 >
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-lg">
+                  <span className="icon-tile size-10 shrink-0 border border-border text-lg">
                     {m.emoji || "📦"}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-bold">{m.title}</span>
+                    <span className="block truncate text-sm font-semibold">{m.title}</span>
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                       {m.questions.length} questions · {m.subject}
                     </span>
@@ -1125,7 +1110,7 @@ function Dashboard() {
             </div>
             <Link
               to="/courses"
-              className="mt-3 inline-block text-xs text-primary hover:underline"
+              className="press mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
             >
               View all courses →
             </Link>
@@ -1139,7 +1124,6 @@ function Dashboard() {
             icon={FileText}
             onHide={hide}
             chrome={chromeFor("papers")}
-           
           >
             <ul className="space-y-2">
               {paperList.map((p) => {
@@ -1148,9 +1132,9 @@ function Dashboard() {
                   <li key={p.id}>
                     <Link
                       to="/papers"
-                      className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface-2 px-3 py-1.5 text-sm transition-colors hover:bg-surface-hover press"
+                      className="panel-quiet press flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm transition-colors hover:bg-surface-hover"
                     >
-                      <span className="truncate font-bold">{p.title}</span>
+                      <span className="truncate font-semibold">{p.title}</span>
                       <span className="shrink-0 text-xs text-muted-foreground">
                         {p.questions.length} questions ·{" "}
                         {best ? `best ${best.percentage}%` : "no sittings yet"}
@@ -1170,15 +1154,14 @@ function Dashboard() {
             icon={Trophy}
             onHide={hide}
             chrome={chromeFor("achievements")}
-           
           >
-            <p className="font-display text-2xl font-bold">
+            <p className="kpi-value">
               {unlocked.length}
               <span className="text-base text-muted-foreground"> / {ACHIEVEMENTS.length}</span>
             </p>
             <Link
               to="/achievements"
-              className="mt-2 inline-block text-xs text-primary hover:underline"
+              className="press mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
             >
               View all →
             </Link>
@@ -1192,24 +1175,23 @@ function Dashboard() {
             icon={BarChart3}
             onHide={hide}
             chrome={chromeFor("stats")}
-           
           >
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+            <dl className="panel-quiet grid grid-cols-2 gap-x-4 gap-y-4 p-4">
               <div>
-                <dt className="text-xs text-muted-foreground">Answered</dt>
-                <dd className="font-semibold">{progress.totalAnswered}</dd>
+                <dt className="kpi-label">Answered</dt>
+                <dd className="kpi-value mt-1 text-xl">{progress.totalAnswered}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Correct</dt>
-                <dd className="font-semibold text-success">{progress.totalCorrect}</dd>
+                <dt className="kpi-label">Correct</dt>
+                <dd className="kpi-value mt-1 text-xl text-success">{progress.totalCorrect}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Quizzes</dt>
-                <dd className="font-semibold">{progress.quizzesCompleted}</dd>
+                <dt className="kpi-label">Quizzes</dt>
+                <dd className="kpi-value mt-1 text-xl">{progress.quizzesCompleted}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Best combo</dt>
-                <dd className="font-semibold">{progress.bestCombo}</dd>
+                <dt className="kpi-label">Best combo</dt>
+                <dd className="kpi-value mt-1 text-xl">{progress.bestCombo}</dd>
               </div>
             </dl>
           </Widget>
@@ -1222,7 +1204,6 @@ function Dashboard() {
             icon={CalendarDays}
             onHide={hide}
             chrome={chromeFor("schedule")}
-           
           >
             {todayList.length ? (
               <ul className="space-y-2">
@@ -1232,16 +1213,16 @@ function Dashboard() {
                   return (
                     <li
                       key={s.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface-2 px-3 py-1.5 text-sm"
+                      className="panel-quiet flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm"
                     >
                       <span className="truncate">
-                        <span className="font-bold">{s.title}</span>
+                        <span className="font-semibold">{s.title}</span>
                         {s.subject ? ` · ${s.subject}` : ""}
                         {s.room ? ` · ${s.room}` : ""}
                       </span>
                       <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                         {mark && (
-                          <span className="rounded-full bg-primary/10 px-2 py-0.5 font-bold text-primary">
+                          <span className="chip border-primary/25 bg-primary/10 text-primary">
                             {mark}
                           </span>
                         )}
@@ -1269,7 +1250,6 @@ function Dashboard() {
             icon={NotebookPen}
             onHide={hide}
             chrome={chromeFor("notebooks")}
-           
           >
             <div className="grid gap-3 sm:grid-cols-2">
               {notebookList.map((n) => (
@@ -1277,13 +1257,13 @@ function Dashboard() {
                   key={n.id}
                   to="/notes/$notebookId"
                   params={{ notebookId: n.id }}
-                  className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-surface p-2.5 transition-paper hover:border-primary/40 hover:bg-surface-hover press"
+                  className="panel-quiet block-hover press flex min-w-0 items-center gap-3 p-3.5"
                 >
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-lg">
+                  <span className="icon-tile size-10 shrink-0 border border-border text-lg">
                     {n.emoji || "📓"}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-bold">{n.title}</span>
+                    <span className="block truncate text-sm font-semibold">{n.title}</span>
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                       {n.pageIds.length} pages
                       {n.subject ? ` · ${n.subject}` : ""}
@@ -1294,7 +1274,7 @@ function Dashboard() {
             </div>
             <Link
               to="/notes"
-              className="mt-3 inline-block text-xs text-primary hover:underline"
+              className="press mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
             >
               View all notebooks →
             </Link>
@@ -1307,7 +1287,10 @@ function Dashboard() {
           {hidden.length > 0
             ? `${hidden.length} widget${hidden.length === 1 ? "" : "s"} hidden · `
             : ""}
-          <button className="text-primary hover:underline" onClick={resetLayout}>
+          <button
+            className="press min-h-11 font-semibold text-primary hover:underline"
+            onClick={resetLayout}
+          >
             reset layout
           </button>
         </p>

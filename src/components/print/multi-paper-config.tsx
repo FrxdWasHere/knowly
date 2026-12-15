@@ -82,9 +82,9 @@ export function MultiPaperConfig({
   };
 
   return (
-    <section className="panel space-y-5 p-5">
+    <section className="panel space-y-5 p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
+        <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-[-0.01em]">
           <Layers className="size-4 text-primary" /> Multiple papers
         </h2>
         <span className="text-[11px] text-muted-foreground">
@@ -139,7 +139,7 @@ export function MultiPaperConfig({
                   setStrategy(option.id);
                 }}
                 className={cn(
-                  "press rounded-lg border p-3 text-left transition-colors",
+                  "press min-h-11 rounded-2xl border p-4 text-left transition-paper",
                   active ? "border-primary bg-primary/5" : "border-border hover:border-primary/40",
                 )}
               >

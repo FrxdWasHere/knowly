@@ -71,10 +71,10 @@ export function MarginControl({
               onChange({ top: preset.mm, right: preset.mm, bottom: preset.mm, left: preset.mm });
             }}
             className={cn(
-              "press rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+              "press min-h-11 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-paper",
               activePreset === preset.id
-                ? "border-primary bg-primary/15 text-foreground"
-                : "border-border text-muted-foreground hover:border-primary/40",
+                ? "border-primary bg-primary text-primary-foreground shadow-sheet"
+                : "border-border bg-surface text-muted-foreground hover:border-primary/40 hover:text-foreground",
             )}
           >
             {preset.label}
@@ -86,10 +86,10 @@ export function MarginControl({
           title="Type a custom margin below"
           onClick={() => inputRef.current?.focus()}
           className={cn(
-            "press rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+            "press min-h-11 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-paper",
             activePreset === "custom"
-              ? "border-primary bg-primary/15 text-foreground"
-              : "border-border text-muted-foreground hover:border-primary/40",
+              ? "border-primary bg-primary text-primary-foreground shadow-sheet"
+              : "border-border bg-surface text-muted-foreground hover:border-primary/40 hover:text-foreground",
           )}
         >
           Custom
@@ -126,8 +126,8 @@ export function MarginControl({
         ))}
       </div>
       <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
-        Smaller margins fit more on each page — pick a preset, or set each side
-        below. The paper prints exactly these margins.
+        Smaller margins fit more on each page — pick a preset, or set each side below. The paper
+        prints exactly these margins.
       </p>
     </div>
   );
@@ -146,9 +146,7 @@ function SideInput({
   const shown = draft ?? String(value);
   return (
     <label className="space-y-1">
-      <span className="block text-xs font-semibold text-muted-foreground">
-        {label}
-      </span>
+      <span className="block text-xs font-semibold text-muted-foreground">{label}</span>
       <Input
         type="number"
         min={PRINT_MARGIN_SIDE_MIN_MM}

@@ -135,26 +135,19 @@ function srgbChannelToLinear(c: number): number {
 }
 
 function linearToSrgbChannel(v: number): number {
-  const c =
-    v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+  const c = v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
   return c * 255;
 }
 
 /** Linear sRGB -> Oklab. Exact; inputs may be out of [0, 1]. */
 export function linearSrgbToOklab([r, g, b]: LinearSrgb): [number, number, number] {
-  const l = Math.cbrt(
-    0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
-  );
-  const m = Math.cbrt(
-    0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
-  );
-  const s = Math.cbrt(
-    0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
-  );
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
   return [
-    0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
   ];
 }
 
@@ -162,14 +155,14 @@ export function linearSrgbToOklab([r, g, b]: LinearSrgb): [number, number, numbe
 export function oklabToLinearSrgb([L, a, b]: [number, number, number]): LinearSrgb {
   const l = L + 0.3963377774 * a + 0.2158037573 * b;
   const m = L - 0.1055613458 * a - 0.0638541728 * b;
-  const s = L - 0.0894841775 * a - 1.2914855480 * b;
+  const s = L - 0.0894841775 * a - 1.291485548 * b;
   const l3 = l ** 3;
   const m3 = m ** 3;
   const s3 = s ** 3;
   return [
     4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3,
     -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3,
-    -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3,
+    -0.0041960863 * l3 - 0.7034186147 * m3 + 1.707614701 * s3,
   ];
 }
 
@@ -182,30 +175,21 @@ export function srgbToOklab(r: number, g: number, b: number): [number, number, n
   ]);
 }
 
-export function oklabToOklch(
-  lab: [number, number, number]
-): [number, number, number] {
+export function oklabToOklch(lab: [number, number, number]): [number, number, number] {
   const [L, a, b] = lab;
   const c = Math.hypot(a, b);
   const h = c === 0 ? 0 : (Math.atan2(b, a) * 180) / Math.PI;
   return [L, c, h < 0 ? h + 360 : h];
 }
 
-export function oklchToOklab(
-  lch: [number, number, number]
-): [number, number, number] {
+export function oklchToOklab(lch: [number, number, number]): [number, number, number] {
   const [L, C, H] = lch;
   const rad = (H * Math.PI) / 180;
   return [L, C * Math.cos(rad), C * Math.sin(rad)];
 }
 
-function deltaEok(
-  a: [number, number, number],
-  b: [number, number, number]
-): number {
-  return Math.sqrt(
-    (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2
-  );
+function deltaEok(a: [number, number, number], b: [number, number, number]): number {
+  return Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
 }
 
 /**
@@ -218,9 +202,7 @@ function deltaEok(
  * enough, which is why the result can sit slightly inside the boundary
  * rather than exactly on it.
  */
-export function gamutMapOklab(
-  lab: [number, number, number]
-): LinearSrgb {
+export function gamutMapOklab(lab: [number, number, number]): LinearSrgb {
   const JND = 0.02;
   const EPSILON = 0.0001;
   const [L, C, H] = oklabToOklch(lab);
@@ -344,9 +326,7 @@ function parseRgbColor(value: string): OklabColor | null {
   if (slash.length > 2) return null;
   const alpha = slash.length === 2 ? parseAlpha(slash[1]) : 1;
   if (alpha === null) return null;
-  const channels = splitTopLevel(slash[0], /[\s,]+/).filter(
-    (t) => t.length > 0
-  );
+  const channels = splitTopLevel(slash[0], /[\s,]+/).filter((t) => t.length > 0);
   if (channels.length !== 3) return null;
   const r = parseRgbChannel(channels[0]);
   const g = parseRgbChannel(channels[1]);
@@ -365,9 +345,7 @@ function parseOklchColor(value: string): OklabColor | null {
   if (alpha === null) return null;
   const parts = splitTopLevel(slash[0], /\s+/).filter((t) => t.length > 0);
   if (parts.length !== 3) return null;
-  const lRaw = parts[0].endsWith("%")
-    ? Number(parts[0].slice(0, -1)) / 100
-    : Number(parts[0]);
+  const lRaw = parts[0].endsWith("%") ? Number(parts[0].slice(0, -1)) / 100 : Number(parts[0]);
   const c = Number(parts[1]);
   const hRaw = parts[2].replace(/deg$/, "");
   const h = Number(hRaw);
@@ -387,15 +365,47 @@ function parseOklabColor(value: string): OklabColor | null {
   if (alpha === null) return null;
   const parts = splitTopLevel(slash[0], /\s+/).filter((t) => t.length > 0);
   if (parts.length !== 3) return null;
-  const l = parts[0].endsWith("%")
-    ? Number(parts[0].slice(0, -1)) / 100
-    : Number(parts[0]);
+  const l = parts[0].endsWith("%") ? Number(parts[0].slice(0, -1)) / 100 : Number(parts[0]);
   const a = Number(parts[1]);
   const b = Number(parts[2]);
   if (!Number.isFinite(l) || !Number.isFinite(a) || !Number.isFinite(b)) {
     return null;
   }
   return { l, a, b, alpha };
+}
+
+/** CIE Lab (D50, as emitted by Tailwind/Lightning) -> Oklab via XYZ D65. */
+function parseLabColor(value: string): OklabColor | null {
+  const m = /^lab\(\s*(.+?)\s*\)$/.exec(value.trim());
+  if (!m) return null;
+  const slash = splitTopLevel(m[1], /\//);
+  if (slash.length > 2) return null;
+  const alpha = slash.length === 2 ? parseAlpha(slash[1]) : 1;
+  if (alpha === null) return null;
+  const parts = splitTopLevel(slash[0], /\s+/).filter((t) => t.length > 0);
+  if (parts.length !== 3) return null;
+  const L = parts[0].endsWith("%") ? Number(parts[0].slice(0, -1)) : Number(parts[0]);
+  const a = Number(parts[1]);
+  const b = Number(parts[2]);
+  if (![L, a, b].every(Number.isFinite)) return null;
+  const fy = (L + 16) / 116;
+  const fx = fy + a / 500;
+  const fz = fy - b / 200;
+  const inv = (t: number) => (t > 6 / 29 ? t ** 3 : 3 * (6 / 29) ** 2 * (t - 4 / 29));
+  // D50 reference white, then Bradford adaptation to D65.
+  const x50 = 0.96422 * inv(fx);
+  const y50 = L > 903.3 * (6 / 29) ** 3 ? fy ** 3 : L / 903.3;
+  const z50 = 0.82521 * inv(fz);
+  const x = 0.9555766 * x50 - 0.0230393 * y50 + 0.0631636 * z50;
+  const y = -0.0282895 * x50 + 1.0099416 * y50 + 0.0210077 * z50;
+  const z = 0.0122982 * x50 - 0.020483 * y50 + 1.3299098 * z50;
+  const lin: LinearSrgb = [
+    3.2404542 * x - 1.5371385 * y - 0.4985314 * z,
+    -0.969266 * x + 1.8760108 * y + 0.041556 * z,
+    0.0556434 * x - 0.2040259 * y + 1.0572252 * z,
+  ];
+  const [l, aa, bb] = linearSrgbToOklab(lin);
+  return { l, a: aa, b: bb, alpha };
 }
 
 /** The small set of named colours this resolver recognises. */
@@ -437,7 +447,8 @@ export function parseCssColor(value: string): OklabColor | null {
     parseHexColor(t) ??
     parseRgbColor(t) ??
     parseOklchColor(t) ??
-    parseOklabColor(t)
+    parseOklabColor(t) ??
+    parseLabColor(t)
   );
 }
 
@@ -493,7 +504,7 @@ export function mixCssColors(
   pct1: number,
   second: string,
   space: "oklab" | "srgb",
-  pct2?: number
+  pct2?: number,
 ): string | null {
   const a = parseCssColor(first);
   const b = parseCssColor(second);
@@ -567,15 +578,13 @@ export function mixOklab(
   space: "oklab" | "srgb",
   first: OklabColor,
   p1: number,
-  second: OklabColor
+  second: OklabColor,
 ): OklabColor {
   const p2 = 1 - p1;
   const alpha = first.alpha * p1 + second.alpha * p2;
   if (alpha === 0) return { l: 0, a: 0, b: 0, alpha: 0 };
-  const mix3 = (
-    x1: number,
-    x2: number
-  ): number => (x1 * first.alpha * p1 + x2 * second.alpha * p2) / alpha;
+  const mix3 = (x1: number, x2: number): number =>
+    (x1 * first.alpha * p1 + x2 * second.alpha * p2) / alpha;
   if (space === "oklab") {
     return {
       l: mix3(first.l, second.l),
@@ -586,17 +595,11 @@ export function mixOklab(
   }
   // The CSS "srgb" interpolation space is gamma-encoded sRGB: interpolate
   // the 0..255 channel values, then convert the result to Oklab.
-  const f = oklabToLinearSrgb([first.l, first.a, first.b]).map(
-    linearToSrgbChannel
-  ) as LinearSrgb;
+  const f = oklabToLinearSrgb([first.l, first.a, first.b]).map(linearToSrgbChannel) as LinearSrgb;
   const s = oklabToLinearSrgb([second.l, second.a, second.b]).map(
-    linearToSrgbChannel
+    linearToSrgbChannel,
   ) as LinearSrgb;
-  const mixed: [number, number, number] = [
-    mix3(f[0], s[0]),
-    mix3(f[1], s[1]),
-    mix3(f[2], s[2]),
-  ];
+  const mixed: [number, number, number] = [mix3(f[0], s[0]), mix3(f[1], s[1]), mix3(f[2], s[2])];
   const [l, a, b] = srgbToOklab(mixed[0], mixed[1], mixed[2]);
   return { l, a, b, alpha };
 }
@@ -778,9 +781,7 @@ export function collectThemeScopes(css: string): ThemeScopes {
   for (const rule of parseRules(css)) {
     const parts = splitTopLevel(rule.selector, /,/).map((s) => s.trim());
     for (const part of parts) {
-      if (
-        (THEME_SCOPE_SELECTORS as readonly string[]).includes(part)
-      ) {
+      if ((THEME_SCOPE_SELECTORS as readonly string[]).includes(part)) {
         const vars = new Map<string, string>();
         for (const { name, value } of splitDeclarations(rule.body)) {
           if (name.startsWith("--")) vars.set(name, value);
@@ -799,10 +800,7 @@ export function collectThemeScopes(css: string): ThemeScopes {
   return { rules };
 }
 
-function scopeMatchesCombo(
-  selector: ThemeScopeSelector,
-  combo: ThemeCombo
-): boolean {
+function scopeMatchesCombo(selector: ThemeScopeSelector, combo: ThemeCombo): boolean {
   switch (selector) {
     case ":root":
       return true;
@@ -821,17 +819,12 @@ function scopeMatchesCombo(
  * The effective raw variable map for each of the 8 combos: the matching
  * scope rules layered in cascade order (specificity, then source order).
  */
-export function buildComboRawMaps(
-  scopes: ThemeScopes
-): Map<string, Map<string, string>> {
+export function buildComboRawMaps(scopes: ThemeScopes): Map<string, Map<string, string>> {
   const out = new Map<string, Map<string, string>>();
   for (const combo of THEME_COMBOS) {
     const matching = scopes.rules
       .filter((r) => scopeMatchesCombo(r.selector, combo))
-      .sort(
-        (a, b) =>
-          a.specificity - b.specificity || a.index - b.index
-      );
+      .sort((a, b) => a.specificity - b.specificity || a.index - b.index);
     const map = new Map<string, string>();
     for (const rule of matching) {
       for (const [name, value] of rule.vars) map.set(name, value);
@@ -843,9 +836,7 @@ export function buildComboRawMaps(
 
 // --- Per-combo resolution -------------------------------------------------
 
-type SideResult =
-  | { ok: true; color: OklabColor }
-  | { ok: false; reason: string };
+type SideResult = { ok: true; color: OklabColor } | { ok: false; reason: string };
 
 const VAR_RE = /^var\(\s*(--[a-zA-Z0-9-]+)\s*(?:,\s*(.+))?\)$/;
 
@@ -861,7 +852,7 @@ function resolveVariable(
   name: string,
   rawMap: Map<string, string>,
   resolveCall: (call: string) => OklabColor | null,
-  seen: Set<string>
+  seen: Set<string>,
 ): SideResult {
   if (seen.has(name)) {
     return { ok: false, reason: `cyclic variable reference ${name}` };
@@ -906,7 +897,7 @@ function resolveVariable(
 function resolveSide(
   token: string,
   rawMap: Map<string, string>,
-  resolveCall: (call: string) => OklabColor | null
+  resolveCall: (call: string) => OklabColor | null,
 ): SideResult {
   const t = token.trim();
   if (t === "transparent") return { ok: true, color: { l: 0, a: 0, b: 0, alpha: 0 } };
@@ -948,7 +939,7 @@ export function resolveMixCallPerCombo(
   comboMaps: Map<string, Map<string, string>>,
   memo = new Map<string, Map<string, OklabColor> | null>(),
   memoReason = new Map<string, string>(),
-  resolving = new Set<string>()
+  resolving = new Set<string>(),
 ): { values: Map<string, OklabColor> } | { reason: string } {
   const cached = memo.get(call);
   if (cached !== undefined) {
@@ -981,13 +972,7 @@ export function resolveMixCallPerCombo(
       }
       const resolveNested = (nested: string): OklabColor | null => {
         if (nested === call) return null;
-        const res = resolveMixCallPerCombo(
-          nested,
-          comboMaps,
-          memo,
-          memoReason,
-          resolving
-        );
+        const res = resolveMixCallPerCombo(nested, comboMaps, memo, memoReason, resolving);
         if ("reason" in res) return null;
         return res.values.get(key) ?? null;
       };
@@ -1022,8 +1007,14 @@ const HOIST_NODES: Array<{ selector: string; combo: ThemeCombo }> = [
   { selector: ".contrast-high", combo: { dark: false, colorblind: false, contrastHigh: true } },
   { selector: ".dark.colorblind", combo: { dark: true, colorblind: true, contrastHigh: false } },
   { selector: ".dark.contrast-high", combo: { dark: true, colorblind: false, contrastHigh: true } },
-  { selector: ".colorblind.contrast-high", combo: { dark: false, colorblind: true, contrastHigh: true } },
-  { selector: ".dark.colorblind.contrast-high", combo: { dark: true, colorblind: true, contrastHigh: true } },
+  {
+    selector: ".colorblind.contrast-high",
+    combo: { dark: false, colorblind: true, contrastHigh: true },
+  },
+  {
+    selector: ".dark.colorblind.contrast-high",
+    combo: { dark: true, colorblind: true, contrastHigh: true },
+  },
 ];
 
 function nodeAppliesTo(node: ThemeCombo, combo: ThemeCombo): boolean {
@@ -1040,10 +1031,7 @@ function nodeAppliesTo(node: ThemeCombo, combo: ThemeCombo): boolean {
  * (most specific) node is always emitted when it still needs fixing, so
  * every combo ends with exactly its computed value.
  */
-function hoistRulesFor(
-  varName: string,
-  values: Map<string, string>
-): string[] {
+function hoistRulesFor(varName: string, values: Map<string, string>): string[] {
   const winner = new Map<string, string | undefined>();
   const emitted: string[] = [];
   for (const node of HOIST_NODES) {
@@ -1074,7 +1062,7 @@ function hoistRulesFor(
         (n) =>
           n.combo.dark === combo.dark &&
           n.combo.colorblind === combo.colorblind &&
-          n.combo.contrastHigh === combo.contrastHigh
+          n.combo.contrastHigh === combo.contrastHigh,
       );
       if (node) {
         emitted.push(`${node.selector}{${varName}:${values.get(key)}}`);
@@ -1138,9 +1126,57 @@ function findColorMixCalls(css: string): Array<{ start: number; end: number; cal
  * and hoist the results into `--<varPrefix>-<n>` variables. Unresolvable
  * calls are left untouched and reported.
  */
+
+/**
+ * Tailwind wraps tint declarations in `@supports (color: color-mix(...))`
+ * with a full-strength fallback outside. Chromium 109 evaluates that
+ * condition false, so once the inner mix has been resolved to var(--mix-*)
+ * the wrapper must come off or 109 keeps the solid fallback. Blocks whose
+ * inner CSS still contains an unresolved color-mix() stay wrapped.
+ */
+function unwrapResolvedSupports(css: string): string {
+  let out = "";
+  let i = 0;
+  const marker = "@supports";
+  while (i < css.length) {
+    const at = css.indexOf(marker, i);
+    if (at < 0) {
+      out += css.slice(i);
+      break;
+    }
+    const open = css.indexOf("{", at);
+    if (open < 0) {
+      out += css.slice(i);
+      break;
+    }
+    const condition = css.slice(at, open);
+    if (!condition.includes("color-mix(")) {
+      out += css.slice(i, open + 1);
+      i = open + 1;
+      continue;
+    }
+    let depth = 1;
+    let j = open + 1;
+    while (j < css.length && depth > 0) {
+      if (css[j] === "{") depth++;
+      else if (css[j] === "}") depth--;
+      j++;
+    }
+    if (depth !== 0) {
+      out += css.slice(i);
+      break;
+    }
+    const inner = css.slice(open + 1, j - 1);
+    out += css.slice(i, at);
+    out += inner.includes("color-mix(") ? css.slice(at, j) : inner;
+    i = j;
+  }
+  return out;
+}
+
 export function resolveThemeColorMix(
   css: string,
-  options: ResolveThemeColorMixOptions = {}
+  options: ResolveThemeColorMixOptions = {},
 ): ResolveThemeColorMixResult {
   const varPrefix = options.varPrefix ?? "mix";
   const scopes = collectThemeScopes(css);
@@ -1194,6 +1230,7 @@ export function resolveThemeColorMix(
     i = end;
   }
   out += css.slice(i);
+  out = unwrapResolvedSupports(out);
 
   // Append the hoisted scope rules (unlayered, so they win over the
   // layered theme rules for these new names; new names cannot clash).

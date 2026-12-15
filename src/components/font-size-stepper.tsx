@@ -1,9 +1,4 @@
-import {
-  FONT_SCALE_MAX,
-  FONT_SCALE_MIN,
-  fontScalePercent,
-  stepFontScale,
-} from "@/lib/theme-dom";
+import { FONT_SCALE_MAX, FONT_SCALE_MIN, fontScalePercent, stepFontScale } from "@/lib/theme-dom";
 
 /**
  * Compact A− / A+ text-size control for the mobile menu. It writes the
@@ -28,7 +23,7 @@ export function FontSizeStepper({
   return (
     <div
       data-keep-menu-open
-      className="flex items-center justify-between gap-2"
+      className="flex items-center justify-between gap-3"
       role="group"
       aria-label="Text size"
     >
@@ -37,7 +32,7 @@ export function FontSizeStepper({
         aria-label="Decrease text size"
         disabled={atMin}
         onClick={() => onChange(stepFontScale(value, -1))}
-        className="press grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-base font-bold disabled:opacity-30"
+        className="press grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface text-base font-semibold transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-30"
       >
         <span aria-hidden className="text-[13px] leading-none">
           A−
@@ -45,7 +40,7 @@ export function FontSizeStepper({
       </button>
       <span
         aria-live="polite"
-        className="min-w-14 text-center text-sm font-bold tabular-nums"
+        className="min-w-16 text-center font-display text-sm font-semibold tabular-nums"
         title="App text size"
       >
         {fontScalePercent(value)}
@@ -55,7 +50,7 @@ export function FontSizeStepper({
         aria-label="Increase text size"
         disabled={atMax}
         onClick={() => onChange(stepFontScale(value, 1))}
-        className="press grid size-9 shrink-0 place-items-center rounded-lg border-[2px] border-border bg-surface-2 text-base font-bold disabled:opacity-30"
+        className="press grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface text-base font-semibold transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-30"
       >
         <span aria-hidden className="text-[17px] leading-none">
           A+

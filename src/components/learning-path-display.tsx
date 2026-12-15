@@ -23,7 +23,6 @@ import {
 } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -63,32 +62,32 @@ export function LearningPathDisplay({ deckId, className }: LearningPathDisplayPr
     typeof learningPath.totalMasteryPct === "number" ? learningPath.totalMasteryPct : 0;
 
   return (
-    <div className={cn("space-y-6", className)}>
+    <div className={cn("space-y-8", className)}>
       {/* Learning Path Header */}
-      <Card className="p-6">
+      <Card className="p-6 sm:p-8">
         <div className="flex items-start justify-between">
           <div>
-            <div className="flex items-center gap-2 mb-2">
-              <Route className="size-5 text-primary" />
-              <h2 className="font-display text-xl font-semibold">Learning Path</h2>
-              <Badge variant="outline" className="text-xs">
-                Deck: {deck.title}
-              </Badge>
+            <p className="eyebrow mb-3">Deck: {deck.title}</p>
+            <div className="flex items-center gap-3">
+              <span className="icon-tile size-11 bg-primary/10 text-primary">
+                <Route className="size-5" aria-hidden />
+              </span>
+              <h2 className="font-display text-2xl font-semibold tracking-tight">Learning Path</h2>
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="mt-3 max-w-[65ch] text-[15px] leading-7 text-muted-foreground">
               {learningPath.description ||
                 `Your personalized learning journey through ${deck.subject}`}
             </p>
           </div>
-          <div className="text-right">
-            <div className="text-2xl font-bold">{totalMasteryPct}%</div>
-            <div className="text-xs text-muted-foreground">Overall mastery</div>
+          <div className="panel-quiet shrink-0 p-4 text-right">
+            <div className="kpi-value text-primary">{totalMasteryPct}%</div>
+            <div className="kpi-label mt-1">Overall mastery</div>
           </div>
         </div>
 
         {/* Progress bar */}
-        <div className="mt-6">
-          <div className="flex justify-between text-xs mb-2">
+        <div className="mt-8">
+          <div className="mb-2.5 flex justify-between text-sm">
             <span className="text-muted-foreground">Completed</span>
             <span className="font-medium">
               {completedStages} of {totalStages} stages
@@ -103,9 +102,12 @@ export function LearningPathDisplay({ deckId, className }: LearningPathDisplayPr
 
       {/* Learning Path Timeline */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="font-semibold">Learning Stages</h3>
-          <Badge variant="outline">{totalStages} stages</Badge>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="eyebrow mb-2">Journey</p>
+            <h3 className="font-display text-xl font-semibold tracking-tight">Learning Stages</h3>
+          </div>
+          <span className="chip">{totalStages} stages</span>
         </div>
 
         {stages.map((stage, index) => (
@@ -114,7 +116,7 @@ export function LearningPathDisplay({ deckId, className }: LearningPathDisplayPr
       </div>
 
       {/* Quick Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="bento-grid grid-cols-2 sm:grid-cols-4">
         <StatCard
           icon={Clock}
           label="Estimated time"
@@ -189,19 +191,24 @@ function StageCard({
   );
 
   return (
-    <Card className={cn("overflow-hidden transition-paper", isActive && "ring-2 ring-primary")}>
+    <Card
+      className={cn(
+        "overflow-hidden transition-paper",
+        isActive && "border-primary/40 ring-1 ring-primary/25",
+      )}
+    >
       {/* Stage header */}
       <button
         type="button"
         aria-expanded={expanded}
-        className="flex w-full items-center gap-4 p-4 text-left cursor-pointer hover:bg-surface-2/50"
+        className="press flex min-h-11 w-full cursor-pointer items-center gap-4 p-5 text-left transition-colors hover:bg-surface-2"
         onClick={() => setExpanded(!expanded)}
       >
         <div className="flex-shrink-0">
           <div className="flex flex-col items-center gap-1">
             <div
               className={cn(
-                "flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold",
+                "icon-tile size-10 rounded-full text-sm font-semibold shadow-sheet",
                 isCompleted
                   ? "bg-success text-success-foreground"
                   : "bg-primary text-primary-foreground",
@@ -217,49 +224,53 @@ function StageCard({
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <span role="heading" aria-level={4} className="font-medium truncate">{title}</span>
+            <span
+              role="heading"
+              aria-level={4}
+              className="truncate font-display text-base font-semibold"
+            >
+              {title}
+            </span>
             {isCompleted && (
-              <Badge className="bg-success text-success-foreground text-[10px]">Completed</Badge>
+              <span className="chip border-success/30 bg-success/10 text-success">Completed</span>
             )}
             {isActive && (
-              <Badge className="bg-primary text-primary-foreground text-[10px]">In Progress</Badge>
+              <span className="chip border-primary/25 bg-primary/10 text-primary">In Progress</span>
             )}
           </div>
-          <span className="block text-xs text-muted-foreground truncate">{stage?.purpose ?? ""}</span>
+          <span className="mt-0.5 block truncate text-sm text-muted-foreground">
+            {stage?.purpose ?? ""}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-sm font-medium">{masteryPct}%</span>
+          <span className="font-display text-base font-semibold tabular-nums">{masteryPct}%</span>
           {statusIcon}
         </div>
       </button>
 
       {/* Expanded content */}
       {expanded && (
-        <div className="border-t border-border p-4 bg-surface-2/30">
+        <div className="border-t border-border bg-surface-2/60 p-5 sm:p-6">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <h5 className="text-xs font-semibold text-muted-foreground mb-2">
-                Concepts
-              </h5>
-              <div className="flex flex-wrap gap-1">
+              <h5 className="eyebrow mb-3">Concepts</h5>
+              <div className="flex flex-wrap gap-1.5">
                 {concepts.map((concept) => (
-                  <Badge key={concept} variant="secondary" className="text-xs">
+                  <span key={concept} className="chip">
                     {concept}
-                  </Badge>
+                  </span>
                 ))}
               </div>
             </div>
 
             <div>
-              <h5 className="text-xs font-semibold text-muted-foreground mb-2">
-                Activities ({activities.length})
-              </h5>
-              <div className="space-y-1">
+              <h5 className="eyebrow mb-3">Activities ({activities.length})</h5>
+              <div className="space-y-2">
                 {activities.map((activity) => (
                   <div
                     key={activity?.id ?? activity?.title}
-                    className="flex items-center gap-2 text-xs"
+                    className="panel-quiet flex min-h-11 items-center gap-2.5 px-3.5 py-2 text-sm"
                   >
                     <ActivityTypeIcon type={activity?.type} />
                     <span className="truncate">{activity?.title ?? "Untitled activity"}</span>
@@ -273,8 +284,8 @@ function StageCard({
           </div>
 
           {/* Progress */}
-          <div className="mt-4">
-            <div className="flex justify-between text-xs mb-1">
+          <div className="mt-6">
+            <div className="mb-2 flex justify-between text-sm">
               <span className="text-muted-foreground">Stage progress</span>
               <span className="font-medium">{masteryPct}%</span>
             </div>
@@ -282,7 +293,7 @@ function StageCard({
           </div>
 
           {/* Stats */}
-          <div className="mt-4 flex items-center gap-4 text-xs text-muted-foreground">
+          <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <span>{estimatedMinutes} min estimated</span>
             <span>•</span>
             <span>
@@ -343,13 +354,13 @@ function StatCard({
   subValue?: string;
 }) {
   return (
-    <Card className="p-4">
-      <div className="flex items-center gap-2 text-primary mb-2">
-        <Icon className="size-4" />
-        <span className="text-xs font-semibold">{label}</span>
-      </div>
-      <div className="font-display text-xl font-bold">{value}</div>
-      {subValue && <div className="text-xs text-muted-foreground">{subValue}</div>}
-    </Card>
+    <div className="bento-cell">
+      <span className="icon-tile size-10 bg-primary/10 text-primary">
+        <Icon className="size-4" aria-hidden />
+      </span>
+      <div className="kpi-value mt-4 text-2xl">{value}</div>
+      <div className="kpi-label mt-1.5">{label}</div>
+      {subValue && <div className="mt-1 text-sm text-muted-foreground">{subValue}</div>}
+    </div>
   );
 }

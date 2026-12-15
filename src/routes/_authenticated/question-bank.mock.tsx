@@ -78,7 +78,7 @@ function MixedMockRoute() {
   return (
     <AppPage>
       {!draw ? (
-        <div className="panel grid place-items-center p-16 text-center">
+        <div className="empty-state mx-auto max-w-xl p-12!">
           <p className="font-medium">No seed for this mock</p>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
             Mixed mocks are drawn from a seed in the question bank — open the bank, pick your
@@ -89,7 +89,7 @@ function MixedMockRoute() {
           </Button>
         </div>
       ) : draw.questions.length === 0 ? (
-        <div className="panel grid place-items-center p-16 text-center">
+        <div className="empty-state mx-auto max-w-xl p-12!">
           <p className="font-medium">Nothing to draw</p>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
             No questions match this mock&rsquo;s filters
@@ -102,7 +102,7 @@ function MixedMockRoute() {
         </div>
       ) : (
         <div key={searchKey}>
-          <p className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <p className="panel mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 text-xs text-muted-foreground">
             <Dices className="size-3.5" />
             <span>
               Mixed mock · {draw.questions.length} question

@@ -71,7 +71,7 @@ export function ChatSearchPanel({
     <div
       role="dialog"
       aria-label="Search all chats"
-      className="absolute inset-x-3 top-3 z-20 mx-auto max-w-2xl rounded-xl border border-border bg-card p-3 shadow-lg"
+      className="anim-fade-up absolute inset-x-3 top-3 z-20 mx-auto max-w-2xl rounded-[24px] border border-border bg-surface p-4 shadow-float sm:inset-x-5 sm:top-5 sm:p-5"
     >
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
@@ -81,7 +81,7 @@ export function ChatSearchPanel({
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder="Search messages… (try @name to search by author)"
             aria-label="Search all chats"
-            className="pr-7"
+            className="pr-10"
             autoFocus
           />
           <span
@@ -91,25 +91,33 @@ export function ChatSearchPanel({
             <Search className="size-4" aria-hidden />
           </span>
         </div>
-        <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close search">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onClose}
+          aria-label="Close search"
+        >
           <X className="size-4" aria-hidden />
         </Button>
       </div>
 
-      {loading && <p className="px-1 pt-3 text-sm text-muted-foreground">Searching…</p>}
-      {error && <p className="px-1 pt-3 text-sm text-destructive">{error}</p>}
+      {loading && (
+        <p className="px-2 pt-4 text-sm text-muted-foreground" role="status">
+          Searching…
+        </p>
+      )}
+      {error && <p className="px-2 pt-4 text-sm leading-6 text-destructive">{error}</p>}
 
       {showResults && !loading && !error && hits.length === 0 && contacts.length === 0 && (
-        <p className="px-1 pt-3 text-sm text-muted-foreground">
+        <p className="empty-state mt-4 text-sm leading-6">
           No messages or people match “{trimmed}”.
         </p>
       )}
 
       {contacts.length > 0 && (
-        <div className="pt-3">
-          <h3 className="px-1 pb-1 text-xs font-semibold text-muted-foreground">
-            People — {contacts.length}
-          </h3>
+        <div className="pt-4">
+          <h3 className="eyebrow px-2 pb-2">People — {contacts.length}</h3>
           <ul className="space-y-0.5">
             {contacts.map((contact) => (
               <li key={contact.id}>
@@ -117,7 +125,7 @@ export function ChatSearchPanel({
                   type="button"
                   onClick={() => onSelectContact(contact)}
                   aria-label={`Message ${contact.displayName}`}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2"
+                  className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">
                     {contact.displayName}
@@ -133,10 +141,8 @@ export function ChatSearchPanel({
       )}
 
       {hits.length > 0 && (
-        <div className="pt-3">
-          <h3 className="px-1 pb-1 text-xs font-semibold text-muted-foreground">
-            Messages — {hits.length}
-          </h3>
+        <div className="pt-4">
+          <h3 className="eyebrow px-2 pb-2">Messages — {hits.length}</h3>
           <ul className="max-h-80 space-y-0.5 overflow-y-auto">
             {hits.map((hit) => (
               <li key={hit.message.id}>
@@ -144,7 +150,7 @@ export function ChatSearchPanel({
                   type="button"
                   onClick={() => onSelectHit(hit)}
                   aria-label={`Open message from ${hit.senderName} in ${hit.threadName}`}
-                  className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-surface-2"
+                  className="block min-h-11 w-full rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   <span className="flex items-baseline justify-between gap-2">
                     <span className="min-w-0 truncate text-sm font-semibold">
@@ -160,7 +166,7 @@ export function ChatSearchPanel({
                   <span className="mt-0.5 block truncate text-sm text-muted-foreground">
                     {hit.snippet.before}
                     {hit.snippet.match && (
-                      <mark className="rounded bg-primary/20 px-0.5 text-foreground">
+                      <mark className="rounded-md bg-primary/20 px-1 text-foreground">
                         {hit.snippet.match}
                       </mark>
                     )}
@@ -174,7 +180,7 @@ export function ChatSearchPanel({
       )}
 
       {showResults && !loading && !error && (
-        <p className="px-1 pt-2 text-xs text-muted-foreground">
+        <p className="px-2 pt-3 text-xs leading-5 text-muted-foreground">
           Searching your chats only — messages from people you do not chat with never appear.
         </p>
       )}

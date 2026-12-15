@@ -175,7 +175,7 @@ function FocusPage() {
     max: number,
     suffix: string,
   ) => (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-card/50 px-3 py-2">
+    <div className="panel-quiet flex min-h-[44px] items-center justify-between gap-3 px-3.5 py-2">
       <span className="text-sm text-muted-foreground">{label}</span>
       <div className="flex items-center gap-2">
         <Button
@@ -213,8 +213,8 @@ function FocusPage() {
         action={<PopoutButton />}
       />
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]">
-        <section className="flex flex-col items-center justify-center gap-6 rounded-xl border border-border/60 bg-card/60 p-8">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]">
+        <section className="panel anim-fade-up flex flex-col items-center justify-center gap-7 p-8 sm:p-12">
           <Badge variant={phase === "focus" ? "default" : "secondary"} className="gap-1.5">
             {phase === "focus" ? (
               <TimerIcon className="size-3.5" />
@@ -232,7 +232,7 @@ function FocusPage() {
                 r={radius}
                 fill="none"
                 strokeWidth={stroke}
-                className="stroke-muted/40"
+                className="stroke-surface-hover"
               />
               <circle
                 cx={size / 2}
@@ -250,10 +250,10 @@ function FocusPage() {
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-5xl font-bold tabular-nums tracking-tight">
+              <span className="font-display text-6xl font-bold tabular-nums tracking-tight">
                 {fmt(remaining)}
               </span>
-              <span className="mt-1 text-xs uppercase tracking-widest text-muted-foreground">
+              <span className="eyebrow mt-2">
                 Round {completedRounds + (phase === "focus" ? 1 : 0)} of {roundsBeforeLong}
               </span>
             </div>
@@ -275,9 +275,9 @@ function FocusPage() {
           </div>
         </section>
 
-        <aside className="space-y-4">
-          <div className="space-y-3 rounded-xl border border-border/60 bg-card/60 p-4">
-            <h2 className="text-sm font-semibold">Block lengths</h2>
+        <aside className="space-y-5">
+          <div className="panel space-y-3 p-6">
+            <h2 className="font-display text-base font-semibold tracking-tight">Block lengths</h2>
             {numberRow("Focus", focusMin, setFocusMin, 5, 120, "min")}
             {numberRow("Short break", shortMin, setShortMin, 1, 30, "min")}
             {numberRow("Long break", longMin, setLongMin, 5, 60, "min")}
@@ -291,8 +291,8 @@ function FocusPage() {
             </Button>
           </div>
 
-          <div className="space-y-2 rounded-xl border border-border/60 bg-card/60 p-4">
-            <h2 className="text-sm font-semibold">This sitting</h2>
+          <div className="panel space-y-3 p-6">
+            <h2 className="font-display text-base font-semibold tracking-tight">This sitting</h2>
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted-foreground">Rounds completed</span>
               <span className="font-semibold tabular-nums">{completedRounds}</span>
@@ -305,8 +305,10 @@ function FocusPage() {
             </div>
           </div>
 
-          <div className="space-y-2 rounded-xl border border-border/60 bg-card/60 p-4">
-            <h2 className="text-sm font-semibold">Study during this block</h2>
+          <div className="panel space-y-3 p-6">
+            <h2 className="font-display text-base font-semibold tracking-tight">
+              Study during this block
+            </h2>
             <p className="text-xs text-muted-foreground">
               {dueCount > 0
                 ? `${dueCount} card${dueCount === 1 ? " is" : "s are"} due right now.`

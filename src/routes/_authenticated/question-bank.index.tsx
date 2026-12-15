@@ -5,7 +5,6 @@ import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { PopoutButton } from "@/components/popout-button";
 import { MathText } from "@/components/math/math-text";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TYPE_LABELS } from "@/lib/answers";
@@ -97,10 +96,10 @@ function QuestionBankPage() {
 
   const chip = (active: boolean) =>
     cn(
-      "press rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+      "press min-h-11 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
       active
-        ? "border-primary bg-primary/15 text-primary"
-        : "text-muted-foreground hover:border-primary/50 hover:text-foreground",
+        ? "border-primary/40 bg-primary/10 text-primary"
+        : "border-border bg-surface text-muted-foreground shadow-sheet hover:border-primary/40 hover:text-foreground",
     );
 
   const toggle = <T,>(list: T[], value: T, set: (next: T[]) => void) =>
@@ -123,25 +122,27 @@ function QuestionBankPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Library"
         title="Question Bank"
         description="Every question from every local deck in one pool — search it, filter it, and draw a seeded mixed-subject mock. The same seed always draws the same questions, so a mock is reproducible."
         action={
           <>
-            <Badge variant="secondary" className="gap-1.5 px-3 py-1.5">
-              <Database className="size-3.5" /> {bank.filter((e) => !e.suspended).length} questions ·{" "}
-              {state.decks.length} decks
-            </Badge>
+            <span className="chip px-3.5 py-2">
+              <Database className="size-3.5" /> {bank.filter((e) => !e.suspended).length} questions
+              · {state.decks.length} decks
+            </span>
             <PopoutButton />
           </>
         }
       />
 
       {/* Mixed mock builder */}
-      <section className="panel mb-5 space-y-4 p-5" aria-label="New mixed mock">
+      <section className="panel mb-6 space-y-5 p-5 sm:p-6" aria-label="New mixed mock">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold">New mixed mock</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+          <div className="min-w-0">
+            <p className="eyebrow mb-2">Exam practice</p>
+            <h2 className="font-display text-xl font-semibold tracking-tight">New mixed mock</h2>
+            <p className="mt-1.5 max-w-[65ch] text-sm leading-6 text-muted-foreground">
               Draw {mockCount} random questions from the pool below and sit them as a timed,
               exam-style mock — no feedback until the end. {mockPoolSize} questions match the mock
               filters.
@@ -149,7 +150,7 @@ function QuestionBankPage() {
           </div>
           <Button
             size="lg"
-            className="min-h-[44px]"
+            className="press min-h-11"
             disabled={mockPoolSize === 0}
             onClick={startMock}
           >
@@ -158,7 +159,7 @@ function QuestionBankPage() {
         </div>
 
         <div className="flex flex-wrap items-end gap-4">
-          <label className="grid gap-1 text-xs font-medium">
+          <label className="grid gap-2 text-sm font-medium">
             Questions
             <Input
               type="number"
@@ -170,7 +171,7 @@ function QuestionBankPage() {
               aria-label="Questions in the mock"
             />
           </label>
-          <label className="grid flex-1 gap-1 text-xs font-medium">
+          <label className="grid min-w-56 flex-1 gap-2 text-sm font-medium">
             Seed — same seed, same questions
             <span className="flex gap-2">
               <Input
@@ -193,7 +194,7 @@ function QuestionBankPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Subjects</span>
+          <span className="eyebrow mr-1">Subjects</span>
           <button onClick={() => setMockSubjects([])} className={chip(!mockSubjects.length)}>
             All subjects
           </button>
@@ -209,7 +210,7 @@ function QuestionBankPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Types</span>
+          <span className="eyebrow mr-1">Types</span>
           {questionTypes.map((t) => (
             <button
               key={t}
@@ -222,7 +223,7 @@ function QuestionBankPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Difficulty</span>
+          <span className="eyebrow mr-1">Difficulty</span>
           {DIFFICULTIES.map((d) => (
             <button
               key={d}
@@ -236,7 +237,7 @@ function QuestionBankPage() {
       </section>
 
       {/* Pool browser */}
-      <section className="panel mb-5 space-y-4 p-5" aria-label="Filter the pool">
+      <section className="panel mb-6 space-y-5 p-5 sm:p-6" aria-label="Filter the pool">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -249,7 +250,7 @@ function QuestionBankPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Subjects</span>
+          <span className="eyebrow mr-1">Subjects</span>
           <button onClick={() => setSubjectFilter([])} className={chip(!subjectFilter.length)}>
             All subjects
           </button>
@@ -265,7 +266,7 @@ function QuestionBankPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Decks</span>
+          <span className="eyebrow mr-1">Decks</span>
           <button onClick={() => setDeckFilter([])} className={chip(!deckFilter.length)}>
             All decks
           </button>
@@ -285,7 +286,7 @@ function QuestionBankPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Types</span>
+          <span className="eyebrow mr-1">Types</span>
           {questionTypes.map((t) => (
             <button
               key={t}
@@ -298,7 +299,7 @@ function QuestionBankPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Difficulty</span>
+          <span className="eyebrow mr-1">Difficulty</span>
           {DIFFICULTIES.map((d) => (
             <button
               key={d}
@@ -312,9 +313,12 @@ function QuestionBankPage() {
       </section>
 
       {filtered.length === 0 ? (
-        <div className="panel grid place-items-center p-16 text-center">
-          <p className="font-medium">No questions match</p>
-          <p className="mt-1 text-sm text-muted-foreground">
+        <div className="empty-state">
+          <span className="icon-tile size-14 bg-primary/10 text-primary">
+            <Database className="size-6" aria-hidden />
+          </span>
+          <p className="font-display text-xl font-semibold text-foreground">No questions match</p>
+          <p className="max-w-md text-sm leading-6">
             {bank.length === 0
               ? "Import a deck to fill the bank."
               : bank.some((e) => !e.suspended)
@@ -327,7 +331,7 @@ function QuestionBankPage() {
           className="panel divide-y divide-border overflow-hidden p-0"
           aria-label="Bank questions"
         >
-          <p className="border-b border-border px-5 py-3 text-xs text-muted-foreground">
+          <p className="border-b border-border bg-surface-2/60 px-5 py-3.5 text-sm text-muted-foreground sm:px-6">
             Showing {Math.min(filtered.length, ROW_LIMIT)} of {filtered.length} matching questions
             {filtered.length > ROW_LIMIT ? " — narrow the filters to see the rest" : ""}. Tap a
             question to see its answer.
@@ -338,27 +342,29 @@ function QuestionBankPage() {
             return (
               <div key={key}>
                 <button
-                  className="block w-full px-5 py-3 text-left hover:bg-surface-2"
+                  className="press block min-h-11 w-full px-5 py-4 text-left transition-colors hover:bg-surface-2 sm:px-6"
                   onClick={() => setExpanded(isOpen ? null : key)}
                   aria-expanded={isOpen}
                 >
-                  <div className="text-sm">
+                  <div className="text-[15px] font-medium leading-6">
                     <MathText text={entry.question.question} />
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1.5 text-xs text-muted-foreground">
                     {entry.deckTitle} · {entry.subject} · {TYPE_LABELS[entry.question.type]} ·{" "}
                     <span className="capitalize">{entry.question.difficulty}</span>
                     {entry.question.concept ? ` · ${entry.question.concept}` : ""}
                   </p>
                 </button>
                 {isOpen && (
-                  <div className="border-t border-border bg-surface-2 px-5 py-3 text-sm">
+                  <div className="border-t border-border bg-surface-2/60 px-5 py-5 text-sm leading-6 sm:px-6">
                     <p>
-                      <span className="font-medium">Answer: </span>
+                      <span className="eyebrow mr-2">Answer</span>
                       <MathText text={entry.question.answer} />
                     </p>
                     {entry.question.explanation && (
-                      <p className="mt-1 text-muted-foreground">{entry.question.explanation}</p>
+                      <p className="mt-2 leading-6 text-muted-foreground">
+                        {entry.question.explanation}
+                      </p>
                     )}
                   </div>
                 )}

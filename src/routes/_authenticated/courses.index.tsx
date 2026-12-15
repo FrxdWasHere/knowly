@@ -17,7 +17,6 @@ import { AppPage } from "@/components/app-page";
 import { FeatureTour, useFeatureTour, type TourStep } from "@/components/feature-tour";
 import { PageHeader } from "@/components/app-shell";
 import { MathText } from "@/components/math/math-text";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -122,6 +121,7 @@ function CoursesPage() {
   return (
     <AppPage>
       <PageHeader
+        eyebrow="Library"
         title="Courses"
         description="Structured learning paths with lessons, checkpoints and assessments — independent of decks, connected when you want them to be."
         action={
@@ -142,7 +142,11 @@ function CoursesPage() {
         }
       />
 
-      <div className="mb-6 flex flex-wrap items-center gap-3">
+      <div
+        className="panel-quiet mb-6 flex flex-wrap items-center gap-3 p-4 sm:p-5"
+        role="search"
+        aria-label="Course filters"
+      >
         <div className="relative min-w-0 flex-1 basis-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -179,13 +183,13 @@ function CoursesPage() {
             </SelectContent>
           </Select>
         )}
-        <Badge variant="outline">{state.courses.length} courses</Badge>
+        <span className="chip">{state.courses.length} courses</span>
       </div>
 
       {courses.length === 0 ? (
         <EmptyCourses hasCourses={state.courses.length > 0} />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 stagger">
           {courses.map((course) => (
             <CourseCard key={course.id} course={course} />
           ))}
@@ -211,26 +215,26 @@ function CourseCard({ course }: { course: Course }) {
   const next = nextLesson(course, progress);
 
   return (
-    <div className="panel group flex min-w-0 flex-col overflow-hidden transition-paper duration-(--motion-standard) hover:-translate-y-0.5 hover:border-primary/35">
+    <div className="panel block-hover group flex min-w-0 flex-col overflow-hidden">
       <div className="h-1.5 w-full" style={{ background: course.color }} />
-      <div className="flex flex-1 flex-col p-5">
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
         <div className="flex items-start gap-3">
           <Link
             to="/courses/$courseId"
             params={{ courseId: course.id }}
             className="flex min-w-0 flex-1 items-start gap-3"
           >
-            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-surface-2 text-2xl ring-1 ring-border">
+            <span className="icon-tile size-12 shrink-0 border border-border text-2xl">
               {course.emoji || "📘"}
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h2 className="truncate font-display text-lg font-semibold">
+                <h2 className="truncate font-display text-lg font-semibold tracking-tight">
                   <MathText text={course.title} />
                 </h2>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
               </div>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+              <p className="mt-1 truncate text-sm text-muted-foreground">
                 <MathText text={course.subject} />
                 {course.level ? ` · ${course.level}` : ""}
               </p>
@@ -241,7 +245,7 @@ function CourseCard({ course }: { course: Course }) {
             aria-label={`Toggle favorite for ${course.title}`}
             aria-pressed={course.favorite ?? false}
             onClick={() => updateCourse(course.id, { favorite: !course.favorite })}
-            className="grid size-8 shrink-0 place-items-center rounded-full hover:bg-surface-2"
+            className="press -mr-2 grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-surface-2"
           >
             <Star
               className={cn(
@@ -253,28 +257,26 @@ function CourseCard({ course }: { course: Course }) {
         </div>
 
         {course.description && (
-          <p className="mt-3 line-clamp-2 text-sm leading-6 text-muted-foreground">
+          <p className="mt-4 line-clamp-2 text-sm leading-6 text-muted-foreground">
             <MathText text={course.description} />
           </p>
         )}
 
         <div className="mt-4 flex flex-wrap gap-1.5">
-          <Badge variant="outline">{course.modules.length} modules</Badge>
-          <Badge variant="outline">{stats.lessons} lessons</Badge>
-          <Badge variant="outline">{stats.questions} questions</Badge>
-          {stats.assessments > 0 && (
-            <Badge variant="outline">{stats.assessments} assessments</Badge>
-          )}
+          <span className="chip">{course.modules.length} modules</span>
+          <span className="chip">{stats.lessons} lessons</span>
+          <span className="chip">{stats.questions} questions</span>
+          {stats.assessments > 0 && <span className="chip">{stats.assessments} assessments</span>}
         </div>
 
-        <div className="mt-5">
-          <div className="mb-1.5 flex items-center justify-between text-xs">
+        <div className="mt-6">
+          <div className="mb-2 flex items-center justify-between text-xs">
             <span className="text-muted-foreground">
               {stats.completedLessons}/{stats.lessons} lessons complete
             </span>
             <span className="font-semibold">{stats.percent}%</span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-surface-2">
+          <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
             <div
               className="h-full rounded-full transition-paper"
               style={{ width: `${stats.percent}%`, background: course.color }}
@@ -282,7 +284,7 @@ function CourseCard({ course }: { course: Course }) {
           </div>
         </div>
 
-        <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3 text-xs">
+        <div className="mt-5 flex items-center justify-between gap-2 border-t border-border pt-4 text-sm">
           <span className="truncate text-muted-foreground">
             {next ? (
               <>
@@ -295,7 +297,9 @@ function CourseCard({ course }: { course: Course }) {
             )}
           </span>
           {stats.due > 0 && (
-            <Badge className="shrink-0 bg-primary/15 text-primary">{stats.due} due</Badge>
+            <span className="chip shrink-0 border-primary/25 bg-primary/10 text-primary">
+              {stats.due} due
+            </span>
           )}
         </div>
       </div>
@@ -305,20 +309,20 @@ function CourseCard({ course }: { course: Course }) {
 
 function EmptyCourses({ hasCourses }: { hasCourses: boolean }) {
   return (
-    <div className="panel flex flex-col items-center px-6 py-16 text-center">
-      <span className="grid size-16 place-items-center rounded-2xl bg-primary/12 text-primary ring-1 ring-primary/20">
+    <div className="empty-state">
+      <span className="icon-tile size-14 bg-primary/10 text-primary">
         {hasCourses ? <Search className="size-7" /> : <BookOpenCheck className="size-7" />}
       </span>
-      <h2 className="mt-4 font-display text-xl font-semibold">
+      <h2 className="font-display text-xl font-semibold text-foreground">
         {hasCourses ? "No courses match that search" : "Your first course starts here"}
       </h2>
-      <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
+      <p className="max-w-md text-sm leading-6">
         {hasCourses
           ? "Try a different search, sort or label."
           : "Generate a full course from a topic or reference notes, add one your AI wrote, or build the structure by hand."}
       </p>
       {!hasCourses && (
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <div className="mt-3 flex flex-wrap justify-center gap-2">
           <Button asChild>
             <Link to="/courses/forge">
               <Sparkles className="size-4" /> Generate a course

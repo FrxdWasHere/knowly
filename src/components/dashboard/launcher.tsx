@@ -1,7 +1,9 @@
 /**
- * Dashboard launcher: an iOS-style icon grid. Each tile is a rounded
- * square in a brand colour with a glyph, and the label underneath — tap
- * to launch the destination. Tiles are real links (or buttons for the
+ * Dashboard launcher (Bound Edition): a quiet icon grid. Each tile is a
+ * small brand-tint square — the one place a solid block tint is allowed,
+ * because it is a tile, not a fill behind text — with soft sheet
+ * elevation instead of the old hard offset shadow. Tiles are real links
+ * (or buttons for the
  * action items like Import), keyboard-focusable, and at least 44px tall.
  *
  * The grid itself is dumb: the dashboard hands it the icons to show
@@ -19,21 +21,21 @@ function TileBody({ icon, dueCount }: { icon: LauncherIconDef; dueCount?: number
     <>
       <span
         className={cn(
-          "relative grid size-14 place-items-center rounded-[24%] border-2 border-border text-ink shadow-[2px_2px_0_0_var(--shadow-ink)] transition-paper group-hover:-translate-y-0.5 group-hover:shadow-[3px_3px_0_0_var(--shadow-ink)] group-active:translate-x-0 group-active:translate-y-0 group-active:shadow-none sm:size-16",
+          "icon-tile relative size-14 border border-border text-ink shadow-sheet transition-paper group-hover:-translate-y-0.5 group-hover:shadow-lift group-active:translate-y-0 group-active:shadow-sheet sm:size-16",
           icon.tone,
         )}
       >
         <Icon className="size-6 sm:size-7" aria-hidden />
         {icon.id === "review" && dueCount != null && dueCount > 0 && (
           <span
-            className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border border-border bg-primary px-1 text-[10px] font-bold tabular-nums text-primary-foreground"
+            className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold tabular-nums text-primary-foreground shadow-sheet"
             aria-label={`${dueCount} cards due`}
           >
             {dueCount > 99 ? "99+" : dueCount}
           </span>
         )}
       </span>
-      <span className="mt-1.5 line-clamp-2 w-full text-center text-[11px] font-semibold leading-tight text-foreground sm:text-xs">
+      <span className="mt-2 line-clamp-2 w-full text-center text-xs font-medium leading-tight text-muted-foreground transition-colors group-hover:text-foreground">
         {icon.label}
       </span>
     </>
@@ -52,11 +54,11 @@ export function LauncherGrid({
     <div
       role="list"
       aria-label="Quick launch"
-      className="grid grid-cols-4 gap-x-2 gap-y-4 sm:grid-cols-5"
+      className="grid grid-cols-4 gap-x-2 gap-y-5 sm:grid-cols-5"
     >
       {icons.map((icon) => {
         const sharedClass =
-          "group flex min-h-[44px] w-full flex-col items-center rounded-xl px-1 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+          "group press flex min-h-11 w-full flex-col items-center rounded-2xl px-1 py-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
         const body = <TileBody icon={icon} dueCount={dueCount} />;
         return (
           <div key={icon.id} role="listitem">
@@ -70,11 +72,7 @@ export function LauncherGrid({
                 {body}
               </button>
             ) : (
-              <Link
-                to={icon.to}
-                aria-label={`Open ${icon.label}`}
-                className={sharedClass}
-              >
+              <Link to={icon.to} aria-label={`Open ${icon.label}`} className={sharedClass}>
                 {body}
               </Link>
             )}
@@ -87,9 +85,5 @@ export function LauncherGrid({
 
 /** The launcher section heading used on the empty dashboard. */
 export function LauncherHeading({ children }: { children: ReactNode }) {
-  return (
-    <p className="mb-3 text-xs font-semibold text-muted-foreground">
-      {children}
-    </p>
-  );
+  return <p className="eyebrow mb-4">{children}</p>;
 }

@@ -35,18 +35,20 @@ export function PublishedDeckCard({
 }) {
   return (
     <article
-      className={`overflow-hidden rounded-2xl border bg-card/80 ${
-        selected ? "border-primary" : "border-border"
+      className={`panel hover-lift overflow-hidden ${
+        selected ? "border-primary/60 ring-2 ring-primary/30" : ""
       }`}
     >
       <button
         type="button"
         onClick={onSelect}
         aria-pressed={selected}
-        className="block w-full px-4 py-3 text-left"
+        className="block w-full px-5 py-5 text-left transition-colors hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-primary sm:px-6"
       >
-        <h3 className="font-display text-base font-bold leading-snug">{deck.title}</h3>
-        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-muted-foreground">
+        <h3 className="font-display text-base font-semibold tracking-tight leading-snug">
+          {deck.title}
+        </h3>
+        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <BookOpen className="size-3.5" aria-hidden />
             {deck.subject || "General"} · {deck.question_count} questions
@@ -62,24 +64,21 @@ export function PublishedDeckCard({
           </span>
         </p>
         {deck.description ? (
-          <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
+          <p className="mt-3 line-clamp-2 text-sm leading-6 text-muted-foreground">
             {deck.description}
           </p>
         ) : null}
         {deck.tags.length > 0 ? (
-          <p className="mt-2 flex flex-wrap gap-1.5">
+          <p className="mt-3.5 flex flex-wrap gap-1.5">
             {deck.tags.map((tag) => (
-              <span
-                key={tag}
-                className="rounded-full border border-border bg-surface px-2 py-0.5 text-xs text-muted-foreground"
-              >
+              <span key={tag} className="chip">
                 {tag}
               </span>
             ))}
           </p>
         ) : null}
       </button>
-      <div className="flex flex-wrap gap-2 border-t border-border px-4 py-3">
+      <div className="flex flex-wrap gap-2 border-t border-border px-5 py-4 sm:px-6">
         <Button size="sm" variant="outline" onClick={onSelect}>
           {selected ? "Previewing" : "Preview"}
         </Button>
@@ -87,7 +86,7 @@ export function PublishedDeckCard({
           <Repeat /> {remixBusy ? "Remixing…" : "Remix into my library"}
         </Button>
         {isMine ? (
-          <span className="inline-flex items-center gap-1 self-center text-xs text-muted-foreground">
+          <span className="chip self-center">
             <Globe className="size-3.5" aria-hidden /> Your published deck
           </span>
         ) : null}
@@ -117,9 +116,11 @@ export function PublishedDeckPreview({
 }) {
   const samples = samplePublishedQuestions(deck, 3);
   return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-card/80">
-      <div className="border-b border-border px-4 py-3">
-        <h2 className="font-display text-lg font-bold leading-snug">{deck.title}</h2>
+    <section className="panel overflow-hidden">
+      <div className="border-b border-border px-5 py-4 sm:px-6">
+        <h2 className="font-display text-lg font-semibold tracking-tight leading-snug">
+          {deck.title}
+        </h2>
         <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
           {deck.subject || "General"} · {deck.question_count} questions · {deck.remix_count}{" "}
           {deck.remix_count === 1 ? "remix" : "remixes"} · Published by{" "}
@@ -129,7 +130,7 @@ export function PublishedDeckPreview({
           ) : null}
         </p>
       </div>
-      <div className="space-y-4 px-4 py-4">
+      <div className="space-y-5 px-5 py-5 sm:px-6">
         {deck.description ? (
           <p className="text-sm leading-6">{deck.description}</p>
         ) : (
@@ -140,10 +141,7 @@ export function PublishedDeckPreview({
         {deck.tags.length > 0 ? (
           <p className="flex flex-wrap gap-1.5">
             {deck.tags.map((tag) => (
-              <span
-                key={tag}
-                className="rounded-full border border-border bg-surface px-2 py-0.5 text-xs text-muted-foreground"
-              >
+              <span key={tag} className="chip">
                 {tag}
               </span>
             ))}
@@ -151,18 +149,18 @@ export function PublishedDeckPreview({
         ) : null}
         {samples.length > 0 ? (
           <div>
-            <h3 className="text-sm font-semibold">A taste of what&apos;s inside</h3>
-            <ul className="mt-2 space-y-2">
+            <h3 className="eyebrow">A taste of what&apos;s inside</h3>
+            <ul className="mt-3 space-y-2.5">
               {samples.map((sample, index) => (
                 <li
                   key={`${sample.type}-${index}`}
-                  className="rounded-xl border border-border bg-surface px-3 py-2 text-sm leading-6"
+                  className="panel-quiet px-4 py-3.5 text-sm leading-6"
                 >
                   {sample.question}
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-xs text-muted-foreground">
+            <p className="mt-3 text-xs leading-5 text-muted-foreground">
               Showing {samples.length} of {deck.question_count} questions — remix the deck to see
               them all.
             </p>

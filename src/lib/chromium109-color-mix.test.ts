@@ -46,7 +46,7 @@ describe("parseCssColor / formatOklabColor", () => {
     expect(formatOklabColor(parseCssColor("rgb(193 40 46)")!)).toBe("#c1282e");
     expect(formatOklabColor(parseCssColor("rgb(193, 40, 46)")!)).toBe("#c1282e");
     expect(formatOklabColor(parseCssColor("transparent")!)).toBe("rgb(0 0 0 / 0%)");
-    expect(parseCssColor("lab(50% 20 30)")).toBeNull();
+    expect(parseCssColor("lab(50% 20 30)")).not.toBeNull();
   });
 });
 
@@ -61,10 +61,10 @@ describe("mixOklab", () => {
     const primary = parseCssColor("#c1282e")!;
     const transparent = parseCssColor("transparent")!;
     expect(formatOklabColor(mixOklab("oklab", primary, 0.1, transparent))).toBe(
-      "rgb(193 40 46 / 10%)"
+      "rgb(193 40 46 / 10%)",
     );
     expect(formatOklabColor(mixOklab("oklab", primary, 0.35, transparent))).toBe(
-      "rgb(193 40 46 / 35%)"
+      "rgb(193 40 46 / 35%)",
     );
   });
 
@@ -152,19 +152,19 @@ describe("mixCssColors / alphaCssColor / formatOklabColorLegacy", () => {
     expect(alphaCssColor("#10b981", 10)).toBe("rgba(16, 185, 129, 0.1)");
     expect(alphaCssColor("#fff", 50)).toBe("rgba(255, 255, 255, 0.5)");
     expect(alphaCssColor("rgb(59, 130, 246)", 53)).toBe("rgba(59, 130, 246, 0.53)");
-    expect(alphaCssColor("rgba(59, 130, 246, 0.5)", 50)).toBe(
-      "rgba(59, 130, 246, 0.25)"
-    );
+    expect(alphaCssColor("rgba(59, 130, 246, 0.5)", 50)).toBe("rgba(59, 130, 246, 0.25)");
   });
 
   it("formatOklabColorLegacy emits hex opaque and comma rgba otherwise", () => {
     expect(formatOklabColorLegacy(parseCssColor("#c1282e")!)).toBe("#c1282e");
     expect(
-      formatOklabColorLegacy(mixOklab("oklab", parseCssColor("#c1282e")!, 0.1, parseCssColor("transparent")!))
+      formatOklabColorLegacy(
+        mixOklab("oklab", parseCssColor("#c1282e")!, 0.1, parseCssColor("transparent")!),
+      ),
     ).toBe("rgba(193, 40, 46, 0.1)");
     // No space-separated rgb() — that syntax needs Chrome 111.
     expect(formatOklabColorLegacy(parseCssColor("oklch(0.55 0.17 265 / 0.35)")!)).toBe(
-      "rgba(63, 105, 211, 0.35)"
+      "rgba(63, 105, 211, 0.35)",
     );
   });
 });
@@ -175,7 +175,7 @@ describe("resolveMixCallPerCombo", () => {
   it("resolves a primary tint once per scope", () => {
     const res = resolveMixCallPerCombo(
       "color-mix(in oklab, var(--primary) 10%, transparent)",
-      comboMaps
+      comboMaps,
     );
     expect("values" in res).toBe(true);
     if (!("values" in res)) return;
@@ -183,39 +183,33 @@ describe("resolveMixCallPerCombo", () => {
     expect(formatOklabColor(res.values.get("dark")!)).toBe("rgb(216 121 111 / 10%)");
     // Colourblind does not redefine --primary, so it matches the base theme.
     expect(formatOklabColor(res.values.get("colorblind")!)).toBe("rgb(193 40 46 / 10%)");
-    expect(formatOklabColor(res.values.get("dark+colorblind")!)).toBe(
-      "rgb(216 121 111 / 10%)"
-    );
+    expect(formatOklabColor(res.values.get("dark+colorblind")!)).toBe("rgb(216 121 111 / 10%)");
   });
 
   it("resolves a success tint per colourblind scope", () => {
     const res = resolveMixCallPerCombo(
       "color-mix(in oklab, var(--success) 50%, transparent)",
-      comboMaps
+      comboMaps,
     );
     expect("values" in res).toBe(true);
     if (!("values" in res)) return;
     expect(formatOklabColor(res.values.get("light")!)).toBe("rgb(0 119 80 / 50%)");
     expect(formatOklabColor(res.values.get("dark")!)).toBe("rgb(73 182 137 / 50%)");
     expect(formatOklabColor(res.values.get("colorblind")!)).toBe("rgb(89 194 212 / 50%)");
-    expect(formatOklabColor(res.values.get("dark+colorblind")!)).toBe(
-      "rgb(89 194 212 / 50%)"
-    );
+    expect(formatOklabColor(res.values.get("dark+colorblind")!)).toBe("rgb(89 194 212 / 50%)");
   });
 
   it("resolves a destructive tint with the out-of-gamut dark colourblind value", () => {
     const res = resolveMixCallPerCombo(
       "color-mix(in oklab, var(--destructive) 50%, transparent)",
-      comboMaps
+      comboMaps,
     );
     expect("values" in res).toBe(true);
     if (!("values" in res)) return;
     expect(formatOklabColor(res.values.get("light")!)).toBe("rgb(192 39 45 / 50%)");
     expect(formatOklabColor(res.values.get("dark")!)).toBe("rgb(223 104 98 / 50%)");
     expect(formatOklabColor(res.values.get("colorblind")!)).toBe("rgb(60 83 205 / 50%)");
-    expect(formatOklabColor(res.values.get("dark+colorblind")!)).toBe(
-      "rgb(124 156 255 / 50%)"
-    );
+    expect(formatOklabColor(res.values.get("dark+colorblind")!)).toBe("rgb(124 156 255 / 50%)");
   });
 
   it("resolves a mix over a variable that is itself a color-mix", () => {
@@ -223,23 +217,19 @@ describe("resolveMixCallPerCombo", () => {
     // over --background; a mix over it must use the contrast-high value.
     const res = resolveMixCallPerCombo(
       "color-mix(in oklab, var(--muted-foreground) 50%, transparent)",
-      comboMaps
+      comboMaps,
     );
     expect("values" in res).toBe(true);
     if (!("values" in res)) return;
     expect(formatOklabColor(res.values.get("light")!)).toBe("rgb(90 82 73 / 50%)");
-    expect(formatOklabColor(res.values.get("contrast-high")!)).toBe(
-      "rgb(50 44 38 / 50%)"
-    );
-    expect(formatOklabColor(res.values.get("dark+contrast-high")!)).toBe(
-      "rgb(203 200 194 / 50%)"
-    );
+    expect(formatOklabColor(res.values.get("contrast-high")!)).toBe("rgb(50 44 38 / 50%)");
+    expect(formatOklabColor(res.values.get("dark+contrast-high")!)).toBe("rgb(203 200 194 / 50%)");
   });
 
   it("follows single-hop var() chains such as --color-primary", () => {
     const res = resolveMixCallPerCombo(
       "color-mix(in oklab, var(--color-primary) 10%, transparent)",
-      comboMaps
+      comboMaps,
     );
     expect("values" in res).toBe(true);
     if (!("values" in res)) return;
@@ -250,7 +240,7 @@ describe("resolveMixCallPerCombo", () => {
   it("resolves nested color-mix() calls", () => {
     const res = resolveMixCallPerCombo(
       "color-mix(in srgb, color-mix(in oklab, var(--primary) 50%, var(--background)) 50%, transparent)",
-      comboMaps
+      comboMaps,
     );
     expect("values" in res).toBe(true);
     if (!("values" in res)) return;
@@ -259,22 +249,13 @@ describe("resolveMixCallPerCombo", () => {
 
   it("leaves runtime variables, currentcolor and unknown spaces alone", () => {
     expect(
-      resolveMixCallPerCombo(
-        "color-mix(in oklab, var(--exam-accent) 50%, transparent)",
-        comboMaps
-      )
+      resolveMixCallPerCombo("color-mix(in oklab, var(--exam-accent) 50%, transparent)", comboMaps),
     ).toMatchObject({ reason: expect.stringContaining("--exam-accent") });
     expect(
-      resolveMixCallPerCombo(
-        "color-mix(in oklab, currentcolor 50%, transparent)",
-        comboMaps
-      )
+      resolveMixCallPerCombo("color-mix(in oklab, currentcolor 50%, transparent)", comboMaps),
     ).toMatchObject({ reason: expect.stringContaining("currentcolor") });
     expect(
-      resolveMixCallPerCombo(
-        "color-mix(in oklch, var(--primary) 50%, transparent)",
-        comboMaps
-      )
+      resolveMixCallPerCombo("color-mix(in oklch, var(--primary) 50%, transparent)", comboMaps),
     ).toMatchObject({ reason: expect.stringContaining("unsupported") });
   });
 });
@@ -301,20 +282,30 @@ describe("resolveThemeColorMix", () => {
     expect(res.css).toContain("color-mix(in oklab, var(--exam-accent) 50%, transparent)");
     expect(res.css).toContain("color-mix(in oklab, currentcolor 50%, transparent)");
     // The @supports feature-query conditions pass through.
-    expect(res.css).toContain("color-mix(in lab, red, red)");
+    expect(res.css).not.toContain("@supports (color:color-mix(in lab, red, red)){.bg-primary");
+    expect(res.css).toContain(".bg-primary\\/10{background-color:var(--mix-");
     // Keyframe mixes are hoisted too (Chromium 109 drops the raw call).
     expect(res.css).toMatch(/@keyframes pulse\{0%\{box-shadow:0 0 0 0 var\(--mix-\d+\)/);
     expect(res.unresolved.map((u) => u.reason)).toEqual(
       expect.arrayContaining([
         expect.stringContaining("--exam-accent"),
         expect.stringContaining("currentcolor"),
-      ])
+      ]),
     );
+  });
+
+  it("parses CIE Lab theme values and unwraps resolved @supports tints", () => {
+    const res = resolveThemeColorMix(
+      ":root{--primary:lab(43.5704% 59.542 37.4006)}.bg-primary\\/10{background-color:var(--primary)}@supports (color:color-mix(in lab, red, red)){.bg-primary\\/10{background-color:color-mix(in oklab, var(--primary) 10%, transparent)}}",
+    );
+    expect(res.resolved).toBe(1);
+    expect(res.css).not.toContain("@supports");
+    expect(res.css).toContain("rgb(193 40 46 / 10%)");
   });
 
   it("emits only the scope rules a variable needs", () => {
     const res = resolveThemeColorMix(
-      `${THEME_CSS}\n.a{color:color-mix(in oklab, var(--color-amber-500) 40%, transparent)}`
+      `${THEME_CSS}\n.a{color:color-mix(in oklab, var(--color-amber-500) 40%, transparent)}`,
     );
     // --color-amber-500 is identical in every scope, so one :root rule.
     // (--mix-1 is the contrast-high mix inside THEME_CSS; this tint is --mix-2.)
@@ -327,7 +318,7 @@ describe("resolveThemeColorMix", () => {
 
   it("emits dark and colourblind rules for a success tint", () => {
     const res = resolveThemeColorMix(
-      `${THEME_CSS}\n.a{color:color-mix(in oklab, var(--success) 50%, transparent)}`
+      `${THEME_CSS}\n.a{color:color-mix(in oklab, var(--success) 50%, transparent)}`,
     );
     expect(res.css).toContain(":root{--mix-2:rgb(0 119 80 / 50%)}");
     expect(res.css).toContain(".dark{--mix-2:rgb(73 182 137 / 50%)}");

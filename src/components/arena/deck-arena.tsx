@@ -231,7 +231,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
 
   if (!deck) {
     return (
-      <div className="panel anim-pop grid place-items-center p-16 text-center">
+      <div className="empty-state anim-pop mx-auto max-w-xl p-12!">
         <p className="font-medium">Deck not found</p>
         <Button className="mt-4" asChild>
           <Link to="/decks">Back to library</Link>
@@ -243,15 +243,20 @@ export function DeckArena({ deckId }: { deckId: string }) {
   if (phase === "intro") {
     return (
       <div className="panel anim-fade-up mx-auto max-w-2xl overflow-hidden p-0">
-        <div className="relative grid place-items-center bg-primary/10 px-8 py-12 text-center">
-          <Swords className="size-10 text-primary" />
-          <h1 className="mt-4 font-display text-3xl font-bold">Arena · {deck.title}</h1>
+        <div className="dot-grid-soft relative grid place-items-center bg-primary/5 px-8 py-14 text-center">
+          <span className="icon-tile size-16 rounded-full! bg-primary/10 text-primary">
+            <Swords className="size-8" />
+          </span>
+          <p className="eyebrow mt-6">Deck arena</p>
+          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">
+            {deck.title}
+          </h1>
           <p className="mt-2 max-w-md text-sm text-muted-foreground">
             A fast XP duel against your own deck. Answer correctly to bank XP and build a combo
             multiplier — miss and you lose XP and a life.
           </p>
         </div>
-        <div className="stagger grid gap-3 p-8 sm:grid-cols-3">
+        <div className="stagger grid gap-3 p-6 sm:grid-cols-3 sm:p-8">
           <Stat icon={Zap} label="Correct" value="+8 to +18 XP" />
           <Stat icon={X} label="Wrong" value="−6 to −10 XP" />
           <Stat icon={Flame} label="Combo" value="up to ×2.25" />
@@ -263,7 +268,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
             value={`${deck.questions.filter((q) => isCardActive(deck, q.id)).length}`}
           />
         </div>
-        <div className="flex flex-wrap gap-2 border-t border-border p-6">
+        <div className="flex flex-wrap gap-2 border-t border-border p-6 sm:px-8">
           <Button
             size="lg"
             className="press"
@@ -286,9 +291,11 @@ export function DeckArena({ deckId }: { deckId: string }) {
     const accuracy = answered ? Math.round((correct / answered) * 100) : 0;
     const survived = Math.max(0, roundXp);
     return (
-      <div className="panel anim-pop mx-auto max-w-2xl p-8 text-center">
-        <Trophy className="mx-auto size-10 text-primary" />
-        <h1 className="mt-4 font-display text-3xl font-bold">
+      <div className="panel anim-pop mx-auto max-w-2xl p-8 text-center sm:p-10">
+        <span className="icon-tile mx-auto size-14 rounded-full! bg-primary/10 text-primary">
+          <Trophy className="size-7" />
+        </span>
+        <h1 className="mt-4 font-display text-3xl font-bold tracking-tight">
           {lives > 0 ? "Round complete" : "Out of lives"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -324,22 +331,20 @@ export function DeckArena({ deckId }: { deckId: string }) {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="anim-fade-in flex flex-wrap items-center justify-between gap-3">
+      <div className="panel anim-fade-in flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
         <div className="flex items-center gap-2">
           {Array.from({ length: START_LIVES }).map((_, i) => (
             <Heart
               key={i}
               className={cn(
                 "size-5 transition-paper duration-(--motion-emphasized)",
-                i < lives
-                  ? "fill-destructive text-destructive"
-                  : "scale-90 text-muted-foreground",
+                i < lives ? "fill-destructive text-destructive" : "scale-90 text-muted-foreground",
               )}
             />
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <Badge variant="secondary" className="gap-1">
+          <Badge variant="secondary" className="gap-1 tabular-nums">
             <Zap className="size-3 text-primary" /> {roundXp} XP
           </Badge>
           <Badge variant="secondary" className={cn("gap-1", combo >= 2 && "anim-pop text-primary")}>
@@ -357,7 +362,14 @@ export function DeckArena({ deckId }: { deckId: string }) {
         </div>
       </div>
 
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-secondary">
+      <div
+        className="mx-1 mt-4 h-1.5 overflow-hidden rounded-full bg-surface-hover"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={queue.length}
+        aria-valuenow={index + (revealed ? 1 : 0)}
+        aria-label="Arena progress"
+      >
         <div
           className="h-full w-full origin-left rounded-full transition-transform duration-(--motion-entrance) ease-(--ease-out-paper) bg-primary"
           style={{ transform: `scaleX(${progress / 100})` }}
@@ -367,7 +379,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
       <div
         key={question.id}
         className={cn(
-          "panel relative mt-6 overflow-hidden p-8",
+          "panel anim-fade-up relative mt-5 overflow-hidden p-6 sm:p-10",
           revealed && wasCorrect === true && "border-success/60",
           revealed && wasCorrect === false && "anim-shake border-destructive/60",
           !revealed && "anim-slide-left",
@@ -397,12 +409,12 @@ export function DeckArena({ deckId }: { deckId: string }) {
           )}
         </div>
 
-        <h2 className="mt-5 break-words font-display text-2xl font-bold leading-snug">
+        <h2 className="mt-5 break-words font-display text-2xl font-semibold leading-snug tracking-tight sm:text-[1.75rem]">
           <MathText text={question.question} />
         </h2>
 
         {question.type === "multiple-choice" || question.type === "true-false" ? (
-          <div className="stagger mt-6 grid gap-2">
+          <div className="stagger mt-7 grid gap-2.5">
             {(question.type === "true-false" ? ["True", "False"] : shuffledOptions).map(
               (opt, optionIndex) => {
                 const isAnswer = opt.trim().toLowerCase() === question.answer.trim().toLowerCase();
@@ -416,9 +428,14 @@ export function DeckArena({ deckId }: { deckId: string }) {
                       resolve(checkAnswer(question, opt));
                     }}
                     className={cn(
-                      "press min-h-[44px] rounded-xl border border-border break-words bg-surface-2/60 px-4 py-3 text-left text-sm transition-paper duration-(--motion-standard) hover:-translate-y-0.5 hover:border-primary/60",
-                      revealed && isAnswer && "border-success bg-success/15",
-                      revealed && chosen && !isAnswer && "border-destructive bg-destructive/15",
+                      "press min-h-[52px] break-words rounded-2xl border border-border bg-surface-2/40 px-4 py-3.5 text-left text-sm leading-6 transition-paper duration-(--motion-standard) hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                      revealed &&
+                        isAnswer &&
+                        "border-success/60 bg-success/10 font-medium text-success",
+                      revealed &&
+                        chosen &&
+                        !isAnswer &&
+                        "border-destructive/60 bg-destructive/10 font-medium text-destructive",
                     )}
                   >
                     <MathText text={opt} />
@@ -431,7 +448,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
           <div className="mt-6">
             {flashRevealed ? (
               <>
-                <p className="anim-fade-up rounded-xl border border-border bg-surface-2/60 p-4 text-sm">
+                <p className="panel-quiet anim-fade-up p-5 text-sm leading-6">
                   <MathText text={question.answer} />
                 </p>
                 {!revealed && (
@@ -538,10 +555,12 @@ function Stat({
   value: string;
 }) {
   return (
-    <div className="hover-lift rounded-xl border border-border bg-surface-2/60 p-4 text-center">
-      <Icon className="mx-auto size-4 text-primary" />
-      <p className="mt-2 text-sm font-bold">{value}</p>
-      <p className="text-[11px] text-muted-foreground">{label}</p>
+    <div className="panel-quiet hover-lift p-5 text-center">
+      <span className="icon-tile mx-auto size-9 bg-primary/10 text-primary">
+        <Icon className="size-4" />
+      </span>
+      <p className="mt-3 font-display text-base font-bold tabular-nums tracking-tight">{value}</p>
+      <p className="kpi-label mt-1">{label}</p>
     </div>
   );
 }

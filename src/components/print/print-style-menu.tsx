@@ -38,7 +38,7 @@ export function PrintStyleMenu({
   return (
     <div className="space-y-2">
       <Select value={active.id} onValueChange={(next) => onChange(next as PrintStyle)}>
-        <SelectTrigger id={id} className="h-8 text-xs">
+        <SelectTrigger id={id} className="min-h-11 text-sm">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

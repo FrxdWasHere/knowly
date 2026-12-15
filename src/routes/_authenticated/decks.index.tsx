@@ -5,7 +5,6 @@ import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -106,6 +105,7 @@ function DeckLibrary() {
   return (
     <div>
       <PageHeader
+        eyebrow="Library"
         title="Deck Library"
         description={`${state.decks.length} deck${state.decks.length === 1 ? "" : "s"} stored on this device.`}
         action={
@@ -115,7 +115,11 @@ function DeckLibrary() {
         }
       />
 
-      <div className="mb-6 flex flex-wrap gap-3">
+      <div
+        className="panel-quiet mb-6 flex flex-wrap gap-3 p-4 sm:p-5"
+        role="search"
+        aria-label="Deck filters"
+      >
         <div className="relative min-w-56 flex-1">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -172,18 +176,18 @@ function DeckLibrary() {
       </div>
 
       {state.settings.focusSubjects.length > 0 && (
-        <div className="mb-6 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-muted-foreground">Your subjects:</span>
+        <div className="mb-8 flex flex-wrap items-center gap-2">
+          <span className="eyebrow mr-1">Your subjects</span>
           {state.settings.focusSubjects.map((s) => (
             <button
               key={s}
               type="button"
               onClick={() => setQ(q.toLowerCase() === s.toLowerCase() ? "" : s)}
               className={cn(
-                "press rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                "press min-h-11 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
                 q.toLowerCase() === s.toLowerCase()
-                  ? "border-primary bg-primary/15 text-foreground"
-                  : "border-border text-muted-foreground hover:border-primary/40",
+                  ? "border-primary/40 bg-primary/10 text-primary"
+                  : "border-border bg-surface text-muted-foreground shadow-sheet hover:border-primary/40 hover:text-foreground",
               )}
             >
               {s}
@@ -193,61 +197,77 @@ function DeckLibrary() {
       )}
 
       {decks.length === 0 ? (
-        <div className="panel grid place-items-center p-8 text-center sm:p-16">
-          <Layers className="size-8 text-muted-foreground" />
-          <p className="mt-4 font-medium">
+        <div className="empty-state">
+          <span className="icon-tile size-14 bg-primary/10 text-primary">
+            <Layers className="size-6" aria-hidden />
+          </span>
+          <p className="font-display text-xl font-semibold text-foreground">
             {state.decks.length === 0 ? "No decks yet" : "No decks match those filters"}
           </p>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="max-w-md text-sm leading-6">
             {state.decks.length === 0
               ? "Copy Knowly's instructions into your AI, then bring the finished cards back here."
               : "Try a different search term, or clear the filters to see the whole library."}
           </p>
           {state.decks.length === 0 ? (
-            <Button className="mt-5" asChild>
+            <Button className="mt-2 press" asChild>
               <Link to="/generate">Open Prompt Forge</Link>
             </Button>
           ) : (
             filtersActive && (
-              <Button className="mt-5" variant="outline" onClick={clearFilters}>
+              <Button className="mt-2 press" variant="outline" onClick={clearFilters}>
                 Clear search &amp; filters
               </Button>
             )
           )}
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 stagger">
           {decks.map((d) => {
             const pct = Math.round((d.masteredIds.length / Math.max(1, d.questions.length)) * 100);
             const srs = deckSrs(d);
             const stageId = d.learningPath ? pathStats(d.learningPath).currentStage?.id : undefined;
             return (
-              <div key={d.id} className="panel group relative overflow-hidden p-0">
-                <div className="h-20 w-full" style={{ background: d.color, opacity: 0.85 }} />
-                <div className="absolute left-3 top-3 z-10">
+              <div
+                key={d.id}
+                className="panel block-hover group relative flex flex-col overflow-hidden p-0"
+              >
+                <div
+                  className="h-1.5 w-full shrink-0"
+                  style={{ background: d.color }}
+                  aria-hidden
+                />
+                <div className="flex items-center justify-between gap-2 px-5 pt-4">
                   <SrsStatusBadge deck={d} />
+                  <button
+                    type="button"
+                    aria-label="Toggle favorite"
+                    aria-pressed={d.favorite}
+                    onClick={() => updateDeck(d.id, { favorite: !d.favorite })}
+                    className="press -mr-2 grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-surface-2"
+                  >
+                    <Star
+                      className={cn(
+                        "size-4",
+                        d.favorite ? "fill-primary text-primary" : "text-muted-foreground",
+                      )}
+                    />
+                  </button>
                 </div>
-                <button
-                  aria-label="Toggle favorite"
-                  onClick={() => updateDeck(d.id, { favorite: !d.favorite })}
-                  className="absolute right-3 top-3 grid min-h-[44px] min-w-[44px] place-items-center rounded-full bg-background/85"
-                >
-                  <Star
-                    className={cn(
-                      "size-4",
-                      d.favorite ? "fill-primary text-primary" : "text-muted-foreground",
-                    )}
+                <div className="flex flex-1 flex-col p-5 pt-2 sm:p-6 sm:pt-2">
+                  <span
+                    className="icon-tile mb-3 size-11 border border-border"
+                    style={{ background: d.color }}
+                    aria-hidden
                   />
-                </button>
-                <div className="p-5">
                   <Link
                     to="/decks/$deckId"
                     params={{ deckId: d.id }}
-                    className="font-display text-lg font-bold hover:text-primary"
+                    className="font-display text-lg font-semibold tracking-tight transition-colors hover:text-primary"
                   >
                     {d.title}
                   </Link>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1.5 text-sm text-muted-foreground">
                     {d.subject} · {d.questions.length} questions
                   </p>
                   {(d.labelIds?.length ?? 0) > 0 && (
@@ -257,28 +277,28 @@ function DeckLibrary() {
                   )}
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {d.tags.slice(0, 3).map((t) => (
-                      <Badge key={t} variant="secondary" className="text-[10px]">
+                      <span key={t} className="chip">
                         #{t}
-                      </Badge>
+                      </span>
                     ))}
                   </div>
-                  <div className="mt-4">
-                    <div className="flex justify-between text-[11px] text-muted-foreground">
+                  <div className="mt-5">
+                    <div className="flex justify-between text-xs text-muted-foreground">
                       <span>Completion</span>
                       <span>{pct}%</span>
                     </div>
-                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-secondary">
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
                       <div
                         className="h-full rounded-full bg-primary"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <p className="mt-2 text-[11px] text-muted-foreground">
+                    <p className="mt-2.5 text-xs leading-5 text-muted-foreground">
                       {srs.fresh} new · {srs.learning} learning · {srs.young} getting there ·{" "}
                       {srs.mature} solid
                     </p>
                   </div>
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div className="mt-5 flex flex-wrap gap-2 border-t border-border pt-4">
                     {srs.due > 0 && (
                       <Button size="sm" className="press" asChild>
                         <Link to="/review" search={{ deck: d.id }}>

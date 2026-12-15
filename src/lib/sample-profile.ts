@@ -49367,6 +49367,55 @@ deckAstronomy.questions = [
                 markdown:
                   "Work out the formula of aluminium oxide. Aluminium is in group 3, so it loses three electrons and forms Al3+. Oxygen is in group 6, so it gains two electrons and forms O2-. To balance the charges, two Al3+ ions give +6 and three O2- ions give -6, so the formula is Al2O3. Check the same way for magnesium chloride: Mg2+ needs two Cl- ions, so the formula is MgCl2. For a covalent example, ammonia is NH3 because nitrogen needs three more electrons to complete its outer shell and each hydrogen can share one, giving three shared pairs in total. A useful check is to count the charges in your finished formula: they must always add up to zero.",
               },
+              {
+                id: "blk-demo-chem-table",
+                type: "comparison-table",
+                title: "Ionic vs covalent bonding",
+                markdown: "Hide the cells and recall each row before revealing it. Watch the exceptions — giant covalent structures and graphite break the simple patterns.",
+                content: {
+                  columns: [
+                    "Ionic",
+                    "Covalent"
+                  ],
+                  rows: [
+                    {
+                      label: "What happens to electrons",
+                      cells: [
+                        "Transferred from metal to non-metal",
+                        "Shared between non-metal atoms"
+                      ]
+                    },
+                    {
+                      label: "Particles formed",
+                      cells: [
+                        "Oppositely charged ions in a lattice",
+                        "Molecules (or giant covalent structures)"
+                      ]
+                    },
+                    {
+                      label: "Typical elements",
+                      cells: [
+                        "Metal + non-metal",
+                        "Non-metal + non-metal"
+                      ]
+                    },
+                    {
+                      label: "Melting point",
+                      cells: [
+                        "Usually high — strong attraction throughout the lattice",
+                        "Low for simple molecules; very high for giant structures like diamond"
+                      ]
+                    },
+                    {
+                      label: "Electrical conductivity",
+                      cells: [
+                        "Conducts when molten or dissolved; not as a solid",
+                        "Generally does not conduct (graphite is the exception)"
+                      ]
+                    }
+                  ]
+                }
+              },
               { id: "blk-c16", type: "checkpoint", questionId: "q-chemx-7", title: "Quick check" },
             ],
             questions: [
@@ -50482,6 +50531,30 @@ const coursePhysics: Course = {
               title: "Worked example",
               markdown:
                 "A 60 kg cyclist is pushed by a driving force of 180 N while air resistance and friction total 60 N. Step 1: resultant force $F = 180 - 60 = 120\\ N$ forwards. Step 2: acceleration $a = F / m = 120 / 60 = 2\\ m/s^2$. Step 3: if she keeps this up for 10 s from rest, final velocity $v = u + at = 0 + 2 \\times 10 = 20\\ m/s$, and distance $s = \\frac{1}{2}at^2 = 0.5 \\times 2 \\times 100 = 100\\ m$. As her speed rises, air resistance grows, the resultant force shrinks, and her acceleration falls — she approaches a terminal velocity where driving force equals resistance and acceleration becomes zero. That is why top speed is limited even with a powerful engine.",
+            },
+            {
+              id: "blk-demo-phys-formula",
+              type: "formula",
+              title: "Newton's second law",
+              markdown: "Use the **resultant** (net) force — add forces in the direction of motion, subtract forces opposing it.",
+              content: {
+                latex: "F = ma",
+                variables: [
+                  {
+                    symbol: "F",
+                    meaning: "resultant force, in newtons (N)"
+                  },
+                  {
+                    symbol: "m",
+                    meaning: "mass, in kilograms (kg)"
+                  },
+                  {
+                    symbol: "a",
+                    meaning: "acceleration, in metres per second squared (m/s²)"
+                  }
+                ],
+                example: "A $5\\,\\text{kg}$ trolley accelerates at $3\\,\\text{m/s}^2$: $F = 5 \\times 3 = 15\\,\\text{N}$ of resultant force."
+              }
             },
             { id: "blk-phys-16", type: "checkpoint", questionId: "q-physc-07", title: "Quick check" },
           ],
@@ -54863,6 +54936,35 @@ const courseAlgebra2: Course = {
               title: "Exam tip",
               markdown:
                 "Before reaching for the formula, check whether the equation factors quickly: look for a common factor first, then a difference of squares or a perfect square. If nothing jumps out in about thirty seconds, use the formula — it always works, and a correct formula solution beats a half-finished factoring attempt.",
+            },
+            {
+              id: "blk-demo-alg2-worked",
+              type: "worked-problem",
+              title: "Try it: solve by factoring",
+              markdown: "Cover the steps, attempt the problem, then reveal one step at a time.",
+              content: {
+                problem: "Solve $x^2 - 6x + 8 = 0$ by factoring.",
+                hint: "Find two numbers that multiply to $+8$ and add to $-6$.",
+                steps: [
+                  {
+                    title: "Find the pair",
+                    body: "$-2$ and $-4$ multiply to $+8$ and add to $-6$."
+                  },
+                  {
+                    title: "Write the factors",
+                    body: "$(x - 2)(x - 4) = 0$."
+                  },
+                  {
+                    title: "Use the zero-product property",
+                    body: "If a product is zero, one factor must be zero: $x - 2 = 0$ or $x - 4 = 0$."
+                  },
+                  {
+                    title: "Solve each",
+                    body: "$x = 2$ or $x = 4$. Check: $4 - 12 + 8 = 0$ and $16 - 24 + 8 = 0$."
+                  }
+                ],
+                answer: "$x = 2$ or $x = 4$"
+              }
             },
             { id: "blk-alg2-8", type: "checkpoint", questionId: "q-alg2c-03", title: "Quick check" },
           ],
@@ -59867,6 +59969,53 @@ const courseEnglish10: Course = {
               markdown:
                 "Frost opens: 'Two roads diverged in a yellow wood, / And sorry I could not travel both'. Step one: list the images. 'Yellow wood' is visual and seasonal — autumn, leaves turning, a year growing old. 'Two roads diverged' is visual too, but it is also a picture of a choice. Step two: ask what the images make you feel. The yellow wood feels quiet, lonely and a little sad, because the traveller is sorry he cannot take both roads. Step three: connect the image to the poem's idea. The roads stand for the choices we make in life, and the yellow wood sets the mood of a person looking back on a choice long after making it — the poem's final lines admit that the speaker will be telling this story 'with a sigh' ages from now. Notice the method: image, feeling, idea. If you practise that three-step move on every poem, you will never be stuck for something to say, because every image is an invitation to explain a feeling and then an idea.",
             },
+            {
+              id: "blk-demo-eng10-passage",
+              type: "reading-passage",
+              title: "Reading: imagery in a short poem",
+              markdown: "An original poem written for this demo. Use the line numbers — each question points at the lines it needs.",
+              content: {
+                passage: "The bus stop glitters after rain,\neach puddle holding a piece of sky.\nMy shoes keep time on the wet pavement,\na drum the street did not ask for.\nSomewhere a kettle clicks itself off;\nsomewhere toast is learning to be brown.\nThe bus arrives with a sigh of brakes,\nand the whole grey morning climbs aboard.",
+                questions: [
+                  {
+                    question: "In lines 1–2, the puddles are described as…",
+                    lineStart: 1,
+                    lineEnd: 2,
+                    options: [
+                      "mirrors holding pieces of sky",
+                      "holes in the pavement",
+                      "windows into the street"
+                    ],
+                    answer: "mirrors holding pieces of sky",
+                    explanation: "Line 2 says each puddle is 'holding a piece of sky' — a visual image of reflection."
+                  },
+                  {
+                    question: "What sound image does the poet use in lines 3–4?",
+                    lineStart: 3,
+                    lineEnd: 4,
+                    options: [
+                      "A kettle clicking off",
+                      "Shoes drumming on wet pavement",
+                      "A bus sighing"
+                    ],
+                    answer: "Shoes drumming on wet pavement",
+                    explanation: "The shoes 'keep time' like 'a drum' — sound imagery built from an everyday noise."
+                  },
+                  {
+                    question: "The final line suggests the morning is…",
+                    lineStart: 7,
+                    lineEnd: 8,
+                    options: [
+                      "cancelled by the rain",
+                      "carried along with the passengers",
+                      "left behind at the stop"
+                    ],
+                    answer: "carried along with the passengers",
+                    explanation: "'The whole grey morning climbs aboard' personifies the morning as another passenger."
+                  }
+                ]
+              }
+            },
             { id: "blk-eng10-16", type: "checkpoint", questionId: "q-eng10c-07", title: "Quick check" },
           ],
           questions: [
@@ -62668,6 +62817,36 @@ const courseWorldHist: Course = {
               markdown:
                 "**Mutually Assured Destruction (MAD)** — the doctrine that neither superpower would attack, because the other would retaliate with a nuclear strike that would destroy them both. **ICBM** — an intercontinental ballistic missile, able to cross the world in about thirty minutes.",
             },
+            {
+              id: "blk-demo-whist-timeline",
+              type: "timeline",
+              title: "The space race in four dates",
+              markdown: "Four moments that show how a weapons rivalry became a race to orbit — and, briefly, to cooperation.",
+              content: {
+                events: [
+                  {
+                    date: "1957",
+                    label: "Sputnik 1",
+                    detail: "The Soviet Union launches the first artificial satellite."
+                  },
+                  {
+                    date: "1961",
+                    label: "First human in orbit",
+                    detail: "Yuri Gagarin completes one orbit of Earth."
+                  },
+                  {
+                    date: "1969",
+                    label: "Apollo 11 lands on the Moon",
+                    detail: "Neil Armstrong and Buzz Aldrin walk on the lunar surface."
+                  },
+                  {
+                    date: "1975",
+                    label: "Apollo–Soyuz docking",
+                    detail: "American and Soviet spacecraft dock in orbit — cooperation replaces pure rivalry."
+                  }
+                ]
+              }
+            },
             { id: "blk-whist-48", type: "checkpoint", questionId: "q-whistc-23", title: "Quick check" },
           ],
           questions: [
@@ -64328,6 +64507,54 @@ const courseGeography: Course = {
               title: "Worked example: naming a climate from its graph",
               markdown:
                 "A graph shows temperatures between 24°C and 28°C all year (a range of just 4°C) and rainfall bars over 150 mm in every month, totalling about 2,400 mm. Step 1: the tiny temperature range says tropical — the place is near the equator. Step 2: rain in every month rules out a dry season, so it is not savanna. Step 3: hot all year plus wet all year matches only one climate: tropical rainforest. Compare that with a second graph: temperatures from 5°C in winter to 28°C in summer, with almost no rain from May to September and heavy rain in winter. The large range says mid-latitude, the dry summer plus wet winter is the Mediterranean signature. Two graphs, two climates, same four-step routine.",
+            },
+            {
+              id: "blk-demo-geog-chart",
+              type: "chart",
+              title: "Practice data: monthly rainfall",
+              markdown: "Practice data from Alex's class weather station — invented for this exercise, not a real place. Read the bars before answering.",
+              content: {
+                chartType: "bar",
+                labels: [
+                  "Jan",
+                  "Feb",
+                  "Mar",
+                  "Apr",
+                  "May",
+                  "Jun"
+                ],
+                values: [
+                  42,
+                  38,
+                  55,
+                  71,
+                  96,
+                  88
+                ],
+                unit: "mm",
+                questions: [
+                  {
+                    question: "Which month was the wettest?",
+                    options: [
+                      "March",
+                      "May",
+                      "June"
+                    ],
+                    answer: "May",
+                    explanation: "May's bar reaches 96 mm, the tallest of the six months."
+                  },
+                  {
+                    question: "Roughly how much rain fell across April, May and June combined?",
+                    options: [
+                      "About 155 mm",
+                      "About 255 mm",
+                      "About 355 mm"
+                    ],
+                    answer: "About 255 mm",
+                    explanation: "71 + 96 + 88 = 255 mm."
+                  }
+                ]
+              }
             },
             { id: "blk-geog-20", type: "checkpoint", questionId: "q-geogc-09", title: "Quick check" },
           ],
@@ -72734,6 +72961,34 @@ const courseProgramming: Course = {
               markdown:
                 "Grade boundaries are the perfect if/elif/else exercise:\n\n```python\nscore = int(input('Score out of 100? '))\n\nif score >= 90:\n    grade = 'A'\nelif score >= 80:\n    grade = 'B'\nelif score >= 70:\n    grade = 'C'\nelif score >= 60:\n    grade = 'D'\nelse:\n    grade = 'F'\n\nprint('Your grade is', grade)\n```\n\nTrace it with score 85. Is 85 >= 90? No. Is 85 >= 80? Yes, so grade becomes 'B', and Python skips the rest of the chain — the elif tests below are not even checked. With score 92 the first test is true and grade is 'A'. With score 45 every test fails and the else sets grade to 'F'. Two details deserve attention. First, the tests are written from the highest boundary downwards; if you tested `score >= 60` first, a score of 95 would match it immediately and wrongly earn a 'D'. Order matters because only the first true branch runs. Second, the boundary values are inclusive: `>= 80` means 80 exactly earns a B, which matches how grade tables are usually read. A useful habit is to test boundary values when you check your work: 90, 89, 80, 79, 60 and 59, plus 0 and 100. If the program is right at every boundary, it is usually right everywhere.",
             },
+            {
+              id: "blk-demo-prog-flowchart",
+              type: "flowchart",
+              title: "How an if/elif/else chain decides",
+              markdown: "One possible grading scheme, drawn as the path Python takes. Each condition is tested in order, and the first true one wins.",
+              content: {
+                steps: [
+                  {
+                    label: "Read the score",
+                    kind: "start"
+                  },
+                  {
+                    label: "Is score ≥ 90?",
+                    kind: "decision",
+                    branch: "Yes → grade = 'A' · No → test the next condition"
+                  },
+                  {
+                    label: "Is score ≥ 60?",
+                    kind: "decision",
+                    branch: "Yes → grade = 'Pass' · No → else branch: grade = 'Review and retry'"
+                  },
+                  {
+                    label: "Print the grade",
+                    kind: "end"
+                  }
+                ]
+              }
+            },
             { id: "blk-prog-12", type: "checkpoint", questionId: "q-progc-05", title: "Quick check" },
           ],
           questions: [
@@ -77427,6 +77682,32 @@ const courseHealth: Course = {
           type: "example",
           title: "Worked example: a risky lift home",
           markdown: "A teenager is offered a lift home by a friend who has been drinking. Step 1: stop — notice the pressure to accept, and the fear of seeming rude. Step 2: think — the possible outcomes are a safe journey home or a crash; the risk of a crash is far higher with a drink-driver. Step 3: choose — refuse the lift, using the plan made in advance: 'Thanks, my mum is picking me up.' Step 4: act — call a parent or a trusted adult for a lift, and tell them what happened. The decision took ten seconds, and it was possible because the plan was made before the party, not during it.",
+        },
+        {
+          id: "blk-demo-health-scenario",
+          type: "scenario",
+          title: "Scenario: the dare on camera",
+          markdown: "There is no timer and no score. Pick what Alex should do, then read why.",
+          content: {
+            situation: "At a friend's house, an older student offers Alex a vape while two friends film and chant for Alex to try it. Alex does not want to, but does not want to look scared either. What is the strongest move?",
+            choices: [
+              {
+                label: "Take one puff so the filming stops",
+                verdict: "poor",
+                outcome: "The clip now exists forever, the chanting worked, and next time the pressure starts from 'you did it before'. Giving in to end the moment usually makes the next moment harder."
+              },
+              {
+                label: "Say 'nah, I'm good', step out, and text a parent or trusted adult for a pickup",
+                verdict: "best",
+                outcome: "A short, boring refusal plus an exit plan. Leaving removes the audience, and having a pickup arranged in advance means Alex never has to negotiate in the moment."
+              },
+              {
+                label: "Hold it and pretend, without inhaling",
+                verdict: "okay",
+                outcome: "Better than using it, but the video still looks like Alex joined in, and pretending keeps Alex in the situation for the next round of pressure."
+              }
+            ]
+          }
         },
         { id: "blk-health-112", type: "checkpoint", questionId: "q-healthc-55", title: "Quick check" },
       ],
@@ -83816,6 +84097,46 @@ const courseFrench: Course = {
               markdown:
                 "French school life will sound both familiar and strange. The school day often runs from about eight in the morning to four or five in the afternoon, with a long lunch break of one to two hours — many pupils go home for lunch, and those who stay eat a hot meal at school. Wednesday afternoons are often free for sport and activities, and Saturday morning classes still exist in some schools. Pupils call teachers **Monsieur** or **Madame** (never by their first name), and they stand when a teacher enters the room. Marks are given out of twenty: **vingt sur vingt** is a perfect score, ten is a pass, and a mark of fourteen or above is good. The school year is divided into **trimestres**, with holidays in October, at Christmas, in February and at Easter, plus the long summer break. Beyond school, French festivals mark the year: **le 14 juillet** (Bastille Day) celebrates the French Revolution with fireworks and parades; **Noël** (Christmas) brings the **bûche de Noël**, a chocolate log cake; and **la Fête de la Musique** on 21 June fills streets with free concerts. Knowing these customs matters for language learning, because so much everyday conversation is about food, school and holidays — and because the words for them carry cultural meanings that a dictionary alone cannot give you. Sport is organised differently too: most French pupils play sport in clubs outside school rather than in school teams, and Wednesday afternoons are kept free for those clubs and for music lessons. The baccalauréat, known as the bac, is the big exam at the end of secondary school, and passing it is the gateway to university — French teenagers talk about it the way English speakers talk about final exams.",
             },
+            {
+              id: "blk-demo-fr-vocab",
+              type: "vocabulary",
+              title: "Words for this lesson: food",
+              markdown: "Hide the meanings and say each word aloud before you reveal it.",
+              content: {
+                entries: [
+                  {
+                    word: "le petit-déjeuner",
+                    pronunciation: "luh puh-tee day-zhuh-NAY",
+                    definition: "Breakfast — usually light in France.",
+                    example: "Le petit-déjeuner est à sept heures."
+                  },
+                  {
+                    word: "le pain",
+                    pronunciation: "luh PAN",
+                    definition: "Bread.",
+                    example: "Je voudrais du pain, s'il vous plaît."
+                  },
+                  {
+                    word: "le fromage",
+                    pronunciation: "luh fro-MAZH",
+                    definition: "Cheese.",
+                    example: "Le fromage est sur la table."
+                  },
+                  {
+                    word: "une pomme",
+                    pronunciation: "ewn POM",
+                    definition: "An apple.",
+                    example: "Elle mange une pomme."
+                  },
+                  {
+                    word: "le lait",
+                    pronunciation: "luh LEH",
+                    definition: "Milk.",
+                    example: "Un café au lait, merci."
+                  }
+                ]
+              }
+            },
             { id: "blk-fr-24", type: "checkpoint", questionId: "q-frc-11", title: "Quick check" },
           ],
           questions: [
@@ -85979,6 +86300,46 @@ const coursePsych: Course = {
               type: "example",
               title: "Worked example: studying that actually works",
               markdown: "Step 1: Encode deeply. Do not just reread notes — explain each idea in your own words, connect it to something you already know, and test yourself with questions. Step 2: Chunk the material. A phone number is easier as three chunks than ten digits, and a list of twenty terms is easier as four groups of five with a heading for each. Step 3: Space your practice. Review after one day, then after three days, then after a week — each review interrupts the forgetting curve before the memory fades. Step 4: Use retrieval practice. Close the book and write down everything you remember, then check what you missed; the effort of retrieving strengthens the memory far more than rereading. Step 5: Sleep on it. Memories are consolidated during sleep, so an all-nighter before an exam is one of the worst study strategies available. A student who studies for 30 minutes a day for a week, testing themselves each time, will remember far more than a student who studies for three and a half hours the night before, even though the total time is the same.",
+            },
+            {
+              id: "blk-demo-psych-mindmap",
+              type: "mind-map",
+              title: "Memory at a glance",
+              markdown: "The whole lesson on one map — use it to check you can explain every branch without looking.",
+              content: {
+                center: "Memory",
+                branches: [
+                  {
+                    label: "Encoding",
+                    children: [
+                      "Getting information in",
+                      "Deep processing beats rereading",
+                      "Link new ideas to old ones"
+                    ]
+                  },
+                  {
+                    label: "Storage",
+                    children: [
+                      "Sensory, short-term, long-term",
+                      "Rehearsal and spacing protect it"
+                    ]
+                  },
+                  {
+                    label: "Retrieval",
+                    children: [
+                      "Cues that match encoding help",
+                      "Recall is harder than recognition"
+                    ]
+                  },
+                  {
+                    label: "Forgetting",
+                    children: [
+                      "Decay over time",
+                      "Interference from similar memories"
+                    ]
+                  }
+                ]
+              }
             },
             { id: "blk-psych-20", type: "checkpoint", questionId: "q-psychc-09", title: "Quick check" },
           ],
@@ -105935,6 +106296,39 @@ const moduleLabSafety: Module = {
         "## The scientific method, step by step\n\nScience is not a collection of facts to memorise; it is a method for finding out how the world works, and the scientific method is its backbone. It begins with an observation — something you notice and wonder about, such as mould growing faster on bread kept in a warm place. The observation leads to a question that can be answered by an investigation: does temperature affect how quickly mould grows on bread? From the question comes a hypothesis, a testable prediction, usually written as an if-then statement: if bread is kept at a warmer temperature, then mould will appear sooner, because mould grows faster in warm, damp conditions. A good hypothesis must be falsifiable, which means it must be possible for an experiment to prove it wrong; a claim that cannot be tested is not a scientific hypothesis.\n\nThe experiment is designed as a fair test, with one independent variable changed, one dependent variable measured, and all other variables controlled, exactly as in the plant-growth example. Results are recorded in tables and graphs, and repeated trials make the conclusion more reliable, because a single unusual result could be a fluke. Finally, the scientist analyses the data and draws a conclusion: was the hypothesis supported or not? Both outcomes are valuable. A hypothesis that is not supported tells you something real, and it often suggests a better question. Results are then shared, through a lab report or a published paper, so that other scientists can repeat the work and check it. That cycle of question, test, evidence and sharing is what makes science self-correcting, and it is the same cycle you will practise in every lab this year.",
     },
     {
+      id: "blk-demo-lab-flowchart",
+      type: "flowchart",
+      title: "The scientific method as a flowchart",
+      markdown: "Follow the chain. The decision step is where science corrects itself.",
+      content: {
+        steps: [
+          {
+            label: "Observe and ask a question",
+            kind: "start"
+          },
+          {
+            label: "State a testable hypothesis",
+            kind: "step",
+            detail: "An if–then prediction that could turn out wrong"
+          },
+          {
+            label: "Run a fair test",
+            kind: "step",
+            detail: "Change one variable, measure one outcome, control the rest, repeat trials"
+          },
+          {
+            label: "Do the results support the hypothesis?",
+            kind: "decision",
+            branch: "Yes → draw a conclusion · No → revise the hypothesis and test again"
+          },
+          {
+            label: "Share results so others can repeat the work",
+            kind: "end"
+          }
+        ]
+      }
+    },
+    {
       id: "module-lab-blk-6",
       type: "checkpoint",
       questionId: "q-module-lab-1",
@@ -107899,6 +108293,35 @@ const moduleTrig: Module = {
     "## Finding angles: inverse trigonometry\n\nSo far you have used trigonometry to find a missing side from a known angle, but the same ratios work in reverse: if you know two sides of a right triangle, you can find an angle. The tool is the inverse function, written $\\sin^{-1}$, $\\cos^{-1}$ or $\\tan^{-1}$ on your calculator, and pronounced 'inverse sine', 'inverse cosine' and 'inverse tangent'. If $\\sin\\theta = 0.6$, then $\\theta = \\sin^{-1}(0.6) \\approx 36.9^\\circ$. If $\\tan\\theta = \\frac{14}{20} = 0.7$, then $\\theta = \\tan^{-1}(0.7) \\approx 35^\\circ$. The method is the same as for sides: label the triangle for the angle you want, choose the ratio that uses the two sides you know, write the equation, and use the inverse function to undo it. Two mistakes are common. The first is choosing the wrong ratio: if you know the opposite and the hypotenuse, you need sine, not tangent, and if you know the opposite and the adjacent, you need tangent. The second is the calculator mode: make sure the calculator is in degree mode before you press the inverse button, and check the answer by asking whether it is sensible — an angle opposite the shorter leg must be less than $45^\\circ$, and an angle opposite the longer leg must be greater than $45^\\circ$. A useful check is to work backwards: if your angle is $36.9^\\circ$, then $\\sin 36.9^\\circ$ should be about 0.6. If it is not, you pressed the wrong button or the calculator is in radian mode. Inverse trigonometry is also how bearings, slopes and angles of elevation are found in real problems, so it is worth practising until the steps feel automatic.",
 },
 {
+  id: "blk-demo-trig-worked",
+  type: "worked-problem",
+  title: "Try it: find the angle",
+  markdown: "Attempt each step before revealing it.",
+  content: {
+    problem: "A ramp is $5\\,\\text{m}$ long and rises $3\\,\\text{m}$. What angle does it make with the ground?",
+    hint: "You know the opposite side and the hypotenuse — which ratio uses those two?",
+    steps: [
+      {
+        title: "Choose the ratio",
+        body: "Sine uses opposite and hypotenuse: $\\sin\\theta = \\frac{\\text{opp}}{\\text{hyp}}$."
+      },
+      {
+        title: "Substitute",
+        body: "$\\sin\\theta = \\frac{3}{5} = 0.6$."
+      },
+      {
+        title: "Undo sine with its inverse",
+        body: "$\\theta = \\sin^{-1}(0.6)$."
+      },
+      {
+        title: "Calculate",
+        body: "$\\theta \\approx 36.9^\\circ$, about $37^\\circ$."
+      }
+    ],
+    answer: "$\\theta \\approx 37^\\circ$"
+  }
+},
+{
   id: "module-trig-blk-11",
   type: "callout",
   tone: "definition",
@@ -108887,6 +109310,36 @@ const moduleClimate: Module = {
       "The Keeling Curve, the record of carbon dioxide measured at Mauna Loa in Hawaii since 1958, is one of the most famous graphs in science, and it repays close reading. The curve rises steadily from about 315 parts per million in 1958 to over 420 today, but it is not a smooth line: it wiggles up and down by about 6 parts per million every year, falling in the northern summer and rising in the winter. The wiggles are the breathing of the biosphere. In spring and summer, plants across the Northern Hemisphere, which holds most of the world's land, photosynthesise furiously and draw carbon dioxide out of the air, so the concentration falls. In autumn and winter, plants stop growing and dead leaves decay, releasing carbon dioxide back, so the concentration rises. The seasonal swing is larger than the yearly rise, which is why a careless reader could look at a few months of data and conclude that carbon dioxide is falling, when the long-term trend is unmistakably upward. The lesson is to compare the same season each year, not one month with the next.\n\nMauna Loa is also a lesson in why the site matters. It is a volcano in the middle of the Pacific, far from cities and forests, and measurements are taken at night when local air is cleanest, so the record reflects the well-mixed global atmosphere rather than a local source. Critics sometimes claim the measurements are contaminated by the volcano itself, but the carbon dioxide from volcanic vents is a tiny fraction of the global signal, and measurements from other stations around the world, from Antarctica to Alaska, show the same rise and the same seasonal pattern. The Keeling Curve also carries the chemical fingerprint of fossil fuels: fossil carbon contains almost no carbon-14, a radioactive isotope, so as fossil carbon floods the atmosphere, the proportion of carbon-14 falls, exactly as observed. The curve is therefore not one measurement but a convergence of evidence, and it is the single clearest record we have that human activity is changing the composition of the atmosphere.",
   },
   {
+    id: "blk-demo-climate-timeline",
+    type: "timeline",
+    title: "How the evidence accumulated",
+    markdown: "A century from calculation to international agreement.",
+    content: {
+      events: [
+        {
+          date: "1896",
+          label: "Arrhenius calculates CO₂ warming",
+          detail: "Svante Arrhenius estimates that doubling atmospheric CO₂ would warm the planet."
+        },
+        {
+          date: "1958",
+          label: "Keeling measurements begin",
+          detail: "Continuous CO₂ monitoring starts at Mauna Loa, Hawaii — the Keeling Curve."
+        },
+        {
+          date: "1988",
+          label: "IPCC founded",
+          detail: "The Intergovernmental Panel on Climate Change is created to assess the evidence."
+        },
+        {
+          date: "2015",
+          label: "Paris Agreement",
+          detail: "Nearly every country agrees to limit warming well below 2 °C."
+        }
+      ]
+    }
+  },
+  {
     id: "module-climate-blk-14",
     type: "markdown",
     markdown:
@@ -109838,6 +110291,34 @@ const moduleFinancialLiteracy: Module = {
       type: "markdown",
       markdown:
         "## Compound interest: the eighth wonder, working for you or against you\n\nCompound interest means earning interest on your interest. If you invest $100 at 5% per year, you earn $5 in the first year, giving you $105. In the second year you earn 5% of $105, which is $5.25, giving you $110.25. The extra 25 cents looks trivial, but over decades the effect is enormous, because the growth feeds on itself. The formula is $A = P(1 + r)^t$, where $A$ is the final amount, $P$ is the starting amount, $r$ is the yearly interest rate, and $t$ is the number of years. At 5% a year, $100 becomes about $\\$163$ after 10 years, $\\$265$ after 20 years, and $\\$432$ after 30 years — the last decade adds more than the first two combined. This is why starting early beats saving more later: money invested at 15 has thirty extra years to compound compared with money invested at 45, and no realistic amount of extra saving in middle age can fully catch up. A useful shortcut is the rule of 72: divide 72 by the interest rate to estimate how many years it takes for money to double. At 6%, money doubles in about 12 years; at 8%, in about 9 years.\n\nThe same mathematics works in reverse, and that is where credit cards become dangerous. A credit-card balance of $1,000 at 20% annual interest grows by about $200 a year if nothing is repaid, and interest is charged monthly on the balance including previous interest — compounding against you. The difference between saving and borrowing is the direction of the same force: at 5% your money grows slowly in your favour, while at 20% a debt grows fast against you. Inflation is the third player in this story: if prices rise 3% a year while your savings earn only 1%, your money is losing purchasing power even as the number in the account rises. That is why a savings account is a good place for an emergency fund, which must be safe and accessible, but a poor place for money you will not need for decades, where investments that outpace inflation are usually needed. The lesson is not that investing is risk-free — it is not — but that time and rate matter more than most people expect, in both directions.",
+    },
+    {
+      id: "blk-demo-finlit-formula",
+      type: "formula",
+      title: "Compound interest",
+      markdown: "Interest on interest: each year's growth is calculated on the new, larger amount.",
+      content: {
+        latex: "A = P(1 + r)^t",
+        variables: [
+          {
+            symbol: "A",
+            meaning: "final amount"
+          },
+          {
+            symbol: "P",
+            meaning: "principal — the starting amount"
+          },
+          {
+            symbol: "r",
+            meaning: "annual interest rate as a decimal (5% = 0.05)"
+          },
+          {
+            symbol: "t",
+            meaning: "time in years"
+          }
+        ],
+        example: "$100 at 5% for 2 years: $A = 100(1.05)^2 = \\$110.25$ — the extra $0.25 is interest on the first year's interest."
+      }
     },
     {
       id: "module-finlit-blk-3",
@@ -110910,6 +111391,37 @@ const moduleDigitalCitizenship: Module = {
       type: "markdown",
       markdown:
         "## Cyberbullying, bystanders and speaking up\n\nOnline cruelty spreads faster and lasts longer than cruelty in a corridor. A hurtful comment can be screenshotted, shared to group chats, and seen by hundreds of people before the person it targets has even woken up. It follows its victim home, because the phone is always in their pocket, and it leaves a permanent record that can resurface months later. That is why the rules for online behaviour need to be stricter, not looser, than the rules offline. Before posting anything about another person, ask three questions: is it true, is it necessary, and is it kind? If it fails any of the three, do not post it. Jokes at someone's expense are not harmless when the audience is the whole school, and a comment you meant as banter can read very differently on a screen with no tone of voice, no facial expression and no way to take it back.\n\nBystanders have more power than they think. Research on bullying consistently finds that when a bystander speaks up, the bullying often stops quickly — because most bullying depends on an audience that laughs, likes or silently watches. You do not have to confront the bully publicly to help. You can send a private message to the person being targeted saying you saw it and it was not okay. You can report the post, which is anonymous, and you can tell a teacher or a parent, which is not dobbing but protecting someone. Keep evidence: screenshots with dates, saved messages, links. Do not retaliate in kind, because a counter-attack usually escalates the situation and hands the bully exactly the reaction they wanted. And if you are the target, remember that the cruelty says more about the person posting it than about you, that blocking and reporting are legitimate self-defence, and that telling an adult is the strongest move available, not the weakest. Schools take online bullying seriously, and the sooner an adult knows, the sooner it can be stopped.",
+    },
+    {
+      id: "blk-demo-digital-scenario",
+      type: "scenario",
+      title: "Scenario: the edited photo",
+      markdown: "Pick what Alex should do, then read the outcome. Bystanders decide whether cruelty spreads or stops.",
+      content: {
+        situation: "In a class group chat, someone posts an edited photo mocking a classmate. A few people react with laughing emojis. The classmate in the photo has not replied. What should Alex do?",
+        choices: [
+          {
+            label: "Add a laughing reaction so as not to stand out",
+            verdict: "poor",
+            outcome: "Every reaction tells the poster the audience approves and tells the target that everyone is against them. Silence from the crowd is what lets it continue."
+          },
+          {
+            label: "Message the poster privately to take it down, check in on the classmate, and tell a teacher if it continues",
+            verdict: "best",
+            outcome: "Private pressure removes the audience the poster wanted, support reaches the person targeted, and an adult is involved if it does not stop."
+          },
+          {
+            label: "Screenshot it and share it wider to expose the poster",
+            verdict: "poor",
+            outcome: "Sharing spreads the mocking image to people who never saw it — the harm grows even though the intention was to help."
+          },
+          {
+            label: "Do nothing in the chat, but check on the classmate later",
+            verdict: "okay",
+            outcome: "Checking in genuinely helps the classmate, but the post stays up and the poster learns the chat will tolerate it."
+          }
+        ]
+      }
     },
     {
       id: "module-digital-blk-15",
@@ -113350,6 +113862,52 @@ const moduleGraphsScientist: Module = {
     type: "markdown",
     markdown:
       "## Line graphs: slope is a rate of change\n\nA line graph shows how something changes over time, and its most important feature is the slope — how steeply the line rises or falls. A steep slope means fast change; a gentle slope means slow change; a flat line means no change at all. But slope is a rate, and a rate needs units: a line rising by 5 degrees a day is a very different story from a line rising by 5 cases a day, even if the two lines look identical on the page. Always read the vertical axis to find out what one unit of height means, and read the horizontal axis to find out what one unit of width means. Without both, the steepness is just decoration.\n\nLine graphs also tempt readers into two common errors. The first is assuming the line between two points is real: a graph of yearly data draws straight lines between years, but nothing was measured in between, and the true path could have gone up and down. The second is extrapolating — extending the line beyond the data to predict the future. A line that has risen for five years will not necessarily rise for a sixth; trends bend, saturate and reverse. Scientists extend a line only with a model and a warning, never with confidence borrowed from the picture alone. When you look at a line graph, trace it with your finger and ask at each bend what happened in the world at that moment — a bend without a cause in the data is a question, not an answer.",
+  },
+  {
+    id: "blk-demo-graphs-chart",
+    type: "chart",
+    title: "Practice data: seedling height by week",
+    markdown: "Practice data invented for this module. Watch the slope — where does growth speed up?",
+    content: {
+      chartType: "line",
+      labels: [
+        "Week 0",
+        "Week 1",
+        "Week 2",
+        "Week 3",
+        "Week 4"
+      ],
+      values: [
+        2,
+        3,
+        5,
+        9,
+        14
+      ],
+      unit: "cm",
+      questions: [
+        {
+          question: "How much did the seedling grow between Week 2 and Week 4?",
+          options: [
+            "5 cm",
+            "9 cm",
+            "14 cm"
+          ],
+          answer: "9 cm",
+          explanation: "14 cm − 5 cm = 9 cm. The steepening slope is the faster growth rate."
+        },
+        {
+          question: "In which interval was growth fastest?",
+          options: [
+            "Week 0 to Week 1",
+            "Week 1 to Week 2",
+            "Week 3 to Week 4"
+          ],
+          answer: "Week 3 to Week 4",
+          explanation: "That segment rises 5 cm in one week, the steepest slope on the chart."
+        }
+      ]
+    }
   },
   {
     id: "module-graphs-blk-15",
@@ -115956,6 +116514,46 @@ cp(
             "A repair phrase keeps the conversation moving: *No entiendo* (I don't understand), *¿Qué significa…?* (What does … mean?) or *¿Puede escribirlo?* (Can you write it down?).",
         },
         {
+          id: "blk-demo-span-vocab",
+          type: "vocabulary",
+          title: "Phrases that get you help",
+          markdown: "Hide the meanings and say each phrase aloud before revealing it.",
+          content: {
+            entries: [
+              {
+                word: "Perdone / Disculpe",
+                pronunciation: "pair-DOH-neh / dees-KOOL-peh",
+                definition: "Excuse me — the polite opener.",
+                example: "Disculpe, ¿dónde está la estación?"
+              },
+              {
+                word: "Necesito ayuda",
+                pronunciation: "neh-seh-SEE-toh ah-YOO-dah",
+                definition: "I need help.",
+                example: "Necesito ayuda, por favor."
+              },
+              {
+                word: "No funciona",
+                pronunciation: "noh foon-SYOH-nah",
+                definition: "It doesn't work / it's broken.",
+                example: "No funciona la ducha de mi habitación."
+              },
+              {
+                word: "¿Dónde está…?",
+                pronunciation: "DOHN-deh es-TAH",
+                definition: "Where is…?",
+                example: "¿Dónde está la farmacia?"
+              },
+              {
+                word: "¿Puede repetirlo, por favor?",
+                pronunciation: "PWEH-deh reh-peh-TEER-loh",
+                definition: "Can you repeat that, please?",
+                example: "¿Puede repetirlo más despacio, por favor?"
+              }
+            ]
+          }
+        },
+        {
           id: "module-span-blk-4",
           type: "checkpoint",
           questionId: "q-module-span-1",
@@ -116177,6 +116775,48 @@ cp(
   title: "Primary or secondary — and why it matters",
   markdown:
     "**Primary sources** were created at the time by people directly involved: letters, diaries, photographs, laws, speeches. **Secondary sources** were created later by people studying the event, such as textbooks and scholarly articles. A primary source is not automatically more reliable — a diary can be mistaken and a textbook can be careful — but the distinction tells you what kind of evidence you are handling and what questions to ask of it. When in doubt, ask when the source was made and how close its creator was to the event.",
+},
+{
+  id: "blk-demo-hist-table",
+  type: "comparison-table",
+  title: "Primary vs secondary sources",
+  markdown: "Hide the cells and recall each row. Remember the module's rule: the distinction tells you what kind of evidence you have, not which one wins.",
+  content: {
+    columns: [
+      "Primary source",
+      "Secondary source"
+    ],
+    rows: [
+      {
+        label: "When it was made",
+        cells: [
+          "At the time, by someone involved or present",
+          "Later, by someone studying the event"
+        ]
+      },
+      {
+        label: "Examples",
+        cells: [
+          "Letters, diaries, photographs, laws, speeches",
+          "Textbooks, scholarly articles, documentaries"
+        ]
+      },
+      {
+        label: "Best evidence for",
+        cells: [
+          "What people at the time said, saw and wanted others to believe",
+          "How evidence fits together and what historians conclude"
+        ]
+      },
+      {
+        label: "Watch out for",
+        cells: [
+          "Bias, mistakes and self-interest up close",
+          "Distance from the event and other people's selections"
+        ]
+      }
+    ]
+  }
 },
 {
   id: "module-hist-blk-9",

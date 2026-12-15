@@ -302,6 +302,7 @@ function NotesLibraryPage() {
   return (
     <AppPage>
       <PageHeader
+        eyebrow="Library"
         title="Notebooks"
         description="Handwritten pages, typed notes, PDFs and study tape — stored on this device. Link a notebook to a course or deck whenever you want."
         action={
@@ -368,19 +369,15 @@ function NotesLibraryPage() {
             </button>
           )}
         </div>
-        <Badge variant="outline">{notebooks.length} notebooks</Badge>
+        <span className="chip">{notebooks.length} notebooks</span>
         {storage && storage.quota > 0 && (
-          <Badge variant="outline">{(storage.usage / 1024 / 1024).toFixed(1)} MB used</Badge>
+          <span className="chip">{(storage.usage / 1024 / 1024).toFixed(1)} MB used</span>
         )}
       </div>
 
       {/* Feature 131: live PDF import progress — "Rendering page N of M". */}
       {pdfProgress && (
-        <div
-          className="mb-6 rounded-xl border border-border bg-card p-3"
-          role="status"
-          aria-live="polite"
-        >
+        <div className="panel mb-6 p-5" role="status" aria-live="polite">
           <p className="text-sm font-medium">
             Rendering page {pdfProgress.page} of {pdfProgress.total}…
           </p>
@@ -427,19 +424,19 @@ function NotesLibraryPage() {
       {loading ? (
         <div className="grid min-h-48 place-items-center">
           <div className="flex flex-col items-center gap-3">
-            <div className="size-7 animate-spin rounded-full border-2 border-border border-t-primary" />
+            <div className="size-7 animate-spin rounded-full border border-border border-t-primary" />
             <p className="text-sm text-muted-foreground">Loading notebooks…</p>
           </div>
         </div>
       ) : loadError ? (
-        <div className="panel p-8 text-center">
-          <NotebookPen className="mx-auto size-7 text-muted-foreground" />
-          <h2 className="mt-3 font-display text-lg font-semibold">
-            Couldn't load your notebooks
-          </h2>
+        <div className="empty-state">
+          <span className="icon-tile size-14 rounded-2xl bg-primary/10 text-primary">
+            <NotebookPen className="size-7" />
+          </span>
+          <h2 className="mt-3 font-display text-lg font-semibold">Couldn't load your notebooks</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            The notes stored on this device couldn't be read — the browser's storage may be
-            blocked or unavailable. Your notebooks are still on the device; try again.
+            The notes stored on this device couldn't be read — the browser's storage may be blocked
+            or unavailable. Your notebooks are still on the device; try again.
           </p>
           <Button
             className="mt-5"
@@ -459,7 +456,7 @@ function NotesLibraryPage() {
         />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="bento-grid sm:grid-cols-2 xl:grid-cols-3">
             {filtered.map((notebook) => (
               <NotebookCard
                 key={notebook.id}
@@ -470,7 +467,7 @@ function NotesLibraryPage() {
             ))}
           </div>
           {filtered.length === 0 && (
-            <div className="panel mt-4 p-8 text-center text-sm text-muted-foreground">
+            <div className="empty-state mt-5 text-sm">
               {hits.length > 0
                 ? "No notebook titles match that search — see the matching pages below."
                 : `Nothing matches “${query.trim()}” — no notebook titles or note pages found.`}
@@ -482,7 +479,12 @@ function NotesLibraryPage() {
       {query.trim() && hits.length > 0 && (
         <section className="mt-8">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-display text-xl font-semibold">Inside your notes</h2>
+            <div>
+              <p className="eyebrow">Search</p>
+              <h2 className="mt-2 font-display text-xl font-semibold tracking-[-0.01em]">
+                Inside your notes
+              </h2>
+            </div>
             <span className="text-xs text-muted-foreground">
               {hitTotal} matching {hitTotal === 1 ? "page" : "pages"}
               {hitTotal > hits.length ? ` · showing ${hits.length}` : ""}
@@ -495,7 +497,7 @@ function NotesLibraryPage() {
                 to="/notes/$notebookId"
                 params={{ notebookId: hit.notebook.id }}
                 search={{ page: hit.page.id }}
-                className="panel flex flex-wrap items-center gap-3 p-3 text-sm transition-colors hover:border-primary/30"
+                className="panel block-hover flex flex-wrap items-center gap-3 px-5 py-4 text-sm"
               >
                 <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-2 text-sm">
                   {hit.notebook.emoji}
@@ -560,17 +562,18 @@ function NotebookCard({
   onDelete: () => void;
 }) {
   return (
-    <div className="panel group flex min-w-0 flex-col overflow-hidden transition-paper hover:-translate-y-0.5 hover:border-primary/30">
+    <div className="panel block-hover group flex min-w-0 flex-col overflow-hidden">
       <Link
         to="/notes/$notebookId"
         params={{ notebookId: notebook.id }}
         className="relative block aspect-[4/3] overflow-hidden"
         style={{
-          background: `linear-gradient(140deg, ${notebook.color}, color-mix(in oklab, ${notebook.color} 40%, transparent))`,
+          background: `color-mix(in oklab, ${notebook.color} 16%, var(--surface-2))`,
+          boxShadow: `inset 6px 0 0 ${notebook.color}`,
         }}
       >
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,color-mix(in_oklab,var(--foreground)_14%,transparent),transparent_45%)]" />
-        <div className="absolute inset-x-5 bottom-5 top-8 rounded-xl border border-border bg-card/90 p-4 shadow-xl">
+        <div className="absolute inset-x-6 bottom-6 top-8 rounded-2xl border border-border bg-surface p-5 shadow-sheet">
           <p className="line-clamp-2 font-display text-lg font-semibold text-foreground">
             {notebook.emoji} {notebook.title}
           </p>
@@ -584,7 +587,7 @@ function NotebookCard({
           </p>
         </div>
       </Link>
-      <div className="flex flex-1 flex-col p-4">
+      <div className="flex flex-1 flex-col p-5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h2 className="truncate font-display text-base font-semibold">{notebook.title}</h2>
@@ -623,14 +626,14 @@ function NotebookCard({
           <Link
             to="/notes/$notebookId"
             params={{ notebookId: notebook.id }}
-            className="text-sm font-medium text-primary"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-primary"
           >
             Open notebook
           </Link>
           <button
             type="button"
             onClick={onDelete}
-            className="text-xs text-muted-foreground hover:text-destructive"
+            className="min-h-11 px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-destructive"
           >
             Delete
           </button>
@@ -642,8 +645,8 @@ function NotebookCard({
 
 function EmptyNotebooks({ onCreate, onImport }: { onCreate: () => void; onImport: () => void }) {
   return (
-    <div className="panel flex flex-col items-center px-6 py-16 text-center">
-      <span className="grid size-16 place-items-center rounded-2xl bg-primary/12 text-primary ring-1 ring-primary/20">
+    <div className="empty-state py-16">
+      <span className="icon-tile size-16 rounded-3xl bg-primary/10 text-primary">
         <NotebookPen className="size-7" />
       </span>
       <h2 className="mt-4 font-display text-xl font-semibold">A blank page is waiting</h2>
@@ -712,10 +715,13 @@ function NewNotebookPanel({
   };
 
   return (
-    <section className="panel anim-fade-up mb-6 p-5 sm:p-6">
+    <section className="panel anim-fade-up mb-6 p-6 sm:p-7">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
-          <h2 className="font-display text-xl font-semibold">New notebook</h2>
+          <p className="eyebrow">Create</p>
+          <h2 className="mt-2 font-display text-xl font-semibold tracking-[-0.01em]">
+            New notebook
+          </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Pick a paper style now; you can change it page by page later.
           </p>

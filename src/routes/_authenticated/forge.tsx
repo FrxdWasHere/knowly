@@ -49,7 +49,8 @@ export const Route = createFileRoute("/_authenticated/forge")({
       { property: "og:title", content: "Deck Forge — Knowly" },
       {
         property: "og:description",
-        content: "Craft your own question decks manually — including select-all-that-apply questions.",
+        content:
+          "Craft your own question decks manually — including select-all-that-apply questions.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -228,11 +229,12 @@ function ForgePage() {
   return (
     <div className="max-w-5xl">
       <PageHeader
+        eyebrow="Forge · By hand"
         title="Deck Forge"
         description="Write your own questions by hand — every type, every detail. Nothing is saved until every question is complete."
       />
 
-      <div className="panel mb-6 flex flex-wrap items-center gap-3 p-4">
+      <div className="panel mb-6 flex flex-wrap items-center gap-3 p-6">
         <div className="flex gap-2">
           {(
             [
@@ -244,9 +246,9 @@ function ForgePage() {
               key={m}
               onClick={() => setMode(m)}
               className={cn(
-                "rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors",
+                "press min-h-11 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40",
                 mode === m
-                  ? "border-primary bg-primary/15 text-primary"
+                  ? "border-primary bg-primary text-primary-foreground shadow-sheet"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -258,7 +260,7 @@ function ForgePage() {
           <select
             value={targetId}
             onChange={(e) => setTargetId(e.target.value)}
-            className="h-9 rounded-md border border-border bg-surface-2/60 px-3 text-xs"
+            className="min-h-11 rounded-full border border-input bg-surface px-4 text-sm"
           >
             {!state.decks.length && <option value="">No decks yet</option>}
             {state.decks.map((d) => (
@@ -272,7 +274,7 @@ function ForgePage() {
 
       {mode === "deck" && (
         <section className="panel mb-6 space-y-4 p-6">
-          <h2 className="text-sm font-semibold">Deck details</h2>
+          <h2 className="font-display text-lg font-semibold tracking-[-0.01em]">Deck details</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="forge-title">Title *</Label>
@@ -362,7 +364,7 @@ function ForgePage() {
           <button
             key={t}
             onClick={() => setQuestions((qs) => [...qs, blankQuestion(t)])}
-            className="rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+            className="press min-h-11 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-medium text-muted-foreground transition-paper hover:border-primary/50 hover:text-primary"
           >
             + {TYPE_LABELS[t] ?? t}
           </button>
@@ -392,7 +394,7 @@ function ForgePage() {
             {result.errors.map((e) => (
               <li
                 key={e}
-                className="rounded-md bg-destructive/10 px-3 py-2 font-mono text-xs text-destructive"
+                className="rounded-xl border border-destructive/20 bg-destructive/10 px-4 py-3 font-mono text-xs leading-5 text-destructive"
               >
                 {e}
               </li>
@@ -405,7 +407,7 @@ function ForgePage() {
             {result.warnings.map((w) => (
               <li
                 key={w}
-                className="flex items-start gap-2 rounded-md bg-warning/10 px-3 py-2 text-xs text-warning"
+                className="flex items-start gap-2 rounded-xl border border-warning/25 bg-warning/10 px-4 py-3 text-xs leading-5 text-warning"
               >
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                 {w}
@@ -506,14 +508,14 @@ function QuestionEditor({
   };
 
   return (
-    <section className="panel space-y-4 p-5">
+    <section className="panel space-y-4 p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Badge variant="secondary">#{index + 1}</Badge>
           <select
             value={draft.type}
             onChange={(e) => switchType(e.target.value as QuestionType)}
-            className="h-9 rounded-md border border-border bg-surface-2/60 px-3 text-xs"
+            className="min-h-11 rounded-full border border-input bg-surface px-4 text-sm"
             aria-label="Question type"
           >
             {questionTypes.map((t) => (
@@ -525,7 +527,7 @@ function QuestionEditor({
           <select
             value={draft.difficulty}
             onChange={(e) => onChange({ difficulty: e.target.value as Difficulty })}
-            className="h-9 rounded-md border border-border bg-surface-2/60 px-3 text-xs"
+            className="min-h-11 rounded-full border border-input bg-surface px-4 text-sm"
             aria-label="Difficulty"
           >
             {DIFFICULTIES.map((d) => (
@@ -684,7 +686,7 @@ function QuestionEditor({
                 className={cn(
                   "rounded-full border border-border px-4 py-1.5 text-xs font-medium capitalize transition-colors",
                   draft.answer === v
-                    ? "border-primary bg-primary/15 text-primary"
+                    ? "border-primary bg-primary text-primary-foreground shadow-sheet"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >

@@ -3,18 +3,18 @@ import { CheckCircle2, Play } from "lucide-react";
 import { SrsRing } from "@/components/srs/srs-ring";
 import { ExamReadinessPanel } from "@/components/srs/exam-readiness-panel";
 import { Button } from "@/components/ui/button";
-import {
-  buildDailyReviewQueue,
-  deckSrs,
-  forecast,
-  formatDue,
-  STAGE_META,
-} from "@/lib/srs";
+import { buildDailyReviewQueue, deckSrs, forecast, formatDue, STAGE_META } from "@/lib/srs";
 import { cn } from "@/lib/utils";
 import type { Deck } from "@/lib/types";
 
 /** Dashboard widget body: today's review load, 7-day forecast and deck queue. */
-export function SrsDashboardWidget({ decks, dailyNewCardCap }: { decks: Deck[]; dailyNewCardCap?: number }) {
+export function SrsDashboardWidget({
+  decks,
+  dailyNewCardCap,
+}: {
+  decks: Deck[];
+  dailyNewCardCap?: number;
+}) {
   const now = Date.now();
   // Feature 121 — the widget shows today's actual session (overdue reviews
   // first, new cards capped), and the forecast carries capped-out new cards
@@ -73,7 +73,7 @@ export function SrsDashboardWidget({ decks, dailyNewCardCap }: { decks: Deck[]; 
             <span className="text-center">
               {due.length ? (
                 <>
-                  <span className="block font-display text-lg font-bold leading-none">
+                  <span className="block font-display text-lg font-bold tabular-nums leading-none tracking-tight">
                     {due.length}
                   </span>
                   <span className="block text-[10px] text-muted-foreground">due</span>
@@ -85,7 +85,7 @@ export function SrsDashboardWidget({ decks, dailyNewCardCap }: { decks: Deck[]; 
           </SrsRing>
 
           <div className="min-w-0">
-            <p className="font-display text-lg font-bold leading-tight">
+            <p className="font-display text-lg font-bold leading-tight tracking-tight">
               {due.length
                 ? `${due.length} card${due.length === 1 ? "" : "s"} ready for recall`
                 : "All caught up"}
@@ -113,14 +113,14 @@ export function SrsDashboardWidget({ decks, dailyNewCardCap }: { decks: Deck[]; 
 
         {/* 7 day forecast */}
         <div className="min-w-0 border-t border-border pt-4 xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0">
-          <p className="text-[11px] font-medium text-muted-foreground">Next 7 days</p>
+          <p className="eyebrow">Next 7 days</p>
           <div className="mt-2 grid grid-cols-7 items-end gap-1.5">
             {days.map((d) => (
               <div key={d.key} className="flex min-w-0 flex-col items-center gap-1">
                 <span className="text-[10px] text-muted-foreground">{d.count || ""}</span>
                 <div
                   className={cn(
-                    "h-12 w-full min-w-3 origin-bottom rounded-t-md transition-transform duration-(--motion-entrance) ease-(--ease-out-paper)",
+                    "h-12 w-full min-w-3 origin-bottom rounded-t-lg transition-transform duration-(--motion-entrance) ease-(--ease-out-paper)",
                     d.isToday ? "bg-primary" : "bg-primary/35",
                   )}
                   style={{ transform: `scaleY(${Math.max(3 / 48, d.count / peak)})` }}
@@ -152,10 +152,8 @@ export function SrsDashboardWidget({ decks, dailyNewCardCap }: { decks: Deck[]; 
           {/* maturity mix */}
           {stages.length > 0 && (
             <div className="min-w-0">
-              <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">
-                How well you know your cards
-              </p>
-              <div className="flex h-2 overflow-hidden rounded-full bg-secondary">
+              <p className="eyebrow mb-2">How well you know your cards</p>
+              <div className="flex h-1.5 overflow-hidden rounded-full bg-surface-hover">
                 {stages.map((s) => (
                   <span
                     key={s.key}
@@ -185,14 +183,14 @@ export function SrsDashboardWidget({ decks, dailyNewCardCap }: { decks: Deck[]; 
           {/* per-deck queue */}
           {perDeck.length > 0 && (
             <div className="min-w-0">
-              <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">Due by deck</p>
+              <p className="eyebrow mb-2">Due by deck</p>
               <ul className="grid gap-1 sm:grid-cols-2">
                 {perDeck.map(({ deck, srs }) => (
                   <li key={deck.id} className="min-w-0">
                     <Link
                       to="/review"
                       search={{ deck: deck.id }}
-                      className="press flex items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm transition-colors hover:border-primary/60"
+                      className="press flex min-h-[44px] items-center gap-3 rounded-2xl border border-border bg-surface-2/40 px-3.5 py-2.5 text-sm transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                     >
                       <span
                         className="size-2.5 shrink-0 rounded-full"

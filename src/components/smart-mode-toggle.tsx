@@ -25,18 +25,21 @@ export function SmartModeToggle({
   className,
 }: SmartModeToggleProps) {
   return (
-    <Card className={cn("p-4", className)}>
+    <Card className={cn("p-6", className)}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1 flex-1">
           <div className="flex items-center gap-2">
-            <Label htmlFor="smart-mode-toggle" className="cursor-pointer font-semibold">
+            <Label
+              htmlFor="smart-mode-toggle"
+              className="cursor-pointer font-display text-base font-semibold tracking-tight"
+            >
               Smart Mode
             </Label>
-            <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold">
+            <span className="rounded-full bg-primary/10 px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-primary">
               NEW
             </span>
           </div>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm leading-6 text-muted-foreground">
             {enabled
               ? `Knowly extracts text from ${fileCount} source file(s); your chosen AI makes the study decisions.`
               : "Configure content manually."}
@@ -60,7 +63,7 @@ export function SmartModeToggle({
 
       {/* Help text when Smart Mode is enabled */}
       {enabled && (
-        <div className="mt-4 pt-4 border-t border-border/60">
+        <div className="panel-quiet mt-5 p-5">
           <div className="flex gap-3 text-sm text-muted-foreground">
             <Info className="size-4 mt-0.5 flex-shrink-0" />
             <div className="space-y-1">
@@ -86,14 +89,16 @@ export function SmartModeToggle({
  */
 export function SmartModeIntro({ className }: { className?: string }) {
   return (
-    <Card className={cn("p-4", className)}>
+    <Card className={cn("p-6", className)}>
       <div className="flex gap-3">
-        <div className="bg-primary/20 p-2 rounded-lg shrink-0">
+        <div className="icon-tile size-11 shrink-0 bg-primary/10">
           <Info className="size-5 text-primary" />
         </div>
         <div className="space-y-1">
-          <h3 className="font-semibold text-foreground">Introducing Smart Mode</h3>
-          <p className="text-sm text-muted-foreground">
+          <h3 className="font-display text-base font-semibold tracking-tight text-foreground">
+            Introducing Smart Mode
+          </h3>
+          <p className="text-sm leading-6 text-muted-foreground">
             Smart Mode extracts your source materials locally, then lets your chosen AI analyze the
             content and decide what to create and how to structure it. Adjust length and detail as a
             preference, then generate your educational resource.

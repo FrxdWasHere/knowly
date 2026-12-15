@@ -36,7 +36,7 @@ export function SrsRing({
           r={r}
           fill="none"
           strokeWidth={stroke}
-          className={cn("stroke-secondary", trackClassName)}
+          className={cn("stroke-surface-hover", trackClassName)}
         />
         <circle
           cx={size / 2}
@@ -52,7 +52,7 @@ export function SrsRing({
         />
       </svg>
       {children && (
-        <span className="absolute inset-0 grid place-items-center text-[11px] font-semibold leading-none">
+        <span className="absolute inset-0 grid place-items-center text-[11px] font-semibold tabular-nums leading-none">
           {children}
         </span>
       )}

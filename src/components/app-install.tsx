@@ -89,7 +89,7 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
 export function IosInstallInstructions() {
   return (
     <>
-      <ol className="list-decimal space-y-2 pl-5 text-sm">
+      <ol className="list-decimal space-y-2.5 pl-5 text-sm leading-6">
         <li>
           Tap the <strong>Share</strong> button in Safari&apos;s toolbar (the square with an arrow
           pointing up).

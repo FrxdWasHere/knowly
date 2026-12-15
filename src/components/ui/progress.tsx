@@ -7,7 +7,7 @@ interface ProgressProps extends React.HTMLAttributes<HTMLDivElement> {
   max?: number;
 }
 
-/** A simple paper-style progress bar. */
+/** A slim Bound Edition progress bar: quiet track, one accent fill. */
 const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(
   ({ className, value = 0, max = 100, ...props }, ref) => {
     const safeMax = max > 0 ? max : 100;
@@ -20,7 +20,7 @@ const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(
         aria-valuemax={safeMax}
         aria-valuenow={value}
         className={cn(
-          "relative h-2 w-full overflow-hidden rounded-full border border-border bg-surface-2",
+          "relative h-2 w-full overflow-hidden rounded-full bg-surface-hover",
           className,
         )}
         {...props}

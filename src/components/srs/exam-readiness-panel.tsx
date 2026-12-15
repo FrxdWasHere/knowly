@@ -64,15 +64,14 @@ export function ExamReadinessPanel({ decks }: { decks: Deck[] }) {
   }, [decks, examDate, dailyCapacity]);
 
   return (
-    <div className="border-t border-border pt-4">
+    <div className="border-t border-border pt-5">
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+          <p className="flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
             <CalendarClock className="size-3.5" /> Exam readiness
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Pick your exam date and daily pace — Knowly tells you what to do each day to be
-            ready.
+            Pick your exam date and daily pace — Knowly tells you what to do each day to be ready.
           </p>
         </div>
         <label className="flex items-center gap-2 text-xs">
@@ -81,7 +80,7 @@ export function ExamReadinessPanel({ decks }: { decks: Deck[] }) {
             type="date"
             value={examDate}
             onChange={(e) => setExamDate(e.target.value)}
-            className="h-8 rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary"
+            className="min-h-[44px] rounded-xl border border-input bg-surface px-3 text-xs outline-none transition-paper focus:border-primary focus:ring-4 focus:ring-primary/15"
           />
         </label>
         <label className="flex items-center gap-2 text-xs">
@@ -91,17 +90,17 @@ export function ExamReadinessPanel({ decks }: { decks: Deck[] }) {
             min={1}
             max={200}
             value={dailyCapacity}
-            onChange={(e) => setDailyCapacity(Math.min(200, Math.max(1, Number(e.target.value) || 1)))}
-            className="h-8 w-16 rounded-lg border border-border bg-background px-2 text-xs outline-none focus:border-primary"
+            onChange={(e) =>
+              setDailyCapacity(Math.min(200, Math.max(1, Number(e.target.value) || 1)))
+            }
+            className="min-h-[44px] w-16 rounded-xl border border-input bg-surface px-3 text-xs outline-none transition-paper focus:border-primary focus:ring-4 focus:ring-primary/15"
             aria-label="Cards per day"
           />
         </label>
       </div>
 
       {!readiness ? (
-        <p className="mt-3 text-xs text-muted-foreground">
-          Choose an exam date to see your plan.
-        </p>
+        <p className="mt-3 text-xs text-muted-foreground">Choose an exam date to see your plan.</p>
       ) : readiness.workload === 0 ? (
         <p className="mt-3 flex items-center gap-1.5 text-xs text-success">
           <CheckCircle2 className="size-4" /> Nothing due before this exam — you&apos;re already
@@ -129,8 +128,8 @@ export function ExamReadinessPanel({ decks }: { decks: Deck[] }) {
                 </>
               ) : (
                 <>
-                  <TriangleAlert className="size-3" /> Ready {formatDay(readiness.readyOn)} —
-                  after the exam
+                  <TriangleAlert className="size-3" /> Ready {formatDay(readiness.readyOn)} — after
+                  the exam
                 </>
               )}
             </span>
@@ -139,10 +138,7 @@ export function ExamReadinessPanel({ decks }: { decks: Deck[] }) {
             {readiness.perDeck
               .filter((d) => d.workload > 0)
               .map((d) => (
-                <li
-                  key={d.deckId}
-                  className="rounded-xl border border-border bg-surface/50 px-3 py-2.5 text-xs"
-                >
+                <li key={d.deckId} className="panel-quiet px-4 py-3 text-xs leading-5">
                   <p className="flex items-center justify-between gap-2 font-medium">
                     <span className="min-w-0 truncate">{d.deckTitle}</span>
                     <span className="shrink-0 text-muted-foreground">

@@ -1,14 +1,5 @@
 import { useMemo, useState } from "react";
-import {
-  Check,
-  Flame,
-  Heart,
-  RotateCcw,
-  Swords,
-  Trophy,
-  X,
-  Zap,
-} from "lucide-react";
+import { Check, Flame, Heart, RotateCcw, Swords, Trophy, X, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { shuffleArray } from "@/lib/answers";
 import {
@@ -32,8 +23,7 @@ import {
  */
 export function ArenaDemo() {
   const [state, setState] = useState(createArenaState);
-  const question =
-    DEMO_ARENA_QUESTIONS[state.questionIndex % DEMO_ARENA_QUESTIONS.length];
+  const question = DEMO_ARENA_QUESTIONS[state.questionIndex % DEMO_ARENA_QUESTIONS.length];
   // The demo fixtures grade by option INDEX, so a fixed stored order makes
   // the correct slot predictable every run. Shuffle the option indices once
   // per question and translate the tap back to the stored index before the
@@ -63,19 +53,19 @@ export function ArenaDemo() {
             : "The Forgetting Curve wins this round — but the deck is still here."}
         </p>
         <div className="mx-auto mt-3 grid max-w-xs grid-cols-2 gap-2 text-center">
-          <div className="rounded-xl border border-border bg-surface-2 px-2 py-2">
-            <p className="text-lg font-bold text-foreground">{state.xp} XP</p>
+          <div className="panel-quiet px-3 py-2.5 text-center">
+            <p className="text-lg font-semibold text-foreground">{state.xp} XP</p>
             <p className="text-xs text-muted-foreground">Banked</p>
           </div>
-          <div className="rounded-xl border border-border bg-surface-2 px-2 py-2">
-            <p className="text-lg font-bold text-foreground">×{state.bestCombo}</p>
+          <div className="panel-quiet px-3 py-2.5 text-center">
+            <p className="text-lg font-semibold text-foreground">×{state.bestCombo}</p>
             <p className="text-xs text-muted-foreground">Best combo</p>
           </div>
         </div>
         <button
           type="button"
           onClick={() => setState(resetArena())}
-          className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-border bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition-paper hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-4 inline-flex cursor-pointer items-center gap-2 min-h-11 rounded-full border border-primary bg-primary px-5 py-2 shadow-sheet text-sm font-semibold text-primary-foreground transition-paper hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <RotateCcw className="size-4" aria-hidden />
           Play again
@@ -93,19 +83,17 @@ export function ArenaDemo() {
               key={i}
               className={cn(
                 "size-4 transition-colors",
-                i < state.lives
-                  ? "fill-destructive text-destructive"
-                  : "fill-muted text-muted",
+                i < state.lives ? "fill-destructive text-destructive" : "fill-muted text-muted",
               )}
               aria-hidden
             />
           ))}
         </span>
-        <span className="flex items-center gap-1 rounded-full bg-block-coral px-2 py-0.5 text-xs font-bold text-ink">
+        <span className="flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
           <Flame className="size-3" aria-hidden />
           Combo ×{state.combo}
         </span>
-        <span className="ml-auto flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-bold text-muted-foreground">
+        <span className="ml-auto flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
           <Zap className="size-3 text-primary" aria-hidden />
           {state.xp} XP
         </span>
@@ -113,7 +101,7 @@ export function ArenaDemo() {
 
       {/* Forgetting Curve boss HP */}
       <div className="mb-3">
-        <div className="mb-1 flex items-center justify-between text-xs font-bold">
+        <div className="mb-1 flex items-center justify-between text-xs font-semibold">
           <span className="flex items-center gap-1 text-foreground">
             <Swords className="size-3.5 text-primary" aria-hidden />
             Boss: The Forgetting Curve
@@ -137,9 +125,7 @@ export function ArenaDemo() {
         </div>
       </div>
 
-      <p className="font-display text-base font-bold text-foreground">
-        {question.question}
-      </p>
+      <p className="font-display text-base font-bold text-foreground">{question.question}</p>
 
       <div className="mt-3 grid gap-2">
         {optionOrder.map((storedIndex) => (
@@ -147,7 +133,7 @@ export function ArenaDemo() {
             key={question.options[storedIndex]}
             type="button"
             onClick={() => setState((s) => answerArena(s, question, storedIndex))}
-            className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-border bg-surface-2 px-3 py-2.5 text-left text-sm font-semibold text-foreground transition-colors hover:border-primary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex cursor-pointer items-center gap-2 rounded-2xl border border-border bg-surface-2 px-4 py-3.5 text-left text-sm font-semibold text-foreground transition-colors hover:border-primary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {question.options[storedIndex]}
           </button>
@@ -166,8 +152,7 @@ export function ArenaDemo() {
           {state.lastResult === "correct" ? (
             <>
               <Check className="mr-1 inline size-4" aria-hidden />
-              Hit! +{Math.round(10 * state.combo)} XP at ×{state.combo} — the
-              boss loses a notch.
+              Hit! +{Math.round(10 * state.combo)} XP at ×{state.combo} — the boss loses a notch.
             </>
           ) : (
             <>

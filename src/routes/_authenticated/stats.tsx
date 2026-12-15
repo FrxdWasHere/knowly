@@ -74,6 +74,7 @@ function StatsPage() {
   return (
     <div>
       <PageHeader
+        eyebrow="Progress"
         title="Statistics"
         description="Every number below is computed from sessions stored locally on this device."
         action={
@@ -86,17 +87,17 @@ function StatsPage() {
         }
       />
 
-      <section className="panel mb-6 p-6">
+      <section className="panel mb-5 p-6 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">Level {level}</p>
-            <p className="font-display text-3xl font-bold">{p.lifetimeXp.toLocaleString()} XP</p>
+            <p className="eyebrow">Level {level}</p>
+            <p className="kpi-value mt-2 text-4xl">{p.lifetimeXp.toLocaleString()} XP</p>
           </div>
           <Badge variant="secondary">
             {intoLevel}/{needed} XP to level {level + 1}
           </Badge>
         </div>
-        <div className="mt-4 h-2 overflow-hidden rounded-full bg-secondary">
+        <div className="mt-5 h-2 overflow-hidden rounded-full bg-surface-2">
           <div
             className="h-full rounded-full bg-primary transition-paper"
             style={{ width: `${pct}%` }}
@@ -104,17 +105,20 @@ function StatsPage() {
         </div>
       </section>
 
-      <section className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="bento-grid mb-5 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((c) => (
-          <div key={c.label} className="panel p-5">
-            <p className="font-display text-2xl font-bold">{c.value}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{c.label}</p>
+          <div key={c.label} className="bento-cell">
+            <p className="kpi-label">{c.label}</p>
+            <p className="kpi-value mt-2">{c.value}</p>
           </div>
         ))}
       </section>
 
-      <section className="panel mb-6 p-6">
-        <h2 className="text-sm font-semibold">Activity — last 12 weeks</h2>
+      <section className="panel mb-5 p-6 sm:p-7">
+        <p className="eyebrow">Activity</p>
+        <h2 className="mt-2 font-display text-xl font-semibold tracking-[-0.01em]">
+          Last 12 weeks
+        </h2>
         <div className="mt-4 overflow-x-auto pb-1">
           <div className="grid min-w-max grid-flow-col grid-rows-7 gap-1">
             {heatmap.map((d) => {
@@ -138,9 +142,12 @@ function StatsPage() {
         </div>
       </section>
 
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        <section className="panel p-6">
-          <h2 className="text-sm font-semibold">Concepts ranked by mastery</h2>
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        <section className="panel p-6 sm:p-7">
+          <p className="eyebrow">Mastery</p>
+          <h2 className="mt-2 font-display text-xl font-semibold tracking-[-0.01em]">
+            Concepts ranked by mastery
+          </h2>
           {concepts.length === 0 ? (
             <p className="mt-3 text-sm text-muted-foreground">
               Answer some questions tagged with concepts to see the breakdown.
@@ -157,7 +164,7 @@ function StatsPage() {
                       {c.correct}/{c.total} · {c.pct}%
                     </span>
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-secondary">
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
                     <div
                       className={cn(
                         "h-full rounded-full",
@@ -172,8 +179,11 @@ function StatsPage() {
           )}
         </section>
 
-        <section className="panel p-6">
-          <h2 className="text-sm font-semibold">Recent sessions</h2>
+        <section className="panel p-6 sm:p-7">
+          <p className="eyebrow">History</p>
+          <h2 className="mt-2 font-display text-xl font-semibold tracking-[-0.01em]">
+            Recent sessions
+          </h2>
           {state.history.length === 0 ? (
             <p className="mt-3 text-sm text-muted-foreground">No sessions recorded yet.</p>
           ) : (
@@ -181,7 +191,7 @@ function StatsPage() {
               {state.history.slice(0, 12).map((h) => (
                 <li
                   key={h.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3 text-xs"
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface-2/50 px-4 py-3.5 text-xs"
                 >
                   <div className="min-w-0">
                     <p className="truncate font-medium">{h.deckTitles.join(", ") || "Mixed"}</p>

@@ -93,8 +93,7 @@ function DuelsPage() {
     // Expire stale open duels and repair race-wedged ones (Item 11:
     // both scores posted but still "active"), then show the fresh list.
     const stale = listed.data.filter(
-      (d) =>
-        (d.status === "pending" || d.status === "active") && isDuelExpired(d.expires_at),
+      (d) => (d.status === "pending" || d.status === "active") && isDuelExpired(d.expires_at),
     );
     const stuck = listed.data.filter(isStuckDuel);
     if (stale.length || stuck.length) {
@@ -104,7 +103,12 @@ function DuelsPage() {
       ]);
       const refreshed = await listMyDuels();
       if (refreshed.ok) {
-        setLoad({ status: "ready", myId: friends.myId, duels: refreshed.data, friends: friends.friends });
+        setLoad({
+          status: "ready",
+          myId: friends.myId,
+          duels: refreshed.data,
+          friends: friends.friends,
+        });
         return;
       }
     }
@@ -144,8 +148,11 @@ function DuelsPage() {
   if (load.status === "loading") {
     return (
       <div>
-        <PageHeader title="Duels" description="Loading your duels…" />
-        <p className="text-sm text-muted-foreground">Checking for challenges…</p>
+        <PageHeader eyebrow="Social" title="Duels" description="Loading your duels…" />
+        <div className="panel space-y-3 p-6" role="status">
+          <div className="skeleton h-4 w-2/5" aria-hidden />
+          <p className="text-sm text-muted-foreground">Checking for challenges…</p>
+        </div>
       </div>
     );
   }
@@ -156,7 +163,7 @@ function DuelsPage() {
           title="Duels"
           description="Challenge a friend to a deck — same questions, same seed, winner takes the glory (and 25 bonus XP)."
         />
-        <p className="text-sm text-muted-foreground">
+        <p className="empty-state text-sm leading-6">
           Duels need Knowly's online features, which aren't configured in this install yet.
         </p>
       </div>
@@ -169,8 +176,8 @@ function DuelsPage() {
           title="Duels"
           description="Challenge a friend to a deck — same questions, same seed, winner takes the glory (and 25 bonus XP)."
         />
-        <p className="text-sm text-muted-foreground">
-          <Link to="/login" className="text-primary hover:underline">
+        <p className="panel p-6 text-sm leading-6 text-muted-foreground">
+          <Link to="/login" className="font-medium text-primary underline-offset-4 hover:underline">
             Sign in
           </Link>{" "}
           to send and play duels.
@@ -181,7 +188,11 @@ function DuelsPage() {
   if (load.status === "error") {
     return (
       <div>
-        <PageHeader title="Duels" description="Something went wrong loading your duels." />
+        <PageHeader
+          eyebrow="Social"
+          title="Duels"
+          description="Something went wrong loading your duels."
+        />
         <p className="text-sm text-muted-foreground">{load.message}</p>
         <Button className="mt-4" variant="outline" onClick={() => void loadDuels()}>
           Try again
@@ -199,11 +210,14 @@ function DuelsPage() {
   const finished = duels.filter(
     (d) => d.status === "completed" || d.status === "declined" || d.status === "expired",
   );
-  const shown = rival ? duels.filter((d) => d.challenger_id === rival || d.challenged_id === rival) : duels;
+  const shown = rival
+    ? duels.filter((d) => d.challenger_id === rival || d.challenged_id === rival)
+    : duels;
 
   return (
     <div>
       <PageHeader
+        eyebrow="Social"
         title="Duels"
         description="Challenge a friend to a deck. Both of you play the same questions — higher score wins, then faster time, then fewer hints."
         action={
@@ -214,17 +228,20 @@ function DuelsPage() {
       />
 
       {rival && (
-        <p className="mb-4 text-sm text-muted-foreground">
+        <p className="panel-quiet mb-6 px-5 py-3.5 text-sm text-muted-foreground">
           Showing duels against this friend ·{" "}
-          <button className="text-primary hover:underline" onClick={() => void navigate({ to: "/duels" })}>
+          <button
+            className="font-medium text-primary underline-offset-4 hover:underline"
+            onClick={() => void navigate({ to: "/duels" })}
+          >
             Show all
           </button>
         </p>
       )}
 
       {showForm && (
-        <section className="panel mb-6 space-y-4 p-5">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
+        <section className="panel mb-10 space-y-5 p-6 sm:p-7">
+          <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-tight">
             <Swords className="size-4 text-primary" /> Challenge a friend
           </h2>
           <CreateDuelForm
@@ -239,11 +256,11 @@ function DuelsPage() {
       )}
 
       {inbox.length > 0 && (
-        <section className="mb-6">
-          <h2 className="mb-3 text-sm font-semibold">
+        <section className="mb-10">
+          <h2 className="eyebrow mb-4">
             Inbox — {inbox.length} challenge{inbox.length === 1 ? "" : "s"} waiting for you
           </h2>
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             {inbox.map((d) => (
               <DuelCard key={d.id} duel={d} myId={myId} profiles={profiles} />
             ))}
@@ -252,9 +269,9 @@ function DuelsPage() {
       )}
 
       {myTurn.length > 0 && (
-        <section className="mb-6">
-          <h2 className="mb-3 text-sm font-semibold">Your turn</h2>
-          <div className="grid gap-3 lg:grid-cols-2">
+        <section className="mb-10">
+          <h2 className="eyebrow mb-4">Your turn</h2>
+          <div className="grid gap-4 lg:grid-cols-2">
             {myTurn
               .filter((d) => !inbox.some((i) => i.id === d.id))
               .map((d) => (
@@ -264,17 +281,15 @@ function DuelsPage() {
         </section>
       )}
 
-      <section className="mb-6">
-        <h2 className="mb-3 text-sm font-semibold">
-          {rival ? "Duels against this friend" : "All duels"}
-        </h2>
+      <section className="mb-10">
+        <h2 className="eyebrow mb-4">{rival ? "Duels against this friend" : "All duels"}</h2>
         {shown.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No duels yet. Send your first challenge above — pick a friend, pick a deck, and may
-            the faster brain win.
+          <p className="empty-state text-sm leading-6">
+            No duels yet. Send your first challenge above — pick a friend, pick a deck, and may the
+            faster brain win.
           </p>
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             {shown.map((d) => (
               <DuelCard key={d.id} duel={d} myId={myId} profiles={profiles} />
             ))}
@@ -282,8 +297,8 @@ function DuelsPage() {
         )}
       </section>
 
-      <section className="mb-6">
-        <h2 className="mb-3 text-sm font-semibold">This month&apos;s rivalry board</h2>
+      <section className="mb-10">
+        <h2 className="eyebrow mb-4">This month&apos;s rivalry board</h2>
         <RivalrySeasonBoard
           duels={duels}
           myId={myId}
@@ -292,13 +307,13 @@ function DuelsPage() {
         />
       </section>
 
-      <section className="mb-6">
-        <h2 className="mb-3 text-sm font-semibold">Rivalries</h2>
+      <section className="mb-10">
+        <h2 className="eyebrow mb-4">Rivalries</h2>
         <RivalryList duels={duels} myId={myId} profiles={profiles} />
       </section>
 
       {open.length > 0 && finished.length > 0 && (
-        <p className="text-xs text-muted-foreground">
+        <p className="chip">
           {open.length} open · {finished.length} finished
         </p>
       )}

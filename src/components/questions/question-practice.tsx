@@ -58,13 +58,11 @@ export function QuestionPractice({
     : Boolean(response.trim());
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5">
       {question.type === "flashcard" ? (
-        <div className="space-y-3">
-          <div className="rounded-lg border border-border bg-surface-2/50 p-4">
-            <p className="text-xs font-semibold text-muted-foreground">
-              Answer
-            </p>
+        <div className="space-y-3.5">
+          <div className="panel-quiet p-5">
+            <p className="text-xs font-semibold text-muted-foreground">Answer</p>
             <p className="mt-2 text-sm leading-6">
               <MathText text={displayAnswer(question)} />
             </p>
@@ -89,17 +87,21 @@ export function QuestionPractice({
               disabled={result !== null}
               onClick={() => submit(option)}
               className={cn(
-                "w-full rounded-lg border border-border px-3 py-2.5 text-left text-sm transition-colors hover:border-primary/60",
-                response === option && result === null && "border-primary bg-primary/10",
+                "press min-h-[44px] w-full rounded-2xl border border-border bg-surface-2/40 px-4 py-3 text-left text-sm leading-6 transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                response === option &&
+                  result === null &&
+                  "border-primary/60 bg-primary/10 font-medium shadow-sheet",
                 result !== null &&
                   option === displayQuestion.answer &&
-                  "border-success bg-success/10 text-success",
+                  "border-success/60 bg-success/10 font-medium text-success",
                 result === false &&
                   response === option &&
-                  "border-destructive bg-destructive/10 text-destructive",
+                  "border-destructive/60 bg-destructive/10 font-medium text-destructive",
               )}
             >
-              <span className="mr-2 text-muted-foreground">{String.fromCharCode(65 + index)}.</span>
+              <span className="mr-2.5 font-mono text-xs font-semibold text-muted-foreground">
+                {String.fromCharCode(65 + index)}
+              </span>
               <MathText text={option} />
             </button>
           ))}
@@ -113,13 +115,13 @@ export function QuestionPractice({
               disabled={result !== null}
               onClick={() => submit(option)}
               className={cn(
-                "rounded-lg border border-border px-3 py-3 text-sm font-medium capitalize transition-colors hover:border-primary/60",
+                "press min-h-[44px] rounded-2xl border border-border bg-surface-2/40 px-4 py-3.5 text-sm font-semibold capitalize transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                 result !== null &&
                   option === question.answer.toLowerCase() &&
-                  "border-success bg-success/10 text-success",
+                  "border-success/60 bg-success/10 font-medium text-success",
                 result === false &&
                   response === option &&
-                  "border-destructive bg-destructive/10 text-destructive",
+                  "border-destructive/60 bg-destructive/10 font-medium text-destructive",
               )}
             >
               {option}
@@ -164,7 +166,7 @@ export function QuestionPractice({
         <div
           role="status"
           className={cn(
-            "space-y-2 rounded-lg border p-3 text-sm",
+            "space-y-2 rounded-2xl border p-4 text-sm leading-6 sm:p-5",
             result ? "border-success/30 bg-success/5" : "border-destructive/30 bg-destructive/5",
           )}
         >

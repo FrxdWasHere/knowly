@@ -80,16 +80,14 @@ export function FeatureTour({
       <DialogContent className="max-w-4xl overflow-hidden p-0">
         <div className="grid sm:grid-cols-[0.82fr_1.18fr]">
           <div className="relative flex min-h-52 flex-col overflow-hidden bg-surface-2 p-6 text-foreground sm:min-h-[460px] sm:p-7">
-            <div className="relative text-xs font-semibold text-muted-foreground">
-              {product}
-            </div>
+            <div className="eyebrow relative">{product}</div>
             <div className="relative mt-8 flex flex-1 items-center justify-center sm:mt-0">
-              <div className="relative grid size-32 place-items-center rounded-[2rem] border-[3px] border-border bg-block-lemon text-ink shadow-[5px_5px_0_0_var(--shadow-ink)]">
+              <div className="relative grid size-32 place-items-center rounded-[2rem] border border-border bg-primary/10 text-primary shadow-float">
                 <Icon className="relative size-14" strokeWidth={1.4} />
               </div>
             </div>
             <div className="relative mt-6 sm:mt-auto">
-              <p className="text-xs font-semibold text-muted-foreground/80">
+              <p className="eyebrow">
                 Step {index + 1} of {steps.length}
               </p>
               <p className="mt-2 hidden max-w-[15rem] text-sm leading-6 text-muted-foreground sm:block">
@@ -100,13 +98,11 @@ export function FeatureTour({
 
           <div className="flex min-h-0 flex-col p-5 sm:min-h-[460px] sm:p-8">
             <div>
-              <p className="text-xs font-semibold text-primary">
-                {step.eyebrow}
-              </p>
+              <p className="eyebrow text-primary">{step.eyebrow}</p>
             </div>
 
             <div key={index} className="anim-fade-up mt-5">
-              <DialogTitle className="font-display text-2xl leading-tight sm:text-3xl">
+              <DialogTitle className="font-display text-3xl font-bold leading-[1.08] tracking-[-0.025em] sm:text-4xl">
                 {step.title}
               </DialogTitle>
               <DialogDescription className="mt-3 text-sm leading-6">
@@ -116,7 +112,7 @@ export function FeatureTour({
                 {step.bullets.map((bullet) => (
                   <li
                     key={bullet}
-                    className="flex items-start gap-2.5 rounded-xl border border-border bg-surface/60 px-3 py-2.5 text-sm leading-5"
+                    className="flex items-start gap-2.5 rounded-2xl border border-border bg-surface-2/60 px-4 py-3 text-sm leading-5"
                   >
                     <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
                     {bullet}
@@ -146,7 +142,7 @@ export function FeatureTour({
                 <button
                   type="button"
                   onClick={onDismiss}
-                  className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  className="min-h-11 px-2 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
                 >
                   Skip tour
                 </button>

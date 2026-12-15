@@ -79,14 +79,14 @@ function Chip({
       title={sub}
       onClick={onClick}
       className={cn(
-        "press rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+        "press min-h-11 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-paper",
         active
-          ? "border-primary bg-primary/15 text-foreground"
-          : "border-border text-muted-foreground hover:border-primary/40",
+          ? "border-primary bg-primary text-primary-foreground shadow-sheet"
+          : "border-border bg-surface text-muted-foreground hover:border-primary/40 hover:text-foreground",
       )}
     >
       {label}
-      {sub && <span className="ml-1.5 text-[10px] text-muted-foreground">{sub}</span>}
+      {sub && <span className="ml-1.5 text-[11px] opacity-70">{sub}</span>}
     </button>
   );
 }
@@ -220,11 +220,8 @@ export function CoursePrintStudio({
     try {
       // docx is a ~1 MB library — keep it out of the route chunk and load it
       // only when a Word export is actually requested.
-      const {
-        courseDocxBlob,
-        DocxExportWarnings,
-        warningsToastDescription,
-      } = await import("@/lib/docx-export");
+      const { courseDocxBlob, DocxExportWarnings, warningsToastDescription } =
+        await import("@/lib/docx-export");
       const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
       const warnings = new DocxExportWarnings();
       // Pass ALL decks, not just linkedDecks: activity squares link decks by
@@ -240,7 +237,10 @@ export function CoursePrintStudio({
         warnings,
         { signal: controller.signal },
       );
-      const result = await downloadBlob(blob, `${sanitizeDocxFilename(course.title, "course")} — study pack.docx`);
+      const result = await downloadBlob(
+        blob,
+        `${sanitizeDocxFilename(course.title, "course")} — study pack.docx`,
+      );
       setExportState({ kind: "idle" });
       if (result === "cancelled") return;
       toast.success(result === "shared" ? "Word document shared" : "Word document downloaded", {
@@ -270,11 +270,8 @@ export function CoursePrintStudio({
     exportAbortRef.current = controller;
     setExportState({ kind: "working", message: "Preparing the split export…" });
     try {
-      const {
-        courseDocxSplitZip,
-        DocxExportWarnings,
-        warningsToastDescription,
-      } = await import("@/lib/docx-export");
+      const { courseDocxSplitZip, DocxExportWarnings, warningsToastDescription } =
+        await import("@/lib/docx-export");
       const { downloadBlob, sanitizeDocxFilename } = await import("@/lib/docx-utils");
       const warnings = new DocxExportWarnings();
       const blob = await courseDocxSplitZip(
@@ -286,14 +283,20 @@ export function CoursePrintStudio({
         warnings,
         { signal: controller.signal },
       );
-      const result = await downloadBlob(blob, `${sanitizeDocxFilename(course.title, "course")} — split study pack.zip`);
+      const result = await downloadBlob(
+        blob,
+        `${sanitizeDocxFilename(course.title, "course")} — split study pack.zip`,
+      );
       setExportState({ kind: "idle" });
       if (result === "cancelled") return;
-      toast.success(result === "shared" ? "Split Word files shared" : "Split Word files downloaded", {
-        description:
-          warningsToastDescription(warnings) ??
-          `One Word file per module (${course.modules.length} parts) in a single zip.`,
-      });
+      toast.success(
+        result === "shared" ? "Split Word files shared" : "Split Word files downloaded",
+        {
+          description:
+            warningsToastDescription(warnings) ??
+            `One Word file per module (${course.modules.length} parts) in a single zip.`,
+        },
+      );
     } catch (error) {
       if (error instanceof Error && error.name === "DocxExportAbortedError") {
         setExportState({ kind: "idle" });
@@ -428,7 +431,7 @@ export function CoursePrintStudio({
         <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
           <div className="space-y-6 self-start print-hide">
             {sidebarTop}
-            <div className="panel space-y-5 p-5">
+            <div className="panel space-y-5 p-6">
               <OptionGroup icon={<Ruler className="size-4 text-primary" />} label="Paper">
                 <div className="flex flex-wrap gap-1.5">
                   {PAPER_SIZE_OPTIONS.map((size) => (
@@ -483,9 +486,9 @@ export function CoursePrintStudio({
                   />
                 </div>
                 <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-                  The margins above are the margins that print — pick “Margins: None” when
-                  printing and the paper art still runs edge to edge. Two columns flows the
-                  lessons into a dense newspaper-style layout; Word export stays single-column.
+                  The margins above are the margins that print — pick “Margins: None” when printing
+                  and the paper art still runs edge to edge. Two columns flows the lessons into a
+                  dense newspaper-style layout; Word export stays single-column.
                 </p>
               </OptionGroup>
 
@@ -500,9 +503,7 @@ export function CoursePrintStudio({
                   {FONT_SCALE_OPTIONS.map((scale) => (
                     <Chip
                       key={scale.id}
-                      active={
-                        options.fontScale === scale.id && options.fontSizePt === undefined
-                      }
+                      active={options.fontScale === scale.id && options.fontSizePt === undefined}
                       onClick={() => patch({ fontScale: scale.id, fontSizePt: undefined })}
                       label={scale.label}
                     />
@@ -540,8 +541,8 @@ export function CoursePrintStudio({
 
               <OptionGroup icon={<ListChecks className="size-4 text-primary" />} label="Questions">
                 <p className="text-[11px] leading-4 text-muted-foreground">
-                  The same question options as exam print — numbering, choice letters and
-                  ruled lines for open questions.
+                  The same question options as exam print — numbering, choice letters and ruled
+                  lines for open questions.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   <Chip
@@ -744,7 +745,7 @@ export function CoursePrintStudio({
           </div>
 
           <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-            <div className="preview-stage min-w-0 rounded-3xl bg-surface-2/40 p-6 sm:p-8">
+            <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 sm:p-8">
               <CoursePaper
                 course={course}
                 progress={progress}
@@ -785,9 +786,7 @@ function OptionGroup({
     <div>
       <div className="flex items-center gap-2">
         {icon}
-        <p className="text-xs font-semibold text-muted-foreground">
-          {label}
-        </p>
+        <p className="eyebrow">{label}</p>
       </div>
       <div className="mt-3">{children}</div>
     </div>

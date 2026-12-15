@@ -14,6 +14,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "./defaults";
 import {
+  POTATO_MODE_KEY,
+  clearDevicePotatoMode,
+  getDevicePotatoMode,
+  refreshDevicePotatoMode,
+  setDevicePotatoMode,
   FONT_SCALE_DEFAULT,
   FONT_SCALE_MAX,
   FONT_SCALE_MIN,
@@ -719,5 +724,71 @@ describe("Potato Mode: barebones setting", () => {
     );
     (0, eval)(THEME_BOOTSTRAP_SCRIPT);
     expect(root.classList.contains("potato-mode")).toBe(false);
+  });
+});
+
+describe("Potato Mode: device-local storage", () => {
+  afterEach(() => {
+    clearDevicePotatoMode();
+    restoreDom();
+  });
+
+  it("is unset (null) on a device that never chose, distinct from off", () => {
+    installFakeDom("/", false);
+    expect(getDevicePotatoMode()).toBeNull();
+  });
+
+  it("round-trips through its own localStorage key", () => {
+    const { storage } = installFakeDom("/", false);
+    setDevicePotatoMode(true);
+    expect(storage.store.get(POTATO_MODE_KEY)).toBe("true");
+    expect(getDevicePotatoMode()).toBe(true);
+    setDevicePotatoMode(false);
+    expect(storage.store.get(POTATO_MODE_KEY)).toBe("false");
+    expect(getDevicePotatoMode()).toBe(false);
+  });
+
+  it("refresh re-reads a value written by another tab", () => {
+    const { storage } = installFakeDom("/", false);
+    setDevicePotatoMode(false);
+    storage.setItem(POTATO_MODE_KEY, "true");
+    expect(refreshDevicePotatoMode()).toBe(true);
+    expect(getDevicePotatoMode()).toBe(true);
+  });
+
+  it("bootstrap paints Potato Mode from the device key even with no theme cache", () => {
+    const { root, storage } = installFakeDom("/", false);
+    storage.setItem(POTATO_MODE_KEY, "true");
+    (0, eval)(THEME_BOOTSTRAP_SCRIPT);
+    expect(root.classList.contains("potato-mode")).toBe(true);
+    expect(root.classList.contains("reduce-motion")).toBe(true);
+    expect(root.classList.contains("light")).toBe(true);
+  });
+
+  it("bootstrap: device key off beats a stale theme cache with Potato Mode on", () => {
+    const { root, storage } = installFakeDom("/", false);
+    storage.setItem(POTATO_MODE_KEY, "false");
+    storage.setItem(
+      THEME_CACHE_KEY,
+      JSON.stringify({
+        ...resolveTheme({ ...DEFAULT_SETTINGS, potatoMode: true }),
+        mode: "light",
+        theme: "light",
+      }),
+    );
+    (0, eval)(THEME_BOOTSTRAP_SCRIPT);
+    expect(root.classList.contains("potato-mode")).toBe(false);
+  });
+
+  it("bootstrap: device key on beats a theme cache without Potato Mode (account switch)", () => {
+    const { root, storage } = installFakeDom("/", false);
+    storage.setItem(POTATO_MODE_KEY, "true");
+    storage.setItem(
+      THEME_CACHE_KEY,
+      JSON.stringify({ ...resolveTheme(lightSettings()), mode: "light", theme: "light" }),
+    );
+    (0, eval)(THEME_BOOTSTRAP_SCRIPT);
+    expect(root.classList.contains("potato-mode")).toBe(true);
+    expect(root.classList.contains("reduce-motion")).toBe(true);
   });
 });

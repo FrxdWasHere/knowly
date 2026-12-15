@@ -18,8 +18,8 @@ function ModulePrintPage() {
   if (!module) {
     return (
       <AppPage>
-        <div className="panel mx-auto max-w-lg p-8 text-center">
-          <BookOpen className="mx-auto size-8 text-muted-foreground" />
+        <div className="empty-state mx-auto max-w-lg">
+          <BookOpen className="size-8 text-primary" />
           <h1 className="mt-4 font-display text-xl font-semibold">Module not found</h1>
           <Button asChild className="mt-5">
             <Link to="/modules">Back to modules</Link>

@@ -1,11 +1,7 @@
 import { useState } from "react";
 import { Layers, MousePointerClick } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  createFlashcardState,
-  DEMO_FLASHCARD,
-  flipFlashcard,
-} from "@/lib/onboarding-demos";
+import { createFlashcardState, DEMO_FLASHCARD, flipFlashcard } from "@/lib/onboarding-demos";
 
 /**
  * FlashcardDemo — tap the card to flip between question and answer.
@@ -20,7 +16,7 @@ export function FlashcardDemo() {
 
   return (
     <div className="rounded-2xl border border-border bg-surface p-4">
-      <div className="mb-3 flex items-center gap-2 text-sm font-bold text-foreground">
+      <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
         <Layers className="size-4 text-primary" aria-hidden />
         Flashcard
         <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
@@ -45,25 +41,19 @@ export function FlashcardDemo() {
           )}
         >
           {/* Front — the question */}
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-border bg-surface-2 p-4 text-center backface-hidden">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-xl border border-border bg-surface-2 p-4 text-center backface-hidden">
             <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
               {DEMO_FLASHCARD.frontHint}
             </span>
             <span className="font-display text-3xl font-bold text-foreground">
               {DEMO_FLASHCARD.front}
             </span>
-            <span className="text-sm text-muted-foreground">
-              What does this mean in English?
-            </span>
+            <span className="text-sm text-muted-foreground">What does this mean in English?</span>
           </div>
           {/* Back — the answer */}
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-primary bg-primary p-4 text-center text-primary-foreground backface-hidden rotate-y-180">
-            <span className="text-xs font-semibold tracking-wide uppercase opacity-80">
-              Answer
-            </span>
-            <span className="font-display text-3xl font-bold">
-              {DEMO_FLASHCARD.back}
-            </span>
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-xl border border-primary bg-primary p-4 text-center text-primary-foreground backface-hidden rotate-y-180">
+            <span className="text-xs font-semibold tracking-wide uppercase opacity-80">Answer</span>
+            <span className="font-display text-3xl font-bold">{DEMO_FLASHCARD.back}</span>
             <span className="text-sm opacity-80">{DEMO_FLASHCARD.backNote}</span>
           </div>
         </div>

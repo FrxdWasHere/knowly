@@ -121,17 +121,17 @@ function Chip({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "press rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+        "press min-h-11 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-paper",
         active
-          ? "border-primary bg-primary/15 text-foreground"
-          : "border-border text-muted-foreground hover:border-primary/40",
+          ? "border-primary bg-primary text-primary-foreground shadow-sheet"
+          : "border-border bg-surface text-muted-foreground hover:border-primary/40 hover:text-foreground",
         // A disabled chip stays legible — it explains itself in the hint
         // below the picker, so it must not fade into the panel.
         disabled && "cursor-not-allowed opacity-40 hover:border-border",
       )}
     >
       {label}
-      {sub && <span className="ml-1.5 text-[10px] text-muted-foreground">{sub}</span>}
+      {sub && <span className="ml-1.5 text-[11px] opacity-70">{sub}</span>}
     </button>
   );
 }
@@ -270,15 +270,11 @@ export function parseDeckFlashcardsOptions(raw: string | null): DeckFlashcardsOp
           count: normalizeMultiCardCount(cardsPerPage, allowed),
           gapMm: cardGapMm,
         });
-        cardSizeMode = layoutsMatchForMigration(oldLayout, derivedLayout)
-          ? "derived"
-          : "custom";
+        cardSizeMode = layoutsMatchForMigration(oldLayout, derivedLayout) ? "derived" : "custom";
       }
     }
     const legacyPackGrid =
-      multiCard &&
-      cardSizeMode === "custom" &&
-      (migratedFromV1 || save.legacyPackGrid === true);
+      multiCard && cardSizeMode === "custom" && (migratedFromV1 || save.legacyPackGrid === true);
     // Derived mode is only meaningful on an eligible sheet: a save
     // that pairs it with A6/A7 (or a too-small custom sheet) falls
     // back to custom, which preserves the geometry it describes.
@@ -915,7 +911,7 @@ export function DeckFlashcardsStudio({
           <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] print:block">
             <div className="space-y-6 self-start print-hide">
               {sidebarTop}
-              <div className="panel space-y-5 p-5">
+              <div className="panel space-y-5 p-6">
                 <OptionGroup
                   icon={<Ruler className="size-4 text-primary" />}
                   label={multi ? "Sheet paper" : "Paper"}
@@ -1049,9 +1045,7 @@ export function DeckFlashcardsStudio({
                       </div>
                       {derivedMode && (
                         <>
-                          <p className="mt-3 text-xs font-semibold text-muted-foreground">
-                            Cards per sheet
-                          </p>
+                          <p className="eyebrow mt-4">Cards per sheet</p>
                           {multiCounts.length > 0 ? (
                             <div className="mt-1.5 flex flex-wrap gap-1.5">
                               {multiCounts.map((n) => (
@@ -1101,9 +1095,7 @@ export function DeckFlashcardsStudio({
                       </label>
                       {customCardMode && (
                         <>
-                          <p className="mt-3 text-xs font-semibold text-muted-foreground">
-                            Card size
-                          </p>
+                          <p className="eyebrow mt-4">Card size</p>
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
                             {PAPER_SIZE_OPTIONS.map((size) => (
                               <Chip
@@ -1117,9 +1109,7 @@ export function DeckFlashcardsStudio({
                           </div>
                           {cardPaper === "custom" && (
                             <div className="mt-2">
-                              <p className="text-xs font-semibold text-muted-foreground">
-                                Custom card size
-                              </p>
+                              <p className="eyebrow">Custom card size</p>
                               <div className="mt-1.5">
                                 <CustomPaperControl
                                   value={options.customCardPaper ?? CUSTOM_PAPER_DEFAULT}
@@ -1140,9 +1130,7 @@ export function DeckFlashcardsStudio({
                               label="Cards landscape"
                             />
                           </div>
-                          <p className="mt-3 text-xs font-semibold text-muted-foreground">
-                            Cards per page
-                          </p>
+                          <p className="eyebrow mt-4">Cards per page</p>
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
                             {multiCounts.map((n) => (
                               <Chip
@@ -1161,9 +1149,7 @@ export function DeckFlashcardsStudio({
                           )}
                         </>
                       )}
-                      <p className="mt-3 text-xs font-semibold text-muted-foreground">
-                        Gap between cards
-                      </p>
+                      <p className="eyebrow mt-4">Gap between cards</p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {GAP_OPTIONS.map((gap) => (
                           <Chip
@@ -1181,9 +1167,7 @@ export function DeckFlashcardsStudio({
                           ? " In divided mode the gap comes out of the cards, so they print slightly smaller."
                           : ""}
                       </p>
-                      <p className="mt-3 text-xs font-semibold text-muted-foreground">
-                        Double-sided flip
-                      </p>
+                      <p className="eyebrow mt-4">Double-sided flip</p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         <Chip
                           active={duplexFlip === "long"}
@@ -1354,9 +1338,7 @@ export function DeckFlashcardsStudio({
                   </label>
                   {options.printAsImage && (
                     <>
-                      <p className="mt-3 text-xs font-semibold text-muted-foreground">
-                        Image quality
-                      </p>
+                      <p className="eyebrow mt-4">Image quality</p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {([150, 200, 300] as const).map((dpi) => (
                           <Chip
@@ -1411,7 +1393,7 @@ export function DeckFlashcardsStudio({
             </div>
 
             <div className="min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1 print:static print:max-h-none print:overflow-visible print:pr-0">
-              <div className="preview-stage min-w-0 rounded-3xl bg-surface-2/40 p-6 sm:p-8">
+              <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 sm:p-8">
                 {filteredCards === 0 ? (
                   <div className="panel mx-auto max-w-lg p-8 text-center">
                     <Layers className="mx-auto size-8 text-muted-foreground" />
@@ -1466,9 +1448,7 @@ function OptionGroup({
     <div>
       <div className="flex items-center gap-2">
         {icon}
-        <p className="text-xs font-semibold text-muted-foreground">
-          {label}
-        </p>
+        <p className="eyebrow">{label}</p>
       </div>
       <div className="mt-3">{children}</div>
     </div>
