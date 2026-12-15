@@ -16,3 +16,12 @@ describe("tauri.conf.json (#118)", () => {
     expect(CONFIG.app?.windows?.[0]?.dragDropEnabled).toBe(true);
   });
 });
+
+describe("desktop zoom capability", () => {
+  it("allows the webview setZoom call the zoom handler uses", () => {
+    const capabilities = JSON.parse(
+      readFileSync(new URL("../../src-tauri/capabilities/default.json", import.meta.url), "utf8"),
+    ) as { permissions?: string[] };
+    expect(capabilities.permissions).toContain("core:webview:allow-set-webview-zoom");
+  });
+});

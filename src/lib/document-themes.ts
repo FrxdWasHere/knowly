@@ -6,11 +6,7 @@ import { normalizeHex } from "./themes";
 export function mixSrgbHex(a: string, b: string, weight: number): string {
   const channels = (hex: string): [number, number, number] => {
     const h = normalizeHex(hex);
-    return [
-      parseInt(h.slice(1, 3), 16),
-      parseInt(h.slice(3, 5), 16),
-      parseInt(h.slice(5, 7), 16),
-    ];
+    return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   };
   const first = channels(a);
   const second = channels(b);
@@ -1014,25 +1010,122 @@ export function documentThemeContrast(theme: ExamTheme, mode: "screen" | "paper"
     : contrastRatio(selected.paperInk, selected.paperSurface);
 }
 
+const LIGHT_SAFE_TOKENS = {
+  primary: "#c1282e",
+  primaryForeground: "#ffffff",
+  accent: "#6d28d9",
+  success: "#127a4a",
+  warning: "#a05e0a",
+  destructive: "#b3261e",
+  chart: ["#c1282e", "#6d28d9", "#2563eb", "#0f766e", "#db2777"],
+};
+const DARK_SAFE_TOKENS = {
+  primary: "#f1948a",
+  primaryForeground: "#1b1610",
+  accent: "#c4a1f5",
+  success: "#5fd3a5",
+  warning: "#f2c14e",
+  destructive: "#ffa198",
+  chart: ["#f1948a", "#c4a1f5", "#8ab4f8", "#5fd3a5", "#f48fb1"],
+};
+
+function isHex(value: string): boolean {
+  return /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(value.trim());
+}
+
+/** Deepen/lighten a hex accent until it reads at AA on the page. */
+function readableAccent(accent: string, page: string): string {
+  if (!isHex(accent) || !isHex(page)) return accent;
+  const toward = luminance(page) > 0.18 ? "#000000" : "#ffffff";
+  let current = normalizeHex(accent);
+  for (let step = 0; step < 20 && contrastRatio(current, page) < 4.5; step++) {
+    current = mixSrgbHex(current, toward, 0.12);
+  }
+  return current;
+}
+
+function appIsDark(): boolean {
+  return typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+}
+
 export function documentThemeStyle(
   theme: ExamTheme,
   mode: "screen" | "paper" = "screen",
   accent?: string,
+  options?: { appDark?: boolean },
 ): CSSProperties {
   const selected = DOCUMENT_THEME_DESIGNS[theme];
   const highlight = getDocumentHighlight(theme);
-  const ink = mode === "paper" ? selected.paperInk : selected.screenInk;
+  const rawAccent = accent ?? EXAM_THEMES.find((item) => item.id === theme)?.accent ?? "#3b5bdb";
+  let page = mode === "paper" ? selected.paperPage : selected.screenPage;
+  let surface = mode === "paper" ? selected.paperSurface : selected.screenSurface;
+  let ink = mode === "paper" ? selected.paperInk : selected.screenInk;
+  let pattern = selected.pagePattern;
+  let highlightBg = highlight.background;
+  let highlightInk = highlight.foreground;
+  // Dark app + light document theme: derive a night palette from the
+  // theme's own page/ink hues so the lesson sheet stops glaring light
+  // inside a dark shell (Fred, 15 Dec 2026: "course dark mode is not
+  // working"). Fonts, ornaments and accent identity are preserved;
+  // paper/print mode is never touched.
+  const darkApp = mode === "screen" && (options?.appDark ?? appIsDark());
+  if (darkApp && luminance(page) > 0.18) {
+    const nightInk = mixSrgbHex(selected.screenInk, "#ffffff", 0.88);
+    page = mixSrgbHex(selected.screenPage, "#101214", 0.9);
+    surface = mixSrgbHex(selected.screenSurface, "#1d2023", 0.85);
+    ink = nightInk;
+    pattern = "none";
+    highlightBg = isHex(rawAccent) ? mixSrgbHex(rawAccent, page, 0.68) : page;
+    highlightInk = ink;
+  }
+  const muted = mode === "paper" ? selected.paperMuted : mixSrgbHex(ink, page, 0.24);
+  const documentAccent = mode === "screen" ? readableAccent(rawAccent, surface) : rawAccent;
+  // Pin the app tokens interactive islands inside the sheet read
+  // (.panel, bg-surface, inputs, buttons, blocks, checkpoints) to the
+  // document palette. Without this they resolved to app-theme surfaces
+  // under document ink — measured ~1.1:1 in dark mode.
+  const tokens = luminance(page) > 0.18 ? LIGHT_SAFE_TOKENS : DARK_SAFE_TOKENS;
+  const surface2 = mixSrgbHex(surface, ink, 0.06);
+  const surfaceHover = mixSrgbHex(surface, ink, 0.12);
+  const pins: Record<string, string> = {
+    "--background": page,
+    "--foreground": ink,
+    "--surface": surface,
+    "--surface-2": surface2,
+    "--surface-hover": surfaceHover,
+    "--card": surface,
+    "--card-foreground": ink,
+    "--popover": surface,
+    "--popover-foreground": ink,
+    "--secondary": surface2,
+    "--secondary-foreground": ink,
+    "--muted": surface2,
+    "--muted-foreground": muted,
+    "--border": inkAlpha(ink, 25),
+    "--input": inkAlpha(ink, 45),
+    "--primary": tokens.primary,
+    "--primary-foreground": tokens.primaryForeground,
+    "--accent": tokens.accent,
+    "--accent-foreground": tokens.primaryForeground,
+    "--success": tokens.success,
+    "--warning": tokens.warning,
+    "--destructive": tokens.destructive,
+    "--chart-1": tokens.chart[0]!,
+    "--chart-2": tokens.chart[1]!,
+    "--chart-3": tokens.chart[2]!,
+    "--chart-4": tokens.chart[3]!,
+    "--chart-5": tokens.chart[4]!,
+  };
+  for (const key of Object.keys(pins)) {
+    pins[`--color-${key.slice(2)}`] = pins[key]!;
+  }
   return {
     ...documentInkAlphaVars(ink),
-    "--document-page": mode === "paper" ? selected.paperPage : selected.screenPage,
-    "--document-surface": mode === "paper" ? selected.paperSurface : selected.screenSurface,
+    ...pins,
+    "--document-page": page,
+    "--document-surface": surface,
     "--document-ink": ink,
-    "--document-muted":
-      mode === "paper"
-        ? selected.paperMuted
-        : // Was color-mix(in srgb, screenInk 68%, screenPage): the same
-          // mix precomputed, so --document-muted is plain hex on 109 too.
-          mixSrgbHex(selected.screenInk, selected.screenPage, 0.32),
+    "--document-muted": muted,
     "--document-body-font": selected.bodyFont,
     "--document-heading-font": selected.headingFont,
     "--document-line-height": selected.lineHeight,
@@ -1047,12 +1140,11 @@ export function documentThemeStyle(
     "--document-quote-style": selected.quoteStyle,
     "--document-code-radius": selected.codeRadius,
     "--document-table-style": selected.tableStyle,
-    "--document-accent":
-      accent ?? EXAM_THEMES.find((item) => item.id === theme)?.accent ?? "#3b5bdb",
-    "--document-highlight": highlight.background,
-    "--document-highlight-ink": highlight.foreground,
-    backgroundImage: selected.pagePattern,
-    backgroundColor: mode === "paper" ? selected.paperPage : selected.screenPage,
-    color: mode === "paper" ? selected.paperInk : selected.screenInk,
+    "--document-accent": documentAccent,
+    "--document-highlight": highlightBg,
+    "--document-highlight-ink": highlightInk,
+    backgroundImage: pattern,
+    backgroundColor: page,
+    color: ink,
   } as CSSProperties;
 }

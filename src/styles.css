@@ -2325,6 +2325,12 @@
   --popover-foreground: #1f2937;
   --muted: #eef1f5;
   --muted-foreground: #5b6472;
+  /* Surfaces pinned too: content-block print variants paint bg-surface /
+     bg-surface-2, which otherwise stay dark night values on white paper
+     under paper ink (~1.1:1, audit 15 Dec 2026). */
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --surface-hover: #e2e8f0;
   --border: #9ca3af;
   --input: #9ca3af;
   --primary: var(--exam-accent);
@@ -2345,6 +2351,9 @@
   --color-card-foreground: #1f2937;
   --color-muted: #eef1f5;
   --color-muted-foreground: #5b6472;
+  --color-surface: #ffffff;
+  --color-surface-2: #eef1f5;
+  --color-surface-hover: #e2e8f0;
   --color-border: #9ca3af;
   --color-input: #9ca3af;
   --color-primary: var(--exam-accent);
@@ -2372,6 +2381,12 @@
   --color-foreground: #f1f5f9;
   --color-card-foreground: #f1f5f9;
   --color-muted-foreground: #cbd5e1;
+  --surface: #1e293b;
+  --surface-2: #273549;
+  --surface-hover: #334155;
+  --color-surface: #1e293b;
+  --color-surface-2: #273549;
+  --color-surface-hover: #334155;
   color: #f1f5f9;
 }
 /* Belt and braces: a .print-page is a sheet of paper, always light — even
@@ -2809,6 +2824,11 @@
 }
 .document-reading [class*="text-foreground/70"] {
   color: color-mix(in srgb, var(--document-ink) 70%, transparent) !important;
+}
+/* KaTeX error red follows the sheet's pinned destructive token, readable
+   on light and dark document themes alike. */
+.document-reading .katex-error {
+  color: var(--destructive) !important;
 }
 /* Density slider: paragraph leading and gaps scale with --paper-gap (the
    print density factor, 0.6–1.5, set on the paper root). These rules are

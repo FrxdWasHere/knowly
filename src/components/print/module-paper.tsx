@@ -2520,6 +2520,12 @@ export function modulePrintStylesheet(dims: { width: number; height: number }, c
     --foreground: #1f2937;
     --muted: #eef1f5;
     --muted-foreground: #6b7280;
+    --surface: #ffffff;
+    --surface-2: #eef1f5;
+    --surface-hover: #e2e8f0;
+    --color-surface: #ffffff;
+    --color-surface-2: #eef1f5;
+    --color-surface-hover: #e2e8f0;
     --border: #9ca3af;
     --card: #ffffff;
     --card-foreground: #1f2937;

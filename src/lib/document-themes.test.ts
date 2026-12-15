@@ -57,21 +57,53 @@ describe("document reading: muted text stays legible in dark themes", () => {
     // `.document-reading` and use `text-muted-foreground` for summaries and
     // meta — a light-theme grey that was ~2:1 on dark document themes.
     // The print papers already remap it; the screen readers must too.
-    const css = readFileSync(
-      fileURLToPath(new URL("../styles.css", import.meta.url)),
-      "utf8",
-    );
+    const css = readFileSync(fileURLToPath(new URL("../styles.css", import.meta.url)), "utf8");
     expect(css).toContain(".document-reading .text-muted-foreground");
     expect(css).toContain("color: var(--document-muted) !important;");
   });
 
   it("documentThemeStyle sets --document-muted for every theme on screen", () => {
     for (const theme of EXAM_THEMES) {
-      const style = documentThemeStyle(theme.id, "screen") as unknown as Record<
-        string,
-        unknown
-      >;
+      const style = documentThemeStyle(theme.id, "screen") as unknown as Record<string, unknown>;
       expect(style["--document-muted"]).toBeTruthy();
     }
+  });
+});
+
+describe("document themes in a dark app (15 Dec 2026)", () => {
+  const styleOf = (theme: Parameters<typeof documentThemeStyle>[0], appDark: boolean) =>
+    documentThemeStyle(theme, "screen", undefined, { appDark }) as unknown as Record<
+      string,
+      string
+    >;
+
+  it("derives a dark sheet for light themes when the app is dark", () => {
+    for (const theme of EXAM_THEMES) {
+      const dark = styleOf(theme.id, true);
+      // Ink must read on the sheet surface in both app modes.
+      expect(dark["--document-ink"]).toBeTruthy();
+      expect(dark["--surface"]).toBe(dark["--document-surface"]);
+      expect(dark["--foreground"]).toBe(dark["--document-ink"]);
+      expect(dark["--muted-foreground"]).toBe(dark["--document-muted"]);
+    }
+    const classicDark = styleOf("classic", true);
+    const classicLight = styleOf("classic", false);
+    expect(classicDark["--document-page"]).not.toBe(classicLight["--document-page"]);
+    expect(classicDark.backgroundColor).toBe(classicDark["--document-page"]);
+  });
+
+  it("pins app surface tokens to the document palette in light mode too", () => {
+    const classic = styleOf("classic", false);
+    expect(classic["--surface"]).toBe("#ffffff");
+    expect(classic["--primary"]).toBeTruthy();
+    expect(classic["--color-surface"]).toBe(classic["--surface"]);
+  });
+
+  it("paper mode is untouched by app darkness", () => {
+    const paper = documentThemeStyle("classic", "paper", undefined, {
+      appDark: true,
+    }) as unknown as Record<string, string>;
+    expect(paper["--document-page"]).toBe("#fff");
+    expect(paper["--document-ink"]).toBe("#20252b");
   });
 });

@@ -22,6 +22,7 @@ import { AppInstallProvider } from "@/components/app-install";
 import { Button } from "@/components/ui/button";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme-dom";
 import { watchServiceWorkerUpdates } from "@/lib/service-worker-update";
+import { installDesktopZoom } from "@/lib/desktop-zoom";
 import { SITE_NAME, canonicalUrl, socialImageMeta } from "@/lib/site-metadata";
 import { isChunkLoadError, readErrorHomeSignals, resolveErrorHomeHref } from "@/lib/error-home";
 
@@ -200,6 +201,10 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  // Desktop zoom: Ctrl+scroll / Ctrl+plus/minus / Ctrl+0 in the Tauri
+  // app, persisted on this device. No-op on the web.
+  useEffect(() => installDesktopZoom(), []);
 
   useEffect(() => {
     if (import.meta.env.DEV || !("serviceWorker" in navigator)) return;
