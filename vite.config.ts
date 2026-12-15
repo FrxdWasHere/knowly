@@ -446,10 +446,17 @@ function offlineAssetsPlugin(): Plugin {
     generateBundle(_options, bundle) {
       if (this.environment.config.build.ssr) return;
 
-      const assets = Object.keys(bundle)
-        .filter((fileName) => fileName.startsWith("assets/") && !fileName.endsWith(".map"))
-        .map((fileName) => `/${fileName}`)
-        .sort();
+      const assets = [
+        ...Object.keys(bundle)
+          .filter((fileName) => fileName.startsWith("assets/") && !fileName.endsWith(".map"))
+          .map((fileName) => `/${fileName}`),
+        // Demo data must work offline too: the demo is a local-only,
+        // offline account, so its profile/social JSON are precached
+        // alongside the app assets (non-core in sw.js — a failure to
+        // cache them never blocks the rest of offline support).
+        "/sample-profile.json",
+        "/sample-social.json",
+      ].sort();
       if (assets.length === 0) return;
 
       this.emitFile({

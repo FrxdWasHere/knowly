@@ -221,25 +221,29 @@ export const Route = createFileRoute("/_authenticated/chat")({
 });
 
 /**
- * True while the viewport is below Tailwind's `lg` breakpoint (1024px).
- * The member sheet mounts only then: on desktop the member list is the
+ * True while the viewport is below Tailwind's `xl` breakpoint (1280px).
+ * The member sheet mounts only then: at xl+ the member list is the
  * inline aside, and mounting a Radix modal there — even a visually
- * hidden one — would trap focus and block the page behind it. Same
+ * hidden one — would trap focus and block the page behind it. Below
+ * xl the fixed columns (expanded app sidebar ~284px + rail 76px +
+ * conversation list 288px + member panel 288px) would squeeze the
+ * conversation itself to ~216px at a 1152px viewport and overflow
+ * the composer, so members stay in the sheet until xl. Same
  * `matchMedia` shape as `useCoarsePointer` in `src/hooks/use-mobile.tsx`.
  */
-function useIsBelowLg(): boolean {
-  const [belowLg, setBelowLg] = useState(
-    () => typeof window !== "undefined" && window.matchMedia("(max-width: 1023.5px)").matches,
+function useIsBelowXl(): boolean {
+  const [belowXl, setBelowXl] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(max-width: 1279.5px)").matches,
   );
 
   useEffect(() => {
-    const mql = window.matchMedia("(max-width: 1023.5px)");
-    const onChange = () => setBelowLg(mql.matches);
+    const mql = window.matchMedia("(max-width: 1279.5px)");
+    const onChange = () => setBelowXl(mql.matches);
     mql.addEventListener("change", onChange);
     return () => mql.removeEventListener("change", onChange);
   }, []);
 
-  return belowLg;
+  return belowXl;
 }
 
 function ChatPage() {
@@ -321,8 +325,8 @@ function ChatPage() {
   const [membersOpen, setMembersOpen] = useState(
     () => typeof window !== "undefined" && window.innerWidth >= 1280,
   );
-  // Below `lg` the member list renders as a sheet, not the aside.
-  const belowLg = useIsBelowLg();
+  // Below `xl` the member list renders as a sheet, not the aside.
+  const belowXl = useIsBelowXl();
   const [threadQuery, setThreadQuery] = useState("");
   const [messageQuery, setMessageQuery] = useState("");
   // Item 8: cross-thread search panel state.
@@ -1389,8 +1393,8 @@ function ChatPage() {
   // The member panel (group settings + member list) is shared by the
   // desktop aside and the mobile sheet below — one copy of the JSX,
   // two mounts, so leaving a group or the admin controls never drift
-  // between the two. The sheet mount is below-`lg` only (see
-  // `useIsBelowLg`); the aside is `lg:flex` only.
+  // between the two. The sheet mount is below-`xl` only (see
+  // `useIsBelowXl`); the aside is `xl:flex` only.
   const memberPanel = selected ? (
     <>
       {selectedIsGroup && (
@@ -2044,17 +2048,17 @@ function ChatPage() {
           ) : (
             selected &&
             membersOpen && (
-              <aside className="hidden w-72 shrink-0 flex-col border-l border-border bg-surface lg:flex">
+              <aside className="hidden w-72 shrink-0 flex-col border-l border-border bg-surface xl:flex">
                 {memberPanel}
               </aside>
             )
           )}
 
-          {/* Mobile: the same panel as a sheet — the only way to
+          {/* Below xl: the same panel as a sheet — the only way to
               reach group members, leave a group, or the admin controls
-              on a phone. Below-`lg` only, so the Radix modal never
-              mounts on desktop. */}
-          {selected && belowLg && (
+              without squeezing the conversation. Below-`xl` only, so
+              the Radix modal never mounts beside the inline aside. */}
+          {selected && belowXl && (
             <Sheet open={membersOpen} onOpenChange={setMembersOpen}>
               <SheetContent side="right" className="p-0">
                 <SheetHeader className="px-4 pt-4 text-left">

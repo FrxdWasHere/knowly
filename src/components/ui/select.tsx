@@ -111,7 +111,7 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex min-h-11 w-full cursor-default select-none items-center rounded-xl py-2.5 pl-3 pr-9 text-sm font-medium outline-none transition-colors focus:bg-surface-2 data-[state=checked]:font-semibold data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex min-h-11 w-full cursor-default select-none items-center rounded-xl py-2.5 pl-3 pr-9 text-sm font-medium outline-none transition-colors focus:bg-surface-2 focus:outline-2 focus:-outline-offset-2 focus:outline-primary data-[state=checked]:font-semibold data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className,
     )}
     {...props}

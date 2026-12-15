@@ -36,9 +36,21 @@ export const POTATO_MODE_KEY = "knowly.potato-mode.v1";
  */
 let sessionPotatoMode: boolean | null = null;
 
+/**
+ * Whether the session value is confirmed in the device key. False only
+ * when a write was attempted and could not be verified (quota, private
+ * mode, a throwing localStorage getter): the store then retains the
+ * value in the device-local state blob — stripped at every sync/export
+ * boundary — so a reload re-runs the migration instead of losing it.
+ */
+let sessionPotatoModePersisted = false;
+
 function readStoredPotatoMode(): boolean | null {
-  if (typeof localStorage === "undefined") return null;
+  // The localStorage *getter itself* can throw SecurityError (sandboxed
+  // frames, blocked cookies), so even the typeof check must sit inside
+  // the try — the provider calls this during render.
   try {
+    if (typeof localStorage === "undefined") return null;
     const value = localStorage.getItem(POTATO_MODE_KEY);
     return value === "true" ? true : value === "false" ? false : null;
   } catch {
@@ -56,16 +68,39 @@ export function getDevicePotatoMode(): boolean | null {
   return sessionPotatoMode ?? readStoredPotatoMode();
 }
 
-/** Record this device's Potato Mode choice. Best-effort persist; the session copy always updates. */
-export function setDevicePotatoMode(enabled: boolean): void {
+/**
+ * Record this device's Potato Mode choice. The session copy always
+ * updates first; returns whether the device key write was verified, so
+ * callers (the legacy migration) can retain the value elsewhere until
+ * it is confirmed instead of assuming it persisted.
+ */
+export function setDevicePotatoMode(enabled: boolean): boolean {
   sessionPotatoMode = enabled;
-  if (typeof localStorage === "undefined") return;
+  sessionPotatoModePersisted = false;
   try {
-    localStorage.setItem(POTATO_MODE_KEY, enabled ? "true" : "false");
+    if (typeof localStorage === "undefined") return false;
+    const serialized = enabled ? "true" : "false";
+    localStorage.setItem(POTATO_MODE_KEY, serialized);
+    // Read back: a write that silently did not land must not be treated
+    // as confirmed migration.
+    sessionPotatoModePersisted = localStorage.getItem(POTATO_MODE_KEY) === serialized;
   } catch {
     // Storage unavailable — the choice still holds for this page load via
-    // the session copy; it just won't survive a reload.
+    // the session copy, and the store retains it in the local blob (see
+    // buildAutosaveSnapshot) so it can be retried after a reload.
+    sessionPotatoModePersisted = false;
   }
+  return sessionPotatoModePersisted;
+}
+
+/**
+ * True when this device has a Potato Mode value that is NOT confirmed in
+ * the device key (the write failed). The store keeps such a value in the
+ * device-local state blob as the migration source of last resort; it is
+ * still stripped from cloud snapshots, backups and restore points.
+ */
+export function hasUnpersistedDevicePotatoMode(): boolean {
+  return sessionPotatoMode !== null && !sessionPotatoModePersisted;
 }
 
 /**
@@ -74,6 +109,7 @@ export function setDevicePotatoMode(enabled: boolean): void {
  */
 export function refreshDevicePotatoMode(): boolean | null {
   sessionPotatoMode = readStoredPotatoMode();
+  sessionPotatoModePersisted = sessionPotatoMode !== null;
   return sessionPotatoMode;
 }
 
@@ -84,8 +120,9 @@ export function refreshDevicePotatoMode(): boolean | null {
  */
 export function clearDevicePotatoMode(): void {
   sessionPotatoMode = null;
-  if (typeof localStorage === "undefined") return;
+  sessionPotatoModePersisted = false;
   try {
+    if (typeof localStorage === "undefined") return;
     localStorage.removeItem(POTATO_MODE_KEY);
   } catch {
     // Nothing else to do; the session copy is already cleared.
@@ -167,8 +204,8 @@ function prefersDark(): boolean {
 
 /** The recipient's explicit shared-view choice, if they ever toggled it. */
 export function getSharedThemeOverride(): "light" | "dark" | null {
-  if (typeof localStorage === "undefined") return null;
   try {
+    if (typeof localStorage === "undefined") return null;
     const value = localStorage.getItem(SHARED_THEME_CACHE_KEY);
     return value === "dark" || value === "light" ? value : null;
   } catch {
@@ -177,8 +214,8 @@ export function getSharedThemeOverride(): "light" | "dark" | null {
 }
 
 export function setSharedThemeOverride(mode: "light" | "dark"): void {
-  if (typeof localStorage === "undefined") return;
   try {
+    if (typeof localStorage === "undefined") return;
     localStorage.setItem(SHARED_THEME_CACHE_KEY, mode);
   } catch {
     // The toggle still works for this page load; the choice just won't persist.
@@ -251,8 +288,7 @@ export function applyThemeToRoot(settings: Settings) {
   // Shared views follow the shared-view rule (toggle, else light) — never
   // the viewer's app setting or OS preference, which is how the old
   // OS-driven leak turned shared chrome dark around fixed-light paper.
-  const shared =
-    typeof window !== "undefined" && isSharedPath(window.location.pathname);
+  const shared = typeof window !== "undefined" && isSharedPath(window.location.pathname);
   const mode = shared ? resolveSharedTheme() : theme.mode;
   root.classList.toggle("light", mode === "light");
   root.classList.toggle("dark", mode === "dark");
@@ -260,9 +296,7 @@ export function applyThemeToRoot(settings: Settings) {
     // Toasts (and anything else that reads the applied theme without a
     // store subscription) follow the actually-applied mode — including
     // the shared-view toggle, which changes no setting.
-    window.dispatchEvent(
-      new CustomEvent(THEME_CHANGE_EVENT, { detail: { mode } }),
-    );
+    window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: { mode } }));
   }
   root.classList.toggle("contrast-high", theme.highContrast);
   root.classList.toggle("colorblind", theme.colorblindPalette);

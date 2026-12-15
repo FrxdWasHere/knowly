@@ -131,7 +131,13 @@ function Chip({
       )}
     >
       {label}
-      {sub && <span className="ml-1.5 text-[11px] opacity-70">{sub}</span>}
+      {sub && (
+        <span
+          className={cn("ml-1.5 text-[11px]", active ? "text-primary-foreground" : "opacity-70")}
+        >
+          {sub}
+        </span>
+      )}
     </button>
   );
 }
@@ -1393,7 +1399,7 @@ export function DeckFlashcardsStudio({
             </div>
 
             <div className="min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1 print:static print:max-h-none print:overflow-visible print:pr-0">
-              <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 sm:p-8">
+              <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 print:border-0 sm:p-8">
                 {filteredCards === 0 ? (
                   <div className="panel mx-auto max-w-lg p-8 text-center">
                     <Layers className="mx-auto size-8 text-muted-foreground" />

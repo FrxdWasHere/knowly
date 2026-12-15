@@ -96,7 +96,7 @@ function resolveNavGroups(
   });
 }
 
-/* Bound Edition nav: quiet rows on the floating rail. The active row is
+/* Bound Edition nav: quiet rows on the docked rail. The active row is
  * a white sheet lifted off the rail with a short coral tick at its edge
  * — one accent, no filled block. Structure inspiration: shadcn sidebar
  * blocks and the 21st dashboard-shell shortlist (reimplemented, not
@@ -607,9 +607,17 @@ export function AppShell({
           <div aria-hidden className="pointer-events-none fixed inset-0 z-0 bg-background/55" />
         </>
       )}
+      {/* Docked sidebar (Fred, PR #74 round): flush with the left, top
+          and bottom viewport edges — no floating-card inset, radius or
+          shadow, just the hairline where it meets the content. It stays
+          in flow as the flex row's first column (sticky, full height),
+          so the content column is offset by exactly the rail's width in
+          every state (expanded / collapsed / course) with no separate
+          margin to drift, and the sticky header can never slide under
+          it. Below md it stays hidden; the mobile nav bar takes over. */}
       <aside
         className={cn(
-          "sticky top-3 z-10 ml-3 mt-3 hidden h-[calc(100dvh-1.5rem)] shrink-0 self-start flex-col overflow-hidden rounded-[28px] border border-sidebar-border bg-sidebar shadow-sheet transition-[width] duration-(--motion-standard) md:flex",
+          "sticky left-0 top-0 z-10 hidden h-dvh shrink-0 self-start flex-col overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-(--motion-standard) md:flex",
           courseMode ? "w-72 lg:w-[320px]" : collapsed ? "w-[84px]" : "md:w-60 lg:w-[272px]",
         )}
       >

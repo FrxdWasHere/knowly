@@ -281,7 +281,19 @@ async function captureSnapshot(state: AppState): Promise<CloudSnapshot> {
       `[Cloud sync] Skipped ${skippedEntries} invalid saved ${skippedEntries === 1 ? "entry" : "entries"} while preparing the cloud copy.`,
     );
   }
-  const snapshot = { ...withoutDeviceLocalSettings(state), ...content, notes };
+  // Potato Mode is device-local: strip it from the top-level state AND
+  // from every existing restore point's data before this snapshot is
+  // uploaded or stashed, preserving all other restore-point data.
+  const snapshot = {
+    ...withoutDeviceLocalSettings(state),
+    ...content,
+    restorePoints: content.restorePoints.map((point) =>
+      point.data?.settings && "potatoMode" in point.data.settings
+        ? { ...point, data: withoutDeviceLocalSettings(point.data) }
+        : point,
+    ),
+    notes,
+  };
   // Item 101: the upload itself refuses an over-limit snapshot (see
   // checkSnapshotSize in cloud-app-state), but capture feeds the local
   // snapshot too, which has no size ceiling — so warn here instead of
@@ -571,10 +583,7 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         void (async () => {
           try {
             const snapshot = await captureSnapshot(stateRef.current);
-            const identityCleared = await clearSyncIdentityIfLibraryEmpty(
-              outgoingUserId,
-              snapshot,
-            );
+            const identityCleared = await clearSyncIdentityIfLibraryEmpty(outgoingUserId, snapshot);
             // Item 104: a fully synced library needs no stashed copy — the
             // cloud already holds it, so the next sign-in re-downloads
             // instead of restoring locally. Drop the stash so shared
@@ -982,9 +991,7 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         // one guards the upload — an account change during it must not
         // mark the new account as synced with the restored copy.
         if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
-          setError(
-            "Your account changed while the backup was restoring, so it was not uploaded.",
-          );
+          setError("Your account changed while the backup was restoring, so it was not uploaded.");
           setStatus("error");
           return;
         }

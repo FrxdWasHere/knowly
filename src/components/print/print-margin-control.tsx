@@ -78,7 +78,14 @@ export function MarginControl({
             )}
           >
             {preset.label}
-            <span className="ml-1.5 text-[10px] text-muted-foreground">{preset.mm} mm</span>
+            <span
+              className={cn(
+                "ml-1.5 text-[10px]",
+                activePreset === preset.id ? "text-primary-foreground" : "text-muted-foreground",
+              )}
+            >
+              {preset.mm} mm
+            </span>
           </button>
         ))}
         <button

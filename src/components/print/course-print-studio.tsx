@@ -86,7 +86,13 @@ function Chip({
       )}
     >
       {label}
-      {sub && <span className="ml-1.5 text-[11px] opacity-70">{sub}</span>}
+      {sub && (
+        <span
+          className={cn("ml-1.5 text-[11px]", active ? "text-primary-foreground" : "opacity-70")}
+        >
+          {sub}
+        </span>
+      )}
     </button>
   );
 }
@@ -745,7 +751,7 @@ export function CoursePrintStudio({
           </div>
 
           <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-            <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 sm:p-8">
+            <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 print:border-0 sm:p-8">
               <CoursePaper
                 course={course}
                 progress={progress}

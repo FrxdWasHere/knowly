@@ -57,9 +57,17 @@ export function ContentBlockView({
       aria-label={block.title || CONTENT_BLOCK_LABELS[block.type]}
       className={cn(print ? "rounded-lg border border-border p-4" : "panel p-5 sm:p-6")}
     >
-      <p className="eyebrow mb-1.5">{CONTENT_BLOCK_LABELS[block.type]}</p>
+      <p className={print ? "mb-1 text-xs font-semibold text-primary" : "eyebrow mb-1.5"}>
+        {CONTENT_BLOCK_LABELS[block.type]}
+      </p>
       {block.title && (
-        <h3 className="mb-2 font-display text-lg font-semibold tracking-tight">
+        <h3
+          className={
+            print
+              ? "mb-2 font-sans text-base font-semibold tracking-normal"
+              : "mb-2 font-display text-lg font-semibold tracking-tight"
+          }
+        >
           <MathText text={block.title} />
         </h3>
       )}
@@ -67,17 +75,25 @@ export function ContentBlockView({
         <ModuleMarkdownText
           markdown={block.markdown}
           variant={print ? "paper" : "screen"}
-          className="mb-4 text-[15px] leading-7 text-foreground/90"
+          className={
+            print
+              ? "mb-3 text-sm leading-6 text-foreground/90"
+              : "mb-4 text-[15px] leading-7 text-foreground/90"
+          }
         />
       )}
-      {block.type === "timeline" && <TimelineView content={block.content as TimelineContent} />}
+      {block.type === "timeline" && (
+        <TimelineView content={block.content as TimelineContent} print={print} />
+      )}
       {block.type === "worked-problem" && (
         <WorkedProblemView content={block.content as WorkedProblemContent} print={print} />
       )}
       {block.type === "comparison-table" && (
         <ComparisonTableView content={block.content as ComparisonTableContent} print={print} />
       )}
-      {block.type === "flowchart" && <FlowchartView content={block.content as FlowchartContent} />}
+      {block.type === "flowchart" && (
+        <FlowchartView content={block.content as FlowchartContent} print={print} />
+      )}
       {block.type === "chart" && (
         <ChartView blockId={block.id} content={block.content as ChartContent} print={print} />
       )}
@@ -91,8 +107,12 @@ export function ContentBlockView({
       {block.type === "vocabulary" && (
         <VocabularyView content={block.content as VocabularyContent} print={print} />
       )}
-      {block.type === "formula" && <FormulaView content={block.content as FormulaContent} />}
-      {block.type === "mind-map" && <MindMapView content={block.content as MindMapContent} />}
+      {block.type === "formula" && (
+        <FormulaView content={block.content as FormulaContent} print={print} />
+      )}
+      {block.type === "mind-map" && (
+        <MindMapView content={block.content as MindMapContent} print={print} />
+      )}
       {block.type === "scenario" && (
         <ScenarioView content={block.content as ScenarioContent} print={print} />
       )}
@@ -102,19 +122,29 @@ export function ContentBlockView({
 
 /* ------------------------------- timeline ------------------------------- */
 
-function TimelineView({ content }: { content: TimelineContent }) {
+function TimelineView({ content, print }: { content: TimelineContent; print: boolean }) {
   return (
-    <ol className="relative ml-2 space-y-5 border-l border-border pl-5">
+    <ol
+      className={cn(
+        "relative ml-2 border-border pl-5",
+        print ? "space-y-4 border-l-2" : "space-y-5 border-l",
+      )}
+    >
       {content.events.map((event, index) => (
         <li key={index} className="relative">
           <span
             aria-hidden
-            className="absolute -left-[1.5625rem] top-1.5 size-2.5 rounded-full bg-primary ring-4 ring-surface"
+            className={cn(
+              "absolute bg-primary",
+              print
+                ? "-left-[1.65rem] top-1 size-3 rotate-45 rounded-[2px] border-2 border-background"
+                : "-left-[1.5625rem] top-1.5 size-2.5 rounded-full ring-4 ring-surface",
+            )}
           />
           <p className="font-mono text-xs font-semibold tabular-nums text-primary">
             <MathText text={event.date} />
           </p>
-          <p className="font-display font-semibold">
+          <p className={print ? "font-medium" : "font-display font-semibold"}>
             <MathText text={event.label} />
           </p>
           {event.detail && (
@@ -141,7 +171,12 @@ function WorkedProblemView({ content, print }: { content: WorkedProblemContent; 
       </p>
       {content.hint &&
         (hintShown ? (
-          <p className="rounded-2xl bg-primary/[0.06] px-4 py-3 text-sm leading-6">
+          <p
+            className={cn(
+              "bg-primary/[0.06] text-sm",
+              print ? "rounded-lg bg-primary/5 px-3 py-2" : "rounded-2xl px-4 py-3 leading-6",
+            )}
+          >
             <Lightbulb className="mr-1.5 inline size-4 text-primary" aria-hidden />
             <MathText text={content.hint} />
           </p>
@@ -158,8 +193,15 @@ function WorkedProblemView({ content, print }: { content: WorkedProblemContent; 
         ))}
       <ol className="space-y-2">
         {content.steps.slice(0, revealed).map((step, index) => (
-          <li key={index} className="panel-quiet px-4 py-3">
-            <p className="eyebrow mb-1">
+          <li
+            key={index}
+            className={
+              print
+                ? "rounded-lg border border-border bg-surface-2/50 px-3 py-2"
+                : "panel-quiet px-4 py-3"
+            }
+          >
+            <p className={print ? "text-xs font-semibold text-primary" : "eyebrow mb-1"}>
               <MathText text={step.title || `Step ${index + 1}`} />
             </p>
             <p className="text-sm leading-6">
@@ -180,7 +222,14 @@ function WorkedProblemView({ content, print }: { content: WorkedProblemContent; 
         </Button>
       )}
       {(done || print) && content.answer && (
-        <p className="rounded-2xl border border-success/40 bg-success/[0.07] px-4 py-3 text-sm font-medium">
+        <p
+          className={cn(
+            "border bg-success/[0.07] text-sm font-medium",
+            print
+              ? "rounded-lg border-success/50 px-3 py-2"
+              : "rounded-2xl border-success/40 px-4 py-3",
+          )}
+        >
           Answer: <MathText text={content.answer} />
         </p>
       )}
@@ -246,13 +295,19 @@ function ComparisonTableView({
             <tr>
               <th
                 scope="col"
-                className="border border-border bg-surface-2 px-3 py-2.5 text-left font-display font-semibold"
+                className={cn(
+                  "border border-border px-3 text-left font-semibold",
+                  print ? "bg-surface-2/60 py-2" : "bg-surface-2 py-2.5 font-display",
+                )}
               />
               {content.columns.map((column, index) => (
                 <th
                   key={index}
                   scope="col"
-                  className="border border-border bg-surface-2 px-3 py-2.5 text-left font-display font-semibold"
+                  className={cn(
+                    "border border-border px-3 text-left font-semibold",
+                    print ? "bg-surface-2/60 py-2" : "bg-surface-2 py-2.5 font-display",
+                  )}
                 >
                   <MathText text={column} />
                 </th>
@@ -262,7 +317,13 @@ function ComparisonTableView({
           <tbody>
             {content.rows.map((row, rowIndex) => (
               <tr key={rowIndex}>
-                <th scope="row" className="border border-border px-3 py-2.5 text-left font-medium">
+                <th
+                  scope="row"
+                  className={cn(
+                    "border border-border px-3 text-left font-medium",
+                    print ? "py-2" : "py-2.5",
+                  )}
+                >
                   <MathText text={row.label} />
                 </th>
                 {content.columns.map((_, colIndex) => {
@@ -270,7 +331,13 @@ function ComparisonTableView({
                   const hidden =
                     recall && !print && value !== "" && !shown.has(cellKey(rowIndex, colIndex));
                   return (
-                    <td key={colIndex} className="border border-border px-3 py-2.5 align-top">
+                    <td
+                      key={colIndex}
+                      className={cn(
+                        "border border-border px-3 align-top",
+                        print ? "py-2" : "py-2.5",
+                      )}
+                    >
                       {hidden ? (
                         <button
                           type="button"
@@ -297,7 +364,7 @@ function ComparisonTableView({
 
 /* ------------------------------ flowchart ------------------------------- */
 
-function FlowchartView({ content }: { content: FlowchartContent }) {
+function FlowchartView({ content, print }: { content: FlowchartContent; print: boolean }) {
   return (
     <ol className="flex flex-col items-stretch gap-0 sm:items-center">
       {content.steps.map((step, index) => (
@@ -307,12 +374,20 @@ function FlowchartView({ content }: { content: FlowchartContent }) {
           )}
           <div
             className={cn(
-              "w-full max-w-md border px-5 py-3 text-center shadow-sheet",
+              "w-full max-w-md text-center",
+              print ? "border-2 px-4 py-2.5" : "border px-5 py-3 shadow-sheet",
               step.kind === "decision"
-                ? "border-primary/50 bg-primary/[0.06] shadow-none [clip-path:polygon(12px_0,calc(100%-12px)_0,100%_50%,calc(100%-12px)_100%,12px_100%,0_50%)]"
+                ? cn(
+                    "bg-primary/[0.06] [clip-path:polygon(12px_0,calc(100%-12px)_0,100%_50%,calc(100%-12px)_100%,12px_100%,0_50%)]",
+                    print ? "border-primary/60" : "border-primary/50 shadow-none",
+                  )
                 : step.kind === "start" || step.kind === "end"
-                  ? "rounded-full border-input bg-surface-2"
-                  : "rounded-2xl border-border bg-surface",
+                  ? print
+                    ? "rounded-full border-foreground/40 bg-surface-2/60"
+                    : "rounded-full border-input bg-surface-2"
+                  : print
+                    ? "rounded-lg border-border bg-surface"
+                    : "rounded-2xl border-border bg-surface",
             )}
           >
             <p className="text-sm font-medium">
@@ -350,6 +425,24 @@ const CHART_COLORS = [
   "var(--chart-5)",
 ];
 
+/* Printed papers keep the pre-redo fixed palette — print output does not
+ * follow the screen redesign (or the app theme). */
+const PRINT_CHART_COLORS = [
+  "#c1282e",
+  "#8a4ada",
+  "#1f7a5c",
+  "#d97706",
+  "#2563eb",
+  "#db2777",
+  "#0f766e",
+  "#7c3aed",
+];
+
+function chartColor(index: number, print: boolean): string {
+  const palette = print ? PRINT_CHART_COLORS : CHART_COLORS;
+  return palette[index % palette.length];
+}
+
 function ChartView({
   blockId,
   content,
@@ -378,7 +471,12 @@ function ChartView({
                 <span className="w-28 shrink-0 truncate text-right font-medium">
                   <MathText text={label} />
                 </span>
-                <span className="relative h-6 flex-1 overflow-hidden rounded-full bg-surface-2">
+                <span
+                  className={cn(
+                    "relative h-6 flex-1 overflow-hidden",
+                    print ? "rounded-md bg-muted/50" : "rounded-full bg-surface-2",
+                  )}
+                >
                   {barMin < 0 && (
                     <span
                       aria-hidden
@@ -387,11 +485,11 @@ function ChartView({
                     />
                   )}
                   <span
-                    className="absolute inset-y-0 rounded-full"
+                    className={cn("absolute inset-y-0", print ? "rounded-md" : "rounded-full")}
                     style={{
                       left: `${Math.min(zeroPct, valuePct)}%`,
                       width: `${Math.abs(valuePct - zeroPct)}%`,
-                      background: CHART_COLORS[index % CHART_COLORS.length],
+                      background: chartColor(index, print),
                     }}
                   />
                 </span>
@@ -404,7 +502,7 @@ function ChartView({
           })}
         </div>
       )}
-      {content.chartType === "line" && <LineChart content={content} />}
+      {content.chartType === "line" && <LineChart content={content} print={print} />}
       {content.chartType === "pie" && (
         <div className="flex flex-wrap items-center gap-5">
           <svg
@@ -417,7 +515,7 @@ function ChartView({
               <path
                 key={index}
                 d={slice}
-                style={{ fill: CHART_COLORS[index % CHART_COLORS.length] }}
+                style={{ fill: chartColor(index, print) }}
                 stroke="var(--surface)"
                 strokeWidth="1"
               />
@@ -428,8 +526,8 @@ function ChartView({
               <li key={index} className="flex items-center gap-2">
                 <span
                   aria-hidden
-                  className="size-3 shrink-0 rounded"
-                  style={{ background: CHART_COLORS[index % CHART_COLORS.length] }}
+                  className={cn("size-3 shrink-0", print ? "rounded-[3px]" : "rounded")}
+                  style={{ background: chartColor(index, print) }}
                 />
                 <MathText text={label} />
                 <span className="font-mono text-xs tabular-nums text-muted-foreground">
@@ -479,7 +577,7 @@ function polar(cx: number, cy: number, r: number, degrees: number) {
   return { x: (cx + r * Math.cos(rad)).toFixed(2), y: (cy + r * Math.sin(rad)).toFixed(2) };
 }
 
-function LineChart({ content }: { content: ChartContent }) {
+function LineChart({ content, print }: { content: ChartContent; print: boolean }) {
   const width = 560;
   const height = 220;
   const pad = 36;
@@ -514,13 +612,13 @@ function LineChart({ content }: { content: ChartContent }) {
       <polyline
         points={points}
         fill="none"
-        style={{ stroke: CHART_COLORS[0] }}
+        style={{ stroke: chartColor(0, print) }}
         strokeWidth="2.5"
         strokeLinejoin="round"
       />
       {content.values.map((value, index) => (
         <g key={index}>
-          <circle cx={x(index)} cy={y(value)} r="4" style={{ fill: CHART_COLORS[1] }} />
+          <circle cx={x(index)} cy={y(value)} r="4" style={{ fill: chartColor(1, print) }} />
           <text
             x={x(index)}
             y={y(value) - 10}
@@ -564,7 +662,13 @@ function ChoiceQuestion({
   );
   const [picked, setPicked] = useState<string | null>(null);
   return (
-    <fieldset className="panel-quiet px-4 py-3">
+    <fieldset
+      className={
+        print
+          ? "rounded-lg border border-border bg-surface-2/40 px-3 py-3"
+          : "panel-quiet px-4 py-3"
+      }
+    >
       <legend className="px-1 text-sm font-medium">
         <MathText text={question.question} />
       </legend>
@@ -581,12 +685,15 @@ function ChoiceQuestion({
               aria-pressed={isPicked}
               onClick={() => setPicked(option)}
               className={cn(
-                "press flex min-h-11 w-full items-center gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-paper",
+                "press flex min-h-11 w-full items-center gap-2 border text-left text-sm transition-paper",
+                print ? "rounded-md px-3 py-2" : "rounded-xl px-3.5 py-2.5",
                 revealed && isAnswer
                   ? "border-success/60 bg-success/[0.08] font-medium"
                   : revealed && isPicked
                     ? "border-destructive/60 bg-destructive/[0.06]"
-                    : "border-border bg-surface hover:border-primary/50 hover:bg-surface-2/60",
+                    : print
+                      ? "border-border bg-surface"
+                      : "border-border bg-surface hover:border-primary/50 hover:bg-surface-2/60",
               )}
             >
               {revealed && isAnswer ? (
@@ -636,8 +743,20 @@ function ReadingPassageView({
   const activeQuestion = active !== null ? content.questions?.[active] : undefined;
   return (
     <div className="space-y-4">
-      <div className="panel-quiet px-4 py-4 sm:px-5">
-        <p className="eyebrow mb-3 flex items-center gap-1.5">
+      <div
+        className={
+          print
+            ? "rounded-lg border border-border bg-surface-2/40 px-4 py-3"
+            : "panel-quiet px-4 py-4 sm:px-5"
+        }
+      >
+        <p
+          className={
+            print
+              ? "mb-2 flex items-center gap-1.5 text-xs font-semibold text-primary"
+              : "eyebrow mb-3 flex items-center gap-1.5"
+          }
+        >
           <BookOpen className="size-4" aria-hidden /> Passage
         </p>
         <ol className="space-y-1 text-sm leading-6">
@@ -651,7 +770,8 @@ function ReadingPassageView({
               <li
                 key={index}
                 className={cn(
-                  "flex gap-3 rounded-md px-1.5 py-0.5",
+                  "flex gap-3",
+                  print ? "rounded px-1" : "rounded-md px-1.5 py-0.5",
                   highlighted && "bg-primary/10",
                 )}
               >
@@ -749,10 +869,15 @@ function VocabularyView({ content, print }: { content: VocabularyContent; print:
 
 /* ------------------------------- formula -------------------------------- */
 
-function FormulaView({ content }: { content: FormulaContent }) {
+function FormulaView({ content, print }: { content: FormulaContent; print: boolean }) {
   return (
     <div className="space-y-3">
-      <p className="panel-quiet px-4 py-5 text-center text-lg">
+      <p
+        className={cn(
+          "px-4 text-center text-lg",
+          print ? "rounded-lg border border-border bg-surface-2/50 py-4" : "panel-quiet py-5",
+        )}
+      >
         <MathText text={`$$${content.latex}$$`} />
       </p>
       {content.variables.length > 0 && (
@@ -781,18 +906,31 @@ function FormulaView({ content }: { content: FormulaContent }) {
 
 /* ------------------------------- mind map ------------------------------- */
 
-function MindMapView({ content }: { content: MindMapContent }) {
+function MindMapView({ content, print }: { content: MindMapContent; print: boolean }) {
   return (
     <div className="space-y-4">
-      <p className="mx-auto w-fit max-w-full rounded-full border border-primary/50 bg-primary/[0.07] px-6 py-2.5 text-center font-display font-semibold shadow-sheet">
+      <p
+        className={cn(
+          "mx-auto w-fit max-w-full rounded-full bg-primary/[0.07] text-center font-semibold",
+          print
+            ? "border-2 border-primary/60 px-5 py-2"
+            : "border border-primary/50 px-6 py-2.5 font-display shadow-sheet",
+        )}
+      >
         <MathText text={content.center} />
       </p>
       <ul className="grid gap-3 sm:grid-cols-2">
         {content.branches.map((branch, index) => (
           <li
             key={index}
-            className="panel-quiet px-4 py-3"
-            style={{ borderTop: `3px solid ${CHART_COLORS[index % CHART_COLORS.length]}` }}
+            className={
+              print
+                ? "rounded-lg border border-border bg-surface-2/40 px-4 py-3"
+                : "panel-quiet px-4 py-3"
+            }
+            style={{
+              borderTop: `${print ? 4 : 3}px solid ${chartColor(index, print)}`,
+            }}
           >
             <p className="font-medium">
               <MathText text={branch.label} />
@@ -834,10 +972,15 @@ function ScenarioView({ content, print }: { content: ScenarioContent; print: boo
                 aria-pressed={isPicked}
                 onClick={() => setPicked(index)}
                 className={cn(
-                  "press min-h-11 w-full rounded-xl border px-4 py-2.5 text-left text-sm font-medium transition-paper",
+                  "press min-h-11 w-full border text-left text-sm font-medium transition-paper",
+                  print ? "rounded-md px-3 py-2" : "rounded-xl px-4 py-2.5",
                   isPicked
-                    ? "border-primary/60 bg-primary/[0.07] font-semibold"
-                    : "border-border bg-surface hover:border-primary/50 hover:bg-surface-2/60",
+                    ? print
+                      ? "border-primary/70 bg-primary/[0.07]"
+                      : "border-primary/60 bg-primary/[0.07] font-semibold"
+                    : print
+                      ? "border-border bg-surface"
+                      : "border-border bg-surface hover:border-primary/50 hover:bg-surface-2/60",
                 )}
               >
                 <MathText text={choice.label} />
@@ -851,12 +994,15 @@ function ScenarioView({ content, print }: { content: ScenarioContent; print: boo
                 <p
                   role="status"
                   className={cn(
-                    "mt-1.5 rounded-xl px-4 py-3 text-sm leading-6",
+                    "mt-1.5 text-sm leading-6",
+                    print ? "rounded-lg px-3 py-2" : "rounded-xl px-4 py-3",
                     choice.verdict === "best"
                       ? "bg-success/[0.08]"
                       : choice.verdict === "poor"
                         ? "bg-destructive/[0.06]"
-                        : "bg-surface-2",
+                        : print
+                          ? "bg-surface-2/60"
+                          : "bg-surface-2",
                   )}
                 >
                   <MathText text={choice.outcome} />

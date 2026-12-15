@@ -29,6 +29,7 @@ import {
   applyThemeToRoot,
   clampFontScale,
   getDevicePotatoMode,
+  hasUnpersistedDevicePotatoMode,
   isThemeMode,
   refreshDevicePotatoMode,
   setDevicePotatoMode,
@@ -166,8 +167,16 @@ export function withoutDeviceLocalSettings(state: AppState): AppState {
  * `withDevicePotatoMode` with its `false` fallback instead.
  */
 function adoptLocalPotatoMode(state: AppState): AppState {
-  if (getDevicePotatoMode() === null) {
+  const deviceValue = getDevicePotatoMode();
+  if (deviceValue === null) {
+    // If this write cannot be verified, buildAutosaveSnapshot retains
+    // the value in the device-local blob (stripped at every sync/export
+    // boundary) so the next load retries instead of losing it.
     setDevicePotatoMode(state.settings.potatoMode === true);
+  } else if (hasUnpersistedDevicePotatoMode()) {
+    // A previous write failed (session copy only): retry confirming it
+    // now that this device's own state has loaded again.
+    setDevicePotatoMode(deviceValue);
   }
   return withDevicePotatoMode(state);
 }
@@ -1387,10 +1396,22 @@ export function buildAutosaveSnapshot(state: AppState): AppState {
   // never in the state blob (which is account data — it syncs). Stripping
   // it here is also what stops the blob resurrecting an old value after
   // the one-time migration has run.
+  //
+  // One exception: when the device-key write could not be verified
+  // (quota / private mode / throwing storage), stripping here would
+  // permanently lose the migration source on the next reload. The value
+  // is then retained in this device-local blob only — cloud capture,
+  // backups and restore points still strip it via
+  // withoutDeviceLocalSettings, so it never re-enters account sync —
+  // and the next load's adoptLocalPotatoMode retries the device write.
+  // Once the write is confirmed, the next autosave strips it again.
   const stripped = withoutDeviceLocalSettings(state);
+  const settings = hasUnpersistedDevicePotatoMode()
+    ? { ...stripped.settings, potatoMode: state.settings.potatoMode === true }
+    : stripped.settings;
   return {
     ...stripped,
-    settings: { ...stripped.settings, wallpaper: null, avatarImage: null },
+    settings: { ...settings, wallpaper: null, avatarImage: null },
   };
 }
 
@@ -1579,7 +1600,15 @@ interface Ctx {
   deleteCheatSheet: (id: string) => void;
   resetAll: () => void;
   exportState: () => string;
-  importState: (json: string) => boolean;
+  /**
+   * Replace the library from a JSON blob. By default a successful import
+   * is the user's confirmation to drop any quarantined load-failure copy
+   * and re-enable autosave. With `preserveLoadFailure`, neither happens:
+   * the caller (demo entry) finalises explicitly via
+   * acknowledgeLoadFailure + discardCorruptState only once its own setup
+   * has succeeded, so a failed setup never destroys the recovery copy.
+   */
+  importState: (json: string, options?: { preserveLoadFailure?: boolean }) => boolean;
 }
 
 export interface RecordSessionInput {
@@ -1708,7 +1737,10 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         // broadcast) a library nobody changed.
         lastSavedJsonRef.current = JSON.stringify(buildAutosaveSnapshot(persisted.state));
         startTransition(() => {
-          setInternal(persisted.state);
+          // Re-read the device Potato value inside the updater: a
+          // storage-listener toggle that landed while hydration was in
+          // flight must not be overwritten by the loaded blob's mirror.
+          setInternal((prev) => withDevicePotatoMode(persisted.state, prev.settings.potatoMode));
         });
 
         // Migrate a legacy inline wallpaper out of the blob, otherwise hydrate
@@ -1904,7 +1936,10 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       knownStampRef.current = Math.max(knownStampRef.current, latestStamp);
       setLoadFailedFlag(false);
       startTransition(() => {
-        setInternal(persisted.state);
+        // Same device-Potato reconciliation as hydration: re-read inside
+        // the updater so a cross-tab toggle during the reload wins over
+        // the reloaded blob's mirror.
+        setInternal((prev) => withDevicePotatoMode(persisted.state, prev.settings.potatoMode));
       });
       setExternalStateChange(null);
     } catch (err) {
@@ -3215,7 +3250,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           2,
         );
       },
-      importState: (json) => {
+      importState: (json, options) => {
         try {
           const parsed = JSON.parse(json) as Partial<AppState> | null;
           if (!parsed || typeof parsed !== "object") return false;
@@ -3239,9 +3274,14 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           // the imported value (or clear it when the backup has none), or
           // the old avatar resurrects on the next reload.
           void saveAvatar(next.settings.avatarImage ?? null);
-          // A successful import replaces the blob by the user's choice.
-          setLoadFailedFlag(false);
-          void storage.removeItem(STORAGE_CORRUPT_KEY);
+          if (!options?.preserveLoadFailure) {
+            // A successful import replaces the blob by the user's choice.
+            setLoadFailedFlag(false);
+            void storage.removeItem(STORAGE_CORRUPT_KEY);
+          }
+          // With preserveLoadFailure the autosave hold and the quarantined
+          // recovery copy stay exactly as they were until the caller
+          // finalises after its own setup succeeds.
           return true;
         } catch {
           return false;

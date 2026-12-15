@@ -110317,7 +110317,7 @@ const moduleFinancialLiteracy: Module = {
             meaning: "time in years"
           }
         ],
-        example: "$100 at 5% for 2 years: $A = 100(1.05)^2 = \\$110.25$ — the extra $0.25 is interest on the first year's interest."
+        example: "USD 100 at 5% for 2 years: $A = 100(1.05)^2 = \\$110.25$ — the extra USD 0.25 is interest on the first year's interest."
       }
     },
     {

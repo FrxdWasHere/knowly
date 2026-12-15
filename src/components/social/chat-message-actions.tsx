@@ -37,6 +37,13 @@ export interface ChatMessageActionsProps {
   onUnsend: (message: ChatMessage) => void;
   /** Render the menu open (tests only). */
   defaultOpen?: boolean;
+  /**
+   * Notified whenever the menu opens/closes, so the row can raise its
+   * toolbar stacking context while open — otherwise the backdrop/menu
+   * (z-40/z-50 inside the toolbar's z-10 context) paint beneath the
+   * toolbars of later messages.
+   */
+  onOpenChange?: (open: boolean) => void;
 }
 
 function MenuItem({
@@ -77,10 +84,16 @@ export function ChatMessageActionsMenu({
   onDeleteForMe,
   onUnsend,
   defaultOpen = false,
+  onOpenChange,
 }: ChatMessageActionsProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpenState] = useState(defaultOpen);
   const pinned = Boolean(message.pinned_at);
   const showUnsend = mine && canUnsend(message.created_at);
+
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+  };
 
   const pick = (fn: (message: ChatMessage) => void) => () => {
     setOpen(false);
@@ -93,7 +106,7 @@ export function ChatMessageActionsMenu({
         type="button"
         variant="ghost"
         size="icon"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setOpen(!open)}
         aria-label="Message actions"
         aria-haspopup="menu"
         aria-expanded={open}
