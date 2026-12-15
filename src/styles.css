@@ -456,6 +456,51 @@ body {
   background-size: 28px 28px;
 }
 
+/* Landing subjects strip: slow marquee. When motion is off (Potato Mode,
+   the reduce-motion setting, or the OS preference) the strip becomes a
+   static wrapped row with the duplicate copy hidden, so no subject is
+   left clipped off-screen with no way to reach it. */
+@keyframes landing-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@utility landing-marquee {
+  animation: landing-marquee 36s linear infinite;
+}
+
+.potato-mode .landing-marquee,
+.reduce-motion .landing-marquee {
+  animation: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: auto;
+  padding-inline: 1.25rem;
+}
+
+.potato-mode .landing-marquee-duplicate,
+.reduce-motion .landing-marquee-duplicate {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-marquee {
+    animation: none;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: auto;
+    padding-inline: 1.25rem;
+  }
+
+  .landing-marquee-duplicate {
+    display: none;
+  }
+}
+
 /* Hard offset shadows. Offset grows with elevation, never blurs. */
 @utility block-hover {
   transition:
