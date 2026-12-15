@@ -32,6 +32,14 @@ import { openImportPanel } from "@/lib/import-panel";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 import type { Course } from "@/lib/types";
+import { FacetChips, FancyEmpty, ScaleProgress, SearchChip, ViewToggle } from "./library-study-ui";
+import {
+  buildFacets,
+  facetMatches,
+  matchesQuery,
+  useLibraryView,
+  type LibraryView,
+} from "./library-study-logic";
 
 export const Route = createFileRoute("/_authenticated/courses/")({
   head: () => ({
@@ -103,20 +111,42 @@ function CoursesPage() {
   const tour = useFeatureTour("knowly.courses.tour.v1");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<CourseSort>("recent");
+  const [subject, setSubject] = useState<string | null>(null);
+  const [tag, setTag] = useState<string | null>(null);
   const [labelFilter, setLabelFilter] = useState("all");
+  const [view, setView] = useLibraryView("knowly.library-view.courses.v1");
+  const subjectFacets = useMemo(
+    () => buildFacets(state.courses, (course) => [course.subject]),
+    [state.courses],
+  );
+  const tagFacets = useMemo(
+    () => buildFacets(state.courses, (course) => course.tags),
+    [state.courses],
+  );
+  const filtersActive =
+    query !== "" || sort !== "recent" || subject !== null || tag !== null || labelFilter !== "all";
+  const clearFilters = () => {
+    setQuery("");
+    setSort("recent");
+    setSubject(null);
+    setTag(null);
+    setLabelFilter("all");
+  };
   const courses = useMemo(() => {
-    const term = query.trim().toLowerCase();
     const filtered = state.courses.filter(
       (course) =>
+        facetMatches(subject, [course.subject]) &&
+        facetMatches(tag, course.tags) &&
         matchesLabelFilter(course.labelIds, labelFilter) &&
-        (!term ||
-          [course.title, course.subject, course.description, course.tags.join(" ")]
-            .join(" ")
-            .toLowerCase()
-            .includes(term)),
+        matchesQuery(query, [
+          course.title,
+          course.subject,
+          course.description ?? "",
+          ...course.tags,
+        ]),
     );
     return sortCourses(filtered, state.courseProgress, sort);
-  }, [state.courses, state.courseProgress, query, sort, labelFilter]);
+  }, [state.courses, state.courseProgress, query, sort, subject, tag, labelFilter]);
 
   return (
     <AppPage>
@@ -143,55 +173,100 @@ function CoursesPage() {
       />
 
       <div
-        className="panel-quiet mb-6 flex flex-wrap items-center gap-3 p-4 sm:p-5"
+        className="mb-6 space-y-3 rounded-[calc(var(--radius)+10px)] border-[1.5px] border-border bg-surface p-4 shadow-sheet sm:p-5"
         role="search"
         aria-label="Course filters"
       >
-        <div className="relative min-w-0 flex-1 basis-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search courses, subjects or tags…"
-            className="pl-9"
-          />
-        </div>
-        <Select value={sort} onValueChange={(value) => setSort(value as CourseSort)}>
-          <SelectTrigger className="w-44" aria-label="Sort courses">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="recent">Recently updated</SelectItem>
-            <SelectItem value="title">Title A–Z</SelectItem>
-            <SelectItem value="most-progress">Most progress</SelectItem>
-            <SelectItem value="least-progress">Least progress</SelectItem>
-          </SelectContent>
-        </Select>
-        {state.labels.length > 0 && (
-          <Select value={labelFilter} onValueChange={setLabelFilter}>
-            <SelectTrigger className="w-44" aria-label="Filter courses by label">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-0 flex-1 basis-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search courses, subjects or tags…"
+              className="pl-9"
+            />
+          </div>
+          <Select value={sort} onValueChange={(value) => setSort(value as CourseSort)}>
+            <SelectTrigger className="w-44" aria-label="Sort courses">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All labels</SelectItem>
-              {state.labels.map((l) => (
-                <SelectItem key={l.id} value={l.id}>
-                  {l.emoji ? `${l.emoji} ` : ""}
-                  {l.name}
-                </SelectItem>
-              ))}
+              <SelectItem value="recent">Recently updated</SelectItem>
+              <SelectItem value="title">Title A–Z</SelectItem>
+              <SelectItem value="most-progress">Most progress</SelectItem>
+              <SelectItem value="least-progress">Least progress</SelectItem>
             </SelectContent>
           </Select>
-        )}
-        <span className="chip">{state.courses.length} courses</span>
+          {state.labels.length > 0 && (
+            <Select value={labelFilter} onValueChange={setLabelFilter}>
+              <SelectTrigger className="w-44" aria-label="Filter courses by label">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All labels</SelectItem>
+                {state.labels.map((l) => (
+                  <SelectItem key={l.id} value={l.id}>
+                    {l.emoji ? `${l.emoji} ` : ""}
+                    {l.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <ViewToggle view={view} onChange={setView} label="Course library layout" />
+        </div>
+        <FacetChips
+          label="Subject"
+          facets={subjectFacets}
+          selected={subject}
+          onSelect={setSubject}
+          totalCount={state.courses.length}
+          allLabel="All subjects"
+        />
+        <FacetChips
+          label="Tags"
+          facets={tagFacets}
+          selected={tag}
+          onSelect={setTag}
+          totalCount={state.courses.length}
+          allLabel="All tags"
+          prefix="#"
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchChip query={query} onClear={() => setQuery("")} />
+          <p
+            className="font-mono text-[11px] tabular-nums text-muted-foreground"
+            aria-live="polite"
+          >
+            Showing {courses.length} of {state.courses.length} courses
+          </p>
+          {filtersActive && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="press min-h-11 rounded-full px-2 text-xs font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              Clear all filters
+            </button>
+          )}
+        </div>
       </div>
 
       {courses.length === 0 ? (
-        <EmptyCourses hasCourses={state.courses.length > 0} />
+        <EmptyCourses
+          hasCourses={state.courses.length > 0}
+          onClear={filtersActive ? clearFilters : undefined}
+        />
       ) : (
-        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 stagger">
+        <div
+          className={cn(
+            "stagger",
+            view === "grid" ? "grid gap-5 md:grid-cols-2 xl:grid-cols-3" : "flex flex-col gap-3",
+          )}
+        >
           {courses.map((course) => (
-            <CourseCard key={course.id} course={course} />
+            <CourseCard key={course.id} course={course} view={view} />
           ))}
         </div>
       )}
@@ -208,16 +283,25 @@ function CoursesPage() {
   );
 }
 
-function CourseCard({ course }: { course: Course }) {
+function CourseCard({ course, view }: { course: Course; view: LibraryView }) {
   const { state, updateCourse } = useKnowly();
   const progress = state.courseProgress[course.id];
   const stats = courseStats(course, progress);
   const next = nextLesson(course, progress);
 
   return (
-    <div className="panel block-hover group flex min-w-0 flex-col overflow-hidden">
-      <div className="h-1.5 w-full" style={{ background: course.color }} />
-      <div className="flex flex-1 flex-col p-5 sm:p-6">
+    <div
+      className={cn(
+        "sticker-card group flex min-w-0 overflow-hidden",
+        view === "grid" ? "flex-col" : "flex-col sm:flex-row",
+      )}
+    >
+      <div
+        className={cn("shrink-0", view === "grid" ? "h-2 w-full" : "h-2 w-full sm:h-auto sm:w-2")}
+        style={{ background: course.color }}
+        aria-hidden
+      />
+      <div className="flex min-w-0 flex-1 flex-col p-5 sm:p-6">
         <div className="flex items-start gap-3">
           <Link
             to="/courses/$courseId"
@@ -234,9 +318,11 @@ function CourseCard({ course }: { course: Course }) {
                 </h2>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
               </div>
-              <p className="mt-1 truncate text-sm text-muted-foreground">
-                <MathText text={course.subject} />
-                {course.level ? ` · ${course.level}` : ""}
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span className="sticker-chip bg-surface-2 text-foreground">
+                  <MathText text={course.subject} />
+                </span>
+                {course.level && <span>{course.level}</span>}
               </p>
             </div>
           </Link>
@@ -267,6 +353,11 @@ function CourseCard({ course }: { course: Course }) {
           <span className="chip">{stats.lessons} lessons</span>
           <span className="chip">{stats.questions} questions</span>
           {stats.assessments > 0 && <span className="chip">{stats.assessments} assessments</span>}
+          {course.tags.slice(0, 3).map((t) => (
+            <span key={t} className="sticker-chip bg-surface text-muted-foreground">
+              #{t}
+            </span>
+          ))}
         </div>
 
         <div className="mt-6">
@@ -276,12 +367,11 @@ function CourseCard({ course }: { course: Course }) {
             </span>
             <span className="font-semibold">{stats.percent}%</span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-            <div
-              className="h-full rounded-full transition-paper"
-              style={{ width: `${stats.percent}%`, background: course.color }}
-            />
-          </div>
+          <ScaleProgress
+            value={stats.percent}
+            label={`${course.title} progress`}
+            barStyle={{ background: course.color }}
+          />
         </div>
 
         <div className="mt-5 flex items-center justify-between gap-2 border-t border-border pt-4 text-sm">
@@ -307,22 +397,24 @@ function CourseCard({ course }: { course: Course }) {
   );
 }
 
-function EmptyCourses({ hasCourses }: { hasCourses: boolean }) {
+function EmptyCourses({ hasCourses, onClear }: { hasCourses: boolean; onClear?: () => void }) {
   return (
-    <div className="empty-state">
-      <span className="icon-tile size-14 bg-primary/10 text-primary">
-        {hasCourses ? <Search className="size-7" /> : <BookOpenCheck className="size-7" />}
-      </span>
-      <h2 className="font-display text-xl font-semibold text-foreground">
-        {hasCourses ? "No courses match that search" : "Your first course starts here"}
-      </h2>
-      <p className="max-w-md text-sm leading-6">
-        {hasCourses
-          ? "Try a different search, sort or label."
-          : "Generate a full course from a topic or reference notes, add one your AI wrote, or build the structure by hand."}
-      </p>
+    <FancyEmpty
+      icon={hasCourses ? <Search className="size-7" /> : <BookOpenCheck className="size-7" />}
+      title={hasCourses ? "No courses match those filters" : "Your first course starts here"}
+      action={
+        hasCourses && onClear ? (
+          <Button className="mt-2 press" variant="outline" onClick={onClear}>
+            Clear search &amp; filters
+          </Button>
+        ) : undefined
+      }
+    >
+      {hasCourses
+        ? "Try a different search, subject, tag or label."
+        : "Generate a full course from a topic or reference notes, add one your AI wrote, or build the structure by hand."}
       {!hasCourses && (
-        <div className="mt-3 flex flex-wrap justify-center gap-2">
+        <span className="mt-3 flex flex-wrap justify-center gap-2">
           <Button asChild>
             <Link to="/courses/forge">
               <Sparkles className="size-4" /> Generate a course
@@ -331,8 +423,8 @@ function EmptyCourses({ hasCourses }: { hasCourses: boolean }) {
           <Button variant="outline" onClick={() => openImportPanel({ kind: "course" })}>
             <Layers className="size-4" /> Add a course file
           </Button>
-        </div>
+        </span>
       )}
-    </div>
+    </FancyEmpty>
   );
 }

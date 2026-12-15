@@ -18,6 +18,8 @@ import { deckSrs } from "@/lib/srs";
 import { pathStats } from "@/lib/learning-paths";
 import { openImportPanel } from "@/lib/import-panel";
 import { useKnowly } from "@/store/knowly";
+import { FacetChips, FancyEmpty, ScaleProgress, SearchChip, ViewToggle } from "./library-study-ui";
+import { buildFacets, facetMatches, matchesQuery, useLibraryView } from "./library-study-logic";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/decks/")({
@@ -50,8 +52,10 @@ function DeckLibrary() {
   const search = Route.useSearch();
   const [q, setQ] = useState(search.q ?? "");
   const [sort, setSort] = useState("recent");
-  const [tag, setTag] = useState("all");
+  const [subject, setSubject] = useState<string | null>(null);
+  const [tag, setTag] = useState<string | null>(null);
   const [labelFilter, setLabelFilter] = useState("all");
+  const [view, setView] = useLibraryView("knowly.library-view.decks.v1");
 
   // Dashboard subject chips link here with ?q=<subject>; pick that up even
   // when navigating from an already-open library page.
@@ -59,27 +63,26 @@ function DeckLibrary() {
     setQ(search.q ?? "");
   }, [search.q]);
 
-  const filtersActive = q !== "" || sort !== "recent" || tag !== "all" || labelFilter !== "all";
+  const filtersActive =
+    q !== "" || sort !== "recent" || subject !== null || tag !== null || labelFilter !== "all";
   const clearFilters = () => {
     setQ("");
     setSort("recent");
-    setTag("all");
+    setSubject(null);
+    setTag(null);
     setLabelFilter("all");
   };
 
-  const tags = useMemo(
-    () => Array.from(new Set(state.decks.flatMap((d) => d.tags))),
-    [state.decks],
-  );
+  const subjectFacets = useMemo(() => buildFacets(state.decks, (d) => [d.subject]), [state.decks]);
+  const tagFacets = useMemo(() => buildFacets(state.decks, (d) => d.tags), [state.decks]);
 
   const decks = useMemo(() => {
     let list = state.decks.filter(
       (d) =>
-        (tag === "all" || d.tags.includes(tag)) &&
+        facetMatches(subject, [d.subject]) &&
+        facetMatches(tag, d.tags) &&
         (labelFilter === "all" || (d.labelIds ?? []).includes(labelFilter)) &&
-        (d.title.toLowerCase().includes(q.toLowerCase()) ||
-          d.subject.toLowerCase().includes(q.toLowerCase()) ||
-          d.tags.some((t) => t.toLowerCase().includes(q.toLowerCase()))),
+        matchesQuery(q, [d.title, d.subject, ...d.tags]),
     );
     list = [...list].sort((a, b) => {
       if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
@@ -100,7 +103,7 @@ function DeckLibrary() {
       }
     });
     return list;
-  }, [state.decks, q, sort, tag, labelFilter]);
+  }, [state.decks, q, sort, subject, tag, labelFilter]);
 
   return (
     <div>
@@ -116,113 +119,117 @@ function DeckLibrary() {
       />
 
       <div
-        className="panel-quiet mb-6 flex flex-wrap gap-3 p-4 sm:p-5"
+        className="mb-6 space-y-3 rounded-[calc(var(--radius)+10px)] border-[1.5px] border-border bg-surface p-4 shadow-sheet sm:p-5"
         role="search"
         aria-label="Deck filters"
       >
-        <div className="relative min-w-56 flex-1">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search decks, subjects, tags…"
-            aria-label="Search decks, subjects, tags"
-            className="pl-9"
-          />
-        </div>
-        <Select value={sort} onValueChange={setSort}>
-          <SelectTrigger className="w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="recent">Recently studied</SelectItem>
-            <SelectItem value="due">Most due now</SelectItem>
-            <SelectItem value="title">Title A–Z</SelectItem>
-            <SelectItem value="questions">Most questions</SelectItem>
-            <SelectItem value="completion">Completion</SelectItem>
-          </SelectContent>
-        </Select>
-        {tags.length > 0 && (
-          <Select value={tag} onValueChange={setTag}>
-            <SelectTrigger className="w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All tags</SelectItem>
-              {tags.map((t) => (
-                <SelectItem key={t} value={t}>
-                  #{t}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {state.labels.length > 0 && (
-          <Select value={labelFilter} onValueChange={setLabelFilter}>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-56 flex-1">
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search decks, subjects, tags…"
+              aria-label="Search decks, subjects, tags"
+              className="pl-9"
+            />
+          </div>
+          <Select value={sort} onValueChange={setSort}>
             <SelectTrigger className="w-44">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All labels</SelectItem>
-              {state.labels.map((l) => (
-                <SelectItem key={l.id} value={l.id}>
-                  {l.emoji ? `${l.emoji} ` : ""}
-                  {l.name}
-                </SelectItem>
-              ))}
+              <SelectItem value="recent">Recently studied</SelectItem>
+              <SelectItem value="due">Most due now</SelectItem>
+              <SelectItem value="title">Title A–Z</SelectItem>
+              <SelectItem value="questions">Most questions</SelectItem>
+              <SelectItem value="completion">Completion</SelectItem>
             </SelectContent>
           </Select>
-        )}
+          {state.labels.length > 0 && (
+            <Select value={labelFilter} onValueChange={setLabelFilter}>
+              <SelectTrigger className="w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All labels</SelectItem>
+                {state.labels.map((l) => (
+                  <SelectItem key={l.id} value={l.id}>
+                    {l.emoji ? `${l.emoji} ` : ""}
+                    {l.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <ViewToggle view={view} onChange={setView} label="Deck library layout" />
+        </div>
+        <FacetChips
+          label="Subject"
+          facets={subjectFacets}
+          selected={subject}
+          onSelect={setSubject}
+          totalCount={state.decks.length}
+          allLabel="All subjects"
+        />
+        <FacetChips
+          label="Tags"
+          facets={tagFacets}
+          selected={tag}
+          onSelect={setTag}
+          totalCount={state.decks.length}
+          allLabel="All tags"
+          prefix="#"
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchChip query={q} onClear={() => setQ("")} />
+          <p
+            className="font-mono text-[11px] tabular-nums text-muted-foreground"
+            aria-live="polite"
+          >
+            Showing {decks.length} of {state.decks.length} decks
+          </p>
+          {filtersActive && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="press min-h-11 rounded-full px-2 text-xs font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              Clear all filters
+            </button>
+          )}
+        </div>
       </div>
 
-      {state.settings.focusSubjects.length > 0 && (
-        <div className="mb-8 flex flex-wrap items-center gap-2">
-          <span className="eyebrow mr-1">Your subjects</span>
-          {state.settings.focusSubjects.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setQ(q.toLowerCase() === s.toLowerCase() ? "" : s)}
-              className={cn(
-                "press min-h-11 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
-                q.toLowerCase() === s.toLowerCase()
-                  ? "border-primary/40 bg-primary/10 text-primary"
-                  : "border-border bg-surface text-muted-foreground shadow-sheet hover:border-primary/40 hover:text-foreground",
-              )}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-      )}
-
       {decks.length === 0 ? (
-        <div className="empty-state">
-          <span className="icon-tile size-14 bg-primary/10 text-primary">
-            <Layers className="size-6" aria-hidden />
-          </span>
-          <p className="font-display text-xl font-semibold text-foreground">
-            {state.decks.length === 0 ? "No decks yet" : "No decks match those filters"}
-          </p>
-          <p className="max-w-md text-sm leading-6">
-            {state.decks.length === 0
-              ? "Copy Knowly's instructions into your AI, then bring the finished cards back here."
-              : "Try a different search term, or clear the filters to see the whole library."}
-          </p>
-          {state.decks.length === 0 ? (
-            <Button className="mt-2 press" asChild>
-              <Link to="/generate">Open Prompt Forge</Link>
-            </Button>
-          ) : (
-            filtersActive && (
+        <FancyEmpty
+          icon={<Layers className="size-6" aria-hidden />}
+          title={state.decks.length === 0 ? "No decks yet" : "No decks match those filters"}
+          action={
+            state.decks.length === 0 ? (
+              <Button className="mt-2 press" asChild>
+                <Link to="/generate">Open Prompt Forge</Link>
+              </Button>
+            ) : filtersActive ? (
               <Button className="mt-2 press" variant="outline" onClick={clearFilters}>
                 Clear search &amp; filters
               </Button>
-            )
-          )}
-        </div>
+            ) : undefined
+          }
+        >
+          {state.decks.length === 0
+            ? "Copy Knowly's instructions into your AI, then bring the finished cards back here."
+            : "Try a different search term, or clear the filters to see the whole library."}
+        </FancyEmpty>
       ) : (
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 stagger">
+        <div
+          className={cn(
+            "stagger",
+            view === "grid"
+              ? "grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+              : "flex flex-col gap-3",
+          )}
+        >
           {decks.map((d) => {
             const pct = Math.round((d.masteredIds.length / Math.max(1, d.questions.length)) * 100);
             const srs = deckSrs(d);
@@ -230,14 +237,25 @@ function DeckLibrary() {
             return (
               <div
                 key={d.id}
-                className="panel block-hover group relative flex flex-col overflow-hidden p-0"
+                className={cn(
+                  "sticker-card group relative flex overflow-hidden",
+                  view === "grid" ? "flex-col" : "flex-col sm:flex-row",
+                )}
               >
                 <div
-                  className="h-1.5 w-full shrink-0"
+                  className={cn(
+                    "shrink-0",
+                    view === "grid" ? "h-2 w-full" : "h-2 w-full sm:h-auto sm:w-2",
+                  )}
                   style={{ background: d.color }}
                   aria-hidden
                 />
-                <div className="flex items-center justify-between gap-2 px-5 pt-4">
+                <div
+                  className={cn(
+                    "flex items-center justify-between gap-2 px-5 pt-4",
+                    view === "list" && "sm:order-2 sm:flex-col sm:items-end sm:pt-5",
+                  )}
+                >
                   <SrsStatusBadge deck={d} />
                   <button
                     type="button"
@@ -254,7 +272,7 @@ function DeckLibrary() {
                     />
                   </button>
                 </div>
-                <div className="flex flex-1 flex-col p-5 pt-2 sm:p-6 sm:pt-2">
+                <div className="flex min-w-0 flex-1 flex-col p-5 pt-2 sm:p-6 sm:pt-2">
                   <span
                     className="icon-tile mb-3 size-11 border border-border"
                     style={{ background: d.color }}
@@ -267,8 +285,11 @@ function DeckLibrary() {
                   >
                     {d.title}
                   </Link>
-                  <p className="mt-1.5 text-sm text-muted-foreground">
-                    {d.subject} · {d.questions.length} questions
+                  <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                    <span className="sticker-chip bg-surface-2 text-foreground">{d.subject}</span>
+                    <span className="font-mono text-[11px] tabular-nums">
+                      {d.questions.length} questions
+                    </span>
                   </p>
                   {(d.labelIds?.length ?? 0) > 0 && (
                     <div className="mt-1.5">
@@ -277,22 +298,20 @@ function DeckLibrary() {
                   )}
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {d.tags.slice(0, 3).map((t) => (
-                      <span key={t} className="chip">
+                      <span key={t} className="sticker-chip bg-surface text-muted-foreground">
                         #{t}
                       </span>
                     ))}
+                    {d.tags.length > 3 && (
+                      <span className="chip font-mono tabular-nums">+{d.tags.length - 3}</span>
+                    )}
                   </div>
                   <div className="mt-5">
                     <div className="flex justify-between text-xs text-muted-foreground">
                       <span>Completion</span>
-                      <span>{pct}%</span>
+                      <span className="font-mono font-semibold tabular-nums">{pct}%</span>
                     </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                      <div
-                        className="h-full rounded-full bg-primary"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
+                    <ScaleProgress value={pct} label={`${d.title} completion`} className="mt-2" />
                     <p className="mt-2.5 text-xs leading-5 text-muted-foreground">
                       {srs.fresh} new · {srs.learning} learning · {srs.young} getting there ·{" "}
                       {srs.mature} solid

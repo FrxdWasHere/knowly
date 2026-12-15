@@ -15,6 +15,7 @@ import { cardStage, isCardActive, weakness, type SrsCard } from "@/lib/srs";
 import { deckToolReturnDestination } from "@/lib/deck-tool-navigation";
 import { cn } from "@/lib/utils";
 import type { AnswerRecord, Deck, Question } from "@/lib/types";
+import { FlipReveal, FancyEmpty, KeyHint, ScaleProgress, StageFrame } from "./library-study-ui";
 
 export const Route = createFileRoute("/_authenticated/cram")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -147,18 +148,18 @@ function CramPage() {
 
   if (!decks.length) {
     return (
-      <div className="panel anim-fade-up mx-auto max-w-xl p-6 text-center sm:p-12">
-        <span className="icon-tile mx-auto size-14 rounded-full! bg-primary/10 text-primary">
-          <Flame className="size-7" />
-        </span>
-        <h1 className="mt-5 font-display text-2xl font-bold tracking-tight">Nothing to cram yet</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Add a deck first, then come back here the night before your exam.
-        </p>
-        <Button className="mt-7" asChild>
-          <Link to="/decks">Browse decks</Link>
-        </Button>
-      </div>
+      <FancyEmpty
+        className="anim-fade-up mx-auto max-w-xl"
+        icon={<Flame className="size-7" aria-hidden />}
+        title="Nothing to cram yet"
+        action={
+          <Button className="mt-4" asChild>
+            <Link to="/decks">Browse decks</Link>
+          </Button>
+        }
+      >
+        Add a deck first, then come back here the night before your exam.
+      </FancyEmpty>
     );
   }
 
@@ -171,7 +172,7 @@ function CramPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-        <section className="panel p-6 sm:p-7">
+        <section className="rounded-[1.5rem] border-[1.5px] border-border bg-surface p-6 shadow-sheet sm:p-7">
           <h2 className="font-display text-base font-semibold tracking-tight">Decks</h2>
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
             {visibleDecks.map((d) => {
@@ -184,7 +185,7 @@ function CramPage() {
                   aria-pressed={on}
                   onClick={() => toggle(d.id)}
                   className={cn(
-                    "press flex min-h-[44px] items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-paper hover:-translate-y-px hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                    "press flex min-h-[44px] items-center gap-3 rounded-2xl border-[1.5px] px-4 py-3 text-left transition-paper hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--shadow-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                     on
                       ? "border-primary/60 bg-primary/10 shadow-sheet"
                       : "border-border bg-surface-2/40 hover:border-primary/50 hover:bg-surface-2",
@@ -225,7 +226,7 @@ function CramPage() {
           </div>
         </section>
 
-        <section className="panel p-6 sm:p-7">
+        <section className="rounded-[1.5rem] border-[1.5px] border-border bg-surface p-6 shadow-sheet sm:p-7">
           <h2 className="font-display text-base font-semibold tracking-tight">Blitz settings</h2>
 
           <p className="mt-5 eyebrow">Cards</p>
@@ -252,7 +253,7 @@ function CramPage() {
                 aria-pressed={order === o.id}
                 onClick={() => setOrder(o.id)}
                 className={cn(
-                  "press min-h-[44px] rounded-2xl border px-4 py-3 text-left transition-paper hover:-translate-y-px hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                  "press min-h-[44px] rounded-2xl border-[1.5px] px-4 py-3 text-left transition-paper hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--shadow-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                   order === o.id
                     ? "border-primary/60 bg-primary/10 shadow-sheet"
                     : "border-border bg-surface-2/40 hover:border-primary/50 hover:bg-surface-2",
@@ -416,7 +417,7 @@ function CramRun({
       if (done) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
-      if (e.key === " ") {
+      if (e.key === " " || (e.key === "Enter" && !revealed)) {
         e.preventDefault();
         setRevealed(true);
         return;
@@ -433,8 +434,8 @@ function CramRun({
     const answered = answers.current.length;
     const pct = answered ? Math.round((hits / answered) * 100) : 0;
     return (
-      <div className="panel anim-fade-up mx-auto max-w-xl p-8 text-center sm:p-10">
-        <span className="icon-tile mx-auto size-14 rounded-full! bg-primary/10 text-primary">
+      <div className="desk-grid anim-fade-up mx-auto max-w-xl rounded-[1.5rem] border-[1.5px] border-border bg-surface p-8 text-center shadow-sheet sm:p-10">
+        <span className="icon-tile mx-auto size-14 rotate-[-3deg] border-[1.5px] border-foreground bg-primary/10 text-primary shadow-[3px_3px_0_var(--shadow-ink)]">
           <Flame className="size-7" />
         </span>
         <h1 className="mt-4 font-display text-3xl font-bold tracking-tight">Blitz complete</h1>
@@ -448,20 +449,20 @@ function CramRun({
             { v: String(misses.length), l: "Missed" },
             { v: `${bestCombo}x`, l: "Best combo" },
           ].map((s) => (
-            <div key={s.l} className="panel-quiet p-4">
+            <div key={s.l} className="kpi-tile border-[1.5px] border-border bg-surface-2 p-4">
               <p className="font-display text-xl font-bold tabular-nums tracking-tight">{s.v}</p>
               <p className="text-[11px] text-muted-foreground">{s.l}</p>
             </div>
           ))}
         </div>
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <div className="panel-quiet p-4">
+          <div className="kpi-tile border-[1.5px] border-border bg-surface-2 p-4">
             <p className="font-display text-xl font-bold tabular-nums tracking-tight">
               +{xpEnabled ? xp : 0}
             </p>
             <p className="text-[11px] text-muted-foreground">XP earned</p>
           </div>
-          <div className="panel-quiet p-4">
+          <div className="kpi-tile border-[1.5px] border-border bg-surface-2 p-4">
             <p className="font-display text-xl font-bold tabular-nums tracking-tight">
               {formatDuration(Date.now() - started.current)}
             </p>
@@ -499,7 +500,7 @@ function CramRun({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="panel mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[1.25rem] border-[1.5px] border-border bg-surface px-4 py-3 shadow-sheet sm:px-5">
         <Button variant="ghost" size="sm" onClick={onExit}>
           <ArrowLeft /> Cram setup
         </Button>
@@ -514,7 +515,7 @@ function CramRun({
               <Timer className="size-3.5" /> {left}s
             </span>
           )}
-          <span>
+          <span className="sticker-chip bg-surface-2 font-mono tabular-nums text-foreground">
             {index + 1} / {total}
           </span>
           {xpEnabled && (
@@ -525,82 +526,81 @@ function CramRun({
         </div>
       </div>
 
-      <div
-        className="mx-1 mb-5 h-1.5 overflow-hidden rounded-full bg-surface-hover"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={index}
-        aria-label="Cram progress"
-      >
-        <div
-          className="h-full rounded-full bg-primary transition-paper"
-          style={{ width: `${(index / total) * 100}%` }}
+      <ScaleProgress value={(index / total) * 100} label="Cram progress" className="mx-1 mb-5" />
+      {seconds > 0 && (
+        <ScaleProgress
+          value={(left / seconds) * 100}
+          label="Time left on this card"
+          className="mx-1 mb-5"
+          barClassName="bg-warning"
         />
-      </div>
+      )}
 
-      <article className="panel anim-fade-up p-6 sm:p-10">
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 font-medium">
-            <span className="size-2 rounded-full" style={{ background: item.deckColor }} />
-            {item.deckTitle}
-          </span>
-          <Badge variant="outline">{TYPE_LABELS[q.type]}</Badge>
-          <Badge variant="outline" className="capitalize">
-            {q.difficulty}
-          </Badge>
-          {q.concept && (
-            <Badge variant="secondary">
-              <MathText text={q.concept} />
+      <StageFrame tapeLabel={item.deckTitle}>
+        <article className="anim-fade-up rounded-[1.25rem] border-[1.5px] border-border bg-surface p-6 shadow-sheet sm:p-10">
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 font-medium">
+              <span className="size-2 rounded-full" style={{ background: item.deckColor }} />
+              {item.deckTitle}
+            </span>
+            <Badge variant="outline">{TYPE_LABELS[q.type]}</Badge>
+            <Badge variant="outline" className="capitalize">
+              {q.difficulty}
             </Badge>
+            {q.concept && (
+              <Badge variant="secondary">
+                <MathText text={q.concept} />
+              </Badge>
+            )}
+          </div>
+
+          <h1 className="mt-6 break-words font-display text-2xl font-semibold leading-snug tracking-tight sm:text-[1.75rem]">
+            <MathText text={q.question} />
+          </h1>
+
+          {revealed ? (
+            <>
+              <FlipReveal className="mt-6" coverLabel="Answer">
+                <div className="rounded-2xl border-[1.5px] border-success/40 bg-success/10 p-5 shadow-[3px_3px_0_var(--shadow-ink)] sm:p-6">
+                  <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-success">
+                    Answer
+                  </p>
+                  <p className="mt-2 font-display text-lg font-semibold leading-snug">
+                    <MathText text={displayAnswer(q)} />
+                  </p>
+                </div>
+              </FlipReveal>
+              <div className="mt-7 grid grid-cols-2 gap-3">
+                <Button
+                  variant="outline"
+                  className="min-h-[52px] border-[1.5px] border-destructive/50 bg-destructive/10 text-destructive shadow-[3px_3px_0_var(--shadow-ink)] hover:bg-destructive/20"
+                  onClick={() => answer(false)}
+                >
+                  <X /> Missed <KeyHint>1</KeyHint>
+                </Button>
+                <Button
+                  variant="outline"
+                  className="min-h-[52px] border-[1.5px] border-success/50 bg-success/10 text-success shadow-[3px_3px_0_var(--shadow-ink)] hover:bg-success/20"
+                  onClick={() => answer(true)}
+                >
+                  <Check /> Got it <KeyHint>2</KeyHint>
+                </Button>
+              </div>
+            </>
+          ) : (
+            <Button
+              className="mt-6 min-h-[44px]"
+              variant="secondary"
+              onClick={() => setRevealed(true)}
+            >
+              <Eye /> Reveal <KeyHint>Space</KeyHint>
+            </Button>
           )}
-        </div>
-
-        <h1 className="mt-6 break-words font-display text-2xl font-semibold leading-snug tracking-tight sm:text-[1.75rem]">
-          <MathText text={q.question} />
-        </h1>
-
-        {revealed ? (
-          <>
-            <div className="mt-6 rounded-2xl border border-success/30 bg-success/10 p-5 sm:p-6">
-              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-success">
-                Answer
-              </p>
-              <p className="mt-2 font-display text-lg font-semibold leading-snug">
-                <MathText text={displayAnswer(q)} />
-              </p>
-            </div>
-            <div className="mt-7 grid grid-cols-2 gap-3">
-              <Button
-                variant="outline"
-                className="border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/20"
-                onClick={() => answer(false)}
-              >
-                <X /> Missed <span className="ml-1 text-[10px] opacity-60">1</span>
-              </Button>
-              <Button
-                variant="outline"
-                className="border-success/50 bg-success/10 text-success hover:bg-success/20"
-                onClick={() => answer(true)}
-              >
-                <Check /> Got it <span className="ml-1 text-[10px] opacity-60">2</span>
-              </Button>
-            </div>
-          </>
-        ) : (
-          <Button
-            className="mt-6 min-h-[44px]"
-            variant="secondary"
-            onClick={() => setRevealed(true)}
-          >
-            <Eye /> Reveal{" "}
-            <span className="ml-1 hidden text-[10px] opacity-60 sm:inline">Space</span>
-          </Button>
-        )}
-      </article>
+        </article>
+      </StageFrame>
 
       <p className="mt-4 hidden text-center font-mono text-[11px] tracking-wide text-muted-foreground sm:block">
-        Space reveals · 1 missed · 2 got it — nothing here changes your review schedule
+        Space or Enter reveals · 1 missed · 2 got it — nothing here changes your review schedule
       </p>
     </div>
   );

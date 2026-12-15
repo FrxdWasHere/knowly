@@ -32,6 +32,7 @@ import {
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 import type { AnswerRecord } from "@/lib/types";
+import { FlipReveal, KeyHint, ScaleProgress, StageFrame } from "./library-study-ui";
 
 export const Route = createFileRoute("/_authenticated/review")({
   validateSearch: (search: Record<string, unknown>): { deck?: string; mode?: "weak" } => ({
@@ -317,7 +318,7 @@ function ReviewSession() {
       if (done) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
-      if (e.key === " ") {
+      if (e.key === " " || (e.key === "Enter" && !revealed)) {
         e.preventDefault();
         setRevealed(true);
         return;
@@ -405,8 +406,8 @@ function ReviewSession() {
 
   if (done) {
     return (
-      <div className="panel anim-fade-up mx-auto max-w-xl p-8 text-center sm:p-10">
-        <span className="icon-tile mx-auto size-14 rounded-full! bg-primary/10 text-primary">
+      <div className="desk-grid anim-fade-up mx-auto max-w-xl rounded-[1.5rem] border-[1.5px] border-border bg-surface p-8 text-center shadow-sheet sm:p-10">
+        <span className="icon-tile mx-auto size-14 rotate-[-3deg] border-[1.5px] border-foreground bg-primary/10 text-primary shadow-[3px_3px_0_var(--shadow-ink)]">
           <CheckCircle2 className="size-7" />
         </span>
         <h1 className="mt-4 font-display text-3xl font-bold tracking-tight">
@@ -417,7 +418,7 @@ function ReviewSession() {
         </p>
         <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
           {(["again", "hard", "good", "easy"] as SrsGrade[]).map((g) => (
-            <div key={g} className="panel-quiet p-3 sm:p-5">
+            <div key={g} className="kpi-tile border-[1.5px] border-border bg-surface-2 p-3 sm:p-5">
               <p className="font-display text-xl font-bold tabular-nums tracking-tight">
                 {gradeCounts[g]}
               </p>
@@ -426,13 +427,13 @@ function ReviewSession() {
           ))}
         </div>
         <div className="mt-6 grid grid-cols-2 gap-2 sm:gap-4">
-          <div className="panel-quiet p-3 sm:p-5">
+          <div className="kpi-tile border-[1.5px] border-border bg-surface-2 p-3 sm:p-5">
             <p className="font-display text-xl font-bold tabular-nums tracking-tight">
               +{settings.xpEnabled ? xp : 0}
             </p>
             <p className="text-[11px] text-muted-foreground">XP earned</p>
           </div>
-          <div className="panel-quiet p-3 sm:p-5">
+          <div className="kpi-tile border-[1.5px] border-border bg-surface-2 p-3 sm:p-5">
             <p className="font-display text-xl font-bold tabular-nums tracking-tight">
               {formatDuration(Date.now() - started.current)}
             </p>
@@ -480,7 +481,7 @@ function ReviewSession() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="panel mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2 sm:px-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[1.25rem] border-[1.5px] border-border bg-surface px-3 py-2 shadow-sheet sm:px-4">
         <Button variant="ghost" size="sm" onClick={returnToDeck}>
           <ArrowLeft />
           {deckFilter ? "Back to deck" : weakMode ? "Weak spots drill" : "Daily review"}
@@ -503,146 +504,145 @@ function ReviewSession() {
               Tray · {tray.length} to relearn
             </span>
           )}
-          <span>
+          <span className="sticker-chip bg-surface-2 font-mono tabular-nums text-foreground">
             {index + 1} / {total}
           </span>
           {settings.xpEnabled && <span className="text-primary">+{xp} XP</span>}
         </div>
       </div>
 
-      <div
-        className="mx-1 mb-5 h-1.5 overflow-hidden rounded-full bg-surface-hover"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={index}
-        aria-label="Review progress"
-      >
-        <div
-          className="h-full rounded-full bg-primary transition-paper"
-          style={{ width: `${progress}%` }}
-        />
-      </div>
+      <ScaleProgress value={progress} label="Review progress" className="mx-1 mb-5" />
 
-      <article className="panel anim-fade-up p-6 sm:p-10">
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <span
-            className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 font-medium"
-            title={item.deckTitle}
-          >
-            <span className="size-2 rounded-full" style={{ background: item.deckColor }} />
-            {item.deckTitle}
-          </span>
-          <Badge variant="outline">{TYPE_LABELS[question.type]}</Badge>
-          <Badge variant="outline" className="capitalize">
-            {question.difficulty}
-          </Badge>
-          {question.concept && (
-            <Badge variant="secondary">
-              <MathText text={question.concept} />
+      <StageFrame tapeLabel={item.deckTitle}>
+        <article className="anim-fade-up rounded-[1.25rem] border-[1.5px] border-border bg-surface p-6 shadow-sheet sm:p-10">
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 font-medium"
+              title={item.deckTitle}
+            >
+              <span className="size-2 rounded-full" style={{ background: item.deckColor }} />
+              {item.deckTitle}
+            </span>
+            <Badge variant="outline">{TYPE_LABELS[question.type]}</Badge>
+            <Badge variant="outline" className="capitalize">
+              {question.difficulty}
             </Badge>
-          )}
-          <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-            {item.card && item.card.reps > 0
-              ? `Seen ${item.card.reps}× · difficulty ${item.card.ease} · was ${formatInterval(item.card.interval)}`
-              : "new card"}
-          </span>
-        </div>
-
-        <h1 className="mt-6 break-words font-display text-2xl font-semibold leading-snug tracking-tight sm:text-[1.75rem]">
-          <MathText text={question.question} />
-        </h1>
-
-        {question.hint && settings.showHints && !revealed && (
-          <p className="mt-4 rounded-xl bg-surface-2/70 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">
-            Hint: <MathText text={question.hint} />
-          </p>
-        )}
-
-        {question.type === "multiple-choice" && displayQuestion?.options && (
-          <ul className="mt-7 grid gap-2.5">
-            {displayQuestion.options.map((o, optionIndex) => (
-              <li
-                key={`${o}-${optionIndex}`}
-                className={cn(
-                  "min-h-[44px] break-words rounded-2xl border border-border bg-surface-2/40 px-4 py-3.5 text-sm leading-6",
-                  revealed &&
-                    o === displayQuestion.answer &&
-                    "border-success/60 bg-success/10 font-medium text-success",
-                )}
-              >
-                <MathText text={o} />
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {(question.type === "fill-blank" || question.type === "short-answer") && (
-          <>
-            <Input
-              className="mt-6"
-              ref={mathInput}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Type your answer…"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") setRevealed(true);
-              }}
-            />
-            {mathInputMode && !revealed && (
-              <MathKeypad className="mt-2" target={mathInput} onValue={setInput} />
+            {question.concept && (
+              <Badge variant="secondary">
+                <MathText text={question.concept} />
+              </Badge>
             )}
-          </>
-        )}
+            <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+              {item.card && item.card.reps > 0
+                ? `Seen ${item.card.reps}× · difficulty ${item.card.ease} · was ${formatInterval(item.card.interval)}`
+                : "new card"}
+            </span>
+          </div>
 
-        {isInteractive(question.type) && (
-          <InteractiveQuestion
-            question={displayQuestion ?? question}
-            value={input}
-            onChange={setInput}
-            disabled={revealed}
-            revealed={revealed}
-          />
-        )}
+          <h1 className="mt-6 break-words font-display text-2xl font-semibold leading-snug tracking-tight sm:text-[1.75rem]">
+            <MathText text={question.question} />
+          </h1>
 
-        {revealed ? (
-          <>
-            <div className="mt-6 rounded-2xl border border-success/30 bg-success/10 p-5 sm:p-6">
-              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-success">
-                Answer
-              </p>
-              <p className="mt-2 font-display text-lg font-semibold leading-snug">
-                <MathText text={displayAnswer(question)} />
-              </p>
-              {settings.showExplanations && (
-                <QuestionRationales question={displayQuestion ?? question} />
-              )}
-            </div>
-            <p className="eyebrow mt-7">
-              How well did you recall it? Your answer sets the next review date.
+          {question.hint && settings.showHints && !revealed && (
+            <p className="mt-4 rounded-xl bg-surface-2/70 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">
+              Hint: <MathText text={question.hint} />
             </p>
-            <GradeButtons
-              card={liveCard ?? item.card}
-              onGrade={grade}
-              config={state.settings.srs}
-              className="mt-2"
+          )}
+
+          {question.type === "multiple-choice" && displayQuestion?.options && (
+            <ul className="mt-7 grid gap-2.5">
+              {displayQuestion.options.map((o, optionIndex) => (
+                <li
+                  key={`${o}-${optionIndex}`}
+                  className={cn(
+                    "flex min-h-[44px] items-start gap-3 break-words rounded-2xl border-[1.5px] border-border bg-surface-2/40 px-4 py-3.5 text-sm leading-6",
+                    revealed &&
+                      o === displayQuestion.answer &&
+                      "border-success/60 bg-success/10 font-medium text-success",
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className="sticker-chip shrink-0 bg-surface font-mono tabular-nums text-muted-foreground"
+                  >
+                    {String.fromCharCode(65 + optionIndex)}
+                  </span>
+                  <span className="min-w-0">
+                    <MathText text={o} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {(question.type === "fill-blank" || question.type === "short-answer") && (
+            <>
+              <Input
+                className="mt-6"
+                ref={mathInput}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Type your answer…"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") setRevealed(true);
+                }}
+              />
+              {mathInputMode && !revealed && (
+                <MathKeypad className="mt-2" target={mathInput} onValue={setInput} />
+              )}
+            </>
+          )}
+
+          {isInteractive(question.type) && (
+            <InteractiveQuestion
+              question={displayQuestion ?? question}
+              value={input}
+              onChange={setInput}
+              disabled={revealed}
+              revealed={revealed}
             />
-          </>
-        ) : (
-          <Button
-            className="mt-6 min-h-[44px]"
-            variant="secondary"
-            onClick={() => setRevealed(true)}
-          >
-            <Eye /> Reveal answer{" "}
-            <span className="ml-1 hidden text-[10px] opacity-60 sm:inline">Space</span>
-          </Button>
-        )}
-      </article>
+          )}
+
+          {revealed ? (
+            <>
+              <FlipReveal className="mt-6" coverLabel="Answer">
+                <div className="rounded-2xl border-[1.5px] border-success/40 bg-success/10 p-5 shadow-[3px_3px_0_var(--shadow-ink)] sm:p-6">
+                  <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-success">
+                    Answer
+                  </p>
+                  <p className="mt-2 font-display text-lg font-semibold leading-snug">
+                    <MathText text={displayAnswer(question)} />
+                  </p>
+                  {settings.showExplanations && (
+                    <QuestionRationales question={displayQuestion ?? question} />
+                  )}
+                </div>
+              </FlipReveal>
+              <p className="eyebrow mt-7">
+                How well did you recall it? Your answer sets the next review date.
+              </p>
+              <GradeButtons
+                card={liveCard ?? item.card}
+                onGrade={grade}
+                config={state.settings.srs}
+                className="mt-2"
+              />
+            </>
+          ) : (
+            <Button
+              className="mt-6 min-h-[44px]"
+              variant="secondary"
+              onClick={() => setRevealed(true)}
+            >
+              <Eye /> Reveal answer <KeyHint>Space</KeyHint>
+            </Button>
+          )}
+        </article>
+      </StageFrame>
 
       <p className="mt-4 hidden text-center font-mono text-[11px] tracking-wide text-muted-foreground sm:block">
-        Space reveals · 1 Again ({state.settings.srs.learningStepMinutes}m) · 2 Hard · 3 Good · 4
-        Easy
+        Space or Enter reveals · 1 Again ({state.settings.srs.learningStepMinutes}m) · 2 Hard · 3
+        Good · 4 Easy
       </p>
     </div>
   );

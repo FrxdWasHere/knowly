@@ -227,10 +227,13 @@ describe("ChatMessageList", () => {
     expect(html.split(">Me<").length - 1).toBe(1);
     // Every message carries exactly one <time>: run-start header or hover gutter time.
     expect(html.split("<time").length - 1).toBe(4);
-    // No bubbles: no right-aligned primary bubble, no left surface bubble.
-    expect(html).not.toContain("justify-end");
-    expect(html).not.toContain("justify-start");
-    expect(html).not.toContain("rounded-2xl");
+    // Bubble system: peer paper bubbles left, my coral-tinted bubble
+    // right (flex-row-reverse), grape system separators.
+    expect(html).toContain("flex-row-reverse");
+    expect(html).toContain("bg-primary/10");
+    expect(html).toContain("bg-surface");
+    expect(html).toContain("rounded-bl-md");
+    expect(html).toContain("rounded-br-md");
   });
 
   it("starts a new run when the sender changes or the day changes", () => {
@@ -262,9 +265,7 @@ describe("ChatMessageList", () => {
         created_at: dayIso(0),
       }),
     ];
-    const html = renderToStaticMarkup(
-      <ChatMessageList {...listProps} messages={groupMessages} />,
-    );
+    const html = renderToStaticMarkup(<ChatMessageList {...listProps} messages={groupMessages} />);
     expect(html).toContain("Vera");
     expect(html).toContain('aria-label="Verified by Knowly&#x27;s operator"');
   });
@@ -638,9 +639,7 @@ describe("profilesByUsername (Item 72)", () => {
     const map = profilesByUsername([
       profile({ id: "user-d", username: null, display_name: "Mary Jane" }),
     ]);
-    const html = renderToStaticMarkup(
-      <div>{renderMessageBody("hi @MaryJane", map)}</div>,
-    );
+    const html = renderToStaticMarkup(<div>{renderMessageBody("hi @MaryJane", map)}</div>);
     expect(html).toContain("@MaryJane");
     expect(html).toContain("bg-primary/15");
   });
@@ -655,9 +654,7 @@ describe("ChatMessageList load-older (Item 71)", () => {
     endRef: { current: null },
   };
   it("shows a Load older messages button when older pages exist", () => {
-    const html = renderToStaticMarkup(
-      <ChatMessageList {...base} hasOlder onLoadOlder={noop} />,
-    );
+    const html = renderToStaticMarkup(<ChatMessageList {...base} hasOlder onLoadOlder={noop} />);
     expect(html).toContain("Load older messages");
   });
   it("shows a loading label while the older page loads", () => {

@@ -317,7 +317,7 @@ export function ModulePrintStudio({
                 <Button variant="outline" onClick={handleSavePdf}>
                   <ArrowDownToLine /> Save as PDF
                 </Button>
-                <Button onClick={() => window.print()}>
+                <Button size="lg" className="shadow-lift" onClick={() => window.print()}>
                   <Printer /> Print
                 </Button>
               </div>
@@ -326,9 +326,18 @@ export function ModulePrintStudio({
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-          <div className="space-y-6 self-start print-hide">
+          <div className="space-y-6 self-start print-hide lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 lg:pb-1">
             {sidebarTop}
             <div className="panel space-y-5 p-6">
+              {/* Phase 6 studio chrome: docked controls rail header.
+                    Screen only (the rail is print-hide); print output
+                    and pagination are untouched. */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+                <p className="eyebrow">Print controls</p>
+                <span className="chip font-mono tabular-nums">
+                  {module.blocks.length} blocks · {module.questions.length} questions
+                </span>
+              </div>
               <OptionGroup icon={<Ruler className="size-4 text-primary" />} label="Paper">
                 <div className="flex flex-wrap gap-1.5">
                   {PAPER_SIZE_OPTIONS.map((size) => (
@@ -664,7 +673,7 @@ export function ModulePrintStudio({
                 />
               </OptionGroup>
 
-              <div className="flex items-center justify-between rounded-xl border border-border bg-surface/50 p-3 text-[11px] leading-5 text-muted-foreground">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface/50 p-3 font-mono text-[11px] leading-5 tabular-nums text-muted-foreground">
                 <span>
                   {PAPER_SIZE_OPTIONS.find((s) => s.id === options.paper)?.label} ·{" "}
                   {Math.round((dims.width / 96) * 10) / 10}" ×{" "}
@@ -685,7 +694,19 @@ export function ModulePrintStudio({
 
           <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
             <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 print:border-0 sm:p-8">
-              <ModulePaper module={module} decks={state.decks} options={options} />
+              {/* Phase 6 desk header: screen-only chrome above the sheet.
+                  print-hide, so the printed page is byte-identical. */}
+              <div className="print-hide mb-5 flex flex-wrap items-center justify-between gap-2">
+                <p className="eyebrow">Preview desk</p>
+                <span className="chip font-mono tabular-nums">
+                  {PAPER_SIZE_OPTIONS.find((s) => s.id === options.paper)?.label} ·{" "}
+                  {options.orientation}
+                </span>
+                <span className="chip font-mono">Exactly what prints</span>
+              </div>
+              <div className="anim-fade-in">
+                <ModulePaper module={module} decks={state.decks} options={options} />
+              </div>
             </div>
           </div>
         </div>

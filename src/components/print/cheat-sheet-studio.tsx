@@ -236,7 +236,7 @@ export function CheatSheetPrintStudio({
               <Button variant="outline" onClick={handleExportDocx} disabled={docxWorking}>
                 <FileDown /> {docxWorking ? "Exporting…" : "Word (.docx)"}
               </Button>
-              <Button onClick={handlePrint}>
+              <Button size="lg" className="shadow-lift" onClick={handlePrint}>
                 <Printer /> Print / Save as PDF
               </Button>
             </div>
@@ -245,9 +245,19 @@ export function CheatSheetPrintStudio({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-        <div className="space-y-6 self-start print-hide">
+        <div className="space-y-6 self-start print-hide lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 lg:pb-1">
           {sidebarTop}
           <div className="panel space-y-5 p-6">
+            {/* Phase 6 studio chrome: docked controls rail header.
+                    Screen only (the rail is print-hide); print output
+                    and pagination are untouched. */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+              <p className="eyebrow">Print controls</p>
+              <span className="chip font-mono tabular-nums">
+                {cheatSheetStats(sheet).sections} sections · {cheatSheetStats(sheet).filledPoints}{" "}
+                points
+              </span>
+            </div>
             {editIntro}
 
             {cheatSheetExceedsPageBudget(sheet) && (
@@ -507,7 +517,7 @@ export function CheatSheetPrintStudio({
               </div>
             </div>
 
-            <div className="flex items-center justify-between rounded-xl border border-border bg-surface/50 p-3 text-[11px] leading-5 text-muted-foreground">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface/50 p-3 font-mono text-[11px] leading-5 tabular-nums text-muted-foreground">
               <span>
                 {PAPER_SIZE_OPTIONS.find((s) => s.id === printOptions.paper)?.label} ·{" "}
                 {(() => {
@@ -539,24 +549,36 @@ export function CheatSheetPrintStudio({
 
         <div className="cheat-sheet-preview min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
           <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 print:border-0 sm:p-8">
-            <CheatSheetSheet
-              sheet={sheet}
-              theme={printOptions.theme}
-              palette={printOptions.palette}
-              printStyle={printOptions.printStyle}
-              marginMm={printOptions.marginMm}
-              margins={printOptions.margins}
-              customPaper={printOptions.customPaper}
-              paper={printOptions.paper}
-              orientation={printOptions.orientation}
-              columns={printOptions.columns}
-              spacing={printOptions.spacing}
-              fontSize={printOptions.fontSize}
-              fontSizePt={printOptions.fontSizePt}
-              compact={printOptions.compact}
-              autoScale={printOptions.autoScale}
-              onFitChange={setMeasuredFit}
-            />
+            {/* Phase 6 desk header: screen-only chrome above the sheet.
+                  print-hide, so the printed page is byte-identical. */}
+            <div className="print-hide mb-5 flex flex-wrap items-center justify-between gap-2">
+              <p className="eyebrow">Preview desk</p>
+              <span className="chip font-mono tabular-nums">
+                {PAPER_SIZE_OPTIONS.find((s) => s.id === printOptions.paper)?.label} ·{" "}
+                {printOptions.orientation} · {printOptions.columns} col
+              </span>
+              <span className="chip font-mono">Exactly what prints</span>
+            </div>
+            <div className="anim-fade-in">
+              <CheatSheetSheet
+                sheet={sheet}
+                theme={printOptions.theme}
+                palette={printOptions.palette}
+                printStyle={printOptions.printStyle}
+                marginMm={printOptions.marginMm}
+                margins={printOptions.margins}
+                customPaper={printOptions.customPaper}
+                paper={printOptions.paper}
+                orientation={printOptions.orientation}
+                columns={printOptions.columns}
+                spacing={printOptions.spacing}
+                fontSize={printOptions.fontSize}
+                fontSizePt={printOptions.fontSizePt}
+                compact={printOptions.compact}
+                autoScale={printOptions.autoScale}
+                onFitChange={setMeasuredFit}
+              />
+            </div>
           </div>
         </div>
       </div>

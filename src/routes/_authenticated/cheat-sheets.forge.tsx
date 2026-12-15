@@ -25,6 +25,7 @@ import {
 } from "@/lib/cheat-sheet-prompt";
 import { clearCheatSheetPrefill, useCheatSheetPrefill } from "@/lib/cheat-sheet-prefill";
 import { openImportPanel } from "@/lib/import-panel";
+import { downloadOrShare } from "@/lib/download-or-share";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 
@@ -412,14 +413,19 @@ function CheatSheetForge() {
             </section>
           </div>
 
-          <section className="panel flex h-fit flex-col p-6 xl:sticky xl:top-24">
-            <div className="mb-4 flex items-center justify-between">
+          <section className="panel flex h-fit flex-col border-t-4 border-t-primary/50 p-6 xl:sticky xl:top-24">
+            <div className="mb-4">
               <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-[-0.01em]">
-                <Wand2 className="size-4 text-primary" /> Your instructions, ready to copy
+                <Wand2 className="size-4 text-primary" aria-hidden /> Your instructions, ready to
+                copy
               </h2>
-              <span className="text-xs text-muted-foreground">
-                {prompt.length.toLocaleString()} characters
-              </span>
+              <p className="mt-1 max-w-[52ch] text-xs leading-5 text-muted-foreground">
+                What your AI will read — exactly this text, nothing hidden. Knowly doesn&apos;t send
+                it anywhere; you copy or download it for the AI you already use.
+              </p>
+              <div className="mt-2.5">
+                <PromptTransparency prompt={prompt} />
+              </div>
             </div>
             <pre className="dot-grid-soft max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-3xl border border-border bg-surface-2/60 p-5 font-mono text-xs leading-6 text-muted-foreground">
               {prompt || "Pick a module or course to compose the prompt."}
@@ -427,6 +433,22 @@ function CheatSheetForge() {
             <div className="mt-4 flex flex-wrap gap-2">
               <Button onClick={copy} disabled={!prompt || scopeEmpty}>
                 <Copy /> Copy instructions
+              </Button>
+              <Button
+                variant="outline"
+                disabled={!prompt || scopeEmpty}
+                onClick={async () => {
+                  const result = await downloadOrShare(
+                    new Blob([prompt], { type: "text/plain" }),
+                    "knowly-cheat-sheet-prompt.txt",
+                  );
+                  if (result !== "cancelled")
+                    toast.success(
+                      result === "shared" ? "Prompt file shared" : "Prompt file downloaded",
+                    );
+                }}
+              >
+                <Download /> Download .txt
               </Button>
               {[
                 { label: "ChatGPT", url: "https://chat.openai.com" },
@@ -452,5 +474,31 @@ function CheatSheetForge() {
         </div>
       )}
     </AppPage>
+  );
+}
+
+/**
+ * Prompt transparency strip (AI Elements / prompt-kit vocabulary,
+ * reimplemented; 21st AI Composer 52982 "what the model will read"
+ * pattern): honest counts only — characters and words are exact, the
+ * token figure is labelled a rough estimate. No generation happens
+ * here; the learner copies or downloads the text for their own AI.
+ */
+function PromptTransparency({ prompt }: { prompt: string }) {
+  const words = prompt.trim() ? prompt.trim().split(/\s+/).length : 0;
+  const roughTokens = Math.ceil(prompt.length / 4);
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" aria-label="Prompt size">
+      <span className="chip font-mono tabular-nums">
+        {prompt.length.toLocaleString()} characters
+      </span>
+      <span className="chip font-mono tabular-nums">{words.toLocaleString()} words</span>
+      <span
+        className="chip font-mono tabular-nums"
+        title="Rough estimate only — every model counts differently"
+      >
+        ~{roughTokens.toLocaleString()} tokens (rough)
+      </span>
+    </div>
   );
 }

@@ -23,12 +23,15 @@ import {
   Keyboard,
   KeyRound,
   Lightbulb,
+  Monitor,
+  Moon,
   ListChecks,
   RotateCcw,
   ShieldCheck,
   Shuffle,
   SlidersHorizontal,
   Sprout,
+  Sun,
   Target,
   Timer,
   Trash2,
@@ -168,7 +171,10 @@ function Group({
 }) {
   return (
     <section className="anim-fade-up">
-      <h2 className="eyebrow px-1 pb-2.5">{title}</h2>
+      <div className="flex items-center gap-3 px-1 pb-2.5">
+        <h2 className="eyebrow shrink-0">{title}</h2>
+        <span aria-hidden className="h-px flex-1 bg-border" />
+      </div>
       <div className="panel divide-y divide-border overflow-hidden">{children}</div>
       {footer && (
         <p className="px-1 pt-2.5 text-[13px] leading-5 text-muted-foreground">{footer}</p>
@@ -193,13 +199,24 @@ function ToggleRow({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <div className="flex min-h-14 items-center gap-3.5 px-5 py-3">
+    <div className="flex min-h-14 items-center gap-3.5 px-5 py-3 transition-colors hover:bg-surface-2/60">
       <Tile icon={icon} tint={tint} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px]">{label}</span>
-        {hint && <span className="block truncate text-[13px] text-muted-foreground">{hint}</span>}
+        <span className="block text-[15px] font-medium">{label}</span>
+        {hint && (
+          <span className="mt-0.5 block text-[13px] leading-5 text-muted-foreground">{hint}</span>
+        )}
       </span>
-      <Switch checked={checked} onCheckedChange={onChange} />
+      <span
+        aria-hidden
+        className={cn(
+          "w-7 shrink-0 text-right font-mono text-[11px] font-semibold uppercase tracking-[0.08em]",
+          checked ? "text-primary" : "text-muted-foreground",
+        )}
+      >
+        {checked ? "On" : "Off"}
+      </span>
+      <Switch checked={checked} onCheckedChange={onChange} aria-label={label} />
     </div>
   );
 }
@@ -224,7 +241,7 @@ function SliderBlock({
       <div className="flex items-center gap-3">
         {icon && tint && <Tile icon={icon} tint={tint} />}
         <span className="min-w-0 flex-1 truncate text-[15px]">{label}</span>
-        <span className="shrink-0 text-[15px] tabular-nums text-muted-foreground">{value}</span>
+        <span className="chip shrink-0 font-mono tabular-nums">{value}</span>
       </div>
       <div className={cn(icon && tint && "pl-[50px]", "mt-2")}>{children}</div>
       {hint && (
@@ -302,7 +319,7 @@ function Segmented<T extends string>({
               className={cn(
                 "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-[13px] transition-paper",
                 active
-                  ? "bg-surface font-semibold shadow-sheet"
+                  ? "bg-surface font-semibold text-foreground shadow-sheet ring-1 ring-primary/40"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -330,7 +347,7 @@ function ChipRow({
       <p className="mb-2.5 text-[15px] font-medium">
         {label}
         {count !== undefined && count > 0 && (
-          <span className="ml-2 text-muted-foreground">{count} selected</span>
+          <span className="chip ml-2 align-middle font-mono tabular-nums">{count} selected</span>
         )}
       </p>
       <div className="flex flex-wrap gap-2">{children}</div>
@@ -363,6 +380,112 @@ function Chip({
 }
 
 /* ------------------------------------------------------------------ */
+
+/**
+ * Appearance lab (Phase 6): a live miniature of the app sheet that reacts
+ * to the real settings state below it — theme, Potato Mode, motion,
+ * density, type scale, corner radius and button size. The mock itself is
+ * decorative (aria-hidden); the mono chips under it state the same values
+ * in text. Potato Mode is device-local (see store/knowly.tsx) and this
+ * preview only reads it — nothing here changes that semantics.
+ */
+function AppearanceLab({ s }: { s: Settings }) {
+  const motionOff = s.reducedMotion || s.potatoMode;
+  const ThemeIcon = s.theme === "dark" ? Moon : s.theme === "system" ? Monitor : Sun;
+  const themeLabel = s.theme === "dark" ? "Dark" : s.theme === "system" ? "System" : "Light";
+  const densityPad = s.density === "compact" ? "p-3" : s.density === "spacious" ? "p-6" : "p-4";
+  const densityGap =
+    s.density === "compact" ? "gap-2" : s.density === "spacious" ? "gap-4" : "gap-3";
+  const buttonH = s.buttonSize === "sm" ? 38 : s.buttonSize === "lg" ? 52 : 44;
+  const chips: [string, string][] = [
+    ["Theme", themeLabel],
+    ["Potato", s.potatoMode ? "On · this device" : "Off"],
+    ["Motion", motionOff ? "Off" : `${s.animationSpeed.toFixed(2)}\u00d7`],
+    ["Density", s.density],
+    ["Type", `${s.fontScale.toFixed(2)}\u00d7`],
+    ["Corners", `${s.radius.toFixed(2)}rem`],
+  ];
+  return (
+    <div className="px-5 py-5" role="region" aria-label="Appearance preview">
+      <div className="flex items-center justify-between gap-3">
+        <p className="eyebrow">Appearance lab</p>
+        <span className="chip font-mono tabular-nums">
+          <ThemeIcon className="size-3.5 text-primary" aria-hidden /> {themeLabel} theme
+        </span>
+      </div>
+      <div
+        aria-hidden
+        className={cn(
+          "mt-3 rounded-3xl border border-border bg-surface-2/60 p-3 sm:p-4",
+          !s.potatoMode && "dot-grid-soft",
+        )}
+      >
+        <div
+          className={cn(
+            "flex border border-border bg-surface transition-paper",
+            densityGap,
+            densityPad,
+            s.potatoMode ? "shadow-none" : "shadow-sheet",
+          )}
+          style={{ borderRadius: `${s.radius}rem` }}
+        >
+          <div className="hidden w-14 shrink-0 flex-col gap-2 sm:flex">
+            <span className="h-2.5 w-10 rounded-full bg-primary" />
+            <span className="h-2 w-full rounded-full bg-surface-hover" />
+            <span className="h-2 w-4/5 rounded-full bg-surface-hover" />
+            <span className="h-2 w-full rounded-full bg-surface-hover" />
+          </div>
+          <div className={cn("flex min-w-0 flex-1 flex-col", densityGap)}>
+            <p
+              className="font-display font-semibold tracking-[-0.02em]"
+              style={{ fontSize: `${1.25 * s.fontScale}rem`, lineHeight: 1.15 }}
+            >
+              Good evening, {s.displayName.trim() || "student"}
+            </p>
+            <p className="text-[13px] leading-5 text-muted-foreground">
+              {s.potatoMode
+                ? "Potato Mode: flat sheets, still motion, same library."
+                : "A bound sheet on warm paper, tuned exactly how you left it."}
+            </p>
+            {s.showProgressBars && (
+              <div className="h-2 overflow-hidden rounded-full bg-surface-2">
+                <div
+                  className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-(--motion-standard)"
+                  style={{ transform: "scaleX(0.62)" }}
+                />
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className="inline-flex items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground"
+                style={{ height: buttonH }}
+              >
+                Start review
+              </span>
+              <span
+                className="inline-flex items-center rounded-full border border-border bg-surface px-4 text-[13px] font-semibold"
+                style={{ height: buttonH }}
+              >
+                Library
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Current appearance settings">
+        {chips.map(([label, value]) => (
+          <li key={label} className="chip font-mono tabular-nums">
+            <span className="text-muted-foreground">{label}</span> {value}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2.5 text-[13px] leading-5 text-muted-foreground">
+        Live preview — every control below moves this sheet as you change it. Potato Mode applies on
+        this device only and stills all motion while it is on.
+      </p>
+    </div>
+  );
+}
 
 function SettingsPage() {
   const { state, updateSettings, setWallpaper, setAvatar, resetSettings, resetAll, importState } =
@@ -692,7 +815,7 @@ function SettingsPage() {
 
       <div className="space-y-9">
         {/* Profile banner, iOS Apple-Account style */}
-        <div className="panel anim-fade-up p-6 sm:p-7">
+        <div className="panel dot-grid-soft anim-fade-up p-6 sm:p-7">
           <div className="flex items-center gap-5">
             {avatarUrl ? (
               <img
@@ -710,6 +833,15 @@ function SettingsPage() {
                 {s.displayName || "Study Profile"}
               </p>
               <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{profileSubtitle}</p>
+              <p className="mt-3 flex flex-wrap gap-1.5">
+                <span className="chip font-mono tabular-nums">Goal {s.dailyGoal}/day</span>
+                <span className="chip font-mono tabular-nums">
+                  {s.focusSubjects.length} focus subject{s.focusSubjects.length === 1 ? "" : "s"}
+                </span>
+                <span className="chip font-mono tabular-nums">
+                  {state.decks.length} deck{state.decks.length === 1 ? "" : "s"} on this device
+                </span>
+              </p>
             </div>
           </div>
         </div>
@@ -805,8 +937,9 @@ function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setAvatar(null)}
-                  className="text-muted-foreground hover:text-foreground transition-colors"
+                  className="hit-44 grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-destructive"
                   title="Remove custom avatar"
+                  aria-label="Remove custom avatar"
                 >
                   <X className="size-4" />
                 </button>
@@ -973,6 +1106,23 @@ function SettingsPage() {
           title="Privacy"
           footer="These control what this device sends to friends. They are stored on this device only. Turning one off never deletes anything already shared."
         >
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-2/60 px-5 py-3">
+            <span className="flex items-center gap-2 text-[13px] font-medium">
+              <ShieldCheck className="size-4 text-primary" aria-hidden /> Sharing from this device
+            </span>
+            <span className="chip font-mono tabular-nums">
+              {
+                [
+                  privacyPrefs.showPresence,
+                  privacyPrefs.sendTyping,
+                  privacyPrefs.sendReadReceipts,
+                  privacyPrefs.shareActivity,
+                  privacyPrefs.joinLeagues,
+                ].filter(Boolean).length
+              }{" "}
+              of 5 on
+            </span>
+          </div>
           <ToggleRow
             icon={Eye}
             tint="--primary"
@@ -1138,7 +1288,7 @@ function SettingsPage() {
                   [next[index - 1], next[index]] = [next[index]!, next[index - 1]!];
                   set("sidebarGroups", next);
                 }}
-                className="grid size-8 place-items-center rounded-md border border-border text-muted-foreground disabled:opacity-30"
+                className="press grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface text-muted-foreground transition-paper hover:border-primary/40 hover:text-foreground disabled:opacity-30"
               >
                 <ArrowUp className="size-3.5" />
               </button>
@@ -1152,7 +1302,7 @@ function SettingsPage() {
                   [next[index + 1], next[index]] = [next[index]!, next[index + 1]!];
                   set("sidebarGroups", next);
                 }}
-                className="grid size-8 place-items-center rounded-md border border-border text-muted-foreground disabled:opacity-30"
+                className="press grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface text-muted-foreground transition-paper hover:border-primary/40 hover:text-foreground disabled:opacity-30"
               >
                 <ArrowDown className="size-3.5" />
               </button>
@@ -1175,6 +1325,7 @@ function SettingsPage() {
         </Group>
 
         <Group title="Appearance" footer="Density, type size and control size are yours to tune.">
+          <AppearanceLab s={s} />
           <ThemePicker />
           <div className="px-5 py-4">
             <p className="mb-2 text-[15px]">Document theme</p>
@@ -1546,7 +1697,7 @@ function SettingsPage() {
               <span className="flex items-center gap-1.5 text-muted-foreground">
                 <HardDrive className="size-3.5" aria-hidden /> Space Knowly is using
               </span>
-              <span className="font-medium tabular-nums">
+              <span className="font-mono font-medium tabular-nums">
                 {usage ? formatBytes(usage.usedBytes) : "measuring…"}
                 {usage?.quotaBytes ? ` of ${formatBytes(usage.quotaBytes)}` : ""}
               </span>
@@ -1589,7 +1740,7 @@ function SettingsPage() {
                 ).map(([label, bytes]) => (
                   <div key={label} className="flex items-center justify-between gap-2">
                     <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="font-medium tabular-nums">{formatBytes(bytes)}</dd>
+                    <dd className="font-mono font-medium tabular-nums">{formatBytes(bytes)}</dd>
                   </div>
                 ))}
               </dl>
@@ -1683,12 +1834,14 @@ function SettingsPage() {
                       setVersionTaps((count) => count + 1);
                     }
                   }}
-                  className="rounded-sm text-[15px] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                  className="rounded-sm font-mono text-[15px] font-medium tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   {__KNOWLY_VERSION__}
                 </button>
               ) : (
-                <p className="text-[15px] font-medium">{__KNOWLY_VERSION__}</p>
+                <p className="font-mono text-[15px] font-medium tabular-nums">
+                  {__KNOWLY_VERSION__}
+                </p>
               )}
             </div>
             <div>

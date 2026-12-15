@@ -5,6 +5,7 @@ import {
   BookPlus,
   Check,
   ClipboardCopy,
+  Download,
   FileJson,
   Sparkles,
   Wand2,
@@ -28,6 +29,7 @@ import { TYPE_LABELS } from "@/lib/answers";
 import { createId } from "@/lib/id";
 import { buildCoursePrompt, estimateCourseQuestions } from "@/lib/course-prompt";
 import { openImportPanel } from "@/lib/import-panel";
+import { downloadOrShare } from "@/lib/download-or-share";
 import { questionTypes } from "@/lib/schema";
 import { useSmartMode } from "@/hooks/useSmartMode";
 import { useKnowly } from "@/store/knowly";
@@ -672,11 +674,20 @@ function CourseForgePage() {
           )}
         </section>
 
-        <section className="panel flex min-h-[520px] flex-col overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4">
-            <div className="flex items-center gap-2">
-              <Sparkles className="size-4 text-primary" />
-              <h2 className="font-display text-lg font-semibold">Your course instructions</h2>
+        <section className="panel flex min-h-[520px] flex-col overflow-hidden border-t-4 border-t-primary/50">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Sparkles className="size-4 text-primary" aria-hidden />
+                <h2 className="font-display text-lg font-semibold">Your course instructions</h2>
+              </div>
+              <p className="mt-1 max-w-[52ch] text-xs leading-5 text-muted-foreground">
+                What your AI will read — exactly this text, nothing hidden. Knowly doesn&apos;t send
+                it anywhere; you copy or download it for the AI you already use.
+              </p>
+              <div className="mt-2.5">
+                <PromptTransparency prompt={prompt} />
+              </div>
             </div>
             <Button
               size="sm"
@@ -691,6 +702,24 @@ function CourseForgePage() {
                 off={<ClipboardCopy className="size-4" />}
               />
               {copied ? "Copied" : "Copy"}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="min-h-11"
+              disabled={smartMode.isLoading || needsFileProcessing}
+              onClick={async () => {
+                const result = await downloadOrShare(
+                  new Blob([prompt], { type: "text/plain" }),
+                  "knowly-course-prompt.txt",
+                );
+                if (result !== "cancelled")
+                  toast.success(
+                    result === "shared" ? "Prompt file shared" : "Prompt file downloaded",
+                  );
+              }}
+            >
+              <Download className="size-4" aria-hidden /> Download .txt
             </Button>
           </div>
           <pre className="dot-grid-soft min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-surface-2/40 p-5 font-mono text-xs leading-6 text-muted-foreground sm:p-6">
@@ -709,6 +738,32 @@ function CourseForgePage() {
         </section>
       </div>
     </AppPage>
+  );
+}
+
+/**
+ * Prompt transparency strip (AI Elements / prompt-kit vocabulary,
+ * reimplemented; 21st AI Composer 52982 "what the model will read"
+ * pattern): honest counts only — characters and words are exact, the
+ * token figure is labelled a rough estimate. No generation happens
+ * here; the learner copies or downloads the text for their own AI.
+ */
+function PromptTransparency({ prompt }: { prompt: string }) {
+  const words = prompt.trim() ? prompt.trim().split(/\s+/).length : 0;
+  const roughTokens = Math.ceil(prompt.length / 4);
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" aria-label="Prompt size">
+      <span className="chip font-mono tabular-nums">
+        {prompt.length.toLocaleString()} characters
+      </span>
+      <span className="chip font-mono tabular-nums">{words.toLocaleString()} words</span>
+      <span
+        className="chip font-mono tabular-nums"
+        title="Rough estimate only — every model counts differently"
+      >
+        ~{roughTokens.toLocaleString()} tokens (rough)
+      </span>
+    </div>
   );
 }
 

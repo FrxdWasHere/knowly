@@ -103,6 +103,32 @@ function Chip({
   );
 }
 
+/** Card header rhythm shared by the profile sections (Phase 6). */
+function SectionHead({
+  eyebrow,
+  title,
+  description,
+  icon,
+}: {
+  eyebrow: string;
+  title: string;
+  description?: string;
+  icon?: React.ReactNode;
+}) {
+  return (
+    <div className="border-b border-border px-5 py-5 sm:px-6">
+      <p className="eyebrow">{eyebrow}</p>
+      <h2 className="mt-1.5 flex items-center gap-3 font-display text-lg font-semibold tracking-tight">
+        {icon}
+        {title}
+      </h2>
+      {description && (
+        <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{description}</p>
+      )}
+    </div>
+  );
+}
+
 /** Turn my latest feed event into the card's "Recent Activity" line. */
 function recentActivityFromEvent(event: ActivityEvent): ProfileActivity {
   switch (event.action_type) {
@@ -586,24 +612,35 @@ function SocialProfilePage() {
         )}
 
         {/* Live preview — what your friends see, as you edit it. */}
-        <section aria-label="Profile card preview">
-          <ProfileCard
-            profile={previewProfile}
-            avatarUrl={avatarUrl}
-            status={user || isDemoSession ? "online" : "offline"}
-            activity={activity}
-            friendsCount={friendsCount}
-          />
-          <p className="mt-3 text-center text-xs leading-5 text-muted-foreground">
+        <section aria-label="Profile card preview" className="panel dot-grid-soft p-4 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <p className="eyebrow">Live preview</p>
+            <span className="chip font-mono tabular-nums">
+              {user || isDemoSession ? "Online" : "Offline"} · {friendsCount ?? 0} friend
+              {friendsCount === 1 ? "" : "s"}
+            </span>
+          </div>
+          <div className="anim-fade-in">
+            <ProfileCard
+              profile={previewProfile}
+              avatarUrl={avatarUrl}
+              status={user || isDemoSession ? "online" : "offline"}
+              activity={activity}
+              friendsCount={friendsCount}
+            />
+          </div>
+          <p className="mt-4 text-center text-xs leading-5 text-muted-foreground">
             Live preview — change anything below and the card updates instantly.
           </p>
         </section>
 
         {/* Identity */}
         <section className="panel overflow-hidden">
-          <div className="border-b border-border px-5 py-4 sm:px-6">
-            <h2 className="font-display text-lg font-semibold tracking-tight">Identity</h2>
-          </div>
+          <SectionHead
+            eyebrow="Who you are"
+            title="Identity"
+            description="Name, username and avatar — the parts friends recognise first."
+          />
           <div className="space-y-6 px-5 py-6 sm:px-6">
             <div className="panel-quiet flex flex-wrap items-center gap-4 px-5 py-4">
               <SocialAvatar
@@ -622,6 +659,15 @@ function SocialProfilePage() {
                   {[school.trim(), gradeLevel].filter(Boolean).join(" · ")
                     ? ` · ${[school.trim(), gradeLevel].filter(Boolean).join(" · ")}`
                     : ""}
+                </p>
+                <p className="mt-2.5 flex flex-wrap gap-1.5">
+                  <span className="chip font-mono tabular-nums">Goal {dailyGoal}/day</span>
+                  <span className="chip font-mono tabular-nums">
+                    {focusSubjects.length} focus subject{focusSubjects.length === 1 ? "" : "s"}
+                  </span>
+                  <span className="chip font-mono tabular-nums">
+                    {bio.length}/{BIO_MAX_LENGTH} bio
+                  </span>
                 </p>
               </div>
             </div>
@@ -734,7 +780,7 @@ function SocialProfilePage() {
                 </p>
               ) : usernameCheck ? (
                 <p className="mt-1.5 flex items-center gap-1 text-xs leading-5 text-muted-foreground">
-                  <Check className="size-3.5" aria-hidden /> {usernameCheck}
+                  <Check className="size-3.5 text-success" aria-hidden /> {usernameCheck}
                 </p>
               ) : (
                 <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
@@ -824,18 +870,16 @@ function SocialProfilePage() {
 
         {/* Customize — Discord-style, free for everyone. No paywall, no tiers. */}
         <section className="panel overflow-hidden">
-          <div className="border-b border-border px-5 py-4 sm:px-6">
-            <h2 className="flex items-center gap-3 font-display text-lg font-semibold tracking-tight">
+          <SectionHead
+            eyebrow="Make it yours"
+            title="Customize your profile"
+            description="Banners, theme colours, avatar frames, nameplates and effects — all free, for everyone. Your card above previews every choice as you make it."
+            icon={
               <span className="icon-tile size-9 bg-primary/10 text-primary">
                 <Palette className="size-4" aria-hidden />
-              </span>{" "}
-              Customize your profile
-            </h2>
-            <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-              Banners, theme colours, avatar frames, nameplates and effects — all free, for
-              everyone. Your card above previews every choice as you make it.
-            </p>
-          </div>
+              </span>
+            }
+          />
           <div className="space-y-7 px-5 py-6 sm:px-6">
             <div>
               <Label htmlFor="social-bio">About Me</Label>
@@ -849,7 +893,10 @@ function SocialProfilePage() {
                 onChange={(e) => setBio(e.target.value)}
               />
               <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-                {bio.length}/{BIO_MAX_LENGTH} characters — shown on your card under “About Me”.
+                <span className="font-mono tabular-nums">
+                  {bio.length}/{BIO_MAX_LENGTH}
+                </span>{" "}
+                characters — shown on your card under “About Me”.
               </p>
             </div>
 
@@ -1023,24 +1070,22 @@ function SocialProfilePage() {
 
         {/* Showcase */}
         <section className="panel overflow-hidden">
-          <div className="border-b border-border px-5 py-4 sm:px-6">
-            <h2 className="font-display text-lg font-semibold tracking-tight">
-              Showcase — what friends see
-            </h2>
-            <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-              Your XP and streaks, from your local progress. They sync to your online profile when
-              you save.
-            </p>
-          </div>
+          <SectionHead
+            eyebrow="Showcase"
+            title="What friends see"
+            description="Your XP and streaks, from your local progress. They sync to your online profile when you save."
+          />
           <div className="grid grid-cols-3 divide-x divide-border">
             {showcase.map(({ icon: Icon, label, value, suffix }) => (
               <div key={label} className="px-4 py-6 text-center">
-                <Icon className="mx-auto size-5 text-primary" aria-hidden />
-                <p className="mt-2 font-display text-2xl font-bold tracking-tight tabular-nums">
+                <span className="icon-tile mx-auto size-10 bg-primary/10 text-primary">
+                  <Icon className="size-5" aria-hidden />
+                </span>
+                <p className="kpi-value mt-3">
                   {value.toLocaleString()}
                   {suffix ?? ""}
                 </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">{label}</p>
+                <p className="kpi-label mt-1">{label}</p>
               </div>
             ))}
           </div>
@@ -1052,14 +1097,20 @@ function SocialProfilePage() {
           </p>
         )}
 
-        <div className="panel sticky bottom-4 z-10 space-y-2.5 p-3 shadow-float">
-          <Button size="lg" className="w-full" onClick={() => void save()} loading={saving}>
-            {saving ? "Saving…" : "Save social profile"}
-          </Button>
-          <p className="px-2 text-center text-xs leading-5 text-muted-foreground">
+        <div className="panel sticky bottom-4 z-10 p-3 shadow-float sm:flex sm:items-center sm:gap-4 sm:p-4">
+          <p className="px-2 pb-2.5 text-xs leading-5 text-muted-foreground sm:flex-1 sm:pb-0">
+            <span className="chip mr-2 align-middle font-mono">Local first</span>
             Saving also updates your local profile, so your name and avatar stay the same everywhere
             — online or offline.
           </p>
+          <Button
+            size="lg"
+            className="w-full shrink-0 shadow-lift sm:w-auto"
+            onClick={() => void save()}
+            loading={saving}
+          >
+            {saving ? "Saving…" : "Save social profile"}
+          </Button>
         </div>
       </div>
 

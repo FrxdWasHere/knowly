@@ -1087,14 +1087,15 @@ export function ChatHeaderBar({
 /* ------------------------------------------------------------------ */
 
 /**
- * One message as a Discord grouped row: full-width, left-aligned, no
- * bubble. At the start of a run (sender changed, or the day changed)
+ * One message as a paper bubble (21st Chat 28186, reimplemented):
+ * peer bubbles are paper sheets on the left, my own are coral-tinted
+ * on the right, system separators are grape. At the start of a run
+ * (sender changed, or the day changed)
  * the row shows the sender's avatar in the gutter and a header line
  * with the display name, verified badge when the profile carries one,
  * and the "Today at 10:00 AM" timestamp. Continuation messages in the
- * same run show text only, with a small clock time in the gutter that
- * appears on hover (desktop). Own messages render exactly like anyone
- * else's — Discord does not right-align or recolour them. The hover
+ * same run show the bubble only, with a small clock time in the gutter
+ * that appears on hover (desktop). The hover
  * area at the row's right end holds the react button, the actions menu
  * (reply / forward / pin / edit / delete) and, for others' messages,
  * Report; delivery/read receipts render under my own latest message.
@@ -1211,8 +1212,9 @@ function ChatMessageRow({
         // the row (-top-3), so give it a gap to sit in instead of
         // covering the previous message's last line. On md+ the
         // toolbar is hover-only and the dense spacing stays.
-        "group relative mt-3 flex scroll-mt-6 gap-3.5 px-4 pb-1 transition-colors hover:bg-surface-2/50 focus-within:bg-surface-2/50 sm:px-6 md:mt-0",
-        runStart ? "pt-4" : "pt-0.5",
+        "group relative mt-3 flex scroll-mt-6 gap-3 px-4 pb-1 sm:px-6 md:mt-0",
+        mine && "flex-row-reverse",
+        runStart ? "pt-4" : "pt-1",
       )}
     >
       <div className="w-11 shrink-0">
@@ -1251,9 +1253,19 @@ function ChatMessageRow({
           </time>
         )}
       </div>
-      <div className="min-w-0 flex-1">
+      <div
+        className={cn(
+          "flex min-w-0 max-w-[min(42rem,86%)] flex-1 flex-col sm:max-w-[min(42rem,78%)]",
+          mine ? "items-end" : "items-start",
+        )}
+      >
         {runStart && (
-          <p className="flex flex-wrap items-baseline gap-x-2.5">
+          <p
+            className={cn(
+              "mb-1.5 flex flex-wrap items-baseline gap-x-2.5 px-1",
+              mine && "flex-row-reverse text-right",
+            )}
+          >
             <span className="text-[15px] font-semibold text-foreground">{displayName}</span>
             {sender?.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
             <time dateTime={message.created_at} className="text-xs text-muted-foreground">
@@ -1274,57 +1286,71 @@ function ChatMessageRow({
           </button>
         )}
         {message.forwarded_from && (
-          <p className="mb-0.5 text-xs italic text-muted-foreground">Forwarded</p>
+          <p className="mb-1.5 inline-flex rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
+            Forwarded
+          </p>
         )}
-        {editing ? (
-          <ChatMessageEditor
-            message={message}
-            onSave={(body) => onSaveEdit?.(body)}
-            onCancel={() => onCancelEdit?.()}
-            saving={savingEdit}
-          />
-        ) : (
-          <ChatMarkdown
-            body={shareParts.text}
-            profilesByUsername={profilesByUsernameMap}
-            onMentionClick={onMentionClick}
-          />
-        )}
-        {shareParts.shareLink && (
-          <ShareMessageCard
-            title={shareTitleLine ?? "Shared content"}
-            label="Shared link — tap Open to view it"
-            url={shareParts.shareLink.url}
-            token={shareParts.shareLink.token}
-            onOpenShare={onOpenShare}
-          />
-        )}
-        {shareParts.demoShareId && (
-          <ShareMessageCard
-            title={demoShareResource?.title ?? shareTitleLine ?? "Shared content"}
-            label={
-              demoShareResource
-                ? `Shared ${SHARE_RESOURCE_LABELS[demoShareResource.resourceType]} — tap Open to view it`
-                : "Shared content"
-            }
-            onOpenDemoShare={
-              demoShareResource
-                ? () =>
-                    setDemoShare({ id: shareParts.demoShareId ?? "", resource: demoShareResource })
-                : undefined
-            }
-          />
-        )}
-        <ChatMessageMedia message={message} />
-        {(() => {
-          const url =
-            message.kind === "text" || !message.kind ? firstUrlInText(shareParts.text) : null;
-          if (!url) return null;
-          const preview = linkPreviews?.get(message.id);
-          if (preview) return <ChatLinkPreview preview={preview} />;
-          if (previewLoading?.has(message.id)) return <ChatLinkPreviewSkeleton />;
-          return null;
-        })()}
+        <div
+          className={cn(
+            "max-w-full rounded-[1.4rem] border px-4 py-3 shadow-sheet",
+            mine
+              ? "rounded-br-md border-primary/30 bg-primary/10"
+              : "rounded-bl-md border-border bg-surface",
+          )}
+        >
+          {editing ? (
+            <ChatMessageEditor
+              message={message}
+              onSave={(body) => onSaveEdit?.(body)}
+              onCancel={() => onCancelEdit?.()}
+              saving={savingEdit}
+            />
+          ) : (
+            <ChatMarkdown
+              body={shareParts.text}
+              profilesByUsername={profilesByUsernameMap}
+              onMentionClick={onMentionClick}
+            />
+          )}
+          {shareParts.shareLink && (
+            <ShareMessageCard
+              title={shareTitleLine ?? "Shared content"}
+              label="Shared link — tap Open to view it"
+              url={shareParts.shareLink.url}
+              token={shareParts.shareLink.token}
+              onOpenShare={onOpenShare}
+            />
+          )}
+          {shareParts.demoShareId && (
+            <ShareMessageCard
+              title={demoShareResource?.title ?? shareTitleLine ?? "Shared content"}
+              label={
+                demoShareResource
+                  ? `Shared ${SHARE_RESOURCE_LABELS[demoShareResource.resourceType]} — tap Open to view it`
+                  : "Shared content"
+              }
+              onOpenDemoShare={
+                demoShareResource
+                  ? () =>
+                      setDemoShare({
+                        id: shareParts.demoShareId ?? "",
+                        resource: demoShareResource,
+                      })
+                  : undefined
+              }
+            />
+          )}
+          <ChatMessageMedia message={message} />
+          {(() => {
+            const url =
+              message.kind === "text" || !message.kind ? firstUrlInText(shareParts.text) : null;
+            if (!url) return null;
+            const preview = linkPreviews?.get(message.id);
+            if (preview) return <ChatLinkPreview preview={preview} />;
+            if (previewLoading?.has(message.id)) return <ChatLinkPreviewSkeleton />;
+            return null;
+          })()}
+        </div>
         <ChatReactionsRow
           reactions={reactionsByMessage?.get(message.id) ?? []}
           myId={myId}
@@ -1552,11 +1578,11 @@ export function ChatMessageList({
                   role="separator"
                   aria-label="New messages"
                 >
-                  <span className="h-px flex-1 bg-primary/40" aria-hidden />
-                  <span className="rounded-full bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-sheet">
+                  <span className="h-px flex-1 bg-accent/40" aria-hidden />
+                  <span className="rounded-full bg-accent px-3 py-1 text-[11px] font-bold text-accent-foreground shadow-sheet">
                     New messages
                   </span>
-                  <span className="h-px flex-1 bg-primary/40" aria-hidden />
+                  <span className="h-px flex-1 bg-accent/40" aria-hidden />
                 </div>
               )}
               {dayChanged && (
@@ -1566,7 +1592,7 @@ export function ChatMessageList({
                   aria-label={formatDayLabel(message.created_at)}
                 >
                   <span className="h-px flex-1 bg-border" aria-hidden />
-                  <span className="chip bg-surface px-3 py-1 shadow-sheet">
+                  <span className="chip border-accent/30 bg-accent/10 px-3 py-1 text-accent shadow-sheet">
                     {formatDayLabel(message.created_at)}
                   </span>
                   <span className="h-px flex-1 bg-border" aria-hidden />
@@ -1914,7 +1940,7 @@ export function ChatComposer({
   };
 
   return (
-    <div className="relative m-3 mt-1 flex shrink-0 items-end gap-1.5 rounded-[24px] border border-border bg-surface p-2 shadow-lift transition-paper focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10 sm:mx-5 sm:mb-4">
+    <div className="relative m-3 mt-1 flex shrink-0 items-end gap-1.5 rounded-[26px] border border-border bg-surface p-2 shadow-lift transition-paper focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10 sm:mx-5 sm:mb-4">
       {popupOpen && (
         <div
           role="listbox"
@@ -1977,7 +2003,8 @@ export function ChatComposer({
         onClick={() => fileInputRef.current?.click()}
         disabled={disabled || sending}
         aria-label="Attach a photo, video or file"
-        className="press grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
+        title="Attach a photo, video or file"
+        className="press grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface-2 text-muted-foreground transition-paper hover:border-primary/40 hover:bg-primary/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
       >
         <Paperclip className="size-5" aria-hidden />
       </button>
@@ -2082,6 +2109,17 @@ export function ChatComposer({
         className="min-h-11 resize-none border-0 bg-transparent px-2 py-2.5 shadow-none hover:border-transparent focus-visible:border-transparent focus-visible:ring-0"
         aria-label="Message"
       />
+      {value.length > 0 && (
+        <span
+          aria-hidden
+          className={cn(
+            "mb-3 hidden shrink-0 font-mono text-[11px] tabular-nums sm:block",
+            value.length > 1800 ? "font-bold text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {value.length.toLocaleString()}/2,000
+        </span>
+      )}
       <Button
         type="button"
         size="icon"

@@ -20,6 +20,7 @@ import {
 import { LIBRARY_PAGE_SIZE } from "@/lib/social/library-logic";
 import { useKnowly } from "@/store/knowly";
 import { useAuth } from "@/store/auth-context";
+import { FacetChips, FancyEmpty, SearchChip } from "./library-study-ui";
 
 export const Route = createFileRoute("/_authenticated/library")({
   head: () => ({
@@ -169,42 +170,34 @@ function PublicLibraryPage() {
       />
 
       {!configured ? (
-        <div className="empty-state">
-          <span className="icon-tile size-12 bg-primary/10 text-primary">
-            <Globe className="size-5" aria-hidden />
-          </span>
-          <h2 className="font-display text-xl font-semibold text-foreground">
-            The library isn&apos;t set up here yet
-          </h2>
-          <p className="max-w-md text-sm leading-6">
-            The public library needs Supabase configured on this device — the online account that
-            syncs your library. Until then, everything below stays offline and your solo study works
-            exactly as before.
-          </p>
-        </div>
+        <FancyEmpty
+          icon={<Globe className="size-6" aria-hidden />}
+          title="The library isn't set up here yet"
+        >
+          The public library needs Supabase configured on this device — the online account that
+          syncs your library. Until then, everything below stays offline and your solo study works
+          exactly as before.
+        </FancyEmpty>
       ) : !user ? (
-        <div className="empty-state">
-          <span className="icon-tile size-12 bg-primary/10 text-primary">
-            <Library className="size-5" aria-hidden />
-          </span>
-          <h2 className="font-display text-xl font-semibold text-foreground">
-            Sign in to browse the library
-          </h2>
-          <p className="max-w-md text-sm leading-6">
-            Published decks live on your Knowly account, so the library follows you between devices.
-            Sign in from the account page, then come back here.
-          </p>
-          <Link to="/account" className="mt-2 inline-block">
-            <Button size="sm">Go to account &amp; sign in</Button>
-          </Link>
-        </div>
+        <FancyEmpty
+          icon={<Library className="size-6" aria-hidden />}
+          title="Sign in to browse the library"
+          action={
+            <Link to="/account" className="mt-2 inline-block">
+              <Button size="sm">Go to account &amp; sign in</Button>
+            </Link>
+          }
+        >
+          Published decks live on your Knowly account, so the library follows you between devices.
+          Sign in from the account page, then come back here.
+        </FancyEmpty>
       ) : loading ? (
         <div aria-busy="true" aria-label="Loading the public library">
           <p className="sr-only">Loading the public library…</p>
           <div className="space-y-4">
-            <div className="skeleton h-11 w-full" />
-            <div className="skeleton h-36 w-full" />
-            <div className="skeleton h-36 w-full" />
+            <div className="skeleton-shimmer h-11 rounded-full" />
+            <div className="skeleton-shimmer h-36 rounded-[1.25rem]" />
+            <div className="skeleton-shimmer h-36 rounded-[1.25rem]" />
           </div>
         </div>
       ) : (
@@ -233,60 +226,56 @@ function PublicLibraryPage() {
           </div>
 
           <section
-            className="panel-quiet flex flex-wrap items-end gap-4 p-4 sm:p-5"
+            className="space-y-3 rounded-[calc(var(--radius)+10px)] border-[1.5px] border-border bg-surface p-4 shadow-sheet sm:p-5"
             aria-label="Library filters"
           >
-            <div>
-              <label htmlFor="library-subject" className="eyebrow">
-                Subject
-              </label>
-              <select
-                id="library-subject"
-                value={subject}
-                onChange={(e) => {
-                  setSubject(e.target.value);
-                  setPage(0);
-                }}
-                className="mt-2 block min-h-11 rounded-full border border-input bg-surface px-4 py-2 text-sm shadow-sheet"
-              >
-                <option value="">All subjects</option>
-                {subjects.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <span className="eyebrow">Sort by</span>
-              <div className="mt-2 flex gap-2" role="group" aria-label="Sort library">
-                <Button
-                  size="sm"
-                  variant={sort === "recent" ? "default" : "outline"}
-                  aria-pressed={sort === "recent"}
-                  onClick={() => {
-                    setSort("recent");
-                    setPage(0);
-                  }}
-                >
-                  Newest
-                </Button>
-                <Button
-                  size="sm"
-                  variant={sort === "most-remixed" ? "default" : "outline"}
-                  aria-pressed={sort === "most-remixed"}
-                  onClick={() => {
-                    setSort("most-remixed");
-                    setPage(0);
-                  }}
-                >
-                  Most remixed
-                </Button>
+            <FacetChips
+              label="Subject"
+              facets={subjects.map((s) => ({ value: s, count: 0 }))}
+              selected={subject === "" ? null : subject}
+              onSelect={(value) => {
+                setSubject(value ?? "");
+                setPage(0);
+              }}
+              totalCount={total}
+              allLabel="All subjects"
+              showCounts={false}
+            />
+            <div className="flex flex-wrap items-end gap-4">
+              <div>
+                <span className="eyebrow">Sort by</span>
+                <div className="mt-2 flex gap-2" role="group" aria-label="Sort library">
+                  <Button
+                    size="sm"
+                    className="min-h-11"
+                    variant={sort === "recent" ? "default" : "outline"}
+                    aria-pressed={sort === "recent"}
+                    onClick={() => {
+                      setSort("recent");
+                      setPage(0);
+                    }}
+                  >
+                    Newest
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="min-h-11"
+                    variant={sort === "most-remixed" ? "default" : "outline"}
+                    aria-pressed={sort === "most-remixed"}
+                    onClick={() => {
+                      setSort("most-remixed");
+                      setPage(0);
+                    }}
+                  >
+                    Most remixed
+                  </Button>
+                </div>
               </div>
+              <p className="sticker-chip ml-auto bg-surface-2 font-mono tabular-nums text-foreground">
+                {total} {total === 1 ? "deck" : "decks"} published
+              </p>
             </div>
-            <p className="chip ml-auto">
-              {total} {total === 1 ? "deck" : "decks"} published
-            </p>
+            <SearchChip query={debouncedQ} onClear={() => setQ("")} />
           </section>
 
           {selected && (
@@ -303,26 +292,41 @@ function PublicLibraryPage() {
           )}
 
           {decks.length === 0 && !loadError ? (
-            <div className="empty-state">
-              <span className="icon-tile size-12 bg-primary/10 text-primary">
-                <Globe className="size-5" aria-hidden />
-              </span>
-              <h2 className="font-display text-xl font-semibold text-foreground">
-                Nothing here yet
-              </h2>
-              <p className="max-w-md text-sm leading-6">
-                {debouncedQ
-                  ? `No published decks match “${debouncedQ}” — try different words, or clear the search.`
-                  : subject
-                    ? `No published decks under “${subject}” — try another subject, or be the first to publish one.`
-                    : "No one has published a deck yet — be the first. Open one of your decks and hit “Publish to library”."}
-              </p>
-              <Link to="/decks" className="mt-2 inline-block">
-                <Button size="sm">Go to my decks</Button>
-              </Link>
-            </div>
+            <FancyEmpty
+              icon={<Globe className="size-6" aria-hidden />}
+              title="Nothing here yet"
+              action={
+                <span className="mt-2 flex flex-wrap justify-center gap-2">
+                  {(debouncedQ || subject) && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11"
+                      onClick={() => {
+                        setQ("");
+                        setSubject("");
+                        setPage(0);
+                      }}
+                    >
+                      Clear search &amp; subject
+                    </Button>
+                  )}
+                  <Link to="/decks">
+                    <Button size="sm" className="min-h-11">
+                      Go to my decks
+                    </Button>
+                  </Link>
+                </span>
+              }
+            >
+              {debouncedQ
+                ? `No published decks match “${debouncedQ}” — try different words, or clear the search.`
+                : subject
+                  ? `No published decks under “${subject}” — try another subject, or be the first to publish one.`
+                  : "No one has published a deck yet — be the first. Open one of your decks and hit “Publish to library”."}
+            </FancyEmpty>
           ) : (
-            <div className="space-y-4 stagger">
+            <div className="desk-grid space-y-4 rounded-[1.5rem] border-[1.5px] border-border bg-surface-2/50 p-2 shadow-sheet stagger sm:p-3">
               {decks.map((deck) => (
                 <PublishedDeckCard
                   key={deck.id}
@@ -342,23 +346,25 @@ function PublicLibraryPage() {
 
           {totalPages > 1 && (
             <nav
-              className="panel-quiet flex flex-wrap items-center justify-between gap-2 p-3"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[calc(var(--radius)+6px)] border-[1.5px] border-border bg-surface p-3 shadow-sheet"
               aria-label="Library pages"
             >
               <Button
                 variant="outline"
                 size="sm"
+                className="min-h-11"
                 disabled={page === 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
               >
                 Previous
               </Button>
-              <p className="text-sm text-muted-foreground">
+              <p className="font-mono text-xs tabular-nums text-muted-foreground">
                 Page {page + 1} of {totalPages} · {LIBRARY_PAGE_SIZE} per page
               </p>
               <Button
                 variant="outline"
                 size="sm"
+                className="min-h-11"
                 disabled={page >= totalPages - 1}
                 onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
               >

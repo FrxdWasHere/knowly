@@ -82,7 +82,7 @@ function ModuleForge() {
         title="Module Forge"
         description="Hand-build a standalone module block by block. You can add checkpoints, examples and activity squares in the editor."
       />
-      <div className="panel space-y-4 p-6">
+      <div className="panel space-y-4 border-t-4 border-t-primary/50 p-6 shadow-lift">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Title</Label>
@@ -133,9 +133,15 @@ function ModuleForge() {
             className="min-h-20"
           />
         </div>
-        <Button onClick={forge} disabled={!title.trim()}>
-          <Hammer className="size-4" /> Forge module
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button onClick={forge} disabled={!title.trim()}>
+            <Hammer className="size-4" aria-hidden /> Forge module
+          </Button>
+          <p className="text-xs leading-5 text-muted-foreground">
+            Starts as one markdown block — add checkpoints, examples and activities in the editor.
+            Nothing leaves this device.
+          </p>
+        </div>
       </div>
     </div>
   );
