@@ -2170,7 +2170,13 @@ function NotebookEditorPage() {
         `${notebook.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "notebook"}.json`,
       );
       if (result === "cancelled") return;
-      toast.success(result === "shared" ? "Notebook copy shared" : "Notebook copy saved");
+      toast.success(
+        result === "shared"
+          ? "Notebook copy shared"
+          : result === "downloaded"
+            ? "Notebook copy saved"
+            : "Notebook copy download requested — check your files",
+      );
     } catch {
       toast.error("Couldn't save the notebook copy");
     } finally {

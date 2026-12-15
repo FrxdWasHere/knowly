@@ -13,6 +13,7 @@ import { displayAnswer } from "@/lib/interactive";
 import { xpForAnswer } from "@/lib/gamification";
 import { cardStage, isCardActive, weakness, type SrsCard } from "@/lib/srs";
 import { deckToolReturnDestination } from "@/lib/deck-tool-navigation";
+import { isInsideDialog } from "@/lib/keyboard-ownership";
 import { cn } from "@/lib/utils";
 import type { AnswerRecord, Deck, Question } from "@/lib/types";
 import { FlipReveal, FancyEmpty, KeyHint, ScaleProgress, StageFrame } from "./library-study-ui";
@@ -415,6 +416,10 @@ function CramRun({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (done) return;
+      // Dialogs above the route (e.g. the command palette) own the
+      // keyboard while focus is inside them; no shortcut commits
+      // behind one.
+      if (isInsideDialog(e.target)) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       if (
