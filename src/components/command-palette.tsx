@@ -110,7 +110,7 @@ export function buildPaletteContentGroups(
     },
     {
       heading: "Courses",
-      items: courses
+      items: (courses ?? [])
         .filter((course) => !course.archived)
         .map((course) => ({
           id: course.id,
@@ -123,7 +123,7 @@ export function buildPaletteContentGroups(
     },
     {
       heading: "Modules",
-      items: modules
+      items: (modules ?? [])
         .filter((module) => !module.archived)
         .map((module) => ({
           id: module.id,

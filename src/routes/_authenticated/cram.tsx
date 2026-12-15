@@ -434,7 +434,7 @@ function CramRun({
     const answered = answers.current.length;
     const pct = answered ? Math.round((hits / answered) * 100) : 0;
     return (
-      <div className="desk-grid anim-fade-up mx-auto max-w-xl rounded-[1.5rem] border-[1.5px] border-border bg-surface p-8 text-center shadow-sheet sm:p-10">
+      <div className="desk-grid anim-fade-up mx-auto max-w-xl rounded-[1.5rem] border-[1.5px] border-border bg-surface p-6 text-center shadow-sheet sm:p-12">
         <span className="icon-tile mx-auto size-14 rotate-[-3deg] border-[1.5px] border-foreground bg-primary/10 text-primary shadow-[3px_3px_0_var(--shadow-ink)]">
           <Flame className="size-7" />
         </span>

@@ -3287,15 +3287,4 @@
     animation: none;
     display: none;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .skeleton-shimmer::after {
-      animation: none;
-      display: none;
-    }
-    .flash-inner,
-    .sticker-card,
-    .lesson-node {
-      transition: none;
-    }
-  }
 }

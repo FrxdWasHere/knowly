@@ -1575,7 +1575,7 @@ function HeartBar({ hearts }: { hearts: number }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="kpi-tile border-[1.5px] border-border bg-surface-2 p-3 sm:p-5">
+    <div className="kpi-tile panel-quiet p-3 sm:p-5">
       <p className="font-display text-lg font-bold leading-tight tabular-nums tracking-tight">
         {value}
       </p>
