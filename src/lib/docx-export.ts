@@ -45,6 +45,7 @@ import {
 import { LETTERS, examOptionLabel, examQuestionLabel, printableAnswer } from "@/lib/exam-print";
 import { displayAnswerLetter } from "@/lib/question-display";
 import { TYPE_LABELS } from "@/lib/answers";
+import { contentBlockPlainText, isContentBlockType } from "@/lib/content-blocks";
 import { courseStats, decksForCourse } from "@/lib/courses";
 import {
   buildDocxPaperArt,
@@ -1696,6 +1697,20 @@ async function blockChildren(
           design,
           { fill, borderColor: border },
           block.highlightedText,
+          warnings,
+          undefined,
+          bodyFontSizeHalfPoints,
+        ),
+      );
+    } else if (isContentBlockType(block.type)) {
+      // Text/graphic blocks export in their revealed plain-text form,
+      // matching print: steps shown, answers marked.
+      out.push(
+        ...safeMarkdownToDocx(
+          contentBlockPlainText(block),
+          design,
+          {},
+          undefined,
           warnings,
           undefined,
           bodyFontSizeHalfPoints,

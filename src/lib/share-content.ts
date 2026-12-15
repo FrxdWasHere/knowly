@@ -14,6 +14,12 @@ import type { ExamOptions, ExamTheme } from "@/lib/exam-print";
 import { shuffleArray } from "@/lib/answers";
 import { createId } from "@/lib/id";
 import { validateQuestionsJson } from "@/lib/schema";
+import {
+  CONTENT_BLOCK_TYPES,
+  buildContentData,
+  contentBlockDataSchema,
+  isContentBlockType,
+} from "@/lib/content-blocks";
 
 export const SHARE_RESOURCE_TYPES = [
   "deck",
@@ -71,6 +77,7 @@ const sharedBlockSchema = z.object({
   alt: z.string().optional(),
   caption: z.string().optional(),
   questionId: z.string().optional(),
+  content: contentBlockDataSchema.optional(),
 });
 
 const sharedAssessmentSchema = z.object({
@@ -416,6 +423,7 @@ export function createViewerModuleCopy(
     "divider",
     "checkpoint",
     "activity",
+    ...CONTENT_BLOCK_TYPES,
   ] as const;
   const blocks: CourseBlock[] = (resource.payload.blocks ?? []).map((block) => {
     // Activity blocks are title-only: the snapshot deliberately strips the
@@ -449,6 +457,9 @@ export function createViewerModuleCopy(
     if (type === "checkpoint" && block.questionId) {
       const freshQuestionId = questionIdMap.get(block.questionId);
       if (freshQuestionId) copied.questionId = freshQuestionId;
+    }
+    if (isContentBlockType(type) && block.content) {
+      copied.content = buildContentData(type, block.content);
     }
     return copied;
   });
@@ -586,6 +597,9 @@ function publicBlock(block: CourseBlock): SharedBlock {
     if (url) shared.url = url;
     if (block.alt) shared.alt = block.alt;
     if (block.caption) shared.caption = block.caption;
+  }
+  if (isContentBlockType(block.type) && block.content) {
+    shared.content = structuredClone(block.content);
   }
   return shared;
 }

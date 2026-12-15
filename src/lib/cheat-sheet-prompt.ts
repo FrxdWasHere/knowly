@@ -1,4 +1,5 @@
 import { jsonFileRule, mathPromptSection, SAMPLE_NOTE, STRICT_FORMAT_RULES } from "./prompt";
+import { contentBlockPlainText, isContentBlockType } from "./content-blocks";
 import type { Course, CourseBlock, Module } from "./types";
 import {
   CHEAT_SHEET_MAX_POINTS_PER_SECTION,
@@ -277,6 +278,9 @@ export function materialFromBlocks(blocks: CourseBlock[]): string {
     if (block.type === "markdown" || block.type === "callout" || block.type === "example") {
       const head = block.title ? `${block.title}: ` : "";
       if (block.markdown?.trim()) parts.push(`${head}${block.markdown.trim()}`);
+    } else if (isContentBlockType(block.type)) {
+      const text = contentBlockPlainText(block);
+      if (text.trim()) parts.push(text);
     }
   }
   return parts.join("\n\n");

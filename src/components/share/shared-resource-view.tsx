@@ -20,6 +20,9 @@ import {
 import { MathText } from "@/components/math/math-text";
 import { QuestionPractice } from "@/components/questions/question-practice";
 import { ModuleMarkdownText } from "@/components/module-markdown-lazy";
+import { ContentBlockView } from "@/components/blocks/content-block-view";
+import { buildContentData, isContentBlockType } from "@/lib/content-blocks";
+import type { CourseBlock } from "@/lib/types";
 import { SharedThemeToggle } from "@/components/share/shared-theme-toggle";
 import { AppShell, PageHeader, type SharedDeckTool } from "@/components/app-shell";
 import type { SharedModuleTool } from "@/lib/shared-view-tools";
@@ -328,6 +331,16 @@ function ContentBlocks({
   return (
     <div className="space-y-4">
       {blocks.map((block) => {
+        if (isContentBlockType(block.type) && block.content) {
+          const courseBlock: CourseBlock = {
+            id: block.id,
+            type: block.type,
+            title: block.title,
+            markdown: block.markdown,
+            content: buildContentData(block.type, block.content),
+          };
+          return <ContentBlockView key={block.id} block={courseBlock} />;
+        }
         if (block.type === "divider") {
           return <hr key={block.id} className="border-border" />;
         }

@@ -7,6 +7,7 @@ import {
   STRICT_FORMAT_RULES,
 } from "./prompt";
 import { SAMPLE_COURSE_JSON } from "./course-schema";
+import { CONTENT_BLOCK_PROMPT_TEXT } from "./content-blocks";
 import { lengthBudgetFor } from "./length-detail";
 import type { Difficulty, QuestionType } from "./types";
 
@@ -108,15 +109,16 @@ const LESSON_SHAPE = `{
 }`;
 
 const BLOCK_SHAPE = `{
-  "type": "markdown" | "callout" | "example" | "image" | "checkpoint" | "divider",  // required
-  "markdown": string,                                  // required for markdown, callout and example
+  "type": "markdown" | "callout" | "example" | "image" | "checkpoint" | "divider" | "timeline" | "worked-problem" | "comparison-table" | "flowchart" | "chart" | "reading-passage" | "vocabulary" | "formula" | "mind-map" | "scenario",  // required
+  "markdown": string,                                  // required for markdown, callout and example; optional one-line intro on content blocks
   "highlightedText": string[],                         // exact visible passages to emphasize when a block has key ideas
   "tone": "info" | "tip" | "warning" | "definition",  // required for callout
-  "title": string,                                     // required for callout and example
+  "title": string,                                     // required for callout, example and content blocks
   "url": string,                                       // required for image — a full image address
   "alt": string,                                       // required for image — what the image shows
   "caption": string,                                   // required for image
-  "questionId": string                                 // required for checkpoint — must match the "id" of a question in the same lesson
+  "questionId": string,                                // required for checkpoint — must match the "id" of a question in the same lesson
+  "content": object                                    // required for the ten content block types — shapes below, add as needed
 }`;
 
 /* A complete single lesson, used by the lesson-expansion prompt. */
@@ -338,10 +340,9 @@ ${mathPromptSection(o.smartModeEnabled ? {} : o).trim()}
 
 ${courseLengthInstructions(lengthSliderValue, o.smartModeEnabled)}
 
-LAYOUT & EQUATIONS
+LAYOUT
 - Write the course description, unit summaries, lesson summaries, lesson content, callouts, examples and objectives in the same Markdown the editor expects.
-- The module viewer and its printed version both typeset LaTeX, so every equation in a summary, lesson, callout, example, objective, hint, explanation or concept label should be real LaTeX: inline $…$ or display $$…$$.
-- Use LaTeX for units and scientific notation ($3.00 \\times 10^8\\,\\text{m/s}$, $6.626 \\times 10^{-34}\\, \\text{J s}$) and for chemical formulas when you need them ($H_2O$, $CO_2$, $C_6H_{12}O_6$).
+- Add the structured content blocks (timeline, comparison table, flowchart, chart, formula, vocabulary, worked problem, reading passage, mind map, scenario) as needed, wherever they fit a lesson better than prose.
 
 OUTPUT RULES
 ${jsonFileRule("knowly-course.json")}
@@ -374,6 +375,8 @@ ${LESSON_SHAPE}
 
 BLOCK OBJECT — one entry per piece of the lesson, in reading order
 ${BLOCK_SHAPE}
+
+${CONTENT_BLOCK_PROMPT_TEXT}
 
 ASSESSMENT OBJECT — used by a module quiz and the final exam
 ${ASSESSMENT_SHAPE}
@@ -444,6 +447,8 @@ SCHEMA — the complete lesson object
 BLOCK OBJECT — one entry per piece of the lesson, in reading order
 ${BLOCK_SHAPE}
 
+${CONTENT_BLOCK_PROMPT_TEXT}
+
 In prose markdown, callout and example blocks, select one or two of the most important visible definitions, causal ideas, or takeaways in "highlightedText" whenever a short passage merits emphasis. Each passage must match exact text in that block, without Markdown markers or LaTeX. Avoid whole paragraphs, code, equations, and cross-paragraph passages; omit the field only when no short passage merits emphasis.
 
 QUESTION OBJECT — every question uses this shape
@@ -457,6 +462,5 @@ ${SAMPLE_LESSON_JSON}
 
 Write ${Math.max(1, o.questionsPerLesson)} checkpoint questions with explanations and concept labels.
 Use markdown in content fields. No markdown fences around the JSON.
-Write any equation in the lesson body, hints, explanations or concept labels as real LaTeX — inline $…$ or display $$…$$ — including units and chemical formulas.
-Escape backslashes so the JSON stays valid (e.g. \\\\times in the raw file).`;
+${mathPromptSection(o).trim()}`;
 }

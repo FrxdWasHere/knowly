@@ -1,0 +1,850 @@
+import { useMemo, useState } from "react";
+import {
+  ArrowDown,
+  BookOpen,
+  Check,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  GitBranch,
+  Lightbulb,
+  RotateCcw,
+  X,
+} from "lucide-react";
+import { MathText } from "@/components/math/math-text";
+import { Button } from "@/components/ui/button";
+import { CONTENT_BLOCK_LABELS, isContentBlockType } from "@/lib/content-blocks";
+import { shuffleDisplayList } from "@/lib/question-display";
+import { cn } from "@/lib/utils";
+import type {
+  BlockChoiceQuestion,
+  ChartContent,
+  ComparisonTableContent,
+  CourseBlock,
+  FlowchartContent,
+  FormulaContent,
+  MindMapContent,
+  ReadingPassageContent,
+  ScenarioContent,
+  TimelineContent,
+  VocabularyContent,
+  WorkedProblemContent,
+} from "@/lib/types";
+
+/* ------------------------------------------------------------------ *
+ * Renderer for the ten text/graphic content blocks.
+ *
+ * One component, three surfaces: course lessons, module reading and
+ * shared resources use the interactive screen variant; print papers
+ * use the print variant, where every reveal is open and answers are
+ * marked (the answer-key form). All state is local; nothing here
+ * touches the network. Motion is transform/opacity only through the
+ * shared motion tokens, so reduced-motion and Potato Mode govern it.
+ * ------------------------------------------------------------------ */
+
+export function ContentBlockView({
+  block,
+  variant = "screen",
+}: {
+  block: CourseBlock;
+  variant?: "screen" | "print";
+}) {
+  if (!isContentBlockType(block.type) || !block.content) return null;
+  const print = variant === "print";
+  return (
+    <section
+      aria-label={block.title || CONTENT_BLOCK_LABELS[block.type]}
+      className={cn(print ? "rounded-lg border border-border p-4" : "panel p-4 sm:p-5")}
+    >
+      <p className="mb-1 text-xs font-semibold text-primary">{CONTENT_BLOCK_LABELS[block.type]}</p>
+      {block.title && (
+        <h3 className="mb-2 text-base font-semibold">
+          <MathText text={block.title} />
+        </h3>
+      )}
+      {block.markdown && (
+        <p className="mb-3 text-sm leading-6 text-foreground/90">
+          <MathText text={block.markdown} />
+        </p>
+      )}
+      {block.type === "timeline" && <TimelineView content={block.content as TimelineContent} />}
+      {block.type === "worked-problem" && (
+        <WorkedProblemView content={block.content as WorkedProblemContent} print={print} />
+      )}
+      {block.type === "comparison-table" && (
+        <ComparisonTableView content={block.content as ComparisonTableContent} print={print} />
+      )}
+      {block.type === "flowchart" && <FlowchartView content={block.content as FlowchartContent} />}
+      {block.type === "chart" && (
+        <ChartView blockId={block.id} content={block.content as ChartContent} print={print} />
+      )}
+      {block.type === "reading-passage" && (
+        <ReadingPassageView
+          blockId={block.id}
+          content={block.content as ReadingPassageContent}
+          print={print}
+        />
+      )}
+      {block.type === "vocabulary" && (
+        <VocabularyView content={block.content as VocabularyContent} print={print} />
+      )}
+      {block.type === "formula" && <FormulaView content={block.content as FormulaContent} />}
+      {block.type === "mind-map" && <MindMapView content={block.content as MindMapContent} />}
+      {block.type === "scenario" && (
+        <ScenarioView content={block.content as ScenarioContent} print={print} />
+      )}
+    </section>
+  );
+}
+
+/* ------------------------------- timeline ------------------------------- */
+
+function TimelineView({ content }: { content: TimelineContent }) {
+  return (
+    <ol className="relative ml-2 space-y-4 border-l-2 border-border pl-5">
+      {content.events.map((event, index) => (
+        <li key={index} className="relative">
+          <span
+            aria-hidden
+            className="absolute -left-[1.65rem] top-1 size-3 rotate-45 rounded-[2px] border-2 border-background bg-primary"
+          />
+          <p className="font-mono text-xs font-semibold tabular-nums text-primary">
+            <MathText text={event.date} />
+          </p>
+          <p className="font-medium">
+            <MathText text={event.label} />
+          </p>
+          {event.detail && (
+            <p className="text-sm leading-6 text-muted-foreground">
+              <MathText text={event.detail} />
+            </p>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/* ---------------------------- worked problem ---------------------------- */
+
+function WorkedProblemView({ content, print }: { content: WorkedProblemContent; print: boolean }) {
+  const [revealed, setRevealed] = useState(print ? content.steps.length : 0);
+  const [hintShown, setHintShown] = useState(print);
+  const done = revealed >= content.steps.length;
+  return (
+    <div className="space-y-3">
+      <p className="text-sm leading-6">
+        <MathText text={content.problem} />
+      </p>
+      {content.hint &&
+        (hintShown ? (
+          <p className="rounded-lg bg-primary/5 px-3 py-2 text-sm">
+            <Lightbulb className="mr-1.5 inline size-4 text-primary" aria-hidden />
+            <MathText text={content.hint} />
+          </p>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="min-h-11"
+            onClick={() => setHintShown(true)}
+          >
+            Show hint
+          </Button>
+        ))}
+      <ol className="space-y-2">
+        {content.steps.slice(0, revealed).map((step, index) => (
+          <li key={index} className="rounded-lg border border-border bg-surface-2/50 px-3 py-2">
+            <p className="text-xs font-semibold text-primary">
+              <MathText text={step.title || `Step ${index + 1}`} />
+            </p>
+            <p className="text-sm leading-6">
+              <MathText text={step.body} />
+            </p>
+          </li>
+        ))}
+      </ol>
+      {!print && !done && (
+        <Button
+          type="button"
+          size="sm"
+          className="min-h-11"
+          onClick={() => setRevealed((n) => Math.min(n + 1, content.steps.length))}
+        >
+          Reveal step {revealed + 1} of {content.steps.length}
+          <ChevronRight className="size-4" aria-hidden />
+        </Button>
+      )}
+      {(done || print) && content.answer && (
+        <p className="rounded-lg border border-success/50 bg-success/[0.07] px-3 py-2 text-sm font-medium">
+          Answer: <MathText text={content.answer} />
+        </p>
+      )}
+      {!print && done && content.steps.length > 0 && (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="min-h-11"
+          onClick={() => setRevealed(0)}
+        >
+          <RotateCcw className="size-4" aria-hidden /> Hide steps and retry
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/* --------------------------- comparison table --------------------------- */
+
+function ComparisonTableView({
+  content,
+  print,
+}: {
+  content: ComparisonTableContent;
+  print: boolean;
+}) {
+  const [recall, setRecall] = useState(false);
+  const [shown, setShown] = useState<Set<string>>(new Set());
+  const cellKey = (row: number, col: number) => `${row}:${col}`;
+  const toggleCell = (key: string) =>
+    setShown((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  return (
+    <div className="space-y-3">
+      {!print && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="min-h-11"
+          aria-pressed={recall}
+          onClick={() => {
+            setRecall((v) => !v);
+            setShown(new Set());
+          }}
+        >
+          {recall ? (
+            <Eye className="size-4" aria-hidden />
+          ) : (
+            <EyeOff className="size-4" aria-hidden />
+          )}
+          {recall ? "Show all cells" : "Hide cells for recall"}
+        </Button>
+      )}
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr>
+              <th
+                scope="col"
+                className="border border-border bg-surface-2/60 px-3 py-2 text-left font-semibold"
+              />
+              {content.columns.map((column, index) => (
+                <th
+                  key={index}
+                  scope="col"
+                  className="border border-border bg-surface-2/60 px-3 py-2 text-left font-semibold"
+                >
+                  <MathText text={column} />
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {content.rows.map((row, rowIndex) => (
+              <tr key={rowIndex}>
+                <th scope="row" className="border border-border px-3 py-2 text-left font-medium">
+                  <MathText text={row.label} />
+                </th>
+                {content.columns.map((_, colIndex) => {
+                  const value = row.cells[colIndex] ?? "";
+                  const hidden =
+                    recall && !print && value !== "" && !shown.has(cellKey(rowIndex, colIndex));
+                  return (
+                    <td key={colIndex} className="border border-border px-3 py-2 align-top">
+                      {hidden ? (
+                        <button
+                          type="button"
+                          className="min-h-11 w-full rounded-md bg-muted/60 px-2 text-xs font-medium text-muted-foreground"
+                          aria-label={`Reveal ${row.label}, ${content.columns[colIndex]}`}
+                          onClick={() => toggleCell(cellKey(rowIndex, colIndex))}
+                        >
+                          Tap to reveal
+                        </button>
+                      ) : (
+                        <MathText text={value} />
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------ flowchart ------------------------------- */
+
+function FlowchartView({ content }: { content: FlowchartContent }) {
+  return (
+    <ol className="flex flex-col items-stretch gap-0 sm:items-center">
+      {content.steps.map((step, index) => (
+        <li key={index} className="flex flex-col items-stretch sm:items-center">
+          {index > 0 && (
+            <ArrowDown className="mx-auto my-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
+          )}
+          <div
+            className={cn(
+              "w-full max-w-md border-2 px-4 py-2.5 text-center",
+              step.kind === "decision"
+                ? "border-primary/60 bg-primary/[0.06] [clip-path:polygon(12px_0,calc(100%-12px)_0,100%_50%,calc(100%-12px)_100%,12px_100%,0_50%)]"
+                : step.kind === "start" || step.kind === "end"
+                  ? "rounded-full border-foreground/40 bg-surface-2/60"
+                  : "rounded-lg border-border bg-surface",
+            )}
+          >
+            <p className="text-sm font-medium">
+              {step.kind === "decision" && (
+                <GitBranch className="mr-1.5 inline size-4 text-primary" aria-hidden />
+              )}
+              <MathText text={step.label} />
+            </p>
+            {step.detail && (
+              <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                <MathText text={step.detail} />
+              </p>
+            )}
+            {step.branch && (
+              <p className="mt-1 font-mono text-xs text-primary">
+                <MathText text={step.branch} />
+              </p>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/* -------------------------------- chart --------------------------------- */
+
+const CHART_COLORS = [
+  "#c1282e",
+  "#8a4ada",
+  "#1f7a5c",
+  "#d97706",
+  "#2563eb",
+  "#db2777",
+  "#0f766e",
+  "#7c3aed",
+];
+
+function ChartView({
+  blockId,
+  content,
+  print,
+}: {
+  blockId: string;
+  content: ChartContent;
+  print: boolean;
+}) {
+  const max = Math.max(...content.values.map((v) => Math.abs(v)), 1);
+  const total = content.values.reduce((sum, v) => sum + Math.max(v, 0), 0) || 1;
+  return (
+    <div className="space-y-4">
+      {content.chartType === "bar" && (
+        <div className="space-y-2" role="img" aria-label={chartSummary(content)}>
+          {content.labels.map((label, index) => (
+            <div key={index} className="flex items-center gap-3 text-sm">
+              <span className="w-28 shrink-0 truncate text-right font-medium">
+                <MathText text={label} />
+              </span>
+              <span className="h-6 flex-1 overflow-hidden rounded-md bg-muted/50">
+                <span
+                  className="block h-full rounded-md"
+                  style={{
+                    width: `${Math.max(2, (Math.abs(content.values[index]) / max) * 100)}%`,
+                    background: CHART_COLORS[index % CHART_COLORS.length],
+                  }}
+                />
+              </span>
+              <span className="w-16 shrink-0 font-mono text-xs tabular-nums">
+                {content.values[index]}
+                {content.unit ? ` ${content.unit}` : ""}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {content.chartType === "line" && <LineChart content={content} />}
+      {content.chartType === "pie" && (
+        <div className="flex flex-wrap items-center gap-5">
+          <svg
+            viewBox="0 0 100 100"
+            className="size-36 shrink-0"
+            role="img"
+            aria-label={chartSummary(content)}
+          >
+            {pieSlices(content.values, total).map((slice, index) => (
+              <path
+                key={index}
+                d={slice}
+                fill={CHART_COLORS[index % CHART_COLORS.length]}
+                stroke="var(--surface)"
+                strokeWidth="1"
+              />
+            ))}
+          </svg>
+          <ul className="space-y-1 text-sm">
+            {content.labels.map((label, index) => (
+              <li key={index} className="flex items-center gap-2">
+                <span
+                  aria-hidden
+                  className="size-3 shrink-0 rounded-[3px]"
+                  style={{ background: CHART_COLORS[index % CHART_COLORS.length] }}
+                />
+                <MathText text={label} />
+                <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                  {content.values[index]}
+                  {content.unit ? ` ${content.unit}` : ""} ·{" "}
+                  {Math.round((Math.max(content.values[index], 0) / total) * 100)}%
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(content.questions ?? []).map((question, index) => (
+        <ChoiceQuestion
+          key={index}
+          seed={`${blockId}-chart-${index}`}
+          question={question}
+          print={print}
+        />
+      ))}
+    </div>
+  );
+}
+
+function chartSummary(content: ChartContent): string {
+  return content.labels
+    .map((label, i) => `${label}: ${content.values[i]}${content.unit ? ` ${content.unit}` : ""}`)
+    .join(", ");
+}
+
+function pieSlices(values: number[], total: number): string[] {
+  let angle = -90;
+  return values.map((value) => {
+    const sweep = (Math.max(value, 0) / total) * 360;
+    const start = polar(50, 50, 48, angle);
+    angle += sweep;
+    const end = polar(50, 50, 48, angle);
+    const large = sweep > 180 ? 1 : 0;
+    return sweep >= 359.9
+      ? `M 50 2 A 48 48 0 1 1 49.9 2 Z`
+      : `M 50 50 L ${start.x} ${start.y} A 48 48 0 ${large} 1 ${end.x} ${end.y} Z`;
+  });
+}
+
+function polar(cx: number, cy: number, r: number, degrees: number) {
+  const rad = (degrees * Math.PI) / 180;
+  return { x: (cx + r * Math.cos(rad)).toFixed(2), y: (cy + r * Math.sin(rad)).toFixed(2) };
+}
+
+function LineChart({ content }: { content: ChartContent }) {
+  const width = 560;
+  const height = 220;
+  const pad = 36;
+  const min = Math.min(0, ...content.values);
+  const max = Math.max(...content.values, min + 1);
+  const x = (i: number) => pad + (i / Math.max(content.values.length - 1, 1)) * (width - pad * 2);
+  const y = (v: number) => height - pad - ((v - min) / (max - min)) * (height - pad * 2);
+  const points = content.values.map((v, i) => `${x(i)},${y(v)}`).join(" ");
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="w-full"
+      role="img"
+      aria-label={chartSummary(content)}
+    >
+      <line
+        x1={pad}
+        y1={height - pad}
+        x2={width - pad}
+        y2={height - pad}
+        stroke="currentColor"
+        strokeOpacity="0.35"
+      />
+      <line
+        x1={pad}
+        y1={pad}
+        x2={pad}
+        y2={height - pad}
+        stroke="currentColor"
+        strokeOpacity="0.35"
+      />
+      <polyline
+        points={points}
+        fill="none"
+        stroke={CHART_COLORS[0]}
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+      {content.values.map((value, index) => (
+        <g key={index}>
+          <circle cx={x(index)} cy={y(value)} r="4" fill={CHART_COLORS[1]} />
+          <text
+            x={x(index)}
+            y={y(value) - 10}
+            textAnchor="middle"
+            fontSize="12"
+            fill="currentColor"
+          >
+            {value}
+            {content.unit ?? ""}
+          </text>
+          <text
+            x={x(index)}
+            y={height - pad + 18}
+            textAnchor="middle"
+            fontSize="12"
+            fill="currentColor"
+            opacity="0.7"
+          >
+            {content.labels[index]}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/* --------------------------- choice questions --------------------------- */
+
+function ChoiceQuestion({
+  seed,
+  question,
+  print,
+}: {
+  seed: string;
+  question: BlockChoiceQuestion;
+  print: boolean;
+}) {
+  const options = useMemo(
+    () => shuffleDisplayList(question.options, seed),
+    [question.options, seed],
+  );
+  const [picked, setPicked] = useState<string | null>(null);
+  return (
+    <fieldset className="rounded-lg border border-border bg-surface-2/40 px-3 py-3">
+      <legend className="px-1 text-sm font-medium">
+        <MathText text={question.question} />
+      </legend>
+      <div className="mt-1 space-y-1.5">
+        {options.map((option) => {
+          const isAnswer = option === question.answer;
+          const isPicked = picked === option;
+          const revealed = print || picked !== null;
+          return (
+            <button
+              key={option}
+              type="button"
+              disabled={print}
+              aria-pressed={isPicked}
+              onClick={() => setPicked(option)}
+              className={cn(
+                "flex min-h-11 w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-sm",
+                revealed && isAnswer
+                  ? "border-success/60 bg-success/[0.08] font-medium"
+                  : revealed && isPicked
+                    ? "border-destructive/60 bg-destructive/[0.06]"
+                    : "border-border bg-surface hover:border-primary/50",
+              )}
+            >
+              {revealed && isAnswer ? (
+                <Check className="size-4 shrink-0 text-success" aria-hidden />
+              ) : revealed && isPicked ? (
+                <X className="size-4 shrink-0 text-destructive" aria-hidden />
+              ) : (
+                <span aria-hidden className="size-4 shrink-0" />
+              )}
+              <MathText text={option} />
+            </button>
+          );
+        })}
+      </div>
+      {(print || picked !== null) && question.explanation && (
+        <p className="mt-2 text-sm leading-6 text-muted-foreground" role="status">
+          <MathText text={question.explanation} />
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/* ---------------------------- reading passage --------------------------- */
+
+function ReadingPassageView({
+  blockId,
+  content,
+  print,
+}: {
+  blockId: string;
+  content: ReadingPassageContent;
+  print: boolean;
+}) {
+  const lines = content.passage.split("\n");
+  const [active, setActive] = useState<number | null>(null);
+  const activeQuestion = active !== null ? content.questions?.[active] : undefined;
+  return (
+    <div className="space-y-4">
+      <div className="rounded-lg border border-border bg-surface-2/40 px-4 py-3">
+        <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-primary">
+          <BookOpen className="size-4" aria-hidden /> Passage
+        </p>
+        <ol className="space-y-1 text-sm leading-6">
+          {lines.map((line, index) => {
+            const lineNumber = index + 1;
+            const highlighted =
+              activeQuestion?.lineStart !== undefined &&
+              lineNumber >= activeQuestion.lineStart &&
+              lineNumber <= (activeQuestion.lineEnd ?? activeQuestion.lineStart);
+            return (
+              <li
+                key={index}
+                className={cn("flex gap-3 rounded px-1", highlighted && "bg-primary/10")}
+              >
+                <span
+                  aria-hidden
+                  className="w-6 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground"
+                >
+                  {lineNumber}
+                </span>
+                <span>
+                  <MathText text={line} />
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      {(content.questions ?? []).map((question, index) => (
+        <div key={index} onFocus={() => setActive(index)} onClick={() => setActive(index)}>
+          {question.lineStart !== undefined && (
+            <p className="mb-1 font-mono text-xs text-muted-foreground">
+              Lines {question.lineStart}
+              {question.lineEnd && question.lineEnd !== question.lineStart
+                ? `–${question.lineEnd}`
+                : ""}
+            </p>
+          )}
+          <ChoiceQuestion seed={`${blockId}-passage-${index}`} question={question} print={print} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------ vocabulary ------------------------------ */
+
+function VocabularyView({ content, print }: { content: VocabularyContent; print: boolean }) {
+  const [hidden, setHidden] = useState<Set<number>>(new Set());
+  const toggle = (index: number) =>
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  return (
+    <ul className="divide-y divide-border">
+      {content.entries.map((entry, index) => {
+        const isHidden = !print && hidden.has(index);
+        return (
+          <li key={index} className="py-3 first:pt-0 last:pb-0">
+            <p className="font-semibold">
+              <MathText text={entry.word} />
+              {entry.pronunciation && (
+                <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">
+                  {entry.pronunciation}
+                </span>
+              )}
+              {!print && (
+                <button
+                  type="button"
+                  className="ml-3 inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary"
+                  aria-pressed={isHidden}
+                  onClick={() => toggle(index)}
+                >
+                  {isHidden ? (
+                    <Eye className="size-3.5" aria-hidden />
+                  ) : (
+                    <EyeOff className="size-3.5" aria-hidden />
+                  )}
+                  {isHidden ? "Show meaning" : "Hide meaning"}
+                </button>
+              )}
+            </p>
+            {isHidden ? (
+              <p className="text-sm text-muted-foreground">Say the meaning out loud, then check.</p>
+            ) : (
+              <>
+                <p className="text-sm leading-6">
+                  <MathText text={entry.definition} />
+                </p>
+                {entry.example && (
+                  <p className="text-sm italic leading-6 text-muted-foreground">
+                    <MathText text={entry.example} />
+                  </p>
+                )}
+              </>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/* ------------------------------- formula -------------------------------- */
+
+function FormulaView({ content }: { content: FormulaContent }) {
+  return (
+    <div className="space-y-3">
+      <p className="rounded-lg border border-border bg-surface-2/50 px-4 py-4 text-center text-lg">
+        <MathText text={`$$${content.latex}$$`} />
+      </p>
+      {content.variables.length > 0 && (
+        <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+          {content.variables.map((variable, index) => (
+            <div key={index} className="flex items-baseline gap-2">
+              <dt className="shrink-0 font-medium">
+                <MathText text={`$${variable.symbol}$`} />
+              </dt>
+              <dd className="text-muted-foreground">
+                <MathText text={variable.meaning} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {content.example && (
+        <p className="text-sm leading-6">
+          <span className="font-semibold">Example: </span>
+          <MathText text={content.example} />
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------- mind map ------------------------------- */
+
+function MindMapView({ content }: { content: MindMapContent }) {
+  return (
+    <div className="space-y-4">
+      <p className="mx-auto w-fit max-w-full rounded-full border-2 border-primary/60 bg-primary/[0.07] px-5 py-2 text-center font-semibold">
+        <MathText text={content.center} />
+      </p>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {content.branches.map((branch, index) => (
+          <li
+            key={index}
+            className="rounded-lg border border-border bg-surface-2/40 px-4 py-3"
+            style={{ borderTop: `4px solid ${CHART_COLORS[index % CHART_COLORS.length]}` }}
+          >
+            <p className="font-medium">
+              <MathText text={branch.label} />
+            </p>
+            {branch.children && branch.children.length > 0 && (
+              <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-sm leading-6 text-muted-foreground">
+                {branch.children.map((child, childIndex) => (
+                  <li key={childIndex}>
+                    <MathText text={child} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* ------------------------------- scenario ------------------------------- */
+
+function ScenarioView({ content, print }: { content: ScenarioContent; print: boolean }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  return (
+    <div className="space-y-3">
+      <p className="text-sm leading-6">
+        <MathText text={content.situation} />
+      </p>
+      <div className="space-y-2">
+        {content.choices.map((choice, index) => {
+          const isPicked = picked === index;
+          const showOutcome = print || isPicked;
+          return (
+            <div key={index}>
+              <button
+                type="button"
+                disabled={print}
+                aria-pressed={isPicked}
+                onClick={() => setPicked(index)}
+                className={cn(
+                  "min-h-11 w-full rounded-md border px-3 py-2 text-left text-sm font-medium",
+                  isPicked
+                    ? "border-primary/70 bg-primary/[0.07]"
+                    : "border-border bg-surface hover:border-primary/50",
+                )}
+              >
+                <MathText text={choice.label} />
+                {print && choice.verdict && (
+                  <span className="ml-2 font-mono text-xs text-muted-foreground">
+                    ({choice.verdict})
+                  </span>
+                )}
+              </button>
+              {showOutcome && (
+                <p
+                  role="status"
+                  className={cn(
+                    "mt-1.5 rounded-lg px-3 py-2 text-sm leading-6",
+                    choice.verdict === "best"
+                      ? "bg-success/[0.08]"
+                      : choice.verdict === "poor"
+                        ? "bg-destructive/[0.06]"
+                        : "bg-surface-2/60",
+                  )}
+                >
+                  <MathText text={choice.outcome} />
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {!print && picked !== null && (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="min-h-11"
+          onClick={() => setPicked(null)}
+        >
+          <RotateCcw className="size-4" aria-hidden /> Try another choice
+        </Button>
+      )}
+    </div>
+  );
+}

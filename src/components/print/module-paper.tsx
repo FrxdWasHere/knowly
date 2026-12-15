@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import { MathText } from "@/components/math/math-text";
+import { ContentBlockView } from "@/components/blocks/content-block-view";
+import { isContentBlockType } from "@/lib/content-blocks";
 import { ModuleMarkdownText } from "@/components/module-markdown";
 import {
   examOptionLabel,
@@ -535,6 +537,7 @@ type ModuleUnitData =
   | { kind: "divider" }
   | { kind: "checkpoint"; questionId: string; number: number }
   | { kind: "activity"; block: CourseBlock; index: number }
+  | { kind: "content-block"; block: CourseBlock }
   | { kind: "notes"; text: string; first?: boolean }
   | { kind: "answer-header" }
   | { kind: "answer-item"; number: number; questionId: string };
@@ -558,6 +561,7 @@ const UNIT_SPACE: Partial<Record<ModuleUnitData["kind"], number>> = {
   divider: 12,
   checkpoint: 14,
   activity: 10,
+  "content-block": 12,
   notes: 16,
   "answer-header": 22,
   "answer-item": 6,
@@ -715,6 +719,8 @@ function buildUnits(
         push({ kind: "activity", block, index: activityIndex });
         break;
       default:
+        // text/graphic content blocks print whole, in revealed form
+        if (isContentBlockType(block.type)) push({ kind: "content-block", block });
         break;
     }
   }
@@ -1999,6 +2005,8 @@ function UnitView({
         </div>
       );
     }
+    case "content-block":
+      return <ContentBlockView block={data.block} variant="print" />;
     case "notes":
       return (
         <div className="pl-3.5" style={{ borderLeft: `3px solid ${withAlpha(accentHex, 33)}` }}>

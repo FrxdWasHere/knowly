@@ -28,6 +28,13 @@ import { validateQuestionsJson, questionTypes } from "@/lib/schema";
 import { useKnowly } from "@/store/knowly";
 import { LabelChips, LabelPickerDialog } from "@/components/binder/label-picker";
 import { MathText } from "@/components/math/math-text";
+import { ContentBlockEditor } from "@/components/blocks/content-block-editor";
+import {
+  CONTENT_BLOCK_LABELS,
+  CONTENT_BLOCK_TYPES,
+  defaultContentFor,
+  isContentBlockType,
+} from "@/lib/content-blocks";
 import type { Course, CourseBlock, CourseLesson, CourseModule, Question } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -650,6 +657,27 @@ function LessonEditor({
                   <Plus className="size-3.5" /> {type}
                 </Button>
               ))}
+              {CONTENT_BLOCK_TYPES.map((type) => (
+                <Button
+                  key={type}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setBlocks([
+                      ...lesson.blocks,
+                      {
+                        id: createId(),
+                        type,
+                        title: CONTENT_BLOCK_LABELS[type],
+                        content: defaultContentFor(type),
+                      },
+                    ])
+                  }
+                >
+                  <Plus className="size-3.5" /> {CONTENT_BLOCK_LABELS[type]}
+                </Button>
+              ))}
             </div>
           </div>
 
@@ -772,7 +800,9 @@ function BlockEditor({
           <option value="definition">Definition</option>
         </select>
       )}
-      {block.type === "image" ? (
+      {isContentBlockType(block.type) ? (
+        <ContentBlockEditor block={block} onChange={(patch) => onChange({ ...block, ...patch })} />
+      ) : block.type === "image" ? (
         <div className="space-y-2">
           <Input
             value={block.url ?? ""}
