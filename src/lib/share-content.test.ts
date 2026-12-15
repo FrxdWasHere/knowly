@@ -12,6 +12,8 @@ import {
   buildPrintExamShareSnapshot,
   normalizeInviteEmails,
   parseShareSnapshot,
+  repairViewerModuleCopy,
+  validateShareSnapshot,
 } from "./share-content";
 import { buildLearningPath } from "./learning-paths";
 import type { CheatSheet } from "./cheat-sheets";
@@ -787,5 +789,110 @@ describe("share content", () => {
 
     expect(parsed).not.toBeNull();
     expect(parsed?.modules?.[0]?.lessons[0]?.id).toBeUndefined();
+  });
+
+  it("validateShareSnapshot names unfinished structured fields before publishing", () => {
+    const module = {
+      id: "m1",
+      title: "Draft",
+      subject: "History",
+      color: "#3158a7",
+      emoji: "📘",
+      tags: [],
+      isSTEM: false,
+      needsEquations: false,
+      needsGraphs: false,
+      objectives: [],
+      blocks: [
+        {
+          id: "b1",
+          type: "timeline" as const,
+          content: {
+            events: [
+              { date: "1900", label: "Start" },
+              { date: "", label: "" },
+            ],
+          },
+        },
+      ],
+      questions: [],
+      linkedDeckIds: [],
+      estimatedMinutes: 15,
+      difficulty: 2 as const,
+      createdAt: 1,
+      updatedAt: 1,
+    } satisfies Module;
+    const errors = validateShareSnapshot(buildModuleShareSnapshot(module));
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.join(" ")).toContain("blocks.0.content.events.1");
+    const finished = {
+      ...module,
+      blocks: [
+        {
+          id: "b1",
+          type: "timeline" as const,
+          content: {
+            events: [
+              { date: "1900", label: "Start" },
+              { date: "1950", label: "Later" },
+            ],
+          },
+        },
+      ],
+    } satisfies Module;
+    expect(validateShareSnapshot(buildModuleShareSnapshot(finished))).toEqual([]);
+  });
+
+  it("repairViewerModuleCopy restores payloads a legacy copy dropped, keeping edits", () => {
+    const snapshotModule = {
+      id: "m2",
+      title: "Shared",
+      subject: "Biology",
+      color: "#3158a7",
+      emoji: "📘",
+      tags: [],
+      isSTEM: false,
+      needsEquations: false,
+      needsGraphs: false,
+      objectives: [],
+      blocks: [
+        {
+          id: "b1",
+          type: "timeline" as const,
+          title: "Events",
+          content: {
+            events: [
+              { date: "1900", label: "Start" },
+              { date: "1950", label: "Later" },
+            ],
+          },
+        },
+        { id: "b2", type: "markdown" as const, markdown: "My edited note" },
+      ],
+      questions: [],
+      linkedDeckIds: [],
+      estimatedMinutes: 15,
+      difficulty: 2 as const,
+      createdAt: 1,
+      updatedAt: 1,
+    } satisfies Module;
+    const resource = {
+      title: "Shared",
+      resourceType: "module" as const,
+      payload: buildModuleShareSnapshot(snapshotModule),
+    };
+    const legacy: Module = {
+      ...snapshotModule,
+      id: "shared-x",
+      blocks: [
+        { id: "b1", type: "markdown", markdown: "1900 — Start" },
+        { id: "b2", type: "markdown", markdown: "My edited note" },
+      ],
+    };
+    const repaired = repairViewerModuleCopy(legacy, resource);
+    expect(repaired?.blocks[0].type).toBe("timeline");
+    expect(repaired?.blocks[0].content).toBeTruthy();
+    expect(repaired?.blocks[1].markdown).toBe("My edited note");
+    expect(repaired && repairViewerModuleCopy(repaired, resource)).toBeNull();
   });
 });

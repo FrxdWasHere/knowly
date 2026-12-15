@@ -1,6 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MathText } from "@/components/math/math-text";
+import { ContentBlockView } from "@/components/blocks/content-block-view";
+import { ContentBlockEditor } from "@/components/blocks/content-block-editor";
+import {
+  CONTENT_BLOCK_LABELS,
+  CONTENT_BLOCK_TYPES,
+  defaultContentFor,
+  isContentBlockType,
+} from "@/lib/content-blocks";
 import { QuestionPractice } from "@/components/questions/question-practice";
 import { ModuleMarkdownText } from "@/components/module-markdown-lazy";
 import { OutlineList } from "@/components/reading-outline";
@@ -326,7 +334,14 @@ function ModuleEditor() {
               ? { id, type: "checkpoint", questionId: `q_${id}` }
               : type === "divider"
                 ? { id, type: "divider" }
-                : { id, type: "image", url: "", alt: "", caption: "" };
+                : isContentBlockType(type)
+                  ? {
+                      id,
+                      type,
+                      title: CONTENT_BLOCK_LABELS[type],
+                      content: defaultContentFor(type),
+                    }
+                  : { id, type: "image", url: "", alt: "", caption: "" };
     patch({ blocks: [...module.blocks, block] });
     // ensure a checkpoint question exists
     if (type === "checkpoint") {
@@ -726,6 +741,11 @@ function ModuleEditor() {
           <Button size="sm" variant="outline" onClick={importActivity}>
             <Plus className="size-4" /> Activity square
           </Button>
+          {CONTENT_BLOCK_TYPES.map((type) => (
+            <Button key={type} size="sm" variant="outline" onClick={() => addBlock(type)}>
+              <Plus className="size-4" /> {CONTENT_BLOCK_LABELS[type]}
+            </Button>
+          ))}
         </div>
       )}
 
@@ -901,6 +921,7 @@ function BlockView({
             placeholder="Activity title"
           />
         )}
+        {isContentBlockType(block.type) && <ContentBlockEditor block={block} onChange={onChange} />}
       </div>
     );
   }
@@ -1017,6 +1038,9 @@ function BlockView({
         )}
       </div>
     );
+  }
+  if (isContentBlockType(block.type)) {
+    return <ContentBlockView block={block} />;
   }
   if (block.type === "activity") {
     const deck = decks.find((d) => d.id === block.markdown);

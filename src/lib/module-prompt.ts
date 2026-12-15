@@ -1,12 +1,14 @@
 import { lengthBudgetFor } from "./length-detail";
 import {
   jsonFileRule,
+  mathPromptSection,
   QUESTION_SCHEMA_TEXT,
   SAMPLE_NOTE,
   STRICT_FORMAT_RULES,
   TUTOR_RULES,
 } from "./prompt";
 import { SAMPLE_MODULE_JSON } from "./module-schema";
+import { CONTENT_BLOCK_PROMPT_TEXT } from "./content-blocks";
 
 export interface ModulePromptBlurb {
   title: string;
@@ -196,22 +198,23 @@ CHAPTER AND SECTION ORGANIZATION
 - Give each chapter a meaningful purpose. Avoid arbitrary headings, one-paragraph fragments, and splitting a single concept across disconnected blocks.
 
 CONTENT BLOCKS
-Use the existing module block types in reading order:
+Use the module block types in reading order:
 1. {"type":"markdown","markdown":"…"} — chapter framing and section prose, with the heading hierarchy above.
 2. {"type":"callout","tone":"info|tip|warning|definition","title":"…","markdown":"…"} — occasional key definitions, misconceptions, or useful reminders. Use selectively; prose should carry the teaching.
 3. {"type":"example","title":"…","markdown":"…"} — a worked example or practical scenario that demonstrates the reasoning.
 4. {"type":"checkpoint","questionId":"q1"} — a question placed immediately after relevant teaching, matched to a question id.
 5. {"type":"divider"} — only when a clear visual break helps.
+6. The structured content blocks below — add as needed, wherever they fit the section better than prose.
 Do not let callouts, questions, or short blocks replace the explanatory textbook prose.
+
+${CONTENT_BLOCK_PROMPT_TEXT}
 
 AI-SELECTED KEY PASSAGES
 - On prose markdown, callout and example blocks, select one or two especially important visible passages in "highlightedText" whenever the block contains a clear key definition, causal idea, or useful takeaway. Omit the field only when no short passage merits emphasis; do not add highlights mechanically.
 - Each entry must be an exact, contiguous phrase from the rendered text in that same block, written as plain text without Markdown markers or LaTeX. Avoid selecting text across paragraph boundaries, equations, or code.
 - Choose no more than two passages per section.
 
-EQUATIONS & NOTATION
-- Use LaTeX whenever the subject calls for equations or scientific notation: inline as $…$ or displayed as $$…$$.
-- Keep ordinary words outside math delimiters. Escape backslashes so the JSON remains valid (for example, \\\\frac in the raw JSON file). Do not fake equations with plain text or put equations in code blocks.
+${mathPromptSection({}).trim()}
 
 CALL-OUTS REQUESTED BY THE LEARNER
 ${smartModeEnabled ? "No callouts are preselected by the prompt engine. Decide whether callouts add value to this material; choose their number, content, and tone yourself." : "Include every requested callout below as a titled callout block, preserving its intended takeaway while adapting any wording needed for accuracy. Use the suggested tone when appropriate. Add other callouts only when they provide clear educational value.\n" + (blurbSpec || "  (None specified. Add a callout only when it has clear educational value.)")}
@@ -254,7 +257,7 @@ SCHEMA — the complete module object
 
 BLOCK OBJECT
 {
-  "type": "markdown" | "callout" | "example" | "image" | "checkpoint" | "divider" | "activity",
+  "type": "markdown" | "callout" | "example" | "image" | "checkpoint" | "divider" | "activity" | "timeline" | "worked-problem" | "comparison-table" | "flowchart" | "chart" | "reading-passage" | "vocabulary" | "formula" | "mind-map" | "scenario",
   "markdown": string,
   "highlightedText": string[], // exact visible passages to emphasize when a block has key ideas
   "tone": "info" | "tip" | "warning" | "definition",
@@ -263,7 +266,8 @@ BLOCK OBJECT
   "alt": string,
   "caption": string,
   "questionId": string,
-  "deckId": string
+  "deckId": string,
+  "content": object // required for the ten content block types — shapes above, add as needed
 }
 
 QUESTION OBJECT

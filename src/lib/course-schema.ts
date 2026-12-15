@@ -2,25 +2,11 @@ import { z } from "zod";
 import { DECK_COLORS } from "./defaults";
 import { questionSchema, validateDeckJson } from "./schema";
 import { createId } from "./id";
-import type { Course, CourseAssessment, CourseBlock, CourseLesson, CourseModule } from "./types";
+import { buildCourseBlocks, courseBlockSchema } from "./content-blocks";
+import type { Course, CourseAssessment, CourseLesson, CourseModule } from "./types";
 
-export const courseBlockSchema = z.object({
-  id: z.string().optional(),
-  type: z.enum(["markdown", "callout", "example", "image", "checkpoint", "divider", "activity"]),
-  markdown: z.string().optional(),
-  highlightedText: z
-    .array(z.string().min(1))
-    .optional()
-    .describe("Exact visible phrases to highlight in the block's rendered text."),
-  tone: z.enum(["info", "tip", "warning", "definition"]).optional(),
-  title: z.string().optional(),
-  url: z.string().optional(),
-  alt: z.string().optional(),
-  caption: z.string().optional(),
-  questionId: z.string().optional(),
-  /** activity squares: id of the deck this activity points at (original device) */
-  deckId: z.string().optional(),
-});
+export { courseBlockSchema };
+
 
 export const courseLessonSchema = z.object({
   id: z.string().optional(),
@@ -107,27 +93,6 @@ function buildQuestions(
   return result.deck?.questions ?? [];
 }
 
-function buildBlocks(raw: z.infer<typeof courseBlockSchema>[]): CourseBlock[] {
-  return raw.map((block) => {
-    const built: CourseBlock = {
-      id: block.id || uid(),
-      type: block.type,
-      markdown: block.markdown,
-      highlightedText: block.highlightedText,
-      tone: block.tone,
-      title: block.title,
-      url: block.url,
-      alt: block.alt,
-      caption: block.caption,
-      questionId: block.questionId,
-    };
-    // activity squares carry the deck id in the markdown field internally
-    if (block.type === "activity") {
-      built.markdown = block.deckId || block.markdown;
-    }
-    return built;
-  });
-}
 
 function buildAssessment(
   raw: z.infer<typeof courseAssessmentSchema> | undefined,
@@ -195,7 +160,7 @@ export function validateCourseJson(raw: string): CourseValidationResult {
         summary: lesson.summary,
         objectives: lesson.objectives,
         estimatedMinutes: lesson.estimatedMinutes,
-        blocks: buildBlocks(lesson.blocks),
+        blocks: buildCourseBlocks(lesson.blocks, uid),
         questions,
         linkedDeckIds: lesson.linkedDeckIds,
       };
@@ -319,6 +284,18 @@ export const SAMPLE_COURSE_JSON = `{
               "title": "Why cholesterol matters",
               "markdown": "At body temperature cholesterol packs the tails and stiffens the bilayer; in the cold it keeps them apart so the membrane stays flexible.",
               "highlightedText": ["cholesterol packs the tails and stiffens the bilayer"]
+            },
+            {
+              "type": "comparison-table",
+              "title": "Passive vs active transport",
+              "content": {
+                "columns": ["Passive transport", "Active transport"],
+                "rows": [
+                  { "label": "Direction", "cells": ["Down the gradient", "Against the gradient"] },
+                  { "label": "Energy", "cells": ["No ATP needed", "Uses ATP"] },
+                  { "label": "Example", "cells": ["Osmosis", "Sodium-potassium pump"] }
+                ]
+              }
             },
             {
               "type": "checkpoint",

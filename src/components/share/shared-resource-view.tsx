@@ -20,6 +20,9 @@ import {
 import { MathText } from "@/components/math/math-text";
 import { QuestionPractice } from "@/components/questions/question-practice";
 import { ModuleMarkdownText } from "@/components/module-markdown-lazy";
+import { ContentBlockView } from "@/components/blocks/content-block-view";
+import { buildContentData, isContentBlockType } from "@/lib/content-blocks";
+import type { CourseBlock } from "@/lib/types";
 import { SharedThemeToggle } from "@/components/share/shared-theme-toggle";
 import { AppShell, PageHeader, type SharedDeckTool } from "@/components/app-shell";
 import type { SharedModuleTool } from "@/lib/shared-view-tools";
@@ -32,6 +35,7 @@ import {
   createViewerCheatSheetCopy,
   createViewerDeckCopy,
   createViewerModuleCopy,
+  repairViewerModuleCopy,
   type SharedBlock,
   type SharedQuestion,
   type SharedResource,
@@ -328,6 +332,16 @@ function ContentBlocks({
   return (
     <div className="space-y-4">
       {blocks.map((block) => {
+        if (isContentBlockType(block.type) && block.content) {
+          const courseBlock: CourseBlock = {
+            id: block.id,
+            type: block.type,
+            title: block.title,
+            markdown: block.markdown,
+            content: buildContentData(block.type, block.content),
+          };
+          return <ContentBlockView key={block.id} block={courseBlock} />;
+        }
         if (block.type === "divider") {
           return <hr key={block.id} className="border-border" />;
         }
@@ -559,7 +573,7 @@ export function SharedResourceView({
   previewMode?: boolean;
   onExitPreview?: () => void;
 }) {
-  const { state, hydrated, addDeck, addModule, addCheatSheet, updateModuleProgress, recordSession } = useKnowly();
+  const { state, hydrated, addDeck, addModule, updateModule, addCheatSheet, updateModuleProgress, recordSession } = useKnowly();
   const isDeck = resource.resourceType === "deck";
   const isCourse = resource.resourceType === "course";
   const isModule = resource.resourceType === "module";
@@ -653,7 +667,17 @@ export function SharedResourceView({
   const moduleCopyStarted = useRef(false);
   const ensureModuleCopy = (forTool = false): Module | null => {
     const existing = state.modules.find((m) => m.id === viewerModuleId);
-    if (existing) return existing;
+    if (existing) {
+      // A copy saved by an older client may have lost structured block
+      // payloads; restore them from the snapshot, keeping local edits.
+      const repaired = repairViewerModuleCopy(existing, resource);
+      if (repaired) {
+        updateModule(viewerModuleId, { blocks: repaired.blocks, updatedAt: repaired.updatedAt });
+        toast.info("Your library copy was repaired with the full block content.");
+        return repaired;
+      }
+      return existing;
+    }
     if (moduleCopyStarted.current) {
       return state.modules.find((m) => m.id === viewerModuleId) ?? null;
     }

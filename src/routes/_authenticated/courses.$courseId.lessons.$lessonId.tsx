@@ -1,6 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ModuleMarkdownText } from "@/components/module-markdown-lazy";
+import { ContentBlockView } from "@/components/blocks/content-block-view";
+import { isContentBlockType } from "@/lib/content-blocks";
 import { DocumentThemePicker } from "@/components/reading/document-theme-picker";
 import { PopoutButton } from "@/components/popout-button";
 import {
@@ -943,6 +945,7 @@ function LessonBlock({
     );
   }
   if (block.type === "checkpoint") return null;
+  if (isContentBlockType(block.type)) return <ContentBlockView block={block} />;
   return (
     <Markdown
       markdown={block.markdown ?? ""}

@@ -12,6 +12,8 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { MathText } from "@/components/math/math-text";
+import { ContentBlockView } from "@/components/blocks/content-block-view";
+import { isContentBlockType, splitContentBlockForPrint } from "@/lib/content-blocks";
 import { createReadingHighlightPlugin } from "@/components/module-markdown";
 import {
   examOptionLabel,
@@ -165,6 +167,7 @@ type UnitData =
   | { kind: "image"; block: CourseBlock }
   | { kind: "divider" }
   | { kind: "activity"; block: CourseBlock; index: number; deck?: Deck }
+  | { kind: "content-block"; block: CourseBlock }
   | { kind: "notes"; text: string }
   | { kind: "section-header"; label: string }
   | { kind: "question"; question: Question; number: number; context?: string }
@@ -235,6 +238,7 @@ const UNIT_SPACE: Partial<Record<UnitData["kind"], number>> = {
   image: 10,
   divider: 14,
   activity: 10,
+  "content-block": 12,
   notes: 18,
   "section-header": 24,
   question: 14,
@@ -432,7 +436,7 @@ export function columnFragmentHeadroom(
  * equivalent of module-paper's blurbish units.
  */
 export function isCourseUnbreakableUnit(unit: PaperUnit): boolean {
-  return unit.data.kind === "question" || unit.data.kind === "image";
+  return unit.data.kind === "question" || unit.data.kind === "image" || unit.data.kind === "content-block";
 }
 
 /** Unit kinds that render full-width above the columns when they lead a page. */
@@ -847,6 +851,11 @@ function buildUnits(
             if (!list.includes(activityDeck.id)) list.push(activityDeck.id);
             activityDecksByModule.set(module.id, list);
           }
+        } else if (isContentBlockType(block.type)) {
+          // text/graphic content blocks print in revealed form; oversized
+          // ones split into continuation units so pagination never clips
+          for (const part of splitContentBlockForPrint(block))
+            push({ kind: "content-block", block: part });
         }
       }
 
@@ -1897,6 +1906,8 @@ function UnitView({
         </div>
       );
     }
+    case "content-block":
+      return <ContentBlockView block={data.block} variant="print" />;
     case "notes":
       return (
         <div className="border-l-4 border-border pl-3">

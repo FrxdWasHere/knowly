@@ -2,25 +2,10 @@ import { z } from "zod";
 import { DECK_COLORS } from "./defaults";
 import { questionSchema, validateDeckJson } from "./schema";
 import { createId } from "./id";
-import type { CourseBlock, Module, Question } from "./types";
+import { buildCourseBlocks, courseBlockSchema } from "./content-blocks";
+import type { Module, Question } from "./types";
 
-export const moduleBlockSchema = z.object({
-  id: z.string().optional(),
-  type: z.enum(["markdown", "callout", "example", "image", "checkpoint", "divider", "activity"]),
-  markdown: z.string().optional(),
-  highlightedText: z
-    .array(z.string().min(1))
-    .optional()
-    .describe("Exact visible phrases to highlight in the block's rendered text."),
-  tone: z.enum(["info", "tip", "warning", "definition"]).optional(),
-  title: z.string().optional(),
-  url: z.string().optional(),
-  alt: z.string().optional(),
-  caption: z.string().optional(),
-  questionId: z.string().optional(),
-  /** activity squares: id of the deck this activity points at (original device) */
-  deckId: z.string().optional(),
-});
+export const moduleBlockSchema = courseBlockSchema;
 
 export const moduleSchema = z.object({
   title: z.string().min(1, "Module title is required"),
@@ -70,31 +55,6 @@ function buildQuestions(
   return result.deck?.questions ?? [];
 }
 
-function buildBlocks(raw: z.infer<typeof moduleBlockSchema>[]): CourseBlock[] {
-  return raw.map((block) => {
-    const built: CourseBlock = {
-      id: block.id || uid(),
-      type: block.type,
-      markdown: block.markdown,
-      highlightedText: block.highlightedText,
-      tone: block.tone,
-      title: block.title,
-      url: block.url,
-      alt: block.alt,
-      caption: block.caption,
-      questionId: block.questionId,
-    };
-    // activity squares carry the deck id in the markdown field internally
-    if (block.type === "activity") {
-      built.markdown = block.deckId || block.markdown;
-      if (!block.deckId && !block.markdown) {
-        // deck-only export from a distant device: easy to relink in Edit mode
-      }
-    }
-    return built;
-  });
-}
-
 export function validateModuleJson(raw: string): ModuleValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -129,7 +89,7 @@ export function validateModuleJson(raw: string): ModuleValidationResult {
   if (parsed.data.difficulty === undefined) {
     warnings.push("No difficulty given — defaulting to Core.");
   }
-  const blocks = buildBlocks(parsed.data.blocks);
+  const blocks = buildCourseBlocks(parsed.data.blocks, uid);
   if (!blocks.length) {
     warnings.push("This module has no writing yet — add blocks in Edit mode after importing.");
   }
@@ -205,6 +165,7 @@ export function serializeModuleJson(mod: Module): string {
           alt: block.alt,
           caption: block.caption,
           questionId: block.questionId,
+          content: block.content,
         };
       }),
       questions: mod.questions.map((question) => ({
@@ -248,7 +209,7 @@ export const SAMPLE_MODULE_JSON = `{
     },
     {
       "type": "markdown",
-      "markdown": "A leaf is a **solar-powered kitchen**. Chloroplasts capture light and use it to turn water and carbon dioxide into glucose: $$6CO_2 + 6H_2O + \\text{light energy} \\rightarrow C_6H_{12}O_6 + 6O_2$$",
+      "markdown": "A leaf is a **solar-powered kitchen**. Chloroplasts capture light and use it to turn water and carbon dioxide into glucose: $$6CO_2 + 6H_2O + \\\\text{light energy} \\\\rightarrow C_6H_{12}O_6 + 6O_2$$",
       "highlightedText": ["Chloroplasts capture light"]
     },
     {
@@ -274,6 +235,20 @@ export const SAMPLE_MODULE_JSON = `{
       "tone": "tip",
       "title": "Two reactions",
       "markdown": "**Light reactions** (thylakoid membrane): light + water → ATP, NADPH, oxygen. **Calvin cycle** (stroma): ATP + NADPH + $$CO_2$$ → glucose."
+    },
+    {
+      "type": "formula",
+      "title": "The photosynthesis equation",
+      "content": {
+        "latex": "6CO_2 + 6H_2O + \\\\text{light} \\\\rightarrow C_6H_{12}O_6 + 6O_2",
+        "variables": [
+          { "symbol": "CO_2", "meaning": "carbon dioxide from the air" },
+          { "symbol": "H_2O", "meaning": "water from the roots" },
+          { "symbol": "C_6H_{12}O_6", "meaning": "glucose, the sugar product" },
+          { "symbol": "O_2", "meaning": "oxygen, released as a by-product" }
+        ],
+        "example": "Six carbon dioxide and six water molecules become one glucose and six oxygen molecules."
+      }
     },
     {
       "type": "checkpoint",

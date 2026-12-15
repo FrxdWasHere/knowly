@@ -144,41 +144,25 @@ export interface PromptOptions {
 }
 
 /**
- * The notation rules shared by the deck, append and course prompts.
- *
- * The app typesets LaTeX on every surface — study and quiz screens, the module
- * editor and viewer, the answer key, and the printed papers — so every prompt
- * is allowed to reach for LaTeX whenever it needs an equation. The STEM flags
- * only sharpen that instruction rather than switching it on.
+ * The notation rule shared by every prompt (deck, append, course, lesson,
+ * module, cheat sheet). Fred's steer (15 Dec 2026): whatever the
+ * LaTeX/math/science toggles say, the instruction at the bottom of each
+ * prompt simply tells the LLM to add LaTeX/math/science notation as
+ * needed. The flags still ride in the output schema; they no longer
+ * sharpen or gate this instruction.
  */
-export function mathPromptSection(o: {
+export function mathPromptSection(_o: {
   isSTEM?: boolean;
   needsEquations?: boolean;
   needsGraphs?: boolean;
 }) {
-  const lines: string[] = [
-    "- The app typesets LaTeX everywhere — on screen and on paper, in the question, options, answer key, explanations, hints, concept labels, tags and module content — so use LaTeX any time you need an equation, symbol, unit or formula.",
-    "- Write inline math in $…$ (e.g. $x^2 + y^2 = r^2$, $\\frac{a}{b}$, $\\int_0^\\infty e^{-x}\\,dx$) and put larger equations on their own line in $$…$$.",
-    "- Never fake an equation with plain characters and never put math inside a code block; keep ordinary words outside the math delimiters.",
-    "- Escape backslashes so the JSON stays valid (e.g. \\\\frac in the raw file).",
-  ];
-
-  if (o.needsEquations) {
-    lines.push("- Write ALL mathematical notation in LaTeX, not just the tricky parts.");
-  }
-
-  if (o.isSTEM) {
-    lines.push(
-      "- This is a math/science subject: prefer real LaTeX over ASCII substitutes like ^, /, sqrt or <=.",
-    );
-  }
-
-  if (o.needsGraphs) {
-    lines.push(
-      "- For graph or diagram questions, describe the graph clearly in words (axes, shape, key points, labels) — do NOT reference or invent images. The app can only show text and LaTeX.",
-    );
-  }
-  return lines.length ? `\nMATH & SCIENCE NOTATION\n${lines.join("\n")}\n` : "";
+  return `
+MATH & SCIENCE NOTATION — ADD AS NEEDED
+- Add LaTeX/math/science notation as needed: whenever an equation, symbol, unit, chemical formula or scientific notation belongs in the content, write it as real LaTeX — inline $…$ (e.g. $x^2 + y^2 = r^2$, $\\frac{a}{b}$, $H_2O$, $3.00 \\times 10^8\\,\\text{m/s}$) or displayed $$…$$ for larger equations. The app typesets LaTeX everywhere, on screen and on paper.
+- Never fake an equation with plain characters (^, /, sqrt, <=) and never put math inside a code block; keep ordinary words outside the math delimiters.
+- Escape backslashes so the JSON stays valid (e.g. \\\\frac in the raw file).
+- For graph or diagram questions in a deck, describe the graph clearly in words (axes, shape, key points, labels) — do NOT reference or invent images. In course and module lessons, use a "chart" or "flowchart" content block instead, added as needed.
+`;
 }
 
 const AUTONOMY = "choose whatever you see fit";
