@@ -66,6 +66,20 @@ describe("landing CodeRabbit round (PR #79)", () => {
     expect(SOURCE).toContain('reveals.forEach((el) => el.classList.remove("kx-reveal"))');
   });
 
+  it("stops and resumes the tagline rotation as OS reduced motion changes", () => {
+    const rotating = SOURCE.slice(
+      SOURCE.indexOf("function RotatingLine"),
+      SOURCE.indexOf("/** Hero flashcard"),
+    );
+    // The interval follows live preference changes in both directions,
+    // gated by the app's own calm state, and cleanup removes both the
+    // listener and any running interval.
+    expect(rotating).toContain('query.addEventListener("change", syncRotation)');
+    expect(rotating).toContain('query.removeEventListener("change", syncRotation)');
+    expect(rotating).toContain("if (calm || query.matches) return;");
+    expect(rotating).toContain("window.clearInterval(timer);");
+  });
+
   it("checks OS reduced motion before smooth-scrolling back to top", () => {
     const handler = SOURCE.slice(SOURCE.indexOf('aria-label="Back to top"'));
     expect(handler.slice(0, 500)).toContain(

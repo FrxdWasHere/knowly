@@ -1279,9 +1279,23 @@ const ROTATING = [
 function RotatingLine({ calm }: { calm: boolean }) {
   const [i, setI] = useState(0);
   useEffect(() => {
-    if (calm || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = window.setInterval(() => setI((v) => (v + 1) % ROTATING.length), 3200);
-    return () => window.clearInterval(t);
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let timer: number | undefined;
+    // Follow live OS preference changes, not just the value at mount:
+    // enabling reduced motion stops the rotation, and disabling it
+    // resumes rotation only while the app itself is not calm.
+    const syncRotation = () => {
+      window.clearInterval(timer);
+      timer = undefined;
+      if (calm || query.matches) return;
+      timer = window.setInterval(() => setI((v) => (v + 1) % ROTATING.length), 3200);
+    };
+    syncRotation();
+    query.addEventListener("change", syncRotation);
+    return () => {
+      query.removeEventListener("change", syncRotation);
+      window.clearInterval(timer);
+    };
   }, [calm]);
   return (
     <p aria-hidden="true" className="mt-5 font-display text-xl font-semibold text-primary">
