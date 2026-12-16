@@ -334,4 +334,42 @@ describe("resolveThemeColorMix", () => {
     const plain = ":root{--primary:#c1282e}.a{color:var(--primary)}";
     expect(resolveThemeColorMix(plain).css).toBe(plain);
   });
+
+  it("never hoists mixes under paper/document token pins (PR #78)", () => {
+    // The scoped overrides in styles.css re-derive opacity utilities from
+    // the pinned light-paper/document tokens. Hoisting those mixes into
+    // app-scope --mix-* variables resolved them against the app theme
+    // instead — dark fills on light paper in a dark app. The identical
+    // call outside the scope (the plain utility) still hoists.
+    const mix = "color-mix(in srgb, var(--primary) 10%, transparent)";
+    const scopedCss = [
+      THEME_CSS,
+      // An escaped quote in an earlier selector must not open a phantom
+      // string that swallows the scoped rules after it (the real built
+      // CSS has one, from an arbitrary-content utility).
+      ".content-\\[\\'\\\\\\]\\:after{content:''}",
+      `.bg-primary\\/10{background-color:${mix}}`,
+      `.paper-skin .bg-primary\\/10,.cheat-sheet .bg-primary\\/10,.light-sheet .bg-primary\\/10,.document-reading .bg-primary\\/10,.document-markdown .bg-primary\\/10{background-color:var(--primary);background-color:${mix}}`,
+      `@media print{.paper-skin .text-foreground\\/70{color:color-mix(in srgb, var(--foreground) 70%, transparent)}}`,
+      `.document-reading .hover\\:ring-primary\\/60:hover{--tw-ring-color:color-mix(in srgb, var(--primary) 60%, transparent)}`,
+    ].join("\n");
+    const res = resolveThemeColorMix(scopedCss);
+    // Global utility hoisted (light + dark values), scoped ones untouched.
+    expect(res.css).toContain(".bg-primary\\/10{background-color:var(--mix-");
+    expect(res.css).toContain(
+      `.paper-skin .bg-primary\\/10,.cheat-sheet .bg-primary\\/10,.light-sheet .bg-primary\\/10,.document-reading .bg-primary\\/10,.document-markdown .bg-primary\\/10{background-color:var(--primary);background-color:${mix}}`,
+    );
+    expect(res.css).toContain(
+      ".paper-skin .text-foreground\\/70{color:color-mix(in srgb, var(--foreground) 70%, transparent)}",
+    );
+    expect(res.css).toContain(
+      "--tw-ring-color:color-mix(in srgb, var(--primary) 60%, transparent)",
+    );
+    expect(res.unresolved.map((u) => u.reason)).toEqual(
+      expect.arrayContaining([expect.stringContaining("local token scope")]),
+    );
+    // A similarly-named class is not a paper scope.
+    const lookalike = resolveThemeColorMix(`${THEME_CSS}\n.paper-skinny .a{color:${mix}}`);
+    expect(lookalike.css).toContain(".paper-skinny .a{color:var(--mix-");
+  });
 });

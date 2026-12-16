@@ -283,6 +283,11 @@ function NotebookEditorPage() {
   const [loading, setLoading] = useState(true);
   const [tool, setTool] = useState<NoteTool>("pen");
   const [color, setColor] = useState(defaultPenColor);
+  // Whether the ink was explicitly picked from the palette (or via the
+  // pen nudge) rather than preselected automatically. The paper-mode
+  // correction below only swaps automatic ink: an explicit white pen
+  // stays white when the user moves to a light page (CodeRabbit PR #78).
+  const [inkIsExplicit, setInkIsExplicit] = useState(false);
   const [penWidth, setPenWidth] = useState(3);
   const [shapeKind, setShapeKind] = useState<ShapeElement["shape"]>("rect");
   const [zoom, setZoom] = useState(1);
@@ -366,11 +371,12 @@ function NotebookEditorPage() {
   });
   // The preselected pen follows the PAGE's paper, not the app theme:
   // dark app + light (legacy) page preselected near-white ink that was
-  // invisible on cream paper. Only the two default inks swap — a colour
-  // the user picked themselves is never overridden.
+  // invisible on cream paper. Only automatic ink swaps between the two
+  // defaults — a colour the user picked themselves (even white, even
+  // the near-black default) is never overridden on a page change.
   const currentPaperMode = currentPage ? pagePaperMode(currentPage) : null;
   useEffect(() => {
-    if (!currentPaperMode) return;
+    if (!currentPaperMode || inkIsExplicit) return;
     setColor((current) =>
       currentPaperMode === "light" && current === "#f8fafc"
         ? PEN_COLORS[0]
@@ -378,7 +384,7 @@ function NotebookEditorPage() {
           ? "#f8fafc"
           : current,
     );
-  }, [currentPaperMode, currentPage?.id]);
+  }, [currentPaperMode, currentPage?.id, inkIsExplicit]);
 
   const showPenNudge =
     appThemeMode === "dark" &&
@@ -1197,6 +1203,7 @@ function NotebookEditorPage() {
   const changeTool = (next: NoteTool) => {
     if (next === "highlighter" && !HIGHLIGHTER_COLORS.includes(color)) {
       setColor(HIGHLIGHTER_COLORS[0]!);
+      setInkIsExplicit(false);
     } else if (
       (next === "pen" ||
         next === "pencil" ||
@@ -1206,6 +1213,7 @@ function NotebookEditorPage() {
       HIGHLIGHTER_COLORS.includes(color)
     ) {
       setColor(defaultPenColor);
+      setInkIsExplicit(false);
     }
     if (next !== "move") setSelectedIds([]);
     setEditingId(null);
@@ -1246,6 +1254,7 @@ function NotebookEditorPage() {
    * text box being edited right away. */
   const applyColor = (next: string) => {
     setColor(next);
+    setInkIsExplicit(true);
     const targetId = editingText?.id ?? selectedText?.id;
     if (currentPage && targetId) {
       commitElements(
@@ -2331,6 +2340,7 @@ function NotebookEditorPage() {
         showPenNudge={showPenNudge}
         onPenNudgeSwitch={() => {
           setColor("#f8fafc");
+          setInkIsExplicit(true);
           dismissPenNudge();
         }}
         onPenNudgeDismiss={dismissPenNudge}

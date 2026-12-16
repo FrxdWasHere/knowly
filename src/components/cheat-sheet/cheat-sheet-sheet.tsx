@@ -32,7 +32,7 @@ import {
   type ExamTheme,
 } from "@/lib/exam-print";
 import { cheatSheetStats, type CheatSheet } from "@/lib/cheat-sheets";
-import { hasLatex } from "@/lib/math";
+import { hasLatex, mathRanges } from "@/lib/math";
 import type { PrintStyle } from "@/components/print/print-style-menu";
 import { cn } from "@/lib/utils";
 
@@ -412,6 +412,9 @@ export function cheatSheetRootStyle(
     "--surface-2": colors.page,
     "--primary": colors.accent,
     "--primary-foreground": "#ffffff",
+    // Hover pinned with its fill/label, like the document pins: in a
+    // dark app the inherited hover is a light coral under a white label.
+    "--primary-hover": mixSrgbHex(colors.accent, "#000000", 0.16),
     "--color-background": colors.page,
     "--color-foreground": colors.ink,
     "--color-card": colors.surface,
@@ -423,6 +426,7 @@ export function cheatSheetRootStyle(
     "--color-surface-2": colors.page,
     "--color-primary": colors.accent,
     "--color-primary-foreground": "#ffffff",
+    "--color-primary-hover": mixSrgbHex(colors.accent, "#000000", 0.16),
     // Every remaining app token pinned to paper too: the sheet is paper
     // in both app modes (Fred, 16 Dec 2026), so no dark surface, status
     // or accent value may leak in through a utility this root forgot.
@@ -435,8 +439,12 @@ export function cheatSheetRootStyle(
     "--accent-foreground": "#ffffff",
     "--input": colors.border,
     "--success": "#127a4a",
+    "--success-foreground": "#ffffff",
     "--warning": "#a05e0a",
+    "--warning-foreground": "#ffffff",
     "--destructive": "#b3261e",
+    "--destructive-foreground": "#ffffff",
+    "--destructive-hover": "#921f19",
     "--color-surface-hover": colors.page,
     "--color-popover": colors.surface,
     "--color-popover-foreground": colors.ink,
@@ -446,8 +454,12 @@ export function cheatSheetRootStyle(
     "--color-accent-foreground": "#ffffff",
     "--color-input": colors.border,
     "--color-success": "#127a4a",
+    "--color-success-foreground": "#ffffff",
     "--color-warning": "#a05e0a",
+    "--color-warning-foreground": "#ffffff",
     "--color-destructive": "#b3261e",
+    "--color-destructive-foreground": "#ffffff",
+    "--color-destructive-hover": "#921f19",
     "--cheat-accent": colors.accent,
     colorScheme: "light",
   } as CSSProperties;
@@ -464,21 +476,90 @@ function SheetText({ text }: { text: string }) {
   return hasLatex(text) ? <MathText text={text} /> : <>{text}</>;
 }
 
-/** Renders `**bold**` inline; everything else is plain text. Math inside a
- * bold span (or a plain part) is typeset by KaTeX via MathText. */
+/**
+ * Renders `**bold**` inline; everything else is plain text. Math inside a
+ * bold span (or a plain part) is typeset by KaTeX via MathText.
+ *
+ * Bold delimiters are only recognised OUTSIDE math spans: a `**` inside
+ * `$...$` (a product, a power) is math content, and splitting on it used
+ * to slice the span in half — the opener demoted to literal text and
+ * KaTeX never ran (CodeRabbit, PR #78; lesson and shared summaries render
+ * through here too). Each complete math span reaches MathText intact,
+ * bold or not. An unmatched `**` stays literal, as before.
+ */
 export function CheatSheetPointText({ text }: { text: string }) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  const ranges = mathRanges(text);
+  const inMath = (index: number) => ranges.some((r) => index >= r.start && index < r.end);
+  // Pair up `**` delimiters outside math, in order. The content between
+  // a pair may contain math spans (their `*`s don't count) but no bare
+  // `*` outside math — the same shape the old `\*\*[^*]+\*\*` split
+  // accepted, minus its math blindness.
+  const boldSpans: Array<{ start: number; end: number }> = [];
+  let open = -1;
+  for (let i = 0; i + 1 < text.length; i++) {
+    if (text[i] !== "*" || text[i + 1] !== "*" || inMath(i)) continue;
+    if (open < 0) {
+      open = i;
+    } else {
+      const inner = text.slice(open + 2, i);
+      const bareStar = [...inner].some((ch, offset) => ch === "*" && !inMath(open + 2 + offset));
+      if (inner.length > 0 && !bareStar) {
+        boldSpans.push({ start: open, end: i + 2 });
+        open = -1;
+      } else {
+        // Not a valid pair: the earlier `**` stays literal and this one
+        // becomes the candidate opener.
+        open = i;
+      }
+    }
+    i++; // consume the second `*`
+  }
+  const inBold = (index: number) =>
+    boldSpans.some((span) => index >= span.start + 2 && index < span.end - 2);
+  const isDelimiter = (index: number) =>
+    boldSpans.some(
+      (span) =>
+        (index >= span.start && index < span.start + 2) ||
+        (index >= span.end - 2 && index < span.end),
+    );
+
+  // Walk the string emitting text runs and whole math spans, each tagged
+  // with whether it sits inside a bold span.
+  const nodes: Array<{ kind: "text" | "math"; value: string; bold: boolean }> = [];
+  let i = 0;
+  while (i < text.length) {
+    const range = ranges.find((r) => r.start === i);
+    if (range) {
+      nodes.push({ kind: "math", value: text.slice(range.start, range.end), bold: inBold(i) });
+      i = range.end;
+      continue;
+    }
+    if (isDelimiter(i)) {
+      i += 2;
+      continue;
+    }
+    const bold = inBold(i);
+    let j = i + 1;
+    while (
+      j < text.length &&
+      !ranges.some((r) => r.start === j) &&
+      !isDelimiter(j) &&
+      inBold(j) === bold
+    ) {
+      j++;
+    }
+    nodes.push({ kind: "text", value: text.slice(i, j), bold });
+    i = j;
+  }
+
   return (
     <>
-      {parts.map((part, index) => {
-        if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-          const inner = part.slice(2, -2);
-          return <strong key={index}>{hasLatex(inner) ? <MathText text={inner} /> : inner}</strong>;
-        }
-        return hasLatex(part) ? (
-          <MathText key={index} text={part} />
+      {nodes.map((node, index) => {
+        const content = node.kind === "math" ? <MathText text={node.value} /> : node.value;
+        return node.bold ? (
+          <strong key={index}>{content}</strong>
         ) : (
-          <span key={index}>{part}</span>
+          <span key={index}>{content}</span>
         );
       })}
     </>

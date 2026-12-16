@@ -1649,6 +1649,8 @@
   --input: #d4d4d4;
   --primary: #111111;
   --primary-foreground: #ffffff;
+  --primary-hover: #000000;
+  --color-primary-hover: #000000;
   --accent: #eeeeee;
   --accent-foreground: #111111;
   --secondary: #f1f1f1;
@@ -2379,6 +2381,11 @@
   --input: #9ca3af;
   --primary: var(--exam-accent);
   --primary-foreground: #ffffff;
+  /* Hover pinned with its fill/label: unpinned it inherited the app
+     mode's hover, which disagrees with the paper label in a dark app.
+     Solid accent first for Chromium 109, darkened tint where supported. */
+  --primary-hover: var(--exam-accent);
+  --primary-hover: color-mix(in srgb, var(--exam-accent) 84%, #000000);
   --secondary: color-mix(in srgb, var(--exam-accent) 7%, #ffffff);
   --secondary-foreground: #1f2937;
   --accent: color-mix(in srgb, var(--exam-accent) 11%, #ffffff);
@@ -2408,6 +2415,12 @@
   --destructive-foreground: #ffffff;
   --success-foreground: #ffffff;
   --warning-foreground: #ffffff;
+  --destructive-hover: #921f19;
+  --color-primary-hover: var(--primary-hover);
+  --color-destructive-foreground: #ffffff;
+  --color-success-foreground: #ffffff;
+  --color-warning-foreground: #ffffff;
+  --color-destructive-hover: #921f19;
   --ring: var(--exam-accent);
   --chart-1: #c1282e;
   --chart-2: #6d28d9;
@@ -2471,6 +2484,18 @@
   --color-success: #5fd3a5;
   --color-warning: #f2c14e;
   --color-destructive: #ffa198;
+  /* Status labels and hovers flip with their lightened fills — the
+     base paper pins leave white labels on these (~1.9:1). */
+  --primary-hover: #bfdbfe;
+  --color-primary-hover: #bfdbfe;
+  --success-foreground: #0f172a;
+  --warning-foreground: #0f172a;
+  --destructive-foreground: #0f172a;
+  --destructive-hover: #ffb5ae;
+  --color-success-foreground: #0f172a;
+  --color-warning-foreground: #0f172a;
+  --color-destructive-foreground: #0f172a;
+  --color-destructive-hover: #ffb5ae;
   color: #f1f5f9;
 }
 /* Papers render as paper regardless of app mode (Fred, 16 Dec 2026) —
@@ -2480,8 +2505,12 @@
    the inline paper/document token pins: in a dark app they painted
    dark grey fills with paper ink on cheat sheets and print previews.
    These overrides re-derive the same utilities from the pinned tokens
-   inside paper/document scopes. Solid fallback first for Chromium
-   109 (drops the color-mix declaration), exact tint where supported. */
+   inside paper/document scopes. The resolver excludes mixes under
+   these scopes from --mix-* hoisting (LOCAL_TOKEN_SCOPE_CLASSES in
+   chromium109-color-mix.ts), so the color-mix below resolves against
+   the pinned tokens in every app mode. Solid fallback first for
+   Chromium 109 (drops the color-mix declaration), exact tint where
+   supported. */
 .paper-skin .bg-accent\/10,
 .cheat-sheet .bg-accent\/10,
 .light-sheet .bg-accent\/10,
@@ -2799,8 +2828,10 @@
 .light-sheet .border-t-primary\/50,
 .document-reading .border-t-primary\/50,
 .document-markdown .border-t-primary\/50 {
-  border-color: var(--t-primary);
-  border-color: color-mix(in srgb, var(--t-primary) 50%, transparent);
+  /* Top edge only, like the utility it re-derives: border-color here
+     reset every side, and --t-primary is not a token that exists. */
+  border-top-color: var(--primary);
+  border-top-color: color-mix(in srgb, var(--primary) 50%, transparent);
 }
 .paper-skin .border-warning\/45,
 .cheat-sheet .border-warning\/45,
@@ -2990,9 +3021,14 @@
   --input: #9ca3af;
   --primary: #c1282e;
   --primary-foreground: #ffffff;
+  --primary-hover: #9e2126;
   --success: #127a4a;
+  --success-foreground: #ffffff;
   --warning: #a05e0a;
+  --warning-foreground: #ffffff;
   --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --destructive-hover: #921f19;
   --color-card-foreground: #1f2937;
   --color-popover: #ffffff;
   --color-popover-foreground: #1f2937;
@@ -3005,9 +3041,14 @@
   --color-input: #9ca3af;
   --color-primary: #c1282e;
   --color-primary-foreground: #ffffff;
+  --color-primary-hover: #9e2126;
   --color-success: #127a4a;
+  --color-success-foreground: #ffffff;
   --color-warning: #a05e0a;
+  --color-warning-foreground: #ffffff;
   --color-destructive: #b3261e;
+  --color-destructive-foreground: #ffffff;
+  --color-destructive-hover: #921f19;
   color: #1f2937;
   color-scheme: light;
 }

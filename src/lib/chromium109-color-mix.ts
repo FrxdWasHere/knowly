@@ -39,7 +39,16 @@
 //     inline styles, with no stylesheet definition at all;
 //   - `currentcolor` mixes (element-dependent);
 //   - mixes in a colour space other than oklab/srgb, or with a side this
-//     module cannot parse.
+//     module cannot parse;
+//   - mixes under a local token scope (`.paper-skin`, `.cheat-sheet`,
+//     `.light-sheet`, `.document-reading`, `.document-markdown`): those
+//     subtrees pin their own light-paper / document tokens, so resolving
+//     the mix against the app-level scopes and hoisting it into a global
+//     `--mix-*` variable painted dark-app fills on light paper
+//     (CodeRabbit, PR #78). Left as `color-mix()`, the mix resolves
+//     against the pinned scope tokens in modern browsers, and Chromium
+//     109 drops just that declaration, keeping the solid pinned-token
+//     fallback each scoped override declares first.
 //
 // This module is pure and has no imports, so both `vite.config.ts` and
 // vitest can use it. The legacy `KNOWLY_LEGACY_WIN7=1` build keeps its own
@@ -1101,9 +1110,86 @@ export interface ResolveThemeColorMixOptions {
   varPrefix?: string;
 }
 
+/**
+ * Classes that pin their own token palette on a subtree (light paper,
+ * cheat sheets, document sheets — see styles.css and the inline pins in
+ * document-themes.ts / cheat-sheet-sheet.tsx). A `color-mix()` under one
+ * of these must resolve against the pinned tokens, never the app scopes,
+ * so occurrences there are excluded from hoisting. The same call string
+ * outside the scope (the plain utility) still hoists normally.
+ */
+export const LOCAL_TOKEN_SCOPE_CLASSES = [
+  "paper-skin",
+  "cheat-sheet",
+  "light-sheet",
+  "document-reading",
+  "document-markdown",
+] as const;
+
+const LOCAL_SCOPE_SELECTOR_RE = new RegExp(
+  `\\.(?:${LOCAL_TOKEN_SCOPE_CLASSES.join("|")})(?![a-zA-Z0-9_-])`,
+);
+
+/**
+ * For each character offset that starts a `color-mix(` call, whether the
+ * enclosing rule's selector sits under a local token scope. One pass with
+ * a selector stack: a `{` pushes the selector text since the last
+ * boundary (`{`, `}` or `;`), a `}` pops it. At-rules (`@media`,
+ * `@supports`, `@keyframes` steps) push like any other block, so a
+ * scoped rule nested inside one is still recognised. Strings and
+ * comments are skipped so braces inside them cannot skew the stack.
+ */
+function localScopeOccurrences(css: string, starts: Set<number>): Set<number> {
+  const scoped = new Set<number>();
+  const stack: string[] = [];
+  let boundary = 0;
+  let i = 0;
+  while (i < css.length) {
+    if (starts.has(i) && stack.some((selector) => LOCAL_SCOPE_SELECTOR_RE.test(selector))) {
+      scoped.add(i);
+    }
+    const ch = css[i]!;
+    if (ch === "\\") {
+      // Escaped character in a selector (Tailwind emits e.g. `\'` and
+      // `\/` in class names): never a string/comment/brace boundary.
+      // Without this, one `\'` opened a phantom string that swallowed
+      // the rest of the stylesheet and every scoped rule after it.
+      i += 2;
+      continue;
+    }
+    if (ch === "/" && css[i + 1] === "*") {
+      const end = css.indexOf("*/", i + 2);
+      i = end < 0 ? css.length : end + 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      i++;
+      while (i < css.length && css[i] !== ch) {
+        if (css[i] === "\\") i++;
+        i++;
+      }
+      i++;
+      continue;
+    }
+    if (ch === "{") {
+      stack.push(css.slice(boundary, i));
+      boundary = i + 1;
+    } else if (ch === "}") {
+      stack.pop();
+      boundary = i + 1;
+    } else if (ch === ";") {
+      boundary = i + 1;
+    }
+    i++;
+  }
+  return scoped;
+}
+
 /** Find every color-mix( call span (outermost) in the text. */
-function findColorMixCalls(css: string): Array<{ start: number; end: number; call: string }> {
-  const out: Array<{ start: number; end: number; call: string }> = [];
+function findColorMixCalls(
+  css: string,
+): Array<{ start: number; end: number; call: string; localScope: boolean }> {
+  const spans: Array<{ start: number; end: number; call: string }> = [];
   let i = 0;
   while (true) {
     const j = css.indexOf("color-mix(", i);
@@ -1115,10 +1201,11 @@ function findColorMixCalls(css: string): Array<{ start: number; end: number; cal
       else if (css[k] === ")") depth--;
       k++;
     }
-    out.push({ start: j, end: k, call: css.slice(j, k) });
+    spans.push({ start: j, end: k, call: css.slice(j, k) });
     i = k;
   }
-  return out;
+  const scoped = localScopeOccurrences(css, new Set(spans.map((span) => span.start)));
+  return spans.map((span) => ({ ...span, localScope: scoped.has(span.start) }));
 }
 
 /**
@@ -1185,9 +1272,14 @@ export function resolveThemeColorMix(
 
   let featureQueries = 0;
   const counts = new Map<string, number>();
-  for (const { call } of calls) {
+  const localScopeCounts = new Map<string, number>();
+  for (const { call, localScope } of calls) {
     if (isFeatureQuery(call)) {
       featureQueries++;
+    } else if (localScope) {
+      // Under a paper/document token pin: hoisting would resolve the mix
+      // against the app scopes and paint app-mode fills on the sheet.
+      localScopeCounts.set(call, (localScopeCounts.get(call) ?? 0) + 1);
     } else {
       counts.set(call, (counts.get(call) ?? 0) + 1);
     }
@@ -1220,12 +1312,23 @@ export function resolveThemeColorMix(
     resolved += count;
   }
 
-  // Replace occurrences, preserving everything else byte for byte.
+  for (const [call, count] of localScopeCounts) {
+    unresolved.push({
+      call,
+      reason: "local token scope (paper/document pin) — resolves against the scoped tokens",
+      count,
+    });
+    left += count;
+  }
+
+  // Replace occurrences, preserving everything else byte for byte. A
+  // local-scope occurrence keeps its raw call even when the identical
+  // call hoisted elsewhere.
   let out = "";
   let i = 0;
-  for (const { start, end, call } of calls) {
+  for (const { start, end, call, localScope } of calls) {
     out += css.slice(i, start);
-    const varName = varByCall.get(call);
+    const varName = localScope ? undefined : varByCall.get(call);
     out += varName !== undefined ? `var(${varName})` : call;
     i = end;
   }

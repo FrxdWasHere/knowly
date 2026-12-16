@@ -1,6 +1,6 @@
 import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { THEME_MODES, isThemeMode, themeModeLabel } from "@/lib/theme-dom";
+import { THEME_MODES, effectiveThemeMode, themeModeLabel } from "@/lib/theme-dom";
 import type { ThemeMode } from "@/lib/types";
 import { useKnowly } from "@/store/knowly";
 
@@ -22,8 +22,10 @@ const MODE_ICONS: Record<ThemeMode, LucideIcon> = {
  */
 export function ThemePicker({ className }: { className?: string }) {
   const { state, updateSettings } = useKnowly();
-  const raw = state.settings.theme;
-  const theme: ThemeMode = isThemeMode(raw) ? raw : "light";
+  // Show the theme this device actually displays: its own choice when
+  // it has one, else the account setting (settings.theme alone is the
+  // account value and may differ from what is on screen).
+  const theme: ThemeMode = effectiveThemeMode(state.settings);
 
   return (
     <div className={cn("px-5 py-4", className)}>
@@ -56,8 +58,8 @@ export function ThemePicker({ className }: { className?: string }) {
         })}
       </div>
       <p className="mt-3 text-xs leading-5 text-muted-foreground">
-        System follows your device&apos;s light/dark setting. Shared links always open light
-        unless the viewer switches them.
+        System follows your device&apos;s light/dark setting. Shared links always open light unless
+        the viewer switches them.
       </p>
     </div>
   );

@@ -116,6 +116,45 @@ describe("CheatSheetPointText", () => {
     expect(html).toContain("<strong>key term</strong>");
     expect(html).toContain(", plain end.");
   });
+
+  it("keeps an unmatched ** literal", () => {
+    const html = renderToStaticMarkup(<CheatSheetPointText text="2 ** 3 is eight" />);
+    expect(html).toContain("2 ** 3 is eight");
+    expect(html).not.toContain("<strong>");
+  });
+
+  async function renderResolved(element: ReactElement): Promise<string> {
+    const { prelude } = await prerender(element);
+    const reader = prelude.getReader();
+    const chunks: Uint8Array[] = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) chunks.push(value);
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  }
+
+  it("does not split a math span at a ** inside it (PR #78)", async () => {
+    // The old split paired the math-internal ** with the bold opener,
+    // slicing $a ** b$ in half so KaTeX never ran on it.
+    const html = await renderResolved(
+      <CheatSheetPointText text="Power $a ** b$ and **bold term** end." />,
+    );
+    expect(html).toContain("katex");
+    expect(html).not.toContain("$a");
+    expect(html).toContain("<strong>bold term</strong>");
+  });
+
+  it("bolds math inside a bold span, span intact", async () => {
+    const html = await renderResolved(
+      <CheatSheetPointText text="The **energy $E = mc^2$** relation." />,
+    );
+    expect(html).toContain("katex");
+    expect(html).toContain("<strong>");
+    expect(html).not.toContain("**");
+    expect(html).not.toContain("$E");
+  });
 });
 
 describe("CheatSheetSheet — LaTeX", () => {

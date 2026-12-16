@@ -162,6 +162,36 @@ describe("document themes: text tokens read on every generated surface (PR #78)"
           expect(
             contrast(style["--accent-foreground"]!, style["--accent"]!),
           ).toBeGreaterThanOrEqual(4.5);
+          // Hover and status labels are pinned with their fills, not
+          // inherited from the app mode (terminal sheet in a light app
+          // measured ~2.04:1 hover, ~1.94:1 Delete-module label).
+          for (const [label, fill] of [
+            ["--primary-foreground", "--primary-hover"],
+            ["--destructive-foreground", "--destructive"],
+            ["--destructive-foreground", "--destructive-hover"],
+            ["--success-foreground", "--success"],
+            ["--warning-foreground", "--warning"],
+          ] as const) {
+            expect(style[fill], `${theme.id} ${fill} pinned`).toBeTruthy();
+            expect(
+              contrast(style[label]!, style[fill]!),
+              `${theme.id} appDark=${appDark} accent=${accent} ${label} on ${fill}`,
+            ).toBeGreaterThanOrEqual(4.5);
+            // The --color-* alias carries the same pin.
+            expect(style[`--color-${fill.slice(2)}`]).toBe(style[fill]);
+            expect(style[`--color-${label.slice(2)}`]).toBe(style[label]);
+          }
+          // Hover is also text (hover:text-primary-hover) on the sheet.
+          for (const surface of surfaces) {
+            expect(
+              contrast(style["--primary-hover"]!, style[surface]!),
+              `${theme.id} appDark=${appDark} --primary-hover on ${surface}`,
+            ).toBeGreaterThanOrEqual(4.5);
+            expect(
+              contrast(style["--destructive-hover"]!, style[surface]!),
+              `${theme.id} appDark=${appDark} --destructive-hover on ${surface}`,
+            ).toBeGreaterThanOrEqual(4.5);
+          }
           // The highlight pair is contrast-safe for imported accents too.
           expect(
             contrast(style["--document-highlight-ink"]!, style["--document-highlight"]!),

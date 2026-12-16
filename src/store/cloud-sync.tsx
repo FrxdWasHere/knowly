@@ -717,9 +717,30 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
           case "upload-local": {
             if (!loaded) return;
             // This device owns the cloud copy and holds newer edits.
-            const updatedAt = await overwriteCloudAppState(userId, localSnapshot);
+            // The replace is version-conditioned on the copy we read:
+            // an unconditional upsert here could silently replace a
+            // newer snapshot another device saved between our read and
+            // this write, with no backup of the intervening version
+            // (CodeRabbit, PR #78). If the condition fails, the cloud
+            // moved — back this device's copy up and adopt the newer
+            // cloud copy, exactly like download-cloud.
+            const updatedAt = await replaceCloudAppState(userId, localSnapshot, loaded.updatedAt);
             if (!active) return;
-            markSynced(userId, updatedAt, localSnapshot);
+            if (updatedAt) {
+              markSynced(userId, updatedAt, localSnapshot);
+              setStatus("synced");
+              return;
+            }
+            const raced = await loadCloudAppState(userId);
+            if (!active) return;
+            if (!raced) {
+              throw new Error("The cloud copy changed while syncing. Please try again.");
+            }
+            await saveRecoveryBackup(userId, localSnapshot);
+            await applySnapshot(raced.state, importStateRef.current);
+            if (!active) return;
+            markSynced(userId, raced.updatedAt, raced.state);
+            setNotice("Cloud copy loaded onto this device.");
             setStatus("synced");
             return;
           }

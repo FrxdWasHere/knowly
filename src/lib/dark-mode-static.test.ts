@@ -140,7 +140,9 @@ describe("dark mode present: third-party toasts follow the theme", () => {
 describe("dark mode present: system follows the OS live", () => {
   it("the store re-applies when the OS preference flips under 'system'", () => {
     const store = read("../store/knowly.tsx");
-    expect(store).toContain('state.settings.theme !== "system"');
+    // Effective theme (device choice, else account): an imported light
+    // account theme must not unsubscribe a device "system" choice.
+    expect(store).toContain('effectiveThemeMode(state.settings) !== "system"');
     expect(store).toContain('window.matchMedia("(prefers-color-scheme: dark)")');
     expect(store).toContain('query.addEventListener("change", onChange)');
     expect(store).toContain("applyThemeToRoot(state.settings)");

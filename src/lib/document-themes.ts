@@ -1013,10 +1013,18 @@ export function documentThemeContrast(theme: ExamTheme, mode: "screen" | "paper"
 const LIGHT_SAFE_TOKENS = {
   primary: "#c1282e",
   primaryForeground: "#ffffff",
+  // Hover moves away from the label colour (darker under a white label),
+  // matching the app tokens' rule in styles.css.
+  primaryHover: "#9e2126",
   accent: "#6d28d9",
+  accentForeground: "#ffffff",
   success: "#127a4a",
+  successForeground: "#ffffff",
   warning: "#a05e0a",
+  warningForeground: "#ffffff",
   destructive: "#b3261e",
+  destructiveForeground: "#ffffff",
+  destructiveHover: "#921f19",
   chart: ["#c1282e", "#6d28d9", "#2563eb", "#0f766e", "#db2777"],
 };
 /** The app dark --background (styles.css .dark), as hex for mixing. */
@@ -1025,10 +1033,17 @@ const APP_DARK_BACKGROUND = "#151310";
 const DARK_SAFE_TOKENS = {
   primary: "#f1948a",
   primaryForeground: "#1b1610",
+  // Hover moves away from the label colour (lighter over a dark label).
+  primaryHover: "#f6aca4",
   accent: "#c4a1f5",
+  accentForeground: "#1b1610",
   success: "#5fd3a5",
+  successForeground: "#1b1610",
   warning: "#f2c14e",
+  warningForeground: "#1b1610",
   destructive: "#ffa198",
+  destructiveForeground: "#1b1610",
+  destructiveHover: "#ffb5ae",
   chart: ["#f1948a", "#c4a1f5", "#8ab4f8", "#5fd3a5", "#f48fb1"],
 };
 
@@ -1076,6 +1091,33 @@ function readableHighlightBackground(background: string, ink: string): string {
     current = mixSrgbHex(current, toward, 0.1);
   }
   return current;
+}
+
+/**
+ * Label colour for a filled token: keep the palette's preferred
+ * foreground while it reads at AA on the (possibly surface-adjusted)
+ * fill, otherwise flip to whichever endpoint reads better — black or
+ * white always clears 4.5:1 on any fill. Pinning these with their fills
+ * matters when the document palette and the app mode disagree: a
+ * terminal sheet in a light app pinned light-pink fills but inherited
+ * the app's white destructive/success labels (~1.9:1, CodeRabbit PR #78).
+ */
+function readableForeground(fill: string, preferred: string): string {
+  if (!isHex(fill) || contrastRatio(preferred, fill) >= 4.5) return preferred;
+  return contrastRatio("#000000", fill) >= contrastRatio("#ffffff", fill) ? "#000000" : "#ffffff";
+}
+
+/**
+ * Hover fill for a filled token: the adjusted fill moved away from its
+ * label colour, then checked against the label AND every generated
+ * surface (hover is also text — `hover:text-primary-hover`). Deriving
+ * from the adjusted fill, not inheriting the app's hover token, is the
+ * fix for the terminal-in-light-app hover at ~2.04:1 (CodeRabbit PR #78).
+ */
+function readableHover(fill: string, foreground: string, surfaces: string[]): string {
+  if (!isHex(fill)) return fill;
+  const away = luminance(foreground) > luminance(fill) ? "#000000" : "#ffffff";
+  return readableOnSurfaces(mixSrgbHex(fill, away, 0.16), [foreground, ...surfaces]);
 }
 
 function appIsDark(): boolean {
@@ -1140,14 +1182,33 @@ export function documentThemeStyle(
   // under document ink — measured ~1.1:1 in dark mode.
   const baseTokens = luminance(page) > 0.18 ? LIGHT_SAFE_TOKENS : DARK_SAFE_TOKENS;
   const tokens = screen
-    ? {
-        ...baseTokens,
-        primary: readableOnSurfaces(baseTokens.primary, surfaces),
-        accent: readableOnSurfaces(baseTokens.accent, surfaces),
-        success: readableOnSurfaces(baseTokens.success, surfaces),
-        warning: readableOnSurfaces(baseTokens.warning, surfaces),
-        destructive: readableOnSurfaces(baseTokens.destructive, surfaces),
-      }
+    ? (() => {
+        const primary = readableOnSurfaces(baseTokens.primary, surfaces);
+        const accent = readableOnSurfaces(baseTokens.accent, surfaces);
+        const success = readableOnSurfaces(baseTokens.success, surfaces);
+        const warning = readableOnSurfaces(baseTokens.warning, surfaces);
+        const destructive = readableOnSurfaces(baseTokens.destructive, surfaces);
+        const primaryForeground = readableForeground(primary, baseTokens.primaryForeground);
+        const destructiveForeground = readableForeground(
+          destructive,
+          baseTokens.destructiveForeground,
+        );
+        return {
+          ...baseTokens,
+          primary,
+          primaryForeground,
+          primaryHover: readableHover(primary, primaryForeground, surfaces),
+          accent,
+          accentForeground: readableForeground(accent, baseTokens.accentForeground),
+          success,
+          successForeground: readableForeground(success, baseTokens.successForeground),
+          warning,
+          warningForeground: readableForeground(warning, baseTokens.warningForeground),
+          destructive,
+          destructiveForeground,
+          destructiveHover: readableHover(destructive, destructiveForeground, surfaces),
+        };
+      })()
     : baseTokens;
   const pins: Record<string, string> = {
     "--background": page,
@@ -1167,11 +1228,20 @@ export function documentThemeStyle(
     "--input": inkAlpha(ink, 45),
     "--primary": tokens.primary,
     "--primary-foreground": tokens.primaryForeground,
+    // Hover and status label tokens are pinned with their fills: left
+    // unpinned they inherited the app mode's values, which disagree
+    // with a document palette from the other mode (terminal sheet in a
+    // light app: ~2:1 hover and Delete-module labels).
+    "--primary-hover": tokens.primaryHover,
     "--accent": tokens.accent,
-    "--accent-foreground": tokens.primaryForeground,
+    "--accent-foreground": tokens.accentForeground,
     "--success": tokens.success,
+    "--success-foreground": tokens.successForeground,
     "--warning": tokens.warning,
+    "--warning-foreground": tokens.warningForeground,
     "--destructive": tokens.destructive,
+    "--destructive-foreground": tokens.destructiveForeground,
+    "--destructive-hover": tokens.destructiveHover,
     "--chart-1": tokens.chart[0]!,
     "--chart-2": tokens.chart[1]!,
     "--chart-3": tokens.chart[2]!,

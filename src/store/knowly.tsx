@@ -28,8 +28,12 @@ import {
   POTATO_MODE_KEY,
   applyThemeToRoot,
   clampFontScale,
+  clearDeviceThemeMode,
+  effectiveThemeMode,
   getDevicePotatoMode,
   getDeviceThemeMode,
+  hasDeviceThemeMigrationRun,
+  markDeviceThemeMigrated,
   setDeviceThemeMode,
   hasUnpersistedDevicePotatoMode,
   isThemeMode,
@@ -140,15 +144,19 @@ const RESULTS_LIMIT = 50;
 /** The state with `settings.potatoMode` forced to this device's value (`fallback` when never set here). */
 export function withDevicePotatoMode(state: AppState, fallback = false): AppState {
   const potatoMode = getDevicePotatoMode() ?? fallback;
-  // The theme choice is device-local too (see DEVICE_THEME_KEY): when
-  // this device has chosen, settings.theme mirrors it so Settings, the
-  // landing/login toggle and applyThemeToRoot never disagree. The
-  // account value remains the fallback on a device that never chose.
-  const theme = getDeviceThemeMode() ?? state.settings.theme;
-  if (state.settings.potatoMode === potatoMode && state.settings.theme === theme) {
+  // The theme choice is device-local too (see DEVICE_THEME_KEY), but it
+  // is deliberately NOT mirrored into `settings.theme` the way Potato
+  // Mode is: `settings.theme` is the account value and serialises into
+  // the blob, backups and the cloud snapshot, so mirroring the device
+  // choice there let a display preference dirty the account snapshot,
+  // trigger a whole-account upload at startup, and write itself back
+  // over the account theme on load (CodeRabbit, PR #78). Display code
+  // reads `effectiveThemeMode(settings)` instead; an explicit choice
+  // still writes both places (updateSettings).
+  if (state.settings.potatoMode === potatoMode) {
     return state;
   }
-  return { ...state, settings: { ...state.settings, potatoMode, theme } };
+  return { ...state, settings: { ...state.settings, potatoMode } };
 }
 
 /**
@@ -175,11 +183,25 @@ export function withoutDeviceLocalSettings(state: AppState): AppState {
  * cross-device inheritance this change removes; they use
  * `withDevicePotatoMode` with its `false` fallback instead.
  */
-function adoptLocalPotatoMode(state: AppState): AppState {
+function adoptLocalPotatoMode(state: AppState, options: { adoptTheme?: boolean } = {}): AppState {
   // Same one-time adoption for the theme choice: a dark/system choice
-  // made before the device key existed starts applying signed-out.
-  if (getDeviceThemeMode() === null && isThemeMode(state.settings.theme)) {
-    setDeviceThemeMode(state.settings.theme);
+  // made before the device key existed starts applying signed-out. The
+  // migration marker makes it exactly once — without it, every load of
+  // a blob whose theme merely arrived from the account (cloud download,
+  // backup import) would silently convert the account fallback into a
+  // device choice. `adoptTheme: false` is the fresh-device path: there
+  // is no saved choice to adopt, and sealing the default "light" in as
+  // one would block the account fallback (CodeRabbit, PR #78).
+  if (!hasDeviceThemeMigrationRun()) {
+    if (
+      options.adoptTheme !== false &&
+      getDeviceThemeMode() === null &&
+      isThemeMode(state.settings.theme)
+    ) {
+      setDeviceThemeMode(state.settings.theme);
+    } else {
+      markDeviceThemeMigrated();
+    }
   }
   const deviceValue = getDevicePotatoMode();
   if (deviceValue === null) {
@@ -1325,9 +1347,17 @@ export async function loadPersistedState(): Promise<LoadPersistedResult> {
   try {
     const raw = await storage.getItem(STORAGE_KEY);
     // No blob: a fresh device. Adopting the default (off) seals the
-    // one-time migration, so signing into an account whose old snapshot
-    // carries potatoMode can never switch this device on.
-    if (!raw) return { state: adoptLocalPotatoMode(DEFAULT_STATE), loadFailed: false, dropped: {} };
+    // one-time Potato Mode migration, so signing into an account whose
+    // old snapshot carries potatoMode can never switch this device on.
+    // The theme is NOT adopted here: nobody has chosen one on this
+    // device, and sealing the default "light" in as a device choice
+    // would block the account theme fallback after sign-in.
+    if (!raw)
+      return {
+        state: adoptLocalPotatoMode(DEFAULT_STATE, { adoptTheme: false }),
+        loadFailed: false,
+        dropped: {},
+      };
     const { state, dropped } = normalizeStateWithReport(JSON.parse(raw) as Partial<AppState>);
     // This device's own blob: the one-time Potato Mode migration source.
     return { state: adoptLocalPotatoMode(state), loadFailed: false, dropped };
@@ -1829,7 +1859,11 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       // wins. The only way to change it is updateSettings({ potatoMode }),
       // which writes the device key first. Before the device value exists
       // (pre-migration), the current in-memory value is kept rather than
-      // adopting whatever the updater carried in.
+      // adopting whatever the updater carried in. The theme needs no
+      // such guard: `settings.theme` is the account value, so a state
+      // replacement (cloud/backup import) correctly replaces it, while
+      // the device display choice lives in its own key and is read via
+      // effectiveThemeMode — the two can no longer desync each other.
       if (!next.settings) return next;
       const potatoMode = getDevicePotatoMode() ?? prev.settings.potatoMode;
       if (next.settings.potatoMode === potatoMode) return next;
@@ -2000,7 +2034,11 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
   // setting is "system", re-apply without waiting for a reload or a
   // settings change. Only subscribed while the setting is "system".
   useEffect(() => {
-    if (!hydrated || state.settings.theme !== "system") return;
+    // Effective theme, not the account value: a device "system" choice
+    // must keep following the OS even when an imported account theme is
+    // "light" (the import no longer overwrites the device choice, and
+    // settings.theme no longer mirrors it).
+    if (!hydrated || effectiveThemeMode(state.settings) !== "system") return;
     if (typeof window === "undefined" || !window.matchMedia) return;
     const query = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => applyThemeToRoot(state.settings);
@@ -3150,8 +3188,11 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       setState,
       updateSettings: (patch) => {
         // Potato Mode is device-local: write the device key (the setState
-        // guard then mirrors it into settings). Every other field is an
-        // ordinary account setting. API unchanged for callers.
+        // guard then mirrors it into settings). A theme patch is an
+        // explicit choice, so it writes both: the device key (display
+        // on this device, signed-out included) and `settings.theme`
+        // (the account value other devices fall back to). Hydration and
+        // imports never write the device value back — only this does.
         if (typeof patch.potatoMode === "boolean") setDevicePotatoMode(patch.potatoMode);
         if (patch.theme && isThemeMode(patch.theme)) setDeviceThemeMode(patch.theme);
         setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
@@ -3165,15 +3206,20 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         void saveAvatar(dataUrl);
       },
       resetSettings: () => {
+        // The reset dialog promises appearance defaults, so the theme
+        // really resets: the account value returns to the default AND
+        // this device's override is cleared (re-marking the migration
+        // so the next load does not re-adopt anything). Potato Mode is
+        // this device's, not the account's — resetting account settings
+        // does not clear it (same as developerMode).
+        clearDeviceThemeMode();
+        markDeviceThemeMigrated();
         setState((s) => ({
           ...s,
-          // Potato Mode is this device's, not the account's — resetting
-          // account settings does not clear it (same as developerMode).
           settings: {
             ...DEFAULT_SETTINGS,
             developerMode: s.settings.developerMode,
             potatoMode: s.settings.potatoMode,
-            theme: s.settings.theme,
           },
         }));
         void saveWallpaper(null);
@@ -3272,6 +3318,13 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           const parsed = JSON.parse(json) as Partial<AppState> | null;
           if (!parsed || typeof parsed !== "object") return false;
           const next = normalizeState(parsed);
+          // An imported theme is the account/backup value, never a
+          // device choice: it lands in settings.theme (the fallback a
+          // never-chosen device displays) and the device key is left
+          // exactly as it was. Seal the one-time adoption so a later
+          // load of the saved blob cannot convert this imported value
+          // into a device choice either.
+          markDeviceThemeMigrated();
           setState((current) => ({
             ...next,
             settings: {
