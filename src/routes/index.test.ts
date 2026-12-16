@@ -88,16 +88,13 @@ describe("landing CodeRabbit round (PR #79)", () => {
   });
 
   it("gives feature tabs arrow-key navigation, roving tabIndex and a tabpanel", () => {
-    expect(SOURCE).toContain("id={`feature-tab-${t.id}`}");
-    expect(SOURCE).toContain('aria-controls="feature-panel"');
-    expect(SOURCE).toContain("tabIndex={tab === t.id ? 0 : -1}");
-    expect(SOURCE).toContain('event.key === "ArrowRight"');
-    expect(SOURCE).toContain('event.key === "ArrowLeft"');
-    expect(SOURCE).toContain('event.key === "Home"');
-    expect(SOURCE).toContain('event.key === "End"');
+    // Astryx TabList owns roving-tabindex Arrow/Home/End navigation;
+    // the landing wires it to the feature panel.
+    expect(SOURCE).toContain('from "@astryxdesign/core/TabList"');
+    expect(SOURCE).toContain("<TabList");
+    expect(SOURCE).toContain('panelId="feature-panel"');
     expect(SOURCE).toContain('role="tabpanel"');
     expect(SOURCE).toContain('id="feature-panel"');
-    expect(SOURCE).toContain("aria-labelledby={`feature-tab-${active.id}`}");
   });
 
   it("links the Prompt Forge directory entry to its own section", () => {

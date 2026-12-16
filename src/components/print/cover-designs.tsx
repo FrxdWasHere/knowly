@@ -47,6 +47,14 @@ export interface CoverDesign {
 const mix = (a: string, pct: number, b: string) =>
   mixCssColors(a, pct, b, "oklab") ?? `color-mix(in oklab, ${a} ${pct}%, ${b})`;
 
+/* Unslop: covers are flat blocks with a static pattern overlay (dot
+ * grid / rules), never a radial hue wash. Papers stay light/dark by
+ * their own theme design — this only removes the glow. */
+const coverDots = (ink: string) =>
+  `radial-gradient(${ink} 1.5px, transparent 1.6px) 0 0 / 22px 22px`;
+const coverRules = (ink: string) =>
+  `repeating-linear-gradient(0deg, ${ink} 0 1px, transparent 1px 28px)`;
+
 /** Light covers share one dark reading palette; only the surface differs. */
 const lightInk = {
   ink: "#1b2430",
@@ -72,10 +80,7 @@ export function coverDesign(
     case "module":
       return {
         dark: true,
-        surface: [
-          `radial-gradient(120% 110% at 92% -10%, ${mix(accent, 70, "#ffffff")} 0%, transparent 58%)`,
-          `linear-gradient(150deg, ${accent} 0%, ${mix(accent, 46, "#0d131b")} 58%, #0b1119 100%)`,
-        ].join(", "),
+        surface: [coverDots("rgba(255,255,255,0.16)"), mix(accent, 46, "#0d131b")].join(", "),
         ink: "#ffffff",
         muted: "rgba(255, 255, 255, 0.74)",
         line: "rgba(255, 255, 255, 0.26)",
@@ -84,14 +89,7 @@ export function coverDesign(
     case "field-notes":
       return {
         dark: true,
-        surface: [
-          `radial-gradient(90% 80% at 0% 0%, ${mix(accent, 40, "#20261d")} 0%, transparent 60%)`,
-          `linear-gradient(165deg, ${mix(accent, 18, "#2a2f26")} 0%, ${mix(
-            accent,
-            13,
-            "#1d2119",
-          )} 62%, ${mix(accent, 8, "#14170f")} 100%)`,
-        ].join(", "),
+        surface: [coverRules("rgba(246,241,226,0.12)"), mix(accent, 13, "#1d2119")].join(", "),
         ink: "#f6f1e2",
         muted: "rgba(246, 241, 226, 0.72)",
         line: "rgba(246, 241, 226, 0.38)",
@@ -103,11 +101,7 @@ export function coverDesign(
         surface: [
           `linear-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px)`,
           `linear-gradient(90deg, rgba(255, 255, 255, 0.09) 1px, transparent 1px)`,
-          `linear-gradient(160deg, ${mix(accent, 32, "#10405f")} 0%, ${mix(
-            accent,
-            24,
-            "#0a2a41",
-          )} 55%, ${mix(accent, 16, "#06192a")} 100%)`,
+          `linear-gradient(${mix(accent, 24, "#0a2a41")}, ${mix(accent, 24, "#0a2a41")})`,
         ].join(", "),
         ink: "#eaf4ff",
         muted: "rgba(234, 244, 255, 0.7)",
@@ -119,12 +113,7 @@ export function coverDesign(
         dark: true,
         surface: [
           `repeating-linear-gradient(0deg, rgba(185, 255, 211, 0.06) 0 1px, transparent 1px 4px)`,
-          `radial-gradient(120% 90% at 50% -10%, ${mix(accent, 34, "#050807")} 0%, transparent 62%)`,
-          `linear-gradient(180deg, ${mix(accent, 10, "#0a1210")} 0%, ${mix(
-            accent,
-            7,
-            "#050807",
-          )} 100%)`,
+          mix(accent, 8, "#050807"),
         ].join(", "),
         ink: "#c9ffdf",
         muted: "rgba(201, 255, 223, 0.66)",
@@ -139,24 +128,20 @@ export function coverDesign(
         surface: [
           `linear-gradient(rgba(27, 36, 48, 0.07) 1px, transparent 1px)`,
           `linear-gradient(90deg, rgba(27, 36, 48, 0.07) 1px, transparent 1px)`,
-          `linear-gradient(180deg, #ffffff 0%, ${mix(accent, 14, "#eef4f9")} 100%)`,
+          mix(accent, 8, "#eef4f9"),
         ].join(", "),
         ...lightInk,
       };
     case "workbook":
       return {
         dark: false,
-        surface: `linear-gradient(96deg, ${mix(accent, 12, "#ffffff")} 0%, #fffdf6 26%, #ffffff 100%)`,
+        surface: [coverRules("rgba(27,36,48,0.08)"), "#fffdf6"].join(", "),
         ...lightInk,
       };
     case "manuscript":
       return {
         dark: false,
-        surface: `radial-gradient(80% 70% at 8% 4%, ${mix(accent, 10, "#fdf6e7")} 0%, transparent 55%), linear-gradient(160deg, ${mix(
-          accent,
-          10,
-          "#fdf6e7",
-        )} 0%, ${mix(accent, 16, "#f4e8cf")} 100%)`,
+        surface: [coverRules("rgba(107,88,54,0.14)"), mix(accent, 12, "#f7ecd4")].join(", "),
         ink: "#3b2f1c",
         muted: "#6b5836",
         line: "rgba(107, 88, 54, 0.45)",
@@ -165,11 +150,7 @@ export function coverDesign(
     case "newspaper":
       return {
         dark: false,
-        surface: `linear-gradient(180deg, ${mix(accent, 6, "#fbf8f1")} 0%, ${mix(
-          accent,
-          9,
-          "#f3eee2",
-        )} 100%)`,
+        surface: [coverDots("rgba(20,20,20,0.07)"), "#f7f3ea"].join(", "),
         ink: "#141414",
         muted: "#4b4b4b",
         line: "rgba(20, 20, 20, 0.34)",
@@ -180,11 +161,7 @@ export function coverDesign(
         dark: false,
         surface: [
           `radial-gradient(${mix(accent, 25, "#ffffff")} 1.1px, transparent 1.2px)`,
-          `linear-gradient(180deg, ${mix(accent, 8, "#fffdf2")} 0%, ${mix(
-            accent,
-            12,
-            "#fff7e4",
-          )} 100%)`,
+          "#fffaf0",
         ].join(", "),
         ink: "#12100d",
         muted: "#4a443c",
@@ -194,15 +171,7 @@ export function coverDesign(
     case "botanical":
       return {
         dark: false,
-        surface: [
-          `radial-gradient(70% 60% at 100% 0%, ${mix(accent, 16, "#f2f8ef")} 0%, transparent 60%)`,
-          `radial-gradient(60% 50% at 0% 100%, ${mix(accent, 12, "#eef6ea")} 0%, transparent 58%)`,
-          `linear-gradient(170deg, ${mix(accent, 8, "#f7fbf4")} 0%, ${mix(
-            accent,
-            12,
-            "#e9f2e4",
-          )} 100%)`,
-        ].join(", "),
+        surface: [coverDots("rgba(58,74,52,0.14)"), "#f2f8ef"].join(", "),
         ink: "#22301f",
         muted: "#5a6b54",
         line: "rgba(58, 74, 52, 0.34)",
@@ -213,10 +182,7 @@ export function coverDesign(
     case "classic":
       return {
         dark: true,
-        surface: [
-          `radial-gradient(140% 100% at 90% -20%, ${mix(accent, 45, "#ffffff")} 0%, transparent 52%)`,
-          `linear-gradient(158deg, ${accent} 0%, ${mix(accent, 40, "#0a1322")} 60%, #091120 100%)`,
-        ].join(", "),
+        surface: [coverDots("rgba(255,255,255,0.14)"), mix(accent, 40, "#0a1322")].join(", "),
         ink: "#ffffff",
         muted: "rgba(255, 255, 255, 0.72)",
         line: "rgba(255, 255, 255, 0.26)",
@@ -241,10 +207,7 @@ function derivedCover(themeId: string | undefined, accent: string): CoverDesign 
   if (luminance(soft) < 0.28) {
     return {
       dark: true,
-      surface: [
-        `radial-gradient(120% 100% at 88% -12%, ${mix(accent, 32, soft)} 0%, transparent 58%)`,
-        `linear-gradient(160deg, ${mix(accent, 16, soft)} 0%, ${mix(accent, 6, "#0b1119")} 100%)`,
-      ].join(", "),
+      surface: [coverDots("rgba(247,247,245,0.12)"), mix(accent, 12, soft)].join(", "),
       ink: "#f7f7f5",
       muted: "rgba(247, 247, 245, 0.72)",
       line: "rgba(247, 247, 245, 0.3)",
@@ -254,10 +217,7 @@ function derivedCover(themeId: string | undefined, accent: string): CoverDesign 
 
   return {
     dark: false,
-    surface: [
-      `radial-gradient(120% 100% at 90% -10%, ${mix(accent, 22, soft)} 0%, transparent 62%)`,
-      `linear-gradient(165deg, ${soft} 0%, ${mix(accent, 8, "#ffffff")} 58%, #ffffff 100%)`,
-    ].join(", "),
+    surface: [coverDots("rgba(27,36,48,0.07)"), soft].join(", "),
     ...lightInk,
   };
 }

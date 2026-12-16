@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
+import { AlertDialog as AstryxAlertDialog } from "@astryxdesign/core/AlertDialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -81,6 +82,44 @@ export function ConfirmDialog({
         });
     }
   };
+
+  // Plain-text confirms use the Astryx AlertDialog (Paper & Ink themed
+  // via the shim); rich descriptions keep the Radix dialog below, which
+  // can render arbitrary nodes. Busy/async semantics are identical.
+  if (description === undefined || typeof description === "string") {
+    return (
+      <AstryxAlertDialog
+        isOpen={open}
+        onOpenChange={(next) => {
+          if (busy && !next) return;
+          onOpenChange(next);
+        }}
+        title={title}
+        description={description ?? ""}
+        cancelLabel={cancelLabel}
+        actionLabel={busy ? "Working…" : confirmLabel}
+        actionVariant={destructive ? "destructive" : "primary"}
+        isActionLoading={busy}
+        onAction={() => {
+          if (busy || inFlightRef.current) return;
+          const result = onConfirm();
+          if (result && typeof result.then === "function") {
+            inFlightRef.current = true;
+            setPending(true);
+            void result
+              .catch(() => undefined)
+              .finally(() => {
+                inFlightRef.current = false;
+                setPending(false);
+                onOpenChange(false);
+              });
+          } else {
+            onOpenChange(false);
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <AlertDialog

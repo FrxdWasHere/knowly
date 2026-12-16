@@ -27,15 +27,15 @@ interface PreviewTheme {
 }
 
 /**
- * The page wash for a theme, painted with CSS background layers on one HTML
- * element. These mirror the miniature versions of `.paper-skin.paper-theme-*`
- * in styles.css, so a card looks like the sheet the theme actually prints.
+ * The page paint for a theme (Unslop): a flat block of the theme's soft
+ * colour plus a static pattern layer — dot grid, rules or hatch — never
+ * a radial wash or hue fade. Mirrors `.paper-skin.paper-theme-*`.
  */
 function themePreviewWash(theme: PreviewTheme): CSSProperties {
   const { id, accent, soft, border } = theme;
   const tint = (pct: number) => `color-mix(in srgb, ${accent} ${pct}%, transparent)`;
   const rule = (pct: number) => `color-mix(in srgb, ${border} ${pct}%, transparent)`;
-  const fade = `linear-gradient(180deg, ${soft}, #ffffff 62%)`;
+  const fade = `linear-gradient(${soft}, ${soft})`; // flat block layer
   const dots = (color: string) => `radial-gradient(${color} 1px, transparent 1.2px)`;
   const hatch = (color: string, gap = 8) =>
     `repeating-linear-gradient(45deg, transparent 0 ${gap}px, ${color} ${gap}px ${gap + 1.5}px)`;
@@ -47,7 +47,7 @@ function themePreviewWash(theme: PreviewTheme): CSSProperties {
 
     case "module":
       return {
-        backgroundImage: `radial-gradient(ellipse at 100% 0, ${tint(15)}, transparent 58%), ${fade}`,
+        backgroundImage: `repeating-linear-gradient(0deg, ${tint(15)} 0 1px, transparent 1px 9px), ${fade}`,
       };
 
     case "field-notes":
@@ -63,7 +63,7 @@ function themePreviewWash(theme: PreviewTheme): CSSProperties {
       };
 
     case "workbook":
-      return { backgroundImage: `linear-gradient(90deg, ${soft}, #ffffff 36%)` };
+      return { backgroundImage: fade };
 
     case "blueprint":
       return {
@@ -74,11 +74,11 @@ function themePreviewWash(theme: PreviewTheme): CSSProperties {
     case "manuscript":
       return {
         backgroundColor: "#fdf8ec",
-        backgroundImage: `radial-gradient(circle at 8% 4%, ${tint(18)}, transparent 42%), radial-gradient(circle at 94% 96%, ${tint(12)}, transparent 44%)`,
+        backgroundImage: `repeating-linear-gradient(0deg, ${tint(18)} 0 1px, transparent 1px 9px), repeating-linear-gradient(0deg, ${tint(12)} 0 1px, transparent 1px 9px)`,
       };
 
     case "newspaper":
-      return { backgroundImage: `linear-gradient(180deg, ${soft}, #ffffff 58%)` };
+      return { backgroundImage: fade };
 
     case "comic":
       return {
@@ -88,7 +88,7 @@ function themePreviewWash(theme: PreviewTheme): CSSProperties {
 
     case "botanical":
       return {
-        backgroundImage: `radial-gradient(ellipse at 0 0, ${tint(16)}, transparent 46%), radial-gradient(ellipse at 100% 100%, ${tint(10)}, transparent 48%), ${fade}`,
+        backgroundImage: `repeating-linear-gradient(0deg, ${tint(16)} 0 1px, transparent 1px 9px), repeating-linear-gradient(0deg, ${tint(10)} 0 1px, transparent 1px 9px), ${fade}`,
       };
 
     case "terminal":
@@ -99,22 +99,22 @@ function themePreviewWash(theme: PreviewTheme): CSSProperties {
 
     case "retro":
       return {
-        backgroundImage: `${dots(rule(18))}, linear-gradient(96deg, ${soft}, #ffffff 62%)`,
+        backgroundImage: `${dots(rule(18))}, ${fade}`,
         backgroundSize: "4px 4px, auto",
       };
 
     case "neon":
-      return { backgroundImage: `linear-gradient(135deg, ${soft}, #1a1a2e)` };
+      return { backgroundImage: `${dots(tint(16))}, ${fade}`, backgroundSize: "6px 6px, auto" };
 
     case "watercolor":
       return {
         backgroundColor: soft,
-        backgroundImage: `radial-gradient(ellipse at 22% 16%, ${tint(12)}, transparent 52%), radial-gradient(ellipse at 84% 78%, ${tint(10)}, transparent 52%)`,
+        backgroundImage: `repeating-linear-gradient(0deg, ${tint(12)} 0 1px, transparent 1px 9px), repeating-linear-gradient(0deg, ${tint(10)} 0 1px, transparent 1px 9px)`,
       };
 
     case "leather":
       return {
-        backgroundImage: `repeating-linear-gradient(90deg, ${rule(12)} 0 1px, transparent 1px 4px), linear-gradient(165deg, ${soft}, #ddc7ae)`,
+        backgroundImage: `repeating-linear-gradient(90deg, ${rule(12)} 0 1px, transparent 1px 4px), ${fade}`,
       };
 
     case "chalkboard":
@@ -131,7 +131,7 @@ function themePreviewWash(theme: PreviewTheme): CSSProperties {
 
     case "marble":
       return {
-        backgroundImage: `radial-gradient(ellipse at 30% 38%, ${rule(18)}, transparent 62%), radial-gradient(ellipse at 72% 62%, ${rule(12)}, transparent 62%), linear-gradient(160deg, ${soft}, #ffffff)`,
+        backgroundImage: `repeating-linear-gradient(0deg, ${rule(18)} 0 1px, transparent 1px 9px), repeating-linear-gradient(0deg, ${rule(12)} 0 1px, transparent 1px 9px), ${fade}`,
       };
 
     case "vintage-map":
@@ -145,7 +145,11 @@ function themePreviewWash(theme: PreviewTheme): CSSProperties {
       };
 
     case "sunset":
-      return { backgroundImage: `linear-gradient(140deg, ${soft}, ${accent} 58%, #4c1d95)` };
+      // Preview must match the actual Sunset paper wash in styles.css
+      // (.paper-theme-sunset .print-page), gradient and all.
+      return {
+        backgroundImage: `linear-gradient(135deg, ${soft}, ${accent} 50%, #4c1d95)`,
+      };
 
     case "ocean":
       return {
@@ -154,25 +158,25 @@ function themePreviewWash(theme: PreviewTheme): CSSProperties {
 
     case "desert":
       return {
-        backgroundImage: `repeating-linear-gradient(0deg, ${rule(18)} 0 1px, transparent 1px 8px), linear-gradient(180deg, ${soft}, #ffffff 64%)`,
+        backgroundImage: `repeating-linear-gradient(0deg, ${rule(18)} 0 1px, transparent 1px 8px), ${fade}`,
       };
 
     case "arctic":
       return {
         backgroundColor: soft,
-        backgroundImage: `${dots(tint(14))}, linear-gradient(180deg, #ffffff, ${soft})`,
+        backgroundImage: `${dots(tint(14))}, ${fade}`,
         backgroundSize: "6px 6px, auto",
       };
 
     case "autumn":
       return {
-        backgroundImage: `${dots(rule(18))}, linear-gradient(165deg, ${soft}, #ffffff)`,
+        backgroundImage: `${dots(rule(18))}, ${fade}`,
         backgroundSize: "5px 5px, auto",
       };
 
     case "cherry-blossom":
       return {
-        backgroundImage: `radial-gradient(ellipse at 16% 20%, ${tint(14)}, transparent 52%), radial-gradient(ellipse at 82% 76%, ${tint(10)}, transparent 54%), ${fade}`,
+        backgroundImage: `repeating-linear-gradient(0deg, ${tint(14)} 0 1px, transparent 1px 9px), repeating-linear-gradient(0deg, ${tint(10)} 0 1px, transparent 1px 9px), ${fade}`,
       };
 
     case "concrete":
@@ -183,7 +187,7 @@ function themePreviewWash(theme: PreviewTheme): CSSProperties {
 
     case "gold-leaf":
       return {
-        backgroundImage: `radial-gradient(circle at 10% 10%, ${tint(18)}, transparent 46%), radial-gradient(circle at 90% 90%, ${tint(12)}, transparent 48%), ${fade}`,
+        backgroundImage: `repeating-linear-gradient(0deg, ${tint(18)} 0 1px, transparent 1px 9px), repeating-linear-gradient(0deg, ${tint(12)} 0 1px, transparent 1px 9px), ${fade}`,
       };
 
     case "indigo":
@@ -194,7 +198,7 @@ function themePreviewWash(theme: PreviewTheme): CSSProperties {
 
     case "coral":
       return {
-        backgroundImage: `radial-gradient(circle at 22% 30%, ${rule(14)}, transparent 52%), radial-gradient(circle at 76% 70%, ${rule(10)}, transparent 52%), linear-gradient(165deg, ${soft}, #ffffff)`,
+        backgroundImage: `repeating-linear-gradient(0deg, ${rule(14)} 0 1px, transparent 1px 9px), repeating-linear-gradient(0deg, ${rule(10)} 0 1px, transparent 1px 9px), ${fade}`,
       };
 
     case "sage":
@@ -207,12 +211,12 @@ function themePreviewWash(theme: PreviewTheme): CSSProperties {
 
     case "mint":
       return {
-        backgroundImage: `radial-gradient(circle at 0 52%, ${tint(12)}, transparent 52%), radial-gradient(circle at 100% 28%, ${tint(10)}, transparent 50%), ${fade}`,
+        backgroundImage: `repeating-linear-gradient(0deg, ${tint(12)} 0 1px, transparent 1px 9px), repeating-linear-gradient(0deg, ${tint(10)} 0 1px, transparent 1px 9px), ${fade}`,
       };
 
     case "burnt-sienna":
       return {
-        backgroundImage: `repeating-linear-gradient(90deg, ${rule(12)} 0 1px, transparent 1px 6px), linear-gradient(175deg, ${soft}, #ffffff)`,
+        backgroundImage: `repeating-linear-gradient(90deg, ${rule(12)} 0 1px, transparent 1px 6px), ${fade}`,
       };
 
     default:

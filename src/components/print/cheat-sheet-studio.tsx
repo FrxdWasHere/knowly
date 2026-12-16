@@ -1,4 +1,5 @@
 import { FileDown, Printer, RotateCcw } from "lucide-react";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
@@ -538,14 +539,14 @@ export function CheatSheetPrintStudio({
                 — {cheatSheetStats(sheet).sections} sections · {cheatSheetStats(sheet).filledPoints}{" "}
                 key points.
               </span>
-              <Button
+              <IconButton
+                label="Reset all options"
+                tooltip="Reset all options"
                 variant="ghost"
                 size="sm"
+                icon={<RotateCcw className="size-4" aria-hidden />}
                 onClick={() => setPrintOptions(DEFAULT_CHEAT_SHEET_PRINT_OPTIONS)}
-                title="Reset all options"
-              >
-                <RotateCcw /> Reset
-              </Button>
+              />
             </div>
 
             {editSections && (
@@ -555,7 +556,7 @@ export function CheatSheetPrintStudio({
         </div>
 
         <div className="cheat-sheet-preview min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-          <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 print:border-0 sm:p-8">
+          <div className="preview-stage dot-grid-soft min-w-0 rounded-[calc(var(--radius)+2px)] border border-border bg-surface-2/50 p-6 print:border-0 sm:p-8">
             {/* Phase 6 desk header: screen-only chrome above the sheet.
                   print-hide, so the printed page is byte-identical. */}
             <div className="print-hide mb-5 flex flex-wrap items-center justify-between gap-2">

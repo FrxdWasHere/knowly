@@ -30,7 +30,7 @@ export function SmartModeToggle({
         <div className="space-y-1 flex-1">
           <div className="flex items-center gap-2">
             <Label
-              htmlFor="smart-mode-toggle"
+              onClick={() => onToggle(!enabled)}
               className="cursor-pointer font-display text-base font-semibold tracking-tight"
             >
               Smart Mode
@@ -57,7 +57,7 @@ export function SmartModeToggle({
               </div>
             )}
           </div>
-          <Switch id="smart-mode-toggle" checked={enabled} onCheckedChange={onToggle} />
+          <Switch checked={enabled} onCheckedChange={onToggle} />
         </div>
       </div>
 

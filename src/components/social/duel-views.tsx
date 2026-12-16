@@ -481,7 +481,7 @@ export function CreateDuelForm({
           "Duel created, but the deck couldn't be published — your friend needs the same deck in their library to play.",
         );
       } else {
-        toast.success("Duel sent!");
+        toast.success("Duel sent");
       }
       onCreated(created.data.id);
     } finally {

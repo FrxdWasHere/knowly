@@ -1,5 +1,6 @@
 import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { THEME_MODES, effectiveThemeMode, themeModeLabel } from "@/lib/theme-dom";
 import type { ThemeMode } from "@/lib/types";
 import { useKnowly } from "@/store/knowly";
@@ -30,33 +31,24 @@ export function ThemePicker({ className }: { className?: string }) {
   return (
     <div className={cn("px-5 py-4", className)}>
       <p className="mb-3 text-sm font-semibold">Theme</p>
-      <div
-        role="group"
-        aria-label="App theme"
-        className="flex rounded-full border border-border bg-surface-2 p-1"
+      <SegmentedControl
+        value={theme}
+        onChange={(next) => updateSettings({ theme: next as ThemeMode })}
+        label="App theme"
+        layout="fill"
       >
         {THEME_MODES.map((mode) => {
-          const active = mode === theme;
           const Icon = MODE_ICONS[mode];
           return (
-            <button
+            <SegmentedControlItem
               key={mode}
-              type="button"
-              aria-pressed={active}
-              onClick={() => updateSettings({ theme: mode })}
-              className={cn(
-                "press flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-2 text-[13px] font-medium transition-paper",
-                active
-                  ? "bg-surface font-semibold text-foreground shadow-sheet"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <Icon className="size-4" />
-              {themeModeLabel(mode)}
-            </button>
+              value={mode}
+              label={themeModeLabel(mode)}
+              icon={<Icon className="size-4" aria-hidden />}
+            />
           );
         })}
-      </div>
+      </SegmentedControl>
       <p className="mt-3 text-xs leading-5 text-muted-foreground">
         System follows your device&apos;s light/dark setting. Shared links always open light unless
         the viewer switches them.

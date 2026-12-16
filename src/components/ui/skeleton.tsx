@@ -1,10 +1,13 @@
 import * as React from "react";
 
+import { Skeleton as AstryxSkeleton } from "@astryxdesign/core/Skeleton";
+
 import { cn } from "@/lib/utils";
 
 /**
- * Skeleton placeholder (shadcn/ui Skeleton pattern, MIT — reimplemented
- * on Knowly's own `.skeleton` utility in styles.css, no new dependency).
+ * Skeleton placeholder — Astryx Skeleton in Paper & Ink tokens, sized
+ * by the caller. The `.skeleton` utility still supplies the calm
+ * opacity pulse (no shimmer sweep).
  *
  * The utility is an opacity pulse only: no shimmer sweep, no layout
  * shift, and the central `.potato-mode` / `.reduce-motion` rules in
@@ -19,7 +22,15 @@ import { cn } from "@/lib/utils";
  */
 function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div data-slot="skeleton" aria-hidden="true" className={cn("skeleton", className)} {...props} />
+    <AstryxSkeleton
+      data-slot="skeleton"
+      aria-hidden="true"
+      width="100%"
+      height="100%"
+      radius={2}
+      className={cn("skeleton", className)}
+      {...props}
+    />
   );
 }
 

@@ -1,27 +1,35 @@
 import * as React from "react";
-import * as SwitchPrimitives from "@radix-ui/react-switch";
+import { Switch as AstryxSwitch } from "@astryxdesign/core/Switch";
 
 import { cn } from "@/lib/utils";
 
+/**
+ * Astryx Switch behind the Radix-shaped API callers already use
+ * (checked / onCheckedChange). The visible label lives in the row
+ * around it, so Astryx's own label is hidden but accessible.
+ */
 const Switch = React.forwardRef<
-  React.ElementRef<typeof SwitchPrimitives.Root>,
-  React.ComponentPropsWithoutRef<typeof SwitchPrimitives.Root>
->(({ className, ...props }, ref) => (
-  <SwitchPrimitives.Root
-    className={cn(
-      "peer relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full px-1 transition-paper after:absolute after:-inset-x-1 after:-inset-y-2 after:rounded-full after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=unchecked]:bg-surface-hover",
-      className,
-    )}
-    {...props}
+  HTMLInputElement,
+  {
+    checked?: boolean;
+    onCheckedChange?: (checked: boolean) => void;
+    disabled?: boolean;
+    id?: string;
+    className?: string;
+    "aria-label"?: string;
+  }
+>(({ checked = false, onCheckedChange, disabled, id, className, ...props }, ref) => (
+  <AstryxSwitch
     ref={ref}
-  >
-    <SwitchPrimitives.Thumb
-      className={cn(
-        "pointer-events-none block size-5 rounded-full bg-surface shadow-sheet transition-transform duration-(--motion-standard) ease-(--ease-out-paper) data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0",
-      )}
-    />
-  </SwitchPrimitives.Root>
+    id={id}
+    label={props["aria-label"] ?? "Toggle"}
+    isLabelHidden
+    value={checked}
+    isDisabled={disabled}
+    onChange={(next) => onCheckedChange?.(next)}
+    className={cn("shrink-0", className)}
+  />
 ));
-Switch.displayName = SwitchPrimitives.Root.displayName;
+Switch.displayName = "Switch";
 
 export { Switch };

@@ -195,9 +195,9 @@ function PublicLibraryPage() {
         <div aria-busy="true" aria-label="Loading the public library">
           <p className="sr-only">Loading the public library…</p>
           <div className="space-y-4">
-            <div className="skeleton-shimmer h-11 rounded-full" />
-            <div className="skeleton-shimmer h-36 rounded-[1.25rem]" />
-            <div className="skeleton-shimmer h-36 rounded-[1.25rem]" />
+            <div className="skeleton h-11 rounded-full" />
+            <div className="skeleton h-36 rounded-[calc(var(--radius)+2px)]" />
+            <div className="skeleton h-36 rounded-[calc(var(--radius)+2px)]" />
           </div>
         </div>
       ) : (
