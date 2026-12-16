@@ -1,10 +1,11 @@
+import { Avatar } from "@astryxdesign/core/Avatar";
+
 import { cn } from "@/lib/utils";
 
 /**
- * A social profile avatar: a custom uploaded image when one exists, else
- * the emoji avatar. Bound Edition dress: a quiet coral wash behind the emoji (or the
- * uploaded image), hairline edge and sheet shadow — no sticker border
- * or offset shadow. Sized by the caller; callers may round it fully.
+ * A social profile avatar: Astryx Avatar for uploaded images and for
+ * the initials fallback; the user's chosen emoji avatar stays theirs
+ * (identity, not chrome decoration). Sized by the caller.
  */
 export function SocialAvatar({
   avatarEmoji,
@@ -19,19 +20,18 @@ export function SocialAvatar({
   size?: "sm" | "md" | "lg";
   className?: string;
 }) {
+  const px = size === "sm" ? 36 : size === "lg" ? 64 : 48;
   const sizeClass =
     size === "sm" ? "size-9 text-lg" : size === "lg" ? "size-16 text-3xl" : "size-12 text-2xl";
-  if (avatarImage) {
+  if (avatarImage || !avatarEmoji) {
     return (
-      <img
-        src={avatarImage}
-        referrerPolicy="no-referrer"
-        alt={`${displayName}'s avatar`}
-        className={cn(
-          "shrink-0 rounded-2xl border border-border object-cover shadow-sheet",
-          sizeClass,
-          className,
-        )}
+      <Avatar
+        src={avatarImage ?? undefined}
+        name={displayName}
+        size={px as 36 | 48 | 64}
+        shape="rounded"
+        tooltip={false}
+        className={cn("shrink-0 border border-border shadow-sheet", className)}
       />
     );
   }
@@ -44,7 +44,7 @@ export function SocialAvatar({
         className,
       )}
     >
-      {avatarEmoji || "🌊"}
+      {avatarEmoji}
     </span>
   );
 }

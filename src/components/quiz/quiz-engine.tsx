@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  BookOpen,
   Play,
   Timer,
   Zap,
@@ -17,7 +18,6 @@ import {
   GraduationCap,
   Heart,
   Lightbulb,
-  Sparkles,
   StickyNote,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -1724,7 +1724,7 @@ function QuizRun({
         <div className="panel anim-fade-up grid place-items-center gap-7 p-6 text-center sm:p-12">
           <div>
             <h2 className="font-display text-3xl font-bold tracking-tight">
-              {completedSubtopic ? "Subtopic complete!" : "Round complete!"}
+              {completedSubtopic ? "Subtopic complete" : "Round complete"}
             </h2>
             {completedSubtopic && (
               <p className="mt-1 font-medium text-primary">{completedSubtopic}</p>
@@ -2141,7 +2141,7 @@ function QuizRun({
                   onClick={() => setExplainOpen((open) => !open)}
                   aria-expanded={explainOpen}
                 >
-                  <Sparkles /> {explainOpen ? "Hide explanation" : "Explain"}
+                  <BookOpen /> {explainOpen ? "Hide explanation" : "Explain"}
                 </Button>
               ) : null}
               <Button

@@ -21,6 +21,9 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { LayoutGrid, List } from "lucide-react";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Token } from "@astryxdesign/core/Token";
 import { cn } from "@/lib/utils";
 
 import {
@@ -125,32 +128,24 @@ export function ViewToggle({
   onChange: (view: LibraryView) => void;
   label: string;
 }) {
-  const option = (value: LibraryView, text: string, Icon: typeof LayoutGrid) => (
-    <button
-      type="button"
-      aria-pressed={view === value}
-      aria-label={`${text} view`}
-      onClick={() => onChange(value)}
-      className={cn(
-        "press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-        view === value
-          ? "bg-primary text-primary-foreground shadow-sheet"
-          : "text-muted-foreground hover:text-foreground",
-      )}
-    >
-      <Icon className="size-3.5" aria-hidden />
-      {text}
-    </button>
-  );
   return (
-    <div
-      className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-border bg-surface-2/60 p-1"
-      role="group"
-      aria-label={label}
+    <SegmentedControl
+      value={view}
+      onChange={(next) => onChange(next as LibraryView)}
+      label={label}
+      size="sm"
     >
-      {option("grid", "Grid", LayoutGrid)}
-      {option("list", "List", List)}
-    </div>
+      <SegmentedControlItem
+        value="grid"
+        label="Grid"
+        icon={<LayoutGrid className="size-3.5" aria-hidden />}
+      />
+      <SegmentedControlItem
+        value="list"
+        label="List"
+        icon={<List className="size-3.5" aria-hidden />}
+      />
+    </SegmentedControl>
   );
 }
 
@@ -158,19 +153,12 @@ export function ViewToggle({
 export function SearchChip({ query, onClear }: { query: string; onClear: () => void }) {
   if (!query.trim()) return null;
   return (
-    <button
-      type="button"
-      onClick={onClear}
-      aria-label={`Clear search “${query}”`}
-      className="press inline-flex min-h-11 items-center rounded-full px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-    >
-      <span className="sticker-chip bg-accent text-accent-foreground">
-        Search: {query}
-        <span aria-hidden className="font-mono text-[10px]">
-          ✕
-        </span>
-      </span>
-    </button>
+    <Token
+      label={`Search: ${query}`}
+      color="purple"
+      onRemove={onClear}
+      description={`Clear search ${query}`}
+    />
   );
 }
 
@@ -194,7 +182,7 @@ export function FancyEmpty({
   return (
     <div
       className={cn(
-        "desk-grid relative overflow-hidden rounded-[calc(var(--radius)+10px)] border-[1.5px] border-dashed border-border bg-surface px-6 py-12 text-center",
+        "desk-grid relative overflow-hidden rounded-[calc(var(--radius)+2px)] border-[1.5px] border-dashed border-border bg-surface px-6 py-12 text-center",
         className,
       )}
     >
@@ -216,7 +204,7 @@ export function FancyEmpty({
         <span className="icon-tile size-14 rotate-[-3deg] border-[1.5px] border-foreground bg-surface text-primary shadow-[3px_3px_0_var(--shadow-ink)]">
           {icon}
         </span>
-        <p className="font-display text-xl font-semibold tracking-tight text-foreground">{title}</p>
+        <p className="font-display text-xl font-semibold text-foreground">{title}</p>
         {children && <p className="max-w-md text-sm leading-6 text-muted-foreground">{children}</p>}
         {action}
       </div>
@@ -233,12 +221,11 @@ export function ScaleProgress({
   label,
   className,
   barClassName = "bg-primary",
-  barStyle,
-  minFillPercent = 0,
 }: {
   /** 0–100. The accessible value; never inflated for looks. */
   value: number;
-  /** Visual-only minimum fill for small nonzero values. */
+  /** Visual-only minimum fill for small nonzero values (kept for API
+   * compatibility; Astryx paints the true value). */
   minFillPercent?: number;
   label: string;
   className?: string;
@@ -246,26 +233,22 @@ export function ScaleProgress({
   barStyle?: React.CSSProperties;
 }) {
   const pct = clampPercent(value);
+  const variant = barClassName.includes("success")
+    ? "success"
+    : barClassName.includes("warning")
+      ? "warning"
+      : barClassName.includes("destructive")
+        ? "error"
+        : "accent";
   return (
-    <div
-      className={cn(
-        "h-2.5 overflow-hidden rounded-full border border-border bg-surface-2 p-[2px]",
-        className,
-      )}
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(pct)}
-    >
-      <div
-        className={cn("h-full w-full origin-left rounded-full transition-paper", barClassName)}
-        style={{
-          ...barStyle,
-          transform: `scaleX(${Math.max(pct, pct > 0 ? minFillPercent : 0) / 100})`,
-        }}
-      />
-    </div>
+    <ProgressBar
+      label={label}
+      isLabelHidden
+      value={Math.round(pct)}
+      max={100}
+      variant={variant}
+      className={cn("w-full", className)}
+    />
   );
 }
 

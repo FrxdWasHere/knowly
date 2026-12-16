@@ -13,6 +13,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { TextArea as AstryxTextArea } from "@astryxdesign/core/TextArea";
+import { CodeBlock } from "@astryxdesign/core/CodeBlock";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { Slider } from "@/components/ui/slider";
 import { useSmartMode } from "@/hooks/useSmartMode";
 import { presetForSliderValue } from "@/lib/length-detail";
@@ -381,12 +384,13 @@ function GeneratePage() {
                   {mode === "new" ? "cards" : "questions"}
                 </span>
               </div>
-              <Textarea
-                id="material"
+              <AstryxTextArea
+                label="Study material"
+                isLabelHidden
                 value={material}
-                onChange={(e) => setMaterial(e.target.value)}
+                onChange={(next) => setMaterial(next)}
                 placeholder="Paste lecture notes, a textbook chapter, or a summary…"
-                className="min-h-52 rounded-2xl bg-surface-2/60 font-mono text-[13px] leading-6"
+                rows={10}
               />
             </div>
 
@@ -712,34 +716,34 @@ function GeneratePage() {
                 <Save /> Save these instructions
               </Button>
             </div>
-            <ul className="mt-4 space-y-2">
+            <List density="compact" hasDividers>
               {state.templates.map((t) => (
-                <li
+                <ListItem
                   key={t.id}
-                  className="flex min-h-14 items-center justify-between gap-2 rounded-2xl border border-border bg-surface-2/50 px-4 py-2 text-sm"
-                >
-                  <span className="truncate">{t.name}</span>
-                  <span className="flex shrink-0 gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        navigator.clipboard.writeText(t.body);
-                        toast.success("Template copied");
-                      }}
-                    >
-                      <Copy />
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => deleteTemplate(t.id)}>
-                      <Trash2 />
-                    </Button>
-                  </span>
-                </li>
+                  label={t.name}
+                  endContent={
+                    <span className="flex shrink-0 gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          navigator.clipboard.writeText(t.body);
+                          toast.success("Template copied");
+                        }}
+                      >
+                        <Copy />
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => deleteTemplate(t.id)}>
+                        <Trash2 />
+                      </Button>
+                    </span>
+                  }
+                />
               ))}
-              {!state.templates.length && (
-                <li className="text-xs text-muted-foreground">No templates saved yet.</li>
-              )}
-            </ul>
+            </List>
+            {!state.templates.length && (
+              <p className="mt-2 text-xs text-muted-foreground">No templates saved yet.</p>
+            )}
           </section>
         </div>
 
@@ -756,9 +760,16 @@ function GeneratePage() {
               <PromptTransparency prompt={prompt} />
             </div>
           </div>
-          <pre className="dot-grid-soft max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-3xl border border-border bg-surface-2/60 p-5 font-mono text-xs leading-6 text-muted-foreground">
-            {prompt}
-          </pre>
+          <CodeBlock
+            code={prompt}
+            language="plaintext"
+            title="knowly-deck-prompt.txt"
+            hasCopyButton={false}
+            isWrapped
+            maxHeight="60vh"
+            width="100%"
+            size="sm"
+          />
           <div className="mt-4 flex flex-wrap gap-2">
             <Button onClick={copy}>
               <Copy /> Copy instructions

@@ -136,20 +136,21 @@ describe("mobile layout F4/F13/F14: 44px controls", () => {
     );
   });
 
-  it("slider thumb keeps its 20px look with a 44px transparent hit zone", () => {
-    const src = read("../components/ui/slider.tsx");
-    // Bound Edition inserts cursor-pointer between size and radius; the
-    // thumb is still size-5 (20px) with the -inset-3 (44px) hit zone.
-    expect(src).toContain("size-5 cursor-pointer rounded-full");
-    expect(src).toContain("after:-inset-3");
-    expect(src).toContain("after:content-['']");
+  it("slider keeps a 44px hit zone", () => {
+    // The Astryx Slider sits behind the ui/slider adapter; the Paper &
+    // Ink shim pins its control to the 44px touch floor.
+    expect(read("../components/ui/slider.tsx")).toContain('from "@astryxdesign/core/Slider"');
+    const shim = read("../astryx-paper-ink.css");
+    expect(shim).toContain(".astryx-slider-control");
+    expect(shim).toContain("min-height: 44px");
   });
 
   it("settings segmented-control options are at least 44px tall", () => {
-    // Bound Edition: segmented options are full pills (rounded-full
-    // replaces rounded-lg); min-h-11 keeps them at least 44px tall.
+    // Settings uses the Astryx SegmentedControl; the shim pins its
+    // options to the 44px touch floor.
     expect(read("../routes/_authenticated/settings.tsx")).toContain(
-      '"flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-[13px] transition-paper"',
+      'from "@astryxdesign/core/SegmentedControl"',
     );
+    expect(read("../astryx-paper-ink.css")).toContain(".astryx-segmented-control-item");
   });
 });

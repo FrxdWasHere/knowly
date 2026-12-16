@@ -26,6 +26,7 @@ import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { MathText } from "@/components/math/math-text";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonCard, SkeletonLines } from "@/components/ui/skeleton";
 import { StudyHeatmap } from "@/components/dashboard/study-heatmap";
@@ -109,9 +110,8 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   ),
 });
 
-/** Bound Edition: headline widgets keep their identity as a quiet
- * block-tint wash over the sheet (styles.css .widget-*), never a
- * full-bleed loud fill behind text. */
+/** Unslop: headline widgets are flat panels with one 3px block-colour
+ * rule (styles.css .widget-*), never a hue-gradient wash. */
 const BLOCK_TONES = {
   coral: "widget-coral",
   lemon: "widget-lemon",
@@ -164,7 +164,7 @@ function Widget({
   children: ReactNode;
   className?: string;
   onHide: (id: string) => void;
-  /** Wash the sheet with a quiet block tint (KPI widgets). */
+  /** Flat panel + 3px block rule (KPI widgets). */
   tone?: BlockTone;
   /** Grid position, width and drag/resize handles from the dashboard layout. */
   chrome: DashboardPanelChrome;
@@ -859,14 +859,12 @@ function Dashboard() {
               </div>
             </div>
             {target.progress && settings.showProgressBars && (
-              <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                <div
-                  className="h-full rounded-full bg-primary"
-                  style={{
-                    width: `${(target.progress.done / Math.max(1, target.progress.total)) * 100}%`,
-                  }}
-                />
-              </div>
+              <Progress
+                className="mt-4"
+                value={target.progress.done}
+                max={Math.max(1, target.progress.total)}
+                aria-label="Target progress"
+              />
             )}
           </Widget>
         )}
@@ -889,7 +887,7 @@ function Dashboard() {
                   center={
                     <span className="kpi-value text-lg">
                       {Math.round(goalPct)}
-                      <span className="text-[11px] font-semibold text-muted-foreground">%</span>
+                      <span className="text-xs font-semibold text-muted-foreground">%</span>
                     </span>
                   }
                 />
@@ -909,7 +907,7 @@ function Dashboard() {
                   )}
                 >
                   {goalMet
-                    ? "Goal reached today 🎉"
+                    ? "Goal reached today"
                     : `${settings.dailyGoal - todayCount} more question${settings.dailyGoal - todayCount === 1 ? "" : "s"} to go`}
                 </p>
               </div>
@@ -940,12 +938,12 @@ function Dashboard() {
                       {subjectRowLabel(s)}
                     </p>
                     {settings.showProgressBars && bar && (
-                      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                        <div
-                          className="h-full rounded-full bg-primary"
-                          style={{ width: `${(bar.done / bar.total) * 100}%` }}
-                        />
-                      </div>
+                      <Progress
+                        className="mt-3"
+                        value={bar.done}
+                        max={bar.total}
+                        aria-label={`${s.subject} progress`}
+                      />
                     )}
                   </Link>
                 );

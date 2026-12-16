@@ -13,6 +13,8 @@
  */
 import { formatTypingLabel } from "@/lib/social/chat-presence";
 import { deliveryLabel, deliveryTitle, type DeliveryState } from "@/lib/social/chat-receipts";
+import { StatusDot } from "@astryxdesign/core/StatusDot";
+
 import { cn } from "@/lib/utils";
 
 /** Presence of one member: "online" (tracked now), "offline" (known
@@ -37,9 +39,10 @@ export function PresenceDot({
   if (status === "unknown") return null;
   const online = status === "online";
   return (
-    <span
-      aria-label={online ? "Online" : (lastSeen ?? "Offline")}
-      title={online ? "Online" : (lastSeen ?? "Offline")}
+    <StatusDot
+      variant={online ? "success" : "neutral"}
+      label={online ? "Online" : (lastSeen ?? "Offline")}
+      tooltip={online ? "Online" : (lastSeen ?? "Offline")}
       className={cn(
         "pointer-events-none absolute bottom-0 right-0 size-3 rounded-full ring-2 ring-surface",
         online ? "bg-success" : "bg-muted-foreground/50",

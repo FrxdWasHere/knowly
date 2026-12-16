@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Sparkles } from "lucide-react";
+import { Palette } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -52,7 +52,7 @@ export function PaperThemePicker({
             <p className="truncate font-display text-sm font-semibold text-foreground">
               {activeTheme.label}
             </p>
-            <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">
+            <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
               {activeTheme.description}
             </p>
           </div>
@@ -64,7 +64,7 @@ export function PaperThemePicker({
             onClick={onBrowseMarketplace}
             className="flex-shrink-0 transition-paper duration-(--motion-standard) active:scale-95"
           >
-            <Sparkles className="w-4 h-4 transition-transform duration-(--motion-emphasized) group-hover:rotate-12" />
+            <Palette className="size-4" aria-hidden />
             Browse
           </Button>
         )}

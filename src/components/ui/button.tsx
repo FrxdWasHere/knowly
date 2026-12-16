@@ -5,20 +5,22 @@ import { Loader2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-/* Bound Edition buttons: full pills, one solid accent, quiet neutrals.
- * Depth is layered paper elevation, never a hard offset or a glow.
+/* Paper & Ink buttons (Unslop): calm 10px corners tied to the radius
+ * setting (not pills — chips/avatars keep those), one solid accent.
+ * The primary carries the signature hard offset shadow, 3px 3px 0 in
+ * ink; dark mode drops it (no-box rule wins over the signature).
  *
  * Sizes come from the shared control ladder in styles.css
  * (--control-h-* / --control-px-* / --control-fs-*). That keeps every button,
  * input and select on one rhythm, gives touch screens a taller target, and
  * lets Settings > Button size shift the whole ladder in one place. */
 const buttonVariants = cva(
-  "inline-flex min-w-0 max-w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-transparent text-center font-semibold leading-tight tracking-[-0.01em] transition-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex min-w-0 max-w-full cursor-pointer items-center justify-center gap-2 rounded-[calc(var(--radius)-6px)] border border-transparent text-center font-semibold leading-tight transition-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-sheet hover:-translate-y-px hover:bg-primary-hover hover:shadow-lift active:translate-y-0 active:shadow-sheet",
+          "bg-primary text-primary-foreground shadow-[3px_3px_0_var(--shadow-ink)] hover:-translate-y-px hover:bg-primary-hover hover:shadow-[4px_4px_0_var(--shadow-ink)] active:translate-x-px active:translate-y-px active:shadow-[1px_1px_0_var(--shadow-ink)] dark:shadow-none dark:hover:shadow-none dark:active:shadow-none",
         destructive:
           "bg-destructive text-destructive-foreground shadow-sheet hover:-translate-y-px hover:bg-destructive-hover hover:shadow-lift active:translate-y-0 active:shadow-sheet",
         outline:

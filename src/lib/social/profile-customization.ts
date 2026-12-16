@@ -67,52 +67,31 @@ export const DEFAULT_CUSTOMIZATION: ProfileCustomization = {
 export interface BannerPreset {
   id: string;
   label: string;
-  /** CSS background value (gradient or solid colour). */
+  /** CSS background value (flat block + static pattern overlay). */
   background: string;
 }
 
-/** Free banner presets — solid colours and gradients, Knowly palette. */
+/** Free banner presets (Unslop): flat Paper & Ink blocks with a static
+ * pattern overlay — dot grid, margin rules or block stripes. Ids are
+ * unchanged so stored profiles keep their pick; only the paint changed.
+ * User-uploaded banner images are untouched. */
+const dots = (ink: string) => `radial-gradient(${ink} 1.5px, transparent 1.6px) 0 0 / 22px 22px, `;
+const rules = (ink: string) =>
+  `repeating-linear-gradient(90deg, ${ink} 0 2px, transparent 2px 28px), `;
+const stripes = (ink: string) =>
+  `repeating-linear-gradient(0deg, ${ink} 0 10px, transparent 10px 26px), `;
+const W = "rgba(255,255,255,0.35)";
+const K = "rgba(0,0,0,0.18)";
+
 export const BANNER_PRESETS: BannerPreset[] = [
-  {
-    id: "aurora",
-    label: "Aurora",
-    background: "linear-gradient(120deg, #e0522e 0%, #db2777 55%, #7c3aed 100%)",
-  },
-  {
-    id: "sunset",
-    label: "Sunset",
-    background: "linear-gradient(120deg, #f59e0b 0%, #ef4444 55%, #7c3aed 100%)",
-  },
-  {
-    id: "ocean",
-    label: "Ocean",
-    background: "linear-gradient(120deg, #0ea5e9 0%, #2563eb 55%, #1e1b4b 100%)",
-  },
-  {
-    id: "forest",
-    label: "Forest",
-    background: "linear-gradient(120deg, #22c55e 0%, #15803d 55%, #052e16 100%)",
-  },
-  {
-    id: "berry",
-    label: "Berry",
-    background: "linear-gradient(120deg, #ec4899 0%, #8b5cf6 55%, #312e81 100%)",
-  },
-  {
-    id: "midnight",
-    label: "Midnight",
-    background: "linear-gradient(120deg, #475569 0%, #0f172a 60%, #020617 100%)",
-  },
-  {
-    id: "lemon",
-    label: "Lemon",
-    background: "linear-gradient(120deg, #facc15 0%, #f97316 55%, #ef4444 100%)",
-  },
-  {
-    id: "ink",
-    label: "Ink",
-    background: "linear-gradient(120deg, #57534e 0%, #292524 60%, #0c0a09 100%)",
-  },
+  { id: "aurora", label: "Coral dots", background: `${dots(W)}#e0522e` },
+  { id: "sunset", label: "Lemon rules", background: `${rules(K)}#ffe66d` },
+  { id: "ocean", label: "Sky dots", background: `${dots(W)}#60a5fa` },
+  { id: "forest", label: "Mint stripes", background: `${stripes(K)}#35d399` },
+  { id: "berry", label: "Grape dots", background: `${dots(W)}#a855f7` },
+  { id: "midnight", label: "Ink rules", background: `${rules(W)}#1b1610` },
+  { id: "lemon", label: "Pink stripes", background: `${stripes(W)}#ec4899` },
+  { id: "ink", label: "Paper dots", background: `${dots(K)}#f2ede2` },
 ];
 
 export interface AccentPreset {
@@ -144,9 +123,9 @@ export const AVATAR_FRAMES: AvatarFrameOption[] = [
   { id: "none", label: "None", description: "Plain circular avatar." },
   { id: "ring", label: "Accent ring", description: "A ring in your theme colour." },
   { id: "gold", label: "Gold ring", description: "A double gold ring." },
-  { id: "glow", label: "Glow", description: "A soft glow in your theme colour." },
+  { id: "glow", label: "Offset ring", description: "A hard offset ring in your theme colour." },
   { id: "dashed", label: "Dashed ring", description: "A dashed ring in your theme colour." },
-  { id: "prism", label: "Prism", description: "A rainbow ring around your avatar." },
+  { id: "prism", label: "Segmented ring", description: "Flat colour segments around your avatar." },
 ];
 
 export interface NameplateOption {
@@ -160,8 +139,8 @@ export const NAMEPLATES: NameplateOption[] = [
   { id: "tint", label: "Tint", description: "A soft wash of your theme colour behind your name." },
   {
     id: "gradient",
-    label: "Gradient",
-    description: "A gradient bar in your theme colour behind your name.",
+    label: "Block bar",
+    description: "A flat block bar in your theme colour behind your name.",
   },
   {
     id: "outline",
@@ -178,9 +157,9 @@ export interface ProfileEffectOption {
 
 export const PROFILE_EFFECTS: ProfileEffectOption[] = [
   { id: "none", label: "None", description: "No effect — a calm, still card." },
-  { id: "sparkles", label: "Sparkles", description: "Soft dots drifting across the banner." },
-  { id: "shimmer", label: "Shimmer", description: "A slow light sweep across the banner." },
-  { id: "aurora", label: "Aurora", description: "A slow colour wash drifting across the banner." },
+  { id: "sparkles", label: "Dot grid", description: "A static dot grid across the banner." },
+  { id: "shimmer", label: "Margin rules", description: "Static margin rules across the banner." },
+  { id: "aurora", label: "Block stripes", description: "Static block stripes across the banner." },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -301,10 +280,12 @@ export function resolveNameplateStyle(
         marginInline: "-0.4rem",
       };
     case "gradient":
+      // Flat block bar (id kept for stored profiles): solid tint + rule.
       return {
-        background: `linear-gradient(90deg, ${color}, color-mix(in oklab, ${color} 25%, transparent))`,
+        backgroundColor: `color-mix(in oklab, ${color} 22%, transparent)`,
+        boxShadow: `inset 3px 0 0 ${color}`,
         borderRadius: "0.5rem",
-        paddingInline: "0.4rem",
+        paddingInline: "0.55rem",
         marginInline: "-0.4rem",
       };
     case "outline":
@@ -336,12 +317,15 @@ export function resolveAvatarFrameStyle(
     case "gold":
       return { border: "3px solid #d4a017", outline: "2px solid #f5d76e", outlineOffset: "2px" };
     case "glow":
-      return { border: `3px solid ${color}`, boxShadow: `0 0 18px 2px ${color}` };
+      // Hard offset ring (id kept): Paper & Ink signature, no glow.
+      return { border: `3px solid ${color}`, boxShadow: `3px 3px 0 ${color}` };
     case "dashed":
       return { border: `3px dashed ${color}` };
     case "prism":
+      // Segmented flat ring (id kept): hard-stop segments, no blend.
       return {
-        background: "conic-gradient(#f43f5e, #f59e0b, #22c55e, #0ea5e9, #8b5cf6, #f43f5e)",
+        background:
+          "conic-gradient(#ff6b6b 0 60deg, #ffe66d 60deg 120deg, #35d399 120deg 180deg, #60a5fa 180deg 240deg, #a855f7 240deg 300deg, #ec4899 300deg 360deg)",
         padding: "4px",
       };
     case "none":

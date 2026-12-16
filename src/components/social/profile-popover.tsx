@@ -79,7 +79,7 @@ function PopoverCard({
         <div className="px-5 pb-6 sm:px-6">
           <div className="relative -mt-10 mb-3">
             <SocialAvatar
-              avatarEmoji="👤"
+              avatarEmoji=""
               avatarImage={null}
               displayName={fallbackName}
               size="lg"

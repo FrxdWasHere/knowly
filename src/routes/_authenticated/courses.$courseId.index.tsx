@@ -24,6 +24,9 @@ import {
   Trash2,
   Trophy,
 } from "lucide-react";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -326,39 +329,24 @@ function CourseOverviewPage() {
                 <span className="chip">
                   {stats.completedLessons}/{stats.lessons} complete
                 </span>
-                <div
-                  role="group"
-                  aria-label="Curriculum view"
-                  className="flex rounded-full border border-border bg-surface-2 p-1"
+                <SegmentedControl
+                  value={effectiveView}
+                  onChange={(next) => setCurriculumView(next as "path" | "list")}
+                  label="Curriculum view"
+                  size="sm"
                 >
-                  {(
-                    [
-                      ["path", "Path", Milestone],
-                      ["list", "List", List],
-                    ] as const
-                  ).map(([view, label, Icon]) => (
-                    <button
-                      key={view}
-                      type="button"
-                      aria-pressed={effectiveView === view}
-                      disabled={potatoMode && view === "path"}
-                      title={
-                        potatoMode && view === "path"
-                          ? "Path view is off in Potato Mode"
-                          : undefined
-                      }
-                      onClick={() => setCurriculumView(view)}
-                      className={cn(
-                        "press inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold transition-paper disabled:cursor-not-allowed disabled:opacity-45",
-                        effectiveView === view
-                          ? "bg-surface text-foreground shadow-sheet"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <Icon className="size-4" aria-hidden /> {label}
-                    </button>
-                  ))}
-                </div>
+                  <SegmentedControlItem
+                    value="path"
+                    label="Path"
+                    isDisabled={potatoMode}
+                    icon={<Milestone className="size-4" aria-hidden />}
+                  />
+                  <SegmentedControlItem
+                    value="list"
+                    label="List"
+                    icon={<List className="size-4" aria-hidden />}
+                  />
+                </SegmentedControl>
                 {potatoMode && (
                   <span className="text-xs text-muted-foreground">
                     List view while Potato Mode is on.
@@ -384,63 +372,52 @@ function CourseOverviewPage() {
                     id={`module-${module.id}`}
                     className="panel scroll-mt-24 p-4 sm:p-5"
                   >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenModules((current) => ({ ...current, [module.id]: !open }))
+                    <Collapsible
+                      isOpen={open}
+                      onOpenChange={(next) =>
+                        setOpenModules((current) => ({ ...current, [module.id]: next }))
                       }
-                      aria-expanded={open}
-                      className="press flex min-h-11 w-full items-center gap-3.5 rounded-2xl px-2 py-2 text-left transition-colors hover:bg-surface-2"
-                    >
-                      <span
-                        className="icon-tile size-11 shrink-0 -rotate-2 border border-border font-mono text-sm font-semibold shadow-sheet"
-                        style={{
-                          background: `color-mix(in oklab, ${course.color} 12%, transparent)`,
-                          color: course.color,
-                        }}
-                      >
-                        {String(moduleIndex + 1).padStart(2, "0")}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-display text-lg font-semibold tracking-tight">
-                            <MathText text={module.title} />
+                      trigger={
+                        <span className="flex min-h-11 w-full items-center gap-3.5 px-2 py-2 text-left">
+                          <span
+                            className="icon-tile size-11 shrink-0 -rotate-2 border border-border font-mono text-sm font-semibold shadow-sheet"
+                            style={{
+                              background: `color-mix(in oklab, ${course.color} 12%, transparent)`,
+                              color: course.color,
+                            }}
+                          >
+                            {String(moduleIndex + 1).padStart(2, "0")}
                           </span>
-                          {moduleActive && (
-                            <span className="chip border-primary/25 bg-primary/10 text-primary">
-                              Up next
+                          <span className="min-w-0 flex-1">
+                            <span className="flex flex-wrap items-center gap-2">
+                              <span className="font-display text-lg font-semibold tracking-tight">
+                                <MathText text={module.title} />
+                              </span>
+                              {moduleActive && (
+                                <span className="chip border-primary/25 bg-primary/10 text-primary">
+                                  Up next
+                                </span>
+                              )}
                             </span>
-                          )}
-                        </div>
-                        <div className="mt-1 block text-sm text-muted-foreground">
-                          {module.lessons.length} lessons
-                          {module.quiz ? " · module quiz" : ""} · {moduleDone} complete
-                        </div>
-                        <div className="mt-2 flex max-w-xs items-center gap-2">
-                          <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2">
-                            <div
-                              className="block h-full rounded-full transition-paper"
-                              style={{
-                                width: `${modulePercent}%`,
-                                background: course.color,
-                              }}
-                            />
-                          </div>
-                          <span className="w-8 text-right text-[10px] tabular-nums text-muted-foreground">
-                            {modulePercent}%
+                            <span className="mt-1 block text-sm text-muted-foreground">
+                              {module.lessons.length} lessons
+                              {module.quiz ? " · module quiz" : ""} · {moduleDone} complete
+                            </span>
+                            <span className="mt-2 flex max-w-xs items-center gap-2">
+                              <Progress
+                                className="flex-1"
+                                value={modulePercent}
+                                aria-label={`${module.title} progress`}
+                              />
+                              <span className="w-8 text-right text-xs tabular-nums text-muted-foreground">
+                                {modulePercent}%
+                              </span>
+                            </span>
                           </span>
-                        </div>
-                      </div>
-                      <ChevronDown
-                        className={cn(
-                          "size-4 shrink-0 text-muted-foreground transition-transform duration-(--motion-standard)",
-                          open && "rotate-180",
-                        )}
-                      />
-                    </button>
-
-                    {open &&
-                      (effectiveView === "path" ? (
+                        </span>
+                      }
+                    >
+                      {effectiveView === "path" ? (
                         /* Winding lesson path: nodes alternate off a dashed
                            centre trail. Status comes from real progress —
                            nothing is locked, every node stays a link. */
@@ -516,7 +493,7 @@ function CourseOverviewPage() {
                                     <span className="block text-sm font-semibold leading-5">
                                       <MathText text={lesson.title} />
                                     </span>
-                                    <span className="mt-1 block font-mono text-[11px] tabular-nums text-muted-foreground">
+                                    <span className="mt-1 block font-mono text-xs tabular-nums text-muted-foreground">
                                       {statusLabel} · {lesson.questions.length} checkpoints
                                       {lessonStat.due > 0 ? ` · ${lessonStat.due} due` : ""}
                                       {lesson.estimatedMinutes
@@ -524,7 +501,7 @@ function CourseOverviewPage() {
                                         : ""}
                                     </span>
                                     {isNext && (
-                                      <span className="mt-1.5 inline-block rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground">
+                                      <span className="mt-1.5 inline-block rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold text-primary-foreground">
                                         {inProgress ? "Continue" : "Start"}
                                       </span>
                                     )}
@@ -560,7 +537,7 @@ function CourseOverviewPage() {
                                   <span className="block text-sm font-semibold leading-5">
                                     {module.quiz.title}
                                   </span>
-                                  <span className="mt-1 block font-mono text-[11px] tabular-nums text-muted-foreground">
+                                  <span className="mt-1 block font-mono text-xs tabular-nums text-muted-foreground">
                                     Module quiz · {module.quiz.questions.length} questions · pass at{" "}
                                     {module.quiz.passingScore}%
                                   </span>
@@ -677,7 +654,8 @@ function CourseOverviewPage() {
                             </div>
                           )}
                         </div>
-                      ))}
+                      )}
+                    </Collapsible>
                   </div>
                 );
               })}

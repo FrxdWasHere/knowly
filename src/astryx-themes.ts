@@ -5,7 +5,8 @@
 
 import {neutralTheme as _astryxTheme0} from "@astryxdesign/theme-neutral/built";
 import "@astryxdesign/theme-neutral/theme.css";
-import "@astryxdesign/theme-neutral/fonts.css";
+// Figtree fonts.css intentionally not imported: Paper & Ink identity
+// (DM Sans / Space Grotesk / JetBrains Mono) wins; see astryx-paper-ink.css.
 
 export const themes = {
   "neutral": _astryxTheme0,

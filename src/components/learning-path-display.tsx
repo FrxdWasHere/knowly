@@ -180,9 +180,9 @@ function StageCard({
     <CheckCircle2 className="size-5 text-success" />
   ) : isActive ? (
     <div className="flex items-center gap-1">
-      <div className="h-1 w-1 rounded-full bg-primary animate-pulse" />
-      <div className="h-1 w-1 rounded-full bg-primary animate-pulse" />
-      <div className="h-1 w-1 rounded-full bg-primary animate-pulse" />
+      <div className="h-1 w-1 rounded-full bg-primary" />
+      <div className="h-1 w-1 rounded-full bg-primary" />
+      <div className="h-1 w-1 rounded-full bg-primary" />
     </div>
   ) : isNotStarted ? (
     <Lock className="size-5 text-muted-foreground" />

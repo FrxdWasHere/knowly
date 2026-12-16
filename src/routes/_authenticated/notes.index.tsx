@@ -572,7 +572,8 @@ function NotebookCard({
           boxShadow: `inset 6px 0 0 ${notebook.color}`,
         }}
       >
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,color-mix(in_oklab,var(--foreground)_14%,transparent),transparent_45%)]" />
+        {/* Flat cover + spine (inset shadow) + dot grid — no radial wash. */}
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,color-mix(in_oklab,var(--foreground)_16%,transparent)_1px,transparent_0)] [background-size:18px_18px]" />
         <div className="absolute inset-x-6 bottom-6 top-8 rounded-2xl border border-border bg-surface p-5 shadow-sheet">
           <p className="line-clamp-2 font-display text-lg font-semibold text-foreground">
             {notebook.emoji} {notebook.title}
@@ -582,7 +583,7 @@ function NotebookCard({
             <div className="h-1.5 w-4/5 rounded bg-muted-foreground/25" />
             <div className="h-1.5 w-3/5 rounded bg-muted-foreground/20" />
           </div>
-          <p className="absolute bottom-3 right-3 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          <p className="absolute bottom-3 right-3 text-xs font-medium text-muted-foreground">
             {notebook.pageIds.length} pages
           </p>
         </div>
@@ -594,7 +595,7 @@ function NotebookCard({
             <p className="truncate text-xs text-muted-foreground">
               {notebook.subject} · edited {new Date(notebook.updatedAt).toLocaleDateString()}
             </p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               {notebook.pageIds.length} pages
               {notebook.sections && notebook.sections.length > 1
                 ? ` · ${notebook.sections.length} sections`

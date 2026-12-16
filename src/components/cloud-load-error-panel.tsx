@@ -11,6 +11,7 @@
  */
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Banner } from "@astryxdesign/core/Banner";
 
 export function CloudLoadErrorPanel({
   error,
@@ -23,26 +24,23 @@ export function CloudLoadErrorPanel({
   onContinueOffline: () => void;
 }) {
   return (
-    <div role="alert" className="space-y-3 text-left">
-      <p className="flex items-center gap-3 font-display text-base font-semibold">
-        <span className="icon-tile size-10 shrink-0 rounded-xl bg-destructive/10 text-destructive">
-          <AlertTriangle className="size-5" aria-hidden />
-        </span>
-        Couldn&apos;t load your account
-      </p>
-      <p className="text-sm leading-6 text-muted-foreground">
-        Knowly couldn&apos;t reach your cloud copy, so it doesn&apos;t know yet whether you&apos;ve
-        finished onboarding. Nothing is lost — your library on this device is untouched.
-        {error ? ` (${error})` : ""}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={onRetry}>
-          <RefreshCw className="size-4" /> Retry
-        </Button>
-        <Button variant="ghost" onClick={onContinueOffline}>
-          Continue offline
-        </Button>
-      </div>
+    <div role="alert" className="text-left">
+      <Banner
+        status="error"
+        title="Couldn't load your account"
+        description={`Knowly couldn't reach your cloud copy, so it doesn't know yet whether you've finished onboarding. Nothing is lost — your library on this device is untouched.${error ? ` (${error})` : ""}`}
+        icon={<AlertTriangle className="size-5" aria-hidden />}
+        collapsible={false}
+      >
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={onRetry}>
+            <RefreshCw className="size-4" /> Retry
+          </Button>
+          <Button variant="ghost" onClick={onContinueOffline}>
+            Continue offline
+          </Button>
+        </div>
+      </Banner>
     </div>
   );
 }

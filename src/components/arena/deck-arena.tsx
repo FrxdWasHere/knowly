@@ -165,7 +165,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
       } else {
         setCombo(0);
         setLives((l) => l - 1);
-        if (timedOut) pushFloater("Time!", false);
+        if (timedOut) pushFloater("Time", false);
       }
 
       const key = question.concept ?? "General";

@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -25,7 +19,6 @@ import {
   Printer,
   RotateCw,
   ShieldCheck,
-  Sparkles,
   Target,
   Trophy,
   Users,
@@ -42,6 +35,9 @@ import { LandingDeveloperHatch } from "@/components/landing-developer-hatch";
 import { PaperTexture } from "@/components/paper-texture";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { Button as AstryxButton } from "@astryxdesign/core/Button";
+import { Card as AstryxCard } from "@astryxdesign/core/Card";
+import { TabList, Tab } from "@astryxdesign/core/TabList";
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
@@ -395,14 +391,6 @@ function Landing() {
         {/* Hero */}
         <section className="relative isolate overflow-hidden px-5 pb-24 pt-12 sm:px-8 sm:pb-32 sm:pt-16">
           <PaperTexture calm={calmTexture} />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
-          >
-            <div className="kx-blob absolute -left-24 top-0 size-96 rounded-full bg-primary/20 blur-3xl" />
-            <div className="kx-blob absolute right-0 top-24 size-[28rem] rounded-full bg-accent/20 blur-3xl [animation-delay:-6s]" />
-            <div className="kx-blob absolute bottom-0 left-1/3 size-72 rounded-full bg-block-lemon opacity-40 blur-3xl [animation-delay:-11s]" />
-          </div>
           <div className="relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[0.92fr_1.08fr] lg:gap-14">
             <div className="anim-fade-up max-w-xl">
               <p className="chip">
@@ -439,19 +427,20 @@ function Landing() {
                 forever either way.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
-                <Button
-                  type="button"
+                <AstryxButton
+                  label={authLoading ? "Loading…" : "Start studying"}
+                  variant="primary"
                   size="lg"
+                  isLoading={authLoading}
                   onClick={openApp}
-                  disabled={authLoading}
-                  className="press"
-                >
-                  {authLoading ? "Loading…" : "Start studying"}
-                  <ArrowRight aria-hidden="true" />
-                </Button>
-                <Button asChild variant="outline" size="lg" className="press">
-                  <a href="#what-you-get">Take a look around</a>
-                </Button>
+                  endContent={<ArrowRight className="size-4" aria-hidden="true" />}
+                />
+                <AstryxButton
+                  label="Take a look around"
+                  variant="secondary"
+                  size="lg"
+                  href="#what-you-get"
+                />
               </div>
               <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-muted-foreground">
                 {["Free, with no subscription.", "Free account sync.", "Works offline."].map(
@@ -466,23 +455,12 @@ function Landing() {
             </div>
 
             <div className="relative">
+              {/* Unslop: one static chip, no float loop. */}
               <span
                 aria-hidden="true"
-                className="landing-float-chip chip absolute -left-3 top-10 z-10 hidden rotate-[-2deg] bg-surface px-3.5 py-2 text-[13px] shadow-lift lg:inline-flex"
+                className="chip absolute -bottom-4 right-16 z-10 hidden rotate-[-1deg] bg-block-lemon px-3.5 py-2 text-[13px] font-semibold text-ink shadow-lift lg:inline-flex"
               >
-                <RotateCw className="size-3.5 text-primary" /> Daily Review is ready
-              </span>
-              <span
-                aria-hidden="true"
-                className="landing-float-chip landing-float-chip--late chip absolute -right-2 bottom-14 z-10 hidden rotate-[1.5deg] bg-surface px-3.5 py-2 text-[13px] shadow-lift lg:inline-flex"
-              >
-                <Printer className="size-3.5 text-primary" /> A4 reviewer, print-ready
-              </span>
-              <span
-                aria-hidden="true"
-                className="landing-float-chip chip absolute -bottom-4 right-16 z-10 hidden rotate-[-1deg] bg-block-lemon px-3.5 py-2 text-[13px] font-semibold text-ink shadow-lift lg:inline-flex"
-              >
-                <Sparkles className="size-3.5" /> Free forever · 0 trackers
+                <Check className="size-3.5" /> Free forever · 0 trackers
               </span>
               <div className="absolute -bottom-12 -left-6 z-20 hidden rotate-[-4deg] lg:block">
                 <LiveCard />
@@ -540,7 +518,7 @@ function Landing() {
                   },
                 ].map((tool) => (
                   <li key={tool.title} className="flex gap-4">
-                    <span className="icon-tile size-11 bg-primary/10 text-primary transition-paper group-hover:-rotate-6 group-hover:scale-110">
+                    <span className="icon-tile size-11 bg-primary/10 text-primary">
                       <tool.icon className="size-5" aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
@@ -582,10 +560,10 @@ function Landing() {
             </div>
 
             <div className="bento-grid mt-10 md:grid-cols-3">
-              <article className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift md:col-span-2">
+              <AstryxCard padding={0} className="bento-cell group md:col-span-2">
                 <div className="grid items-center gap-6 sm:grid-cols-2">
                   <div>
-                    <span className="icon-tile size-11 bg-primary/10 text-primary transition-paper group-hover:-rotate-6 group-hover:scale-110">
+                    <span className="icon-tile size-11 bg-primary/10 text-primary">
                       <RotateCw className="size-5" aria-hidden="true" />
                     </span>
                     <h3 className="mt-4 font-display text-xl font-semibold">Daily Review</h3>
@@ -603,10 +581,10 @@ function Landing() {
                     compact
                   />
                 </div>
-              </article>
+              </AstryxCard>
 
-              <article className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift">
-                <span className="icon-tile size-11 bg-accent/10 text-accent transition-paper group-hover:rotate-6 group-hover:scale-110">
+              <AstryxCard padding={0} className="bento-cell group">
+                <span className="icon-tile size-11 bg-accent/10 text-accent">
                   <Layers className="size-5" aria-hidden="true" />
                 </span>
                 <h3 className="mt-4 font-display text-xl font-semibold">Decks your way</h3>
@@ -614,10 +592,10 @@ function Landing() {
                   Flashcards, multiple choice, matching, ordering and more — make them by hand,
                   import what you have, or generate a set and check it.
                 </p>
-              </article>
+              </AstryxCard>
 
-              <article className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift">
-                <span className="icon-tile size-11 bg-accent/10 text-accent transition-paper group-hover:rotate-6 group-hover:scale-110">
+              <AstryxCard padding={0} className="bento-cell group">
+                <span className="icon-tile size-11 bg-accent/10 text-accent">
                   <BookOpen className="size-5" aria-hidden="true" />
                 </span>
                 <h3 className="mt-4 font-display text-xl font-semibold">Courses and modules</h3>
@@ -625,9 +603,9 @@ function Landing() {
                   Whole subjects broken into lessons with checkpoints, so “study Science” becomes a
                   list you can actually finish.
                 </p>
-              </article>
+              </AstryxCard>
 
-              <article className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift md:col-span-2">
+              <AstryxCard padding={0} className="bento-cell group md:col-span-2">
                 <div className="grid items-center gap-6 sm:grid-cols-2">
                   <ScreenshotSlot
                     file="print-studio.webp"
@@ -638,7 +616,7 @@ function Landing() {
                     compact
                   />
                   <div>
-                    <span className="icon-tile size-11 bg-primary/10 text-primary transition-paper group-hover:-rotate-6 group-hover:scale-110">
+                    <span className="icon-tile size-11 bg-primary/10 text-primary">
                       <Printer className="size-5" aria-hidden="true" />
                     </span>
                     <h3 className="mt-4 font-display text-xl font-semibold">
@@ -650,12 +628,12 @@ function Landing() {
                     </p>
                   </div>
                 </div>
-              </article>
+              </AstryxCard>
 
-              <article className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift md:col-span-2">
+              <AstryxCard padding={0} className="bento-cell group md:col-span-2">
                 <div className="grid items-center gap-6 sm:grid-cols-2">
                   <div>
-                    <span className="icon-tile size-11 bg-primary/10 text-primary transition-paper group-hover:-rotate-6 group-hover:scale-110">
+                    <span className="icon-tile size-11 bg-primary/10 text-primary">
                       <MessageCircle className="size-5" aria-hidden="true" />
                     </span>
                     <h3 className="mt-4 font-display text-xl font-semibold">
@@ -683,10 +661,10 @@ function Landing() {
                     compact
                   />
                 </div>
-              </article>
+              </AstryxCard>
 
-              <article className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift">
-                <span className="icon-tile size-11 bg-accent/10 text-accent transition-paper group-hover:rotate-6 group-hover:scale-110">
+              <AstryxCard padding={0} className="bento-cell group">
+                <span className="icon-tile size-11 bg-accent/10 text-accent">
                   <NotebookPen className="size-5" aria-hidden="true" />
                 </span>
                 <h3 className="mt-4 font-display text-xl font-semibold">Notebooks too</h3>
@@ -694,7 +672,7 @@ function Landing() {
                   Handwritten pages and notes live beside your decks, not in a separate app you
                   forget to open.
                 </p>
-              </article>
+              </AstryxCard>
             </div>
           </div>
         </section>
@@ -702,10 +680,11 @@ function Landing() {
         {/* Honest proof band: only claims that are true by construction. */}
         <section aria-label="What Knowly promises" className="px-5 sm:px-8">
           <div className="panel relative mx-auto max-w-6xl overflow-hidden px-6 py-8 sm:px-10">
-            <div
-              aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-primary via-accent to-block-lemon"
-            />
+            <div aria-hidden="true" className="absolute inset-x-0 top-0 flex h-1.5">
+              <span className="flex-1 bg-primary" />
+              <span className="flex-1 bg-accent" />
+              <span className="flex-1 bg-block-lemon" />
+            </div>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4">
               {[
                 { value: "Free", label: "No subscription, no paid tier" },
@@ -800,18 +779,15 @@ function Landing() {
                     "Knowly runs in the browser, works offline, and Potato Mode calms the decoration down for slower devices.",
                 },
               ].map((audience) => (
-                <article
-                  key={audience.title}
-                  className="bento-cell group transition-paper hover:-translate-y-1 hover:shadow-lift"
-                >
-                  <span className="icon-tile size-11 bg-primary/10 text-primary transition-paper group-hover:-rotate-6 group-hover:scale-110">
+                <AstryxCard key={audience.title} padding={0} className="bento-cell group">
+                  <span className="icon-tile size-11 bg-primary/10 text-primary">
                     <audience.icon className="size-5" aria-hidden="true" />
                   </span>
                   <h3 className="mt-4 font-display text-xl font-semibold">{audience.title}</h3>
                   <p className="mt-2 text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
                     {audience.description}
                   </p>
-                </article>
+                </AstryxCard>
               ))}
             </div>
           </div>
@@ -884,7 +860,7 @@ function Landing() {
               <div className="flex items-center justify-between gap-3">
                 <p className="eyebrow">Prompt Forge · Science</p>
                 <span className="chip">
-                  <Sparkles className="size-3.5" aria-hidden="true" /> Copy prompt
+                  <ClipboardList className="size-3.5" aria-hidden="true" /> Copy prompt
                 </span>
               </div>
               <div className="panel-quiet mt-5 p-5 font-mono text-[13px] leading-6">
@@ -974,13 +950,6 @@ function Landing() {
         <section className="px-5 pb-20 sm:px-8">
           <div className="panel relative mx-auto max-w-6xl overflow-hidden px-6 py-12 sm:px-10 sm:py-14">
             <PaperTexture calm={calmTexture} />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 overflow-hidden"
-            >
-              <div className="kx-blob absolute -right-16 -top-20 size-80 rounded-full bg-primary/25 blur-3xl" />
-              <div className="kx-blob absolute -bottom-24 left-1/4 size-72 rounded-full bg-block-lemon opacity-50 blur-3xl [animation-delay:-8s]" />
-            </div>
             <div className="relative flex flex-col gap-8 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <p className="eyebrow">You’ve got this</p>
@@ -1238,11 +1207,9 @@ const MARQUEE_TINTS = [
 ] as const;
 
 const KX_CSS = `
-@keyframes kx-drift{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(3%,-4%,0) scale(1.12)}}
 @keyframes kx-marq-rev{from{transform:translateX(-50%)}to{transform:translateX(0)}}
 @keyframes kx-draw{to{stroke-dashoffset:0}}
 @keyframes kx-word{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.kx-blob{animation:kx-drift 16s ease-in-out infinite}
 .kx-rev-track{display:flex;width:max-content;animation:kx-marq-rev 40s linear infinite}
 .kx-flip{transform-style:preserve-3d;transition:transform .7s cubic-bezier(.2,.8,.2,1)}
 .kx-flip[data-flipped=true]{transform:rotateY(180deg)}
@@ -1254,11 +1221,11 @@ const KX_CSS = `
 .kx-reveal.kx-in{opacity:1;transform:none}
 .kx-tilt{transition:transform .35s ease}
 .kx-tilt:hover{transform:perspective(900px) rotateX(2deg) rotateY(-2deg) translateY(-2px)}
-.kx-calm .kx-blob,.kx-calm .kx-rev-track,.kx-calm .kx-word{animation:none}
+.kx-calm .kx-calm .kx-rev-track,.kx-calm .kx-word{animation:none}
 .kx-calm .kx-line{animation:none;stroke-dashoffset:0}
 .kx-calm .kx-flip,.kx-calm .kx-reveal,.kx-calm .kx-tilt{transition:none}
 .kx-calm .kx-reveal{opacity:1;transform:none}
-@media (prefers-reduced-motion:reduce){.kx-blob,.kx-rev-track,.kx-word{animation:none}.kx-line{animation:none;stroke-dashoffset:0}.kx-flip,.kx-reveal,.kx-tilt{transition:none}.kx-reveal{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.kx-rev-track,.kx-word{animation:none}.kx-line{animation:none;stroke-dashoffset:0}.kx-flip,.kx-reveal,.kx-tilt{transition:none}.kx-reveal{opacity:1;transform:none}}
 `;
 
 /** True while the app is in dark mode; follows live theme switches. */
@@ -1391,10 +1358,6 @@ function TryReview() {
           </p>
         </div>
         <div className="relative">
-          <div
-            aria-hidden="true"
-            className="kx-blob absolute -inset-6 -z-10 rounded-[3rem] bg-gradient-to-br from-primary/25 via-accent/20 to-block-lemon opacity-60 blur-2xl"
-          />
           <div className="panel p-6 shadow-float sm:p-8">
             <span className="chip">Biology, cells</span>
             <h3 className="mt-5 font-display text-2xl font-bold leading-snug">
@@ -1526,21 +1489,6 @@ const FEATURE_TABS = [
 function FeatureTabs({ openApp, authLoading }: { openApp: () => void; authLoading: boolean }) {
   const [tab, setTab] = useState<(typeof FEATURE_TABS)[number]["id"]>("review");
   const [zoom, setZoom] = useState(false);
-  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const selectTab = (index: number) => {
-    const next = FEATURE_TABS[(index + FEATURE_TABS.length) % FEATURE_TABS.length];
-    setTab(next.id);
-    setZoom(false);
-    tabRefs.current[FEATURE_TABS.indexOf(next)]?.focus();
-  };
-  const onTabKeyDown = (event: ReactKeyboardEvent, index: number) => {
-    if (event.key === "ArrowRight") selectTab(index + 1);
-    else if (event.key === "ArrowLeft") selectTab(index - 1);
-    else if (event.key === "Home") selectTab(0);
-    else if (event.key === "End") selectTab(FEATURE_TABS.length - 1);
-    else return;
-    event.preventDefault();
-  };
   const active = FEATURE_TABS.find((t) => t.id === tab) ?? FEATURE_TABS[0];
   const dark = useDarkMode();
   const src =
@@ -1553,34 +1501,19 @@ function FeatureTabs({ openApp, authLoading }: { openApp: () => void; authLoadin
         <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
           Look inside before you sign up for anything.
         </h2>
-        <div role="tablist" aria-label="Knowly features" className="mt-8 flex flex-wrap gap-2">
-          {FEATURE_TABS.map((t, index) => (
-            <button
-              key={t.id}
-              ref={(el) => {
-                tabRefs.current[index] = el;
-              }}
-              id={`feature-tab-${t.id}`}
-              role="tab"
-              aria-selected={tab === t.id}
-              aria-controls="feature-panel"
-              tabIndex={tab === t.id ? 0 : -1}
-              type="button"
-              onClick={() => {
-                setTab(t.id);
-                setZoom(false);
-              }}
-              onKeyDown={(event) => onTabKeyDown(event, index)}
-              className={`press inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold transition-paper ${FOCUS_RING} ${
-                tab === t.id
-                  ? "border-primary/40 bg-primary/10 text-primary"
-                  : "border-border bg-surface text-muted-foreground hover:bg-surface-2 hover:text-foreground"
-              }`}
-            >
-              {t.label}
-            </button>
+        <TabList
+          value={tab}
+          onChange={(next) => {
+            setTab(next as (typeof FEATURE_TABS)[number]["id"]);
+            setZoom(false);
+          }}
+          size="lg"
+          className="mt-8 flex-wrap"
+        >
+          {FEATURE_TABS.map((t) => (
+            <Tab key={t.id} value={t.id} label={t.label} panelId="feature-panel" />
           ))}
-        </div>
+        </TabList>
         <div
           role="tabpanel"
           id="feature-panel"
@@ -1708,7 +1641,7 @@ function WeekStrip() {
         <ol className="relative mt-12 grid gap-8 md:grid-cols-4">
           <span
             aria-hidden="true"
-            className="absolute left-[12.5%] right-[12.5%] top-7 hidden h-0.5 bg-gradient-to-r from-primary/60 via-accent/60 to-primary/60 md:block"
+            className="absolute left-[12.5%] right-[12.5%] top-7 hidden h-0.5 bg-border md:block"
           />
           {WEEK.map((item) => (
             <li
