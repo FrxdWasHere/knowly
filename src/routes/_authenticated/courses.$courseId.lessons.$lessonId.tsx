@@ -53,6 +53,7 @@ import {
 import { createId } from "@/lib/id";
 import { computeHeadingFractions, extractModuleHeadings } from "@/lib/module-headings";
 import { OutlineList } from "@/components/reading-outline";
+import { RightRailToggle, useRightRail } from "@/components/right-rail";
 import { emptyPage, NOTE_COLORS } from "@/lib/notes/types";
 import { listNotebooks, putNotebook, putPage } from "@/lib/notes/db";
 import { useKnowly } from "@/store/knowly";
@@ -112,6 +113,7 @@ function CourseLessonPage() {
   const [creatingNotebook, setCreatingNotebook] = useState(false);
   const documentTheme = state.settings.documentTheme ?? "classic";
   const [contentsOpen, setContentsOpen] = useState(false);
+  const rightRail = useRightRail("knowly.course-lesson-rail.v1");
   // Outline (ported from the module reader): headings extracted from the
   // lesson's markdown blocks with the SAME per-block prefix the renderer
   // receives, so every outline id matches a rendered heading id exactly.
@@ -469,7 +471,7 @@ function CourseLessonPage() {
 
   return (
     <AppPage>
-      <div className="mx-auto w-full max-w-[1400px]">
+      <div className="mx-auto w-full max-w-[1720px]">
         <header className="panel anim-fade-up mb-5 flex flex-wrap items-start justify-between gap-4 p-6 sm:p-8">
           <div className="min-w-0 flex-1 basis-72">
             <div className="eyebrow flex flex-wrap items-center gap-1.5">
@@ -587,7 +589,7 @@ function CourseLessonPage() {
             sidebar] [course outline sidebar] [lesson content]. */}
         <div
           className={cn(
-            showOutline && "lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-10",
+            showOutline && "lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-6",
           )}
         >
           {showOutline && (
@@ -634,7 +636,20 @@ function CourseLessonPage() {
           )}
 
           <div className="min-w-0">
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="mb-3 flex justify-end">
+              <RightRailToggle
+                open={rightRail.open}
+                onToggle={rightRail.toggle}
+                label="lesson side panel"
+                controlsId="lesson-right-rail"
+              />
+            </div>
+            <div
+              className={cn(
+                "grid gap-6",
+                rightRail.open && "xl:grid-cols-[minmax(0,1fr)_320px]",
+              )}
+            >
               <article
                 ref={articleRef}
                 className="document-reading min-w-0"
@@ -642,7 +657,7 @@ function CourseLessonPage() {
                 data-document-table-style={getDocumentThemeDesign(documentTheme).tableStyle}
                 style={documentThemeStyle(documentTheme, "screen", course.color, { appDark })}
               >
-                <div className="mx-auto w-full max-w-[74ch] px-5 py-8 sm:px-10 sm:py-10">
+                <div className="mx-auto w-full max-w-[92ch] px-5 py-8 sm:px-8 sm:py-10">
                   <div className="border-b border-border pb-8">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="outline">Module {course.modules.indexOf(module) + 1}</Badge>
@@ -792,7 +807,8 @@ function CourseLessonPage() {
                 </div>
               </article>
 
-              <aside className="space-y-5 xl:sticky xl:top-24 xl:self-start">
+              {rightRail.open && (
+              <aside id="lesson-right-rail" className="space-y-5 xl:sticky xl:top-24 xl:self-start">
                 <section className="panel p-5 sm:p-6">
                   <div className="flex items-center gap-2.5">
                     <span className="icon-tile size-9 bg-primary/10 text-primary">
@@ -871,6 +887,7 @@ function CourseLessonPage() {
                   </div>
                 </section>
               </aside>
+              )}
             </div>
           </div>
         </div>

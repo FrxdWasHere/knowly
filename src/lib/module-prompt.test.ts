@@ -57,4 +57,11 @@ describe("Module generation prompt", () => {
     expect(prompt).not.toContain("SMART MODE\n");
     expect(prompt).toContain("Cell foundations");
   });
+
+  it("instructs full markdown with escaped line and paragraph breaks", () => {
+    const prompt = buildModulePrompt({ ...baseInput });
+    expect(prompt).toContain("MARKDOWN AND LINE BREAKS");
+    expect(prompt).toContain("\\n\\n");
+    expect(prompt).toContain("horizontal rules");
+  });
 });

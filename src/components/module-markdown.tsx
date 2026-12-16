@@ -17,7 +17,53 @@ import { alphaCssColor } from "@/lib/chromium109-color-mix";
 import { cn } from "@/lib/utils";
 import { safeColor } from "@/lib/safe-url";
 
-const REMARK_PLUGINS = [remarkGfm, remarkMath];
+interface MdastNode {
+  type: string;
+  value?: string;
+  children?: MdastNode[];
+}
+
+const NO_BREAK_PARENTS = new Set(["code", "inlineCode", "math", "inlineMath", "html"]);
+
+/**
+ * Single newlines in lesson prose are intentional line breaks (the prompt
+ * presets tell the LLM to write them), but CommonMark collapses them to
+ * spaces. Convert them to mdast `break` nodes — the remark-breaks
+ * behaviour, without a new dependency. Code, inline code, maths and raw
+ * HTML keep their literal newlines; paragraph breaks (blank lines) are
+ * already separate paragraphs and untouched.
+ */
+export function remarkLineBreaks() {
+  return (tree: MdastNode) => {
+    const visit = (node: MdastNode) => {
+      if (!node.children || NO_BREAK_PARENTS.has(node.type)) return;
+      node.children = node.children.flatMap((child) => {
+        if (child.type === "text" && typeof child.value === "string" && child.value.includes("\n")) {
+          const parts = child.value.split("\n");
+          const output: MdastNode[] = [];
+          parts.forEach((part, index) => {
+            if (index > 0) output.push({ type: "break" });
+            if (part) output.push({ type: "text", value: part });
+          });
+          return output;
+        }
+        visit(child);
+        return [child];
+      });
+    };
+    visit(tree);
+  };
+}
+
+/** Only web/mail/phone links and in-document anchors may reach href/src. */
+export function markdownUrlTransform(url: string): string {
+  const trimmed = url.trim();
+  if (/^(?:https?:|mailto:|tel:)/i.test(trimmed)) return trimmed;
+  if (/^(?:#|\/(?!\/)|\.\.?\/)/.test(trimmed)) return trimmed;
+  return "";
+}
+
+const REMARK_PLUGINS = [remarkGfm, remarkMath, remarkLineBreaks];
 const EMPTY_HIGHLIGHTS: ReadingHighlight[] = [];
 const EMPTY_SUGGESTED: string[] = [];
 
@@ -484,6 +530,7 @@ export function ModuleMarkdownText({
     >
       <ReactMarkdown
         remarkPlugins={REMARK_PLUGINS}
+        urlTransform={markdownUrlTransform}
         rehypePlugins={rehypePlugins}
         components={components}
       >

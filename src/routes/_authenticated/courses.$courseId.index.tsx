@@ -54,6 +54,7 @@ import { requestCheatSheetPrompt } from "@/lib/cheat-sheet-prefill";
 import { buildCourseShareSnapshot } from "@/lib/share-content";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
+import { RightRailToggle, useRightRail } from "@/components/right-rail";
 import type { CourseLesson, Deck } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/courses/$courseId/")({
@@ -66,6 +67,7 @@ function CourseOverviewPage() {
   const { state, deleteCourse, updateCourse, addDeck } = useKnowly();
   const navigate = useNavigate();
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const rightRail = useRightRail("knowly.course-rail.v1");
   const [deckToLink, setDeckToLink] = useState("");
   const [openModules, setOpenModules] = useState<Record<string, boolean>>({});
   // Lesson path (21st Lesson Path 43995, reimplemented) with a mandatory
@@ -138,7 +140,7 @@ function CourseOverviewPage() {
 
   return (
     <AppPage>
-      <div className="mx-auto w-full max-w-[1500px]">
+      <div className="mx-auto w-full max-w-[1720px]">
         <section className="panel anim-fade-up overflow-hidden">
           <div className="h-1.5 w-full" style={{ background: course.color }} aria-hidden />
           <div className="p-6 sm:p-8">
@@ -315,7 +317,21 @@ function CourseOverviewPage() {
           </div>
         </section>
 
-        <div className="mt-10 grid gap-10 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="mt-10">
+          <div className="mb-3 flex justify-end">
+            <RightRailToggle
+              open={rightRail.open}
+              onToggle={rightRail.toggle}
+              label="course side panel"
+              controlsId="course-right-rail"
+            />
+          </div>
+          <div
+            className={cn(
+              "grid gap-6",
+              rightRail.open && "xl:grid-cols-[minmax(0,1fr)_320px]",
+            )}
+          >
           <section className="min-w-0">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
               <div>
@@ -696,7 +712,8 @@ function CourseOverviewPage() {
             )}
           </section>
 
-          <aside className="space-y-5">
+          {rightRail.open && (
+          <aside id="course-right-rail" className="space-y-5">
             {course.objectives.length > 0 && (
               <section className="panel p-5 sm:p-6">
                 <div className="flex items-center gap-2.5">
@@ -826,6 +843,8 @@ function CourseOverviewPage() {
               </Button>
             </section>
           </aside>
+          )}
+          </div>
         </div>
       </div>
 

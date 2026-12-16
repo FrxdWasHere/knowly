@@ -40,9 +40,9 @@ export const MathText = memo(function MathText({
 }) {
   const segments = useMemo(() => splitMath(text ?? ""), [text]);
   const hasMath = segments.some((s) => s.kind === "math");
-  if (!hasMath) return <span className={className}>{text}</span>;
+  if (!hasMath) return <span className={cn("whitespace-pre-line", className)}>{text}</span>;
   return (
-    <span className={className}>
+    <span className={cn("whitespace-pre-line", className)}>
       {segments.map((seg, i) =>
         seg.kind === "text" ? (
           <Fragment key={i}>{seg.source}</Fragment>

@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { createReadingHighlightPlugin } from "@/components/module-markdown";
+import {
+  createReadingHighlightPlugin,
+  markdownUrlTransform,
+  remarkLineBreaks,
+} from "@/components/module-markdown";
 import type { ReadingHighlight } from "@/lib/types";
 
 describe("Module Markdown: reading classes never read app tokens", () => {
@@ -209,5 +213,41 @@ describe("Module Markdown: links", () => {
     const [anchor, external] = links;
     expect(anchor).not.toContain("target=");
     expect(external).toContain('target="_blank"');
+  });
+});
+
+describe("Module Markdown line breaks", () => {
+  it("turns single newlines into break nodes, leaving code and maths alone", () => {
+    const tree = {
+      type: "root",
+      children: [
+        {
+          type: "paragraph",
+          children: [{ type: "text", value: "line one\nline two" }],
+        },
+        { type: "code", value: "const a = 1;\nconst b = 2;" },
+        {
+          type: "paragraph",
+          children: [{ type: "inlineMath", value: "x\ny" }],
+        },
+      ],
+    };
+    remarkLineBreaks()(tree as never);
+    expect(tree.children[0]!.children).toEqual([
+      { type: "text", value: "line one" },
+      { type: "break" },
+      { type: "text", value: "line two" },
+    ]);
+    expect(tree.children[1]).toEqual({ type: "code", value: "const a = 1;\nconst b = 2;" });
+    expect(tree.children[2]!.children).toEqual([{ type: "inlineMath", value: "x\ny" }]);
+  });
+
+  it("only allows web, mail, phone and anchor urls", () => {
+    expect(markdownUrlTransform("https://example.com")).toBe("https://example.com");
+    expect(markdownUrlTransform("mailto:a@b.example")).toBe("mailto:a@b.example");
+    expect(markdownUrlTransform("#section")).toBe("#section");
+    expect(markdownUrlTransform("javascript:alert(1)")).toBe("");
+    expect(markdownUrlTransform("data:text/html;base64,PHNjcmlwdD4=")).toBe("");
+    expect(markdownUrlTransform("//evil.example")).toBe("");
   });
 });
