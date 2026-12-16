@@ -586,6 +586,7 @@ function ReviewSession() {
           {(question.type === "fill-blank" || question.type === "short-answer") && (
             <>
               <Input
+                aria-label="Your answer"
                 className="mt-6"
                 ref={mathInput}
                 value={input}

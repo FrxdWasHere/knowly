@@ -1139,6 +1139,7 @@ function Checkpoint({
             ref={inputRef}
             onChange={(event) => setValue(event.target.value)}
             disabled={result !== null}
+            aria-label="Your answer"
             placeholder="Your answer…"
             className="min-h-11 min-w-0 flex-1 rounded-full border border-input bg-surface px-4 text-sm shadow-sheet outline-none transition-colors focus:border-primary"
             onKeyDown={(event) => {

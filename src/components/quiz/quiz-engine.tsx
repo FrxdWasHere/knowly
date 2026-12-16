@@ -887,6 +887,7 @@ export function QuizEngine({
                   <p className="text-[11px] text-muted-foreground">{row.hint}</p>
                 </div>
                 <Switch
+                  aria-label={row.label}
                   checked={config[row.key as keyof QuizConfig] as boolean}
                   onCheckedChange={(v) => {
                     if (v && row.key === "instantFeedback") {
@@ -944,6 +945,7 @@ export function QuizEngine({
               <Badge variant="secondary">{config.passingScore}%</Badge>
             </div>
             <Slider
+              aria-label="Passing score"
               value={[config.passingScore]}
               min={40}
               max={100}
@@ -962,6 +964,7 @@ export function QuizEngine({
                   </p>
                 </div>
                 <Switch
+                  aria-label="Round pauses"
                   checked={config.roundPauses}
                   onCheckedChange={(v) => toggle("roundPauses", v)}
                 />
@@ -1013,6 +1016,7 @@ export function QuizEngine({
                   </p>
                 </div>
                 <Switch
+                  aria-label="Pause after each subtopic"
                   checked={config.pauseAfterSubtopic}
                   onCheckedChange={(value) => toggle("pauseAfterSubtopic", value)}
                 />
@@ -1298,6 +1302,14 @@ function QuizRun({
   const started = useRef(Date.now() - (initialSession?.totalElapsedMs ?? 0));
   const questionStart = useRef(Date.now());
   const advanceTimer = useRef<number | null>(null);
+  // Leaving during instant feedback must not record the session after
+  // navigation: cancel the pending advance on unmount.
+  useEffect(
+    () => () => {
+      if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
+    },
+    [],
+  );
   const answerInput = useRef<HTMLInputElement>(null);
   const committedIndex = useRef<number | null>(null);
   // Always-current decks for the commit closure below, which is recreated
@@ -2042,6 +2054,7 @@ function QuizRun({
         {["fill-blank", "short-answer"].includes(question.type) && (
           <div className="mt-6 space-y-3">
             <Input
+              aria-label="Your answer"
               ref={answerInput}
               enterKeyHint="go"
               value={input}

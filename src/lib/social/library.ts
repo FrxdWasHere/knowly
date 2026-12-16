@@ -67,7 +67,15 @@ export async function listPublishedDecks(
   const page = Math.max(0, options.page ?? 0);
   const pageSize = Math.max(1, options.pageSize ?? LIBRARY_PAGE_SIZE);
   const subject = normalizeLibrarySubject(options.subject ?? "");
-  let query = client.from("published_decks").select("*", { count: "exact" });
+  // Metadata columns only: the list view never reads the full deck
+  // payload, and shipping 20 payloads per page is the library's
+  // biggest download. Remix fetches the single row separately.
+  let query = client
+    .from("published_decks")
+    .select(
+      "id, owner_id, title, subject, description, tags, question_count, source_deck_id, remixed_from, remix_count, created_at, updated_at",
+      { count: "exact" },
+    );
   if (subject) query = query.eq("subject", subject);
   const searchOr = buildLibrarySearchOr(options.q ?? "");
   if (searchOr) query = query.or(searchOr);

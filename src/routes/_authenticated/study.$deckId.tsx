@@ -1309,6 +1309,7 @@ function RoundsSession() {
           {["fill-blank", "short-answer", "flashcard"].includes(question.type) && (
             <div className="mt-6 space-y-3">
               <Input
+                aria-label="Your answer"
                 ref={answerInput}
                 value={input}
                 disabled={!!feedback}

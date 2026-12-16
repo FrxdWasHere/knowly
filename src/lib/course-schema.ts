@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSafeColor } from "./safe-url";
 import { DECK_COLORS } from "./defaults";
 import { questionSchema, validateDeckJson } from "./schema";
 import { createId } from "./id";
@@ -6,7 +7,6 @@ import { buildCourseBlocks, courseBlockSchema } from "./content-blocks";
 import type { Course, CourseAssessment, CourseLesson, CourseModule } from "./types";
 
 export { courseBlockSchema };
-
 
 export const courseLessonSchema = z.object({
   id: z.string().optional(),
@@ -43,7 +43,10 @@ export const courseSchema = z.object({
   description: z.string().optional(),
   level: z.string().optional(),
   emoji: z.string().optional(),
-  color: z.string().optional(),
+  color: z
+    .string()
+    .optional()
+    .transform((v) => (isSafeColor(v) ? v : undefined)),
   tags: z.array(z.string()).default([]),
   isSTEM: z.boolean().optional(),
   needsEquations: z.boolean().optional(),
@@ -92,7 +95,6 @@ function buildQuestions(
   for (const warning of result.warnings) warnings.push(`${label}: ${warning}`);
   return result.deck?.questions ?? [];
 }
-
 
 function buildAssessment(
   raw: z.infer<typeof courseAssessmentSchema> | undefined,

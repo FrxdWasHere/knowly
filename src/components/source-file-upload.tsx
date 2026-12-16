@@ -252,7 +252,12 @@ export function SourceFileUpload({
                     )}
                   </div>
                   {file.processingStatus === "processing" && (
-                    <Progress value={50} max={100} className="mt-2 h-1.5" />
+                    <Progress
+                      aria-label="Reading source file"
+                      value={50}
+                      max={100}
+                      className="mt-2 h-1.5"
+                    />
                   )}
                 </div>
 

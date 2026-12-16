@@ -1,4 +1,5 @@
 import katex from "katex";
+import "katex/dist/katex.min.css";
 
 /**
  * LaTeX typesetting — the KaTeX half of math support.
@@ -25,6 +26,10 @@ export function latexHtml(source: string, display: boolean): string {
         throwOnError: false,
         strict: "ignore",
         trust: false,
+        // Imported/shared maths is untrusted: cap size and macro
+        // expansion so \rule{100000em}{...} cannot blow up layout.
+        maxSize: 20,
+        maxExpand: 500,
         output: "html",
       });
     } catch {

@@ -1,5 +1,4 @@
 import { Fragment, lazy, memo, Suspense, useMemo, useRef } from "react";
-import "katex/dist/katex.min.css";
 import { MATH_SYMBOLS, splitMath } from "@/lib/math";
 import { cn } from "@/lib/utils";
 
@@ -48,10 +47,7 @@ export const MathText = memo(function MathText({
         seg.kind === "text" ? (
           <Fragment key={i}>{seg.source}</Fragment>
         ) : (
-          <span
-            key={i}
-            className={cn("katex-chip", seg.display && "katex-chip-display")}
-          >
+          <span key={i} className={cn("katex-chip", seg.display && "katex-chip-display")}>
             <Suspense fallback={seg.source}>
               <TypesetMath source={seg.source} display={seg.display} />
             </Suspense>

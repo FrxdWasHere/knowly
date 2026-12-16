@@ -57,7 +57,7 @@ export function SmartModeToggle({
               </div>
             )}
           </div>
-          <Switch checked={enabled} onCheckedChange={onToggle} />
+          <Switch aria-label="Smart Mode" checked={enabled} onCheckedChange={onToggle} />
         </div>
       </div>
 

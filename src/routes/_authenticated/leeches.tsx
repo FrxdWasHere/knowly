@@ -207,6 +207,7 @@ function LeechesPage() {
           Shows up here after you miss it {threshold} time{threshold === 1 ? "" : "s"}
         </Label>
         <Slider
+          aria-label="Misses before a card shows here"
           value={[threshold]}
           min={1}
           max={8}

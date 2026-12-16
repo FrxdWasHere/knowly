@@ -82,6 +82,8 @@ function CardBrowserPage() {
   const [dueOnly, setDueOnly] = useState(false);
   const [sort, setSort] = useState<SortKey>("deck");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [rowLimit, setRowLimit] = useState(200);
+  const deckById = useMemo(() => new Map(state.decks.map((d) => [d.id, d])), [state.decks]);
 
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
@@ -101,11 +103,7 @@ function CardBrowserPage() {
       if (deckFilter.length && !deckFilter.includes(deckId)) return false;
       if (typeFilter.length && !typeFilter.includes(q.type)) return false;
       if (diffFilter.length && !diffFilter.includes(q.difficulty)) return false;
-      if (
-        bookmarkedOnly &&
-        !state.decks.find((d: Deck) => d.id === deckId)?.bookmarks.includes(q.id)
-      )
-        return false;
+      if (bookmarkedOnly && !deckById.get(deckId)?.bookmarks.includes(q.id)) return false;
       if (dueOnly && !isDue(srs[q.id], now)) return false;
       if (!needle) return true;
       const haystack = [q.question, q.answer, q.concept ?? "", (q.tags ?? []).join(" ")]
@@ -127,17 +125,7 @@ function CardBrowserPage() {
         break; // already grouped by deck
     }
     return list;
-  }, [
-    rows,
-    search,
-    deckFilter,
-    typeFilter,
-    diffFilter,
-    bookmarkedOnly,
-    dueOnly,
-    sort,
-    state.decks,
-  ]);
+  }, [rows, search, deckFilter, typeFilter, diffFilter, bookmarkedOnly, dueOnly, sort, deckById]);
 
   const total = deckId ? rows.filter((row) => row.deckId === deckId).length : rows.length;
 
@@ -285,11 +273,10 @@ function CardBrowserPage() {
         </div>
       ) : (
         <section className="panel divide-y divide-border overflow-hidden p-0">
-          {filtered.map(({ deckId, deckTitle, deckColor, srs, q }) => {
+          {filtered.slice(0, rowLimit).map(({ deckId, deckTitle, deckColor, srs, q }) => {
             const key = `${deckId}:${q.id}`;
             const isOpen = expanded === key;
-            const bookmarked =
-              state.decks.find((d: Deck) => d.id === deckId)?.bookmarks.includes(q.id) ?? false;
+            const bookmarked = deckById.get(deckId)?.bookmarks.includes(q.id) ?? false;
             const card = srs[q.id];
             return (
               <div
@@ -386,6 +373,20 @@ function CardBrowserPage() {
               </div>
             );
           })}
+          {filtered.length > rowLimit && (
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <p className="text-sm text-muted-foreground">
+                Showing {rowLimit} of {filtered.length} cards — narrow the filters or show more.
+              </p>
+              <button
+                type="button"
+                onClick={() => setRowLimit((n) => n + 200)}
+                className="press min-h-11 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium shadow-sheet transition-colors hover:border-primary/40"
+              >
+                Show 200 more
+              </button>
+            </div>
+          )}
         </section>
       )}
     </div>

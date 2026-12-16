@@ -250,6 +250,7 @@ export function AvatarCropDialog({
             <div className="flex items-center gap-3">
               <span className="text-xs text-muted-foreground min-w-6">1x</span>
               <Slider
+                aria-label="Zoom"
                 value={[zoom]}
                 onValueChange={(v) => setZoom(v[0])}
                 min={1}

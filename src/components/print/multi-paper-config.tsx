@@ -198,7 +198,11 @@ export function MultiPaperConfig({
             Adds “Paper 1”, “Paper 2”, … to every title
           </p>
         </div>
-        <Switch checked={autoNumbering} onCheckedChange={setAutoNumbering} />
+        <Switch
+          aria-label="Auto-number papers"
+          checked={autoNumbering}
+          onCheckedChange={setAutoNumbering}
+        />
       </div>
 
       {autoNumbering && (

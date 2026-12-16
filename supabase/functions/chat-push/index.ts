@@ -47,8 +47,7 @@ interface ChatMessageRecord {
   created_at?: string;
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Constant-time string compare (lengths leak, contents do not). */
 function secretMatches(provided: string, expected: string): boolean {
@@ -81,9 +80,7 @@ function alreadyPushed(messageId: string): boolean {
 
 function threadRateLimited(threadId: string): boolean {
   const now = Date.now();
-  const hits = (recentThreadPushes.get(threadId) ?? []).filter(
-    (at) => now - at < 60 * 1000,
-  );
+  const hits = (recentThreadPushes.get(threadId) ?? []).filter((at) => now - at < 60 * 1000);
   hits.push(now);
   recentThreadPushes.set(threadId, hits);
   return hits.length > MAX_PUSHES_PER_THREAD_PER_MINUTE;
@@ -177,13 +174,13 @@ Deno.serve(async (req: Request) => {
   // Database webhook shape: { type: "INSERT", table: "chat_messages",
   // record: {...} }. Only the id is taken from the payload; the row is
   // re-fetched below and every field used comes from the database.
-  const claimedId = (payload as { record?: { id?: unknown } })?.record?.id ??
-    (payload as { id?: unknown })?.id;
+  const claimedId =
+    (payload as { record?: { id?: unknown } })?.record?.id ?? (payload as { id?: unknown })?.id;
   if (typeof claimedId !== "string" || !UUID_PATTERN.test(claimedId)) {
-    return new Response(
-      JSON.stringify({ ok: false, error: "Payload is not a chat message row" }),
-      { status: 400, headers: { "Content-Type": "application/json" } },
-    );
+    return new Response(JSON.stringify({ ok: false, error: "Payload is not a chat message row" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json" },
+    });
   }
   if (alreadyPushed(claimedId)) {
     return Response.json({ ok: true, sent: 0, skipped: 0, duplicate: true });
@@ -246,18 +243,20 @@ Deno.serve(async (req: Request) => {
     const mutedById = new Map(members.map((m) => [m.user_id, m.muted === true]));
 
     const [threadRows, senderRows, recipientProfiles] = await Promise.all([
-      rest<ThreadRow[]>(`chat_threads?id=eq.${encodeURIComponent(record.thread_id)}&select=id,kind,title`),
-      rest<ProfileRow[]>(`profiles?id=eq.${encodeURIComponent(record.sender_id)}&select=id,display_name,username`),
+      rest<ThreadRow[]>(
+        `chat_threads?id=eq.${encodeURIComponent(record.thread_id)}&select=id,kind,title`,
+      ),
+      rest<ProfileRow[]>(
+        `profiles?id=eq.${encodeURIComponent(record.sender_id)}&select=id,display_name,username`,
+      ),
       rest<ProfileRow[]>(
         `profiles?id=in.(${recipientIds.join(",")})&select=id,display_name,username`,
       ),
     ]);
     const thread = threadRows[0];
     const senderName = senderRows[0]?.display_name ?? "Someone";
-    const threadName =
-      thread?.kind === "group" && thread.title ? thread.title : "Chat";
-    const title =
-      thread?.kind === "group" ? `${senderName} · ${threadName}` : senderName;
+    const threadName = thread?.kind === "group" && thread.title ? thread.title : "Chat";
+    const title = thread?.kind === "group" ? `${senderName} · ${threadName}` : senderName;
 
     // Muted threads only push on a direct @mention of the recipient.
     const profilesById = new Map(recipientProfiles.map((p) => [p.id, p]));
@@ -286,21 +285,38 @@ Deno.serve(async (req: Request) => {
     let sent = 0;
     let failed = 0;
     const deadEndpoints: string[] = [];
+    // A user can insert their own push_subscriptions row with any
+    // endpoint; only ever POST to real push services (SSRF guard).
+    const isPushEndpoint = (endpoint: string): boolean => {
+      try {
+        const host = new URL(endpoint).hostname;
+        return (
+          host === "fcm.googleapis.com" ||
+          host === "updates.push.services.mozilla.com" ||
+          host.endsWith(".push.apple.com") ||
+          host.endsWith(".notify.windows.com")
+        );
+      } catch {
+        return false;
+      }
+    };
     await Promise.all(
-      subscriptions.map(async (sub) => {
-        try {
-          await webpush.sendNotification(
-            { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-            notification,
-          );
-          sent += 1;
-        } catch (err) {
-          failed += 1;
-          const status = (err as { statusCode?: number })?.statusCode;
-          if (status === 404 || status === 410) deadEndpoints.push(sub.endpoint);
-          console.error("[chat-push] send failed:", err);
-        }
-      }),
+      subscriptions
+        .filter((sub) => isPushEndpoint(sub.endpoint))
+        .map(async (sub) => {
+          try {
+            await webpush.sendNotification(
+              { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+              notification,
+            );
+            sent += 1;
+          } catch (err) {
+            failed += 1;
+            const status = (err as { statusCode?: number })?.statusCode;
+            if (status === 404 || status === 410) deadEndpoints.push(sub.endpoint);
+            console.error("[chat-push] send failed:", err);
+          }
+        }),
     );
 
     // Dead subscriptions never deliver again — delete them.
@@ -315,9 +331,9 @@ Deno.serve(async (req: Request) => {
     return Response.json({ ok: true, sent, failed, skipped: skippedMuted });
   } catch (err) {
     console.error("[chat-push] failed:", err);
-    return new Response(
-      JSON.stringify({ ok: false, error: "chat-push failed" }),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    );
+    return new Response(JSON.stringify({ ok: false, error: "chat-push failed" }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 });

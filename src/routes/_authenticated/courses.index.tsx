@@ -180,6 +180,8 @@ function CoursesPage() {
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              type="search"
+              aria-label="Search courses"
               placeholder="Search courses, subjects or tags…"
               className="pl-9"
             />

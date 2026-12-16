@@ -16,13 +16,13 @@ const Switch = React.forwardRef<
     disabled?: boolean;
     id?: string;
     className?: string;
-    "aria-label"?: string;
+    "aria-label": string;
   }
 >(({ checked = false, onCheckedChange, disabled, id, className, ...props }, ref) => (
   <AstryxSwitch
     ref={ref}
     id={id}
-    label={props["aria-label"] ?? "Toggle"}
+    label={props["aria-label"]}
     isLabelHidden
     value={checked}
     isDisabled={disabled}

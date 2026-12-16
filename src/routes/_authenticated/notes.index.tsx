@@ -355,6 +355,8 @@ function NotesLibraryPage() {
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            type="search"
+            aria-label="Search notebooks"
             placeholder="Search notebooks and typed note text…"
             className="pl-9"
           />

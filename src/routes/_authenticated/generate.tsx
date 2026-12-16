@@ -509,6 +509,7 @@ function GeneratePage() {
                         <span>{stageCount}</span>
                       </div>
                       <Slider
+                        aria-label="Number of stages"
                         value={[stageCount]}
                         min={1}
                         max={8}
@@ -644,6 +645,7 @@ function GeneratePage() {
                       <span>{dist[d]}%</span>
                     </div>
                     <Slider
+                      aria-label="Difficulty distribution"
                       value={[dist[d]]}
                       min={0}
                       max={100}
@@ -727,6 +729,7 @@ function GeneratePage() {
                       <Button
                         size="sm"
                         variant="ghost"
+                        aria-label={`Copy template ${t.name}`}
                         onClick={() => {
                           navigator.clipboard.writeText(t.body);
                           toast.success("Template copied");
@@ -734,7 +737,12 @@ function GeneratePage() {
                       >
                         <Copy />
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => deleteTemplate(t.id)}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Delete template ${t.name}`}
+                        onClick={() => deleteTemplate(t.id)}
+                      >
                         <Trash2 />
                       </Button>
                     </span>

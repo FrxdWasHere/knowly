@@ -4,6 +4,7 @@ import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { cn } from "@/lib/utils";
 
 interface ProgressProps extends React.HTMLAttributes<HTMLDivElement> {
+  "aria-label": string;
   value?: number;
   max?: number;
 }
@@ -13,7 +14,7 @@ interface ProgressProps extends React.HTMLAttributes<HTMLDivElement> {
 const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(
   ({ className, value = 0, max = 100, ...props }, ref) => {
     const safeMax = max > 0 ? max : 100;
-    const label = props["aria-label"] ?? "Progress";
+    const label = props["aria-label"];
     const { ["aria-label"]: _ariaLabel, ...rest } = props;
     return (
       <ProgressBar

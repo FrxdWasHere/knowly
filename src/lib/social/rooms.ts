@@ -233,7 +233,11 @@ export async function finishRoom(roomId: string): Promise<SocialResult<LiveRoom>
  * (faster = more). The UI worker passes the answer; scoring lives here so
  * every client agrees.
  */
-export function scoreLiveAnswer(correct: boolean, timeMs: number, questionTimeLimitMs: number): number {
+export function scoreLiveAnswer(
+  correct: boolean,
+  timeMs: number,
+  questionTimeLimitMs: number,
+): number {
   if (!correct) return 0;
   const speedBonus = Math.max(0, Math.round(5 * (1 - timeMs / Math.max(1, questionTimeLimitMs))));
   return 10 + speedBonus;
@@ -254,7 +258,8 @@ export async function submitRoomAnswer(input: {
     .eq("room_id", input.roomId)
     .eq("user_id", auth.userId)
     .single();
-  if (current.error) return wrapQuery(current, "You are not in this room.") as SocialResult<LiveRoomPlayer>;
+  if (current.error)
+    return wrapQuery(current, "You are not in this room.") as SocialResult<LiveRoomPlayer>;
   // DB row carries answers as Json; normalise to the typed array here.
   const row = current.data as unknown as LiveRoomPlayer;
   // Item 13: the answers array is the record — refuse a second answer
@@ -269,7 +274,11 @@ export async function submitRoomAnswer(input: {
     return socialError("conflict", "You already answered this question.");
   }
   const answers = Array.isArray(row.answers) ? [...row.answers, input.answer] : [input.answer];
-  const points = scoreLiveAnswer(input.answer.correct, input.answer.timeMs, input.questionTimeLimitMs);
+  const points = scoreLiveAnswer(
+    input.answer.correct,
+    input.answer.timeMs,
+    input.questionTimeLimitMs,
+  );
   const updated = await client
     .from("live_room_players")
     .update({
@@ -382,12 +391,20 @@ export function subscribeToRoom(
   };
 
   channel
-    .on("postgres_changes", { event: "*", schema: "public", table: "live_rooms", filter: `id=eq.${roomId}` }, () => {
-      void refetchRoom();
-    })
-    .on("postgres_changes", { event: "*", schema: "public", table: "live_room_players", filter: `room_id=eq.${roomId}` }, () => {
-      void refetchPlayers();
-    })
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "live_rooms", filter: `id=eq.${roomId}` },
+      () => {
+        void refetchRoom();
+      },
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "live_room_players", filter: `room_id=eq.${roomId}` },
+      () => {
+        void refetchPlayers();
+      },
+    )
     .on("presence", { event: "sync" }, () => {
       const state = channel.presenceState() as Record<string, { user_id?: string }[]>;
       const userIds = Object.values(state).flatMap((entries) =>
@@ -419,6 +436,14 @@ export function subscribeToRoom(
 export async function broadcastQuestion(roomId: string, index: number): Promise<void> {
   const client = getSocialClient();
   if (!client) return;
+  // channel(topic) returns the EXISTING channel for a live topic, so
+  // subscribing + removing here would tear down the host's room
+  // subscription after every question advance. Send on it instead.
+  const existing = client.getChannels().find((c) => c.topic === `realtime:room:${roomId}`);
+  if (existing) {
+    await existing.send({ type: "broadcast", event: "question", payload: { index } });
+    return;
+  }
   const channel = client.channel(`room:${roomId}`);
   channel.subscribe((status) => {
     if (status === "SUBSCRIBED") {
