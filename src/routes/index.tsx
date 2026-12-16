@@ -1,4 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -156,8 +162,20 @@ function Landing() {
     );
     sections.forEach((el) => spy.observe(el));
     const reveals = document.querySelectorAll("[data-reveal]");
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     let revealObs: IntersectionObserver | undefined;
-    if (!calmTexture && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    // Keep reveal state in sync with both the app settings and the OS
+    // preference: when observation stops (Potato Mode, app reduced motion
+    // or OS reduced motion) the hiding class comes off so no section can
+    // be stranded transparent, and when motion is allowed again
+    // observation resumes for sections not yet revealed.
+    const syncReveals = () => {
+      revealObs?.disconnect();
+      revealObs = undefined;
+      if (calmTexture || motionQuery.matches) {
+        reveals.forEach((el) => el.classList.remove("kx-reveal"));
+        return;
+      }
       revealObs = new IntersectionObserver(
         (entries) => {
           for (const e of entries)
@@ -170,12 +188,15 @@ function Landing() {
       );
       reveals.forEach((el) => {
         el.classList.add("kx-reveal");
-        revealObs?.observe(el);
+        if (!el.classList.contains("kx-in")) revealObs?.observe(el);
       });
-    }
+    };
+    syncReveals();
+    motionQuery.addEventListener("change", syncReveals);
     return () => {
       window.removeEventListener("scroll", onScroll);
       spy.disconnect();
+      motionQuery.removeEventListener("change", syncReveals);
       revealObs?.disconnect();
     };
   }, [calmTexture]);
@@ -825,7 +846,7 @@ function Landing() {
         <PrivacyExplainer />
 
         {/* Prompt Forge */}
-        <section className="px-5 pb-16 sm:px-8 sm:pb-24">
+        <section id="prompt-forge" className="scroll-mt-28 px-5 pb-16 sm:px-8 sm:pb-24">
           <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-2 lg:gap-16">
             <div>
               <p className="eyebrow">Prompt Forge</p>
@@ -1028,7 +1049,15 @@ function Landing() {
         <button
           type="button"
           aria-label="Back to top"
-          onClick={() => window.scrollTo({ top: 0, behavior: calmTexture ? "auto" : "smooth" })}
+          onClick={() =>
+            window.scrollTo({
+              top: 0,
+              behavior:
+                calmTexture || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                  ? "auto"
+                  : "smooth",
+            })
+          }
           className={`press fixed bottom-5 right-5 z-40 grid size-11 place-items-center rounded-full border border-border bg-surface shadow-float transition-paper hover:bg-surface-2 ${FOCUS_RING}`}
         >
           <ArrowUp className="size-5" aria-hidden="true" />
@@ -1475,6 +1504,21 @@ const FEATURE_TABS = [
 function FeatureTabs({ openApp, authLoading }: { openApp: () => void; authLoading: boolean }) {
   const [tab, setTab] = useState<(typeof FEATURE_TABS)[number]["id"]>("review");
   const [zoom, setZoom] = useState(false);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const selectTab = (index: number) => {
+    const next = FEATURE_TABS[(index + FEATURE_TABS.length) % FEATURE_TABS.length];
+    setTab(next.id);
+    setZoom(false);
+    tabRefs.current[FEATURE_TABS.indexOf(next)]?.focus();
+  };
+  const onTabKeyDown = (event: ReactKeyboardEvent, index: number) => {
+    if (event.key === "ArrowRight") selectTab(index + 1);
+    else if (event.key === "ArrowLeft") selectTab(index - 1);
+    else if (event.key === "Home") selectTab(0);
+    else if (event.key === "End") selectTab(FEATURE_TABS.length - 1);
+    else return;
+    event.preventDefault();
+  };
   const active = FEATURE_TABS.find((t) => t.id === tab) ?? FEATURE_TABS[0];
   const dark = useDarkMode();
   const src =
@@ -1488,16 +1532,23 @@ function FeatureTabs({ openApp, authLoading }: { openApp: () => void; authLoadin
           Look inside before you sign up for anything.
         </h2>
         <div role="tablist" aria-label="Knowly features" className="mt-8 flex flex-wrap gap-2">
-          {FEATURE_TABS.map((t) => (
+          {FEATURE_TABS.map((t, index) => (
             <button
               key={t.id}
+              ref={(el) => {
+                tabRefs.current[index] = el;
+              }}
+              id={`feature-tab-${t.id}`}
               role="tab"
               aria-selected={tab === t.id}
+              aria-controls="feature-panel"
+              tabIndex={tab === t.id ? 0 : -1}
               type="button"
               onClick={() => {
                 setTab(t.id);
                 setZoom(false);
               }}
+              onKeyDown={(event) => onTabKeyDown(event, index)}
               className={`press inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold transition-paper ${FOCUS_RING} ${
                 tab === t.id
                   ? "border-primary/40 bg-primary/10 text-primary"
@@ -1508,7 +1559,12 @@ function FeatureTabs({ openApp, authLoading }: { openApp: () => void; authLoadin
             </button>
           ))}
         </div>
-        <div className="mt-8 grid items-center gap-10 lg:grid-cols-[0.85fr_1.15fr]">
+        <div
+          role="tabpanel"
+          id="feature-panel"
+          aria-labelledby={`feature-tab-${active.id}`}
+          className="mt-8 grid items-center gap-10 lg:grid-cols-[0.85fr_1.15fr]"
+        >
           <div>
             <h3 className="font-display text-2xl font-bold leading-snug">{active.title}</h3>
             <p className="mt-3 leading-7 text-muted-foreground">{active.text}</p>
@@ -1716,7 +1772,7 @@ const DIRECTORY = [
   ["Courses and modules", "Lessons with checkpoints you can finish.", "#what-you-get"],
   ["Notebooks", "Handwritten pages beside your decks.", "#what-you-get"],
   ["Print studio", "Cheat sheets, exams, aligned flashcard sheets.", "#explore"],
-  ["Prompt Forge", "Bring your own AI; Knowly checks the result.", "#privacy"],
+  ["Prompt Forge", "Bring your own AI; Knowly checks the result.", "#prompt-forge"],
   ["Friends and chat", "Share reviewers with your class.", "#explore"],
   ["Duels and leagues", "Settle who actually read it.", "#explore"],
   ["Offline and Potato Mode", "Old laptops welcome, decoration calms down.", "#compatibility"],
