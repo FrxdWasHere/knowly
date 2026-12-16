@@ -27,7 +27,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { openImportPanel } from "@/lib/import-panel";
-import { isThemeMode, nextThemeMode, themeModeLabel } from "@/lib/theme-dom";
+import { effectiveThemeMode, nextThemeMode, themeModeLabel } from "@/lib/theme-dom";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 
@@ -218,7 +218,7 @@ export function CommandPalette({
     [state.decks, state.courses, state.modules],
   );
   const potatoMode = state.settings.potatoMode === true;
-  const themeMode = isThemeMode(state.settings.theme) ? state.settings.theme : "light";
+  const themeMode = effectiveThemeMode(state.settings);
 
   const go = (to: string) => {
     onOpenChange(false);

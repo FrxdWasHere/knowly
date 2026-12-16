@@ -67,6 +67,7 @@ import { downloadOrShare } from "@/lib/download-or-share";
 import { buildModuleShareSnapshot } from "@/lib/share-content";
 import { createId } from "@/lib/id";
 import { documentThemeStyle, getDocumentThemeDesign } from "@/lib/document-themes";
+import { useAppliedDark } from "@/hooks/use-applied-dark";
 import type { ReadingHighlightAnchor } from "@/lib/reading-highlights";
 import type { CourseBlock, Module, ReadingHighlight } from "@/lib/types";
 
@@ -85,6 +86,7 @@ const DIFFICULTY_LABEL = ["", "Intro", "Core", "Advanced"] as const;
 
 function ModuleEditor() {
   const { moduleId } = Route.useParams() as { moduleId: string };
+  const appDark = useAppliedDark();
   const navigate = useNavigate();
   const {
     state,
@@ -435,7 +437,7 @@ function ModuleEditor() {
       className="document-reading mx-auto max-w-6xl space-y-8"
       data-document-theme={documentTheme}
       data-document-table-style={getDocumentThemeDesign(documentTheme).tableStyle}
-      style={documentThemeStyle(documentTheme)}
+      style={documentThemeStyle(documentTheme, "screen", undefined, { appDark })}
     >
       <div className="panel flex flex-wrap items-center justify-between gap-3 p-3 sm:px-4">
         <Button variant="ghost" size="sm" onClick={() => navigate({ to: "/modules" } as never)}>

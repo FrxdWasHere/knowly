@@ -31,7 +31,13 @@ import {
   measureWithCache,
   type MeasureParams,
 } from "@/lib/print-measure-cache";
-import { activityDeckId, courseStats, decksForCourse, lessonProgress, type CourseStats } from "@/lib/courses";
+import {
+  activityDeckId,
+  courseStats,
+  decksForCourse,
+  lessonProgress,
+  type CourseStats,
+} from "@/lib/courses";
 import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-designs";
 import { readableAccent } from "@/lib/print-colors";
 import {
@@ -80,7 +86,6 @@ import {
   type PaperBreaks,
   type CoursePrintOptions,
 } from "@/lib/print-options";
-
 
 /* --------------------------------------------------------------------- *
  * Settable print margins (flashcards, cheat sheets) — millimetres.
@@ -131,10 +136,7 @@ export function normalizeAnswerLines(value: unknown): number {
  * "1", "Q1." becomes "Q1", "(1)" becomes "(1)" — the dot is the
  * chip.
  */
-export function questionChipLabel(
-  number: number,
-  numberStyle: ExamOptions["numberStyle"],
-): string {
+export function questionChipLabel(number: number, numberStyle: ExamOptions["numberStyle"]): string {
   if (numberStyle === "q") return `Q${number}`;
   if (numberStyle === "paren") return `(${number})`;
   return String(number);
@@ -418,10 +420,7 @@ export function coursePaperContentHeight(
  * heading hop, capped at 20% so one giant unit cannot starve a page.
  * Single-column pages budget exactly and are untouched.
  */
-export function columnFragmentHeadroom(
-  contentHeight: number,
-  largestUnbreakable: number,
-): number {
+export function columnFragmentHeadroom(contentHeight: number, largestUnbreakable: number): number {
   if (contentHeight <= 0) return 0;
   const floor = Math.round(contentHeight * 0.05);
   const cap = Math.round(contentHeight * 0.2);
@@ -436,7 +435,11 @@ export function columnFragmentHeadroom(
  * equivalent of module-paper's blurbish units.
  */
 export function isCourseUnbreakableUnit(unit: PaperUnit): boolean {
-  return unit.data.kind === "question" || unit.data.kind === "image" || unit.data.kind === "content-block";
+  return (
+    unit.data.kind === "question" ||
+    unit.data.kind === "image" ||
+    unit.data.kind === "content-block"
+  );
 }
 
 /** Unit kinds that render full-width above the columns when they lead a page. */
@@ -554,9 +557,7 @@ export function paginateCourseUnits(
   );
   const budget =
     opts.flowHeight -
-    (opts.columns === 2
-      ? columnFragmentHeadroom(opts.contentHeight, largestUnbreakable)
-      : 0);
+    (opts.columns === 2 ? columnFragmentHeadroom(opts.contentHeight, largestUnbreakable) : 0);
   let current: PaperUnit[] = [];
   let cursor = 0;
   for (const [index, unit] of units.entries()) {
@@ -597,8 +598,7 @@ export function paginateCourseUnits(
     // that moved to a fresh page drops its leading gap there too
     const nowLeading = current.length === 1;
     const nowFullWidth = nowLeading && isColumnSplitHeaderKind(unit.data.kind);
-    cursor +=
-      (nowLeading ? contentOnly : boxHeight) + (nowFullWidth ? contentOnly : 0);
+    cursor += (nowLeading ? contentOnly : boxHeight) + (nowFullWidth ? contentOnly : 0);
   }
   if (current.length > 0) pages.push(current);
   return { pages, toc };
@@ -618,8 +618,7 @@ function markdownChunks(text: string): string[] {
  * `color-mix()` string, which modern browsers still render.
  */
 const withAlpha = (color: string, alphaPct: number) =>
-  alphaCssColor(color, alphaPct) ??
-  `color-mix(in srgb, ${color} ${alphaPct}%, transparent)`;
+  alphaCssColor(color, alphaPct) ?? `color-mix(in srgb, ${color} ${alphaPct}%, transparent)`;
 
 function activityDeckIds(blocks: CourseBlock[]): string[] {
   return [...new Set(blocks.flatMap((b) => activityDeckId(b) ?? []))];
@@ -823,7 +822,7 @@ function buildUnits(
         `lesson:${lesson.id}`,
       );
       // Activity squares are numbered within their lesson.
-      let activityIndex = 0;
+      const activityIndex = 0;
       for (const block of lesson.blocks) {
         if (block.type === "checkpoint") continue;
         if (block.type === "markdown") {
@@ -1116,7 +1115,11 @@ export function CoursePaper({
       const heights = measureWithCache(
         slots,
         units.map((unit) =>
-          measureCacheKey(unit.id, hashContent(JSON.stringify(unit.data) + "|" + measureContext), params),
+          measureCacheKey(
+            unit.id,
+            hashContent(JSON.stringify(unit.data) + "|" + measureContext),
+            params,
+          ),
         ),
         cache,
         (slot) => (slot as HTMLElement).getBoundingClientRect().height,
@@ -1503,7 +1506,12 @@ export function SheetShell({
           ) : (
             <div
               style={{
-                padding: cssPadding(padding.padTop, padding.padRight, padding.padBottom, padding.padLeft),
+                padding: cssPadding(
+                  padding.padTop,
+                  padding.padRight,
+                  padding.padBottom,
+                  padding.padLeft,
+                ),
                 fontSize,
                 fontFamily,
                 lineHeight,
@@ -1559,10 +1567,10 @@ export function SheetShell({
                   paddingBottom: 3,
                 }}
               >
-              <span className={cn("min-w-0 truncate text-[10px]", tone)}>{footer.left}</span>
-              <span className={cn("shrink-0 text-[10px] font-medium tabular-nums", tone)}>
-                {footer.text}
-              </span>
+                <span className={cn("min-w-0 truncate text-[10px]", tone)}>{footer.left}</span>
+                <span className={cn("shrink-0 text-[10px] font-medium tabular-nums", tone)}>
+                  {footer.text}
+                </span>
               </footer>
             </>
           )}
@@ -2068,7 +2076,12 @@ function CoverBody({
       className="cover-art relative flex size-full flex-col overflow-hidden"
       style={coverVars(design)}
     >
-      <CoverOrnament theme={theme} padX={Math.min(padLeft, padRight)} accent="var(--exam-accent)" design={design} />
+      <CoverOrnament
+        theme={theme}
+        padX={Math.min(padLeft, padRight)}
+        accent="var(--exam-accent)"
+        design={design}
+      />
 
       <div
         className="relative flex size-full flex-col"
@@ -2139,10 +2152,7 @@ function CoverBody({
         <div>
           <div aria-hidden className="h-px w-full bg-[color:var(--cover-line)]" />
           <div
-            className={cn(
-              "mt-4 flex flex-wrap gap-x-5 gap-y-1.5",
-              centered && "justify-center",
-            )}
+            className={cn("mt-4 flex flex-wrap gap-x-5 gap-y-1.5", centered && "justify-center")}
           >
             {statPairs.map(([label, value]) => (
               <p key={label} className="flex items-baseline gap-1.5">
@@ -2160,9 +2170,7 @@ function CoverBody({
             ))}
           </div>
           {course.tags.length > 0 && (
-            <div
-              className={cn("mt-3 flex flex-wrap gap-1.5", centered && "justify-center")}
-            >
+            <div className={cn("mt-3 flex flex-wrap gap-1.5", centered && "justify-center")}>
               {course.tags.map((tag) => (
                 <span
                   key={tag}
@@ -2275,7 +2283,9 @@ function CoverBodyClassic({
             ))}
             {course.objectives.length > 5 && (
               <li className="flex gap-2 text-[0.95em] italic text-muted-foreground">
-                <span className="min-w-0">+{course.objectives.length - 5} more objectives inside</span>
+                <span className="min-w-0">
+                  +{course.objectives.length - 5} more objectives inside
+                </span>
               </li>
             )}
           </ul>
@@ -2410,10 +2420,7 @@ function CompactHero({
         <div>
           <div aria-hidden className="h-px w-full bg-border" />
           <div
-            className={cn(
-              "mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5",
-              centered && "justify-center",
-            )}
+            className={cn("mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5", centered && "justify-center")}
           >
             {statPairs.map(([label, value]) => (
               <p key={label} className="flex items-baseline gap-1.5">
@@ -2478,10 +2485,7 @@ function CompactHero({
       <div className="relative">
         <div aria-hidden className="h-px w-full bg-[color:var(--cover-line)]" />
         <div
-          className={cn(
-            "mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5",
-            centered && "justify-center",
-          )}
+          className={cn("mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5", centered && "justify-center")}
         >
           {statPairs.map(([label, value]) => (
             <p key={label} className="flex items-baseline gap-1.5 text-[color:var(--cover-ink)]">
@@ -2636,9 +2640,7 @@ function QuestionBody({
                   className="mt-0.5 inline-block size-3 shrink-0 border border-foreground/60"
                 />
               ) : (
-                <span className="font-semibold">
-                  {examOptionLabel(index, optionCase)}.
-                </span>
+                <span className="font-semibold">{examOptionLabel(index, optionCase)}.</span>
               )}
               <MathText text={option} className="min-w-0" />
             </li>
@@ -2727,10 +2729,7 @@ function PaperLines({ count }: { count: number }) {
  * Print stylesheet injected per paper (overrides the app's default @page)
  * --------------------------------------------------------------------- */
 
-export function printStylesheet(
-  dims: { width: number; height: number },
-  contentHeight?: number,
-) {
+export function printStylesheet(dims: { width: number; height: number }, contentHeight?: number) {
   return `@media print {
   @page { size: ${dims.width}px ${dims.height}px; margin: 0; }
   html, body { overflow: visible !important; height: auto !important; }
@@ -2774,6 +2773,12 @@ export function printStylesheet(
     --card-foreground: #1f2937;
     --muted: #eef1f5;
     --muted-foreground: #6b7280;
+    --surface: #ffffff;
+    --surface-2: #eef1f5;
+    --surface-hover: #e2e8f0;
+    --color-surface: #ffffff;
+    --color-surface-2: #eef1f5;
+    --color-surface-hover: #e2e8f0;
     --border: #9ca3af;
     --input: #9ca3af;
     --primary: #3b5bdb;
@@ -2835,6 +2840,44 @@ export function printStylesheet(
     --muted-foreground: #cbd5e1;
     --document-ink: #f1f5f9;
     --document-muted: #cbd5e1;
+    /* The surfaces flip dark with the ink: the base rule above pins light
+       surfaces for friendly printing, and leaving them in design mode put
+       near-white flowchart labels on white step fills (~1.10:1,
+       CodeRabbit PR #78). Same values as the .paper-skin dark rule in
+       styles.css, so preview and print agree. Status/primary tokens flip
+       to their dark-safe values for the same reason. */
+    --background: #1e293b;
+    --card: #1e293b;
+    --popover: #1e293b;
+    --popover-foreground: #f1f5f9;
+    --muted: #273549;
+    --surface: #1e293b;
+    --surface-2: #273549;
+    --surface-hover: #334155;
+    --color-background: #1e293b;
+    --color-card: #1e293b;
+    --color-muted: #273549;
+    --color-surface: #1e293b;
+    --color-surface-2: #273549;
+    --color-surface-hover: #334155;
+    --secondary: #273549;
+    --secondary-foreground: #f1f5f9;
+    --accent: #334155;
+    --accent-foreground: #f1f5f9;
+    --border: #64748b;
+    --input: #64748b;
+    --color-border: #64748b;
+    --color-input: #64748b;
+    --primary: #93c5fd;
+    --primary-foreground: #0f172a;
+    --color-primary: #93c5fd;
+    --color-primary-foreground: #0f172a;
+    --success: #5fd3a5;
+    --warning: #f2c14e;
+    --destructive: #ffa198;
+    --color-success: #5fd3a5;
+    --color-warning: #f2c14e;
+    --color-destructive: #ffa198;
   }
   /* The sheet itself is white under the theme's paper wash, so the art reaches
      the sheet edge while the words keep their chosen margin. */

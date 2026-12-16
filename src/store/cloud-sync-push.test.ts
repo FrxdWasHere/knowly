@@ -142,7 +142,7 @@ describe("runCloudPush (bug-bash-2 #5)", () => {
     await runCloudPush(deps);
 
     expect(deps.saveRecoveryBackup).toHaveBeenCalledWith("user-1", localSnapshot);
-    expect(deps.applySnapshot).toHaveBeenCalledWith(cloudSnapshot);
+    expect(deps.applySnapshot).toHaveBeenCalledWith(cloudSnapshot, localSnapshot);
     expect(deps.markSynced).toHaveBeenCalledWith("user-1", "t9", cloudSnapshot);
     expect(deps.setStatus).toHaveBeenCalledWith("synced");
     expect(deps.setNotice).toHaveBeenCalledWith(

@@ -190,12 +190,24 @@ export async function exportCloudLocalContent(): Promise<CloudLocalContent> {
   };
 }
 
+/**
+ * Whether a saved-content payload is well-formed enough to replace the
+ * local copy with. Exported so a multi-store snapshot apply can preflight
+ * every store before mutating any of them (CodeRabbit, PR #78: a quota or
+ * shape failure mid-apply left the library split across versions).
+ */
+export function isValidCloudLocalContent(content: unknown): content is CloudLocalContent {
+  if (!content || typeof content !== "object" || Array.isArray(content)) return false;
+  const candidate = content as Partial<CloudLocalContent>;
+  return (
+    Array.isArray(candidate.restorePoints) &&
+    candidate.restorePoints.every(isRestorePoint) &&
+    isModulePrintPages(candidate.modulePrintPages)
+  );
+}
+
 export async function replaceCloudLocalContent(content: CloudLocalContent): Promise<void> {
-  if (
-    !Array.isArray(content.restorePoints) ||
-    !content.restorePoints.every(isRestorePoint) ||
-    !isModulePrintPages(content.modulePrintPages)
-  ) {
+  if (!isValidCloudLocalContent(content)) {
     throw new Error("The cloud copy contains invalid saved content.");
   }
 

@@ -40,6 +40,7 @@ import { InstallAppButton } from "@/components/app-install";
 import { CopyrightNotice } from "@/components/copyright-notice";
 import { LandingDeveloperHatch } from "@/components/landing-developer-hatch";
 import { PaperTexture } from "@/components/paper-texture";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
@@ -297,6 +298,7 @@ function Landing() {
 
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             <InstallAppButton className="hidden xl:inline-flex" />
+            <ThemeToggle />
             {/* Potato Mode, reachable signed-out (Fred): toggles the same
                 app-wide setting Settings uses, so the homepage calms the
                 moment it is pressed and the choice persists. */}

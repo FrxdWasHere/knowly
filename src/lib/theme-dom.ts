@@ -11,6 +11,136 @@ const LEGACY_THEME_CACHE_KEY = "knowly.theme.v1";
 export const SHARED_THEME_CACHE_KEY = "knowly.share-theme.v1";
 
 /**
+ * Device-local theme choice (Fred, 16 Dec 2026): landing and login
+ * rendered light for a signed-out visitor who had chosen dark, because
+ * the choice lived only in account settings and there was no toggle
+ * signed-out. Like Potato Mode, the choice now also lives in its own
+ * device-local key: it applies on this device whoever is signed in (or
+ * nobody), survives sign-out, and a "system" choice follows the OS.
+ * The account setting remains as the fallback for a device that has
+ * never chosen, and every explicit choice (Settings, landing/login
+ * toggle) writes both.
+ *
+ * The two values are kept apart on purpose (CodeRabbit, PR #78):
+ * `settings.theme` always holds the ACCOUNT value — it is what
+ * serialises into the blob, backups and the cloud snapshot — while
+ * this device key holds the display override. Display code reads the
+ * effective theme (`effectiveThemeMode`: device choice, else account),
+ * never a mirrored copy, so a device preference by itself can never
+ * dirty the account snapshot, trigger a whole-account upload at
+ * startup, or write itself back over the account's theme on load.
+ */
+export const DEVICE_THEME_KEY = "knowly.theme-mode.v1";
+
+/**
+ * One-time migration marker for the device theme. Before the device key
+ * existed, the choice lived only in this device's own state blob; the
+ * store adopts that value into the device key exactly once. The marker
+ * records that the adoption decision has been made — including the
+ * fresh-device decision NOT to adopt (a default "light" must not be
+ * sealed in as if chosen, or it would block the account fallback) —
+ * so later loads never re-adopt an account theme that merely landed
+ * in the blob via cloud download or backup import.
+ */
+export const DEVICE_THEME_MIGRATED_KEY = "knowly.theme-mode.migrated.v1";
+
+let sessionDeviceTheme: ThemeMode | null = null;
+let sessionDeviceThemeMigrated = false;
+
+function readStoredDeviceThemeMode(): ThemeMode | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const value = localStorage.getItem(DEVICE_THEME_KEY);
+    return value === "light" || value === "dark" || value === "system" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getDeviceThemeMode(): ThemeMode | null {
+  if (sessionDeviceTheme) return sessionDeviceTheme;
+  return readStoredDeviceThemeMode();
+}
+
+/**
+ * Re-read the stored device choice into the session copy. Called on
+ * the `storage` event so a theme choice (or a reset/wipe clearing it)
+ * in another tab of this browser takes effect here too — without it
+ * this tab kept displaying its cached choice until a full reload
+ * (CodeRabbit, PR #78). The migration marker is re-read alongside, so
+ * a clear-plus-remark in the other tab settles here as well. Account
+ * settings are untouched: this is the device override only.
+ */
+export function refreshDeviceThemeMode(): ThemeMode | null {
+  sessionDeviceTheme = readStoredDeviceThemeMode();
+  try {
+    sessionDeviceThemeMigrated =
+      typeof localStorage !== "undefined" &&
+      localStorage.getItem(DEVICE_THEME_MIGRATED_KEY) === "true";
+  } catch {
+    sessionDeviceThemeMigrated = false;
+  }
+  return sessionDeviceTheme;
+}
+
+/**
+ * Forget this device's theme choice AND the migration marker, back to
+ * "never chosen here". For a deliberate reset of the device choice the
+ * caller re-marks the migration (see `markDeviceThemeMigrated`) so the
+ * next load does not re-adopt the account value it just reset away
+ * from. Sign-out and account switch must never call this.
+ */
+export function clearDeviceThemeMode(): void {
+  sessionDeviceTheme = null;
+  sessionDeviceThemeMigrated = false;
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.removeItem(DEVICE_THEME_KEY);
+    localStorage.removeItem(DEVICE_THEME_MIGRATED_KEY);
+  } catch {
+    // Storage unavailable — the session copies are already cleared.
+  }
+}
+
+/** Whether the one-time device-theme adoption decision has been made. */
+export function hasDeviceThemeMigrationRun(): boolean {
+  if (sessionDeviceThemeMigrated) return true;
+  try {
+    return (
+      typeof localStorage !== "undefined" &&
+      localStorage.getItem(DEVICE_THEME_MIGRATED_KEY) === "true"
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Record that the one-time device-theme adoption decision has been made. */
+export function markDeviceThemeMigrated(): void {
+  sessionDeviceThemeMigrated = true;
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(DEVICE_THEME_MIGRATED_KEY, "true");
+  } catch {
+    // Storage unavailable — the session copy still holds for this load.
+  }
+}
+
+export function setDeviceThemeMode(mode: ThemeMode): void {
+  sessionDeviceTheme = mode;
+  // An explicit choice (or an adopted one) settles the migration: a
+  // later clear must not resurrect adoption from the account value.
+  markDeviceThemeMigrated();
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(DEVICE_THEME_KEY, mode);
+  } catch {
+    // Storage unavailable — the session copy still holds the choice
+    // for this page load.
+  }
+}
+
+/**
  * Potato Mode is a property of this device, not of the account (Fred,
  * 15 Dec 2026): a slow laptop stays barebones whoever signs in, and a fast
  * phone never inherits it. It therefore lives in its own device-local
@@ -251,9 +381,19 @@ interface ResolvedTheme {
 }
 
 /**
+ * The theme this device actually displays: its own explicit choice when
+ * it has one, otherwise the account setting. `settings.theme` itself is
+ * never overwritten with the device value — see DEVICE_THEME_KEY.
+ */
+export function effectiveThemeMode(settings: Settings): ThemeMode {
+  return getDeviceThemeMode() ?? (isThemeMode(settings.theme) ? settings.theme : "light");
+}
+
+/**
  * Resolve the app theme from settings. "system" follows the OS preference
  * at resolve time; a missing or garbage setting falls back to light (the
- * default for new installs). Shared views never use this — see
+ * default for new installs). The device choice wins over the account
+ * setting (see `effectiveThemeMode`). Shared views never use this — see
  * resolveSharedTheme.
  *
  * Potato Mode is a barebones display mode: it implies reduced motion (motion
@@ -262,7 +402,7 @@ interface ResolvedTheme {
  */
 export function resolveTheme(settings: Settings): ResolvedTheme {
   const potatoMode = settings.potatoMode === true;
-  const theme: ThemeMode = isThemeMode(settings.theme) ? settings.theme : "light";
+  const theme: ThemeMode = effectiveThemeMode(settings);
   const mode: "light" | "dark" =
     theme === "dark" ? "dark" : theme === "system" ? (prefersDark() ? "dark" : "light") : "light";
   return {
@@ -289,7 +429,21 @@ export function applyThemeToRoot(settings: Settings) {
   // the viewer's app setting or OS preference, which is how the old
   // OS-driven leak turned shared chrome dark around fixed-light paper.
   const shared = typeof window !== "undefined" && isSharedPath(window.location.pathname);
-  const mode = shared ? resolveSharedTheme() : theme.mode;
+  // This device's explicit choice wins over the account setting, so a
+  // signed-out landing/login honours dark (or system) exactly as the
+  // signed-in app does on this device.
+  const deviceMode = shared ? null : getDeviceThemeMode();
+  const mode = shared
+    ? resolveSharedTheme()
+    : deviceMode === "dark"
+      ? "dark"
+      : deviceMode === "light"
+        ? "light"
+        : deviceMode === "system"
+          ? prefersDark()
+            ? "dark"
+            : "light"
+          : theme.mode;
   root.classList.toggle("light", mode === "light");
   root.classList.toggle("dark", mode === "dark");
   if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
@@ -324,7 +478,10 @@ export function applyThemeToRoot(settings: Settings) {
   // on every load. The async IndexedDB write below stays for other
   // readers that scan both stores.
   try {
-    window.localStorage.setItem(THEME_CACHE_KEY, JSON.stringify(theme));
+    window.localStorage.setItem(
+      THEME_CACHE_KEY,
+      JSON.stringify(deviceMode ? { ...theme, mode, theme: deviceMode } : theme),
+    );
     window.localStorage.removeItem(LEGACY_THEME_CACHE_KEY);
   } catch {
     // Storage unavailable (private mode, quota) — the async write below
@@ -364,4 +521,4 @@ export function applyThemeToRoot(settings: Settings) {
  * mirrors the cache to localStorage synchronously on every apply, so
  * localStorage holds the last cached theme for the initial paint.
  */
-export const THEME_BOOTSTRAP_SCRIPT = `(()=>{try{var r=document.documentElement;var shared=location.pathname.indexOf('/share/')===0||location.pathname.indexOf('/share-preview/')===0;var s='null';try{s=localStorage.getItem('${THEME_CACHE_KEY}')||localStorage.getItem('${LEGACY_THEME_CACHE_KEY}')||'null';}catch(e){}var t=null;try{t=JSON.parse(s);}catch(e){}var praw=null;try{praw=localStorage.getItem('${POTATO_MODE_KEY}');}catch(e){}var potato=praw==='true'?true:praw==='false'?false:!!(t&&t.potatoMode);var dark=false;if(shared){try{dark=localStorage.getItem('${SHARED_THEME_CACHE_KEY}')==='dark';}catch(e){}}else if(t){var v2raw=null;try{v2raw=localStorage.getItem('${THEME_CACHE_KEY}');}catch(e){}var setting=v2raw?(t.theme||t.mode||'light'):'light';if(setting==='dark'){dark=true;}else if(setting==='system'&&window.matchMedia){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){}}}r.classList.toggle('light',!dark);r.classList.toggle('dark',dark);r.classList.toggle('potato-mode',potato);if(potato)r.classList.toggle('reduce-motion',true);if(!t)return;r.classList.toggle('contrast-high',!!t.highContrast);r.classList.toggle('colorblind',!!t.colorblindPalette);r.classList.toggle('reduce-motion',!!t.reducedMotion||potato);r.classList.toggle('focus-strong',!!t.focusIndicators);if(t.buttonSize)r.dataset.btn=t.buttonSize;if(Number.isFinite(t.fontScale))r.style.setProperty('--font-scale',String(t.fontScale));if(Number.isFinite(t.radius))r.style.setProperty('--radius',t.radius+'rem');if(Number.isFinite(t.animationSpeed))r.style.setProperty('--speed',String(t.animationSpeed));}catch{}})();`;
+export const THEME_BOOTSTRAP_SCRIPT = `(()=>{try{var r=document.documentElement;var shared=location.pathname.indexOf('/share/')===0||location.pathname.indexOf('/share-preview/')===0;var s='null';try{s=localStorage.getItem('${THEME_CACHE_KEY}')||localStorage.getItem('${LEGACY_THEME_CACHE_KEY}')||'null';}catch(e){}var t=null;try{t=JSON.parse(s);}catch(e){}var praw=null;try{praw=localStorage.getItem('${POTATO_MODE_KEY}');}catch(e){}var potato=praw==='true'?true:praw==='false'?false:!!(t&&t.potatoMode);var dark=false;var dev=null;try{dev=localStorage.getItem('${DEVICE_THEME_KEY}');}catch(e){}if(shared){try{dark=localStorage.getItem('${SHARED_THEME_CACHE_KEY}')==='dark';}catch(e){}}else if(dev==='dark'){dark=true;}else if(dev==='system'&&window.matchMedia){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){}}else if(dev==='light'){dark=false;}else if(t){var v2raw=null;try{v2raw=localStorage.getItem('${THEME_CACHE_KEY}');}catch(e){}var setting=v2raw?(t.theme||t.mode||'light'):'light';if(setting==='dark'){dark=true;}else if(setting==='system'&&window.matchMedia){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){}}}r.classList.toggle('light',!dark);r.classList.toggle('dark',dark);r.classList.toggle('potato-mode',potato);if(potato)r.classList.toggle('reduce-motion',true);if(!t)return;r.classList.toggle('contrast-high',!!t.highContrast);r.classList.toggle('colorblind',!!t.colorblindPalette);r.classList.toggle('reduce-motion',!!t.reducedMotion||potato);r.classList.toggle('focus-strong',!!t.focusIndicators);if(t.buttonSize)r.dataset.btn=t.buttonSize;if(Number.isFinite(t.fontScale))r.style.setProperty('--font-scale',String(t.fontScale));if(Number.isFinite(t.radius))r.style.setProperty('--radius',t.radius+'rem');if(Number.isFinite(t.animationSpeed))r.style.setProperty('--speed',String(t.animationSpeed));}catch{}})();`;

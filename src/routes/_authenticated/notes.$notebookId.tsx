@@ -43,6 +43,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { toast } from "sonner";
+import { claimZoomResetShortcut } from "@/lib/zoom-reset-claim";
 import type { Module } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -119,6 +120,7 @@ import {
   clampTemplateOpacity,
   HIGHLIGHTER_COLORS,
   NOTE_COLORS,
+  NOTE_PAPER_PAIR,
   PAGE_TEMPLATES,
   PEN_COLORS,
   isDarkHex,
@@ -281,6 +283,11 @@ function NotebookEditorPage() {
   const [loading, setLoading] = useState(true);
   const [tool, setTool] = useState<NoteTool>("pen");
   const [color, setColor] = useState(defaultPenColor);
+  // Whether the ink was explicitly picked from the palette (or via the
+  // pen nudge) rather than preselected automatically. The paper-mode
+  // correction below only swaps automatic ink: an explicit white pen
+  // stays white when the user moves to a light page (CodeRabbit PR #78).
+  const [inkIsExplicit, setInkIsExplicit] = useState(false);
   const [penWidth, setPenWidth] = useState(3);
   const [shapeKind, setShapeKind] = useState<ShapeElement["shape"]>("rect");
   const [zoom, setZoom] = useState(1);
@@ -362,6 +369,23 @@ function NotebookEditorPage() {
       return false;
     }
   });
+  // The preselected pen follows the PAGE's paper, not the app theme:
+  // dark app + light (legacy) page preselected near-white ink that was
+  // invisible on cream paper. Only automatic ink swaps between the two
+  // defaults — a colour the user picked themselves (even white, even
+  // the near-black default) is never overridden on a page change.
+  const currentPaperMode = currentPage ? pagePaperMode(currentPage) : null;
+  useEffect(() => {
+    if (!currentPaperMode || inkIsExplicit) return;
+    setColor((current) =>
+      currentPaperMode === "light" && current === "#f8fafc"
+        ? PEN_COLORS[0]
+        : currentPaperMode === "dark" && current === PEN_COLORS[0]
+          ? "#f8fafc"
+          : current,
+    );
+  }, [currentPaperMode, currentPage?.id, inkIsExplicit]);
+
   const showPenNudge =
     appThemeMode === "dark" &&
     currentPage !== null &&
@@ -715,6 +739,11 @@ function NotebookEditorPage() {
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
   }, [Boolean(currentPage)]);
+
+  // Ctrl/Cmd+0 is fit-width here, not the desktop zoom reset: claim the
+  // shortcut for as long as the notebook is open so the global handler
+  // stands down regardless of listener registration order.
+  useEffect(() => claimZoomResetShortcut(), []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1174,6 +1203,7 @@ function NotebookEditorPage() {
   const changeTool = (next: NoteTool) => {
     if (next === "highlighter" && !HIGHLIGHTER_COLORS.includes(color)) {
       setColor(HIGHLIGHTER_COLORS[0]!);
+      setInkIsExplicit(false);
     } else if (
       (next === "pen" ||
         next === "pencil" ||
@@ -1183,6 +1213,7 @@ function NotebookEditorPage() {
       HIGHLIGHTER_COLORS.includes(color)
     ) {
       setColor(defaultPenColor);
+      setInkIsExplicit(false);
     }
     if (next !== "move") setSelectedIds([]);
     setEditingId(null);
@@ -1223,6 +1254,7 @@ function NotebookEditorPage() {
    * text box being edited right away. */
   const applyColor = (next: string) => {
     setColor(next);
+    setInkIsExplicit(true);
     const targetId = editingText?.id ?? selectedText?.id;
     if (currentPage && targetId) {
       commitElements(
@@ -2307,6 +2339,7 @@ function NotebookEditorPage() {
         showPenNudge={showPenNudge}
         onPenNudgeSwitch={() => {
           setColor("#f8fafc");
+          setInkIsExplicit(true);
           dismissPenNudge();
         }}
         onPenNudgeDismiss={dismissPenNudge}
@@ -2512,9 +2545,17 @@ function NotebookEditorPage() {
                         src={thumbnails[page.id]}
                         alt=""
                         className="aspect-[3/4] w-full object-cover"
+                        style={{
+                          background: NOTE_PAPER_PAIR[pagePaperMode(page)].paper,
+                        }}
                       />
                     ) : (
-                      <div className="aspect-[3/4] w-full animate-pulse bg-surface-2" />
+                      <div
+                        className="aspect-[3/4] w-full"
+                        style={{
+                          background: NOTE_PAPER_PAIR[pagePaperMode(page)].paper,
+                        }}
+                      />
                     )}
                     <span className="absolute bottom-1 left-1 rounded bg-foreground/60 px-1.5 py-0.5 text-[10px] font-medium text-background">
                       {index + 1}

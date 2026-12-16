@@ -30,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EXAM_THEMES, type ExamTheme } from "@/lib/exam-print";
 import { documentThemeStyle } from "@/lib/document-themes";
+import { useAppliedDark } from "@/hooks/use-applied-dark";
 import { CheatSheetPointText } from "@/components/cheat-sheet/cheat-sheet-sheet";
 import {
   createViewerCheatSheetCopy,
@@ -591,6 +592,10 @@ export function SharedResourceView({
   const isLesson = resource.resourceType === "lesson";
   const isCheatSheet = resource.resourceType === "cheat_sheet";
   const navigate = useNavigate();
+  // Document palettes follow the applied theme: the shared toggle flips
+  // the root class without a store update, so subscribe explicitly or a
+  // dark lesson sheet survives the switch to light (PR #78).
+  const appDark = useAppliedDark();
   const [openModules, setOpenModules] = useState<Record<number, boolean>>({});
   const hasQuestions = Boolean(resource.payload.questions?.length);
   const viewerDeckId = `shared-${shareId}`;
@@ -1401,7 +1406,7 @@ export function SharedResourceView({
                                 <div>
                                   {courseModule.summary && (
                                     <p className="text-sm leading-6 text-muted-foreground">
-                                      <MathText text={courseModule.summary} />
+                                      <CheatSheetPointText text={courseModule.summary} />
                                     </p>
                                   )}
                                   {courseModule.objectives.length > 0 && (
@@ -1425,7 +1430,9 @@ export function SharedResourceView({
                                   key={`${lesson.title}-${lessonIndex}`}
                                   className="document-reading scroll-mt-24"
                                   data-document-theme={theme}
-                                  style={documentThemeStyle(theme, "screen", courseAccent)}
+                                  style={documentThemeStyle(theme, "screen", courseAccent, {
+                                    appDark,
+                                  })}
                                 >
                                   <header className="document-reading-header">
                                     <div className="flex flex-wrap items-center gap-2">
@@ -1447,7 +1454,7 @@ export function SharedResourceView({
                                     </h3>
                                     {lesson.summary && (
                                       <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">
-                                        <MathText text={lesson.summary} />
+                                        <CheatSheetPointText text={lesson.summary} />
                                       </p>
                                     )}
                                   </header>
@@ -1584,7 +1591,7 @@ export function SharedResourceView({
               <article
                 className="document-reading scroll-mt-24"
                 data-document-theme={theme}
-                style={documentThemeStyle(theme, "screen", courseAccent)}
+                style={documentThemeStyle(theme, "screen", courseAccent, { appDark })}
               >
                 <header className="document-reading-header">
                   <div className="flex flex-wrap items-center gap-2">

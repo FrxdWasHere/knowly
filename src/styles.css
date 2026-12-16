@@ -265,20 +265,29 @@
   /* Ink stays black because it is the text colour for the bright brand
      blocks; page text uses --foreground. */
   --ink: oklch(0 0 0);
-  --surface: oklch(0.235 0.008 75);
-  --surface-2: oklch(0.285 0.009 75);
-  --surface-hover: oklch(0.345 0.01 75); /* subtle lift off surface */
-  --card: oklch(0.235 0.008 75);
+  /* No grey boxes in dark mode (Fred, 16 Dec 2026): anything put inside
+     a box — cards, panels, islands, framed sections — matches the page
+     background exactly instead of sitting in a visibly lighter grey
+     rectangle. Surface/card/popover/sidebar and the inset steps are
+     therefore the background value itself; separation comes from
+     spacing and hairlines, not fill. --surface-hover keeps one step so
+     interactive hover feedback still reads (a state, not a static box),
+     and papers/prints are the deliberate exception (paper look, pinned
+     light by .paper-skin / .cheat-sheet / .light-sheet). */
+  --surface: oklch(0.188 0.007 75);
+  --surface-2: oklch(0.188 0.007 75);
+  --surface-hover: oklch(0.285 0.009 75); /* hover feedback only */
+  --card: oklch(0.188 0.007 75);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.235 0.008 75);
+  --popover: oklch(0.188 0.007 75);
   --popover-foreground: var(--foreground);
   --primary: oklch(0.68 0.12 27); /* softer coral, less saturated */
   --primary-foreground: oklch(0.19 0.008 75);
   --primary-hover: oklch(0.74 0.11 28); /* gentle lift */
   --primary-glow: oklch(0.72 0.1 32);
-  --secondary: oklch(0.285 0.009 75);
+  --secondary: oklch(0.188 0.007 75);
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.285 0.009 75);
+  --muted: oklch(0.188 0.007 75);
   --muted-foreground: oklch(0.72 0.01 82); /* more readable muted text */
   --accent: oklch(0.66 0.12 300); /* softer grape */
   --accent-foreground: oklch(0.19 0.008 75);
@@ -303,21 +312,25 @@
   --deck-4: oklch(0.7 0.12 163.2);
   --deck-5: oklch(0.6 0.15 354.3);
   --deck-6: oklch(0.8 0.1 75);
-  --sidebar: oklch(0.21 0.008 75);
+  --sidebar: oklch(0.188 0.007 75);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.285 0.009 75);
+  --sidebar-accent: oklch(0.285 0.009 75); /* nav hover/active state */
   --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: oklch(0.34 0.01 75);
+  --sidebar-border: oklch(0.188 0.007 75); /* rail blends into the page */
   --sidebar-ring: var(--ring);
   /* Night elevation: deeper, wider black falloff — on a dark page the
    * ambient layer does the work the contact shadow does in daylight.
    * Potato Mode flattens shadows entirely, so the hairline and the
    * surface steps carry separation there. */
   --shadow-ink: oklch(0.52 0.008 75);
-  --elevation-1: 0 1px 2px rgba(0, 0, 0, 0.32), 0 12px 30px -14px rgba(0, 0, 0, 0.55);
-  --elevation-2: 0 2px 6px rgba(0, 0, 0, 0.36), 0 22px 44px -18px rgba(0, 0, 0, 0.62);
+  /* Flat in dark mode: shadows that outline a grey rectangle go with
+     the grey fill (Fred's no-box rule). Dialogs/popovers keep the
+     overlay elevation — a floating layer needs separation from the
+     content under it, and its fill now matches the background. */
+  --elevation-1: none;
+  --elevation-2: none;
   --elevation-3: 0 5px 12px rgba(0, 0, 0, 0.4), 0 34px 60px -24px rgba(0, 0, 0, 0.7);
   --elevation-overlay: 0 12px 26px rgba(0, 0, 0, 0.45), 0 44px 88px -28px rgba(0, 0, 0, 0.8);
   --shadow-panel: var(--elevation-1);
@@ -1234,6 +1247,37 @@
     background-color var(--motion-fast) var(--ease-standard);
 }
 
+/* Dark mode: boxed containers blend into the page (Fred, 16 Dec 2026).
+   Fills already match --background exactly via the .dark tokens; the
+   borders and shadows that outlined the old grey rectangle go too.
+   Deliberately left: table/grid hairlines (structure), input borders
+   (field affordance), the empty-state dashed edge (affordance),
+   skeleton bars (loading placeholder), overlay shadows (floating
+   layers), and papers/prints (real paper look). */
+.dark .panel,
+.dark .workspace .panel,
+.dark .panel-quiet,
+.dark .panel-outline,
+.dark .bento-cell {
+  border-color: transparent;
+  box-shadow: none;
+}
+.dark .chip {
+  border-color: transparent;
+}
+
+/* Hover/active feedback survives the exact-match fills: surface hovers
+   lift one step in dark mode instead of matching the background. */
+.dark .hover\:bg-surface:hover,
+.dark .hover\:bg-surface-2:hover,
+.dark .hover\:bg-secondary:hover,
+.dark .hover\:bg-muted:hover {
+  background-color: var(--surface-hover);
+}
+.dark [data-status="active"].bg-surface-2 {
+  background-color: var(--surface-hover);
+}
+
 /* Vibrant widget animations */
 .workspace .widget-coral {
   background: linear-gradient(
@@ -1605,6 +1649,8 @@
   --input: #d4d4d4;
   --primary: #111111;
   --primary-foreground: #ffffff;
+  --primary-hover: #000000;
+  --color-primary-hover: #000000;
   --accent: #eeeeee;
   --accent-foreground: #111111;
   --secondary: #f1f1f1;
@@ -2325,13 +2371,26 @@
   --popover-foreground: #1f2937;
   --muted: #eef1f5;
   --muted-foreground: #5b6472;
+  /* Surfaces pinned too: content-block print variants paint bg-surface /
+     bg-surface-2, which otherwise stay dark night values on white paper
+     under paper ink (~1.1:1, audit 15 Dec 2026). */
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --surface-hover: #e2e8f0;
   --border: #9ca3af;
   --input: #9ca3af;
   --primary: var(--exam-accent);
   --primary-foreground: #ffffff;
-  --secondary: color-mix(in srgb, var(--exam-accent) 7%, #ffffff);
+  /* Hover pinned with its fill/label: unpinned it inherited the app
+     mode's hover, which disagrees with the paper label in a dark app.
+     Solid values here for Chromium 109; the exact color-mix tints
+     live in the @supports block after this rule (a custom property
+     does not drop an unsupported color-mix the way a normal
+     declaration does — it wins the cascade and poisons var()). */
+  --primary-hover: var(--exam-accent);
+  --secondary: #eef1f5;
   --secondary-foreground: #1f2937;
-  --accent: color-mix(in srgb, var(--exam-accent) 11%, #ffffff);
+  --accent: #e2e8f0;
   --accent-foreground: #1f2937;
   --success: #127a4a;
   --warning: #a05e0a;
@@ -2345,6 +2404,9 @@
   --color-card-foreground: #1f2937;
   --color-muted: #eef1f5;
   --color-muted-foreground: #5b6472;
+  --color-surface: #ffffff;
+  --color-surface-2: #eef1f5;
+  --color-surface-hover: #e2e8f0;
   --color-border: #9ca3af;
   --color-input: #9ca3af;
   --color-primary: var(--exam-accent);
@@ -2352,8 +2414,35 @@
   --color-success: #127a4a;
   --color-warning: #a05e0a;
   --color-destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --success-foreground: #ffffff;
+  --warning-foreground: #ffffff;
+  --destructive-hover: #921f19;
+  --color-primary-hover: var(--primary-hover);
+  --color-destructive-foreground: #ffffff;
+  --color-success-foreground: #ffffff;
+  --color-warning-foreground: #ffffff;
+  --color-destructive-hover: #921f19;
+  --ring: var(--exam-accent);
+  --chart-1: #c1282e;
+  --chart-2: #6d28d9;
+  --chart-3: #2563eb;
+  --chart-4: #0f766e;
+  --chart-5: #db2777;
+  --color-chart-1: #c1282e;
+  --color-chart-2: #6d28d9;
+  --color-chart-3: #2563eb;
+  --color-chart-4: #0f766e;
+  --color-chart-5: #db2777;
   color: #1f2937;
   color-scheme: light;
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .paper-skin {
+    --primary-hover: color-mix(in srgb, var(--exam-accent) 84%, #000000);
+    --secondary: color-mix(in srgb, var(--exam-accent) 7%, #ffffff);
+    --accent: color-mix(in srgb, var(--exam-accent) 11%, #ffffff);
+  }
 }
 /* Dark washes print dark end-to-end (neon is navy throughout; sunset runs
    to deep purple), so the pinned dark ink would vanish into them. These
@@ -2372,8 +2461,567 @@
   --color-foreground: #f1f5f9;
   --color-card-foreground: #f1f5f9;
   --color-muted-foreground: #cbd5e1;
+  --surface: #1e293b;
+  --surface-2: #273549;
+  --surface-hover: #334155;
+  --color-surface: #1e293b;
+  --color-surface-2: #273549;
+  --color-surface-hover: #334155;
+  /* Card/muted/popover and the status tokens flip with the surfaces,
+     matching the print stylesheets' dark-design rule — a white --card
+     under the flipped light card ink was the same ~1.1:1 trap. */
+  --background: #1e293b;
+  --card: #1e293b;
+  --popover: #1e293b;
+  --muted: #273549;
+  --color-background: #1e293b;
+  --color-card: #1e293b;
+  --color-muted: #273549;
+  --secondary: #273549;
+  --accent: #334155;
+  --border: #64748b;
+  --input: #64748b;
+  --color-border: #64748b;
+  --color-input: #64748b;
+  --primary: #93c5fd;
+  --primary-foreground: #0f172a;
+  --color-primary: #93c5fd;
+  --color-primary-foreground: #0f172a;
+  --success: #5fd3a5;
+  --warning: #f2c14e;
+  --destructive: #ffa198;
+  --color-success: #5fd3a5;
+  --color-warning: #f2c14e;
+  --color-destructive: #ffa198;
+  /* Status labels and hovers flip with their lightened fills — the
+     base paper pins leave white labels on these (~1.9:1). */
+  --primary-hover: #bfdbfe;
+  --color-primary-hover: #bfdbfe;
+  --success-foreground: #0f172a;
+  --warning-foreground: #0f172a;
+  --destructive-foreground: #0f172a;
+  --destructive-hover: #ffb5ae;
+  --color-success-foreground: #0f172a;
+  --color-warning-foreground: #0f172a;
+  --color-destructive-foreground: #0f172a;
+  --color-destructive-hover: #ffb5ae;
   color: #f1f5f9;
 }
+/* Papers render as paper regardless of app mode (Fred, 16 Dec 2026) —
+   and document sheets keep their pinned palette. Opacity utilities
+   (bg-surface-2/60 …) are resolved at build time to per-app-scope
+   --mix-* variables (Chromium 109 color-mix resolver), which bypass
+   the inline paper/document token pins: in a dark app they painted
+   dark grey fills with paper ink on cheat sheets and print previews.
+   These overrides re-derive the same utilities from the pinned tokens
+   inside paper/document scopes. The resolver excludes mixes under
+   these scopes from --mix-* hoisting (LOCAL_TOKEN_SCOPE_CLASSES in
+   chromium109-color-mix.ts), so the color-mix below resolves against
+   the pinned tokens in every app mode. Solid fallback first for
+   Chromium 109 (drops the color-mix declaration), exact tint where
+   supported — except the ring rules: --tw-ring-color is a custom
+   property, which Chromium 109 does not drop, so its color-mix sits
+   in @supports with the solid ring colour outside (CodeRabbit,
+   PR #78: editable exam-field rings computed to box-shadow: none). */
+.paper-skin .bg-accent\/10,
+.cheat-sheet .bg-accent\/10,
+.light-sheet .bg-accent\/10,
+.document-reading .bg-accent\/10,
+.document-markdown .bg-accent\/10 {
+  background-color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.paper-skin .bg-destructive\/\[0\.06\],
+.cheat-sheet .bg-destructive\/\[0\.06\],
+.light-sheet .bg-destructive\/\[0\.06\],
+.document-reading .bg-destructive\/\[0\.06\],
+.document-markdown .bg-destructive\/\[0\.06\] {
+  background-color: var(--destructive);
+  background-color: color-mix(in srgb, var(--destructive) 6%, transparent);
+}
+.paper-skin .bg-foreground\/25,
+.cheat-sheet .bg-foreground\/25,
+.light-sheet .bg-foreground\/25,
+.document-reading .bg-foreground\/25,
+.document-markdown .bg-foreground\/25 {
+  background-color: var(--foreground);
+  background-color: color-mix(in srgb, var(--foreground) 25%, transparent);
+}
+.paper-skin .bg-foreground\/40,
+.cheat-sheet .bg-foreground\/40,
+.light-sheet .bg-foreground\/40,
+.document-reading .bg-foreground\/40,
+.document-markdown .bg-foreground\/40 {
+  background-color: var(--foreground);
+  background-color: color-mix(in srgb, var(--foreground) 40%, transparent);
+}
+.paper-skin .bg-muted\/50,
+.cheat-sheet .bg-muted\/50,
+.light-sheet .bg-muted\/50,
+.document-reading .bg-muted\/50,
+.document-markdown .bg-muted\/50 {
+  background-color: var(--muted);
+  background-color: color-mix(in srgb, var(--muted) 50%, transparent);
+}
+.paper-skin .bg-primary\/10,
+.cheat-sheet .bg-primary\/10,
+.light-sheet .bg-primary\/10,
+.document-reading .bg-primary\/10,
+.document-markdown .bg-primary\/10 {
+  background-color: var(--primary);
+  background-color: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+.paper-skin .bg-primary\/5,
+.cheat-sheet .bg-primary\/5,
+.light-sheet .bg-primary\/5,
+.document-reading .bg-primary\/5,
+.document-markdown .bg-primary\/5 {
+  background-color: var(--primary);
+  background-color: color-mix(in srgb, var(--primary) 5%, transparent);
+}
+.paper-skin .bg-primary\/70,
+.cheat-sheet .bg-primary\/70,
+.light-sheet .bg-primary\/70,
+.document-reading .bg-primary\/70,
+.document-markdown .bg-primary\/70 {
+  background-color: var(--primary);
+  background-color: color-mix(in srgb, var(--primary) 70%, transparent);
+}
+.paper-skin .bg-primary\/\[0\.06\],
+.cheat-sheet .bg-primary\/\[0\.06\],
+.light-sheet .bg-primary\/\[0\.06\],
+.document-reading .bg-primary\/\[0\.06\],
+.document-markdown .bg-primary\/\[0\.06\] {
+  background-color: var(--primary);
+  background-color: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+.paper-skin .bg-primary\/\[0\.07\],
+.cheat-sheet .bg-primary\/\[0\.07\],
+.light-sheet .bg-primary\/\[0\.07\],
+.document-reading .bg-primary\/\[0\.07\],
+.document-markdown .bg-primary\/\[0\.07\] {
+  background-color: var(--primary);
+  background-color: color-mix(in srgb, var(--primary) 7.000000000000001%, transparent);
+}
+.paper-skin .bg-success\/10,
+.cheat-sheet .bg-success\/10,
+.light-sheet .bg-success\/10,
+.document-reading .bg-success\/10,
+.document-markdown .bg-success\/10 {
+  background-color: var(--success);
+  background-color: color-mix(in srgb, var(--success) 10%, transparent);
+}
+.paper-skin .bg-success\/\[0\.07\],
+.cheat-sheet .bg-success\/\[0\.07\],
+.light-sheet .bg-success\/\[0\.07\],
+.document-reading .bg-success\/\[0\.07\],
+.document-markdown .bg-success\/\[0\.07\] {
+  background-color: var(--success);
+  background-color: color-mix(in srgb, var(--success) 7.000000000000001%, transparent);
+}
+.paper-skin .bg-success\/\[0\.08\],
+.cheat-sheet .bg-success\/\[0\.08\],
+.light-sheet .bg-success\/\[0\.08\],
+.document-reading .bg-success\/\[0\.08\],
+.document-markdown .bg-success\/\[0\.08\] {
+  background-color: var(--success);
+  background-color: color-mix(in srgb, var(--success) 8%, transparent);
+}
+.paper-skin .bg-surface-2\/40,
+.cheat-sheet .bg-surface-2\/40,
+.light-sheet .bg-surface-2\/40,
+.document-reading .bg-surface-2\/40,
+.document-markdown .bg-surface-2\/40 {
+  background-color: var(--surface-2);
+  background-color: color-mix(in srgb, var(--surface-2) 40%, transparent);
+}
+.paper-skin .bg-surface-2\/50,
+.cheat-sheet .bg-surface-2\/50,
+.light-sheet .bg-surface-2\/50,
+.document-reading .bg-surface-2\/50,
+.document-markdown .bg-surface-2\/50 {
+  background-color: var(--surface-2);
+  background-color: color-mix(in srgb, var(--surface-2) 50%, transparent);
+}
+.paper-skin .bg-surface-2\/60,
+.cheat-sheet .bg-surface-2\/60,
+.light-sheet .bg-surface-2\/60,
+.document-reading .bg-surface-2\/60,
+.document-markdown .bg-surface-2\/60 {
+  background-color: var(--surface-2);
+  background-color: color-mix(in srgb, var(--surface-2) 60%, transparent);
+}
+.paper-skin .bg-surface-2\/70,
+.cheat-sheet .bg-surface-2\/70,
+.light-sheet .bg-surface-2\/70,
+.document-reading .bg-surface-2\/70,
+.document-markdown .bg-surface-2\/70 {
+  background-color: var(--surface-2);
+  background-color: color-mix(in srgb, var(--surface-2) 70%, transparent);
+}
+.paper-skin .bg-surface\/50,
+.cheat-sheet .bg-surface\/50,
+.light-sheet .bg-surface\/50,
+.document-reading .bg-surface\/50,
+.document-markdown .bg-surface\/50 {
+  background-color: var(--surface);
+  background-color: color-mix(in srgb, var(--surface) 50%, transparent);
+}
+.paper-skin .bg-warning\/10,
+.cheat-sheet .bg-warning\/10,
+.light-sheet .bg-warning\/10,
+.document-reading .bg-warning\/10,
+.document-markdown .bg-warning\/10 {
+  background-color: var(--warning);
+  background-color: color-mix(in srgb, var(--warning) 10%, transparent);
+}
+.paper-skin .border-black\/40,
+.cheat-sheet .border-black\/40,
+.light-sheet .border-black\/40,
+.document-reading .border-black\/40,
+.document-markdown .border-black\/40 {
+  border-color: #000000;
+  border-color: color-mix(in srgb, #000000 40%, transparent);
+}
+.paper-skin .border-black\/50,
+.cheat-sheet .border-black\/50,
+.light-sheet .border-black\/50,
+.document-reading .border-black\/50,
+.document-markdown .border-black\/50 {
+  border-color: #000000;
+  border-color: color-mix(in srgb, #000000 50%, transparent);
+}
+.paper-skin .border-black\/60,
+.cheat-sheet .border-black\/60,
+.light-sheet .border-black\/60,
+.document-reading .border-black\/60,
+.document-markdown .border-black\/60 {
+  border-color: #000000;
+  border-color: color-mix(in srgb, #000000 60%, transparent);
+}
+.paper-skin .border-black\/70,
+.cheat-sheet .border-black\/70,
+.light-sheet .border-black\/70,
+.document-reading .border-black\/70,
+.document-markdown .border-black\/70 {
+  border-color: #000000;
+  border-color: color-mix(in srgb, #000000 70%, transparent);
+}
+.paper-skin .border-border\/70,
+.cheat-sheet .border-border\/70,
+.light-sheet .border-border\/70,
+.document-reading .border-border\/70,
+.document-markdown .border-border\/70 {
+  border-color: var(--border);
+  border-color: color-mix(in srgb, var(--border) 70%, transparent);
+}
+.paper-skin .border-destructive\/60,
+.cheat-sheet .border-destructive\/60,
+.light-sheet .border-destructive\/60,
+.document-reading .border-destructive\/60,
+.document-markdown .border-destructive\/60 {
+  border-color: var(--destructive);
+  border-color: color-mix(in srgb, var(--destructive) 60%, transparent);
+}
+.paper-skin .border-foreground\/40,
+.cheat-sheet .border-foreground\/40,
+.light-sheet .border-foreground\/40,
+.document-reading .border-foreground\/40,
+.document-markdown .border-foreground\/40 {
+  border-color: var(--foreground);
+  border-color: color-mix(in srgb, var(--foreground) 40%, transparent);
+}
+.paper-skin .border-foreground\/50,
+.cheat-sheet .border-foreground\/50,
+.light-sheet .border-foreground\/50,
+.document-reading .border-foreground\/50,
+.document-markdown .border-foreground\/50 {
+  border-color: var(--foreground);
+  border-color: color-mix(in srgb, var(--foreground) 50%, transparent);
+}
+.paper-skin .border-foreground\/60,
+.cheat-sheet .border-foreground\/60,
+.light-sheet .border-foreground\/60,
+.document-reading .border-foreground\/60,
+.document-markdown .border-foreground\/60 {
+  border-color: var(--foreground);
+  border-color: color-mix(in srgb, var(--foreground) 60%, transparent);
+}
+.paper-skin .border-foreground\/70,
+.cheat-sheet .border-foreground\/70,
+.light-sheet .border-foreground\/70,
+.document-reading .border-foreground\/70,
+.document-markdown .border-foreground\/70 {
+  border-color: var(--foreground);
+  border-color: color-mix(in srgb, var(--foreground) 70%, transparent);
+}
+.paper-skin .border-primary\/25,
+.cheat-sheet .border-primary\/25,
+.light-sheet .border-primary\/25,
+.document-reading .border-primary\/25,
+.document-markdown .border-primary\/25 {
+  border-color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 25%, transparent);
+}
+.paper-skin .border-primary\/30,
+.cheat-sheet .border-primary\/30,
+.light-sheet .border-primary\/30,
+.document-reading .border-primary\/30,
+.document-markdown .border-primary\/30 {
+  border-color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.paper-skin .border-primary\/45,
+.cheat-sheet .border-primary\/45,
+.light-sheet .border-primary\/45,
+.document-reading .border-primary\/45,
+.document-markdown .border-primary\/45 {
+  border-color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+}
+.paper-skin .border-primary\/50,
+.cheat-sheet .border-primary\/50,
+.light-sheet .border-primary\/50,
+.document-reading .border-primary\/50,
+.document-markdown .border-primary\/50 {
+  border-color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 50%, transparent);
+}
+.paper-skin .border-primary\/60,
+.cheat-sheet .border-primary\/60,
+.light-sheet .border-primary\/60,
+.document-reading .border-primary\/60,
+.document-markdown .border-primary\/60 {
+  border-color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+}
+.paper-skin .border-primary\/70,
+.cheat-sheet .border-primary\/70,
+.light-sheet .border-primary\/70,
+.document-reading .border-primary\/70,
+.document-markdown .border-primary\/70 {
+  border-color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 70%, transparent);
+}
+.paper-skin .border-success\/40,
+.cheat-sheet .border-success\/40,
+.light-sheet .border-success\/40,
+.document-reading .border-success\/40,
+.document-markdown .border-success\/40 {
+  border-color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 40%, transparent);
+}
+.paper-skin .border-success\/45,
+.cheat-sheet .border-success\/45,
+.light-sheet .border-success\/45,
+.document-reading .border-success\/45,
+.document-markdown .border-success\/45 {
+  border-color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
+}
+.paper-skin .border-success\/50,
+.cheat-sheet .border-success\/50,
+.light-sheet .border-success\/50,
+.document-reading .border-success\/50,
+.document-markdown .border-success\/50 {
+  border-color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 50%, transparent);
+}
+.paper-skin .border-success\/60,
+.cheat-sheet .border-success\/60,
+.light-sheet .border-success\/60,
+.document-reading .border-success\/60,
+.document-markdown .border-success\/60 {
+  border-color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 60%, transparent);
+}
+.paper-skin .border-t-primary\/50,
+.cheat-sheet .border-t-primary\/50,
+.light-sheet .border-t-primary\/50,
+.document-reading .border-t-primary\/50,
+.document-markdown .border-t-primary\/50 {
+  /* Top edge only, like the utility it re-derives: border-color here
+     reset every side, and --t-primary is not a token that exists. */
+  border-top-color: var(--primary);
+  border-top-color: color-mix(in srgb, var(--primary) 50%, transparent);
+}
+.paper-skin .border-warning\/45,
+.cheat-sheet .border-warning\/45,
+.light-sheet .border-warning\/45,
+.document-reading .border-warning\/45,
+.document-markdown .border-warning\/45 {
+  border-color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+}
+.paper-skin .border-warning\/50,
+.cheat-sheet .border-warning\/50,
+.light-sheet .border-warning\/50,
+.document-reading .border-warning\/50,
+.document-markdown .border-warning\/50 {
+  border-color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 50%, transparent);
+}
+.paper-skin .focus\:bg-primary\/5:focus,
+.cheat-sheet .focus\:bg-primary\/5:focus,
+.light-sheet .focus\:bg-primary\/5:focus,
+.document-reading .focus\:bg-primary\/5:focus,
+.document-markdown .focus\:bg-primary\/5:focus {
+  background-color: var(--primary);
+  background-color: color-mix(in srgb, var(--primary) 5%, transparent);
+}
+.paper-skin .focus\:border-primary\/60:focus,
+.cheat-sheet .focus\:border-primary\/60:focus,
+.light-sheet .focus\:border-primary\/60:focus,
+.document-reading .focus\:border-primary\/60:focus,
+.document-markdown .focus\:border-primary\/60:focus {
+  border-color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+}
+.paper-skin .hover\:bg-destructive\/10:hover,
+.cheat-sheet .hover\:bg-destructive\/10:hover,
+.light-sheet .hover\:bg-destructive\/10:hover,
+.document-reading .hover\:bg-destructive\/10:hover,
+.document-markdown .hover\:bg-destructive\/10:hover {
+  background-color: var(--destructive);
+  background-color: color-mix(in srgb, var(--destructive) 10%, transparent);
+}
+.paper-skin .hover\:bg-primary\/10:hover,
+.cheat-sheet .hover\:bg-primary\/10:hover,
+.light-sheet .hover\:bg-primary\/10:hover,
+.document-reading .hover\:bg-primary\/10:hover,
+.document-markdown .hover\:bg-primary\/10:hover {
+  background-color: var(--primary);
+  background-color: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+.paper-skin .hover\:bg-surface-2\/60:hover,
+.cheat-sheet .hover\:bg-surface-2\/60:hover,
+.light-sheet .hover\:bg-surface-2\/60:hover,
+.document-reading .hover\:bg-surface-2\/60:hover,
+.document-markdown .hover\:bg-surface-2\/60:hover {
+  background-color: var(--surface-2);
+  background-color: color-mix(in srgb, var(--surface-2) 60%, transparent);
+}
+.paper-skin .hover\:border-border\/80:hover,
+.cheat-sheet .hover\:border-border\/80:hover,
+.light-sheet .hover\:border-border\/80:hover,
+.document-reading .hover\:border-border\/80:hover,
+.document-markdown .hover\:border-border\/80:hover {
+  border-color: var(--border);
+  border-color: color-mix(in srgb, var(--border) 80%, transparent);
+}
+.paper-skin .hover\:border-primary\/40:hover,
+.cheat-sheet .hover\:border-primary\/40:hover,
+.light-sheet .hover\:border-primary\/40:hover,
+.document-reading .hover\:border-primary\/40:hover,
+.document-markdown .hover\:border-primary\/40:hover {
+  border-color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+}
+.paper-skin .hover\:border-primary\/50:hover,
+.cheat-sheet .hover\:border-primary\/50:hover,
+.light-sheet .hover\:border-primary\/50:hover,
+.document-reading .hover\:border-primary\/50:hover,
+.document-markdown .hover\:border-primary\/50:hover {
+  border-color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 50%, transparent);
+}
+.paper-skin .hover\:ring-primary\/60:hover,
+.cheat-sheet .hover\:ring-primary\/60:hover,
+.light-sheet .hover\:ring-primary\/60:hover,
+.document-reading .hover\:ring-primary\/60:hover,
+.document-markdown .hover\:ring-primary\/60:hover {
+  --tw-ring-color: var(--primary);
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .paper-skin .hover\:ring-primary\/60:hover,
+  .cheat-sheet .hover\:ring-primary\/60:hover,
+  .light-sheet .hover\:ring-primary\/60:hover,
+  .document-reading .hover\:ring-primary\/60:hover,
+  .document-markdown .hover\:ring-primary\/60:hover {
+    --tw-ring-color: color-mix(in srgb, var(--primary) 60%, transparent);
+  }
+}
+.paper-skin .hover\:text-foreground\/80:hover,
+.cheat-sheet .hover\:text-foreground\/80:hover,
+.light-sheet .hover\:text-foreground\/80:hover,
+.document-reading .hover\:text-foreground\/80:hover,
+.document-markdown .hover\:text-foreground\/80:hover {
+  color: var(--foreground);
+  color: color-mix(in srgb, var(--foreground) 80%, transparent);
+}
+.paper-skin .ring-accent\/40,
+.cheat-sheet .ring-accent\/40,
+.light-sheet .ring-accent\/40,
+.document-reading .ring-accent\/40,
+.document-markdown .ring-accent\/40 {
+  --tw-ring-color: var(--accent);
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .paper-skin .ring-accent\/40,
+  .cheat-sheet .ring-accent\/40,
+  .light-sheet .ring-accent\/40,
+  .document-reading .ring-accent\/40,
+  .document-markdown .ring-accent\/40 {
+    --tw-ring-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+}
+.paper-skin .ring-primary\/20,
+.cheat-sheet .ring-primary\/20,
+.light-sheet .ring-primary\/20,
+.document-reading .ring-primary\/20,
+.document-markdown .ring-primary\/20 {
+  --tw-ring-color: var(--primary);
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .paper-skin .ring-primary\/20,
+  .cheat-sheet .ring-primary\/20,
+  .light-sheet .ring-primary\/20,
+  .document-reading .ring-primary\/20,
+  .document-markdown .ring-primary\/20 {
+    --tw-ring-color: color-mix(in srgb, var(--primary) 20%, transparent);
+  }
+}
+.paper-skin .ring-primary\/30,
+.cheat-sheet .ring-primary\/30,
+.light-sheet .ring-primary\/30,
+.document-reading .ring-primary\/30,
+.document-markdown .ring-primary\/30 {
+  --tw-ring-color: var(--primary);
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .paper-skin .ring-primary\/30,
+  .cheat-sheet .ring-primary\/30,
+  .light-sheet .ring-primary\/30,
+  .document-reading .ring-primary\/30,
+  .document-markdown .ring-primary\/30 {
+    --tw-ring-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  }
+}
+.paper-skin .text-foreground\/70,
+.cheat-sheet .text-foreground\/70,
+.light-sheet .text-foreground\/70,
+.document-reading .text-foreground\/70,
+.document-markdown .text-foreground\/70 {
+  color: var(--foreground);
+  color: color-mix(in srgb, var(--foreground) 70%, transparent);
+}
+.paper-skin .text-foreground\/90,
+.cheat-sheet .text-foreground\/90,
+.light-sheet .text-foreground\/90,
+.document-reading .text-foreground\/90,
+.document-markdown .text-foreground\/90 {
+  color: var(--foreground);
+  color: color-mix(in srgb, var(--foreground) 90%, transparent);
+}
+.paper-skin .text-white\/70,
+.cheat-sheet .text-white\/70,
+.light-sheet .text-white\/70,
+.document-reading .text-white\/70,
+.document-markdown .text-white\/70 {
+  color: #ffffff;
+  color: color-mix(in srgb, #ffffff 70%, transparent);
+}
+
 /* Belt and braces: a .print-page is a sheet of paper, always light — even
  * if a future surface renders one outside .paper-skin. Without this, a
  * dark app session leaks dark tokens (and dark native controls) into the
@@ -2404,6 +3052,47 @@
   --color-card: #ffffff;
   --color-muted-foreground: #5b6472;
   --color-border: #d1d5db;
+  /* Paper in both modes: pin the rest of the app tokens light too. */
+  --card-foreground: #1f2937;
+  --popover: #ffffff;
+  --popover-foreground: #1f2937;
+  --surface-hover: #e2e8f0;
+  --secondary: #eef1f5;
+  --secondary-foreground: #1f2937;
+  --muted: #eef1f5;
+  --accent: #6d28d9;
+  --accent-foreground: #ffffff;
+  --input: #9ca3af;
+  --primary: #c1282e;
+  --primary-foreground: #ffffff;
+  --primary-hover: #9e2126;
+  --success: #127a4a;
+  --success-foreground: #ffffff;
+  --warning: #a05e0a;
+  --warning-foreground: #ffffff;
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --destructive-hover: #921f19;
+  --color-card-foreground: #1f2937;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #1f2937;
+  --color-surface-hover: #e2e8f0;
+  --color-secondary: #eef1f5;
+  --color-secondary-foreground: #1f2937;
+  --color-muted: #eef1f5;
+  --color-accent: #6d28d9;
+  --color-accent-foreground: #ffffff;
+  --color-input: #9ca3af;
+  --color-primary: #c1282e;
+  --color-primary-foreground: #ffffff;
+  --color-primary-hover: #9e2126;
+  --color-success: #127a4a;
+  --color-success-foreground: #ffffff;
+  --color-warning: #a05e0a;
+  --color-warning-foreground: #ffffff;
+  --color-destructive: #b3261e;
+  --color-destructive-foreground: #ffffff;
+  --color-destructive-hover: #921f19;
   color: #1f2937;
   color-scheme: light;
 }
@@ -2809,6 +3498,11 @@
 }
 .document-reading [class*="text-foreground/70"] {
   color: color-mix(in srgb, var(--document-ink) 70%, transparent) !important;
+}
+/* KaTeX error red follows the sheet's pinned destructive token, readable
+   on light and dark document themes alike. */
+.document-reading .katex-error {
+  color: var(--destructive) !important;
 }
 /* Density slider: paragraph leading and gaps scale with --paper-gap (the
    print density factor, 0.6–1.5, set on the paper root). These rules are

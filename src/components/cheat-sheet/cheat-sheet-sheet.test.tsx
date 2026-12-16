@@ -10,6 +10,8 @@ import {
   cheatSheetAutoScaleFactor,
   cheatSheetDocxSpacing,
   cheatSheetFontPx,
+  cheatSheetPaperColors,
+  cheatSheetRootStyle,
   DEFAULT_CHEAT_SHEET_PRINT_OPTIONS,
   legacyCheatSheetMarginMm,
   loadStoredCheatSheetPrint,
@@ -113,6 +115,62 @@ describe("CheatSheetPointText", () => {
     expect(html).toContain("Plain start, ");
     expect(html).toContain("<strong>key term</strong>");
     expect(html).toContain(", plain end.");
+  });
+
+  it("keeps an unmatched ** literal", () => {
+    const html = renderToStaticMarkup(<CheatSheetPointText text="2 ** 3 is eight" />);
+    expect(html).toContain("2 ** 3 is eight");
+    expect(html).not.toContain("<strong>");
+  });
+
+  async function renderResolved(element: ReactElement): Promise<string> {
+    const { prelude } = await prerender(element);
+    const reader = prelude.getReader();
+    const chunks: Uint8Array[] = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) chunks.push(value);
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  }
+
+  it("does not split a math span at a ** inside it (PR #78)", async () => {
+    // The old split paired the math-internal ** with the bold opener,
+    // slicing $a ** b$ in half so KaTeX never ran on it.
+    const html = await renderResolved(
+      <CheatSheetPointText text="Power $a ** b$ and **bold term** end." />,
+    );
+    expect(html).toContain("katex");
+    expect(html).not.toContain("$a");
+    expect(html).toContain("<strong>bold term</strong>");
+  });
+
+  it("keeps ** literal when a bare star follows astral characters and math (CodeRabbit, PR #78)", async () => {
+    // The bare-star scan counted code points while mathRanges uses
+    // UTF-16 offsets: the outside `*` was misread as inside $x$, the
+    // delimiters were stripped and invalid content was bolded.
+    const html = await renderResolved(<CheatSheetPointText text="**😀😀$x$ * b**" />);
+    expect(html).toContain("**");
+    expect(html).not.toContain("<strong>");
+    expect(html).toContain("katex");
+  });
+
+  it("still bolds astral characters with math when there is no bare star", async () => {
+    const html = await renderResolved(<CheatSheetPointText text="**😀😀$x$ b**" />);
+    expect(html).toContain("<strong>");
+    expect(html).not.toContain("**");
+    expect(html).toContain("katex");
+  });
+
+  it("bolds math inside a bold span, span intact", async () => {
+    const html = await renderResolved(
+      <CheatSheetPointText text="The **energy $E = mc^2$** relation." />,
+    );
+    expect(html).toContain("katex");
+    expect(html).toContain("<strong>");
+    expect(html).not.toContain("**");
+    expect(html).not.toContain("$E");
   });
 });
 
@@ -363,9 +421,7 @@ describe("CheatSheetSheet — ported exam options reach the sheet", () => {
     expect(cheatSheetFontPx("small", 12)).toBe(16);
     expect(cheatSheetFontPx("large", 9)).toBe(12);
     expect(cheatSheetFontPx("normal")).toBe(13);
-    const sized = renderToStaticMarkup(
-      <CheatSheetSheet sheet={filledSheet()} fontSizePt={12} />,
-    );
+    const sized = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} fontSizePt={12} />);
     expect(sized).toContain("font-size:16px");
     // Static renders never run the auto-scale loop, so the factor is 1
     // and a pt size renders at exactly its px value.
@@ -452,5 +508,41 @@ describe("cheatSheetAutoScaleFactor — fill the page, stay readable", () => {
     expect(cheatSheetAutoScaleFactor(1123, 794)).toBe(0.71);
     // And short content on a small custom sheet scales up to its ceiling.
     expect(cheatSheetAutoScaleFactor(200, 400)).toBe(1.5);
+  });
+});
+
+describe("CheatSheetSheet — paper in both app modes (PR #78)", () => {
+  it("root style pins every app token to paper colours", () => {
+    const colors = cheatSheetPaperColors("classic", "theme", "#6d8cff", "design");
+    const style = cheatSheetRootStyle(colors, "classic") as unknown as Record<string, string>;
+    for (const key of [
+      "--surface",
+      "--surface-2",
+      "--surface-hover",
+      "--card",
+      "--popover",
+      "--secondary",
+      "--muted",
+      "--accent",
+      "--input",
+      "--success",
+      "--warning",
+      "--destructive",
+      "--color-surface-hover",
+      "--color-accent",
+    ]) {
+      expect(style[key], key).toBeTruthy();
+      expect(style[key], key).not.toContain("oklch(0.2");
+    }
+    expect(style["--surface"]).toBe(colors.surface);
+    expect(style.colorScheme).toBe("light");
+  });
+
+  it("sections, headers and pills use solid paper fills, not opacity utilities", () => {
+    const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
+    expect(html).not.toContain("bg-surface/50");
+    expect(html).not.toContain("bg-surface-2/60");
+    expect(html).not.toContain("bg-surface-2/70");
+    expect(html).toContain("cheat-sheet-section");
   });
 });

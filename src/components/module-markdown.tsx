@@ -12,6 +12,7 @@ import {
 } from "@/lib/reading-highlights";
 import type { ReadingHighlight } from "@/lib/types";
 import { documentThemeStyle, getDocumentThemeDesign } from "@/lib/document-themes";
+import { useAppliedDark } from "@/hooks/use-applied-dark";
 import { alphaCssColor } from "@/lib/chromium109-color-mix";
 import { cn } from "@/lib/utils";
 
@@ -293,6 +294,10 @@ export function ModuleMarkdownText({
   onRemoveHighlight?: (id: string) => void;
 }) {
   const safeAccent = accent || "var(--primary)";
+  // Screen palettes derive from the applied theme; subscribe so a theme
+  // flip (shared-view toggle included) re-derives instead of leaving a
+  // stale dark sheet in a light app, or the reverse (PR #78).
+  const appDark = useAppliedDark();
   const rootRef = useRef<HTMLDivElement>(null);
   const [selectionAction, setSelectionAction] = useState<{
     anchor: ReadingHighlightAnchor;
@@ -384,8 +389,7 @@ export function ModuleMarkdownText({
           // 14% alpha, whatever the mix space — precomputed for 109; a
           // var() accent falls back to the raw color-mix() (modern only).
           background:
-            alphaCssColor(safeAccent, 14) ??
-            `color-mix(in oklab, ${safeAccent} 14%, transparent)`,
+            alphaCssColor(safeAccent, 14) ?? `color-mix(in oklab, ${safeAccent} 14%, transparent)`,
         }}
       >
         {children}
@@ -449,6 +453,7 @@ export function ModuleMarkdownText({
     theme,
     variant === "paper" ? "paper" : "screen",
     safeAccent,
+    { appDark },
   );
 
   return (
