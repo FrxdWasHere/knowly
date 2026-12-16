@@ -1,3 +1,9 @@
+/* Astryx (Meta design system) base layers. Astryx styles live in cascade
+ * layers (reset -> astryx-base -> astryx-theme); Knowly's unlayered Paper &
+ * Ink styles below always override them, so identity, no-sticking-out-box
+ * and papers-as-paper rules stay in charge. */
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
