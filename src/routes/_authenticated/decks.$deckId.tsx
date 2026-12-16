@@ -181,12 +181,18 @@ function DeckDetail() {
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const result = await downloadOrShare(blob, deckExportFilename(deck.title));
     if (result === "cancelled") return;
-    toast.success(result === "shared" ? `Shared “${deck.title}”` : `Exported “${deck.title}”`, {
-      description:
-        result === "shared"
-          ? `${deck.questions.length} questions shared as JSON.`
-          : `${deck.questions.length} questions saved as JSON.`,
-    });
+    // An anchor download ("downloaded" / "download-requested") only proves
+    // the click happened, not that the browser saved the file — so only a
+    // completed share gets past-tense wording.
+    toast.success(
+      result === "shared" ? `Shared “${deck.title}”` : `Download requested for “${deck.title}”`,
+      {
+        description:
+          result === "shared"
+            ? `${deck.questions.length} questions shared as JSON.`
+            : `${deck.questions.length} questions as JSON — check your files; if no file saved, export again.`,
+      },
+    );
   };
 
   const handlePublish = async () => {

@@ -19,6 +19,7 @@ import {
   reviewReturnLabel,
 } from "@/lib/review-navigation";
 import { TYPE_LABELS, formatDuration } from "@/lib/answers";
+import { isInsideDialog } from "@/lib/keyboard-ownership";
 import { xpForReviewGrade } from "@/lib/gamification";
 import {
   buildDailyReviewQueue,
@@ -316,6 +317,10 @@ function ReviewSession() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (done) return;
+      // Dialogs above the route (e.g. the command palette) own the
+      // keyboard while focus is inside them; no grade commits
+      // behind one.
+      if (isInsideDialog(e.target)) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       if (

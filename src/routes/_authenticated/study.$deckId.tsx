@@ -41,6 +41,7 @@ import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices, hintEliminableOptions } from "@/lib/question-display";
 import { firstAttemptPerQuestion, xpForAnswer } from "@/lib/gamification";
 import { gradeFromOutcome, capRetryGrade } from "@/lib/srs";
+import { isInsideDialog } from "@/lib/keyboard-ownership";
 import { isStageUnlocked, purposeLabel } from "@/lib/learning-paths";
 import {
   bossHealth,
@@ -504,6 +505,11 @@ function RoundsSession() {
       // The leave-session dialog owns the keyboard while it is open:
       // no flip/grade/hint shortcuts commit behind it.
       if (confirmLeave) return;
+      // A dialog above the route (e.g. the AppShell command palette)
+      // owns the keyboard while focus is inside it — including its
+      // Close button, which is not a text input. No flip/grade/hint
+      // shortcut commits behind it.
+      if (isInsideDialog(e.target)) return;
       const tag = (e.target as HTMLElement)?.tagName;
       const typing = tag === "INPUT" || tag === "TEXTAREA";
       if (typing) return;
