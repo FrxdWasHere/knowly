@@ -9,6 +9,7 @@ import {
   FileJson,
   Layers,
   LayoutGrid,
+  Loader,
   NotebookText,
   Puzzle,
   UploadCloud,
@@ -19,8 +20,17 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { TYPE_LABELS } from "@/lib/answers";
+import {
+  BULK_IMPORT_MAX_FILES,
+  BULK_IMPORT_MAX_FILE_BYTES,
+  classifyBulkFiles,
+  runBulkImport,
+  type BulkImportEntry,
+  type BulkImportSummary,
+} from "@/lib/bulk-import";
 import { cheatSheetStats, validateCheatSheetJson } from "@/lib/cheat-sheets";
 import { validateCourseJson } from "@/lib/course-schema";
 import { detectImportKind, type ImportKind } from "@/lib/import-detect";
@@ -120,7 +130,13 @@ export function ImportPanel() {
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmBackup, setConfirmBackup] = useState(false);
+  const [bulkEntries, setBulkEntries] = useState<BulkImportEntry[]>([]);
+  const [bulkRunning, setBulkRunning] = useState(false);
+  const [bulkSummary, setBulkSummary] = useState<BulkImportSummary | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const bulkRawRef = useRef<{ name: string; raw: string; sizeBytes?: number }[]>([]);
+  const bulkAbortRef = useRef<AbortController | null>(null);
+  const dragDepthRef = useRef(0);
 
   const { open } = request;
 
@@ -133,7 +149,25 @@ export function ImportPanel() {
     setNewDeckTitle("");
     setDragging(false);
     setBusy(false);
+    setBulkEntries([]);
+    setBulkRunning(false);
+    setBulkSummary(null);
+    bulkRawRef.current = [];
+    dragDepthRef.current = 0;
   }, [open, request.kind, request.deckId]);
+
+  // A file dropped anywhere the panel doesn't claim must never navigate
+  // the browser away to the file (that read as "drag and drop is broken").
+  useEffect(() => {
+    if (!open) return;
+    const prevent = (event: DragEvent) => event.preventDefault();
+    window.addEventListener("dragover", prevent);
+    window.addEventListener("drop", prevent);
+    return () => {
+      window.removeEventListener("dragover", prevent);
+      window.removeEventListener("drop", prevent);
+    };
+  }, [open]);
 
   const parsed = useMemo<Parsed>(() => {
     if (!raw.trim() || raw.length > 50 * 1024 * 1024) return { ok: false };
@@ -312,6 +346,110 @@ export function ImportPanel() {
     }
   };
 
+  const bulkMode = bulkEntries.length > 0;
+  const bulkReady = bulkEntries.filter((entry) => entry.status === "ready").length;
+  const bulkProcessed = bulkEntries.filter(
+    (entry) => entry.status === "imported" || entry.status === "failed",
+  ).length;
+
+  const loadFiles = async (files: File[]) => {
+    if (!files.length || bulkRunning) return;
+    // One file keeps the classic single-import flow with its preview,
+    // unless a bulk batch is already on screen.
+    if (files.length === 1 && !bulkMode) {
+      await loadFile(files[0]);
+      return;
+    }
+    const room = BULK_IMPORT_MAX_FILES - bulkRawRef.current.length;
+    const accepted = files.slice(0, Math.max(0, room));
+    if (accepted.length < files.length) {
+      toast.error(`Bulk import is capped at ${BULK_IMPORT_MAX_FILES} files`, {
+        description: `${files.length - accepted.length} file(s) were left out.`,
+      });
+    }
+    if (!accepted.length) return;
+    setBusy(true);
+    try {
+      const read = await Promise.all(
+        accepted.map(async (file) => {
+          if (file.size > BULK_IMPORT_MAX_FILE_BYTES) {
+            return { name: file.name, raw: "", sizeBytes: file.size };
+          }
+          try {
+            return { name: file.name, raw: await file.text(), sizeBytes: file.size };
+          } catch {
+            return { name: file.name, raw: "", sizeBytes: file.size };
+          }
+        }),
+      );
+      bulkRawRef.current = [...bulkRawRef.current, ...read];
+      setBulkSummary(null);
+      setBulkEntries(classifyBulkFiles(bulkRawRef.current));
+      setRaw("");
+      setFileName(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeBulkEntry = (id: string) => {
+    const index = bulkEntries.findIndex((entry) => entry.id === id);
+    if (index < 0) return;
+    bulkRawRef.current = bulkRawRef.current.filter((_, i) => i !== index);
+    setBulkEntries(classifyBulkFiles(bulkRawRef.current));
+  };
+
+  const clearBulk = () => {
+    bulkRawRef.current = [];
+    setBulkEntries([]);
+    setBulkSummary(null);
+  };
+
+  const doBulkImport = async () => {
+    if (!bulkReady || bulkRunning) return;
+    const controller = new AbortController();
+    bulkAbortRef.current = controller;
+    setBulkRunning(true);
+    setBulkSummary(null);
+    const entries = bulkEntries;
+    try {
+      const summary = await runBulkImport(
+        entries,
+        {
+          addDeck,
+          addCourse,
+          addModule,
+          addCheatSheet,
+          importNotebook: (rawText) => importNotebookBundle(rawText),
+        },
+        {
+          signal: controller.signal,
+          onUpdate: () => setBulkEntries([...entries]),
+        },
+      );
+      setBulkSummary(summary);
+      if (summary.imported > 0) {
+        toast.success(`Imported ${summary.imported} file${summary.imported === 1 ? "" : "s"}`, {
+          description:
+            [
+              summary.failed ? `${summary.failed} failed` : null,
+              summary.skipped ? `${summary.skipped} skipped` : null,
+              summary.cancelled ? "cancelled partway" : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "Everything landed in your library.",
+        });
+      } else if (!summary.cancelled) {
+        toast.error("Nothing could be imported", {
+          description: "Check the errors on each file below.",
+        });
+      }
+    } finally {
+      setBulkRunning(false);
+      bulkAbortRef.current = null;
+    }
+  };
+
   const doImport = async () => {
     if (!canImport) return;
     setBusy(true);
@@ -425,6 +563,7 @@ export function ImportPanel() {
     setFileName(null);
     setChoice("auto");
     setNewDeckTitle("");
+    clearBulk();
   };
 
   return (
@@ -433,7 +572,7 @@ export function ImportPanel() {
       onOpenChange={(next) => {
         if (!next) {
           // Don't let an in-flight import be dismissed mid-write.
-          if (busy) return;
+          if (busy || bulkRunning) return;
           closeImportPanel();
         }
       }}
@@ -442,6 +581,29 @@ export function ImportPanel() {
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/55 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
+          onDragEnter={(event) => {
+            if (!event.dataTransfer.types.includes("Files")) return;
+            event.preventDefault();
+            dragDepthRef.current += 1;
+            setDragging(true);
+          }}
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes("Files")) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "copy";
+            setDragging(true);
+          }}
+          onDragLeave={() => {
+            dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+            if (dragDepthRef.current === 0) setDragging(false);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            dragDepthRef.current = 0;
+            setDragging(false);
+            const files = Array.from(event.dataTransfer.files ?? []);
+            if (files.length) void loadFiles(files);
+          }}
           className="fixed inset-y-3 left-3 right-3 z-50 flex flex-col overflow-hidden rounded-[28px] border border-border bg-surface shadow-overlay outline-none sm:left-auto sm:w-full sm:max-w-[560px] data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:animate-in data-[state=open]:slide-in-from-right [--tw-ease:var(--ease-out-paper)] data-[state=open]:[--tw-animation-duration:var(--motion-emphasized)] data-[state=closed]:[--tw-animation-duration:var(--motion-exit)]"
         >
           <div className="flex shrink-0 items-start gap-4 border-b border-border px-6 py-6">
@@ -468,17 +630,6 @@ export function ImportPanel() {
 
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-6">
             <div
-              onDragOver={(event) => {
-                event.preventDefault();
-                setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(event) => {
-                event.preventDefault();
-                setDragging(false);
-                const file = event.dataTransfer.files?.[0];
-                if (file) void loadFile(file);
-              }}
               className={cn(
                 "flex flex-col items-center gap-2.5 rounded-3xl border-[1.5px] border-dashed border-border bg-surface-2/60 p-8 text-center transition-paper",
                 dragging && "border-primary bg-primary/5 shadow-sheet",
@@ -488,17 +639,21 @@ export function ImportPanel() {
                 <UploadCloud className="size-7" />
               </span>
               <p className="font-display text-base font-semibold">
-                {fileName ?? "Drop a .json file here"}
+                {dragging
+                  ? "Drop to add them"
+                  : bulkMode
+                    ? `${bulkEntries.length} file${bulkEntries.length === 1 ? "" : "s"} in this batch`
+                    : (fileName ?? "Drop .json files here")}
               </p>
               <p className="max-w-xs text-[11px] leading-5 text-muted-foreground">
-                Deck, questions, course, module, cheat sheet, notebook or full backup — drop any of
-                them.
+                Deck, questions, course, module, cheat sheet, notebook or full backup — drop one
+                file, or a whole batch at once. Each file is checked on its own.
               </p>
               <div className="mt-1 flex gap-2">
                 <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
-                  <FileJson className="size-4" /> Choose a file
+                  <FileJson className="size-4" /> Choose files
                 </Button>
-                {(raw || fileName) && (
+                {(raw || fileName || bulkMode) && !bulkRunning && (
                   <Button variant="ghost" size="sm" onClick={reset}>
                     Clear
                   </Button>
@@ -507,16 +662,96 @@ export function ImportPanel() {
               <input
                 ref={fileRef}
                 type="file"
+                multiple
                 accept="application/json,.json"
                 className="hidden"
                 onChange={(event) => {
-                  const file = event.target.files?.[0];
+                  const files = Array.from(event.target.files ?? []);
                   event.target.value = "";
-                  if (file) void loadFile(file);
+                  if (files.length) void loadFiles(files);
                 }}
               />
             </div>
 
+            {bulkMode && (
+              <div className="space-y-3">
+                {(bulkRunning || bulkSummary) && (
+                  <div className="space-y-1.5">
+                    <Progress
+                      aria-label="Bulk import progress"
+                      value={bulkProcessed}
+                      max={Math.max(1, bulkEntries.length)}
+                    />
+                    <p className="text-[11px] text-muted-foreground" role="status">
+                      {bulkRunning
+                        ? `Importing… ${bulkProcessed} of ${bulkEntries.length} files done`
+                        : bulkSummary
+                          ? `${bulkSummary.imported} imported · ${bulkSummary.failed} failed · ${bulkSummary.skipped} skipped${bulkSummary.cancelled ? " · cancelled" : ""}`
+                          : ""}
+                    </p>
+                  </div>
+                )}
+                <ul className="space-y-2">
+                  {bulkEntries.map((entry) => (
+                    <li
+                      key={entry.id}
+                      className="rounded-2xl border border-border bg-surface-2/60 px-4 py-3"
+                    >
+                      <div className="flex items-start gap-3">
+                        <span className="mt-0.5 shrink-0">
+                          {entry.status === "imported" ? (
+                            <CheckCircle2 className="size-4 text-success" />
+                          ) : entry.status === "importing" ? (
+                            <Loader className="size-4 animate-spin text-primary" />
+                          ) : entry.status === "failed" || entry.status === "invalid" ? (
+                            <XCircle className="size-4 text-destructive" />
+                          ) : entry.status === "skipped" ? (
+                            <AlertTriangle className="size-4 text-warning" />
+                          ) : (
+                            <FileJson className="size-4 text-muted-foreground" />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13px] font-semibold">{entry.title}</p>
+                          <p className="truncate text-[11px] text-muted-foreground">
+                            {entry.fileName}
+                            {entry.kind ? ` · ${KIND_LABELS[entry.kind]}` : ""}
+                            {entry.detail ? ` · ${entry.detail}` : ""}
+                          </p>
+                          {entry.errors.slice(0, 3).map((error, index) => (
+                            <p key={index} className="mt-1 text-[11px] leading-5 text-destructive">
+                              {error}
+                            </p>
+                          ))}
+                          {entry.warnings.slice(0, 2).map((warning, index) => (
+                            <p key={index} className="mt-1 text-[11px] leading-5 text-warning">
+                              {warning}
+                            </p>
+                          ))}
+                        </div>
+                        {!bulkRunning && entry.status !== "imported" && (
+                          <button
+                            type="button"
+                            aria-label={`Remove ${entry.fileName} from this batch`}
+                            onClick={() => removeBulkEntry(entry.id)}
+                            className="press grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-paper hover:bg-surface hover:text-foreground"
+                          >
+                            <X className="size-4" />
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-[11px] leading-5 text-muted-foreground">
+                  Drop or choose more files to add them to this batch. Bad files are skipped — the
+                  rest still import.
+                </p>
+              </div>
+            )}
+
+            {!bulkMode && (
+              <>
             <div className="flex flex-wrap items-center gap-1.5">
               {KIND_OPTIONS.map((option) => (
                 <button
@@ -662,7 +897,8 @@ export function ImportPanel() {
                     <div className="mt-3 flex flex-wrap gap-1.5">
                       <Badge variant="secondary">{course.modules.length} modules</Badge>
                       <Badge variant="secondary">
-                        {course.modules.reduce((sum, item) => sum + item.lessons.length, 0)} lessons
+                            {course.modules.reduce((sum, item) => sum + item.lessons.length, 0)}{" "}
+                            lessons
                       </Badge>
                       <Badge variant="secondary">
                         {course.modules.reduce(
@@ -708,7 +944,9 @@ export function ImportPanel() {
                       {sheet.subject || "Cheat sheet"} · one-page revision card
                     </p>
                     <div className="mt-3 flex flex-wrap gap-1.5">
-                      <Badge variant="secondary">{cheatSheetStats(sheet).sections} sections</Badge>
+                          <Badge variant="secondary">
+                            {cheatSheetStats(sheet).sections} sections
+                          </Badge>
                       <Badge variant="secondary">
                         {cheatSheetStats(sheet).filledPoints} key points
                       </Badge>
@@ -740,7 +978,8 @@ export function ImportPanel() {
                       <NotebookText className="size-4 text-primary" /> {notebookResult.title}
                     </p>
                     <p className="mt-1 text-[11px] text-muted-foreground">
-                      {notebookResult.pages} page{notebookResult.pages === 1 ? "" : "s"} of notes
+                          {notebookResult.pages} page{notebookResult.pages === 1 ? "" : "s"} of
+                          notes
                     </p>
                   </>
                 )}
@@ -748,18 +987,40 @@ export function ImportPanel() {
             )}
 
             <ProblemList errors={errors} warnings={warnings} />
+              </>
+            )}
           </div>
 
           <div className="shrink-0 border-t border-border bg-surface px-5 py-3">
             <div className="flex flex-wrap items-center justify-end gap-2">
               <p className="mr-auto text-[11px] text-muted-foreground">
-                {raw.trim() && !canImport
+                {bulkMode
+                  ? bulkRunning
+                    ? "Files already imported stay imported if you cancel."
+                    : bulkSummary
+                      ? "Done — anything that failed is listed above."
+                      : `${bulkReady} of ${bulkEntries.length} files ready. Nothing is added until you press import.`
+                  : raw.trim() && !canImport
                   ? "Fix the issues above before importing."
                   : "Nothing is added until you press import."}
               </p>
+              {bulkRunning ? (
+                <Button variant="ghost" onClick={() => bulkAbortRef.current?.abort()}>
+                  Cancel import
+                </Button>
+              ) : (
               <Button variant="ghost" onClick={closeImportPanel} disabled={busy}>
-                Cancel
+                  {bulkSummary ? "Done" : "Cancel"}
+                </Button>
+              )}
+              {bulkMode ? (
+                <Button onClick={() => void doBulkImport()} disabled={!bulkReady || bulkRunning}>
+                  <Download className="size-4" />
+                  {bulkRunning
+                    ? "Importing…"
+                    : `Import ${bulkReady} file${bulkReady === 1 ? "" : "s"}`}
               </Button>
+              ) : (
               <Button
                 onClick={() => {
                   // A backup replaces the whole library, so it gets a
@@ -771,6 +1032,7 @@ export function ImportPanel() {
               >
                 <Download className="size-4" /> {busy ? "Importing…" : actionLabel}
               </Button>
+              )}
             </div>
           </div>
           <ConfirmDialog
