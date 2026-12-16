@@ -14,7 +14,13 @@ import rehypeKatex from "rehype-katex";
 import { MathText } from "@/components/math/math-text";
 import { ContentBlockView } from "@/components/blocks/content-block-view";
 import { isContentBlockType, splitContentBlockForPrint } from "@/lib/content-blocks";
-import { createReadingHighlightPlugin } from "@/components/module-markdown";
+import {
+  createReadingHighlightPlugin,
+  markdownUrlTransform,
+  MarkdownImage,
+  MarkdownLink,
+  remarkLineBreaks,
+} from "@/components/module-markdown";
 import {
   examOptionLabel,
   examQuestionLabel,
@@ -2552,7 +2558,9 @@ function PaperMarkdown({
       className="paper-markdown text-[0.98em] text-foreground [&_a]:text-foreground [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-[0.9em] [&_h1]:mb-[calc(0.5rem*var(--paper-gap,1))] [&_h1]:mt-[calc(1rem*var(--paper-gap,1))] [&_h1]:text-[1.25em] [&_h1]:font-bold [&_h2]:mb-[calc(0.5rem*var(--paper-gap,1))] [&_h2]:mt-[calc(1rem*var(--paper-gap,1))] [&_h2]:text-[1.15em] [&_h2]:font-bold [&_h3]:mb-[calc(0.5rem*var(--paper-gap,1))] [&_h3]:mt-[calc(0.75rem*var(--paper-gap,1))] [&_h3]:font-semibold [&_li]:my-[calc(0.125rem*var(--paper-gap,1))] [&_ol]:my-[calc(0.5rem*var(--paper-gap,1))] [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-[calc(0.5rem*var(--paper-gap,1))] [&_pre]:my-[calc(0.5rem*var(--paper-gap,1))] [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:text-[0.9em] [&_strong]:font-bold [&_table]:my-[calc(0.75rem*var(--paper-gap,1))] [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:p-1.5 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:p-1.5 [&_ul]:my-[calc(0.5rem*var(--paper-gap,1))] [&_ul]:list-disc [&_ul]:pl-5"
     >
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
+        remarkPlugins={[remarkGfm, remarkMath, remarkLineBreaks]}
+        urlTransform={markdownUrlTransform}
+        components={{ a: MarkdownLink, img: MarkdownImage }}
         rehypePlugins={[
           [rehypeKatex, { maxSize: 20, maxExpand: 500 }],
           createReadingHighlightPlugin([], suggestedHighlights),

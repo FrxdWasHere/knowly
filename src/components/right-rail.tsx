@@ -26,19 +26,27 @@ export function useRightRail(storageKey: string) {
     ),
   );
   const toggle = useCallback(() => {
-    setOpen((current) => {
-      const next = !current;
-      try {
-        window.localStorage.setItem(storageKey, next ? "open" : "closed");
-      } catch {
-        // Storage unavailable (private mode etc.) — preference just won't stick.
-      }
-      return next;
-    });
-  }, [storageKey]);
+    // Side effect outside the state updater: updaters must stay pure
+    // (StrictMode double-invokes them in dev).
+    const next = !open;
+    setOpen(next);
+    try {
+      window.localStorage.setItem(storageKey, next ? "open" : "closed");
+    } catch {
+      // Storage unavailable (private mode etc.) — preference just won't stick.
+    }
+  }, [open, storageKey]);
   return { open, toggle };
 }
 
+/**
+ * Toggle + rail behaviour below xl: the rail stacks below the content
+ * (the xl two-column grid simply does not apply), and this labelled
+ * toggle stays visible at every width. Hiding the toggle and always
+ * showing the rail on small screens would defeat the hidden-by-default
+ * preference exactly where width is scarcest; a labelled "Panel" button
+ * keeps the stacked rail discoverable and collapsible instead.
+ */
 export function RightRailToggle({
   open,
   onToggle,
@@ -54,14 +62,16 @@ export function RightRailToggle({
     <Button
       type="button"
       variant="outline"
-      size="icon"
-      className="press size-11 shrink-0"
+      className="press min-h-11 shrink-0"
       onClick={onToggle}
       aria-expanded={open}
-      aria-controls={controlsId}
+      // The rail only exists in the DOM while open; pointing
+      // aria-controls at a missing id when closed is invalid.
+      aria-controls={open ? controlsId : undefined}
       aria-label={open ? `Hide ${label}` : `Show ${label}`}
       title={open ? `Hide ${label}` : `Show ${label}`}
     >
+      <span>Panel</span>
       {open ? (
         <ChevronRight className="size-5" aria-hidden />
       ) : (

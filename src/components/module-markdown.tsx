@@ -50,17 +50,80 @@ export function remarkLineBreaks() {
         visit(child);
         return [child];
       });
+      // A text node that starts/ends with a newline (e.g. "\nhello\n"
+      // from an LLM block) would otherwise emit stray leading/trailing
+      // <br> — blank space the author never asked for. Trim breaks (and
+      // whitespace-only text) at the edges of each parent.
+      const isStrayEdge = (child: MdastNode) =>
+        child.type === "break" ||
+        (child.type === "text" && !(child.value ?? "").trim());
+      while (node.children.length && isStrayEdge(node.children[0]!)) node.children.shift();
+      while (node.children.length && isStrayEdge(node.children[node.children.length - 1]!))
+        node.children.pop();
     };
     visit(tree);
   };
 }
 
-/** Only web/mail/phone links and in-document anchors may reach href/src. */
-export function markdownUrlTransform(url: string): string {
+/**
+ * URL allowlist for markdown href/src.
+ *
+ * Links: https, mailto, tel, in-document anchors and same-site relative
+ * paths only — plain http is dropped (downgrade / mixed content), and any
+ * backslash is rejected outright: browsers normalise "/\\evil.example"
+ * and "\\/evil.example" to protocol-relative URLs, so a leading-slash
+ * check alone is bypassable.
+ *
+ * Images: external images are blocked entirely (tracking pixels, IP/UA
+ * leakage to whoever authored the imported course). Only same-site
+ * relative paths, blob: and raster data: images (the app's own embedded
+ * uploads) may load.
+ *
+ * Blocked URLs return "" and the link/image components below render a
+ * span / nothing instead of href=""/src="".
+ */
+export function markdownUrlTransform(url: string, key?: string): string {
   const trimmed = url.trim();
-  if (/^(?:https?:|mailto:|tel:)/i.test(trimmed)) return trimmed;
-  if (/^(?:#|\/(?!\/)|\.\.?\/)/.test(trimmed)) return trimmed;
+  if (!trimmed || /[\\\s\u0000-\u001f\u007f]/.test(trimmed)) return "";
+  const relative = /^(?:\/(?!\/)|\.\.?\/)/.test(trimmed);
+  if (key === "src") {
+    if (relative) return trimmed;
+    if (/^blob:/i.test(trimmed)) return trimmed;
+    if (/^data:image\/(?:png|jpe?g|gif|webp|avif)[;,]/i.test(trimmed)) return trimmed;
+    return "";
+  }
+  if (/^(?:https:|mailto:|tel:)/i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("#") || relative) return trimmed;
   return "";
+}
+
+/**
+ * Shared link/image rendering for screen and print markdown, so the
+ * allowlist above cannot be bypassed by a renderer that forgets it.
+ * Blocked links degrade to plain text; blocked images to their alt text
+ * (or nothing) — never an empty href/src the browser would resolve
+ * against the current page.
+ */
+export function MarkdownLink({ href, children }: { href?: string; children?: ReactNode }) {
+  if (!href) return <span>{children}</span>;
+  // Only https leaves the app: mailto/tel hand off to another app and
+  // must not spawn a blank tab first.
+  if (/^https:/i.test(href)) {
+    return (
+      <a href={href} target="_blank" rel="noreferrer noopener">
+        {children}
+        <span className="sr-only"> (opens in new tab)</span>
+      </a>
+    );
+  }
+  return <a href={href}>{children}</a>;
+}
+
+export function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
+  if (!src) return alt ? <span>{alt}</span> : null;
+  return (
+    <img src={src} alt={alt ?? ""} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+  );
 }
 
 const REMARK_PLUGINS = [remarkGfm, remarkMath, remarkLineBreaks];
@@ -400,21 +463,8 @@ export function ModuleMarkdownText({
         {children}
       </h6>
     ),
-    /* External links open beside the lesson instead of replacing it (and
-       losing the reader's scroll position); same-document `#` anchors and
-       relative links keep their default same-tab behaviour. */
-    a: ({ href, children }) => {
-      const external =
-        typeof href === "string" &&
-        (/^(?:https?:)?\/\//.test(href) || /^(?:mailto|tel):/.test(href));
-      return external ? (
-        <a href={href} target="_blank" rel="noreferrer noopener">
-          {children}
-        </a>
-      ) : (
-        <a href={href}>{children}</a>
-      );
-    },
+    a: MarkdownLink,
+    img: MarkdownImage,
     hr: () => (
       <div aria-hidden className="my-[1.1em] flex items-center justify-center gap-2">
         <span className="h-px flex-1 bg-[color:var(--document-ink-25)]" />
@@ -426,10 +476,17 @@ export function ModuleMarkdownText({
       </div>
     ),
     table: ({ children }: { children?: ReactNode }) => (
+      // Keyboard users must be able to scroll a wide table too: the
+      // wrapper is a focusable, labelled region (screen variant only
+      // matters — paper tables do not scroll, but focus is harmless).
       <div
+        tabIndex={0}
+        role="region"
+        aria-label="Scrollable table"
         className={cn(
           "my-[0.85em] overflow-x-auto rounded-[0.6em] border",
           "border-[color:var(--document-ink-20)]",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--md-accent)]",
         )}
       >
         <table className="w-full border-collapse">{children}</table>

@@ -713,7 +713,7 @@ function CourseOverviewPage() {
           </section>
 
           {rightRail.open && (
-          <aside id="course-right-rail" className="space-y-5">
+          <aside id="course-right-rail" aria-label="Course side panel" className="space-y-5">
             {course.objectives.length > 0 && (
               <section className="panel p-5 sm:p-6">
                 <div className="flex items-center gap-2.5">

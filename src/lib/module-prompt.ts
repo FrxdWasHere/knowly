@@ -175,7 +175,6 @@ TEXTBOOK-CHAPTER WRITING STANDARD
 - Explicitly name and define every important concept. Explain unfamiliar terminology when it first appears, in clear language before relying on it.
 - Explain how and why ideas work. Supply relevant background, causal links, assumptions, and context instead of compressing them into unsupported conclusions.
 - Use approachable, friendly prose with academic accuracy. Prefer clear paragraphs and purposeful headings; use bullets only when they genuinely improve comparison, procedure, or reference.
-- Use full Markdown in prose fields (headings, bold/italic, lists, tables, inline and fenced code, blockquotes, https links, horizontal rules, LaTeX). Write line breaks as \\n and paragraph breaks as \\n\\n inside JSON strings — escaped, never literal newlines inside a string and never <br> or raw HTML.
 - Add concrete examples, analogies, comparisons, step-by-step reasoning, and practical applications where they improve understanding. Do not add generic filler, repeated summaries, or examples that do not teach anything.
 - Keep all claims accurate. Use source material as the factual anchor, reconcile overlapping explanations, preserve important details, and connect related concepts rather than copying or concatenating the original documents.
 - When a prerequisite is missing, add a concise, reliable foundation that helps the reader. Do not invent unsupported specifics; identify genuine uncertainty or conflicts in the sources clearly.

@@ -346,7 +346,6 @@ LAYOUT
 
 OUTPUT RULES
 ${jsonFileRule("knowly-course.json")}
-- Use full Markdown inside content fields: headings, bold/italic, lists, tables, inline and fenced code, blockquotes, https links, horizontal rules, and LaTeX. Write line breaks as \\n and paragraph breaks as \\n\\n inside JSON strings (escaped, never literal newlines or <br>).
 - Preserve the source filenames/titles in the course "sources" list; use concise source descriptions rather than copying entire documents a second time.
 ${
   o.sizeAuto || o.smartModeEnabled

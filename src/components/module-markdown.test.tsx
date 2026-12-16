@@ -194,15 +194,65 @@ describe("Module Markdown: links", () => {
     return [...html.matchAll(/<a[^>]*>/g)].map((m) => m[0]);
   }
 
-  it("opens external links in a new tab", () => {
+  it("opens https links in a new tab, with screen-reader warning", () => {
+    const html = renderToStaticMarkup(
+      <ModuleMarkdownText
+        markdown="See [the docs](https://example.com/guide)."
+        headingPrefix={OUTLINE_PREFIX}
+      />,
+    );
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noreferrer noopener"');
+    expect(html).toContain("(opens in new tab)");
+  });
+
+  it("does not open mailto/tel links in a new tab", () => {
     const links = renderedLinks(
-      "See [the docs](https://example.com/guide) and [mail us](mailto:teacher@example.com).",
+      "[mail us](mailto:teacher@example.com) or [call](tel:+15551234567).",
     );
     expect(links).toHaveLength(2);
-    for (const link of links) {
-      expect(link).toContain('target="_blank"');
-      expect(link).toContain('rel="noreferrer noopener"');
-    }
+    for (const link of links) expect(link).not.toContain("target=");
+  });
+
+  it("renders blocked links as plain text, never href=\"\"", () => {
+    const html = renderToStaticMarkup(
+      <ModuleMarkdownText
+        markdown="[old](http://example.com) [sneaky](/\\evil.example) [script](javascript:alert(1))"
+        headingPrefix={OUTLINE_PREFIX}
+      />,
+    );
+    expect(html).not.toContain('href=""');
+    expect(html).not.toContain("evil.example");
+    expect(html).not.toContain("http://example.com");
+    expect(html).toContain("<span>old</span>");
+    expect(html).toContain("<span>sneaky</span>");
+  });
+
+  it("blocks external images (tracking pixels), keeps alt text", () => {
+    const html = renderToStaticMarkup(
+      <ModuleMarkdownText
+        markdown="![diagram](https://tracker.example/pixel.gif) ![local](/images/cell.png)"
+        headingPrefix={OUTLINE_PREFIX}
+      />,
+    );
+    expect(html).not.toContain("tracker.example");
+    expect(html).not.toContain('src=""');
+    expect(html).toContain("<span>diagram</span>");
+    expect(html).toContain('src="/images/cell.png"');
+    expect(html).toContain('loading="lazy"');
+    expect(html).toContain('no-referrer');
+  });
+
+  it("makes wide tables keyboard-scrollable labelled regions", () => {
+    const html = renderToStaticMarkup(
+      <ModuleMarkdownText
+        markdown={"| A | B |\n| --- | --- |\n| 1 | 2 |"}
+        headingPrefix={OUTLINE_PREFIX}
+      />,
+    );
+    expect(html.toLowerCase()).toContain('tabindex="0"');
+    expect(html).toContain('role="region"');
+    expect(html).toContain('aria-label="Scrollable table"');
   });
 
   it("keeps same-document anchors in the same tab", () => {
@@ -242,12 +292,55 @@ describe("Module Markdown line breaks", () => {
     expect(tree.children[2]!.children).toEqual([{ type: "inlineMath", value: "x\ny" }]);
   });
 
-  it("only allows web, mail, phone and anchor urls", () => {
+  it("trims stray leading/trailing breaks", () => {
+    const tree = {
+      type: "root",
+      children: [
+        {
+          type: "paragraph",
+          children: [{ type: "text", value: "\nline one\nline two\n" }],
+        },
+      ],
+    };
+    remarkLineBreaks()(tree as never);
+    expect(tree.children[0]!.children).toEqual([
+      { type: "text", value: "line one" },
+      { type: "break" },
+      { type: "text", value: "line two" },
+    ]);
+  });
+
+  it("only allows https, mail, phone, anchor and relative link urls", () => {
     expect(markdownUrlTransform("https://example.com")).toBe("https://example.com");
     expect(markdownUrlTransform("mailto:a@b.example")).toBe("mailto:a@b.example");
+    expect(markdownUrlTransform("tel:+15551234567")).toBe("tel:+15551234567");
     expect(markdownUrlTransform("#section")).toBe("#section");
+    expect(markdownUrlTransform("/courses/1")).toBe("/courses/1");
+    // http downgrade, protocol-relative, and the backslash bypasses
+    // browsers normalise into protocol-relative URLs.
+    expect(markdownUrlTransform("http://example.com")).toBe("");
+    expect(markdownUrlTransform("//evil.example")).toBe("");
+    expect(markdownUrlTransform("/\\evil.example")).toBe("");
+    expect(markdownUrlTransform("\\/evil.example")).toBe("");
+    expect(markdownUrlTransform("\\\\evil.example")).toBe("");
+    expect(markdownUrlTransform("https:\\\\evil.example")).toBe("");
     expect(markdownUrlTransform("javascript:alert(1)")).toBe("");
     expect(markdownUrlTransform("data:text/html;base64,PHNjcmlwdD4=")).toBe("");
-    expect(markdownUrlTransform("//evil.example")).toBe("");
+  });
+
+  it("blocks external image src, allows relative/blob/raster-data", () => {
+    expect(markdownUrlTransform("https://tracker.example/p.gif", "src")).toBe("");
+    expect(markdownUrlTransform("http://tracker.example/p.gif", "src")).toBe("");
+    expect(markdownUrlTransform("//tracker.example/p.gif", "src")).toBe("");
+    expect(markdownUrlTransform("/\\tracker.example/p.gif", "src")).toBe("");
+    expect(markdownUrlTransform("data:image/svg+xml;base64,PHN2Zz4=", "src")).toBe("");
+    expect(markdownUrlTransform("/images/cell.png", "src")).toBe("/images/cell.png");
+    expect(markdownUrlTransform("./cell.png", "src")).toBe("./cell.png");
+    expect(markdownUrlTransform("blob:https://app.example/123", "src")).toBe(
+      "blob:https://app.example/123",
+    );
+    expect(markdownUrlTransform("data:image/png;base64,iVBORw0KGgo=", "src")).toBe(
+      "data:image/png;base64,iVBORw0KGgo=",
+    );
   });
 });

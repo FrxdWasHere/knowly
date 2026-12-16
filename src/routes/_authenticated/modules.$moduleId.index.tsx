@@ -611,7 +611,9 @@ function ModuleEditor() {
           </aside>
         )}
 
-        <div className={cn("min-w-0 space-y-8", !editing && "max-w-[92ch]")}>
+        {/* Editing gets the same 92ch cap as reading: uncapped, the
+            editor column stretched to the full 1720px shell. */}
+        <div className="min-w-0 max-w-[92ch] space-y-8">
           {/* Objectives — flowing section, no card */}
           <section className="panel-quiet p-5 sm:p-6">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

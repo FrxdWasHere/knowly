@@ -808,7 +808,7 @@ function CourseLessonPage() {
               </article>
 
               {rightRail.open && (
-              <aside id="lesson-right-rail" className="space-y-5 xl:sticky xl:top-24 xl:self-start">
+              <aside id="lesson-right-rail" aria-label="Lesson side panel" className="space-y-5 xl:sticky xl:top-24 xl:self-start">
                 <section className="panel p-5 sm:p-6">
                   <div className="flex items-center gap-2.5">
                     <span className="icon-tile size-9 bg-primary/10 text-primary">

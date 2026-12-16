@@ -63,5 +63,8 @@ describe("Module generation prompt", () => {
     expect(prompt).toContain("MARKDOWN AND LINE BREAKS");
     expect(prompt).toContain("\\n\\n");
     expect(prompt).toContain("horizontal rules");
+    // The shared content-block text carries this guidance; per-preset
+    // copies were removed as duplicates, so it appears exactly once.
+    expect(prompt.match(/MARKDOWN AND LINE BREAKS/g)).toHaveLength(1);
   });
 });
