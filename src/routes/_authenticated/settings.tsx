@@ -1028,6 +1028,7 @@ function SettingsPage() {
             value={`${s.dailyGoal} questions`}
           >
             <Slider
+              aria-label="Daily goal"
               value={[s.dailyGoal]}
               min={5}
               max={200}
@@ -1221,6 +1222,7 @@ function SettingsPage() {
                     </span>
                   </div>
                   <Slider
+                    aria-label="Opacity"
                     value={[s.wallpaperOpacity]}
                     min={0.05}
                     max={1}
@@ -1234,6 +1236,7 @@ function SettingsPage() {
                     <span className="tabular-nums text-muted-foreground">{s.wallpaperBlur}px</span>
                   </div>
                   <Slider
+                    aria-label="Blur"
                     value={[s.wallpaperBlur]}
                     min={0}
                     max={24}
@@ -1351,6 +1354,7 @@ function SettingsPage() {
             value={`${s.animationSpeed.toFixed(2)}×`}
           >
             <Slider
+              aria-label="Animation speed"
               value={[s.animationSpeed]}
               min={0.5}
               max={2}
@@ -1365,6 +1369,7 @@ function SettingsPage() {
             value={`${s.fontScale.toFixed(2)}×`}
           >
             <Slider
+              aria-label="Font scale"
               value={[s.fontScale]}
               min={0.85}
               max={1.3}
@@ -1374,6 +1379,7 @@ function SettingsPage() {
           </SliderBlock>
           <SliderBlock label="Corner radius" value={`${s.radius.toFixed(2)}rem`}>
             <Slider
+              aria-label="Corner radius"
               value={[s.radius]}
               min={0}
               max={1.5}
@@ -1451,6 +1457,7 @@ function SettingsPage() {
             value={`${s.timerMultiplier.toFixed(1)}×`}
           >
             <Slider
+              aria-label="Timer multiplier"
               value={[s.timerMultiplier]}
               min={0.5}
               max={3}
@@ -1505,6 +1512,7 @@ function SettingsPage() {
             hint="How soon a forgotten card comes back."
           >
             <Slider
+              aria-label="Second chance"
               value={[s.srs.learningStepMinutes]}
               min={1}
               max={60}
@@ -1520,6 +1528,7 @@ function SettingsPage() {
             hint="Make every review come back sooner or later (higher = further apart)."
           >
             <Slider
+              aria-label="Review pace"
               value={[s.srs.intervalModifier]}
               min={0.5}
               max={2}
@@ -1535,6 +1544,7 @@ function SettingsPage() {
             hint="When you say a card was “Easy”, its next review moves even further out."
           >
             <Slider
+              aria-label="“Easy” stretch"
               value={[s.srs.easyBonus]}
               min={1}
               max={1.6}
@@ -1550,6 +1560,7 @@ function SettingsPage() {
             hint="No card waits longer than this many days."
           >
             <Slider
+              aria-label="Longest gap"
               value={[s.srs.maxIntervalDays]}
               min={30}
               max={730}
@@ -1565,6 +1576,7 @@ function SettingsPage() {
             hint="Daily Review does overdue reviews first, then at most this many brand-new cards — the rest wait for tomorrow."
           >
             <Slider
+              aria-label="New cards per review"
               value={[s.srs.dailyNewCardCap ?? 20]}
               min={0}
               max={100}

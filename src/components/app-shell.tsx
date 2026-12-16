@@ -64,14 +64,40 @@ import {
 } from "@/lib/social";
 import { useWallpaperUrl } from "@/hooks/use-wallpaper-url";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
 import { FontSizeStepper } from "@/components/font-size-stepper";
 import { CopyrightNotice } from "@/components/copyright-notice";
 import { BugReportForm } from "@/components/bug-report-form";
-import { CommandPalette, useCommandPalette } from "@/components/command-palette";
-import { ImportPanel } from "@/components/import-panel";
-import { DeveloperDashboard } from "@/components/developer-dashboard";
+import { useImportPanel } from "@/lib/import-panel";
+
+// Heavy, rarely-open surfaces load on first use, not with every route:
+// the developer dashboard drags print papers + markdown + JSZip, the
+// palette drags cmdk, the import panel drags every import validator.
+const CommandPalette = lazy(() =>
+  import("@/components/command-palette").then((m) => ({ default: m.CommandPalette })),
+);
+const ImportPanel = lazy(() =>
+  import("@/components/import-panel").then((m) => ({ default: m.ImportPanel })),
+);
+const DeveloperDashboard = lazy(() =>
+  import("@/components/developer-dashboard").then((m) => ({ default: m.DeveloperDashboard })),
+);
+
+function useCommandPalette() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return { open, setOpen };
+}
 import { toast } from "sonner";
 import { smoothScrollBehavior } from "@/lib/reduced-motion";
 
@@ -220,6 +246,15 @@ export function AppShell({
   const { user, signOut, isDemoSession, demoProfile } = useAuth();
   const avatarUrl = useAvatarUrl(state.settings.avatarImage);
   const palette = useCommandPalette();
+  const [paletteMounted, setPaletteMounted] = useState(false);
+  useEffect(() => {
+    if (palette.open) setPaletteMounted(true);
+  }, [palette.open]);
+  const importRequest = useImportPanel();
+  const [importMounted, setImportMounted] = useState(false);
+  useEffect(() => {
+    if (importRequest.open) setImportMounted(true);
+  }, [importRequest.open]);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   // Full-bleed routes (chat) own the whole content area: no shell
   // padding, no footer — the page fills the space by flex instead of
@@ -1066,13 +1101,17 @@ export function AppShell({
 
       {!sharedView && (
         <>
-          <ImportPanel />
-          <CommandPalette
-            open={palette.open}
-            onOpenChange={palette.setOpen}
-            targets={paletteTargets.map((item) => ({ to: item.to, label: item.label }))}
-          />
-          {isDeveloperModeUnlocked() && state.settings.developerMode && <DeveloperDashboard />}
+          <Suspense fallback={null}>
+            {importMounted && <ImportPanel />}
+            {paletteMounted && (
+              <CommandPalette
+                open={palette.open}
+                onOpenChange={palette.setOpen}
+                targets={paletteTargets.map((item) => ({ to: item.to, label: item.label }))}
+              />
+            )}
+            {isDeveloperModeUnlocked() && state.settings.developerMode && <DeveloperDashboard />}
+          </Suspense>
         </>
       )}
     </div>

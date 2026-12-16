@@ -98,6 +98,7 @@ export function LengthDetailControl({
         </div>
 
         <Slider
+          aria-label="Length / detail"
           value={[value]}
           onValueChange={handleSliderChange}
           min={min}

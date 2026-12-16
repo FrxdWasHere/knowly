@@ -384,7 +384,8 @@ function ModulePrompter() {
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="size-8"
+                      className="size-11"
+                      aria-label={`Delete blurb ${b.title || ""}`.trim()}
                       onClick={() => removeBlurb(b.id)}
                     >
                       <Trash2 className="size-3.5" />

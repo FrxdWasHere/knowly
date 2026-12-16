@@ -59,8 +59,7 @@ export interface Section {
 export const DOCX_MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024;
 export const DOCX_MAX_FILE_SIZE_MB = 25;
 
-const DOCX_TOO_LARGE =
-  `This Word file is too large to open (over ${DOCX_MAX_FILE_SIZE_MB} MB). Split it into smaller files and try again.`;
+const DOCX_TOO_LARGE = `This Word file is too large to open (over ${DOCX_MAX_FILE_SIZE_MB} MB). Split it into smaller files and try again.`;
 const DOCX_IMAGE_ONLY =
   "This document appears to contain mostly images, which can't be read as text. Add alt text to the images in Word, or use a document with selectable text instead.";
 const DOCX_CORRUPT =
@@ -163,7 +162,10 @@ function tidy(text: string): string {
 }
 
 function titleFromName(name: string): string {
-  return name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim();
+  return name
+    .replace(/\.[^/.]+$/, "")
+    .replace(/[_-]+/g, " ")
+    .trim();
 }
 
 function buildSectionsWithCount(text: string): { sections: Section[]; total: number } {
@@ -324,12 +326,32 @@ export async function extractFromPDF(file: File): Promise<ExtractedContent> {
   };
 }
 
+const ZIP_MAX_INFLATED_BYTES = 50 * 1024 * 1024;
+const ZIP_MAX_PART_BYTES = 10 * 1024 * 1024;
+
+/** Zip-bomb guard: reject archives whose inflated XML is huge, using
+ * JSZip's recorded uncompressed sizes before inflating anything. */
+function assertZipInflationCap(zip: { files: Record<string, unknown> }): void {
+  let total = 0;
+  for (const entry of Object.values(zip.files)) {
+    const size = (entry as { _data?: { uncompressedSize?: number } })?._data?.uncompressedSize;
+    if (typeof size !== "number") continue;
+    if (size > ZIP_MAX_PART_BYTES)
+      throw new Error("This file expands to too much content to open safely.");
+    total += size;
+    if (total > ZIP_MAX_INFLATED_BYTES)
+      throw new Error("This file expands to too much content to open safely.");
+  }
+}
+
 async function readZipText(
   file: File,
   pick: (entries: string[]) => string[],
 ): Promise<{ text: string; count: number }> {
   const JSZip = (await import("jszip")).default;
+  if (file.size > DOCX_MAX_FILE_SIZE_BYTES) throw new Error(DOCX_TOO_LARGE);
   const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  assertZipInflationCap(zip);
   const entries = pick(Object.keys(zip.files)).sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true }),
   );
@@ -363,10 +385,13 @@ async function sniffDocxMagic(file: File): Promise<"zip" | "ole" | "other"> {
 async function loadDocxZip(buffer: ArrayBuffer): Promise<JSZip> {
   const JSZipLib = (await import("jszip")).default;
   try {
-    return await JSZipLib.loadAsync(buffer);
+    const zip = await JSZipLib.loadAsync(buffer);
+    assertZipInflationCap(zip);
+    return zip;
   } catch (error) {
     // A ZipCrypto-encrypted entry throws at load time ("Encrypted zip are
     // not supported") — that is password protection, not corruption.
+    if (error instanceof Error && /expands to too much/.test(error.message)) throw error;
     if (error instanceof Error && /encrypted/i.test(error.message)) {
       throw new Error(DOCX_PROTECTED);
     }
@@ -396,14 +421,16 @@ function stripVanishRuns(xml: string): string {
 }
 
 function mathRunText(xml: string): string {
-  return Array.from(xml.matchAll(/<m:t>([\s\S]*?)<\/m:t>/g))
-    .map((match) => decodeEntities(match[1]))
-    .join(" ")
-    .replace(/\s+/g, " ")
-    // A script marker belongs to the run before it: "x ^{2}" reads as
-    // "x^{2}", and the same for subscripts.
-    .replace(/\s+([_^]\{)/g, "$1")
-    .trim();
+  return (
+    Array.from(xml.matchAll(/<m:t>([\s\S]*?)<\/m:t>/g))
+      .map((match) => decodeEntities(match[1]))
+      .join(" ")
+      .replace(/\s+/g, " ")
+      // A script marker belongs to the run before it: "x ^{2}" reads as
+      // "x^{2}", and the same for subscripts.
+      .replace(/\s+([_^]\{)/g, "$1")
+      .trim()
+  );
 }
 
 /**
@@ -561,9 +588,7 @@ function parseNumbering(xml: string | null): NumberingModel {
     /<w:abstractNum\b[^>]*w:abstractNumId="(\d+)"[^>]*>([\s\S]*?)<\/w:abstractNum>/g,
   )) {
     const levels = new Map<number, NumLevel>();
-    for (const lvl of a[2].matchAll(
-      /<w:lvl\b[^>]*w:ilvl="(\d+)"[^>]*>([\s\S]*?)<\/w:lvl>/g,
-    )) {
+    for (const lvl of a[2].matchAll(/<w:lvl\b[^>]*w:ilvl="(\d+)"[^>]*>([\s\S]*?)<\/w:lvl>/g)) {
       levels.set(Number(lvl[1]), {
         format: lvl[2].match(/<w:numFmt\b[^>]*w:val="([^"]*)"/)?.[1] ?? "decimal",
         text: lvl[2].match(/<w:lvlText\b[^>]*w:val="([^"]*)"/)?.[1] ?? "",
@@ -582,8 +607,19 @@ function parseNumbering(xml: string | null): NumberingModel {
 
 function toRoman(n: number): string {
   const table: [number, string][] = [
-    [1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"],
-    [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"],
+    [1000, "M"],
+    [900, "CM"],
+    [500, "D"],
+    [400, "CD"],
+    [100, "C"],
+    [90, "XC"],
+    [50, "L"],
+    [40, "XL"],
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"],
   ];
   let out = "";
   let rest = Math.max(1, n);
@@ -599,9 +635,9 @@ function toRoman(n: number): string {
 function formatCounter(format: string, n: number): string {
   switch (format) {
     case "lowerLetter":
-      return String.fromCharCode(96 + (((n - 1) % 26) + 26) % 26 + 1);
+      return String.fromCharCode(96 + ((((n - 1) % 26) + 26) % 26) + 1);
     case "upperLetter":
-      return String.fromCharCode(64 + (((n - 1) % 26) + 26) % 26 + 1);
+      return String.fromCharCode(64 + ((((n - 1) % 26) + 26) % 26) + 1);
     case "lowerRoman":
       return toRoman(n).toLowerCase();
     case "upperRoman":
@@ -675,25 +711,18 @@ interface DocxContext {
 function inlineText(xml: string, ctx: DocxContext): string {
   // Fallback path only: drop text-box fallback duplicates (finding 3).
   let out = preprocessDocxXml(stripElement(xml, "mc:Fallback"));
-  out = out.replace(
-    /<w:drawing>[\s\S]*?<\/w:drawing>|<w:pict>[\s\S]*?<\/w:pict>/g,
-    (block) => {
-      const descr =
-        block.match(/<wp:docPr\b[^>]*\bdescr="([^"]*)"/)?.[1] ??
-        block.match(/\balt="([^"]*)"/)?.[1];
-      return descr ? `[Image: ${decodeEntities(descr)}]` : "[Image]";
-    },
-  );
-  out = out.replace(
-    /<w:hyperlink\b([^>]*)>([\s\S]*?)<\/w:hyperlink>/g,
-    (_match, attrs, inner) => {
-      const id = (attrs as string).match(/\br:id="([^"]*)"/)?.[1];
-      const rel = id ? ctx.rels.get(id) : undefined;
-      const text = inlineText(inner as string, ctx);
-      if (rel && rel.target && text && text !== rel.target) return `${text} (${rel.target})`;
-      return text;
-    },
-  );
+  out = out.replace(/<w:drawing>[\s\S]*?<\/w:drawing>|<w:pict>[\s\S]*?<\/w:pict>/g, (block) => {
+    const descr =
+      block.match(/<wp:docPr\b[^>]*\bdescr="([^"]*)"/)?.[1] ?? block.match(/\balt="([^"]*)"/)?.[1];
+    return descr ? `[Image: ${decodeEntities(descr)}]` : "[Image]";
+  });
+  out = out.replace(/<w:hyperlink\b([^>]*)>([\s\S]*?)<\/w:hyperlink>/g, (_match, attrs, inner) => {
+    const id = (attrs as string).match(/\br:id="([^"]*)"/)?.[1];
+    const rel = id ? ctx.rels.get(id) : undefined;
+    const text = inlineText(inner as string, ctx);
+    if (rel && rel.target && text && text !== rel.target) return `${text} (${rel.target})`;
+    return text;
+  });
   const noteRef = (kind: "footnote" | "endnote") => (_match: string, id: string) => {
     const n = Number(id);
     const notes = kind === "footnote" ? ctx.footnotes : ctx.endnotes;
@@ -702,14 +731,8 @@ function inlineText(xml: string, ctx: DocxContext): string {
     if (!numbers.has(n)) numbers.set(n, ctx.nextNoteNumber++);
     return `[^${numbers.get(n)}]`;
   };
-  out = out.replace(
-    /<w:footnoteReference\b[^>]*\bw:id="(\d+)"[^>]*\/>/g,
-    noteRef("footnote"),
-  );
-  out = out.replace(
-    /<w:endnoteReference\b[^>]*\bw:id="(\d+)"[^>]*\/>/g,
-    noteRef("endnote"),
-  );
+  out = out.replace(/<w:footnoteReference\b[^>]*\bw:id="(\d+)"[^>]*\/>/g, noteRef("footnote"));
+  out = out.replace(/<w:endnoteReference\b[^>]*\bw:id="(\d+)"[^>]*\/>/g, noteRef("endnote"));
   out = out
     .replace(/<w:tab[^>]*\/>/g, "\t")
     .replace(/<w:cr[^>]*\/>/g, "\n")
@@ -1130,9 +1153,7 @@ async function mammothToHtml(buffer: ArrayBuffer): Promise<string> {
     return (await mammoth.convertToHtml({ arrayBuffer: buffer }, options)).value;
   } catch (error) {
     if (error instanceof Error && error.message.includes("Could not find file in options")) {
-      const nodeBuffer = (
-        globalThis as { Buffer?: { from(data: ArrayBuffer): unknown } }
-      ).Buffer;
+      const nodeBuffer = (globalThis as { Buffer?: { from(data: ArrayBuffer): unknown } }).Buffer;
       if (nodeBuffer) {
         const input = { buffer: nodeBuffer.from(buffer) } as unknown as Parameters<
           typeof mammoth.convertToHtml
@@ -1349,7 +1370,9 @@ export async function extractDocument(file: File): Promise<ExtractedContent> {
     return extractFromText(file);
   }
   if (name.endsWith(".doc") || name.endsWith(".ppt")) {
-    throw new Error("Legacy .doc and .ppt files are not supported — save them as .docx or .pptx first.");
+    throw new Error(
+      "Legacy .doc and .ppt files are not supported — save them as .docx or .pptx first.",
+    );
   }
   // Last resort: treat it as text if the browser can decode it.
   return extractFromText(file);

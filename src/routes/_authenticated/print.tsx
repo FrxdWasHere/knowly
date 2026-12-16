@@ -15,7 +15,7 @@ import {
   type LucideIcon,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDownToLine } from "lucide-react";
 import { AppPage } from "@/components/app-page";
@@ -26,10 +26,24 @@ import { MarginControl } from "@/components/print/print-margin-control";
 import { MultiPaperConfig } from "@/components/print/multi-paper-config";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
-import { CoursePrintStudio } from "@/components/print/course-print-studio";
-import { ModulePrintStudio } from "@/components/print/module-print-studio";
-import { DeckFlashcardsStudio } from "@/components/print/deck-flashcards-studio";
-import { CheatSheetPrintStudio } from "@/components/print/cheat-sheet-studio";
+// One studio renders at a time; lazy-load each so the print route does
+// not ship all four papers + markdown/KaTeX up front.
+const CoursePrintStudio = lazy(() =>
+  import("@/components/print/course-print-studio").then((m) => ({ default: m.CoursePrintStudio })),
+);
+const ModulePrintStudio = lazy(() =>
+  import("@/components/print/module-print-studio").then((m) => ({ default: m.ModulePrintStudio })),
+);
+const DeckFlashcardsStudio = lazy(() =>
+  import("@/components/print/deck-flashcards-studio").then((m) => ({
+    default: m.DeckFlashcardsStudio,
+  })),
+);
+const CheatSheetPrintStudio = lazy(() =>
+  import("@/components/print/cheat-sheet-studio").then((m) => ({
+    default: m.CheatSheetPrintStudio,
+  })),
+);
 import { ShareButton } from "@/components/share/share-button";
 import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
 import { Button } from "@/components/ui/button";
@@ -496,18 +510,20 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
         </div>
       ) : (
         <>
-          {type === "module" && pickedModule && (
-            <ModulePrintStudio module={pickedModule} sidebarTop={picker(tab.hint)} />
-          )}
-          {type === "course" && pickedCourse && (
-            <CoursePrintStudio course={pickedCourse} sidebarTop={picker(tab.hint)} />
-          )}
-          {type === "flashcard" && pickedDeck && (
-            <DeckFlashcardsStudio deck={pickedDeck} sidebarTop={picker(tab.hint)} />
-          )}
-          {type === "cheat-sheet" && pickedSheet && (
-            <CheatSheetPrintStudio sheet={pickedSheet} sidebarTop={picker(tab.hint)} />
-          )}
+          <Suspense fallback={null}>
+            {type === "module" && pickedModule && (
+              <ModulePrintStudio module={pickedModule} sidebarTop={picker(tab.hint)} />
+            )}
+            {type === "course" && pickedCourse && (
+              <CoursePrintStudio course={pickedCourse} sidebarTop={picker(tab.hint)} />
+            )}
+            {type === "flashcard" && pickedDeck && (
+              <DeckFlashcardsStudio deck={pickedDeck} sidebarTop={picker(tab.hint)} />
+            )}
+            {type === "cheat-sheet" && pickedSheet && (
+              <CheatSheetPrintStudio sheet={pickedSheet} sidebarTop={picker(tab.hint)} />
+            )}
+          </Suspense>
         </>
       )}
     </div>
@@ -1153,6 +1169,7 @@ function PrintExamPage() {
                   </Button>
                 )}
                 <Switch
+                  aria-label="Shuffle questions"
                   checked={shuffle}
                   disabled={Boolean(fromPaper)}
                   onCheckedChange={setShuffle}
@@ -1466,6 +1483,7 @@ function PrintExamPage() {
               <div className="space-y-2">
                 <Label className="text-xs">Answer lines: {options.answerLines}</Label>
                 <Slider
+                  aria-label="Points per question"
                   className="mt-3"
                   min={1}
                   max={8}
@@ -1505,6 +1523,7 @@ function PrintExamPage() {
               <div key={key} className="flex items-center justify-between">
                 <Label className="text-xs">{label}</Label>
                 <Switch
+                  aria-label={label}
                   checked={options[key]}
                   onCheckedChange={(v) => set({ [key]: v } as Partial<ExamOptions>)}
                 />
@@ -1531,7 +1550,7 @@ function PrintExamPage() {
                 <Label onClick={() => setEditing(!editing)} className="cursor-pointer text-xs">
                   Edit on paper
                 </Label>
-                <Switch checked={editing} onCheckedChange={setEditing} />
+                <Switch aria-label="Edit on paper" checked={editing} onCheckedChange={setEditing} />
               </div>
             </div>
             {editing && (

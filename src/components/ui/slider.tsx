@@ -28,11 +28,11 @@ function Slider({
   disabled?: boolean;
   id?: string;
   className?: string;
-  "aria-label"?: string;
+  "aria-label": string;
 }) {
   return (
     <AstryxSlider
-      label={props["aria-label"] ?? "Value"}
+      label={props["aria-label"]}
       isLabelHidden
       valueDisplay="none"
       value={value?.[0] ?? min}

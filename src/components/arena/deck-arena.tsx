@@ -498,6 +498,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
             }}
           >
             <Input
+              aria-label="Your answer"
               ref={answerInput}
               autoFocus={!coarsePointer}
               enterKeyHint="go"

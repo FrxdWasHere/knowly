@@ -2553,7 +2553,10 @@ function PaperMarkdown({
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeKatex, createReadingHighlightPlugin([], suggestedHighlights)]}
+        rehypePlugins={[
+          [rehypeKatex, { maxSize: 20, maxExpand: 500 }],
+          createReadingHighlightPlugin([], suggestedHighlights),
+        ]}
       >
         {markdown}
       </ReactMarkdown>

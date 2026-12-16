@@ -42,6 +42,7 @@ import { AppPage } from "@/components/app-page";
 import { SocialAvatar } from "@/components/social/social-avatar";
 import { VerifiedBadge } from "@/components/social/profile-chip";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   ChatComposer,
   ChatHeaderBar,
@@ -2136,20 +2137,18 @@ function ChatPage() {
       />
 
       {reportTarget && (
-        <div
-          className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Report"
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setReportTarget(null);
+          }}
         >
-          <div className="anim-pop w-full max-w-sm rounded-[28px] border border-border bg-surface p-6 shadow-overlay sm:p-7">
-            <h2 className="font-display text-xl font-semibold tracking-tight">
-              Report {reportTarget.message ? "message" : "person"}
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          <DialogContent className="max-w-sm">
+            <DialogTitle>Report {reportTarget.message ? "message" : "person"}</DialogTitle>
+            <DialogDescription>
               Choose a reason. Reports go to a moderator — the person won&apos;t know you reported
               them.
-            </p>
+            </DialogDescription>
             <div className="mt-4 space-y-1" role="radiogroup" aria-label="Report reason">
               {CHAT_REPORT_REASONS.map((reason) => (
                 <label
@@ -2175,8 +2174,8 @@ function ChatPage() {
                 Report
               </Button>
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

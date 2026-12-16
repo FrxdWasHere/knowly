@@ -116,7 +116,7 @@ function ToggleRow({
         <p className="text-xs font-medium">{label}</p>
         <p className="text-[11px] leading-4 text-muted-foreground">{description}</p>
       </div>
-      <Switch checked={checked} onCheckedChange={onChange} />
+      <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
     </div>
   );
 }
@@ -147,6 +147,7 @@ function SliderRow({
         </span>
       </div>
       <Slider
+        aria-label={label}
         className="mt-2.5"
         min={-4}
         max={4}

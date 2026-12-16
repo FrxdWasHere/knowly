@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSafeColor } from "./safe-url";
 import { DECK_COLORS } from "./defaults";
 import { questionSchema, validateDeckJson } from "./schema";
 import { createId } from "./id";
@@ -13,7 +14,10 @@ export const moduleSchema = z.object({
   description: z.string().optional(),
   difficulty: z.number().min(1).max(3).optional(),
   emoji: z.string().optional(),
-  color: z.string().optional(),
+  color: z
+    .string()
+    .optional()
+    .transform((v) => (isSafeColor(v) ? v : undefined)),
   tags: z.array(z.string()).default([]),
   isSTEM: z.boolean().optional(),
   needsEquations: z.boolean().optional(),

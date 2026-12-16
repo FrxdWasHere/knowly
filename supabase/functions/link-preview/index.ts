@@ -90,7 +90,9 @@ function decodeHtmlEntities(text: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&#(\d+);/g, (_m: string, code: string) => {
       const n = Number(code);
-      return Number.isFinite(n) ? String.fromCodePoint(n) : "";
+      return Number.isFinite(n) && n >= 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff)
+        ? String.fromCodePoint(n)
+        : "";
     });
 }
 
@@ -191,9 +193,11 @@ function isBlockedHost(hostname: string): boolean {
  * no credentials and only meta tags are returned).
  */
 async function resolvesToBlocked(hostname: string): Promise<boolean> {
-  const resolveDns = (Deno as unknown as {
-    resolveDns?: (host: string, type: string) => Promise<string[]>;
-  }).resolveDns;
+  const resolveDns = (
+    Deno as unknown as {
+      resolveDns?: (host: string, type: string) => Promise<string[]>;
+    }
+  ).resolveDns;
   if (!resolveDns || isBlockedIpv4(hostname) || hostname.includes(":")) return false;
   try {
     const [a, aaaa] = await Promise.all([
@@ -297,10 +301,7 @@ Deno.serve(async (req: Request) => {
   // Cache first (best-effort: a missing table or missing secrets just skips it).
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  const cache =
-    supabaseUrl && serviceKey
-      ? createClient(supabaseUrl, serviceKey)
-      : null;
+  const cache = supabaseUrl && serviceKey ? createClient(supabaseUrl, serviceKey) : null;
   if (cache) {
     try {
       const { data } = await cache

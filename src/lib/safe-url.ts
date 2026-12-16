@@ -20,3 +20,28 @@ export function isSafeVoiceUrl(value: string | null | undefined): value is strin
   if (value.startsWith("data:audio/")) return true;
   return isSafeHttpsUrl(value);
 }
+
+const HEX_COLOR = /^#[0-9a-fA-F]{3,8}$/;
+const CSS_VAR_COLOR = /^var\(--[a-zA-Z0-9-]+\)$/;
+
+/**
+ * Colour allowlist for imported/shared content. A free-form colour
+ * string reaching style={{background}} or an interpolated stylesheet
+ * is CSS injection (url(...) trackers, rule breakout); only hex and
+ * internal CSS variables may pass.
+ */
+export function isSafeColor(value: string | null | undefined): value is string {
+  return typeof value === "string" && (HEX_COLOR.test(value) || CSS_VAR_COLOR.test(value));
+}
+
+export function safeColor(value: string | null | undefined, fallback: string): string {
+  return isSafeColor(value) ? value : fallback;
+}
+
+/** Wallpaper/avatar data URLs: raster images only, never svg/html. */
+export function isSafeImageDataUrl(value: string | null | undefined): value is string {
+  return (
+    typeof value === "string" &&
+    /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value)
+  );
+}

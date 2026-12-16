@@ -34,7 +34,6 @@ import {
 } from "lucide-react";
 import { Stepper, Step } from "@astryxdesign/core/Stepper";
 import { Progress } from "@/components/ui/progress";
-import QRCode from "qrcode";
 import {
   acceptFriendRequest,
   claimUsername,
@@ -541,7 +540,8 @@ function Onboarding() {
       return;
     }
     let alive = true;
-    QRCode.toDataURL(myInviteCode, { margin: 1, width: 168 })
+    import("qrcode")
+      .then(({ default: QRCode }) => QRCode.toDataURL(myInviteCode, { margin: 1, width: 168 }))
       .then((url) => {
         if (alive) setMyInviteQr(url);
       })

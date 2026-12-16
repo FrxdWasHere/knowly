@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { validateChatFile } from "./social/chat-express";
 import { legacyChatAttachmentPath } from "./social/chat-attachments";
-import { isSafeHttpsUrl, isSafeVoiceUrl } from "./safe-url";
+import { isSafeColor, isSafeHttpsUrl, isSafeImageDataUrl, isSafeVoiceUrl } from "./safe-url";
 
 describe("SEC-09 chat file validation", () => {
   it("refuses html/svg/xhtml/xml by extension and by MIME", () => {
@@ -58,5 +58,20 @@ describe("SEC-36 safe URL allowlist", () => {
     expect(isSafeVoiceUrl("data:audio/webm;base64,AAAA")).toBe(true);
     expect(isSafeVoiceUrl("data:text/html;base64,AAAA")).toBe(false);
     expect(isSafeVoiceUrl("https://example.com/v.webm")).toBe(true);
+  });
+});
+
+describe("pack pass: colour and wallpaper allowlists", () => {
+  it("accepts hex and internal CSS vars only", () => {
+    expect(isSafeColor("#5fd38a")).toBe(true);
+    expect(isSafeColor("var(--deck-3)")).toBe(true);
+    expect(isSafeColor("url(http://192.168.1.1/track)")).toBe(false);
+    expect(isSafeColor("red} } body{background:url(x)}")).toBe(false);
+    expect(isSafeColor("expression(alert(1))")).toBe(false);
+  });
+  it("accepts raster data URLs only for wallpaper", () => {
+    expect(isSafeImageDataUrl("data:image/png;base64,iVBORw0KGgo=")).toBe(true);
+    expect(isSafeImageDataUrl("data:image/svg+xml;base64,PHN2Zz4=")).toBe(false);
+    expect(isSafeImageDataUrl('x"),url(http://192.168.1.1/y')).toBe(false);
   });
 });
