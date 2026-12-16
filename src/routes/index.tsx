@@ -1502,6 +1502,8 @@ function FeatureTabs({ openApp, authLoading }: { openApp: () => void; authLoadin
           Look inside before you sign up for anything.
         </h2>
         <TabList
+          role="tablist"
+          aria-label="Knowly features"
           value={tab}
           onChange={(next) => {
             setTab(next as (typeof FEATURE_TABS)[number]["id"]);
@@ -1511,7 +1513,13 @@ function FeatureTabs({ openApp, authLoading }: { openApp: () => void; authLoadin
           className="mt-8 flex-wrap"
         >
           {FEATURE_TABS.map((t) => (
-            <Tab key={t.id} value={t.id} label={t.label} panelId="feature-panel" />
+            <Tab
+              key={t.id}
+              id={`feature-tab-${t.id}`}
+              value={t.id}
+              label={t.label}
+              panelId="feature-panel"
+            />
           ))}
         </TabList>
         <div

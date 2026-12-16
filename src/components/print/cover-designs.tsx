@@ -101,7 +101,7 @@ export function coverDesign(
         surface: [
           `linear-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px)`,
           `linear-gradient(90deg, rgba(255, 255, 255, 0.09) 1px, transparent 1px)`,
-          mix(accent, 24, "#0a2a41"),
+          `linear-gradient(${mix(accent, 24, "#0a2a41")}, ${mix(accent, 24, "#0a2a41")})`,
         ].join(", "),
         ink: "#eaf4ff",
         muted: "rgba(234, 244, 255, 0.7)",

@@ -52,7 +52,7 @@ html [data-astryx-theme="neutral"] {
   --color-background-surface: #ffffff;
   --color-background-teal: #35d3992e;
   --color-background-yellow: #ffe66d2e;
-  --color-border: #ddd9cf;
+  --color-border: var(--border);
   --color-border-blue: #60a5fa;
   --color-border-control: #8d8579;
   --color-border-cyan: #60a5fa;
@@ -382,7 +382,7 @@ html.dark [data-astryx-theme="neutral"] {
   --color-background-surface: #151310;
   --color-background-teal: #35d39933;
   --color-background-yellow: #ffe66d33;
-  --color-border: #151310;
+  --color-border: var(--border);
   --color-border-blue: #60a5fa;
   --color-border-control: #78746d;
   --color-border-cyan: #60a5fa;

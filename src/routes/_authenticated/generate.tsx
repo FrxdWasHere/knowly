@@ -385,6 +385,7 @@ function GeneratePage() {
                 </span>
               </div>
               <AstryxTextArea
+                id="material"
                 label="Study material"
                 isLabelHidden
                 value={material}

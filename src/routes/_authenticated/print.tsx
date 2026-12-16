@@ -1528,10 +1528,10 @@ function PrintExamPage() {
                     Undo all edits
                   </Button>
                 )}
-                <Label htmlFor="edit-paper" className="text-xs">
+                <Label onClick={() => setEditing(!editing)} className="cursor-pointer text-xs">
                   Edit on paper
                 </Label>
-                <Switch id="edit-paper" checked={editing} onCheckedChange={setEditing} />
+                <Switch checked={editing} onCheckedChange={setEditing} />
               </div>
             </div>
             {editing && (

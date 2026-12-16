@@ -145,7 +145,11 @@ function themePreviewWash(theme: PreviewTheme): CSSProperties {
       };
 
     case "sunset":
-      return { backgroundImage: `${hatch(tint(18))}, ${fade}` };
+      // Preview must match the actual Sunset paper wash in styles.css
+      // (.paper-theme-sunset .print-page), gradient and all.
+      return {
+        backgroundImage: `linear-gradient(135deg, ${soft}, ${accent} 50%, #4c1d95)`,
+      };
 
     case "ocean":
       return {

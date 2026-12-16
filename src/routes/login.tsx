@@ -710,7 +710,7 @@ function LoginPage() {
                       ref={messageRef}
                       tabIndex={-1}
                       role="status"
-                      className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-[calc(var(--radius)+2px)]"
+                      className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-2xl"
                     >
                       <Banner status="success" title={message} />
                     </div>

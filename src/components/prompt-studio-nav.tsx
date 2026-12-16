@@ -1,4 +1,5 @@
 import { ClickableCard } from "@astryxdesign/core/ClickableCard";
+import { useNavigate } from "@tanstack/react-router";
 
 import { cn } from "@/lib/utils";
 
@@ -15,6 +16,7 @@ const MODES = [
 ] as const;
 
 export function PromptStudioNav({ active }: { active: (typeof MODES)[number]["id"] }) {
+  const navigate = useNavigate();
   return (
     <section className="panel p-5 sm:p-6" aria-label="Prompt Studio output type">
       <p className="eyebrow px-1">What are you making?</p>
@@ -23,7 +25,10 @@ export function PromptStudioNav({ active }: { active: (typeof MODES)[number]["id
           <ClickableCard
             key={mode.id}
             label={`${mode.label} — ${mode.description}`}
-            href={mode.to}
+            aria-current={active === mode.id ? "page" : undefined}
+            onClick={() => {
+              if (active !== mode.id) void navigate({ to: mode.to });
+            }}
             padding={3}
             variant={active === mode.id ? "default" : "muted"}
             className={cn("min-h-14 text-center", active === mode.id && "ring-1 ring-primary/50")}

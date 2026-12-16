@@ -12,12 +12,14 @@ export function SocialAvatar({
   avatarImage,
   displayName,
   size = "md",
+  shape = "rounded",
   className,
 }: {
   avatarEmoji: string;
   avatarImage: string | null | undefined;
   displayName: string;
   size?: "sm" | "md" | "lg";
+  shape?: "rounded" | "circle";
   className?: string;
 }) {
   const px = size === "sm" ? 36 : size === "lg" ? 64 : 48;
@@ -29,7 +31,7 @@ export function SocialAvatar({
         src={avatarImage ?? undefined}
         name={displayName}
         size={px as 36 | 48 | 64}
-        shape="rounded"
+        shape={shape}
         tooltip={false}
         className={cn("shrink-0 border border-border shadow-sheet", className)}
       />
@@ -39,7 +41,8 @@ export function SocialAvatar({
     <span
       aria-hidden
       className={cn(
-        "grid shrink-0 place-items-center rounded-2xl border border-border bg-primary/10 shadow-sheet",
+        "grid shrink-0 place-items-center border border-border bg-primary/10 shadow-sheet",
+        shape === "circle" ? "rounded-full" : "rounded-2xl",
         sizeClass,
         className,
       )}
