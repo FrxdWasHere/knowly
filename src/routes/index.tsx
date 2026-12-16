@@ -1,7 +1,14 @@
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
+  ArrowUp,
   ArrowUpRight,
   BookOpen,
   Check,
@@ -23,6 +30,10 @@ import {
   Trophy,
   Users,
   WifiOff,
+  Scissors,
+  Swords,
+  X,
+  ZoomIn,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { InstallAppButton } from "@/components/app-install";
@@ -30,7 +41,6 @@ import { CopyrightNotice } from "@/components/copyright-notice";
 import { LandingDeveloperHatch } from "@/components/landing-developer-hatch";
 import { PaperTexture } from "@/components/paper-texture";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { useAppliedDark } from "@/hooks/use-applied-dark";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
@@ -64,15 +74,7 @@ const LANDING_SHOTS = import.meta.glob<string>("../assets/landing/*.webp", {
   import: "default",
 });
 
-function landingShot(file: string, dark = false): string | undefined {
-  // Prefer a dark capture in dark mode (dashboard-dark.webp beside
-  // dashboard.webp) when one has been dropped in; until then the light
-  // capture gets a frame treatment below instead of glaring.
-  if (dark) {
-    const darkFile = file.replace(/\.webp$/, "-dark.webp");
-    const darkKey = Object.keys(LANDING_SHOTS).find((path) => path.endsWith(`/${darkFile}`));
-    if (darkKey) return LANDING_SHOTS[darkKey];
-  }
+function landingShot(file: string): string | undefined {
   const key = Object.keys(LANDING_SHOTS).find((path) => path.endsWith(`/${file}`));
   return key ? LANDING_SHOTS[key] : undefined;
 }
@@ -108,9 +110,11 @@ export const Route = createFileRoute("/")({
 });
 
 const NAV_LINKS = [
-  ["#how-it-works", "How it works"],
+  ["#explore", "Explore"],
   ["#what-you-get", "What you get"],
+  ["#how-it-works", "How it works"],
   ["#privacy", "Privacy"],
+  ["#compatibility", "Compatibility"],
   ["#faq", "FAQ"],
 ] as const;
 
@@ -141,6 +145,62 @@ function Landing() {
   const [hatchOpen, setHatchOpen] = useState(false);
   const potatoMode = state.settings.potatoMode;
   const calmTexture = potatoMode || state.settings.reducedMotion;
+  const [activeSection, setActiveSection] = useState<string>("");
+  const [showTop, setShowTop] = useState(false);
+  // Sticky section indicator + back-to-top visibility + scroll reveals.
+  useEffect(() => {
+    const onScroll = () => setShowTop(window.scrollY > 900);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    const sections = NAV_LINKS.map(([href]) => document.querySelector(href)).filter(
+      (el): el is Element => Boolean(el),
+    );
+    const spy = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) setActiveSection(`#${e.target.id}`);
+      },
+      { rootMargin: "-30% 0px -60% 0px" },
+    );
+    sections.forEach((el) => spy.observe(el));
+    const reveals = document.querySelectorAll("[data-reveal]");
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let revealObs: IntersectionObserver | undefined;
+    // Keep reveal state in sync with both the app settings and the OS
+    // preference: when observation stops (Potato Mode, app reduced motion
+    // or OS reduced motion) the hiding class comes off so no section can
+    // be stranded transparent, and when motion is allowed again
+    // observation resumes for sections not yet revealed.
+    const syncReveals = () => {
+      revealObs?.disconnect();
+      revealObs = undefined;
+      if (calmTexture || motionQuery.matches) {
+        reveals.forEach((el) => el.classList.remove("kx-reveal"));
+        return;
+      }
+      revealObs = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries)
+            if (e.isIntersecting) {
+              e.target.classList.add("kx-in");
+              revealObs?.unobserve(e.target);
+            }
+        },
+        { threshold: 0.08 },
+      );
+      reveals.forEach((el) => {
+        el.classList.add("kx-reveal");
+        if (!el.classList.contains("kx-in")) revealObs?.observe(el);
+      });
+    };
+    syncReveals();
+    motionQuery.addEventListener("change", syncReveals);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      spy.disconnect();
+      motionQuery.removeEventListener("change", syncReveals);
+      revealObs?.disconnect();
+    };
+  }, [calmTexture]);
 
   const tapPreviewControl = () => {
     if (hatchTaps >= 6) {
@@ -200,7 +260,10 @@ function Landing() {
   }, [landingRedirect, navigate]);
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-background text-foreground">
+    <div
+      className={`min-h-screen overflow-x-clip bg-background text-foreground ${calmTexture ? "kx-calm" : ""}`}
+    >
+      <style>{KX_CSS}</style>
       {/* Floating sheet header, inset like the app shell's header bar. */}
       <header className="sticky top-3 z-40 px-3 sm:px-5">
         <div className="panel mx-auto flex max-w-6xl items-center gap-1.5 px-3 py-2 sm:gap-3 sm:px-4">
@@ -225,7 +288,8 @@ function Landing() {
               <a
                 key={href}
                 href={href}
-                className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-3.5 text-sm font-semibold text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground ${FOCUS_RING}`}
+                aria-current={activeSection === href ? "true" : undefined}
+                className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-3.5 text-sm font-semibold transition-paper hover:bg-surface-2 hover:text-foreground ${FOCUS_RING} ${activeSection === href ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}
               >
                 {label}
               </a>
@@ -323,8 +387,16 @@ function Landing() {
 
       <main>
         {/* Hero */}
-        <section className="relative isolate overflow-hidden px-5 pb-16 pt-12 sm:px-8 sm:pb-20 sm:pt-16">
+        <section className="relative isolate overflow-hidden px-5 pb-24 pt-12 sm:px-8 sm:pb-32 sm:pt-16">
           <PaperTexture calm={calmTexture} />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+          >
+            <div className="kx-blob absolute -left-24 top-0 size-96 rounded-full bg-primary/20 blur-3xl" />
+            <div className="kx-blob absolute right-0 top-24 size-[28rem] rounded-full bg-accent/20 blur-3xl [animation-delay:-6s]" />
+            <div className="kx-blob absolute bottom-0 left-1/3 size-72 rounded-full bg-block-lemon opacity-40 blur-3xl [animation-delay:-11s]" />
+          </div>
           <div className="relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[0.92fr_1.08fr] lg:gap-14">
             <div className="anim-fade-up max-w-xl">
               <p className="chip">
@@ -353,7 +425,8 @@ function Landing() {
                   </svg>
                 </span>
               </h1>
-              <p className="mt-6 max-w-lg text-lg leading-8 text-muted-foreground">
+              <RotatingLine calm={calmTexture} />
+              <p className="mt-4 max-w-lg text-lg leading-8 text-muted-foreground">
                 No lectures about “unlocking your potential.” Just the notes, flashcards, and
                 reviews you need, in one place, built by someone who’s in this with you. Create a
                 free account to sync across devices, or keep your study space local. Knowly is free
@@ -401,10 +474,13 @@ function Landing() {
               </span>
               <span
                 aria-hidden="true"
-                className="landing-float-chip chip absolute -bottom-4 left-10 z-10 hidden rotate-[-1deg] bg-block-lemon px-3.5 py-2 text-[13px] font-semibold text-ink shadow-lift lg:inline-flex"
+                className="landing-float-chip chip absolute -bottom-4 right-16 z-10 hidden rotate-[-1deg] bg-block-lemon px-3.5 py-2 text-[13px] font-semibold text-ink shadow-lift lg:inline-flex"
               >
                 <Sparkles className="size-3.5" /> Free forever · 0 trackers
               </span>
+              <div className="absolute -bottom-12 -left-6 z-20 hidden rotate-[-4deg] lg:block">
+                <LiveCard />
+              </div>
               <ScreenshotSlot
                 file="dashboard.webp"
                 label="Knowly dashboard"
@@ -419,6 +495,10 @@ function Landing() {
         </section>
 
         <SubjectMarquee calm={potatoMode || state.settings.reducedMotion} />
+
+        <TryReview />
+
+        <FeatureTabs openApp={openApp} authLoading={authLoading} />
 
         {/* Workspace overview */}
         <section className="px-5 py-16 sm:px-8 sm:py-24">
@@ -474,6 +554,7 @@ function Landing() {
               label="Deck library"
               alt="The Knowly deck library, showing study decks with subjects and card counts."
               caption="Every deck, course and notebook in one library — yours, on your device."
+              visual={<DeckVisual />}
             />
           </div>
         </section>
@@ -512,6 +593,7 @@ function Landing() {
                     label="Daily Review"
                     alt="A Daily Review multiple-choice question in Knowly, with four answer options and a Reveal answer button."
                     caption="Cards return right before you forget them."
+                    visual={<CurveVisual />}
                     compact
                   />
                 </div>
@@ -546,6 +628,7 @@ function Landing() {
                     label="Print studio"
                     alt="Knowly's print studio previewing a printable practice exam beside its deck picker."
                     caption="Reviewers and flashcard sheets that line up after cutting."
+                    visual={<SheetVisual />}
                     compact
                   />
                   <div>
@@ -590,6 +673,7 @@ function Landing() {
                     label="Class chat"
                     alt="Knowly chat showing direct messages and class group conversations."
                     caption="Reviewers, duels and leagues with the people you study with."
+                    visual={<ChatVisual />}
                     compact
                   />
                 </div>
@@ -611,7 +695,11 @@ function Landing() {
 
         {/* Honest proof band: only claims that are true by construction. */}
         <section aria-label="What Knowly promises" className="px-5 sm:px-8">
-          <div className="panel mx-auto max-w-6xl border-t-4 border-t-primary/70 px-6 py-8 sm:px-10">
+          <div className="panel relative mx-auto max-w-6xl overflow-hidden px-6 py-8 sm:px-10">
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-primary via-accent to-block-lemon"
+            />
             <dl className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4">
               {[
                 { value: "Free", label: "No subscription, no paid tier" },
@@ -627,6 +715,12 @@ function Landing() {
             </dl>
           </div>
         </section>
+
+        <WeekStrip />
+
+        <BeforeAfter openApp={openApp} />
+
+        <FeatureDirectory />
 
         {/* How it works */}
         <section id="how-it-works" className="scroll-mt-28 px-5 py-16 sm:px-8 sm:py-24">
@@ -751,8 +845,10 @@ function Landing() {
           </div>
         </section>
 
+        <PrivacyExplainer />
+
         {/* Prompt Forge */}
-        <section className="px-5 pb-16 sm:px-8 sm:pb-24">
+        <section id="prompt-forge" className="scroll-mt-28 px-5 pb-16 sm:px-8 sm:pb-24">
           <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-2 lg:gap-16">
             <div>
               <p className="eyebrow">Prompt Forge</p>
@@ -802,6 +898,8 @@ function Landing() {
           </div>
         </section>
 
+        <Compatibility openApp={openApp} />
+
         {/* FAQ */}
         <section id="faq" className="scroll-mt-28 px-5 pb-16 sm:px-8 sm:pb-24">
           <div className="mx-auto max-w-3xl">
@@ -812,44 +910,55 @@ function Landing() {
             <div className="panel mt-10 divide-y divide-border px-6 sm:px-8">
               {[
                 {
+                  group: "Getting started",
                   q: "Is Knowly really free?",
                   a: "Yes. There is no subscription, paid tier or trial, and accounts and sync are free too. The core study service stays free for as long as Knowly is offered.",
                 },
                 {
+                  group: "Accounts and privacy",
                   q: "Do I need an account?",
                   a: "No. You can study locally on this device with no email or password. An account only adds sync across devices and the social features — friends, chat, duels and leagues.",
                 },
                 {
+                  group: "Offline and devices",
                   q: "Does it work offline?",
                   a: "Yes. Your library lives on your device first, so decks, reviews and notebooks keep working without a connection. Sync catches up when you are back online.",
                 },
                 {
+                  group: "Accounts and privacy",
                   q: "Does Knowly send my notes to an AI?",
                   a: "No. Prompt Forge creates text for you to copy into an AI you choose; Knowly itself does not send your study materials to any AI provider.",
                 },
                 {
+                  group: "Features",
                   q: "Can I print my flashcards and reviewers?",
                   a: "Yes — that is a headline feature. Multi-card flashcard sheets with aligned backs, cheat sheets and exam papers are laid out for ordinary A4 printing.",
                 },
                 {
+                  group: "Offline and devices",
                   q: "My laptop is old. Will it cope?",
                   a: "That is who Potato Mode is for: it calms motion and decoration across the app. You can switch it on right from the top of this page.",
                 },
-              ].map((item) => (
-                <details key={item.q} className="group py-2">
-                  <summary
-                    className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-2 py-2 font-display text-base font-semibold sm:text-lg [&::-webkit-details-marker]:hidden ${FOCUS_RING}`}
-                  >
-                    {item.q}
-                    <span
-                      aria-hidden="true"
-                      className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-muted-foreground transition-paper group-open:rotate-45"
+              ].map((item, index, all) => (
+                <div key={item.q}>
+                  {(index === 0 || all[index - 1].group !== item.group) && (
+                    <h3 className="eyebrow px-2 pb-1 pt-5">{item.group}</h3>
+                  )}
+                  <details className="group py-2">
+                    <summary
+                      className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-2 py-2 font-display text-base font-semibold sm:text-lg [&::-webkit-details-marker]:hidden ${FOCUS_RING}`}
                     >
-                      +
-                    </span>
-                  </summary>
-                  <p className="px-2 pb-4 pt-1 leading-7 text-muted-foreground">{item.a}</p>
-                </details>
+                      {item.q}
+                      <span
+                        aria-hidden="true"
+                        className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-muted-foreground transition-paper group-open:rotate-45"
+                      >
+                        +
+                      </span>
+                    </summary>
+                    <p className="px-2 pb-4 pt-1 leading-7 text-muted-foreground">{item.a}</p>
+                  </details>
+                </div>
               ))}
             </div>
           </div>
@@ -859,6 +968,13 @@ function Landing() {
         <section className="px-5 pb-20 sm:px-8">
           <div className="panel relative mx-auto max-w-6xl overflow-hidden px-6 py-12 sm:px-10 sm:py-14">
             <PaperTexture calm={calmTexture} />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 overflow-hidden"
+            >
+              <div className="kx-blob absolute -right-16 -top-20 size-80 rounded-full bg-primary/25 blur-3xl" />
+              <div className="kx-blob absolute -bottom-24 left-1/4 size-72 rounded-full bg-block-lemon opacity-50 blur-3xl [animation-delay:-8s]" />
+            </div>
             <div className="relative flex flex-col gap-8 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <p className="eyebrow">You’ve got this</p>
@@ -931,6 +1047,24 @@ function Landing() {
           <CopyrightNotice className="text-sm text-muted-foreground" />
         </div>
       </footer>
+      {showTop && (
+        <button
+          type="button"
+          aria-label="Back to top"
+          onClick={() =>
+            window.scrollTo({
+              top: 0,
+              behavior:
+                calmTexture || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                  ? "auto"
+                  : "smooth",
+            })
+          }
+          className={`press fixed bottom-5 right-5 z-40 grid size-11 place-items-center rounded-full border border-border bg-surface shadow-float transition-paper hover:bg-surface-2 ${FOCUS_RING}`}
+        >
+          <ArrowUp className="size-5" aria-hidden="true" />
+        </button>
+      )}
       <LandingDeveloperHatch open={hatchOpen} onOpenChange={setHatchOpen} />
     </div>
   );
@@ -952,7 +1086,7 @@ function SubjectMarquee({ calm }: { calm: boolean }) {
   }, []);
 
   const still = calm || prefersReduced;
-  const row = (hidden: boolean, stillRow = false) => (
+  const row = (hidden: boolean, stillRow = false, reverse = false) => (
     <ul
       aria-hidden={hidden || undefined}
       className={
@@ -961,8 +1095,11 @@ function SubjectMarquee({ calm }: { calm: boolean }) {
           : "flex shrink-0 items-center gap-3 pr-3"
       }
     >
-      {SUBJECTS.map((subject) => (
-        <li key={subject} className="chip whitespace-nowrap px-3.5 py-1.5 text-[13px]">
+      {(reverse ? [...SUBJECTS].reverse() : [...SUBJECTS]).map((subject, i) => (
+        <li
+          key={subject}
+          className={`chip whitespace-nowrap px-3.5 py-1.5 text-[13px] ${MARQUEE_TINTS[i % 4]}`}
+        >
           {subject}
         </li>
       ))}
@@ -976,12 +1113,20 @@ function SubjectMarquee({ calm }: { calm: boolean }) {
         {still ? (
           <div className="mt-5">{row(false, true)}</div>
         ) : (
-          <div className="marquee mt-5">
-            <div className="marquee-track">
-              {row(false)}
-              {row(true)}
+          <>
+            <div className="marquee mt-5">
+              <div className="marquee-track">
+                {row(false)}
+                {row(true)}
+              </div>
             </div>
-          </div>
+            <div className="marquee mt-3">
+              <div className="kx-rev-track">
+                {row(false, false, true)}
+                {row(true, false, true)}
+              </div>
+            </div>
+          </>
         )}
       </div>
     </section>
@@ -1003,6 +1148,7 @@ function ScreenshotSlot({
   eager = false,
   onSecretTap,
   className = "",
+  visual,
 }: {
   file: string;
   label: string;
@@ -1012,9 +1158,11 @@ function ScreenshotSlot({
   eager?: boolean;
   onSecretTap?: () => void;
   className?: string;
+  visual?: ReactNode;
 }) {
-  const appDark = useAppliedDark();
-  const src = landingShot(file, appDark);
+  const dark = useDarkMode();
+  const src =
+    (dark ? landingShot(file.replace(/\.webp$/, "-dark.webp")) : undefined) ?? landingShot(file);
   const [failed, setFailed] = useState(false);
   const showImage = Boolean(src) && !failed;
 
@@ -1046,7 +1194,8 @@ function ScreenshotSlot({
           aria-hidden={showImage || undefined}
           className="dot-grid-soft absolute inset-0 grid place-items-center bg-surface-2/60 p-6 text-center"
         >
-          <div>
+          {visual && !showImage ? <div className="size-full">{visual}</div> : null}
+          <div className={visual && !showImage ? "hidden" : undefined}>
             <span className="icon-tile mx-auto size-12 bg-surface shadow-sheet">
               <Logo className="size-7" alt="" />
             </span>
@@ -1064,7 +1213,7 @@ function ScreenshotSlot({
             decoding="async"
             fetchPriority={eager ? "high" : "auto"}
             onError={() => setFailed(true)}
-            className="absolute inset-0 size-full object-cover object-top dark:brightness-[0.92] dark:saturate-[0.95]"
+            className="absolute inset-0 size-full object-cover object-top"
           />
         )}
       </div>
@@ -1072,5 +1221,782 @@ function ScreenshotSlot({
         {caption}
       </figcaption>
     </figure>
+  );
+}
+
+const MARQUEE_TINTS = [
+  "bg-primary/10",
+  "bg-accent/10",
+  "bg-block-lemon text-ink",
+  "bg-surface",
+] as const;
+
+const KX_CSS = `
+@keyframes kx-drift{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(3%,-4%,0) scale(1.12)}}
+@keyframes kx-marq-rev{from{transform:translateX(-50%)}to{transform:translateX(0)}}
+@keyframes kx-draw{to{stroke-dashoffset:0}}
+@keyframes kx-word{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.kx-blob{animation:kx-drift 16s ease-in-out infinite}
+.kx-rev-track{display:flex;width:max-content;animation:kx-marq-rev 40s linear infinite}
+.kx-flip{transform-style:preserve-3d;transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+.kx-flip[data-flipped=true]{transform:rotateY(180deg)}
+.kx-face{backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.kx-back{transform:rotateY(180deg)}
+.kx-line{stroke-dasharray:640;stroke-dashoffset:640;animation:kx-draw 2.2s .3s ease forwards}
+.kx-word{animation:kx-word .45s ease both}
+.kx-reveal{opacity:0;transform:translateY(18px);transition:opacity .6s ease,transform .6s ease}
+.kx-reveal.kx-in{opacity:1;transform:none}
+.kx-tilt{transition:transform .35s ease}
+.kx-tilt:hover{transform:perspective(900px) rotateX(2deg) rotateY(-2deg) translateY(-2px)}
+.kx-calm .kx-blob,.kx-calm .kx-rev-track,.kx-calm .kx-word{animation:none}
+.kx-calm .kx-line{animation:none;stroke-dashoffset:0}
+.kx-calm .kx-flip,.kx-calm .kx-reveal,.kx-calm .kx-tilt{transition:none}
+.kx-calm .kx-reveal{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.kx-blob,.kx-rev-track,.kx-word{animation:none}.kx-line{animation:none;stroke-dashoffset:0}.kx-flip,.kx-reveal,.kx-tilt{transition:none}.kx-reveal{opacity:1;transform:none}}
+`;
+
+/** True while the app is in dark mode; follows live theme switches. */
+function useDarkMode(): boolean {
+  const [dark, setDark] = useState(
+    () => typeof document !== "undefined" && document.documentElement.classList.contains("dark"),
+  );
+  useEffect(() => {
+    const read = () => setDark(document.documentElement.classList.contains("dark"));
+    read();
+    const obs = new MutationObserver(read);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, []);
+  return dark;
+}
+
+const ROTATING = [
+  "For the quiz on Friday.",
+  "For the reviewer you share with the class.",
+  "For the old laptop in the corner.",
+  "For studying a little every day.",
+] as const;
+
+/** Rotating student-focused line under the headline; still when calm. */
+function RotatingLine({ calm }: { calm: boolean }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let timer: number | undefined;
+    // Follow live OS preference changes, not just the value at mount:
+    // enabling reduced motion stops the rotation, and disabling it
+    // resumes rotation only while the app itself is not calm.
+    const syncRotation = () => {
+      window.clearInterval(timer);
+      timer = undefined;
+      if (calm || query.matches) return;
+      timer = window.setInterval(() => setI((v) => (v + 1) % ROTATING.length), 3200);
+    };
+    syncRotation();
+    query.addEventListener("change", syncRotation);
+    return () => {
+      query.removeEventListener("change", syncRotation);
+      window.clearInterval(timer);
+    };
+  }, [calm]);
+  return (
+    <p aria-hidden="true" className="mt-5 font-display text-xl font-semibold text-primary">
+      <span key={i} className="kx-word inline-block">
+        {ROTATING[i]}
+      </span>
+    </p>
+  );
+}
+
+/** Hero flashcard: flips on press. Purely illustrative, nothing is saved. */
+function LiveCard() {
+  const [flipped, setFlipped] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => setFlipped((value) => !value)}
+      aria-label={
+        flipped
+          ? "Flashcard answer: the mitochondrion. Press to flip back."
+          : "Flashcard: which organelle makes most of a cell’s ATP? Press to flip."
+      }
+      className={`relative block h-44 w-64 rounded-3xl [perspective:1000px] ${FOCUS_RING}`}
+    >
+      <span data-flipped={flipped} className="kx-flip absolute inset-0 block">
+        <span className="kx-face panel absolute inset-0 flex flex-col justify-between p-5 text-left shadow-float">
+          <span className="chip w-fit text-[11px]">Biology</span>
+          <span className="font-display text-xl font-bold leading-tight">
+            Which organelle makes most of a cell’s ATP?
+          </span>
+          <span className="text-xs font-semibold text-muted-foreground">Press to flip</span>
+        </span>
+        <span className="kx-face kx-back absolute inset-0 flex flex-col justify-between rounded-3xl bg-primary p-5 text-left text-primary-foreground shadow-float">
+          <span className="text-xs font-semibold opacity-80">Answer</span>
+          <span className="font-display text-2xl font-bold leading-tight">The mitochondrion</span>
+          <span className="flex gap-1.5 text-xs font-semibold">
+            {["Again", "Good", "Easy"].map((label) => (
+              <span key={label} className="rounded-full bg-white/20 px-2.5 py-1">
+                {label}
+              </span>
+            ))}
+          </span>
+        </span>
+      </span>
+    </button>
+  );
+}
+
+const TRY_OPTIONS = ["Nucleus", "Mitochondrion", "Ribosome", "Golgi body"] as const;
+const TRY_ANSWER = 1;
+const TRY_RATINGS = ["Again", "Good", "Easy"] as const;
+
+/** Working mini Daily Review. A demo only: nothing is stored or sent. */
+function TryReview() {
+  const [picked, setPicked] = useState<number | null>(null);
+  const [rated, setRated] = useState<number | null>(null);
+  const answered = picked !== null;
+  const correct = picked === TRY_ANSWER;
+  const reset = () => {
+    setPicked(null);
+    setRated(null);
+  };
+  return (
+    <section aria-labelledby="try-heading" data-reveal className="px-5 py-16 sm:px-8 sm:py-24">
+      <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
+        <div>
+          <p className="eyebrow">Try a card</p>
+          <h2
+            id="try-heading"
+            className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl"
+          >
+            A Daily Review card, right here.
+          </h2>
+          <p className="mt-4 max-w-md leading-7 text-muted-foreground sm:text-lg sm:leading-8">
+            Answer the question, then tell Knowly how it felt. That rating is what decides how soon
+            a card comes back. This one is a demo, so nothing is saved.
+          </p>
+          <p className="mt-6 flex flex-wrap gap-2">
+            <span className="chip">
+              <RotateCw className="size-3.5" aria-hidden="true" /> Spaced repetition
+            </span>
+            <span className="chip">
+              <Check className="size-3.5" aria-hidden="true" /> Explanations on every answer
+            </span>
+          </p>
+        </div>
+        <div className="relative">
+          <div
+            aria-hidden="true"
+            className="kx-blob absolute -inset-6 -z-10 rounded-[3rem] bg-gradient-to-br from-primary/25 via-accent/20 to-block-lemon opacity-60 blur-2xl"
+          />
+          <div className="panel p-6 shadow-float sm:p-8">
+            <span className="chip">Biology, cells</span>
+            <h3 className="mt-5 font-display text-2xl font-bold leading-snug">
+              Which organelle makes most of a cell’s ATP?
+            </h3>
+            <div
+              role="group"
+              aria-label="Answer options"
+              className="mt-5 grid gap-2.5 sm:grid-cols-2"
+            >
+              {TRY_OPTIONS.map((option, i) => {
+                const isRight = answered && i === TRY_ANSWER;
+                const isWrong = answered && i === picked && !correct;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    disabled={answered}
+                    onClick={() => setPicked(i)}
+                    className={`press flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-4 text-left font-semibold transition-paper ${FOCUS_RING} ${
+                      isRight
+                        ? "border-success bg-success/10"
+                        : isWrong
+                          ? "border-destructive bg-destructive/10"
+                          : "border-border bg-surface hover:bg-surface-2"
+                    }`}
+                  >
+                    {option}
+                    {isRight && <Check className="size-4 text-success" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+            <div aria-live="polite" className="mt-5 min-h-[7.5rem]">
+              {!answered && (
+                <p className="text-sm text-muted-foreground">
+                  Pick an answer to see the explanation.
+                </p>
+              )}
+              {answered && rated === null && (
+                <>
+                  <p className="leading-7">
+                    <span className="font-semibold">{correct ? "Right." : "Not quite."}</span>{" "}
+                    Mitochondria turn glucose and oxygen into most of the cell’s usable energy
+                    (ATP).
+                  </p>
+                  <p className="mt-4 text-sm font-semibold">How did that feel?</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {TRY_RATINGS.map((label, i) => (
+                      <Button
+                        key={label}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="press"
+                        onClick={() => setRated(i)}
+                      >
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {rated !== null && (
+                <p className="leading-7">
+                  Marked <span className="font-semibold">{TRY_RATINGS[rated]}</span>. In the app,
+                  Knowly would space this card out based on that.{" "}
+                  <button
+                    type="button"
+                    onClick={reset}
+                    className={`font-semibold text-primary underline underline-offset-4 ${FOCUS_RING}`}
+                  >
+                    Try again
+                  </button>
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const FEATURE_TABS = [
+  {
+    id: "review",
+    label: "Daily Review",
+    file: "daily-review.webp",
+    alt: "A Daily Review question in Knowly with answer options.",
+    title: "Cards come back before you forget them",
+    text: "Spaced repetition schedules each card by how well you knew it, so a short session keeps a whole subject alive.",
+    points: ["Again / Good / Easy ratings", "Explanations on every answer", "Works offline"],
+  },
+  {
+    id: "decks",
+    label: "Decks and courses",
+    file: "decks.webp",
+    alt: "The Knowly deck library with subjects and card counts.",
+    title: "Every subject, one library",
+    text: "Flashcards, multiple choice, matching, ordering, courses with lessons and checkpoints, notebooks beside them.",
+    points: ["Make, import or generate", "Courses broken into lessons", "Notebooks included"],
+  },
+  {
+    id: "print",
+    label: "Print studio",
+    file: "print-studio.webp",
+    alt: "Knowly print studio previewing a printable practice exam.",
+    title: "Print it, hold it, learn it",
+    text: "Cheat sheets, exam papers and multi-card flashcard sheets with backs that line up after cutting, on ordinary A4.",
+    points: ["Aligned flashcard backs", "Cheat sheets and exams", "Made for real printers"],
+  },
+  {
+    id: "class",
+    label: "Study with your class",
+    file: "chat.webp",
+    alt: "Knowly chat with direct messages and class groups.",
+    title: "Share the reviewer, then duel",
+    text: "Friends, group chat, duels and weekly leagues. One person makes the reviewer, everyone studies from it.",
+    points: [
+      "Friends only, no public directory",
+      "Duels and weekly leagues",
+      "Share decks to chat",
+    ],
+  },
+] as const;
+
+/** Interactive feature tabs with real screenshots and a close-up zoom. */
+function FeatureTabs({ openApp, authLoading }: { openApp: () => void; authLoading: boolean }) {
+  const [tab, setTab] = useState<(typeof FEATURE_TABS)[number]["id"]>("review");
+  const [zoom, setZoom] = useState(false);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const selectTab = (index: number) => {
+    const next = FEATURE_TABS[(index + FEATURE_TABS.length) % FEATURE_TABS.length];
+    setTab(next.id);
+    setZoom(false);
+    tabRefs.current[FEATURE_TABS.indexOf(next)]?.focus();
+  };
+  const onTabKeyDown = (event: ReactKeyboardEvent, index: number) => {
+    if (event.key === "ArrowRight") selectTab(index + 1);
+    else if (event.key === "ArrowLeft") selectTab(index - 1);
+    else if (event.key === "Home") selectTab(0);
+    else if (event.key === "End") selectTab(FEATURE_TABS.length - 1);
+    else return;
+    event.preventDefault();
+  };
+  const active = FEATURE_TABS.find((t) => t.id === tab) ?? FEATURE_TABS[0];
+  const dark = useDarkMode();
+  const src =
+    (dark ? landingShot(active.file.replace(/\.webp$/, "-dark.webp")) : undefined) ??
+    landingShot(active.file);
+  return (
+    <section id="explore" data-reveal className="scroll-mt-28 px-5 pb-16 sm:px-8 sm:pb-24">
+      <div className="mx-auto max-w-6xl">
+        <p className="eyebrow">Explore Knowly</p>
+        <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+          Look inside before you sign up for anything.
+        </h2>
+        <div role="tablist" aria-label="Knowly features" className="mt-8 flex flex-wrap gap-2">
+          {FEATURE_TABS.map((t, index) => (
+            <button
+              key={t.id}
+              ref={(el) => {
+                tabRefs.current[index] = el;
+              }}
+              id={`feature-tab-${t.id}`}
+              role="tab"
+              aria-selected={tab === t.id}
+              aria-controls="feature-panel"
+              tabIndex={tab === t.id ? 0 : -1}
+              type="button"
+              onClick={() => {
+                setTab(t.id);
+                setZoom(false);
+              }}
+              onKeyDown={(event) => onTabKeyDown(event, index)}
+              className={`press inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold transition-paper ${FOCUS_RING} ${
+                tab === t.id
+                  ? "border-primary/40 bg-primary/10 text-primary"
+                  : "border-border bg-surface text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div
+          role="tabpanel"
+          id="feature-panel"
+          aria-labelledby={`feature-tab-${active.id}`}
+          className="mt-8 grid items-center gap-10 lg:grid-cols-[0.85fr_1.15fr]"
+        >
+          <div>
+            <h3 className="font-display text-2xl font-bold leading-snug">{active.title}</h3>
+            <p className="mt-3 leading-7 text-muted-foreground">{active.text}</p>
+            <ul className="mt-5 space-y-2">
+              {active.points.map((point) => (
+                <li key={point} className="flex items-center gap-2 text-sm font-semibold">
+                  <Check className="size-4 text-success" aria-hidden="true" /> {point}
+                </li>
+              ))}
+            </ul>
+            <Button
+              type="button"
+              size="lg"
+              onClick={openApp}
+              disabled={authLoading}
+              className="press mt-7"
+            >
+              {authLoading ? "Loading…" : `Try ${active.label.toLowerCase()} free`}
+              <ArrowRight aria-hidden="true" />
+            </Button>
+          </div>
+          <div className="relative">
+            <figure className="panel kx-tilt min-w-0 overflow-hidden shadow-float">
+              <div className="relative aspect-[16/10] overflow-hidden">
+                {src ? (
+                  <img
+                    key={src}
+                    src={src}
+                    alt={active.alt}
+                    loading="lazy"
+                    decoding="async"
+                    className={`absolute inset-0 size-full object-cover object-top transition-transform duration-500 ${
+                      zoom ? "scale-[1.9] object-left-top" : ""
+                    }`}
+                  />
+                ) : (
+                  <div className="dot-grid-soft grid size-full place-items-center bg-surface-2/60 p-6 text-center">
+                    <p className="font-display font-semibold">{active.label}</p>
+                  </div>
+                )}
+              </div>
+              <figcaption className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-[13px] text-muted-foreground">
+                <span>Real Knowly, demo data. {zoom ? "Close-up view." : "Full view."}</span>
+                <button
+                  type="button"
+                  onClick={() => setZoom((v) => !v)}
+                  aria-pressed={zoom}
+                  className={`press inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-foreground transition-paper hover:bg-surface-2 ${FOCUS_RING}`}
+                >
+                  <ZoomIn className="size-3.5" aria-hidden="true" />
+                  {zoom ? "Zoom out" : "Close-up"}
+                </button>
+              </figcaption>
+            </figure>
+            {/* Phone-width composition of the same real screenshot. */}
+            {src && (
+              <div
+                aria-hidden="true"
+                className="absolute -bottom-4 -left-6 hidden w-28 rotate-[-3deg] overflow-hidden rounded-[1.4rem] border-4 border-ink/80 shadow-float md:block"
+              >
+                <img
+                  src={src}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="aspect-[9/16] w-full object-cover object-left-top"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const WEEK = [
+  {
+    day: "Monday",
+    icon: Hammer,
+    title: "Make the deck",
+    text: "Turn the lesson’s notes into cards.",
+    tint: "bg-primary/10 text-primary",
+  },
+  {
+    day: "Tuesday",
+    icon: RotateCw,
+    title: "Review a little",
+    text: "A short Daily Review keeps it from fading.",
+    tint: "bg-accent/10 text-accent",
+  },
+  {
+    day: "Thursday",
+    icon: Scissors,
+    title: "Print the reviewer",
+    text: "A4 sheets that line up after cutting.",
+    tint: "bg-block-lemon text-ink",
+  },
+  {
+    day: "Friday",
+    icon: Swords,
+    title: "Duel the class",
+    text: "Find out who actually read it.",
+    tint: "bg-primary/10 text-primary",
+  },
+] as const;
+
+function WeekStrip() {
+  return (
+    <section aria-labelledby="week-heading" data-reveal className="px-5 py-16 sm:px-8 sm:py-24">
+      <div className="mx-auto max-w-6xl">
+        <p className="eyebrow">An example week</p>
+        <h2
+          id="week-heading"
+          className="mt-3 max-w-2xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl"
+        >
+          From “quiz on Friday” to “bring it on.”
+        </h2>
+        <ol className="relative mt-12 grid gap-8 md:grid-cols-4">
+          <span
+            aria-hidden="true"
+            className="absolute left-[12.5%] right-[12.5%] top-7 hidden h-0.5 bg-gradient-to-r from-primary/60 via-accent/60 to-primary/60 md:block"
+          />
+          {WEEK.map((item) => (
+            <li
+              key={item.day}
+              className="relative flex gap-4 md:flex-col md:items-center md:text-center"
+            >
+              <span className={`icon-tile relative size-14 shrink-0 shadow-lift ${item.tint}`}>
+                <item.icon className="size-6" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-muted-foreground">{item.day}</p>
+                <h3 className="font-display text-lg font-semibold">{item.title}</h3>
+                <p className="mt-1 max-w-[26ch] text-sm leading-6 text-muted-foreground md:mx-auto">
+                  {item.text}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+/** Scattered materials versus one workspace, honestly labelled as illustrative. */
+function BeforeAfter({ openApp }: { openApp: () => void }) {
+  const before = [
+    "Reviewer in a chat thread from three weeks ago",
+    "Flashcards in one app, notes in another",
+    "Screenshots of slides you will never re-open",
+    "“I’ll just re-read everything the night before”",
+  ];
+  const after = [
+    "Decks, courses and notebooks in one library",
+    "Daily Review says what to study next",
+    "Print-ready reviewer for the night before",
+    "The class shares one reviewer, then duels on it",
+  ];
+  return (
+    <section data-reveal className="px-5 pb-16 sm:px-8 sm:pb-24">
+      <div className="mx-auto max-w-6xl">
+        <p className="eyebrow">Before and after</p>
+        <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+          Same notes. Less hunting.
+        </h2>
+        <div className="mt-10 grid gap-6 md:grid-cols-2">
+          <div className="panel-quiet p-6 sm:p-8">
+            <h3 className="font-display text-lg font-semibold text-muted-foreground">
+              Studying scattered
+            </h3>
+            <ul className="mt-5 space-y-3">
+              {before.map((item) => (
+                <li key={item} className="flex gap-2.5 leading-6 text-muted-foreground">
+                  <X className="mt-1 size-4 shrink-0 text-destructive" aria-hidden="true" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="panel p-6 shadow-lift sm:p-8">
+            <h3 className="font-display text-lg font-semibold">Studying in Knowly</h3>
+            <ul className="mt-5 space-y-3">
+              {after.map((item) => (
+                <li key={item} className="flex gap-2.5 leading-6">
+                  <Check className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+            <Button type="button" onClick={openApp} className="press mt-6">
+              Put it in one place <ArrowRight aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const DIRECTORY = [
+  ["Daily Review", "Spaced repetition that schedules itself.", "#explore"],
+  ["Decks", "Flashcards, matching, ordering and more.", "#what-you-get"],
+  ["Courses and modules", "Lessons with checkpoints you can finish.", "#what-you-get"],
+  ["Notebooks", "Handwritten pages beside your decks.", "#what-you-get"],
+  ["Print studio", "Cheat sheets, exams, aligned flashcard sheets.", "#explore"],
+  ["Prompt Forge", "Bring your own AI; Knowly checks the result.", "#prompt-forge"],
+  ["Friends and chat", "Share reviewers with your class.", "#explore"],
+  ["Duels and leagues", "Settle who actually read it.", "#explore"],
+  ["Offline and Potato Mode", "Old laptops welcome, decoration calms down.", "#compatibility"],
+] as const;
+
+/** Feature directory: every area, one line each, linked to its section. */
+function FeatureDirectory() {
+  return (
+    <section data-reveal className="px-5 pb-16 sm:px-8 sm:pb-24">
+      <div className="mx-auto max-w-6xl">
+        <p className="eyebrow">Feature directory</p>
+        <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+          Everything in the box.
+        </h2>
+        <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {DIRECTORY.map(([title, text, href]) => (
+            <li key={title}>
+              <a
+                href={href}
+                className={`group flex min-h-11 items-start justify-between gap-3 rounded-3xl border border-border bg-surface p-5 transition-paper hover:-translate-y-0.5 hover:bg-surface-2 hover:shadow-lift ${FOCUS_RING}`}
+              >
+                <span>
+                  <span className="font-display font-semibold">{title}</span>
+                  <span className="mt-1 block text-sm leading-6 text-muted-foreground">{text}</span>
+                </span>
+                <ArrowUpRight
+                  className="mt-1 size-4 shrink-0 text-muted-foreground transition-paper group-hover:text-primary"
+                  aria-hidden="true"
+                />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/** What stays on the device versus what an account adds. */
+function PrivacyExplainer() {
+  const onDevice = [
+    "Your decks, courses, notebooks and progress",
+    "Daily Review and printing, fully offline",
+    "Potato Mode and appearance, per device",
+  ];
+  const withAccount = [
+    "Sync of that same library across your devices",
+    "Friends, chat, duels and weekly leagues",
+    "Sharing decks and reviewers with your class",
+  ];
+  return (
+    <section data-reveal className="px-5 pb-16 sm:px-8 sm:pb-24">
+      <div className="mx-auto max-w-6xl">
+        <p className="eyebrow">Privacy, drawn out</p>
+        <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+          On your device by default. Online only if you ask.
+        </h2>
+        <div className="mt-10 grid gap-6 md:grid-cols-2">
+          <div className="panel p-6 sm:p-8">
+            <span className="icon-tile size-11 bg-primary/10 text-primary">
+              <WifiOff className="size-5" aria-hidden="true" />
+            </span>
+            <h3 className="mt-4 font-display text-xl font-semibold">Stays on this device</h3>
+            <ul className="mt-4 space-y-2.5">
+              {onDevice.map((item) => (
+                <li key={item} className="flex gap-2.5 leading-6 text-muted-foreground">
+                  <Check className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="panel p-6 sm:p-8">
+            <span className="icon-tile size-11 bg-accent/10 text-accent">
+              <Users className="size-5" aria-hidden="true" />
+            </span>
+            <h3 className="mt-4 font-display text-xl font-semibold">Only with a free account</h3>
+            <ul className="mt-4 space-y-2.5">
+              {withAccount.map((item) => (
+                <li key={item} className="flex gap-2.5 leading-6 text-muted-foreground">
+                  <Check className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <p className="mt-6 flex flex-wrap items-center gap-2 text-sm font-semibold text-muted-foreground">
+          <ShieldCheck className="size-4 text-success" aria-hidden="true" />
+          No ads, no analytics, no trackers either way. Knowly never sends your materials to an AI
+          provider.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/** Honest platform floors, matching the app's documented support. */
+function Compatibility({ openApp }: { openApp: () => void }) {
+  const rows = [
+    ["In the browser", "Any modern browser; works offline once loaded."],
+    ["Windows", "Windows 10 or newer for the desktop app."],
+    ["macOS", "macOS 11 Big Sur or newer."],
+    ["Linux", "Ubuntu 24.04 / Debian 13 or newer."],
+    ["Android", "Android 7.0 or newer, installed from GitHub Releases."],
+    ["Old or slow device", "Potato Mode calms motion and decoration app-wide."],
+  ] as const;
+  return (
+    <section id="compatibility" data-reveal className="scroll-mt-28 px-5 pb-16 sm:px-8 sm:pb-24">
+      <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
+        <div>
+          <p className="eyebrow">Compatibility</p>
+          <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+            Runs where students actually are.
+          </h2>
+          <p className="mt-4 max-w-md leading-7 text-muted-foreground">
+            Start in the browser with nothing to install. Desktop and Android builds come from
+            GitHub Releases, not app stores.
+          </p>
+          <Button type="button" size="lg" onClick={openApp} className="press mt-7">
+            Start in this browser <ArrowRight aria-hidden="true" />
+          </Button>
+        </div>
+        <dl className="panel divide-y divide-border px-6 sm:px-8">
+          {rows.map(([name, detail]) => (
+            <div key={name} className="grid gap-1 py-4 sm:grid-cols-[11rem_1fr] sm:gap-4">
+              <dt className="font-display font-semibold">{name}</dt>
+              <dd className="leading-6 text-muted-foreground">{detail}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+/* Placeholder art for screenshot slots; real captures cover these when they land. */
+function CurveVisual() {
+  return (
+    <svg
+      viewBox="0 0 320 180"
+      className="h-full w-full text-primary"
+      role="img"
+      aria-label="Memory fades, then resets each time you review."
+    >
+      <path d="M10 164H310" stroke="currentColor" strokeOpacity=".2" />
+      <path
+        className="kx-line"
+        d="M16 24 C 50 24, 70 110, 96 120 L 96 40 C 130 40, 150 100, 190 108 L 190 56 C 225 56, 250 90, 304 96"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="96" cy="40" r="6" className="fill-accent" />
+      <circle cx="190" cy="56" r="6" className="fill-accent" />
+    </svg>
+  );
+}
+
+function SheetVisual() {
+  return (
+    <div className="grid aspect-[3/4] h-5/6 grid-cols-2 gap-px rounded-md border border-border bg-border shadow-lift">
+      {["Q1", "A1", "Q2", "A2", "Q3", "A3", "Q4", "A4"].map((cell) => (
+        <span
+          key={cell}
+          className="grid place-items-center border border-dashed border-primary/40 bg-surface text-[10px] font-semibold text-muted-foreground"
+        >
+          {cell}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ChatVisual() {
+  return (
+    <div className="mx-auto flex h-full w-full max-w-[16rem] flex-col justify-center gap-2 text-left text-xs font-semibold">
+      <span className="w-fit rounded-2xl rounded-bl-sm bg-surface px-3 py-2 shadow-sheet">
+        Who has the Science reviewer?
+      </span>
+      <span className="ml-auto w-fit rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-primary-foreground">
+        Shared it to the class
+      </span>
+      <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-block-lemon px-3 py-1.5 text-ink">
+        <Swords className="size-3.5" aria-hidden="true" /> Duel: your turn
+      </span>
+    </div>
+  );
+}
+
+function DeckVisual() {
+  const decks = [
+    ["Mathematics", "-rotate-6 -translate-x-10 bg-surface"],
+    ["Science", "rotate-0 z-10 bg-block-lemon text-ink"],
+    ["Filipino", "rotate-6 translate-x-10 bg-surface"],
+  ] as const;
+  return (
+    <div className="relative mx-auto grid h-full w-full max-w-sm place-items-center">
+      {decks.map(([name, cls]) => (
+        <span
+          key={name}
+          className={`absolute grid h-3/5 w-36 place-items-center rounded-2xl border border-border font-display text-lg font-bold shadow-lift ${cls}`}
+        >
+          {name}
+        </span>
+      ))}
+    </div>
   );
 }
