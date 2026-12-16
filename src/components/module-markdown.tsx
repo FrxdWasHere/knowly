@@ -15,6 +15,11 @@ import { documentThemeStyle, getDocumentThemeDesign } from "@/lib/document-theme
 import { useAppliedDark } from "@/hooks/use-applied-dark";
 import { alphaCssColor } from "@/lib/chromium109-color-mix";
 import { cn } from "@/lib/utils";
+import { safeColor } from "@/lib/safe-url";
+
+const REMARK_PLUGINS = [remarkGfm, remarkMath];
+const EMPTY_HIGHLIGHTS: ReadingHighlight[] = [];
+const EMPTY_SUGGESTED: string[] = [];
 
 /**
  * ModuleMarkdownText — shared typesetting for module bodies.
@@ -276,8 +281,8 @@ export function ModuleMarkdownText({
   headingPrefix,
   className,
   theme = "classic",
-  highlights = [],
-  suggestedHighlights = [],
+  highlights = EMPTY_HIGHLIGHTS,
+  suggestedHighlights = EMPTY_SUGGESTED,
   onAddHighlight,
   onRemoveHighlight,
 }: {
@@ -293,7 +298,7 @@ export function ModuleMarkdownText({
   onAddHighlight?: (anchor: ReadingHighlightAnchor) => void;
   onRemoveHighlight?: (id: string) => void;
 }) {
-  const safeAccent = accent || "var(--primary)";
+  const safeAccent = safeColor(accent, "var(--primary)");
   // Screen palettes derive from the applied theme; subscribe so a theme
   // flip (shared-view toggle included) re-derives instead of leaving a
   // stale dark sheet in a light app, or the reverse (PR #78).
@@ -305,7 +310,10 @@ export function ModuleMarkdownText({
     left: number;
   } | null>(null);
   const rehypePlugins = useMemo(
-    () => [rehypeKatex, createReadingHighlightPlugin(highlights, suggestedHighlights)],
+    () => [
+      [rehypeKatex, { maxSize: 20, maxExpand: 500 }] as never,
+      createReadingHighlightPlugin(highlights, suggestedHighlights),
+    ],
     [highlights, suggestedHighlights],
   );
   let headingIndex = 0;
@@ -475,7 +483,7 @@ export function ModuleMarkdownText({
       onClick={handleClick}
     >
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
+        remarkPlugins={REMARK_PLUGINS}
         rehypePlugins={rehypePlugins}
         components={components}
       >

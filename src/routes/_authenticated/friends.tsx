@@ -133,7 +133,7 @@ function PersonRow({
   return (
     <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3 px-5 py-4 transition-colors hover:bg-surface-2/60 sm:px-6">
       <SocialAvatar
-        avatarEmoji={profile.avatar_emoji || "👤"}
+        avatarEmoji={profile.avatar_emoji || ""}
         avatarImage={profile.avatar_image}
         displayName={displayName}
       />

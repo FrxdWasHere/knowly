@@ -48,8 +48,10 @@ describe("ProfileCard", () => {
   it("shows the verified badge and the default banner when nothing is customized", () => {
     const html = renderToStaticMarkup(<ProfileCard profile={profile({ is_verified: true })} />);
     expect(html).toContain('aria-label="Verified by Knowly&#x27;s operator"');
-    // Default "aurora" banner gradient.
-    expect(html).toContain("linear-gradient");
+    // Default banner is a flat Paper & Ink block with a dot pattern
+    // (Unslop: no hue gradients in profile defaults).
+    expect(html).toContain("#e0522e");
+    expect(html).not.toContain("linear-gradient");
     expect(html).toContain("No bio yet");
     expect(html).toContain("Offline");
     // No activity section when nothing is genuinely known.

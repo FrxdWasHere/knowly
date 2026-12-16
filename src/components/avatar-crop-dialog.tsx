@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Crop, RotateCcw } from "lucide-react";
+import { Crop, Lightbulb, RotateCcw } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -250,6 +250,7 @@ export function AvatarCropDialog({
             <div className="flex items-center gap-3">
               <span className="text-xs text-muted-foreground min-w-6">1x</span>
               <Slider
+                aria-label="Zoom"
                 value={[zoom]}
                 onValueChange={(v) => setZoom(v[0])}
                 min={1}
@@ -302,8 +303,9 @@ export function AvatarCropDialog({
             className="text-xs text-muted-foreground leading-relaxed anim-fade-in"
             style={{ animationDelay: "0.2s" }}
           >
-            💡 <strong>Drag</strong> to move the image • <strong>Scroll</strong> to zoom • Your
-            avatar will be circular
+            <Lightbulb className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />{" "}
+            <strong>Drag</strong> to move the image • <strong>Scroll</strong> to zoom • Your avatar
+            will be circular
           </p>
         </div>
       </DialogContent>

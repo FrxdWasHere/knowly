@@ -499,7 +499,7 @@ function ModuleEditor() {
             onChange={(theme) => updateSettings({ documentTheme: theme })}
           />
           <Label className="eyebrow">Edit</Label>
-          <Switch checked={editing} onCheckedChange={setEditing} />
+          <Switch aria-label="Edit" checked={editing} onCheckedChange={setEditing} />
         </div>
       </div>
 
@@ -889,6 +889,7 @@ function BlockView({
               variant="ghost"
               className="press size-11 rounded-full"
               disabled={isFirst}
+              aria-label="Move block up"
               onClick={() => onMove(-1)}
             >
               <ChevronUp className="size-3.5" />

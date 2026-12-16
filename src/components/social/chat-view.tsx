@@ -489,6 +489,7 @@ export function ChatRail({
                 avatarImage={other.avatar_image}
                 displayName={other.display_name}
                 size="md"
+                shape="circle"
                 className="size-12 rounded-full text-2xl"
               />
             ) : summary.thread.icon_image ? (

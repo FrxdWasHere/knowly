@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookOpen,
   ArrowLeft,
   ArrowRight,
   Bookmark,
@@ -16,13 +17,13 @@ import {
   RotateCcw,
   SkipForward,
   Skull,
-  Sparkles,
   StickyNote,
   Timer,
   Trophy,
   X,
   Zap,
 } from "lucide-react";
+import { Banner } from "@astryxdesign/core/Banner";
 import { AppPage } from "@/components/app-page";
 import { PopoutButton } from "@/components/popout-button";
 import { PageHeader } from "@/components/app-shell";
@@ -1308,6 +1309,7 @@ function RoundsSession() {
           {["fill-blank", "short-answer", "flashcard"].includes(question.type) && (
             <div className="mt-6 space-y-3">
               <Input
+                aria-label="Your answer"
                 ref={answerInput}
                 value={input}
                 disabled={!!feedback}
@@ -1379,9 +1381,7 @@ function RoundsSession() {
           {revealed && !feedback && (
             <FlipReveal className="mt-6" coverLabel="Answer">
               <div className="rounded-2xl border-[1.5px] border-success/40 bg-success/10 p-5 shadow-[3px_3px_0_var(--shadow-ink)] sm:p-6">
-                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-success">
-                  Answer
-                </p>
+                <p className="eyebrow text-success">Answer</p>
                 <p className="mt-2 font-display text-lg font-semibold leading-snug">
                   <MathText text={displayAnswer(question)} />
                 </p>
@@ -1407,31 +1407,23 @@ function RoundsSession() {
           )}
 
           {feedback && (
-            <div
-              className={cn(
-                "mt-6 rounded-2xl border p-5 sm:p-6",
-                feedback.correct
-                  ? "border-success/30 bg-success/10"
-                  : "border-destructive/30 bg-destructive/10",
-              )}
+            <Banner
+              status={feedback.correct ? "success" : "error"}
+              title={feedback.correct ? "Correct" : "Not quite"}
+              description={
+                !feedback.correct ? (
+                  <span className="text-sm">
+                    <span className="text-muted-foreground">Answer: </span>
+                    <MathText text={displayAnswer(question)} />
+                  </span>
+                ) : undefined
+              }
+              collapsible={false}
+              className="mt-6"
             >
-              <p
-                className={cn(
-                  "text-sm font-semibold",
-                  feedback.correct ? "text-success" : "text-destructive",
-                )}
-              >
-                {feedback.correct ? "Correct" : "Not quite"}
-              </p>
-              {!feedback.correct && (
-                <p className="mt-2 text-sm">
-                  <span className="text-muted-foreground">Answer: </span>
-                  <MathText text={displayAnswer(question)} />
-                </p>
-              )}
               <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
                 <PauseCardButton deckId={deck.id} questionId={question.id} />
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   Pause this card or flag it as broken
                 </span>
               </div>
@@ -1448,7 +1440,7 @@ function RoundsSession() {
                     )}
                 </div>
               )}
-            </div>
+            </Banner>
           )}
 
           {/* Hint · Reveal · Explain — the MCQ action bar */}
@@ -1462,7 +1454,7 @@ function RoundsSession() {
             >
               <Lightbulb /> Hint
               {eliminated.length > 0 && (
-                <span className="text-[10px] text-muted-foreground">−1 option</span>
+                <span className="text-xs text-muted-foreground">−1 option</span>
               )}
             </Button>
             <Button
@@ -1475,7 +1467,7 @@ function RoundsSession() {
               <Eye /> Reveal
             </Button>
             <Button variant="outline" size="sm" className="min-h-[44px]" onClick={explain}>
-              <Sparkles /> Explain
+              <BookOpen /> Explain
             </Button>
             <Button
               variant={question.tutor ? "secondary" : "outline"}

@@ -165,7 +165,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
       } else {
         setCombo(0);
         setLives((l) => l - 1);
-        if (timedOut) pushFloater("Time!", false);
+        if (timedOut) pushFloater("Time", false);
       }
 
       const key = question.concept ?? "General";
@@ -498,6 +498,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
             }}
           >
             <Input
+              aria-label="Your answer"
               ref={answerInput}
               autoFocus={!coarsePointer}
               enterKeyHint="go"

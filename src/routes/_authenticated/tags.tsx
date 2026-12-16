@@ -161,6 +161,8 @@ function TagExplorerPage() {
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            type="search"
+            aria-label="Search tags"
             placeholder="Search tags and concepts"
             className="pl-9"
           />

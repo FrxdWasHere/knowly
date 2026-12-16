@@ -128,6 +128,8 @@ function ModulesIndex() {
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              type="search"
+              aria-label="Search modules"
               placeholder="Search modules, subjects or tags…"
               className="pl-9"
             />

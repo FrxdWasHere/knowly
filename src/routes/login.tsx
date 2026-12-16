@@ -1,15 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  ArrowRight,
-  Eye,
-  EyeOff,
-  HardDrive,
-  Lock,
-  Mail,
-  NotebookPen,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Eye, EyeOff, HardDrive, Lock, Mail, NotebookPen, Play } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { CloudLoadErrorPanel } from "@/components/cloud-load-error-panel";
 import { CopyrightNotice } from "@/components/copyright-notice";
@@ -17,6 +8,8 @@ import { LoginFeatureShowcase } from "@/components/login-feature-showcase";
 import { PaperTexture } from "@/components/paper-texture";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button as AstryxButton } from "@astryxdesign/core/Button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/store/auth-context";
@@ -389,7 +382,7 @@ function LoginPage() {
       }
       return;
     }
-    toast.success("Hey, Alex! Your study cave is ready. Let's make those flashcards work. 🧠");
+    toast.success("Demo account ready. Alex Rivera's sample workspace is loaded.");
     void navigate({ to: "/dashboard", replace: true });
   };
 
@@ -544,17 +537,16 @@ function LoginPage() {
         No email or password needed. Your library stays on this device. You can set up login later
         from Account &amp; sync.
       </p>
-      <Button
-        type="button"
+      <AstryxButton
+        label={demoBusy ? "Loading demo…" : "Try the demo account"}
         variant="secondary"
         size="lg"
-        className="press w-full"
-        disabled={busy || demoBusy}
-        aria-busy={demoBusy || undefined}
+        width="100%"
+        isLoading={demoBusy}
+        isDisabled={busy || demoBusy}
+        icon={<Play className="size-4" aria-hidden="true" />}
         onClick={() => void openDemoProfile()}
-      >
-        <Sparkles /> {demoBusy ? "Loading demo…" : "Try the demo account"}
-      </Button>
+      />
       <p className="text-center text-xs leading-5 text-muted-foreground">
         Explore Alex Rivera’s sample workspace — decks, friends and chats included. It runs fully
         offline on this device and isn’t a real account. If you already have a local workspace,
@@ -603,17 +595,11 @@ function LoginPage() {
             <div className="space-y-5 p-6 sm:p-7">
               {!configured ? (
                 <>
-                  <div
-                    role="alert"
-                    className="rounded-2xl border border-warning/50 bg-warning/10 p-4 text-sm leading-6"
-                  >
-                    <p className="font-semibold">Online sign-in isn’t set up in this build.</p>
-                    <p className="mt-1 text-muted-foreground">
-                      This copy of Knowly has no Supabase connection configured, so account sync is
-                      unavailable here. You can still study — use a local account on this device, or
-                      explore the offline demo.
-                    </p>
-                  </div>
+                  <Banner
+                    status="warning"
+                    title="Online sign-in isn’t set up in this build"
+                    description="This copy of Knowly has no Supabase connection configured, so account sync is unavailable here. You can still study — use a local account on this device, or explore the offline demo."
+                  />
                   {(sessionError || error) && (
                     <p
                       ref={errorSummaryRef}
@@ -659,7 +645,8 @@ function LoginPage() {
                           />
                         ) : (
                           <span className="icon-tile size-11 shrink-0 bg-primary/10 text-xl">
-                            {state.settings.avatarEmoji || "🌊"}
+                            {state.settings.avatarEmoji ||
+                              (state.settings.displayName || "K").trim().charAt(0).toUpperCase()}
                           </span>
                         )}
                         <div className="min-w-0">
@@ -723,9 +710,9 @@ function LoginPage() {
                       ref={messageRef}
                       tabIndex={-1}
                       role="status"
-                      className="rounded-2xl border border-success/40 bg-success/10 p-3.5 text-sm leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-2xl"
                     >
-                      {message}
+                      <Banner status="success" title={message} />
                     </div>
                   )}
                   {confirmationEmail && (

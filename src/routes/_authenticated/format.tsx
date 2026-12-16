@@ -117,6 +117,7 @@ function FormatPage() {
                 </div>
                 <div className="flex gap-2">
                   <Button
+                    aria-label="Copy sample deck JSON"
                     variant="outline"
                     size="sm"
                     onClick={() => {
@@ -127,6 +128,7 @@ function FormatPage() {
                     <Copy className="size-3.5" />
                   </Button>
                   <Button
+                    aria-label="Download sample deck JSON"
                     size="sm"
                     onClick={() => {
                       const blob = new Blob([SAMPLE_DECK_JSON], { type: "application/json" });
@@ -153,6 +155,7 @@ function FormatPage() {
                   </p>
                 </div>
                 <Button
+                  aria-label="Copy question pack sample JSON"
                   variant="outline"
                   size="sm"
                   onClick={() => {
@@ -215,6 +218,7 @@ function FormatPage() {
                 </div>
                 <div className="flex gap-2">
                   <Button
+                    aria-label="Copy sample course JSON"
                     variant="outline"
                     size="sm"
                     onClick={() => {
@@ -225,6 +229,7 @@ function FormatPage() {
                     <Copy className="size-3.5" />
                   </Button>
                   <Button
+                    aria-label="Download sample course JSON"
                     size="sm"
                     onClick={() => {
                       const blob = new Blob([SAMPLE_COURSE_JSON], { type: "application/json" });
@@ -287,6 +292,7 @@ function FormatPage() {
                 </div>
                 <div className="flex gap-2">
                   <Button
+                    aria-label="Copy sample module JSON"
                     variant="outline"
                     size="sm"
                     onClick={() => {
@@ -297,6 +303,7 @@ function FormatPage() {
                     <Copy className="size-3.5" />
                   </Button>
                   <Button
+                    aria-label="Download sample module JSON"
                     size="sm"
                     onClick={() => {
                       const blob = new Blob([SAMPLE_MODULE_JSON], { type: "application/json" });

@@ -94,6 +94,7 @@ export function LearningPathDisplay({ deckId, className }: LearningPathDisplayPr
             </span>
           </div>
           <Progress
+            aria-label="Course progress"
             value={totalStages ? (completedStages / totalStages) * 100 : 0}
             className="h-2"
           />
@@ -180,9 +181,9 @@ function StageCard({
     <CheckCircle2 className="size-5 text-success" />
   ) : isActive ? (
     <div className="flex items-center gap-1">
-      <div className="h-1 w-1 rounded-full bg-primary animate-pulse" />
-      <div className="h-1 w-1 rounded-full bg-primary animate-pulse" />
-      <div className="h-1 w-1 rounded-full bg-primary animate-pulse" />
+      <div className="h-1 w-1 rounded-full bg-primary" />
+      <div className="h-1 w-1 rounded-full bg-primary" />
+      <div className="h-1 w-1 rounded-full bg-primary" />
     </div>
   ) : isNotStarted ? (
     <Lock className="size-5 text-muted-foreground" />
@@ -289,7 +290,7 @@ function StageCard({
               <span className="text-muted-foreground">Stage progress</span>
               <span className="font-medium">{masteryPct}%</span>
             </div>
-            <Progress value={masteryPct} className="h-1.5" />
+            <Progress aria-label="Stage progress" value={masteryPct} className="h-1.5" />
           </div>
 
           {/* Stats */}

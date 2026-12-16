@@ -32,7 +32,8 @@ import {
   Copy,
   Send,
 } from "lucide-react";
-import QRCode from "qrcode";
+import { Stepper, Step } from "@astryxdesign/core/Stepper";
+import { Progress } from "@/components/ui/progress";
 import {
   acceptFriendRequest,
   claimUsername,
@@ -539,7 +540,8 @@ function Onboarding() {
       return;
     }
     let alive = true;
-    QRCode.toDataURL(myInviteCode, { margin: 1, width: 168 })
+    import("qrcode")
+      .then(({ default: QRCode }) => QRCode.toDataURL(myInviteCode, { margin: 1, width: 168 }))
       .then((url) => {
         if (alive) setMyInviteQr(url);
       })
@@ -938,19 +940,11 @@ function Onboarding() {
           <span className="hidden text-xs font-semibold text-muted-foreground sm:inline">
             {STEP_META[step].label}
           </span>
-          <div
-            role="progressbar"
+          <Progress
+            value={Math.round(progress)}
             aria-label="Onboarding progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress)}
-            className="h-2 w-20 overflow-hidden rounded-full bg-border/70 sm:w-32"
-          >
-            <div
-              className="h-full origin-left rounded-full bg-primary transition-transform duration-[calc(700ms/var(--speed,1))] ease-(--ease-out-paper)"
-              style={{ transform: `scaleX(${progress / 100})` }}
-            />
-          </div>
+            className="w-20 sm:w-32"
+          />
           <span className="text-xs font-semibold tabular-nums text-foreground">
             {String(step + 1).padStart(2, "0")}
             <span className="text-muted-foreground">
@@ -971,7 +965,7 @@ function Onboarding() {
 
               <div className="relative flex items-center justify-between gap-3">
                 <div className="text-xs font-semibold text-muted-foreground">Knowly · Setup</div>
-                <span className="rounded-full border border-border bg-foreground/[0.04] px-2.5 py-1 text-[10px] font-medium tabular-nums text-muted-foreground">
+                <span className="rounded-full border border-border bg-foreground/[0.04] px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">
                   {String(step + 1).padStart(2, "0")} / {String(STEP_META.length).padStart(2, "0")}
                 </span>
               </div>
@@ -1043,49 +1037,19 @@ function Onboarding() {
               <p className="relative mt-3 hidden text-xs font-semibold text-muted-foreground lg:block">
                 Jump to a step
               </p>
-              <nav
-                aria-label="Setup steps"
-                className="relative mt-1.5 hidden flex-col gap-0.5 lg:flex lg:min-h-0 lg:overflow-y-auto"
+              <Stepper
+                activeStep={step}
+                orientation="vertical"
+                label="Setup steps"
+                onStepClick={(i) => go(i)}
+                className="relative mt-1.5 hidden lg:flex lg:min-h-0 lg:overflow-y-auto"
               >
-                {STEP_META.map((s, i) => {
-                  const done = i < step;
-                  const active = i === step;
-                  return (
-                    <button
-                      key={s.label}
-                      type="button"
-                      onClick={() => go(i)}
-                      aria-current={active ? "step" : undefined}
-                      className={cn(
-                        "group relative flex min-h-11 items-center gap-3 rounded-2xl px-3.5 py-1.5 text-left text-[13px] transition-paper",
-                        active &&
-                          "bg-surface-2 font-semibold text-foreground shadow-sheet before:absolute before:left-0 before:top-1/2 before:h-5 before:w-1 before:-translate-y-1/2 before:rounded-full before:bg-primary",
-                        done && "text-foreground/70 hover:bg-surface-2 hover:text-foreground",
-                        !done &&
-                          !active &&
-                          "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "grid size-6 shrink-0 place-items-center rounded-full border",
-                          active
-                            ? "border-primary/40 bg-primary/20"
-                            : done
-                              ? "border-success/40 bg-success/15 text-success"
-                              : "border-border",
-                        )}
-                      >
-                        {done ? <Check className="size-3" /> : <s.icon className="size-3" />}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate">{s.label}</span>
-                      {active && <span className="size-1.5 shrink-0 rounded-full bg-primary" />}
-                    </button>
-                  );
-                })}
-              </nav>
+                {STEP_META.map((s, i) => (
+                  <Step key={s.label} step={i} label={s.label} />
+                ))}
+              </Stepper>
 
-              <div className="relative mt-3 hidden items-start gap-2 text-[11px] leading-5 text-muted-foreground sm:flex lg:mt-auto">
+              <div className="relative mt-3 hidden items-start gap-2 text-xs leading-5 text-muted-foreground sm:flex lg:mt-auto">
                 <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                 <span>
                   Decks, notes, courses and progress save as you go. Save a backup file whenever you
@@ -1110,7 +1074,7 @@ function Onboarding() {
                     </span>
                     <div className="min-w-0">
                       <p className="eyebrow text-primary">{STEP_META[step].label}</p>
-                      <p className="mt-1 truncate text-[11px] text-muted-foreground">
+                      <p className="mt-1 truncate text-xs text-muted-foreground">
                         {librarySummary} · Saved as you go
                       </p>
                     </div>
@@ -1211,7 +1175,7 @@ function Onboarding() {
                             </span>
                             <s.icon className="mx-auto size-5 text-primary" />
                             <p className="mt-2 text-xs font-medium">{s.label}</p>
-                            <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">
+                            <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
                               {s.line}
                             </p>
                           </div>
@@ -1360,7 +1324,7 @@ function Onboarding() {
 
                       <div className="panel p-6">
                         <Label className="text-xs">Your handle — how friends find you</Label>
-                        <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                        <p className="mt-1 text-xs leading-5 text-muted-foreground">
                           Unique across Knowly, 3–20 characters, starting with a letter. Your
                           friends search for this; your display name above is what they see.
                         </p>

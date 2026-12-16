@@ -107,8 +107,9 @@ describe("validators", () => {
 });
 
 describe("resolvers", () => {
-  it("resolves a preset banner to its gradient and a URL banner to a cover image", () => {
-    expect(resolveBannerBackground("ocean").background).toContain("linear-gradient");
+  it("resolves a preset banner to a flat block + pattern and a URL banner to a cover image", () => {
+    expect(resolveBannerBackground("ocean").background).toContain("#60a5fa");
+    expect(resolveBannerBackground("ocean").background).not.toContain("120deg");
     const url = resolveBannerBackground("https://example.com/b.png");
     expect(url.backgroundImage).toContain("https://example.com/b.png");
     expect(url.backgroundSize).toBe("cover");

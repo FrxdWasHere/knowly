@@ -930,7 +930,7 @@ export function CheatSheetSheet({
                   aria-hidden
                   className="mt-3 h-px w-full"
                   style={{
-                    background: `linear-gradient(90deg, ${accent} 0%, ${accent} 18%, transparent 60%)`,
+                    background: accent,
                   }}
                 />
               </div>

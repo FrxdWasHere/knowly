@@ -98,7 +98,7 @@ export function ProfileChip({
         )}
         aria-hidden="true"
       >
-        {profile?.avatar_emoji ?? "🙂"}
+        {profile?.avatar_emoji ?? name.trim().charAt(0).toUpperCase()}
       </span>
       <span className="truncate text-sm font-medium">{name}</span>
       {profile?.is_verified ? <VerifiedBadge /> : null}

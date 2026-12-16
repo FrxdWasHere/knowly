@@ -52,6 +52,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -210,7 +211,7 @@ function ToggleRow({
       <span
         aria-hidden
         className={cn(
-          "w-7 shrink-0 text-right font-mono text-[11px] font-semibold uppercase tracking-[0.08em]",
+          "w-7 shrink-0 text-right font-mono text-xs font-semibold",
           checked ? "text-primary" : "text-muted-foreground",
         )}
       >
@@ -243,9 +244,9 @@ function SliderBlock({
         <span className="min-w-0 flex-1 truncate text-[15px]">{label}</span>
         <span className="chip shrink-0 font-mono tabular-nums">{value}</span>
       </div>
-      <div className={cn(icon && tint && "pl-[50px]", "mt-2")}>{children}</div>
+      <div className={cn(icon && tint && "pl-12", "mt-2")}>{children}</div>
       {hint && (
-        <p className={cn(icon && tint && "pl-[50px]", "mt-1.5 text-[13px] text-muted-foreground")}>
+        <p className={cn(icon && tint && "pl-12", "mt-1.5 text-[13px] text-muted-foreground")}>
           {hint}
         </p>
       )}
@@ -302,33 +303,24 @@ function Segmented<T extends string>({
   return (
     <div className="px-5 py-4">
       <p className="mb-2.5 text-[15px] font-medium">{label}</p>
-      <div
-        role="group"
-        aria-label={ariaLabel}
-        className="flex rounded-full border border-border bg-surface-2 p-1"
+      <SegmentedControl
+        value={value}
+        onChange={(next) => onChange(next as T)}
+        label={ariaLabel}
+        layout="fill"
       >
         {options.map((o) => {
-          const active = o.value === value;
           const OptionIcon = o.icon;
           return (
-            <button
+            <SegmentedControlItem
               key={o.value}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onChange(o.value)}
-              className={cn(
-                "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-[13px] transition-paper",
-                active
-                  ? "bg-surface font-semibold text-foreground shadow-sheet ring-1 ring-primary/40"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {OptionIcon && <OptionIcon className="size-3.5" />}
-              {o.label}
-            </button>
+              value={o.value}
+              label={o.label}
+              icon={OptionIcon ? <OptionIcon className="size-3.5" aria-hidden /> : undefined}
+            />
           );
         })}
-      </div>
+      </SegmentedControl>
     </div>
   );
 }
@@ -1036,6 +1028,7 @@ function SettingsPage() {
             value={`${s.dailyGoal} questions`}
           >
             <Slider
+              aria-label="Daily goal"
               value={[s.dailyGoal]}
               min={5}
               max={200}
@@ -1229,6 +1222,7 @@ function SettingsPage() {
                     </span>
                   </div>
                   <Slider
+                    aria-label="Opacity"
                     value={[s.wallpaperOpacity]}
                     min={0.05}
                     max={1}
@@ -1242,6 +1236,7 @@ function SettingsPage() {
                     <span className="tabular-nums text-muted-foreground">{s.wallpaperBlur}px</span>
                   </div>
                   <Slider
+                    aria-label="Blur"
                     value={[s.wallpaperBlur]}
                     min={0}
                     max={24}
@@ -1359,6 +1354,7 @@ function SettingsPage() {
             value={`${s.animationSpeed.toFixed(2)}×`}
           >
             <Slider
+              aria-label="Animation speed"
               value={[s.animationSpeed]}
               min={0.5}
               max={2}
@@ -1373,6 +1369,7 @@ function SettingsPage() {
             value={`${s.fontScale.toFixed(2)}×`}
           >
             <Slider
+              aria-label="Font scale"
               value={[s.fontScale]}
               min={0.85}
               max={1.3}
@@ -1382,6 +1379,7 @@ function SettingsPage() {
           </SliderBlock>
           <SliderBlock label="Corner radius" value={`${s.radius.toFixed(2)}rem`}>
             <Slider
+              aria-label="Corner radius"
               value={[s.radius]}
               min={0}
               max={1.5}
@@ -1459,6 +1457,7 @@ function SettingsPage() {
             value={`${s.timerMultiplier.toFixed(1)}×`}
           >
             <Slider
+              aria-label="Timer multiplier"
               value={[s.timerMultiplier]}
               min={0.5}
               max={3}
@@ -1513,6 +1512,7 @@ function SettingsPage() {
             hint="How soon a forgotten card comes back."
           >
             <Slider
+              aria-label="Second chance"
               value={[s.srs.learningStepMinutes]}
               min={1}
               max={60}
@@ -1528,6 +1528,7 @@ function SettingsPage() {
             hint="Make every review come back sooner or later (higher = further apart)."
           >
             <Slider
+              aria-label="Review pace"
               value={[s.srs.intervalModifier]}
               min={0.5}
               max={2}
@@ -1543,6 +1544,7 @@ function SettingsPage() {
             hint="When you say a card was “Easy”, its next review moves even further out."
           >
             <Slider
+              aria-label="“Easy” stretch"
               value={[s.srs.easyBonus]}
               min={1}
               max={1.6}
@@ -1558,6 +1560,7 @@ function SettingsPage() {
             hint="No card waits longer than this many days."
           >
             <Slider
+              aria-label="Longest gap"
               value={[s.srs.maxIntervalDays]}
               min={30}
               max={730}
@@ -1573,6 +1576,7 @@ function SettingsPage() {
             hint="Daily Review does overdue reviews first, then at most this many brand-new cards — the rest wait for tomorrow."
           >
             <Slider
+              aria-label="New cards per review"
               value={[s.srs.dailyNewCardCap ?? 20]}
               min={0}
               max={100}

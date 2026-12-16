@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import QRCode from "qrcode";
 
 /**
  * Renders an invite code as a QR code. The payload is the code itself —
@@ -19,18 +18,20 @@ export function InviteCodeQr({ code, size = 168 }: { code: string; size?: number
     let cancelled = false;
     setDataUrl(null);
     setFailed(false);
-    QRCode.toDataURL(code, {
-      width: size,
-      margin: 1,
-      errorCorrectionLevel: "M",
-      color: { dark: "#1a1a1a", light: "#ffffff" },
-    })
-      .then((url) => {
-        if (!cancelled) setDataUrl(url);
+    import("qrcode").then(({ default: QRCode }) =>
+      QRCode.toDataURL(code, {
+        width: size,
+        margin: 1,
+        errorCorrectionLevel: "M",
+        color: { dark: "#1a1a1a", light: "#ffffff" },
       })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
+        .then((url) => {
+          if (!cancelled) setDataUrl(url);
+        })
+        .catch(() => {
+          if (!cancelled) setFailed(true);
+        }),
+    );
     return () => {
       cancelled = true;
     };

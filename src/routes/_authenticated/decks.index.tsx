@@ -12,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Selector } from "@astryxdesign/core/Selector";
 import { SrsStatusBadge } from "@/components/srs/srs-status-badge";
 import { LabelChips } from "@/components/binder/label-picker";
 import { deckSrs } from "@/lib/srs";
@@ -119,7 +120,7 @@ function DeckLibrary() {
       />
 
       <div
-        className="mb-6 space-y-3 rounded-[calc(var(--radius)+10px)] border-[1.5px] border-border bg-surface p-4 shadow-sheet sm:p-5"
+        className="mb-6 space-y-3 rounded-[calc(var(--radius)+2px)] border-[1.5px] border-border bg-surface p-4 shadow-sheet sm:p-5"
         role="search"
         aria-label="Deck filters"
       >
@@ -134,18 +135,19 @@ function DeckLibrary() {
               className="pl-9"
             />
           </div>
-          <Select value={sort} onValueChange={setSort}>
-            <SelectTrigger className="w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="recent">Recently studied</SelectItem>
-              <SelectItem value="due">Most due now</SelectItem>
-              <SelectItem value="title">Title A–Z</SelectItem>
-              <SelectItem value="questions">Most questions</SelectItem>
-              <SelectItem value="completion">Completion</SelectItem>
-            </SelectContent>
-          </Select>
+          <Selector
+            label="Sort decks"
+            isLabelHidden
+            value={sort}
+            onChange={(next) => next && setSort(next as typeof sort)}
+            options={[
+              { value: "recent", label: "Recently studied" },
+              { value: "due", label: "Most due now" },
+              { value: "title", label: "Title A–Z" },
+              { value: "questions", label: "Most questions" },
+              { value: "completion", label: "Completion" },
+            ]}
+          />
           {state.labels.length > 0 && (
             <Select value={labelFilter} onValueChange={setLabelFilter}>
               <SelectTrigger className="w-44">

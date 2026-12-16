@@ -1,3 +1,4 @@
+import { Lightbulb } from "lucide-react";
 import type { LengthPreset } from "@/lib/smart-mode";
 import { LENGTH_PRESETS } from "@/lib/smart-mode";
 import { describeLengthBudget, presetForSliderValue } from "@/lib/length-detail";
@@ -26,7 +27,12 @@ function LengthPresetButton({ preset, active, onSelect }: LengthPresetButtonProp
       )}
     >
       <span className="text-sm font-semibold">{config.label}</span>
-      <span className={cn("text-[10px]", active ? "text-primary-foreground/80" : "text-muted-foreground")}>
+      <span
+        className={cn(
+          "text-[10px]",
+          active ? "text-primary-foreground/80" : "text-muted-foreground",
+        )}
+      >
         {config.description}
       </span>
     </Button>
@@ -92,6 +98,7 @@ export function LengthDetailControl({
         </div>
 
         <Slider
+          aria-label="Length / detail"
           value={[value]}
           onValueChange={handleSliderChange}
           min={min}
@@ -108,7 +115,7 @@ export function LengthDetailControl({
 
       <div className="rounded-lg bg-surface-2/50 p-3 text-xs text-muted-foreground">
         <div className="flex items-start gap-2">
-          <span className="mt-0.5">💡</span>
+          <Lightbulb className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <p>{describeLengthBudget(value)}</p>
         </div>
       </div>

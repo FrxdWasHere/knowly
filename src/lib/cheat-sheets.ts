@@ -1,4 +1,5 @@
 import { createId } from "./id";
+import { isSafeColor } from "./safe-url";
 import { NOTE_COLORS } from "./notes/types";
 
 /**
@@ -133,10 +134,7 @@ export function normalizeCheatSheet(raw: unknown): CheatSheet | null {
       id: typeof sheet.id === "string" && sheet.id ? sheet.id : createId("cs"),
       title: asText(sheet.title).trim() || "Untitled cheat sheet",
       subject: asText(sheet.subject),
-      color:
-        typeof sheet.color === "string" && sheet.color
-          ? sheet.color
-          : (CHEAT_SHEET_COLORS[0] ?? "#6d8cff"),
+      color: isSafeColor(sheet.color) ? sheet.color : (CHEAT_SHEET_COLORS[0] ?? "#6d8cff"),
       sections: Array.isArray(sheet.sections)
         ? sheet.sections.map(normalizeSection).filter((s): s is CheatSheetSection => s !== null)
         : [],
@@ -258,8 +256,7 @@ export function estimateCheatSheetFit(
   for (const section of sectionHeights) {
     // A section needs its own height plus the grid gap when its column
     // already holds a section (break-inside: avoid — it never splits).
-    const neededFor = (column: number) =>
-      section.height + (used[column] > 0 ? sectionGapMm : 0);
+    const neededFor = (column: number) => section.height + (used[column] > 0 ? sectionGapMm : 0);
     const column = remaining[0] >= neededFor(0) ? 0 : remaining[1] >= neededFor(1) ? 1 : -1;
     if (column === -1) {
       sectionsOver.push(section.title);
@@ -270,13 +267,10 @@ export function estimateCheatSheetFit(
     remaining[column] -= needed;
     used[column] += needed;
   }
-  const estimatedHeightMm = Math.round(
-    (30 + 10 + 8 + Math.max(used[0], used[1]) + overHeightMm) * 10,
-  ) / 10;
+  const estimatedHeightMm =
+    Math.round((30 + 10 + 8 + Math.max(used[0], used[1]) + overHeightMm) * 10) / 10;
   const estimatedPages =
-    sectionsOver.length === 0
-      ? 1
-      : 1 + Math.ceil(overHeightMm / Math.max(1, contentHeightMm));
+    sectionsOver.length === 0 ? 1 : 1 + Math.ceil(overHeightMm / Math.max(1, contentHeightMm));
   return {
     fitsOnePage: sectionsOver.length === 0,
     estimatedPages,

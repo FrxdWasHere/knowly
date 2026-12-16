@@ -51,10 +51,7 @@
 import { sendMessage } from "./chat";
 import { isDemoSocialActive, readDemoSocial, updateDemoSocialData } from "./demo-social";
 import { MAX_IMAGE_BYTES, reencodeImageFile } from "./image-uploads";
-import {
-  CHAT_ATTACHMENT_BUCKET,
-  chatAttachmentMarker,
-} from "./chat-attachments";
+import { CHAT_ATTACHMENT_BUCKET, chatAttachmentMarker } from "./chat-attachments";
 import {
   getSocialClient,
   isSocialConfigured,
@@ -86,19 +83,9 @@ export const MAX_VOICE_DURATION_MS = 5 * 60 * 1000;
 /** Demo voice notes ride as data URLs in the blob — keep them tiny. */
 export const MAX_DEMO_VOICE_BYTES = 1 * 1024 * 1024;
 
-const ALLOWED_IMAGE_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-]);
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
-const ALLOWED_VIDEO_TYPES = new Set([
-  "video/mp4",
-  "video/webm",
-  "video/quicktime",
-  "video/x-m4v",
-]);
+const ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime", "video/x-m4v"]);
 
 const ALLOWED_AUDIO_TYPES = new Set([
   "audio/webm",
@@ -111,11 +98,34 @@ const ALLOWED_AUDIO_TYPES = new Set([
 
 /** Extensions never accepted as a chat file (executables / scripts). */
 const BLOCKED_FILE_EXTENSIONS = new Set([
-  "exe", "bat", "cmd", "com", "scr", "msi", "apk", "appimage", "deb", "dmg",
-  "sh", "ps1", "js", "jar", "vbs", "php", "py", "rb", "pl",
+  "exe",
+  "bat",
+  "cmd",
+  "com",
+  "scr",
+  "msi",
+  "apk",
+  "appimage",
+  "deb",
+  "dmg",
+  "sh",
+  "ps1",
+  "js",
+  "jar",
+  "vbs",
+  "php",
+  "py",
+  "rb",
+  "pl",
   // SEC-09: web content must never be hosted on a storage origin
   // (phishing / stored-XSS primitive).
-  "html", "htm", "xhtml", "xml", "svg", "hta", "mhtml",
+  "html",
+  "htm",
+  "xhtml",
+  "xml",
+  "svg",
+  "hta",
+  "mhtml",
 ]);
 
 /** MIME types refused regardless of extension (SEC-09). */
@@ -152,11 +162,18 @@ export function classifyChatFile(file: { type: string }): "image" | "video" | "v
  * video 50 MB, other files 25 MB, audio 10 MB. Executables and
  * scripts are refused outright.
  */
-export function validateChatFile(file: { name: string; type: string; size: number }): ChatFileValidation {
+export function validateChatFile(file: {
+  name: string;
+  type: string;
+  size: number;
+}): ChatFileValidation {
   if (file.size === 0) return { ok: false, error: "That file is empty." };
   const ext = fileExtension(file.name);
   if (BLOCKED_FILE_EXTENSIONS.has(ext) || BLOCKED_FILE_TYPES.has(file.type)) {
-    return { ok: false, error: "That kind of file can't be sent — executables, scripts and web pages are blocked." };
+    return {
+      ok: false,
+      error: "That kind of file can't be sent — executables, scripts and web pages are blocked.",
+    };
   }
   const kind = classifyChatFile(file);
   if (kind === "image" && file.size > MAX_IMAGE_BYTES) {
@@ -241,12 +258,54 @@ export const REACTION_EMOJIS = ["❤️", "😂", "👍", "🔥", "😮", "😢"
 
 /** Custom-emoji picker grid: user-picked unicode emoji, no service involved. */
 export const CUSTOM_EMOJI_GRID: string[] = [
-  "😀", "😁", "😂", "🤣", "😊", "😍", "😘", "😎",
-  "🤔", "😮", "😲", "😢", "😭", "😡", "🤯", "🥳",
-  "😴", "🤢", "🤮", "🥺", "😤", "🙃", "😉", "😋",
-  "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍",
-  "💯", "✨", "🔥", "💥", "🎉", "👏", "👍", "👎",
-  "🙏", "💪", "👀", "🧠", "📚", "✏️", "🎓", "🏆",
+  "😀",
+  "😁",
+  "😂",
+  "🤣",
+  "😊",
+  "😍",
+  "😘",
+  "😎",
+  "🤔",
+  "😮",
+  "😲",
+  "😢",
+  "😭",
+  "😡",
+  "🤯",
+  "🥳",
+  "😴",
+  "🤢",
+  "🤮",
+  "🥺",
+  "😤",
+  "🙃",
+  "😉",
+  "😋",
+  "❤️",
+  "🧡",
+  "💛",
+  "💚",
+  "💙",
+  "💜",
+  "🖤",
+  "🤍",
+  "💯",
+  "✨",
+  "🔥",
+  "💥",
+  "🎉",
+  "👏",
+  "👍",
+  "👎",
+  "🙏",
+  "💪",
+  "👀",
+  "🧠",
+  "📚",
+  "✏️",
+  "🎓",
+  "🏆",
 ];
 
 export interface GroupedReaction {
@@ -258,10 +317,7 @@ export interface GroupedReaction {
 }
 
 /** Group a message's reactions by emoji, most-used first. Pure. */
-export function groupReactions(
-  reactions: ChatMessageReaction[],
-  myId: string,
-): GroupedReaction[] {
+export function groupReactions(reactions: ChatMessageReaction[], myId: string): GroupedReaction[] {
   const byEmoji = new Map<string, GroupedReaction>();
   for (const reaction of reactions) {
     const group = byEmoji.get(reaction.emoji);
@@ -554,7 +610,10 @@ async function tenorFetch(path: string): Promise<SocialResult<GifResult[]>> {
   // Demo invariant (audit item 12): the demo never connects to the
   // internet, so GIF search is off there even with a key configured.
   if (await isDemoSocialActive()) {
-    return socialError("unavailable", "GIFs are off in the demo — it never connects to the internet.");
+    return socialError(
+      "unavailable",
+      "GIFs are off in the demo — it never connects to the internet.",
+    );
   }
   const key = tenorApiKey();
   if (!key) return socialError("unavailable", TENOR_MISSING_KEY_MESSAGE);
@@ -780,7 +839,9 @@ export async function sendChatMedia(
 ): Promise<SocialResult<ChatMessage>> {
   const uploaded = await uploadChatAttachment(file, threadId);
   if (!uploaded.ok) return uploaded;
-  const body = caption?.trim() ? caption.trim() : mediaDefaultBody(uploaded.data.kind, uploaded.data.meta);
+  const body = caption?.trim()
+    ? caption.trim()
+    : mediaDefaultBody(uploaded.data.kind, uploaded.data.meta);
   return sendMessage(threadId, body, {
     kind: uploaded.data.kind,
     attachmentUrl: uploaded.data.url,
@@ -934,7 +995,9 @@ function decodeHtmlEntities(text: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&#(\d+);/g, (_, code: string) => {
       const n = Number(code);
-      return Number.isFinite(n) ? String.fromCodePoint(n) : "";
+      return Number.isFinite(n) && n >= 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff)
+        ? String.fromCodePoint(n)
+        : "";
     });
 }
 

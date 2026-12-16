@@ -172,10 +172,10 @@ function DuelPlayPage() {
         if (maybeAwardDuelWinBonus({ duel: finished, myId: load.myId, recordSession })) {
           toast.success(`You won the duel! +${DUEL_WIN_BONUS_XP} XP bonus.`);
         } else {
-          toast.success("You won the duel!");
+          toast.success("You won the duel");
         }
       } else if (finished.status === "completed" && finished.winner_id === null) {
-        toast.success("Dead tie — it's a draw!");
+        toast.success("Dead tie — it's a draw");
       } else if (finished.status === "completed") {
         toast.success("Duel finished — your opponent won this one.");
       } else {

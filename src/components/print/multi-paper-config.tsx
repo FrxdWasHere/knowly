@@ -188,14 +188,21 @@ export function MultiPaperConfig({
 
       <div className="flex items-center justify-between gap-3">
         <div>
-          <Label htmlFor="bulk-auto-number" className="text-xs">
+          <Label
+            onClick={() => setAutoNumbering(!autoNumbering)}
+            className="cursor-pointer text-xs"
+          >
             Auto-number papers
           </Label>
           <p className="text-[11px] text-muted-foreground">
             Adds “Paper 1”, “Paper 2”, … to every title
           </p>
         </div>
-        <Switch id="bulk-auto-number" checked={autoNumbering} onCheckedChange={setAutoNumbering} />
+        <Switch
+          aria-label="Auto-number papers"
+          checked={autoNumbering}
+          onCheckedChange={setAutoNumbering}
+        />
       </div>
 
       {autoNumbering && (
