@@ -6,6 +6,9 @@ Knowly's own materials are licensed under CC BY-NC-SA 4.0 (see [LICENSE](LICENSE
 
 | Package | Version | License |
 |---|---|---|
+| @astryxdesign/core | 0.7.26 | MIT |
+| @astryxdesign/theme-neutral | 0.7.26 | MIT |
+| @stylexjs/stylex | 0.19.2 | MIT |
 | @fontsource/dm-sans | 5.3.1 | OFL-1.1 |
 | @fontsource/jetbrains-mono | 5.3.1 | OFL-1.1 |
 | @fontsource/space-grotesk | 5.3.1 | OFL-1.1 |

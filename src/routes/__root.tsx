@@ -24,6 +24,8 @@ import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme-dom";
 import { watchServiceWorkerUpdates } from "@/lib/service-worker-update";
 import { installDesktopZoom } from "@/lib/desktop-zoom";
 import { SITE_NAME, canonicalUrl, socialImageMeta } from "@/lib/site-metadata";
+import { Theme as AstryxTheme } from "@astryxdesign/core/theme";
+import { themes as astryxThemes, defaultThemeSlug as astryxDefaultTheme } from "@/astryx-themes";
 import { isChunkLoadError, readErrorHomeSignals, resolveErrorHomeHref } from "@/lib/error-home";
 
 function NotFoundComponent() {
@@ -267,20 +269,22 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AppInstallProvider>
-        <AuthProvider>
-          <KnowlyProvider>
-            <CloudSyncProvider>
-              {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-              <Outlet />
-              <Toaster position="top-right" />
-              {/* Item 146: update prompt + offline banner. Item 149: iOS install sheet. */}
-              <AppStatusBanners />
-              <IosInstallSheet />
-            </CloudSyncProvider>
-          </KnowlyProvider>
-        </AuthProvider>
-      </AppInstallProvider>
+      <AstryxTheme theme={astryxThemes[astryxDefaultTheme]}>
+        <AppInstallProvider>
+          <AuthProvider>
+            <KnowlyProvider>
+              <CloudSyncProvider>
+                {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+                <Outlet />
+                <Toaster position="top-right" />
+                {/* Item 146: update prompt + offline banner. Item 149: iOS install sheet. */}
+                <AppStatusBanners />
+                <IosInstallSheet />
+              </CloudSyncProvider>
+            </KnowlyProvider>
+          </AuthProvider>
+        </AppInstallProvider>
+      </AstryxTheme>
     </QueryClientProvider>
   );
 }
