@@ -56,3 +56,57 @@ describe("landing naming", () => {
     expect(SOURCE).toContain("Prompt Forge");
   });
 });
+
+describe("landing CodeRabbit round (PR #79)", () => {
+  it("restores reveal observation when OS reduced motion changes", () => {
+    expect(SOURCE).toContain('motionQuery.addEventListener("change", syncReveals)');
+    expect(SOURCE).toContain('motionQuery.removeEventListener("change", syncReveals)');
+    // Stopping observation removes the hiding class so no section can be
+    // stranded transparent when the OS preference flips back.
+    expect(SOURCE).toContain('reveals.forEach((el) => el.classList.remove("kx-reveal"))');
+  });
+
+  it("stops and resumes the tagline rotation as OS reduced motion changes", () => {
+    const rotating = SOURCE.slice(
+      SOURCE.indexOf("function RotatingLine"),
+      SOURCE.indexOf("/** Hero flashcard"),
+    );
+    // The interval follows live preference changes in both directions,
+    // gated by the app's own calm state, and cleanup removes both the
+    // listener and any running interval.
+    expect(rotating).toContain('query.addEventListener("change", syncRotation)');
+    expect(rotating).toContain('query.removeEventListener("change", syncRotation)');
+    expect(rotating).toContain("if (calm || query.matches) return;");
+    expect(rotating).toContain("window.clearInterval(timer);");
+  });
+
+  it("checks OS reduced motion before smooth-scrolling back to top", () => {
+    const handler = SOURCE.slice(SOURCE.indexOf('aria-label="Back to top"'));
+    expect(handler.slice(0, 500)).toContain(
+      'calmTexture || window.matchMedia("(prefers-reduced-motion: reduce)").matches',
+    );
+  });
+
+  it("gives feature tabs arrow-key navigation, roving tabIndex and a tabpanel", () => {
+    expect(SOURCE).toContain("id={`feature-tab-${t.id}`}");
+    expect(SOURCE).toContain('aria-controls="feature-panel"');
+    expect(SOURCE).toContain("tabIndex={tab === t.id ? 0 : -1}");
+    expect(SOURCE).toContain('event.key === "ArrowRight"');
+    expect(SOURCE).toContain('event.key === "ArrowLeft"');
+    expect(SOURCE).toContain('event.key === "Home"');
+    expect(SOURCE).toContain('event.key === "End"');
+    expect(SOURCE).toContain('role="tabpanel"');
+    expect(SOURCE).toContain('id="feature-panel"');
+    expect(SOURCE).toContain("aria-labelledby={`feature-tab-${active.id}`}");
+  });
+
+  it("links the Prompt Forge directory entry to its own section", () => {
+    expect(SOURCE).toContain('<section id="prompt-forge"');
+    expect(SOURCE).toContain(
+      '["Prompt Forge", "Bring your own AI; Knowly checks the result.", "#prompt-forge"]',
+    );
+    expect(SOURCE).not.toContain(
+      '["Prompt Forge", "Bring your own AI; Knowly checks the result.", "#privacy"]',
+    );
+  });
+});
