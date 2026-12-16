@@ -182,3 +182,54 @@ describe("dark mode present: reading pages remap app text tokens to document var
     expect(css).toContain('.document-reading [class*="text-foreground/70"]');
   });
 });
+
+describe("Chromium 109: scoped ring colours cannot poison box-shadow (CodeRabbit, PR #78)", () => {
+  it("every scoped --tw-ring-color color-mix sits inside @supports, solid outside", () => {
+    const css = read("../styles.css");
+    // A custom property does not drop an unsupported color-mix on
+    // Chromium 109 — it wins the cascade and box-shadow computes to
+    // none. So no bare `--tw-ring-color: color-mix(...)` may appear
+    // outside an @supports block, and each ring utility keeps its
+    // solid fallback rule.
+    const supportsBlocks =
+      css.match(/@supports \(color: color-mix\(in srgb, red, blue\)\) \{[\s\S]*?\n\}/g) ?? [];
+    const insideSupports = supportsBlocks.join("\n");
+    const ringMixes = css.match(/--tw-ring-color: color-mix\([^)]*\)/g) ?? [];
+    expect(ringMixes.length).toBeGreaterThan(0);
+    for (const mix of ringMixes) {
+      expect(insideSupports).toContain(mix);
+    }
+    for (const utility of [
+      "ring-primary\\/30",
+      "ring-primary\\/20",
+      "ring-accent\\/40",
+      "hover\\:ring-primary\\/60:hover",
+    ]) {
+      expect(css).toContain(`.paper-skin .${utility}`);
+    }
+    expect(css).toContain("--tw-ring-color: var(--primary);");
+    expect(css).toContain("--tw-ring-color: var(--accent);");
+  });
+
+  it("paper-skin token mixes are @supports-gated with solid fallbacks", () => {
+    const css = read("../styles.css");
+    const paperBlock = css.match(/^\.paper-skin \{[^}]*\}/m)![0];
+    // Same custom-property trap for the pinned tokens themselves.
+    expect(paperBlock).not.toContain("color-mix(");
+    expect(paperBlock).toContain("--secondary: #eef1f5;");
+    expect(paperBlock).toContain("--accent: #e2e8f0;");
+    expect(css).toContain("--secondary: color-mix(in srgb, var(--exam-accent) 7%, #ffffff);");
+    expect(css).toContain("--accent: color-mix(in srgb, var(--exam-accent) 11%, #ffffff);");
+  });
+});
+
+describe("device wipe clears the theme it promises to delete (CodeRabbit, PR #78)", () => {
+  it("resetAll clears the device override and does not preserve the account theme", () => {
+    const source = read("../store/knowly.tsx");
+    const resetAll = source.slice(source.indexOf("resetAll: () => {"));
+    const body = resetAll.slice(0, resetAll.indexOf("exportState:"));
+    expect(body).toContain("clearDeviceThemeMode();");
+    expect(body).toContain("markDeviceThemeMigrated();");
+    expect(body).not.toContain("theme: s.settings.theme");
+  });
+});

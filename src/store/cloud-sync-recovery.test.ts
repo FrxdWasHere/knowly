@@ -40,6 +40,7 @@ vi.mock("@/lib/storage", () => ({
 }));
 
 import { listRecoveryBackups, pruneRecoveryBackups, saveRecoveryBackup } from "./cloud-sync";
+import { setItem } from "@/lib/storage";
 
 const PREFIX = "knowly.cloud-sync.pre-download.v1";
 
@@ -123,5 +124,15 @@ describe("recovery backups (bug-bash-2 #13)", () => {
 
     const remaining = await listRecoveryBackups("user-1");
     expect(remaining.map((backup) => backup.createdAt)).toEqual([3000, 2000]);
+  });
+
+  it("rejects when the backup write fails, so callers never replace un-backed-up work", async () => {
+    // CodeRabbit, PR #78: the failure used to be logged and swallowed,
+    // and the caller imported the cloud snapshot anyway.
+    vi.mocked(setItem).mockRejectedValueOnce(new Error("quota exceeded"));
+    await expect(saveRecoveryBackup("user-1", snapshotWith(1, 0, 0) as never)).rejects.toThrow(
+      "could not be saved, so nothing was replaced",
+    );
+    await expect(listRecoveryBackups("user-1")).resolves.toEqual([]);
   });
 });

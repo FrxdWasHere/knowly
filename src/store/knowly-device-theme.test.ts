@@ -148,6 +148,41 @@ describe("one-time adoption from this device's own pre-device-key blob", () => {
     expect(getDeviceThemeMode()).toBe("system");
   });
 
+  it("does not adopt the normalized default when the stored blob has no theme", async () => {
+    // CodeRabbit, PR #78: {"settings":{}} normalized to theme "light"
+    // and that default was sealed in as an explicit device choice,
+    // blocking a later dark account import.
+    mockedGetItem.mockResolvedValue(JSON.stringify({ version: STATE_VERSION, settings: {} }));
+    const result = await loadPersistedState();
+    expect(result.state.settings.theme).toBe("light");
+    expect(getDeviceThemeMode()).toBeNull();
+    expect(fakeLocalStorage.store.has(DEVICE_THEME_KEY)).toBe(false);
+    expect(hasDeviceThemeMigrationRun()).toBe(true);
+    // A later dark account copy drives the display, unblocked.
+    mockedGetItem.mockResolvedValue(blobWithTheme("dark"));
+    const reloaded = await loadPersistedState();
+    expect(getDeviceThemeMode()).toBeNull();
+    expect(effectiveThemeMode(reloaded.state.settings)).toBe("dark");
+  });
+
+  it("does not adopt a garbage stored theme either", async () => {
+    mockedGetItem.mockResolvedValue(
+      JSON.stringify({ version: STATE_VERSION, settings: { theme: "midnight" } }),
+    );
+    await loadPersistedState();
+    expect(getDeviceThemeMode()).toBeNull();
+    expect(fakeLocalStorage.store.has(DEVICE_THEME_KEY)).toBe(false);
+    expect(hasDeviceThemeMigrationRun()).toBe(true);
+  });
+
+  it("recovery from a quarantined blob with no theme creates no override", async () => {
+    const recovered = recoverCorruptState(JSON.stringify({ version: STATE_VERSION, settings: {} }));
+    expect(recovered.ok).toBe(true);
+    expect(getDeviceThemeMode()).toBeNull();
+    expect(fakeLocalStorage.store.has(DEVICE_THEME_KEY)).toBe(false);
+    expect(hasDeviceThemeMigrationRun()).toBe(true);
+  });
+
   it("a reset (clear + re-mark) is not undone by the next load", async () => {
     setDeviceThemeMode("dark");
     // resetSettings: clear the override, re-mark the migration, and

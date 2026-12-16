@@ -95,7 +95,7 @@ describe("runCloudPush sync conflict (item 142)", () => {
   it("'Take theirs' applies their copy, as before", async () => {
     const { deps } = buildHarness("theirs");
     await runCloudPush(deps);
-    expect(deps.applySnapshot).toHaveBeenCalledWith(theirsSnapshot);
+    expect(deps.applySnapshot).toHaveBeenCalledWith(theirsSnapshot, mineSnapshot);
     expect(deps.markSynced).toHaveBeenCalledWith("user-1", "t2", theirsSnapshot);
     expect(deps.setStatus).toHaveBeenCalledWith("synced");
   });
@@ -122,7 +122,62 @@ describe("runCloudPush sync conflict (item 142)", () => {
     const { deps } = buildHarness("theirs");
     delete deps.onConflict;
     await runCloudPush(deps);
-    expect(deps.applySnapshot).toHaveBeenCalledWith(theirsSnapshot);
+    expect(deps.applySnapshot).toHaveBeenCalledWith(theirsSnapshot, mineSnapshot);
     expect(deps.markSynced).toHaveBeenCalledWith("user-1", "t2", theirsSnapshot);
+  });
+});
+
+describe("runCloudPush conflict data-integrity guards (CodeRabbit, PR #78)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("never opens the dialog or applies when the recovery backup fails", async () => {
+    const { deps, onConflict } = buildHarness("theirs");
+    vi.mocked(deps.saveRecoveryBackup).mockRejectedValue(new Error("storage full"));
+    await runCloudPush(deps);
+    expect(onConflict).not.toHaveBeenCalled();
+    expect(deps.applySnapshot).not.toHaveBeenCalled();
+    expect(deps.markSynced).not.toHaveBeenCalled();
+    expect(deps.setStatus).toHaveBeenCalledWith("error");
+  });
+
+  it("stands down when the library is edited while the dialog is open", async () => {
+    const { deps } = buildHarness("theirs");
+    const edited = {
+      ...mineSnapshot,
+      journal: [{ id: "entry-during-dialog" }],
+    } as unknown as CloudSnapshot;
+    // Capture order: push snapshot, mine snapshot, then the guarded
+    // apply re-captures and sees the edit.
+    vi.mocked(deps.captureSnapshot)
+      .mockResolvedValueOnce(mineSnapshot)
+      .mockResolvedValueOnce(mineSnapshot)
+      .mockResolvedValue(edited);
+    await runCloudPush(deps);
+    expect(deps.applySnapshot).not.toHaveBeenCalled();
+    expect(deps.markSynced).not.toHaveBeenCalled();
+    expect(deps.setStatus).toHaveBeenCalledWith("synced");
+    expect(deps.setNotice).toHaveBeenCalledWith(
+      expect.stringContaining("changed while the sync conflict was open"),
+    );
+  });
+
+  it("does not upload the resolution when the library changed during the dialog", async () => {
+    const { deps } = buildHarness("both");
+    const edited = {
+      ...mineSnapshot,
+      journal: [{ id: "entry-during-dialog" }],
+    } as unknown as CloudSnapshot;
+    vi.mocked(deps.captureSnapshot)
+      .mockResolvedValueOnce(mineSnapshot)
+      .mockResolvedValueOnce(mineSnapshot)
+      .mockResolvedValue(edited);
+    await runCloudPush(deps);
+    // Only the original losing push was attempted; the merged
+    // resolution was never uploaded over the newer edit.
+    expect(deps.replaceCloudAppState).toHaveBeenCalledTimes(1);
+    expect(deps.applySnapshot).not.toHaveBeenCalled();
+    expect(deps.markSynced).not.toHaveBeenCalled();
   });
 });

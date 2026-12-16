@@ -25,7 +25,9 @@ import {
   DEVICE_THEME_KEY,
   SHARED_THEME_CACHE_KEY,
   clearDeviceThemeMode,
+  effectiveThemeMode,
   getDeviceThemeMode,
+  refreshDeviceThemeMode,
   setDeviceThemeMode,
   THEME_BOOTSTRAP_SCRIPT,
   THEME_CACHE_KEY,
@@ -850,5 +852,30 @@ describe("device-local theme choice: signed-out landing/login (PR #78)", () => {
     storage.setItem(DEVICE_THEME_KEY, "system");
     (0, eval)(THEME_BOOTSTRAP_SCRIPT);
     expect(root.classList.contains("dark")).toBe(true);
+  });
+
+  it("refresh picks up a choice made in another tab (CodeRabbit, PR #78)", () => {
+    const { storage } = installFakeDom("/", false);
+    setDeviceThemeMode("light");
+    expect(getDeviceThemeMode()).toBe("light");
+    // Another tab chooses dark: it writes the shared key directly.
+    // This tab's session cache still says light until the refresh the
+    // store's storage listener performs.
+    storage.setItem(DEVICE_THEME_KEY, "dark");
+    expect(getDeviceThemeMode()).toBe("light");
+    expect(refreshDeviceThemeMode()).toBe("dark");
+    expect(getDeviceThemeMode()).toBe("dark");
+    expect(effectiveThemeMode(lightSettings())).toBe("dark");
+  });
+
+  it("refresh picks up another tab clearing the choice (reset/wipe)", () => {
+    const { storage } = installFakeDom("/", false);
+    setDeviceThemeMode("dark");
+    storage.removeItem(DEVICE_THEME_KEY);
+    expect(refreshDeviceThemeMode()).toBeNull();
+    expect(getDeviceThemeMode()).toBeNull();
+    // With no device override the account value drives the display.
+    expect(effectiveThemeMode(darkSettings())).toBe("dark");
+    expect(effectiveThemeMode(lightSettings())).toBe("light");
   });
 });

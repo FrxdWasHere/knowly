@@ -2383,12 +2383,14 @@
   --primary-foreground: #ffffff;
   /* Hover pinned with its fill/label: unpinned it inherited the app
      mode's hover, which disagrees with the paper label in a dark app.
-     Solid accent first for Chromium 109, darkened tint where supported. */
+     Solid values here for Chromium 109; the exact color-mix tints
+     live in the @supports block after this rule (a custom property
+     does not drop an unsupported color-mix the way a normal
+     declaration does — it wins the cascade and poisons var()). */
   --primary-hover: var(--exam-accent);
-  --primary-hover: color-mix(in srgb, var(--exam-accent) 84%, #000000);
-  --secondary: color-mix(in srgb, var(--exam-accent) 7%, #ffffff);
+  --secondary: #eef1f5;
   --secondary-foreground: #1f2937;
-  --accent: color-mix(in srgb, var(--exam-accent) 11%, #ffffff);
+  --accent: #e2e8f0;
   --accent-foreground: #1f2937;
   --success: #127a4a;
   --warning: #a05e0a;
@@ -2434,6 +2436,13 @@
   --color-chart-5: #db2777;
   color: #1f2937;
   color-scheme: light;
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .paper-skin {
+    --primary-hover: color-mix(in srgb, var(--exam-accent) 84%, #000000);
+    --secondary: color-mix(in srgb, var(--exam-accent) 7%, #ffffff);
+    --accent: color-mix(in srgb, var(--exam-accent) 11%, #ffffff);
+  }
 }
 /* Dark washes print dark end-to-end (neon is navy throughout; sunset runs
    to deep purple), so the pinned dark ink would vanish into them. These
@@ -2510,7 +2519,10 @@
    chromium109-color-mix.ts), so the color-mix below resolves against
    the pinned tokens in every app mode. Solid fallback first for
    Chromium 109 (drops the color-mix declaration), exact tint where
-   supported. */
+   supported — except the ring rules: --tw-ring-color is a custom
+   property, which Chromium 109 does not drop, so its color-mix sits
+   in @supports with the solid ring colour outside (CodeRabbit,
+   PR #78: editable exam-field rings computed to box-shadow: none). */
 .paper-skin .bg-accent\/10,
 .cheat-sheet .bg-accent\/10,
 .light-sheet .bg-accent\/10,
@@ -2919,7 +2931,15 @@
 .document-reading .hover\:ring-primary\/60:hover,
 .document-markdown .hover\:ring-primary\/60:hover {
   --tw-ring-color: var(--primary);
-  --tw-ring-color: color-mix(in srgb, var(--primary) 60%, transparent);
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .paper-skin .hover\:ring-primary\/60:hover,
+  .cheat-sheet .hover\:ring-primary\/60:hover,
+  .light-sheet .hover\:ring-primary\/60:hover,
+  .document-reading .hover\:ring-primary\/60:hover,
+  .document-markdown .hover\:ring-primary\/60:hover {
+    --tw-ring-color: color-mix(in srgb, var(--primary) 60%, transparent);
+  }
 }
 .paper-skin .hover\:text-foreground\/80:hover,
 .cheat-sheet .hover\:text-foreground\/80:hover,
@@ -2935,7 +2955,15 @@
 .document-reading .ring-accent\/40,
 .document-markdown .ring-accent\/40 {
   --tw-ring-color: var(--accent);
-  --tw-ring-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .paper-skin .ring-accent\/40,
+  .cheat-sheet .ring-accent\/40,
+  .light-sheet .ring-accent\/40,
+  .document-reading .ring-accent\/40,
+  .document-markdown .ring-accent\/40 {
+    --tw-ring-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  }
 }
 .paper-skin .ring-primary\/20,
 .cheat-sheet .ring-primary\/20,
@@ -2943,7 +2971,15 @@
 .document-reading .ring-primary\/20,
 .document-markdown .ring-primary\/20 {
   --tw-ring-color: var(--primary);
-  --tw-ring-color: color-mix(in srgb, var(--primary) 20%, transparent);
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .paper-skin .ring-primary\/20,
+  .cheat-sheet .ring-primary\/20,
+  .light-sheet .ring-primary\/20,
+  .document-reading .ring-primary\/20,
+  .document-markdown .ring-primary\/20 {
+    --tw-ring-color: color-mix(in srgb, var(--primary) 20%, transparent);
+  }
 }
 .paper-skin .ring-primary\/30,
 .cheat-sheet .ring-primary\/30,
@@ -2951,7 +2987,15 @@
 .document-reading .ring-primary\/30,
 .document-markdown .ring-primary\/30 {
   --tw-ring-color: var(--primary);
-  --tw-ring-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .paper-skin .ring-primary\/30,
+  .cheat-sheet .ring-primary\/30,
+  .light-sheet .ring-primary\/30,
+  .document-reading .ring-primary\/30,
+  .document-markdown .ring-primary\/30 {
+    --tw-ring-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  }
 }
 .paper-skin .text-foreground\/70,
 .cheat-sheet .text-foreground\/70,

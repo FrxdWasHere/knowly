@@ -502,7 +502,17 @@ export function CheatSheetPointText({ text }: { text: string }) {
       open = i;
     } else {
       const inner = text.slice(open + 2, i);
-      const bareStar = [...inner].some((ch, offset) => ch === "*" && !inMath(open + 2 + offset));
+      // UTF-16 indices, matching mathRanges: spreading `inner` counts
+      // code points, so an astral character (emoji) before a math span
+      // shifted the lookup and a bare `*` outside the span could be
+      // misread as inside it (CodeRabbit, PR #78).
+      let bareStar = false;
+      for (let offset = 0; offset < inner.length; offset++) {
+        if (inner[offset] === "*" && !inMath(open + 2 + offset)) {
+          bareStar = true;
+          break;
+        }
+      }
       if (inner.length > 0 && !bareStar) {
         boldSpans.push({ start: open, end: i + 2 });
         open = -1;

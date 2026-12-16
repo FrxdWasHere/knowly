@@ -21,6 +21,7 @@ import {
 import { exportAllNotes, replaceAllNotes, subscribeNotesChanges } from "@/lib/notes/db";
 import {
   exportCloudLocalContent,
+  isValidCloudLocalContent,
   replaceCloudLocalContent,
   subscribeCloudLocalContent,
 } from "@/lib/cloud-local-content";
@@ -334,8 +335,23 @@ export interface CloudPushDeps {
     expectedUpdatedAt: string,
   ) => Promise<string | null>;
   loadCloudAppState: (userId: string) => Promise<CloudAppState | null>;
+  /** Must reject when the backup could not be saved — callers replace local work only after it resolves. */
   saveRecoveryBackup: (userId: string, snapshot: CloudSnapshot) => Promise<void>;
-  applySnapshot: (snapshot: CloudSnapshot) => Promise<void>;
+  /**
+   * Applies a snapshot onto this device. The second argument is the
+   * local snapshot being displaced, so a mid-apply failure can roll
+   * every store back to it instead of leaving a split library.
+   */
+  applySnapshot: (snapshot: CloudSnapshot, previousSnapshot?: CloudSnapshot) => Promise<void>;
+  /**
+   * A token that changes whenever the live local library is edited
+   * (core state, notebooks or saved content). Compared with `Object.is`
+   * across the awaits of a replacing operation, so an edit made while
+   * a backup or dialog was pending is detected before the replacement
+   * can clobber it. Optional: snapshot comparison still guards
+   * headless callers that cannot supply one.
+   */
+  getLocalRevision?: () => unknown;
   markSynced: (userId: string, updatedAt: string, snapshot: CloudSnapshot) => void;
   setStatus: (status: CloudSyncStatus) => void;
   setNotice: (notice: string | null) => void;
@@ -366,11 +382,101 @@ export function isSyncIdentityUnchanged(
   return currentUserId === startedUserId;
 }
 
+/**
+ * Replaces the live local library with `snapshot`, but only when doing
+ * so cannot lose work (CodeRabbit, PR #78 — the conflict fallback
+ * replaced the library on three unguarded assumptions):
+ *
+ * - the account that started the operation is still current after
+ *   every await, including the recovery-backup write — an account
+ *   switch during the backup must not import the old account's copy;
+ * - the recovery backup of the outgoing library actually saved —
+ *   `saveRecoveryBackup` rejects on failure and the replacement stops
+ *   before `applySnapshot`, leaving the local library intact;
+ * - the live library has not been edited since `baselineSnapshot` was
+ *   captured (or since this call started, when no baseline is given) —
+ *   the check spans the backup wait via the revision token and a
+ *   second capture, so an edit made during the upload, reload, dialog
+ *   or backup is preserved live and the caller can retry, instead of
+ *   vanishing from both the adopted library and its backup.
+ *
+ * `"local-changed"` and `"cancelled"` leave the live library exactly
+ * as it was; only `"applied"` replaced it. A backup failure or an
+ * apply failure throws, also with the local library intact (the apply
+ * itself rolls back — see `applyCloudSnapshot`).
+ */
+export type SafeSnapshotApplyResult = "applied" | "cancelled" | "local-changed";
+
+export interface SafeSnapshotApplyDeps {
+  userId: string;
+  /** The snapshot to put onto this device. */
+  snapshot: CloudSnapshot;
+  isStillCurrent: () => boolean;
+  captureSnapshot: () => Promise<CloudSnapshot>;
+  saveRecoveryBackup: (userId: string, snapshot: CloudSnapshot) => Promise<void>;
+  applySnapshot: (snapshot: CloudSnapshot, previousSnapshot?: CloudSnapshot) => Promise<void>;
+  getLocalRevision?: () => unknown;
+  /**
+   * The local snapshot captured when the operation began. When the
+   * live library no longer matches it, the replacement aborts.
+   */
+  baselineSnapshot?: CloudSnapshot;
+  /** Revision token from when `baselineSnapshot` was captured. */
+  baselineRevision?: unknown;
+  /**
+   * A recovery backup of `baselineSnapshot` was already saved earlier
+   * in this operation (the conflict dialog path), so a live library
+   * that still matches the baseline needs no second backup. Any drift
+   * from the baseline still aborts before applying.
+   */
+  baselineBackupSaved?: boolean;
+}
+
+export async function applySnapshotWithRecoveryBackup(
+  deps: SafeSnapshotApplyDeps,
+): Promise<SafeSnapshotApplyResult> {
+  const startRevision =
+    deps.baselineRevision !== undefined ? deps.baselineRevision : deps.getLocalRevision?.();
+  const revisionChanged = () =>
+    deps.getLocalRevision !== undefined && !Object.is(deps.getLocalRevision(), startRevision);
+
+  const fresh = await deps.captureSnapshot();
+  if (!deps.isStillCurrent()) return "cancelled";
+  if (revisionChanged()) return "local-changed";
+  if (
+    deps.baselineSnapshot &&
+    serializeSnapshot(fresh) !== serializeSnapshot(deps.baselineSnapshot)
+  ) {
+    return "local-changed";
+  }
+
+  if (!deps.baselineBackupSaved) {
+    // Throws when the backup cannot be saved: no backup, no replacement.
+    await deps.saveRecoveryBackup(deps.userId, fresh);
+    if (!deps.isStillCurrent()) return "cancelled";
+    if (revisionChanged()) return "local-changed";
+    // An edit that landed during the backup wait is in neither the
+    // backup nor the snapshot about to be adopted — detect it by
+    // re-capturing and comparing, for callers without a revision token
+    // and for stores the token might miss.
+    const afterBackup = await deps.captureSnapshot();
+    if (!deps.isStillCurrent()) return "cancelled";
+    if (revisionChanged()) return "local-changed";
+    if (serializeSnapshot(afterBackup) !== serializeSnapshot(fresh)) return "local-changed";
+  }
+
+  await deps.applySnapshot(deps.snapshot, fresh);
+  return "applied";
+}
+
 export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
   const { userId } = deps;
   try {
     const snapshot = await deps.captureSnapshot();
     if (!deps.isStillCurrent()) return;
+    // Baseline for the conflict fallback below: an edit made after
+    // this capture must not be silently replaced by the cloud copy.
+    const startRevision = deps.getLocalRevision?.();
     const serialized = serializeSnapshot(snapshot);
     if (serialized === deps.getLastUploadedSerialized()) return;
 
@@ -427,6 +533,9 @@ export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
       if (deps.onConflict) {
         const mineSnapshot = await deps.captureSnapshot();
         if (!deps.isStillCurrent()) return;
+        const mineRevision = deps.getLocalRevision?.();
+        // Rejects when the backup cannot be saved: the dialog never
+        // opens and no choice can replace un-backed-up local work.
         await deps.saveRecoveryBackup(userId, mineSnapshot);
         if (!deps.isStillCurrent()) return;
         const conflict = buildSyncConflict(
@@ -438,12 +547,55 @@ export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
         const choice = await deps.onConflict(conflict);
         if (!deps.isStillCurrent()) return;
         const resolved = resolveSyncConflict(choice, conflict);
+        // The library stays editable while the dialog is open. An edit
+        // made after mineSnapshot was captured is in neither the
+        // backup nor the resolution, so applying/uploading the
+        // resolution would clobber it: stand down and let the
+        // auto-push re-race and ask again with the edit included.
+        const changedWhileResolving = async (): Promise<boolean> => {
+          if (
+            deps.getLocalRevision !== undefined &&
+            !Object.is(deps.getLocalRevision(), mineRevision)
+          ) {
+            return true;
+          }
+          const fresh = await deps.captureSnapshot();
+          return serializeSnapshot(fresh) !== serializeSnapshot(mineSnapshot);
+        };
+        const standDownForNewerEdits = () => {
+          deps.setNotice(
+            "Your library changed while the sync conflict was open, so nothing was replaced — sync will ask again with your newest edits included.",
+          );
+          deps.setError(null);
+          deps.setStatus("synced");
+        };
         if (choice === "theirs") {
-          await deps.applySnapshot(resolved);
-          if (!deps.isStillCurrent()) return;
+          const result = await applySnapshotWithRecoveryBackup({
+            userId,
+            snapshot: resolved,
+            isStillCurrent: deps.isStillCurrent,
+            captureSnapshot: deps.captureSnapshot,
+            saveRecoveryBackup: deps.saveRecoveryBackup,
+            applySnapshot: deps.applySnapshot,
+            getLocalRevision: deps.getLocalRevision,
+            baselineSnapshot: mineSnapshot,
+            baselineRevision: mineRevision,
+            baselineBackupSaved: true,
+          });
+          if (result === "cancelled" || !deps.isStillCurrent()) return;
+          if (result === "local-changed") {
+            standDownForNewerEdits();
+            return;
+          }
           deps.markSynced(userId, latest.updatedAt, resolved);
           deps.setNotice("Cloud copy changed on another device — this device now matches it.");
         } else {
+          if (await changedWhileResolving()) {
+            if (!deps.isStillCurrent()) return;
+            standDownForNewerEdits();
+            return;
+          }
+          if (!deps.isStillCurrent()) return;
           // "mine" uploads my copy over theirs; "both" uploads the
           // merged copy. Either way the guarded replace re-checks the
           // timestamp, so a third device writing meanwhile is caught.
@@ -454,7 +606,33 @@ export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
             deps.setStatus("error");
             return;
           }
-          await deps.applySnapshot(resolved);
+          if (await changedWhileResolving()) {
+            if (!deps.isStillCurrent()) return;
+            if (choice === "mine") {
+              // The cloud now holds mineSnapshot and the live library
+              // is that plus the newer edit: marking synced lets the
+              // auto-push upload the edit. Applying the resolution
+              // would clobber it.
+              deps.markSynced(userId, resolvedAt, resolved);
+              deps.setNotice("Sync conflict resolved — this device's library was kept.");
+              deps.setError(null);
+              deps.setStatus("synced");
+              return;
+            }
+            // "both": the merged copy is in the cloud but the live
+            // library has a newer edit the merge does not contain.
+            // Applying would clobber the edit; auto-pushing the live
+            // library would overwrite the merge. Stop with a
+            // retryable error — retrying downloads the merged copy
+            // after backing the live library (edit included) up.
+            deps.setError(
+              "Your library changed while the sync conflict was resolving. The merged copy is saved in the cloud — retry sync to load it; this device's newest edits will be backed up first.",
+            );
+            deps.setStatus("error");
+            return;
+          }
+          if (!deps.isStillCurrent()) return;
+          await deps.applySnapshot(resolved, mineSnapshot);
           if (!deps.isStillCurrent()) return;
           deps.markSynced(userId, resolvedAt, resolved);
           deps.setNotice(
@@ -467,10 +645,26 @@ export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
         deps.setStatus("synced");
         return;
       }
-      await deps.saveRecoveryBackup(userId, await deps.captureSnapshot());
-      if (!deps.isStillCurrent()) return;
-      await deps.applySnapshot(latest.state);
-      if (!deps.isStillCurrent()) return;
+      const result = await applySnapshotWithRecoveryBackup({
+        userId,
+        snapshot: latest.state,
+        isStillCurrent: deps.isStillCurrent,
+        captureSnapshot: deps.captureSnapshot,
+        saveRecoveryBackup: deps.saveRecoveryBackup,
+        applySnapshot: deps.applySnapshot,
+        getLocalRevision: deps.getLocalRevision,
+        baselineSnapshot: snapshot,
+        baselineRevision: startRevision,
+      });
+      if (result === "cancelled" || !deps.isStillCurrent()) return;
+      if (result === "local-changed") {
+        deps.setNotice(
+          "Your library changed while syncing, so nothing was replaced — sync will try again with your newest edits included.",
+        );
+        deps.setError(null);
+        deps.setStatus("synced");
+        return;
+      }
       deps.markSynced(userId, latest.updatedAt, latest.state);
       deps.setNotice("Cloud copy changed on another device — this device now matches it.");
       deps.setError(null);
@@ -488,22 +682,138 @@ export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
   }
 }
 
-/** Puts a cloud snapshot onto this device: state, stored media and notebooks. */
-async function applySnapshot(
+/**
+ * Puts a cloud snapshot onto this device: core state, stored media,
+ * saved content and notebooks — as one replacement, not four
+ * independent ones (CodeRabbit, PR #78: importing the core first and
+ * then failing on saved-content quota left the device library split
+ * across versions with no way back).
+ *
+ * Every store is preflighted before any of them is touched, so a
+ * malformed snapshot fails with the local library intact. If a later
+ * store still fails (quota, IndexedDB), the stores already replaced
+ * are rolled back to `previousSnapshot` — the outgoing library the
+ * caller captured and backed up — before the error propagates. A
+ * rollback that itself fails is reported in the error, since the
+ * recovery backup is then the way back.
+ *
+ * The core import stays first and synchronous: an edit made while the
+ * saved-content/notebook writes are pending lands on the adopted
+ * library (and auto-syncs) instead of being clobbered by a late core
+ * import.
+ */
+export async function applyCloudSnapshot(
   snapshot: CloudSnapshot,
   importState: (json: string) => boolean,
+  previousSnapshot?: CloudSnapshot,
 ): Promise<void> {
-  const { notes, restorePoints, modulePrintPages, ...appState } = snapshot;
-  if (!importState(JSON.stringify(appState))) {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
     throw new Error("The cloud copy could not be imported because its data is invalid.");
   }
-  await saveAvatar(appState.settings?.avatarImage ?? null);
-  await replaceCloudLocalContent({
+  const { notes, restorePoints, modulePrintPages, ...appState } = snapshot;
+  const content = {
     restorePoints: restorePoints ?? [],
     modulePrintPages: modulePrintPages ?? {},
-  });
-  if (notes && Array.isArray(notes.notebooks) && Array.isArray(notes.pages)) {
-    await replaceAllNotes({ notebooks: notes.notebooks, pages: notes.pages });
+  };
+  // Preflight every store before mutating any of them.
+  if (!isValidCloudLocalContent(content)) {
+    throw new Error("The cloud copy contains invalid saved content.");
+  }
+  const hasNotes = notes !== undefined && notes !== null;
+  if (
+    hasNotes &&
+    (!Array.isArray(notes.notebooks) ||
+      !Array.isArray(notes.pages) ||
+      ![...notes.notebooks, ...notes.pages].every(
+        (entry) =>
+          entry !== null &&
+          typeof entry === "object" &&
+          typeof (entry as { id?: unknown }).id === "string",
+      ))
+  ) {
+    throw new Error("The cloud copy contains invalid notebooks.");
+  }
+  const appStateJson = JSON.stringify(appState);
+
+  const previous = previousSnapshot
+    ? (() => {
+        const {
+          notes: previousNotes,
+          restorePoints: previousRestorePoints,
+          modulePrintPages: previousModulePrintPages,
+          ...previousAppState
+        } = previousSnapshot;
+        return {
+          appStateJson: JSON.stringify(previousAppState),
+          avatarImage: previousAppState.settings?.avatarImage ?? null,
+          content: {
+            restorePoints: previousRestorePoints ?? [],
+            modulePrintPages: previousModulePrintPages ?? {},
+          },
+          notes:
+            previousNotes &&
+            Array.isArray(previousNotes.notebooks) &&
+            Array.isArray(previousNotes.pages)
+              ? { notebooks: previousNotes.notebooks, pages: previousNotes.pages }
+              : null,
+        };
+      })()
+    : null;
+
+  let coreReplaced = false;
+  // Attempted, not just completed: replaceCloudLocalContent writes
+  // restore points before module print pages, so a failure between
+  // them has already changed that store.
+  let contentAttempted = false;
+  let notesAttempted = false;
+  try {
+    if (!importState(appStateJson)) {
+      throw new Error("The cloud copy could not be imported because its data is invalid.");
+    }
+    coreReplaced = true;
+    await saveAvatar(appState.settings?.avatarImage ?? null);
+    contentAttempted = true;
+    await replaceCloudLocalContent(content);
+    if (hasNotes) {
+      notesAttempted = true;
+      await replaceAllNotes({ notebooks: notes.notebooks, pages: notes.pages });
+    }
+  } catch (applyError) {
+    if (previous && (coreReplaced || contentAttempted || notesAttempted)) {
+      const rollbackFailures: string[] = [];
+      // Roll back only what actually changed, newest store first. The
+      // outgoing values fit on this device before, so this normally
+      // succeeds even when the incoming copy did not.
+      if (notesAttempted && previous.notes) {
+        try {
+          await replaceAllNotes(previous.notes);
+        } catch {
+          rollbackFailures.push("notebooks");
+        }
+      }
+      if (contentAttempted) {
+        try {
+          await replaceCloudLocalContent(previous.content);
+        } catch {
+          rollbackFailures.push("saved content");
+        }
+      }
+      if (coreReplaced) {
+        try {
+          if (!importState(previous.appStateJson)) rollbackFailures.push("library");
+          else await saveAvatar(previous.avatarImage);
+        } catch {
+          rollbackFailures.push("library");
+        }
+      }
+      if (rollbackFailures.length > 0) {
+        throw new Error(
+          `${describeError(applyError)} Rolling this device back also failed for: ${rollbackFailures.join(", ")}. Restore the recovery backup from Account → Recovery backups to return to the previous library.`,
+          { cause: applyError },
+        );
+      }
+    }
+    throw applyError;
   }
 }
 
@@ -533,6 +843,21 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
   const pauseAutoPushRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+  // Local-library revision: bumped synchronously on every render where
+  // the core state identity or the notes/saved-content revision moved,
+  // so a replacing sync operation can tell whether the live library
+  // was edited across its awaits (see applySnapshotWithRecoveryBackup).
+  // Render-time ref updates match stateRef above; an effect would lag
+  // a microtask behind the edit it is meant to catch.
+  const localRevisionRef = useRef(0);
+  const lastRevisionStateRef = useRef(state);
+  const lastNotesRevisionRef = useRef(notesRevision);
+  if (lastRevisionStateRef.current !== state || lastNotesRevisionRef.current !== notesRevision) {
+    lastRevisionStateRef.current = state;
+    lastNotesRevisionRef.current = notesRevision;
+    localRevisionRef.current += 1;
+  }
+  const getLocalRevision = useCallback(() => localRevisionRef.current, []);
   // The signed-in user, for identity re-checks after awaits in sync work.
   const userRef = useRef(user);
   userRef.current = user;
@@ -629,6 +954,7 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         if (!active) return;
 
         const activeUserId = readActiveUser();
+        const localRevision = getLocalRevision();
         const localSnapshot = await captureSnapshot(stateRef.current);
         const plan = decideInitialCloudLoad({
           userId,
@@ -649,6 +975,40 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         const stashOutgoingLibrary = async () => {
           if (activeUserId && activeUserId !== userId) {
             await saveLocalSnapshot(activeUserId, localSnapshot);
+          }
+        };
+
+        // Replacing the live library (download-cloud, or the
+        // upload-local conflict fallback) goes through the guarded
+        // helper: cancellation re-checked after the backup, backup
+        // failure stops the replacement, and an edit made after
+        // localSnapshot was captured aborts it with the live library
+        // intact instead of being clobbered (CodeRabbit, PR #78).
+        const replaceLocalLibrary = async (snapshot: CloudSnapshot) => {
+          const result = await applySnapshotWithRecoveryBackup({
+            userId,
+            snapshot,
+            isStillCurrent: () => active,
+            captureSnapshot: () => captureSnapshot(stateRef.current),
+            saveRecoveryBackup,
+            applySnapshot: (next, previous) =>
+              applyCloudSnapshot(next, importStateRef.current, previous),
+            getLocalRevision,
+            baselineSnapshot: localSnapshot,
+            baselineRevision: localRevision,
+          });
+          if (result === "local-changed") {
+            throw new Error(
+              "Your library changed while syncing, so nothing was replaced. Retry sync to continue with your newest edits included.",
+            );
+          }
+          return result;
+        };
+        const throwIfLocalChanged = () => {
+          if (getLocalRevision() !== localRevision) {
+            throw new Error(
+              "Your library changed while syncing, so nothing was replaced. Retry sync to continue with your newest edits included.",
+            );
           }
         };
 
@@ -680,10 +1040,13 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
             // The device library belongs to another account, so it must not
             // become this account's cloud copy. Start a fresh library.
             await stashOutgoingLibrary();
+            if (!active) return;
+            throwIfLocalChanged();
             const fresh = freshDefaultSnapshot();
             const updatedAt = await createCloudAppState(userId, fresh);
             if (!active) return;
-            await applySnapshot(fresh, importStateRef.current);
+            throwIfLocalChanged();
+            await applyCloudSnapshot(fresh, importStateRef.current, localSnapshot);
             if (!active) return;
             markSynced(userId, updatedAt, fresh);
             setNotice("Started a fresh library for this account.");
@@ -695,13 +1058,16 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
             // anymore. Its own stashed library comes back — not the other
             // account's library on this device, and not a blank one.
             await stashOutgoingLibrary();
+            if (!active) return;
+            throwIfLocalChanged();
             const stashed = await readLocalSnapshot(userId);
             // The plan only picks this when a snapshot exists; fall back to
             // a fresh library if it vanished between the check and the read.
             const snapshot = stashed ?? freshDefaultSnapshot();
             const updatedAt = await createCloudAppState(userId, snapshot);
             if (!active) return;
-            await applySnapshot(snapshot, importStateRef.current);
+            throwIfLocalChanged();
+            await applyCloudSnapshot(snapshot, importStateRef.current, localSnapshot);
             if (!active) return;
             markSynced(userId, updatedAt, snapshot);
             setNotice("Your saved library was restored onto this device.");
@@ -736,9 +1102,7 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
             if (!raced) {
               throw new Error("The cloud copy changed while syncing. Please try again.");
             }
-            await saveRecoveryBackup(userId, localSnapshot);
-            await applySnapshot(raced.state, importStateRef.current);
-            if (!active) return;
+            if ((await replaceLocalLibrary(raced.state)) === "cancelled" || !active) return;
             markSynced(userId, raced.updatedAt, raced.state);
             setNotice("Cloud copy loaded onto this device.");
             setStatus("synced");
@@ -751,9 +1115,8 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
             // its newer edits — unless another device wrote to the account
             // since.
             await stashOutgoingLibrary();
-            await saveRecoveryBackup(userId, localSnapshot);
-            await applySnapshot(loaded.state, importStateRef.current);
             if (!active) return;
+            if ((await replaceLocalLibrary(loaded.state)) === "cancelled" || !active) return;
             markSynced(userId, loaded.updatedAt, loaded.state);
             setNotice("Cloud copy loaded onto this device.");
             setStatus("synced");
@@ -775,7 +1138,7 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [configured, authLoading, hydrated, userId, markSynced, retryKey]);
+  }, [configured, authLoading, hydrated, userId, markSynced, retryKey, getLocalRevision]);
 
   /** Pushes local changes shortly after they happen. */
   useEffect(() => {
@@ -808,7 +1171,8 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         replaceCloudAppState,
         loadCloudAppState,
         saveRecoveryBackup,
-        applySnapshot: (snapshot) => applySnapshot(snapshot, importState),
+        applySnapshot: (snapshot, previous) => applyCloudSnapshot(snapshot, importState, previous),
+        getLocalRevision,
         markSynced,
         setStatus,
         setNotice,
@@ -826,7 +1190,16 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     }, 1200);
 
     return () => window.clearTimeout(timer);
-  }, [state, notesRevision, status, user, importState, markSynced, pendingConflict]);
+  }, [
+    state,
+    notesRevision,
+    status,
+    user,
+    importState,
+    markSynced,
+    pendingConflict,
+    getLocalRevision,
+  ]);
 
   const uploadThisDevice = useCallback(async () => {
     if (!user) throw new Error("Sign in before syncing your library.");
@@ -937,13 +1310,30 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         setStatus("error");
         return;
       }
-      await saveRecoveryBackup(user.id, await captureSnapshot(stateRef.current));
-      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+      // Guarded replacement: the backup must save, the account must
+      // still be current after it, and an edit made while loading or
+      // backing up aborts instead of being clobbered.
+      const result = await applySnapshotWithRecoveryBackup({
+        userId: user.id,
+        snapshot: latest.state,
+        isStillCurrent: () => isSyncIdentityUnchanged(userRef.current?.id, user.id),
+        captureSnapshot: () => captureSnapshot(stateRef.current),
+        saveRecoveryBackup,
+        applySnapshot: (next, previous) => applyCloudSnapshot(next, importState, previous),
+        getLocalRevision,
+      });
+      if (result === "cancelled") {
         setError("Your account changed while loading the cloud copy, so nothing was replaced.");
         setStatus("error");
         return;
       }
-      await applySnapshot(latest.state, importState);
+      if (result === "local-changed") {
+        setError(
+          "Your library changed while loading the cloud copy, so nothing was replaced. Try restoring again to include your newest edits in the backup first.",
+        );
+        setStatus("error");
+        return;
+      }
       if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
         setError("Your account changed while loading the cloud copy, so it was not marked synced.");
         setStatus("error");
@@ -958,7 +1348,7 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       setStatus("error");
       throw syncError;
     }
-  }, [user, importState, markSynced]);
+  }, [user, importState, markSynced, getLocalRevision]);
 
   const downloadCloudBackup = useCallback(() => {
     if (!remote) throw new Error("There is no cloud backup to download.");
@@ -997,7 +1387,16 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       setError(null);
       setNotice(null);
       try {
-        await applySnapshot(snapshot, importState);
+        // Capture the outgoing library first so a mid-restore failure
+        // rolls back instead of splitting the library, and re-check
+        // the account before replacing anything.
+        const previous = await captureSnapshot(stateRef.current);
+        if (userRef.current?.id !== user.id) {
+          setError("Your account changed while the backup was restoring, so nothing was replaced.");
+          setStatus("error");
+          return;
+        }
+        await applyCloudSnapshot(snapshot, importState, previous);
         if (userRef.current?.id !== user.id) {
           // Signed out or switched accounts mid-restore: the backup is on
           // this device now, but it must not be uploaded to the new
@@ -1008,7 +1407,7 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         }
         const restored = await captureSnapshot(stateRef.current);
         const updatedAt = await overwriteCloudAppState(user.id, restored);
-        // Item #86: the existing check above guards `applySnapshot`; this
+        // Item #86: the existing check above guards the apply; this
         // one guards the upload — an account change during it must not
         // mark the new account as synced with the restored copy.
         if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
@@ -1172,13 +1571,24 @@ export async function pruneRecoveryBackups(
   );
 }
 
-/** Keeps a local recovery copy before this device's data is replaced. */
+/**
+ * Keeps a local recovery copy before this device's data is replaced.
+ *
+ * Rejects when the backup could not be saved (CodeRabbit, PR #78):
+ * every caller replaces or erases something on the strength of this
+ * backup existing, so a logged-and-swallowed failure let unsynced
+ * local work be replaced with no recovery copy. Pruning stays
+ * best-effort — the new backup is already saved by then.
+ */
 export async function saveRecoveryBackup(userId: string, snapshot: CloudSnapshot) {
   try {
     await storage.setItem(`${BACKUP_PREFIX}.${userId}.${Date.now()}`, JSON.stringify(snapshot));
   } catch (backupError) {
     console.warn("[Cloud sync] Could not save a local recovery copy:", backupError);
-    return;
+    throw new Error(
+      "A recovery backup of this device's library could not be saved, so nothing was replaced. Free up storage space and try again.",
+      { cause: backupError },
+    );
   }
   try {
     await pruneRecoveryBackups(userId);

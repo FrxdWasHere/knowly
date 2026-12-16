@@ -146,6 +146,23 @@ describe("CheatSheetPointText", () => {
     expect(html).toContain("<strong>bold term</strong>");
   });
 
+  it("keeps ** literal when a bare star follows astral characters and math (CodeRabbit, PR #78)", async () => {
+    // The bare-star scan counted code points while mathRanges uses
+    // UTF-16 offsets: the outside `*` was misread as inside $x$, the
+    // delimiters were stripped and invalid content was bolded.
+    const html = await renderResolved(<CheatSheetPointText text="**😀😀$x$ * b**" />);
+    expect(html).toContain("**");
+    expect(html).not.toContain("<strong>");
+    expect(html).toContain("katex");
+  });
+
+  it("still bolds astral characters with math when there is no bare star", async () => {
+    const html = await renderResolved(<CheatSheetPointText text="**😀😀$x$ b**" />);
+    expect(html).toContain("<strong>");
+    expect(html).not.toContain("**");
+    expect(html).toContain("katex");
+  });
+
   it("bolds math inside a bold span, span intact", async () => {
     const html = await renderResolved(
       <CheatSheetPointText text="The **energy $E = mc^2$** relation." />,

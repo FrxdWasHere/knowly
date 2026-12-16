@@ -25,6 +25,7 @@ import { evaluateAchievements, levelFromXp, ACHIEVEMENTS } from "@/lib/gamificat
 import { addLeagueWeekXp, backfillLeagueXpWeek, weekStartKey } from "@/lib/social/league-logic";
 import { dayKey } from "@/lib/answers";
 import {
+  DEVICE_THEME_KEY,
   POTATO_MODE_KEY,
   applyThemeToRoot,
   clampFontScale,
@@ -38,6 +39,7 @@ import {
   hasUnpersistedDevicePotatoMode,
   isThemeMode,
   refreshDevicePotatoMode,
+  refreshDeviceThemeMode,
   setDevicePotatoMode,
 } from "@/lib/theme-dom";
 import { loadWallpaper, saveWallpaper } from "@/lib/wallpaper-store";
@@ -183,7 +185,10 @@ export function withoutDeviceLocalSettings(state: AppState): AppState {
  * cross-device inheritance this change removes; they use
  * `withDevicePotatoMode` with its `false` fallback instead.
  */
-function adoptLocalPotatoMode(state: AppState, options: { adoptTheme?: boolean } = {}): AppState {
+function adoptLocalPotatoMode(
+  state: AppState,
+  options: { adoptTheme?: boolean; storedTheme?: unknown } = {},
+): AppState {
   // Same one-time adoption for the theme choice: a dark/system choice
   // made before the device key existed starts applying signed-out. The
   // migration marker makes it exactly once — without it, every load of
@@ -192,13 +197,21 @@ function adoptLocalPotatoMode(state: AppState, options: { adoptTheme?: boolean }
   // device choice. `adoptTheme: false` is the fresh-device path: there
   // is no saved choice to adopt, and sealing the default "light" in as
   // one would block the account fallback (CodeRabbit, PR #78).
+  //
+  // Validity is judged on the ORIGINAL stored value (`storedTheme`),
+  // never on the normalized state: normalizeSettings supplies the
+  // "light" default for a blob whose settings carry no theme (or a
+  // garbage one), and adopting that default would seal it in as an
+  // explicit device choice that blocks a later dark account import.
+  // An absent/invalid original marks the migration complete with no
+  // override; a valid saved choice still migrates.
   if (!hasDeviceThemeMigrationRun()) {
     if (
       options.adoptTheme !== false &&
       getDeviceThemeMode() === null &&
-      isThemeMode(state.settings.theme)
+      isThemeMode(options.storedTheme)
     ) {
-      setDeviceThemeMode(state.settings.theme);
+      setDeviceThemeMode(options.storedTheme);
     } else {
       markDeviceThemeMigrated();
     }
@@ -1254,6 +1267,14 @@ export async function loadCorruptState(): Promise<CorruptStateInfo | null> {
   }
 }
 
+/** The theme exactly as stored in a parsed blob, before normalization supplies defaults. */
+function storedThemeOf(parsed: unknown): unknown {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+  const settings = (parsed as { settings?: unknown }).settings;
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) return undefined;
+  return (settings as { theme?: unknown }).theme;
+}
+
 /**
  * Tries to recover a quarantined corrupt blob: parses it and runs the same
  * per-item repair as a normal load, reporting how many items were dropped.
@@ -1261,6 +1282,7 @@ export async function loadCorruptState(): Promise<CorruptStateInfo | null> {
  * quarantine) or a reason it could not be recovered. Never throws
  * (report item #84).
  */
+
 export function recoverCorruptState(raw: string): {
   ok: boolean;
   state?: AppState;
@@ -1280,7 +1302,11 @@ export function recoverCorruptState(raw: string): {
     const { state, dropped } = normalizeStateWithReport(parsed as Partial<AppState>);
     // The quarantined blob is this device's own storage, so it is a valid
     // one-time migration source for Potato Mode (see adoptLocalPotatoMode).
-    return { ok: true, state: adoptLocalPotatoMode(state), dropped };
+    return {
+      ok: true,
+      state: adoptLocalPotatoMode(state, { storedTheme: storedThemeOf(parsed) }),
+      dropped,
+    };
   } catch (err) {
     console.error("[Storage] Could not recover the quarantined state blob:", err);
     return { ok: false, reason: "The preserved copy could not be repaired." };
@@ -1358,9 +1384,14 @@ export async function loadPersistedState(): Promise<LoadPersistedResult> {
         loadFailed: false,
         dropped: {},
       };
-    const { state, dropped } = normalizeStateWithReport(JSON.parse(raw) as Partial<AppState>);
+    const parsed = JSON.parse(raw) as Partial<AppState>;
+    const { state, dropped } = normalizeStateWithReport(parsed);
     // This device's own blob: the one-time Potato Mode migration source.
-    return { state: adoptLocalPotatoMode(state), loadFailed: false, dropped };
+    return {
+      state: adoptLocalPotatoMode(state, { storedTheme: storedThemeOf(parsed) }),
+      loadFailed: false,
+      dropped,
+    };
   } catch (err) {
     console.error("[Storage] Error loading persisted state:", err);
     try {
@@ -1697,6 +1728,10 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [externalStateChange, setExternalStateChange] = useState<ExternalStateChange | null>(null);
+  // Bumped when another tab changes the device theme choice, so the
+  // theme-apply and OS-listener effects below re-run even though
+  // account settings themselves did not change.
+  const [deviceThemeRevision, setDeviceThemeRevision] = useState(0);
   const seenAchievements = useRef<string[] | null>(null);
   const saveErrorShown = useRef(false);
   const stateRef = useRef(state);
@@ -1871,20 +1906,29 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Potato Mode toggled in another tab of this browser: the device key is
-  // shared, so follow it here too (the settings effect re-applies the
-  // theme classes). Sign-out/account events never touch the key, so this
-  // listener is the only external writer it ever hears from.
+  // Device-local choices toggled in another tab of this browser: the
+  // keys are shared, so follow them here too. Potato Mode mirrors into
+  // settings (the settings effect re-applies the theme classes); the
+  // theme choice lives only in its device key, so its cached copy is
+  // refreshed and the theme effects re-run via deviceThemeRevision —
+  // account settings are not touched (CodeRabbit, PR #78: this tab
+  // otherwise kept displaying its cached choice until a full reload).
+  // Sign-out/account events never touch either key, so this listener
+  // is the only external writer they ever hear from.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== POTATO_MODE_KEY) return;
-      const potatoMode = refreshDevicePotatoMode() ?? false;
-      setInternal((prev) =>
-        prev.settings.potatoMode === potatoMode
-          ? prev
-          : { ...prev, settings: { ...prev.settings, potatoMode } },
-      );
+      if (event.key === POTATO_MODE_KEY) {
+        const potatoMode = refreshDevicePotatoMode() ?? false;
+        setInternal((prev) =>
+          prev.settings.potatoMode === potatoMode
+            ? prev
+            : { ...prev, settings: { ...prev.settings, potatoMode } },
+        );
+      } else if (event.key === DEVICE_THEME_KEY) {
+        refreshDeviceThemeMode();
+        setDeviceThemeRevision((count) => count + 1);
+      }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -2028,7 +2072,9 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     applyThemeToRoot(state.settings);
-  }, [state.settings, hydrated]);
+    // deviceThemeRevision: another tab changed the device choice —
+    // re-apply (and re-cache) without any settings change here.
+  }, [state.settings, hydrated, deviceThemeRevision]);
 
   // "system" follows the OS live: if the OS flips dark/light while the
   // setting is "system", re-apply without waiting for a reload or a
@@ -2044,7 +2090,9 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     const onChange = () => applyThemeToRoot(state.settings);
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
-  }, [state.settings, hydrated]);
+    // deviceThemeRevision: a cross-tab device choice of "system" must
+    // start following the OS here, and leaving "system" must stop.
+  }, [state.settings, hydrated, deviceThemeRevision]);
 
   /** Pure: returns progress with any newly-earned achievements unlocked. */
   const flushAchievements = useCallback((progress: Progress, decks: Deck[]): Progress => {
@@ -3277,6 +3325,14 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       updateCheatSheet,
       deleteCheatSheet,
       resetAll: () => {
+        // The wipe confirmation says settings are deleted, so the
+        // theme really goes: the account value returns to the default
+        // (via DEFAULT_SETTINGS below) and this device's override is
+        // cleared, re-marking the migration so the next load does not
+        // re-adopt anything — the same treatment as Reset settings
+        // (CodeRabbit, PR #78).
+        clearDeviceThemeMode();
+        markDeviceThemeMigrated();
         setState((s) => ({
           ...DEFAULT_STATE,
           onboardingComplete: true,
@@ -3286,7 +3342,6 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
             ...DEFAULT_SETTINGS,
             developerMode: s.settings.developerMode,
             potatoMode: s.settings.potatoMode,
-            theme: s.settings.theme,
           },
         }));
         void saveWallpaper(null);

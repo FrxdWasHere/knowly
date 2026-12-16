@@ -372,4 +372,25 @@ describe("resolveThemeColorMix", () => {
     const lookalike = resolveThemeColorMix(`${THEME_CSS}\n.paper-skinny .a{color:${mix}}`);
     expect(lookalike.css).toContain(".paper-skinny .a{color:var(--mix-");
   });
+
+  it("keeps @supports-wrapped scoped ring mixes wrapped and unhoisted (CodeRabbit, PR #78)", () => {
+    // --tw-ring-color is a custom property: Chromium 109 does not drop
+    // an unsupported color-mix assigned to it, so the scoped ring mix
+    // sits in @supports with a solid fallback outside. The resolver
+    // must neither hoist the mix to an app-scope variable nor unwrap
+    // the @supports block (unwrapping would re-poison the ring on 109).
+    const ringCss = [
+      THEME_CSS,
+      ".paper-skin .ring-primary\\/30{--tw-ring-color:var(--primary)}",
+      "@supports (color:color-mix(in srgb, red, blue)){.paper-skin .ring-primary\\/30{--tw-ring-color:color-mix(in srgb, var(--primary) 30%, transparent)}}",
+    ].join("\n");
+    const res = resolveThemeColorMix(ringCss);
+    expect(res.css).toContain(
+      "@supports (color:color-mix(in srgb, red, blue)){.paper-skin .ring-primary\\/30{--tw-ring-color:color-mix(in srgb, var(--primary) 30%, transparent)}}",
+    );
+    expect(res.css).toContain(".paper-skin .ring-primary\\/30{--tw-ring-color:var(--primary)}");
+    expect(res.unresolved.map((u) => u.reason)).toEqual(
+      expect.arrayContaining([expect.stringContaining("local token scope")]),
+    );
+  });
 });

@@ -47,8 +47,7 @@ export const DEVICE_THEME_MIGRATED_KEY = "knowly.theme-mode.migrated.v1";
 let sessionDeviceTheme: ThemeMode | null = null;
 let sessionDeviceThemeMigrated = false;
 
-export function getDeviceThemeMode(): ThemeMode | null {
-  if (sessionDeviceTheme) return sessionDeviceTheme;
+function readStoredDeviceThemeMode(): ThemeMode | null {
   try {
     if (typeof localStorage === "undefined") return null;
     const value = localStorage.getItem(DEVICE_THEME_KEY);
@@ -56,6 +55,32 @@ export function getDeviceThemeMode(): ThemeMode | null {
   } catch {
     return null;
   }
+}
+
+export function getDeviceThemeMode(): ThemeMode | null {
+  if (sessionDeviceTheme) return sessionDeviceTheme;
+  return readStoredDeviceThemeMode();
+}
+
+/**
+ * Re-read the stored device choice into the session copy. Called on
+ * the `storage` event so a theme choice (or a reset/wipe clearing it)
+ * in another tab of this browser takes effect here too — without it
+ * this tab kept displaying its cached choice until a full reload
+ * (CodeRabbit, PR #78). The migration marker is re-read alongside, so
+ * a clear-plus-remark in the other tab settles here as well. Account
+ * settings are untouched: this is the device override only.
+ */
+export function refreshDeviceThemeMode(): ThemeMode | null {
+  sessionDeviceTheme = readStoredDeviceThemeMode();
+  try {
+    sessionDeviceThemeMigrated =
+      typeof localStorage !== "undefined" &&
+      localStorage.getItem(DEVICE_THEME_MIGRATED_KEY) === "true";
+  } catch {
+    sessionDeviceThemeMigrated = false;
+  }
+  return sessionDeviceTheme;
 }
 
 /**
