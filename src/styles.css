@@ -1390,6 +1390,15 @@
     animation: none !important;
     transition: none !important;
     box-shadow: none !important;
+    /* Print performance (PDF Engine Architect): filter/backdrop-filter
+       force Skia to rasterize whole pages at 72 DPI instead of keeping
+       vector text, which is why selectable-text jobs spool slowly.
+       Strip them in print only; paper backgrounds stay pinned light
+       by .paper-skin/.exam-paper, so contrast is unchanged. */
+    filter: none !important;
+    backdrop-filter: none !important;
+    text-shadow: none !important;
+    will-change: auto !important;
   }
 
   .print-only {
