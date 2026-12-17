@@ -434,7 +434,7 @@ function ModuleEditor() {
   return (
     <div
       ref={readingRef}
-      className="document-reading mx-auto max-w-6xl space-y-8"
+      className="reader-root document-reading mx-auto w-full max-w-[1720px] space-y-8"
       data-document-theme={documentTheme}
       data-document-table-style={getDocumentThemeDesign(documentTheme).tableStyle}
       style={documentThemeStyle(documentTheme, "screen", undefined, { appDark })}
@@ -565,7 +565,7 @@ function ModuleEditor() {
           single-column editing UI. */}
       <div
         className={cn(
-          showOutline && "lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-10",
+          showOutline && "lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-6",
         )}
       >
         {showOutline && (
@@ -611,7 +611,9 @@ function ModuleEditor() {
           </aside>
         )}
 
-        <div className={cn("min-w-0 space-y-8", !editing && "max-w-3xl")}>
+        {/* Editing gets the same 92ch cap as reading: uncapped, the
+            editor column stretched to the full 1720px shell. */}
+        <div className="min-w-0 max-w-[92ch] space-y-8">
           {/* Objectives — flowing section, no card */}
           <section className="panel-quiet p-5 sm:p-6">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

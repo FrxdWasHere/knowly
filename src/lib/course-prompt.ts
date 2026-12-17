@@ -346,7 +346,6 @@ LAYOUT
 
 OUTPUT RULES
 ${jsonFileRule("knowly-course.json")}
-- Use markdown inside content fields for emphasis, lists, tables and short code blocks.
 - Preserve the source filenames/titles in the course "sources" list; use concise source descriptions rather than copying entire documents a second time.
 ${
   o.sizeAuto || o.smartModeEnabled

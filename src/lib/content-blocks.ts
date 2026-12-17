@@ -818,4 +818,8 @@ Beyond markdown, callout, example, checkpoint and divider, a lesson can carry st
 - "formula": { "latex": string (LaTeX without $ delimiters), "variables": [{ "symbol": string, "meaning": string }], "example": string } — name the formula in the block "title".
 - "mind-map": { "center": string, "branches": [{ "label": string, "children": string[] }] }.
 - "scenario": { "situation": string, "choices": [{ "label": string, "outcome": string, "verdict": "best" | "okay" | "poor" }] } — at least 2 choices, outcomes teach why.
-Text and graphics only: never reference images, audio or video in these blocks. LaTeX ($…$) works inside their text fields too.`;
+Text and graphics only: never reference images, audio or video in these blocks. LaTeX ($…$) works inside their text fields too.
+
+MARKDOWN AND LINE BREAKS — USE THEM
+The viewer renders full Markdown in prose fields: headings (##, ###), **bold**, *italic*, bulleted and numbered lists, tables, \`inline code\`, fenced code blocks, > blockquotes, [links](https://example.com) (https only), and --- horizontal rules. Use them wherever they make the lesson clearer instead of writing flat paragraphs.
+Line breaks matter: inside a JSON string, write a single line break as \\n and a paragraph break as \\n\\n (escaped in the JSON, never a literal newline inside a string). Use \\n\\n between paragraphs and before/after headings, lists, tables and code blocks; use a single \\n for deliberate line breaks such as steps, verse, addresses, or a label followed by its explanation. Never squash a whole section into one unbroken paragraph, and never use <br> or raw HTML — the viewer strips it.`;

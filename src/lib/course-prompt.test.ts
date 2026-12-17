@@ -86,4 +86,14 @@ describe("Course generation prompt", () => {
     expect(prompt).toContain("preserve them and scale explanation, examples, and context");
     expect(prompt).toContain("the learner's exact unit and lesson counts");
   });
+
+  it("instructs full markdown with escaped line and paragraph breaks", () => {
+    const prompt = buildCoursePrompt({ ...baseInput });
+    expect(prompt).toContain("MARKDOWN AND LINE BREAKS");
+    expect(prompt).toContain("\\n\\n");
+    expect(prompt).toContain("horizontal rules");
+    // The shared content-block text carries this guidance; per-preset
+    // copies were removed as duplicates, so it appears exactly once.
+    expect(prompt.match(/MARKDOWN AND LINE BREAKS/g)).toHaveLength(1);
+  });
 });

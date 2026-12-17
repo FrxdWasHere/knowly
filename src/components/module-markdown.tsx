@@ -17,7 +17,188 @@ import { alphaCssColor } from "@/lib/chromium109-color-mix";
 import { cn } from "@/lib/utils";
 import { safeColor } from "@/lib/safe-url";
 
-const REMARK_PLUGINS = [remarkGfm, remarkMath];
+interface MdastNode {
+  type: string;
+  value?: string;
+  children?: MdastNode[];
+}
+
+const NO_BREAK_PARENTS = new Set(["code", "inlineCode", "math", "inlineMath", "html"]);
+
+// Only block-level parents get stray edge breaks trimmed. Inline
+// containers (link, strong, emphasis, ...) keep their edge whitespace:
+// "Read[ **this** ](/guide)now" must stay "Read this now", not collapse
+// to "Readthisnow" when the spaces around the formatted content go.
+const BLOCK_PARENTS = new Set([
+  "root",
+  "paragraph",
+  "heading",
+  "blockquote",
+  "listItem",
+  "tableCell",
+  "footnoteDefinition",
+]);
+
+/**
+ * Single newlines in lesson prose are intentional line breaks (the prompt
+ * presets tell the LLM to write them), but CommonMark collapses them to
+ * spaces. Convert them to mdast `break` nodes — the remark-breaks
+ * behaviour, without a new dependency. Code, inline code, maths and raw
+ * HTML keep their literal newlines; paragraph breaks (blank lines) are
+ * already separate paragraphs and untouched.
+ */
+export function remarkLineBreaks() {
+  return (tree: MdastNode) => {
+    const visit = (node: MdastNode) => {
+      if (!node.children || NO_BREAK_PARENTS.has(node.type)) return;
+      node.children = node.children.flatMap((child) => {
+        if (
+          child.type === "text" &&
+          typeof child.value === "string" &&
+          child.value.includes("\n")
+        ) {
+          const parts = child.value.split("\n");
+          const output: MdastNode[] = [];
+          parts.forEach((part, index) => {
+            if (index > 0) output.push({ type: "break" });
+            if (part) output.push({ type: "text", value: part });
+          });
+          return output;
+        }
+        visit(child);
+        return [child];
+      });
+      // A text node that starts/ends with a newline (e.g. "\nhello\n"
+      // from an LLM block) would otherwise emit stray leading/trailing
+      // <br> — blank space the author never asked for. Trim breaks (and
+      // whitespace-only text) at the edges of each parent.
+      if (BLOCK_PARENTS.has(node.type)) {
+        const isStrayEdge = (child: MdastNode) =>
+          child.type === "break" ||
+          (child.type === "text" &&
+            (child.value ?? "").includes("\n") &&
+            !(child.value ?? "").trim());
+        while (node.children.length && isStrayEdge(node.children[0]!)) node.children.shift();
+        while (node.children.length && isStrayEdge(node.children[node.children.length - 1]!))
+          node.children.pop();
+      }
+    };
+    visit(tree);
+  };
+}
+
+/**
+ * URL allowlist for markdown href/src.
+ *
+ * Links: https, mailto, tel, in-document anchors and same-site relative
+ * paths only — plain http is dropped (downgrade / mixed content), and any
+ * backslash is rejected outright: browsers normalise "/\\evil.example"
+ * and "\\/evil.example" to protocol-relative URLs, so a leading-slash
+ * check alone is bypassable.
+ *
+ * Images: external images are blocked entirely (tracking pixels, IP/UA
+ * leakage to whoever authored the imported course). Only same-site
+ * relative paths, blob: and raster data: images (the app's own embedded
+ * uploads) may load.
+ *
+ * Blocked URLs return "" and the link/image components below render a
+ * span / nothing instead of href=""/src="".
+ */
+export function markdownUrlTransform(url: string, key?: string): string {
+  const trimmed = url.trim();
+  // Character-code check, not a control-character regex (no-control-regex).
+  const hasForbiddenChar = [...trimmed].some((char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return char === "\\" || /\s/.test(char) || code <= 0x1f || code === 0x7f;
+  });
+  if (!trimmed || hasForbiddenChar) return "";
+  // Relative references: rooted (/x), explicit (./x, ../x), query-only
+  // (?page=2) and bare (guide.md, images/cell.png — what authors wrote
+  // before this allowlist existed). Anything scheme-shaped that is not
+  // explicitly allowed below is rejected, as is protocol-relative //.
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed);
+  const relative = !hasScheme && !trimmed.startsWith("//") && !trimmed.startsWith("#");
+  if (key === "src") {
+    if (relative) return trimmed;
+    if (/^blob:/i.test(trimmed)) return trimmed;
+    if (/^data:image\/(?:png|jpe?g|gif|webp|avif)[;,]/i.test(trimmed)) return trimmed;
+    return "";
+  }
+  if (/^(?:https:|mailto:|tel:)/i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("#") || relative) return trimmed;
+  return "";
+}
+
+/**
+ * Markdown images that will actually render (allowlist applied), with
+ * their alt text. Print preload and the print-parity inventory use this
+ * so a blocked external image is never waited on or counted present
+ * just because its alt text survives as prose.
+ */
+export function markdownImages(markdown: string): Array<{ alt: string; url: string }> {
+  const images: Array<{ alt: string; url: string }> = [];
+  for (const match of markdown.matchAll(
+    /!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)/g,
+  )) {
+    const url = markdownUrlTransform(match[2] ?? "", "src");
+    if (url) images.push({ alt: (match[1] ?? "").trim(), url });
+  }
+  return images;
+}
+
+export function markdownImageUrls(markdown: string): string[] {
+  return markdownImages(markdown).map((image) => image.url);
+}
+
+/**
+ * Shared link/image rendering for screen and print markdown, so the
+ * allowlist above cannot be bypassed by a renderer that forgets it.
+ * Blocked links degrade to plain text; blocked images to their alt text
+ * (or nothing) — never an empty href/src the browser would resolve
+ * against the current page.
+ */
+export function MarkdownLink({ href, children }: { href?: string; children?: ReactNode }) {
+  if (!href) return <>{children}</>;
+  // Only https leaves the app: mailto/tel hand off to another app and
+  // must not spawn a blank tab first.
+  if (/^https:/i.test(href)) {
+    return (
+      <a href={href} target="_blank" rel="noreferrer noopener">
+        {children}
+        <span className="sr-only" data-markdown-announcement>
+          {" "}
+          (opens in new tab)
+        </span>
+      </a>
+    );
+  }
+  return <a href={href}>{children}</a>;
+}
+
+export function MarkdownImage({
+  src,
+  alt,
+  eager = false,
+}: {
+  src?: string;
+  alt?: string;
+  /** Paper/print rendering: load now, not when scrolled into view, so
+   * pagination measurement and the print dialog see the real image. */
+  eager?: boolean;
+}) {
+  if (!src) return alt ? <>{alt}</> : null;
+  return (
+    <img
+      src={src}
+      alt={alt ?? ""}
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+      referrerPolicy="no-referrer"
+    />
+  );
+}
+
+const REMARK_PLUGINS = [remarkGfm, remarkMath, remarkLineBreaks];
 const EMPTY_HIGHLIGHTS: ReadingHighlight[] = [];
 const EMPTY_SUGGESTED: string[] = [];
 
@@ -354,21 +535,10 @@ export function ModuleMarkdownText({
         {children}
       </h6>
     ),
-    /* External links open beside the lesson instead of replacing it (and
-       losing the reader's scroll position); same-document `#` anchors and
-       relative links keep their default same-tab behaviour. */
-    a: ({ href, children }) => {
-      const external =
-        typeof href === "string" &&
-        (/^(?:https?:)?\/\//.test(href) || /^(?:mailto|tel):/.test(href));
-      return external ? (
-        <a href={href} target="_blank" rel="noreferrer noopener">
-          {children}
-        </a>
-      ) : (
-        <a href={href}>{children}</a>
-      );
-    },
+    a: MarkdownLink,
+    img: ({ src, alt }: { src?: string; alt?: string }) => (
+      <MarkdownImage src={src} alt={alt} eager={variant === "paper"} />
+    ),
     hr: () => (
       <div aria-hidden className="my-[1.1em] flex items-center justify-center gap-2">
         <span className="h-px flex-1 bg-[color:var(--document-ink-25)]" />
@@ -380,10 +550,17 @@ export function ModuleMarkdownText({
       </div>
     ),
     table: ({ children }: { children?: ReactNode }) => (
+      // Keyboard users must be able to scroll a wide table too: the
+      // wrapper is a focusable, labelled region (screen variant only
+      // matters — paper tables do not scroll, but focus is harmless).
       <div
+        tabIndex={0}
+        role="region"
+        aria-label="Scrollable table"
         className={cn(
           "my-[0.85em] overflow-x-auto rounded-[0.6em] border",
           "border-[color:var(--document-ink-20)]",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--md-accent)]",
         )}
       >
         <table className="w-full border-collapse">{children}</table>
@@ -426,7 +603,9 @@ export function ModuleMarkdownText({
     after.setStart(range.endContainer, range.endOffset);
     const textWithoutMath = (part: Range) => {
       const contents = part.cloneContents();
-      contents.querySelectorAll(".katex").forEach((node) => node.remove());
+      contents
+        .querySelectorAll(".katex, [data-markdown-announcement]")
+        .forEach((node) => node.remove());
       return contents.textContent ?? "";
     };
     const anchor = createReadingHighlightAnchor(
@@ -484,6 +663,7 @@ export function ModuleMarkdownText({
     >
       <ReactMarkdown
         remarkPlugins={REMARK_PLUGINS}
+        urlTransform={markdownUrlTransform}
         rehypePlugins={rehypePlugins}
         components={components}
       >

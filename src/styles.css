@@ -1206,6 +1206,13 @@
 .workspace main > .dashboard-root {
   max-width: none;
 }
+
+/* Course/lesson/module readers opt into the wider 1720px measure
+   (PR #86); without this the shared 1440px workspace cap above wins
+   over their max-w-[1720px] utility and the rail space stays unused. */
+.workspace main > .reader-root {
+  max-width: 1720px;
+}
 /* Panels rest still. A sheet that is itself a link/button opts into
  * block-hover; everything else keeps its elevation so a page of cards
  * does not ripple under the cursor. */
