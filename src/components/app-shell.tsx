@@ -507,10 +507,10 @@ export function AppShell({
   const density = state.settings.density;
   const pad =
     density === "compact"
-      ? "p-4 pb-28 sm:p-5 sm:pb-28 lg:p-6 md:pb-6"
+      ? "p-4 pb-[calc(var(--mobile-nav-clearance)+1rem)] sm:p-5 sm:pb-[calc(var(--mobile-nav-clearance)+1rem)] lg:p-6 md:pb-6"
       : density === "spacious"
-        ? "p-5 pb-28 sm:p-9 sm:pb-28 lg:p-14 md:pb-9 lg:pb-14"
-        : "p-4 pb-28 sm:p-7 sm:pb-28 lg:p-10 md:pb-7 lg:pb-10";
+        ? "p-5 pb-[calc(var(--mobile-nav-clearance)+1rem)] sm:p-9 sm:pb-[calc(var(--mobile-nav-clearance)+1rem)] lg:p-14 md:pb-9 lg:pb-14"
+        : "p-4 pb-[calc(var(--mobile-nav-clearance)+1rem)] sm:p-7 sm:pb-[calc(var(--mobile-nav-clearance)+1rem)] lg:p-10 md:pb-7 lg:pb-10";
   const wallpaper = useWallpaperUrl(state.settings.wallpaper);
   /** Mobile "More" popover: controlled, so it can close on an outside tap,
    *  Escape, or navigation. The old bare details element only closed when a
@@ -580,7 +580,7 @@ export function AppShell({
     return <main>{children}</main>;
   }
   const mobilePillClass =
-    "press flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold leading-tight text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-primary data-[status=active]:text-primary-foreground";
+    "press relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold leading-tight text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-primary data-[status=active]:text-primary-foreground";
   const mobileMoreItemClass =
     "press flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground data-[status=active]:bg-surface-2 data-[status=active]:font-semibold data-[status=active]:text-foreground";
   const renderMobileItem = (item: NavItem, key: string, className: string) => {
@@ -589,12 +589,12 @@ export function AppShell({
         <item.icon className="size-4 shrink-0" />
         <span className="truncate">{item.label}</span>
         {item.to === "/review" && dueCount > 0 && (
-          <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-primary/15 px-1 text-[10px] font-bold tabular-nums text-primary">
+          <span className="absolute right-2 top-1 inline-grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold tabular-nums text-primary-foreground">
             {dueCount > 99 ? "99+" : dueCount}
           </span>
         )}
         {item.to === "/friends" && pendingFriendRequests > 0 && (
-          <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold tabular-nums text-destructive-foreground">
+          <span className="absolute right-2 top-1 inline-grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold tabular-nums text-destructive-foreground">
             {pendingFriendRequests > 99 ? "99+" : pendingFriendRequests}
           </span>
         )}
@@ -861,7 +861,7 @@ export function AppShell({
       </aside>
 
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-[max(0.75rem,env(safe-area-inset-top))] z-30 mx-3 mt-3 flex min-h-14 flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 shadow-sheet sm:mx-4 md:mx-5 md:px-4 lg:mx-6">
+        <header className="sticky top-[max(0.75rem,env(safe-area-inset-top))] z-30 mx-3 mt-[max(0.75rem,env(safe-area-inset-top))] flex min-h-14 flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 shadow-sheet sm:mx-4 md:mx-5 md:px-4 lg:mx-6">
           <div className="flex min-w-0 shrink-0 items-center gap-2 md:hidden">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-surface-2">
               <Logo className="size-5 rounded-md" />
@@ -1004,7 +1004,7 @@ export function AppShell({
           <CourseMobileBar course={activeCourse} pathname={pathname} search={search} />
         )}
         {(
-          <div className="print-hide fixed inset-x-0 bottom-0 z-40 md:hidden">
+          <div className="print-hide fixed inset-x-0 bottom-0 z-40 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:hidden">
             <nav
               aria-label="Main navigation"
               className="mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-1 rounded-2xl border border-border bg-surface p-1.5 shadow-float"
@@ -1042,7 +1042,7 @@ export function AppShell({
                     setMoreOpen(false);
                   }
                 }}
-                className="anim-fade-in fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-50 max-h-[70dvh] overflow-y-auto overscroll-contain rounded-[24px] border border-border bg-surface p-2.5 text-foreground shadow-float"
+                role="dialog" aria-label="More navigation" className="anim-fade-in fixed inset-x-3 bottom-[calc(var(--mobile-nav-clearance)+0.75rem)] z-50 max-h-[calc(100dvh-var(--mobile-nav-clearance)-env(safe-area-inset-top)-1.5rem)] overflow-y-auto overscroll-contain rounded-[24px] border border-border bg-surface p-2.5 text-foreground shadow-float"
               >
                 {visibleNavGroups.map((group) => {
                   if (!group.items.length) return null;
@@ -1086,12 +1086,12 @@ export function AppShell({
           tabIndex={-1}
           key={pathname}
           data-full-bleed={fullBleed ? true : undefined}
-          className={cn("anim-fade-up flex-1", fullBleed ? "flex min-h-0 flex-col p-0 pb-24 md:pb-0" : pad)}
+          className={cn("anim-fade-up flex-1", fullBleed ? "flex min-h-0 flex-col p-0 pb-[calc(var(--mobile-nav-clearance)+0.75rem)] md:pb-0" : pad)}
         >
           {children}
         </main>
         {!fullBleed && (
-          <footer className="print-hide px-4 pb-32 pt-8 text-center md:px-8 md:pb-8">
+          <footer className="print-hide px-4 pb-8 pt-8 text-center md:px-8">
             <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 border-t border-border pt-8">
               <BugReportForm />
               <CopyrightNotice />
@@ -1445,7 +1445,7 @@ function CourseMobileBar({
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
-        className="press flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left"
+        className="press relative flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left"
       >
         <span
           className="grid size-9 shrink-0 place-items-center rounded-xl text-lg"

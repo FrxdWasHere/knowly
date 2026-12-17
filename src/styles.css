@@ -442,7 +442,7 @@
   label {
     touch-action: manipulation;
   }
-  @media (max-width: 767px) {
+  @media screen and (max-width: 767px) {
     /* iOS Safari zooms focused fields under 16px; keep every editable
        field at 16px on phones regardless of density/font settings. */
     input,
@@ -1337,7 +1337,7 @@
  * Buttons, inputs and selects share these tokens so a row never mixes heights
  * and the compact / regular / large preference moves everything together.
  * Small screens get a taller default target; the preference still wins. */
-@media (max-width: 639px) {
+@media (max-width: 767px) {
   :root {
     --control-h-sm: 2.75rem;
     --control-h: 2.875rem;
@@ -1362,7 +1362,8 @@
 }
 
 @media (max-width: 767px) {
-  :root[data-btn="sm"] {
+   :root[data-btn="sm"],
+  :root[data-btn="lg"] {
     --control-h-sm: 2.75rem;
     --control-h: 2.875rem;
     --control-icon: 2.875rem;
@@ -3976,5 +3977,36 @@
 @media (max-width: 767px) {
   [data-sonner-toaster] {
     bottom: calc(5.75rem + env(safe-area-inset-bottom)) !important;
+  }
+}
+
+:root {
+  --mobile-nav-clearance: calc(4.375rem + max(0.75rem, env(safe-area-inset-bottom)));
+}
+html {
+  scroll-padding-top: 5.5rem;
+  overscroll-behavior-y: none;
+}
+@media (hover: none) {
+  .block-hover:hover,
+  .hover-lift:hover,
+  .sticker-card:hover,
+  .lesson-node:hover {
+    transform: none;
+  }
+}
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-delay: 0ms !important;
+  transition-delay: 0ms !important;
+}
+.potato-mode .animate-spin {
+  animation: spin 1s linear infinite !important;
+}
+@media print {
+  :is(.prose, .markdown, .module-markdown) table {
+    display: table;
+    overflow: visible;
   }
 }
