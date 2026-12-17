@@ -40,6 +40,14 @@ describe("isEffectivelyEmptyLibrary", () => {
     expect(isEffectivelyEmptyLibrary({ savedQuizSessions: [{}] })).toBe(false);
   });
 
+  it("treats cheat sheets and module print pages as non-empty (CodeRabbit, PR #93)", () => {
+    expect(isEffectivelyEmptyLibrary({ cheatSheets: [{}] })).toBe(false);
+    expect(isEffectivelyEmptyLibrary({ cheatSheets: [] })).toBe(true);
+    expect(isEffectivelyEmptyLibrary({ modulePrintPages: { "module-1": ["page"] } })).toBe(false);
+    expect(isEffectivelyEmptyLibrary({ modulePrintPages: { "module-1": [] } })).toBe(true);
+    expect(isEffectivelyEmptyLibrary({ modulePrintPages: {} })).toBe(true);
+  });
+
   it("treats notes and restore points as non-empty", () => {
     expect(isEffectivelyEmptyLibrary({ notes: { notebooks: [{}], pages: [] } })).toBe(false);
     expect(isEffectivelyEmptyLibrary({ notes: { notebooks: [], pages: [{}] } })).toBe(false);

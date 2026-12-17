@@ -159,7 +159,7 @@ export async function clearSyncIdentityIfLibraryEmpty(
 }
 
 /** A fresh, empty library for an account that has no cloud copy and no local data of its own. */
-function freshDefaultSnapshot(): CloudSnapshot {
+export function freshDefaultSnapshot(): CloudSnapshot {
   return {
     ...DEFAULT_STATE,
     restorePoints: [],
@@ -379,6 +379,77 @@ export function isSyncIdentityUnchanged(
   startedUserId: string,
 ): boolean {
   return currentUserId === startedUserId;
+}
+
+/**
+ * True only for the exact snapshot an erase commits: the fresh default
+ * library, field for field. This is deliberately far stricter than
+ * `isEffectivelyEmptyLibrary`: a newer revision holding only cheat
+ * sheets, only changed settings/preferences, or any other content the
+ * emptiness heuristic ignores is another device's work, not our own
+ * half-finished erase, and must keep the conflict protection. A
+ * revision identical to the fresh default holds nothing at all, so
+ * resuming against it can lose nothing whoever wrote it.
+ */
+export function isCommittedEraseRevision(state: CloudSnapshot): boolean {
+  return serializeSnapshot(state) === serializeSnapshot(freshDefaultSnapshot());
+}
+
+/**
+ * Which revision an erase compare-and-swaps against. Normally the
+ * revision this device last synced, so a cloud copy another device
+ * changed since is refused instead of erased unseen. The exception is
+ * resuming our own partially completed erase: the empty manifest
+ * committed but chunk cleanup failed, so the cloud revision moved past
+ * the cached one and the cached value would lose the CAS forever,
+ * reporting a false conflict until reload. Only the exact committed
+ * erase revision (`isCommittedEraseRevision`) resumes; anything else at
+ * an unexpected revision still goes through the cached value and is
+ * refused.
+ */
+export function eraseExpectedUpdatedAt(
+  lastSyncedUpdatedAt: string | null,
+  latest: CloudAppState,
+): string {
+  if (!lastSyncedUpdatedAt || lastSyncedUpdatedAt === latest.updatedAt) {
+    return latest.updatedAt;
+  }
+  if (isCommittedEraseRevision(latest.state)) return latest.updatedAt;
+  return lastSyncedUpdatedAt;
+}
+
+/**
+ * True when the erase compare-and-swap is certain to refuse: the cloud
+ * copy moved past the cached revision and is not our committed empty
+ * revision. Checked BEFORE saving a recovery backup — backing up a
+ * successor the erase will never touch spends one of the few recovery
+ * slots, and repeated retries could prune the backup of the original
+ * library (the one the partial erase actually needs) before cleanup
+ * ever succeeds.
+ */
+export function eraseWillConflict(
+  lastSyncedUpdatedAt: string | null,
+  latest: CloudAppState,
+): boolean {
+  return eraseExpectedUpdatedAt(lastSyncedUpdatedAt, latest) !== latest.updatedAt;
+}
+
+/**
+ * True only while the cloud copy is still the exact empty revision
+ * this erase committed. Re-read after cleanup: another device can
+ * publish a replacement between the empty write and the sweep, and
+ * that superseded erase must not be reported (or acted on locally) as
+ * a confirmed erasure of whatever is in the cloud now.
+ */
+export function isEraseStillCurrent(
+  latest: CloudAppState | null,
+  eraseUpdatedAt: string,
+): boolean {
+  return (
+    latest !== null &&
+    latest.updatedAt === eraseUpdatedAt &&
+    isCommittedEraseRevision(latest.state)
+  );
 }
 
 /**
@@ -1265,15 +1336,82 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     try {
       const latest = await loadCloudAppState(user.id);
       if (!latest) throw new Error("There is no cloud copy to erase.");
-      await saveRecoveryBackup(user.id, latest.state);
+      // Identity re-check after every await (item #86): an account
+      // switch mid-erase must never credit the new account with the
+      // old account's erasure, or let Settings wipe this device on
+      // that basis. The cleanup RPC is likewise bound to the account
+      // that started the erase.
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        throw new Error("Your account changed while erasing, so nothing was erased.");
+      }
+      // A retry resuming against the committed empty revision must not
+      // back that empty revision up: recovery backups keep only the
+      // newest few, so repeated empty backups would prune the backup
+      // of the original library before cleanup ever succeeds. The
+      // empty revision holds nothing, so skipping loses nothing.
+      // Refuse a certain conflict before touching recovery backups:
+      // if another device published a successor after a partially
+      // completed erase, backing that successor up on every retry
+      // would prune the original library's backup (see
+      // eraseWillConflict).
+      if (eraseWillConflict(remoteAt.current, latest)) {
+        throw new Error(
+          "The cloud copy changed on another device, so nothing more was erased. " +
+            "Sync this device and review the newer copy before erasing again.",
+        );
+      }
+      const resumingErase = isCommittedEraseRevision(latest.state);
+      if (!resumingErase) {
+        await saveRecoveryBackup(user.id, latest.state);
+        if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+          throw new Error("Your account changed while erasing, so nothing was erased.");
+        }
+      }
       const empty = freshDefaultSnapshot();
-      const expectedUpdatedAt = remoteAt.current ?? latest.updatedAt;
-      const updatedAt = await replaceCloudAppState(user.id, empty, expectedUpdatedAt);
+      const expectedUpdatedAt = eraseExpectedUpdatedAt(remoteAt.current, latest);
+      // requireChunkCleanup: erasure is only confirmed once the old
+      // chunk generations are actually deleted, not just unreferenced.
+      // If cleanup fails after the empty manifest commits, a retry
+      // resumes against that empty revision (eraseExpectedUpdatedAt)
+      // instead of reporting a false conflict.
+      const updatedAt = await replaceCloudAppState(user.id, empty, expectedUpdatedAt, {
+        requireChunkCleanup: true,
+      });
       if (!updatedAt) {
         throw new Error("The cloud copy changed on another device — try erasing it again.");
       }
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        throw new Error(
+          "Your account changed while erasing, so this device was left untouched. " +
+            "Sign back in and erase again to confirm the cloud copy is gone.",
+        );
+      }
+      // The sweep is bound to this erase revision in the database;
+      // re-read once more so a replacement published while cleanup ran
+      // is reported as a superseded erase, never as a confirmed one
+      // (Settings wipes this device on this resolution).
+      const confirmed = await loadCloudAppState(user.id);
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        throw new Error(
+          "Your account changed while erasing, so this device was left untouched. " +
+            "Sign back in and erase again to confirm the cloud copy is gone.",
+        );
+      }
+      if (!isEraseStillCurrent(confirmed, updatedAt)) {
+        throw new Error(
+          "Another device published a new cloud copy while the erase was " +
+            "finishing, so the erasure was not confirmed and that newer copy " +
+            "was left untouched. Your local library was left untouched — sync " +
+            "this device, review the cloud copy, then erase again if you " +
+            "still want it gone.",
+        );
+      }
       markSynced(user.id, updatedAt, empty);
-      setNotice("Cloud copy erased — a recovery backup was saved on this device first.");
+      setNotice(
+        resumingErase
+          ? "Cloud copy erased — it was already empty, so cleanup was all that remained."
+          : "Cloud copy erased — a recovery backup was saved on this device first.",
+      );
       setStatus("synced");
     } catch (syncError: unknown) {
       console.error("[Cloud sync] Could not erase the cloud copy:", syncError);

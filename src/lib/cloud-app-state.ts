@@ -31,8 +31,16 @@ export const MAX_CLOUD_SNAPSHOT_BYTES = 10 * 1024 * 1024;
 /** Raw compressed bytes per chunk row (base64 inflates this by ~4/3). */
 export const SYNC_CHUNK_RAW_BYTES = 512 * 1024;
 
-/** Sanity ceiling when decompressing a cloud copy (zip-bomb guard). */
-const MAX_DECOMPRESSED_BYTES = 256 * 1024 * 1024;
+/**
+ * Hard ceiling on a snapshot's raw (uncompressed) size, enforced by the
+ * writer before anything is uploaded and by the reader before anything
+ * is opened (zip-bomb guard). The two must agree: a writer that commits
+ * a snapshot the reader refuses would replace a readable cloud copy
+ * with an unreadable one. 256 MiB of JSON is far beyond any real
+ * library; the chunk quota bounds compressed size separately.
+ */
+export const MAX_CLOUD_RAW_BYTES = 256 * 1024 * 1024;
+const MAX_DECOMPRESSED_BYTES = MAX_CLOUD_RAW_BYTES;
 
 const SYNC_MARKER = "__knowly_sync";
 
@@ -49,23 +57,49 @@ interface SyncManifest {
   sha256: string;
 }
 
-function isSyncManifest(payload: unknown): payload is SyncManifest {
-  return (
-    !!payload &&
+/**
+ * Manifests travel array-wrapped: `["__knowly_sync", manifest]`. A
+ * legacy client accepts any plain object as a library and defaults the
+ * absent fields, so an object manifest would look like a mostly empty
+ * library it could then upload over the real cloud copy. Its snapshot
+ * check rejects arrays, so a wrapped manifest makes it refuse and leave
+ * both copies untouched. The bare-object form is still read (the first
+ * unlimited-sync build wrote it), never written.
+ */
+export function wrapSyncManifest(manifest: SyncManifest): unknown {
+  return [SYNC_MARKER, manifest];
+}
+
+export function unwrapSyncManifest(payload: unknown): SyncManifest | null {
+  if (Array.isArray(payload)) {
+    const [marker, manifest] = payload as unknown[];
+    if (
+      marker === SYNC_MARKER &&
+      manifest &&
+      typeof manifest === "object" &&
+      !Array.isArray(manifest) &&
+      (manifest as Record<string, unknown>)[SYNC_MARKER] === 2
+    ) {
+      return manifest as SyncManifest;
+    }
+    return null;
+  }
+  if (
+    payload &&
     typeof payload === "object" &&
-    !Array.isArray(payload) &&
     (payload as Record<string, unknown>)[SYNC_MARKER] === 2
-  );
+  ) {
+    return payload as SyncManifest;
+  }
+  return null;
 }
 
 /** A sync envelope from a newer Knowly: refuse, never apply as a library. */
 function isUnknownSyncEnvelope(payload: unknown): boolean {
+  if (unwrapSyncManifest(payload)) return false;
+  if (Array.isArray(payload)) return payload[0] === SYNC_MARKER;
   return (
-    !!payload &&
-    typeof payload === "object" &&
-    !Array.isArray(payload) &&
-    SYNC_MARKER in (payload as Record<string, unknown>) &&
-    !isSyncManifest(payload)
+    !!payload && typeof payload === "object" && SYNC_MARKER in (payload as Record<string, unknown>)
   );
 }
 
@@ -103,11 +137,24 @@ function formatBytes(bytes: number): string {
 }
 
 /**
- * Kept for callers that want a size signal. A large library is no longer
- * refused — it is compressed and chunked — so this never throws for size.
+ * Refuses a snapshot past the raw-size ceiling the reader enforces,
+ * before any chunk or manifest write, so the existing cloud copy stays
+ * readable. Below the ceiling nothing is refused for size: oversized
+ * snapshots are compressed and chunked.
  */
-export function checkSnapshotSize(_snapshot: CloudSnapshot): void {
-  // Intentionally no ceiling: see MAX_CLOUD_SNAPSHOT_BYTES note above.
+export function assertRawBytesWithinCeiling(rawBytes: number): void {
+  if (rawBytes > MAX_CLOUD_RAW_BYTES) {
+    throw new Error(
+      `Your library is too large to sync (${formatBytes(rawBytes)} — the limit is ` +
+        `${formatBytes(MAX_CLOUD_RAW_BYTES)}). Remove large notebook images or delete old ` +
+        `restore points in Snapshots & Backup, then try again. Your existing cloud copy ` +
+        `was left untouched.`,
+    );
+  }
+}
+
+export function checkSnapshotSize(snapshot: CloudSnapshot): void {
+  assertRawBytesWithinCeiling(snapshotByteSize(snapshot));
 }
 
 // ---------------------------------------------------------------------------
@@ -180,6 +227,7 @@ export async function encodeSnapshot(snapshot: CloudSnapshot): Promise<EncodedSn
   const serialized = JSON.stringify(snapshot);
   if (!serialized) throw new Error("Could not serialize the app state for cloud sync.");
   const raw = new TextEncoder().encode(serialized);
+  assertRawBytesWithinCeiling(raw.length);
   const [compressed, sha256] = await Promise.all([gzip(raw), sha256Hex(raw)]);
   const chunks: string[] = [];
   for (let i = 0; i < compressed.length; i += SYNC_CHUNK_RAW_BYTES) {
@@ -278,7 +326,14 @@ interface ChunkTable {
     eq: (
       column: string,
       value: string,
-    ) => {
+    ) => PromiseLike<{
+      data: { generation: string; created_at: string }[] | null;
+      error: { message: string; code?: string } | null;
+    }> & {
+      limit: (count: number) => PromiseLike<{
+        data: { generation: string }[] | null;
+        error: { message: string; code?: string } | null;
+      }>;
       eq: (
         column: string,
         value: string,
@@ -300,7 +355,7 @@ interface ChunkTable {
       column: string,
       value: string,
     ) => {
-      lt: (column: string, value: string) => PromiseLike<{ error: unknown }>;
+      eq: (column: string, value: string) => PromiseLike<{ error: unknown }>;
     };
   };
 }
@@ -309,6 +364,13 @@ function chunkTable(): ChunkTable {
   return (supabase as unknown as { from: (table: string) => ChunkTable }).from(
     "user_app_state_chunks",
   );
+}
+
+interface PruneRpc {
+  rpc: (
+    fn: string,
+    args: Record<string, unknown>,
+  ) => PromiseLike<{ error: { message: string; code?: string } | null }>;
 }
 
 function isMissingChunkTable(error: { message: string; code?: string } | null): boolean {
@@ -380,13 +442,100 @@ async function readChunks(userId: string, generation: string): Promise<string[]>
   return rows.map((row) => row.data);
 }
 
-/** Best-effort removal of chunk generations older than a week. */
-async function pruneOldChunks(userId: string): Promise<void> {
+/**
+ * Grace before a non-live generation may be reclaimed. A generation
+ * another device is still staging (or has just committed) is younger
+ * than this, so cleanup can never delete the bytes behind a live or
+ * in-flight backup. Generations abandoned by a crashed or quota-blocked
+ * upload age past it and are reclaimed before the next upload, so they
+ * cannot exhaust the account quota and deadlock sync.
+ */
+const CHUNK_RECLAIM_GRACE_MS = 15 * 60 * 1000;
+
+/**
+ * Reclaims obsolete chunk generations: everything except the live
+ * generation and generations still within the grace window (concurrent
+ * staging). Runs before an upload so quota held by obsolete or
+ * abandoned generations is freed first, and after a manifest flip.
+ *
+ * Deletion happens ONLY in the database function: it takes the same
+ * advisory lock as the format guard and re-reads the live generation
+ * inside that lock, so the live-generation guarantee holds at deletion
+ * time. A client-side fallback (read the live pointer, then delete in
+ * separate requests) cannot make that guarantee — another device can
+ * publish a staged generation between the read and the delete, and the
+ * fallback would delete the new live backup — so there is none. The
+ * expected account is passed so a session switch mid-erase cannot
+ * retarget the sweep at the new account while the caller credits the
+ * old one.
+ *
+ * When the function is unavailable (updated migration not re-run yet):
+ * routine cleanup is deferred to a later sync, and forced cleanup
+ * (erase) throws so erasure is never reported on an unproven sweep.
+ * The one exception is Postgres itself reporting the chunk table
+ * absent (42P01): then there is provably nothing to delete. A
+ * PostgREST schema-cache miss (PGRST205) proves no such thing — on a
+ * migrated database with a stale cache the table can still hold the
+ * old bytes while the API cannot see it — so it never confirms an
+ * erase. Server time decides the grace window, so device-clock skew
+ * cannot make erase skip recent generations.
+ */
+export async function reclaimObsoleteChunks(
+  userId: string,
+  options: { force?: boolean; expectedUpdatedAt?: string } = {},
+): Promise<void> {
+  const graceSeconds = options.force ? 0 : CHUNK_RECLAIM_GRACE_MS / 1000;
+  const { error } = await (supabase as unknown as PruneRpc).rpc("prune_user_app_state_chunks", {
+    p_grace_seconds: graceSeconds,
+    p_expected_user: userId,
+    // Erase confirmation is bound to the exact empty revision this
+    // device committed: if another device published a replacement
+    // between that write and this sweep, the function refuses instead
+    // of sweeping around the successor and letting the caller report
+    // an erasure that no longer describes the cloud copy.
+    ...(options.expectedUpdatedAt
+      ? { p_expected_updated_at: options.expectedUpdatedAt }
+      : {}),
+  });
+  if (!error) return;
+  if (!options.force) return; // deferred; the next sync retries
+  if (/superseded/i.test(error.message)) {
+    throw new Error(
+      "Another device published a new cloud copy after the erase write, so the " +
+        "erasure was not confirmed and that newer copy was left untouched. " +
+        "Your local library was left untouched — sync this device, review the " +
+        "cloud copy, then erase again if you still want it gone.",
+    );
+  }
+  const { error: probeError } = await chunkTable()
+    .select("generation")
+    .eq("user_id", userId)
+    .limit(1);
+  if (probeError?.code === "42P01") return;
+  throw new Error(
+    "The cloud copy was emptied, but its old backup parts could not be deleted yet " +
+      `(${error.message}). Run (or re-run) migration 20261217110000_unlimited_sync_chunks.sql ` +
+      "in Supabase once so the API schema cache reloads, then erase again to finish — " +
+      "your local library was left untouched.",
+  );
+}
+
+/**
+ * Removes a staged generation this device uploaded but KNOWS never
+ * committed (chunk upload failed before the manifest write, or the
+ * compare-and-swap matched zero rows). Never call this after a
+ * manifest-write error: the write may have committed and only the
+ * response been lost, and deleting that generation would leave the
+ * live manifest pointing at missing parts. Ambiguous generations are
+ * left for the locked reclaim, which preserves the live one. The
+ * migration's delete guard also refuses to delete the live
+ * generation, as a second line of defence.
+ */
+async function discardStagedGeneration(userId: string, generation: string): Promise<void> {
   try {
-    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    await chunkTable().delete().eq("user_id", userId).lt("created_at", cutoff);
+    await chunkTable().delete().eq("user_id", userId).eq("generation", generation);
   } catch {
-    /* orphaned chunks are harmless; the next sync retries the prune */
+    /* the grace-window reclaim collects it later */
   }
 }
 
@@ -394,15 +543,21 @@ async function pruneOldChunks(userId: string): Promise<void> {
  * Decides how a snapshot travels:
  * - fits the legacy row as plain JSON -> plain (old clients still read it);
  * - otherwise compressed into chunk rows + manifest (unlimited size);
- * - chunk table missing (migration not run) but compressed form fits the
- *   legacy row -> inline compressed envelope, so a 12 MB library syncs
- *   today with no migration;
+ * - chunk table unreachable but compressed form fits the legacy row ->
+ *   inline compressed envelope (covers a schema-cache miss on a
+ *   migrated database; on a database where the migration has not run
+ *   the wrapped envelope cannot be stored — the legacy payload CHECK
+ *   accepts objects only — so the write stops before it starts with
+ *   an actionable error naming the migration, and both copies stay
+ *   untouched);
  * - neither -> actionable error naming the migration.
  */
 interface PreparedPayload {
   payload: Json;
   /** 1 legacy plain, 2 chunk manifest, 3 inline compressed envelope. */
   formatVersion: 1 | 2 | 3;
+  /** Staged chunk generation (format 2), discarded if never committed. */
+  generation?: string;
 }
 
 async function preparePayload(userId: string, state: CloudSnapshot): Promise<PreparedPayload> {
@@ -411,15 +566,50 @@ async function preparePayload(userId: string, state: CloudSnapshot): Promise<Pre
     return { payload: JSON.parse(JSON.stringify(state)) as Json, formatVersion: 1 };
   }
   const encoded = await encodeSnapshot(state);
+  // Free quota held by obsolete/abandoned generations before staging a
+  // new one, so a full quota cannot block the upload that would have
+  // triggered cleanup. Best-effort: a failed reclaim surfaces as the
+  // upload's own quota error if it actually matters.
+  await reclaimObsoleteChunks(userId).catch(() => undefined);
   const generation = newGeneration();
-  const wroteChunks = await writeChunks(userId, generation, encoded.chunks);
+  let wroteChunks: boolean;
+  try {
+    wroteChunks = await writeChunks(userId, generation, encoded.chunks);
+  } catch (uploadError) {
+    // A partial generation must not sit on the quota: it was never
+    // committed, so deleting exactly it is always safe.
+    await discardStagedGeneration(userId, generation);
+    throw uploadError;
+  }
   if (wroteChunks) {
-    return { payload: { ...encoded.manifest, generation } as unknown as Json, formatVersion: 2 };
+    return {
+      payload: wrapSyncManifest({ ...encoded.manifest, generation }) as Json,
+      formatVersion: 2,
+      generation,
+    };
   }
   const inline: SyncManifest = { ...encoded.manifest, storage: "inline", data: encoded.chunks };
-  const inlineBytes = new TextEncoder().encode(JSON.stringify(inline)).length;
+  const inlinePayload = wrapSyncManifest(inline);
+  const inlineBytes = new TextEncoder().encode(JSON.stringify(inlinePayload)).length;
   if (inlineBytes <= MAX_CLOUD_SNAPSHOT_BYTES) {
-    return { payload: inline as unknown as Json, formatVersion: 3 };
+    // The chunk table was unreachable. If the migration has not run,
+    // the legacy payload CHECK (objects only) would reject this
+    // array-wrapped envelope, and writing the bare-object form instead
+    // would let a legacy client mistake it for an empty library — so
+    // stop before the write and name the migration. The format_version
+    // column is the migration's marker: present means the database is
+    // migrated and this is only a schema-cache miss, which the inline
+    // envelope safely rides out.
+    if (await isMigrationMissing(userId)) {
+      throw new Error(
+        `Your library is ${formatBytes(plainBytes)} (${describeSnapshotSize(state)}), ` +
+          "too large for the old single-row cloud copy, and chunked sync is not set up yet. " +
+          "Run migration 20261217110000_unlimited_sync_chunks.sql in Supabase once, then " +
+          "retry — after that there is no library-size limit. Your local library and your " +
+          "existing cloud copy were left untouched.",
+      );
+    }
+    return { payload: inlinePayload as Json, formatVersion: 3 };
   }
   throw new Error(
     `Your library is ${formatBytes(plainBytes)} (${describeSnapshotSize(state)}), ` +
@@ -444,8 +634,8 @@ export async function loadCloudAppState(userId: string): Promise<CloudAppState |
       "This cloud copy was saved by a newer version of Knowly. Update Knowly on this device to open it — your local library was left untouched.",
     );
   }
-  if (isSyncManifest(data.payload)) {
-    const manifest = data.payload;
+  const manifest = unwrapSyncManifest(data.payload);
+  if (manifest) {
     try {
       const chunks =
         manifest.storage === "inline"
@@ -462,12 +652,8 @@ export async function loadCloudAppState(userId: string): Promise<CloudAppState |
         .select("payload, updated_at")
         .eq("user_id", userId)
         .maybeSingle();
-      if (
-        retry.data &&
-        isSyncManifest(retry.data.payload) &&
-        retry.data.payload.generation !== manifest.generation
-      ) {
-        const next = retry.data.payload;
+      const next = retry.data ? unwrapSyncManifest(retry.data.payload) : null;
+      if (retry.data && next && next.generation !== manifest.generation) {
         const chunks =
           next.storage === "inline"
             ? (next.data ?? [])
@@ -480,6 +666,21 @@ export async function loadCloudAppState(userId: string): Promise<CloudAppState |
   return { state: asSnapshot(data.payload), updatedAt: data.updated_at };
 }
 
+/**
+ * True when the unlimited-sync migration has not run on this database:
+ * its format_version column is absent. Only a definite missing-column
+ * answer counts; any other probe outcome returns false and lets the
+ * write itself surface whatever is actually wrong.
+ */
+async function isMigrationMissing(userId: string): Promise<boolean> {
+  const { error } = await supabase
+    .from("user_app_state")
+    .select("format_version" as never)
+    .eq("user_id", userId)
+    .maybeSingle();
+  return isMissingFormatColumn(error);
+}
+
 function isMissingFormatColumn(error: { message: string; code?: string } | null): boolean {
   return (
     !!error &&
@@ -490,8 +691,9 @@ function isMissingFormatColumn(error: { message: string; code?: string } | null)
 
 /**
  * Writes the manifest row. Before the migration runs there is no
- * format_version column (and no chunk table, so only legacy/inline
- * payloads reach here): retry once without it. After the migration, the
+ * format_version column (and no chunk table, so only legacy plain
+ * payloads reach here — inline envelopes stop earlier, in
+ * preparePayload): retry once without it. After the migration, the
  * column plus its guard trigger stop an old client overwriting a chunk
  * manifest with a wiped legacy library.
  */
@@ -509,34 +711,61 @@ async function writeManifestRow(
     format_version: prepared.formatVersion,
   });
   if (!withFormat.error) return withFormat;
+  // Partially migrated database: the format_version column exists but
+  // the payload CHECK still accepts objects only, so the wrapped
+  // manifest was rejected and nothing was written. Match the
+  // constraint by name: the separate payload-cap CHECK is also 23514,
+  // and re-running the migration would never fix that one.
+  const payloadCheckRejected = (error: { message: string; code?: string }) =>
+    prepared.formatVersion !== 1 && /user_app_state_payload_check/.test(error.message);
+  const partlyMigratedError = () =>
+    new Error(
+      "Chunked sync is only partly set up in Supabase, so this library could not be " +
+        "saved. Re-run migration 20261217110000_unlimited_sync_chunks.sql in Supabase " +
+        "once, then retry. Your local library and your existing cloud copy were left " +
+        "untouched.",
+    );
+  if (payloadCheckRejected(withFormat.error)) throw partlyMigratedError();
   if (prepared.formatVersion !== 2 && isMissingFormatColumn(withFormat.error)) {
     const withoutFormat = await write({ ...baseRow, payload: prepared.payload });
     if (!withoutFormat.error) return withoutFormat;
+    if (payloadCheckRejected(withoutFormat.error)) throw partlyMigratedError();
     throw withoutFormat.error;
   }
   throw withFormat.error;
 }
 
-/** After a legacy/inline flip, chunk rows are obsolete; remove them. */
-async function clearChunks(userId: string): Promise<void> {
-  try {
-    await chunkTable()
-      .delete()
-      .eq("user_id", userId)
-      .lt("created_at", new Date(Date.now() + 60_000).toISOString());
-  } catch {
-    /* best-effort; age prune collects leftovers */
+/**
+ * After a manifest flip the previous generation is obsolete, but only
+ * the safe reclaim may remove it: the live generation and anything
+ * another device is still staging stay untouched. Normally
+ * best-effort in the background; with `requireChunkCleanup` (erase
+ * everywhere) it is awaited with no grace window and failures throw,
+ * so erasure is only confirmed once the old bytes are actually gone.
+ */
+async function afterManifestWrite(
+  userId: string,
+  _prepared: PreparedPayload,
+  options: { requireChunkCleanup?: boolean; expectedUpdatedAt?: string } = {},
+): Promise<void> {
+  if (options.requireChunkCleanup) {
+    await reclaimObsoleteChunks(userId, {
+      force: true,
+      expectedUpdatedAt: options.expectedUpdatedAt,
+    });
+    return;
   }
-}
-
-async function afterManifestWrite(userId: string, prepared: PreparedPayload): Promise<void> {
-  if (prepared.formatVersion === 2) void pruneOldChunks(userId);
-  else void clearChunks(userId);
+  void reclaimObsoleteChunks(userId).catch(() => undefined);
 }
 
 export async function createCloudAppState(userId: string, state: CloudSnapshot) {
   const updatedAt = new Date().toISOString();
   const prepared = await preparePayload(userId, state);
+  // A manifest-write error is ambiguous (the write may have
+  // committed and only the response been lost), so the staged
+  // generation is never discarded here: if it did not commit, the
+  // locked reclaim collects it after the grace window; if it did,
+  // it is the live backup.
   await writeManifestRow(
     prepared,
     (row) =>
@@ -554,11 +783,17 @@ export async function replaceCloudAppState(
   userId: string,
   state: CloudSnapshot,
   expectedUpdatedAt: string,
+  options: { requireChunkCleanup?: boolean } = {},
 ) {
   const updatedAt = new Date(Math.max(Date.now(), Date.parse(expectedUpdatedAt) + 1)).toISOString();
   // Chunks land first; the manifest flip below is the atomic commit point
   // and stays compare-and-swap on updated_at, exactly as before.
   const prepared = await preparePayload(userId, state);
+  // A manifest-write error is ambiguous (the write may have
+  // committed and only the response been lost), so the staged
+  // generation is never discarded here: if it did not commit, the
+  // locked reclaim collects it after the grace window; if it did,
+  // it is the live backup.
   const { data } = await writeManifestRow(
     prepared,
     (row) =>
@@ -571,14 +806,27 @@ export async function replaceCloudAppState(
         .maybeSingle(),
     { updated_at: updatedAt },
   );
-  if (!data) return null;
-  await afterManifestWrite(userId, prepared);
+  if (!data) {
+    // Lost the compare-and-swap: the staged generation was never
+    // committed, so remove it instead of leaving it on the quota.
+    if (prepared.generation) await discardStagedGeneration(userId, prepared.generation);
+    return null;
+  }
+  await afterManifestWrite(userId, prepared, {
+    ...options,
+    expectedUpdatedAt: data.updated_at,
+  });
   return data.updated_at;
 }
 
 export async function overwriteCloudAppState(userId: string, state: CloudSnapshot) {
   const updatedAt = new Date().toISOString();
   const prepared = await preparePayload(userId, state);
+  // A manifest-write error is ambiguous (the write may have
+  // committed and only the response been lost), so the staged
+  // generation is never discarded here: if it did not commit, the
+  // locked reclaim collects it after the grace window; if it did,
+  // it is the live backup.
   await writeManifestRow(
     prepared,
     (row) =>
