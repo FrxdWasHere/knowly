@@ -426,6 +426,37 @@
        `clip` (unlike `hidden`) does not turn the body into a scroll container,
        so sticky headers keep working. */
     overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overscroll-behavior-y: none;
+  }
+
+  /* Touch: no 300ms delay / double-tap zoom on controls, momentum
+     scrolling in overflow regions on old mobile Safari. */
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  label {
+    touch-action: manipulation;
+  }
+  @media (max-width: 767px) {
+    /* iOS Safari zooms focused fields under 16px; keep every editable
+       field at 16px on phones regardless of density/font settings. */
+    input,
+    textarea,
+    select {
+      font-size: max(16px, 1rem);
+    }
+    /* Wide tables scroll inside their card instead of widening page. */
+    table {
+      display: block;
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
   }
 
   h1,
@@ -1296,7 +1327,7 @@
  * Small screens get a taller default target; the preference still wins. */
 @media (max-width: 639px) {
   :root {
-    --control-h-sm: 2.5rem;
+    --control-h-sm: 2.75rem;
     --control-h: 2.875rem;
     --control-h-lg: 3.375rem;
     --control-icon: 2.875rem;
@@ -1316,6 +1347,14 @@
   --control-fs-sm: 0.75rem;
   --control-fs: 0.875rem;
   --control-fs-lg: 0.9375rem;
+}
+
+@media (max-width: 767px) {
+  :root[data-btn="sm"] {
+    --control-h-sm: 2.75rem;
+    --control-h: 2.875rem;
+    --control-icon: 2.875rem;
+  }
 }
 
 :root[data-btn="lg"] {

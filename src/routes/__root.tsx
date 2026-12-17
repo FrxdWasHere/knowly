@@ -135,10 +135,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: "Knowly — A study app that gets you" },
       // Warm daylight paper, matching the --background token.
-      { name: "theme-color", content: "#FCF9F3" },
+      { name: "theme-color", media: "(prefers-color-scheme: light)", content: "#FCF9F3" },
+      { name: "theme-color", media: "(prefers-color-scheme: dark)", content: "#151310" },
       {
         name: "description",
         content:

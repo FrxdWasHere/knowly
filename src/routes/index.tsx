@@ -257,7 +257,7 @@ function Landing() {
 
   return (
     <div
-      className={`min-h-screen overflow-x-clip bg-background text-foreground ${calmTexture ? "kx-calm" : ""}`}
+      className={`min-h-dvh overflow-x-clip bg-background text-foreground ${calmTexture ? "kx-calm" : ""}`}
     >
       <style>{KX_CSS}</style>
       {/* Floating sheet header, inset like the app shell's header bar. */}
@@ -265,7 +265,7 @@ function Landing() {
         <div className="panel mx-auto flex max-w-6xl items-center gap-1 px-2.5 py-1 sm:gap-2 sm:px-3">
           <Link
             to="/"
-            className={`flex min-h-10 min-w-0 shrink-0 items-center gap-2 rounded-full pr-1 ${FOCUS_RING}`}
+            className={`flex min-h-11 min-w-0 shrink-0 items-center gap-2 rounded-full pr-1 ${FOCUS_RING}`}
             aria-label="Knowly home"
           >
             <span className="icon-tile size-8 shrink-0 bg-primary/10">
@@ -285,7 +285,7 @@ function Landing() {
                 key={href}
                 href={href}
                 aria-current={activeSection === href ? "true" : undefined}
-                className={`inline-flex min-h-10 shrink-0 items-center rounded-full px-3 text-[13px] font-semibold transition-paper hover:bg-surface-2 hover:text-foreground ${FOCUS_RING} ${activeSection === href ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}
+                className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-[13px] font-semibold transition-paper hover:bg-surface-2 hover:text-foreground ${FOCUS_RING} ${activeSection === href ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}
               >
                 {label}
               </a>
@@ -294,7 +294,7 @@ function Landing() {
 
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
             <InstallAppButton className="hidden xl:inline-flex" />
-            <ThemeToggle className="min-h-10 px-2.5 text-[13px]" />
+            <ThemeToggle className="min-h-11 px-2.5 text-[13px]" />
             {/* Potato Mode, reachable signed-out (Fred): toggles the same
                 app-wide setting Settings uses, so the homepage calms the
                 moment it is pressed and the choice persists. */}
@@ -304,7 +304,7 @@ function Landing() {
               aria-label={`Potato Mode ${potatoMode ? "on" : "off"}. Turn it ${potatoMode ? "off" : "on"} to ${potatoMode ? "restore motion and decoration" : "calm motion and decoration for slower devices"}.`}
               title="Potato Mode: calm motion and decoration for slower devices"
               onClick={() => updateSettings({ potatoMode: !potatoMode })}
-              className={`press inline-flex min-h-10 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-semibold transition-paper ${FOCUS_RING} ${
+              className={`press inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-semibold transition-paper ${FOCUS_RING} ${
                 potatoMode
                   ? "border-primary/40 bg-primary/10 text-primary"
                   : "border-border bg-surface text-muted-foreground shadow-sheet hover:bg-surface-2 hover:text-foreground"
@@ -317,7 +317,7 @@ function Landing() {
             {isDemoSession ? (
               <Link
                 to="/dashboard"
-                className={`hidden min-h-10 items-center rounded-full px-3 text-[13px] font-semibold text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground md:inline-flex ${FOCUS_RING}`}
+                className={`hidden min-h-11 items-center rounded-full px-3 text-[13px] font-semibold text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground md:inline-flex ${FOCUS_RING}`}
               >
                 Open workspace
               </Link>
@@ -349,7 +349,7 @@ function Landing() {
             >
               <summary
                 aria-label="Open site navigation"
-                className={`grid size-10 cursor-pointer list-none place-items-center rounded-full border border-border bg-surface shadow-sheet transition-paper hover:bg-surface-2 [&::-webkit-details-marker]:hidden ${FOCUS_RING}`}
+                className={`grid size-11 cursor-pointer list-none place-items-center rounded-full border border-border bg-surface shadow-sheet transition-paper hover:bg-surface-2 [&::-webkit-details-marker]:hidden ${FOCUS_RING}`}
               >
                 <Menu className="size-4.5" aria-hidden="true" />
               </summary>
@@ -1575,7 +1575,7 @@ function FeatureTabs({ openApp, authLoading }: { openApp: () => void; authLoadin
                   type="button"
                   onClick={() => setZoom((v) => !v)}
                   aria-pressed={zoom}
-                  className={`press inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-foreground transition-paper hover:bg-surface-2 ${FOCUS_RING}`}
+                  className={`press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-foreground transition-paper hover:bg-surface-2 ${FOCUS_RING}`}
                 >
                   <ZoomIn className="size-3.5" aria-hidden="true" />
                   {zoom ? "Zoom out" : "Close-up"}

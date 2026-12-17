@@ -154,3 +154,20 @@ describe("mobile layout F4/F13/F14: 44px controls", () => {
     expect(read("../astryx-paper-ink.css")).toContain(".astryx-segmented-control-item");
   });
 });
+
+describe("mobile bottom navigation and safe areas", () => {
+  it("primary nav is a fixed bottom thumb bar, not a top scroller", () => {
+    const shell = read("../components/app-shell.tsx");
+    expect(shell).toContain("fixed inset-x-0 bottom-0 z-40 md:hidden");
+    expect(shell).toContain("env(safe-area-inset-bottom)");
+    expect(shell).not.toContain("overflow-x-auto rounded-2xl border border-border bg-surface p-1.5");
+  });
+  it("viewport opts into safe areas", () => {
+    expect(read("../routes/__root.tsx")).toContain("viewport-fit=cover");
+  });
+  it("phone touch floor survives compact preference", () => {
+    const css = read("../styles.css");
+    expect(css).toContain("--control-h-sm: 2.75rem");
+    expect(css).toContain("touch-action: manipulation");
+  });
+});
