@@ -44,11 +44,15 @@ vi.mock("@/components/sync-conflict-dialog", () => ({
   SyncConflictDialog: () => null,
 }));
 
-import { eraseExpectedUpdatedAt } from "./cloud-sync";
+import {
+  eraseExpectedUpdatedAt,
+  freshDefaultSnapshot,
+  isCommittedEraseRevision,
+} from "./cloud-sync";
 import type { CloudAppState } from "@/lib/cloud-app-state";
 
 const emptyCopy: CloudAppState = {
-  state: { decks: [], courses: [], modules: [], restorePoints: [] },
+  state: freshDefaultSnapshot(),
   updatedAt: "2026-12-17T06:00:00.000Z",
 };
 const fullCopy: CloudAppState = {
@@ -64,6 +68,38 @@ describe("eraseExpectedUpdatedAt (partially completed erase is retryable)", () =
 
   it("still refuses a non-empty copy another device wrote since last sync", () => {
     expect(eraseExpectedUpdatedAt(cached, fullCopy)).toBe(cached);
+  });
+
+  it("still refuses a cheat-sheet-only copy another device wrote (CodeRabbit, PR #93)", () => {
+    const cheatSheetOnly: CloudAppState = {
+      state: { ...freshDefaultSnapshot(), cheatSheets: [{ id: "sheet-1" } as never] },
+      updatedAt: emptyCopy.updatedAt,
+    };
+    expect(isCommittedEraseRevision(cheatSheetOnly.state)).toBe(false);
+    expect(eraseExpectedUpdatedAt(cached, cheatSheetOnly)).toBe(cached);
+  });
+
+  it("still refuses a settings-only copy another device wrote (CodeRabbit, PR #93)", () => {
+    const fresh = freshDefaultSnapshot();
+    const settingsOnly: CloudAppState = {
+      state: {
+        ...fresh,
+        settings: { ...(fresh.settings as object), displayName: "Someone Else" } as never,
+      },
+      updatedAt: emptyCopy.updatedAt,
+    };
+    expect(isCommittedEraseRevision(settingsOnly.state)).toBe(false);
+    expect(eraseExpectedUpdatedAt(cached, settingsOnly)).toBe(cached);
+  });
+
+  it("recognises only the exact fresh default as the committed erase revision", () => {
+    expect(isCommittedEraseRevision(freshDefaultSnapshot())).toBe(true);
+    // The real resume path reloads the revision from Supabase jsonb:
+    // a JSON round-trip must still match exactly.
+    const roundTripped = JSON.parse(JSON.stringify(freshDefaultSnapshot()));
+    expect(isCommittedEraseRevision(roundTripped)).toBe(true);
+    // A merely effectively-empty snapshot is not proof of our own erase.
+    expect(isCommittedEraseRevision({ decks: [], courses: [], modules: [] })).toBe(false);
   });
 
   it("uses the current revision when it matches the cache or there is no cache", () => {

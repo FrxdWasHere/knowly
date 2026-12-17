@@ -64,6 +64,7 @@ export interface LocalLibraryContents {
   decks?: unknown;
   courses?: unknown;
   modules?: unknown;
+  cheatSheets?: unknown;
   history?: unknown;
   results?: unknown;
   templates?: unknown;
@@ -75,10 +76,30 @@ export interface LocalLibraryContents {
   savedQuizSessions?: unknown;
   notes?: { notebooks?: unknown; pages?: unknown } | null;
   restorePoints?: unknown;
+  /** Module id -> printed text pages attached to its print layout. */
+  modulePrintPages?: unknown;
 }
 
 function hasItems(value: unknown): boolean {
   return Array.isArray(value) && value.length > 0;
+}
+
+/** True when a record-of-arrays (module print pages) holds any entry. */
+function hasRecordItems(value: unknown): boolean {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.values(value as Record<string, unknown>).some(hasItems)
+  );
+}
+
+function countRecordItems(value: unknown): number {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return 0;
+  return Object.values(value as Record<string, unknown>).reduce<number>(
+    (sum, entry) => sum + countItems(entry),
+    0,
+  );
 }
 
 /** True when the local library holds nothing worth preserving as a cloud copy. */
@@ -90,6 +111,7 @@ export function isEffectivelyEmptyLibrary(
     !hasItems(contents.decks) &&
     !hasItems(contents.courses) &&
     !hasItems(contents.modules) &&
+    !hasItems(contents.cheatSheets) &&
     !hasItems(contents.history) &&
     !hasItems(contents.results) &&
     !hasItems(contents.templates) &&
@@ -101,7 +123,8 @@ export function isEffectivelyEmptyLibrary(
     !hasItems(contents.savedQuizSessions) &&
     !hasItems(contents.notes?.notebooks) &&
     !hasItems(contents.notes?.pages) &&
-    !hasItems(contents.restorePoints)
+    !hasItems(contents.restorePoints) &&
+    !hasRecordItems(contents.modulePrintPages)
   );
 }
 
@@ -121,6 +144,7 @@ export function countLibraryItems(contents: LocalLibraryContents | null | undefi
     countItems(contents.decks) +
     countItems(contents.courses) +
     countItems(contents.modules) +
+    countItems(contents.cheatSheets) +
     countItems(contents.history) +
     countItems(contents.results) +
     countItems(contents.templates) +
@@ -132,7 +156,8 @@ export function countLibraryItems(contents: LocalLibraryContents | null | undefi
     countItems(contents.savedQuizSessions) +
     countItems(contents.notes?.notebooks) +
     countItems(contents.notes?.pages) +
-    countItems(contents.restorePoints)
+    countItems(contents.restorePoints) +
+    countRecordItems(contents.modulePrintPages)
   );
 }
 

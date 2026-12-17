@@ -471,10 +471,14 @@ const CHUNK_RECLAIM_GRACE_MS = 15 * 60 * 1000;
  *
  * When the function is unavailable (updated migration not re-run yet):
  * routine cleanup is deferred to a later sync, and forced cleanup
- * (erase) throws so erasure is never reported on an unproven sweep —
- * unless the chunk table itself does not exist, in which case there
- * is nothing to delete. Server time decides the grace window, so
- * device-clock skew cannot make erase skip recent generations.
+ * (erase) throws so erasure is never reported on an unproven sweep.
+ * The one exception is Postgres itself reporting the chunk table
+ * absent (42P01): then there is provably nothing to delete. A
+ * PostgREST schema-cache miss (PGRST205) proves no such thing — on a
+ * migrated database with a stale cache the table can still hold the
+ * old bytes while the API cannot see it — so it never confirms an
+ * erase. Server time decides the grace window, so device-clock skew
+ * cannot make erase skip recent generations.
  */
 export async function reclaimObsoleteChunks(
   userId: string,
@@ -491,11 +495,12 @@ export async function reclaimObsoleteChunks(
     .select("generation")
     .eq("user_id", userId)
     .limit(1);
-  if (probeError && isMissingChunkTable(probeError)) return;
+  if (probeError?.code === "42P01") return;
   throw new Error(
     "The cloud copy was emptied, but its old backup parts could not be deleted yet " +
-      `(${error.message}). Run migration 20261217110000_unlimited_sync_chunks.sql in ` +
-      "Supabase once, then erase again to finish — your local library was left untouched.",
+      `(${error.message}). Run (or re-run) migration 20261217110000_unlimited_sync_chunks.sql ` +
+      "in Supabase once so the API schema cache reloads, then erase again to finish — " +
+      "your local library was left untouched.",
   );
 }
 
@@ -522,9 +527,13 @@ async function discardStagedGeneration(userId: string, generation: string): Prom
  * Decides how a snapshot travels:
  * - fits the legacy row as plain JSON -> plain (old clients still read it);
  * - otherwise compressed into chunk rows + manifest (unlimited size);
- * - chunk table missing (migration not run) but compressed form fits the
- *   legacy row -> inline compressed envelope, so a 12 MB library syncs
- *   today with no migration;
+ * - chunk table unreachable but compressed form fits the legacy row ->
+ *   inline compressed envelope (covers a schema-cache miss on a
+ *   migrated database; on a database where the migration has not run
+ *   the wrapped envelope cannot be stored — the legacy payload CHECK
+ *   accepts objects only — so the write stops before it starts with
+ *   an actionable error naming the migration, and both copies stay
+ *   untouched);
  * - neither -> actionable error naming the migration.
  */
 interface PreparedPayload {
@@ -567,6 +576,23 @@ async function preparePayload(userId: string, state: CloudSnapshot): Promise<Pre
   const inlinePayload = wrapSyncManifest(inline);
   const inlineBytes = new TextEncoder().encode(JSON.stringify(inlinePayload)).length;
   if (inlineBytes <= MAX_CLOUD_SNAPSHOT_BYTES) {
+    // The chunk table was unreachable. If the migration has not run,
+    // the legacy payload CHECK (objects only) would reject this
+    // array-wrapped envelope, and writing the bare-object form instead
+    // would let a legacy client mistake it for an empty library — so
+    // stop before the write and name the migration. The format_version
+    // column is the migration's marker: present means the database is
+    // migrated and this is only a schema-cache miss, which the inline
+    // envelope safely rides out.
+    if (await isMigrationMissing(userId)) {
+      throw new Error(
+        `Your library is ${formatBytes(plainBytes)} (${describeSnapshotSize(state)}), ` +
+          "too large for the old single-row cloud copy, and chunked sync is not set up yet. " +
+          "Run migration 20261217110000_unlimited_sync_chunks.sql in Supabase once, then " +
+          "retry — after that there is no library-size limit. Your local library and your " +
+          "existing cloud copy were left untouched.",
+      );
+    }
     return { payload: inlinePayload as Json, formatVersion: 3 };
   }
   throw new Error(
@@ -624,6 +650,21 @@ export async function loadCloudAppState(userId: string): Promise<CloudAppState |
   return { state: asSnapshot(data.payload), updatedAt: data.updated_at };
 }
 
+/**
+ * True when the unlimited-sync migration has not run on this database:
+ * its format_version column is absent. Only a definite missing-column
+ * answer counts; any other probe outcome returns false and lets the
+ * write itself surface whatever is actually wrong.
+ */
+async function isMigrationMissing(userId: string): Promise<boolean> {
+  const { error } = await supabase
+    .from("user_app_state")
+    .select("format_version" as never)
+    .eq("user_id", userId)
+    .maybeSingle();
+  return isMissingFormatColumn(error);
+}
+
 function isMissingFormatColumn(error: { message: string; code?: string } | null): boolean {
   return (
     !!error &&
@@ -634,8 +675,9 @@ function isMissingFormatColumn(error: { message: string; code?: string } | null)
 
 /**
  * Writes the manifest row. Before the migration runs there is no
- * format_version column (and no chunk table, so only legacy/inline
- * payloads reach here): retry once without it. After the migration, the
+ * format_version column (and no chunk table, so only legacy plain
+ * payloads reach here — inline envelopes stop earlier, in
+ * preparePayload): retry once without it. After the migration, the
  * column plus its guard trigger stop an old client overwriting a chunk
  * manifest with a wiped legacy library.
  */
@@ -653,9 +695,25 @@ async function writeManifestRow(
     format_version: prepared.formatVersion,
   });
   if (!withFormat.error) return withFormat;
+  // Partially migrated database: the format_version column exists but
+  // the payload CHECK still accepts objects only, so the wrapped
+  // manifest was rejected and nothing was written. Match the
+  // constraint by name: the separate payload-cap CHECK is also 23514,
+  // and re-running the migration would never fix that one.
+  const payloadCheckRejected = (error: { message: string; code?: string }) =>
+    prepared.formatVersion !== 1 && /user_app_state_payload_check/.test(error.message);
+  const partlyMigratedError = () =>
+    new Error(
+      "Chunked sync is only partly set up in Supabase, so this library could not be " +
+        "saved. Re-run migration 20261217110000_unlimited_sync_chunks.sql in Supabase " +
+        "once, then retry. Your local library and your existing cloud copy were left " +
+        "untouched.",
+    );
+  if (payloadCheckRejected(withFormat.error)) throw partlyMigratedError();
   if (prepared.formatVersion !== 2 && isMissingFormatColumn(withFormat.error)) {
     const withoutFormat = await write({ ...baseRow, payload: prepared.payload });
     if (!withoutFormat.error) return withoutFormat;
+    if (payloadCheckRejected(withoutFormat.error)) throw partlyMigratedError();
     throw withoutFormat.error;
   }
   throw withFormat.error;

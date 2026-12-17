@@ -21,8 +21,14 @@
 -- form written by the first unlimited-sync build is still recognised here
 -- and by the client, and backfilled below.
 --
--- Until this runs, the client falls back to an inline compressed envelope
--- in the legacy row whenever the compressed library fits 10 MB.
+-- Until this runs, a library too large for the legacy row cannot sync:
+-- the wrapped manifest is an array and the legacy payload CHECK accepts
+-- objects only, and the bare-object form is never written (a legacy
+-- client would mistake it for an empty library). The client detects
+-- the missing format_version column and stops before writing, naming
+-- this migration; local and cloud copies stay untouched. (On a
+-- migrated database whose API schema cache is merely stale, the inline
+-- compressed envelope still rides out the cache miss.)
 --
 -- Rollout / rollback: re-run this file BEFORE clients send wrapped
 -- manifests against an already-migrated database (the payload CHECK
@@ -242,10 +248,20 @@ create trigger user_app_state_format_guard
   before insert or update on public.user_app_state
   for each row execute function public.user_app_state_format_guard();
 
--- Safe reclaim of obsolete generations. Deletes every generation except
--- the live one whose newest chunk is older than the grace window, so a
--- generation another device is staging or has just committed is never
--- deleted from under it. The advisory lock (same key as the format
+-- Safe reclaim of obsolete generations. With a grace window, deletes
+-- every generation except the live one whose newest chunk is older
+-- than the grace window, so a generation another device is staging or
+-- has just committed is never deleted from under it. With grace 0
+-- (erase everywhere) row age plays no part at all: every non-live
+-- generation is deleted however recent — or future-dated — its rows
+-- are (created_at can be supplied by the account's own inserts, so an
+-- age filter would let a future-dated generation survive a confirmed
+-- erasure), and the function raises if any non-live generation
+-- somehow remains, so a successful return proves every generation
+-- present at sweep time is gone. A
+-- generation another device is still staging is deleted too; its
+-- manifest flip then fails the completeness check instead of
+-- resurrecting erased data. The advisory lock (same key as the format
 -- guard) serializes this against manifest flips, and the live
 -- generation is re-read inside the lock. Called by the client before
 -- an upload (freeing quota held by obsolete/abandoned generations so
@@ -293,14 +309,25 @@ begin
   delete from public.user_app_state_chunks c
    where c.user_id = v_user
      and (v_live is null or c.generation <> v_live)
-     and c.generation in (
-       select generation
-         from public.user_app_state_chunks
-        where user_id = v_user
-        group by generation
-       having max(created_at) < now() - make_interval(secs => greatest(p_grace_seconds, 0))
+     and (
+       p_grace_seconds <= 0
+       or c.generation in (
+         select generation
+           from public.user_app_state_chunks
+          where user_id = v_user
+          group by generation
+         having max(created_at) < now() - make_interval(secs => p_grace_seconds)
+       )
      );
   get diagnostics v_deleted = row_count;
+  if p_grace_seconds <= 0 and exists (
+    select 1
+      from public.user_app_state_chunks
+     where user_id = v_user
+       and (v_live is null or generation <> v_live)
+  ) then
+    raise exception 'sync chunk cleanup incomplete: non-live generations remain';
+  end if;
   return v_deleted;
 end;
 $$;

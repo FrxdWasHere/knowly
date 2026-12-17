@@ -11,6 +11,9 @@ const supabaseState = vi.hoisted(() => ({
   },
   rpcCalls: [] as [string, Record<string, unknown>][],
   chunkDeletes: [] as [string, string][],
+  chunkUpsertError: null as { message: string; code?: string } | null,
+  formatProbeError: null as { message: string; code?: string } | null,
+  manifestUpdates: 0,
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -22,7 +25,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     from: (table: string) => {
       if (table === "user_app_state_chunks") {
         return {
-          upsert: async () => ({ error: null }),
+          upsert: async () => ({ error: supabaseState.chunkUpsertError }),
           select: () => ({
             eq: () => ({
               limit: async () => ({ data: [], error: supabaseState.probeError }),
@@ -44,15 +47,23 @@ vi.mock("@/integrations/supabase/client", () => ({
         };
       }
       return {
-        update: () => ({
+        select: () => ({
           eq: () => ({
-            eq: () => ({
-              select: () => ({
-                maybeSingle: async () => supabaseState.manifestResult,
-              }),
-            }),
+            maybeSingle: async () => ({ data: null, error: supabaseState.formatProbeError }),
           }),
         }),
+        update: () => {
+          supabaseState.manifestUpdates += 1;
+          return {
+            eq: () => ({
+              eq: () => ({
+                select: () => ({
+                  maybeSingle: async () => supabaseState.manifestResult,
+                }),
+              }),
+            }),
+          };
+        },
       };
     },
   },
@@ -224,6 +235,9 @@ describe("reclaimObsoleteChunks (locked sweep only, no client fallback)", () => 
     supabaseState.probeError = null;
     supabaseState.rpcCalls = [];
     supabaseState.chunkDeletes = [];
+    supabaseState.chunkUpsertError = null;
+    supabaseState.formatProbeError = null;
+    supabaseState.manifestUpdates = 0;
   });
 
   it("binds the sweep to the account that started it", async () => {
@@ -255,6 +269,73 @@ describe("reclaimObsoleteChunks (locked sweep only, no client fallback)", () => 
     };
     await expect(reclaimObsoleteChunks("user-a", { force: true })).resolves.toBeUndefined();
   });
+
+  it("never confirms erase on a PostgREST schema-cache miss (PGRST205 is not proof)", async () => {
+    supabaseState.rpcError = { message: "function does not exist", code: "PGRST202" };
+    supabaseState.probeError = {
+      message: "Could not find the table 'public.user_app_state_chunks' in the schema cache",
+      code: "PGRST205",
+    };
+    await expect(reclaimObsoleteChunks("user-a", { force: true })).rejects.toThrow(
+      /could not be deleted yet/,
+    );
+  });
+});
+
+describe("pre-migration inline sync (CodeRabbit, PR #93)", () => {
+  // >10 MB plain but highly compressible, chunk table unreachable:
+  // the inline envelope is the only candidate payload.
+  const bigSnapshot = () => snapshotWithDecks(1, MAX_CLOUD_SNAPSHOT_BYTES + 1024);
+
+  beforeEach(() => {
+    supabaseState.rpcError = null;
+    supabaseState.probeError = null;
+    supabaseState.rpcCalls = [];
+    supabaseState.chunkDeletes = [];
+    supabaseState.chunkUpsertError = {
+      message: "Could not find the table 'public.user_app_state_chunks' in the schema cache",
+      code: "PGRST205",
+    };
+    supabaseState.formatProbeError = null;
+    supabaseState.manifestUpdates = 0;
+    supabaseState.manifestResult = {
+      data: { updated_at: "2026-12-17T06:00:00.000Z" },
+      error: null,
+    };
+  });
+
+  it("stops before writing and names the migration when it has not run", async () => {
+    supabaseState.formatProbeError = {
+      message: "Could not find the 'format_version' column of 'user_app_state' in the schema cache",
+      code: "PGRST204",
+    };
+    await expect(
+      replaceCloudAppState("user-a", bigSnapshot(), "2026-12-17T05:00:00.000Z"),
+    ).rejects.toThrow(/20261217110000_unlimited_sync_chunks/);
+    expect(supabaseState.manifestUpdates).toBe(0);
+  });
+
+  it("still writes the inline envelope on a migrated database with a stale schema cache", async () => {
+    const result = await replaceCloudAppState("user-a", bigSnapshot(), "2026-12-17T05:00:00.000Z");
+    expect(result).toBe("2026-12-17T06:00:00.000Z");
+    expect(supabaseState.manifestUpdates).toBe(1);
+  });
+
+  it("translates a payload CHECK rejection into the re-run-the-migration error", async () => {
+    supabaseState.chunkUpsertError = null; // chunk table reachable; manifest write is rejected
+    supabaseState.manifestResult = {
+      data: null,
+      error: {
+        message:
+          'new row for relation "user_app_state" violates check constraint "user_app_state_payload_check"',
+        code: "23514",
+      },
+    };
+    await expect(
+      replaceCloudAppState("user-a", bigSnapshot(), "2026-12-17T05:00:00.000Z"),
+    ).rejects.toThrow(/Re-run migration 20261217110000/);
+    expect(supabaseState.chunkDeletes).toEqual([]);
+  });
 });
 
 describe("staged generation discard (only when known uncommitted)", () => {
@@ -267,6 +348,9 @@ describe("staged generation discard (only when known uncommitted)", () => {
     supabaseState.probeError = null;
     supabaseState.rpcCalls = [];
     supabaseState.chunkDeletes = [];
+    supabaseState.chunkUpsertError = null;
+    supabaseState.formatProbeError = null;
+    supabaseState.manifestUpdates = 0;
   });
 
   it("discards the staged generation when the compare-and-swap matches zero rows", async () => {
