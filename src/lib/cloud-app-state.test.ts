@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  assertRawBytesWithinCeiling,
   checkSnapshotSize,
   decodeSnapshot,
   describeSnapshotSize,
   encodeSnapshot,
+  generationsToReclaim,
+  MAX_CLOUD_RAW_BYTES,
   MAX_CLOUD_SNAPSHOT_BYTES,
   snapshotByteSize,
   SYNC_CHUNK_RAW_BYTES,
+  unwrapSyncManifest,
+  wrapSyncManifest,
   type CloudSnapshot,
 } from "./cloud-app-state";
 
@@ -121,5 +126,64 @@ describe("encodeSnapshot / decodeSnapshot (unlimited sync)", () => {
     const tampered = [...encoded.chunks];
     tampered[0] = (tampered[0][0] === "A" ? "B" : "A") + tampered[0].slice(1);
     await expect(decodeSnapshot(encoded.manifest, tampered)).rejects.toThrow();
+  });
+});
+
+describe("raw-size ceiling (writer and reader agree)", () => {
+  it("refuses a snapshot past the reader's 256 MiB ceiling before upload", () => {
+    expect(() => assertRawBytesWithinCeiling(MAX_CLOUD_RAW_BYTES)).not.toThrow();
+    expect(() => assertRawBytesWithinCeiling(MAX_CLOUD_RAW_BYTES + 1)).toThrow(/too large to sync/);
+  });
+
+  it("refuses to open a manifest declaring more than the ceiling", async () => {
+    const encoded = await encodeSnapshot(snapshotWithDecks(1, 100));
+    const oversized = { ...encoded.manifest, rawBytes: MAX_CLOUD_RAW_BYTES + 1 };
+    await expect(decodeSnapshot(oversized, encoded.chunks)).rejects.toThrow();
+  });
+});
+
+describe("sync manifest envelope", () => {
+  it("array-wraps manifests so a legacy client refuses instead of seeing an empty library", async () => {
+    const encoded = await encodeSnapshot(snapshotWithDecks(1, 100));
+    const wrapped = wrapSyncManifest(encoded.manifest);
+    // The legacy snapshot check rejects arrays outright.
+    expect(Array.isArray(wrapped)).toBe(true);
+    expect(unwrapSyncManifest(wrapped)).toEqual(encoded.manifest);
+  });
+
+  it("still reads the bare-object manifest the first build wrote", async () => {
+    const encoded = await encodeSnapshot(snapshotWithDecks(1, 100));
+    expect(unwrapSyncManifest(encoded.manifest)).toEqual(encoded.manifest);
+    expect(unwrapSyncManifest({ decks: [] })).toBeNull();
+    expect(unwrapSyncManifest(["__knowly_sync", { decks: [] }])).toBeNull();
+  });
+});
+
+describe("generationsToReclaim (cleanup can never delete the live backup)", () => {
+  const now = Date.parse("2026-12-17T12:00:00Z");
+  const row = (generation: string, minutesAgo: number) => ({
+    generation,
+    created_at: new Date(now - minutesAgo * 60_000).toISOString(),
+  });
+
+  it("keeps the live generation however old, and anything still staging", () => {
+    const rows = [
+      row("live", 10_000),
+      row("staging", 1),
+      row("obsolete", 60),
+      row("abandoned", 10_000),
+      // A generation still uploading has a recent newest chunk.
+      row("uploading", 120),
+      row("uploading", 0),
+    ];
+    expect(generationsToReclaim(rows, "live", now - 15 * 60_000).sort()).toEqual([
+      "abandoned",
+      "obsolete",
+    ]);
+  });
+
+  it("reclaims everything non-live when there is no live generation (erase)", () => {
+    const rows = [row("old", 5), row("older", 500)];
+    expect(generationsToReclaim(rows, null, now + 60_000).sort()).toEqual(["old", "older"]);
   });
 });

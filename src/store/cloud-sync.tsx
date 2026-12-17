@@ -1268,7 +1268,11 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       await saveRecoveryBackup(user.id, latest.state);
       const empty = freshDefaultSnapshot();
       const expectedUpdatedAt = remoteAt.current ?? latest.updatedAt;
-      const updatedAt = await replaceCloudAppState(user.id, empty, expectedUpdatedAt);
+      // requireChunkCleanup: erasure is only confirmed once the old
+      // chunk generations are actually deleted, not just unreferenced.
+      const updatedAt = await replaceCloudAppState(user.id, empty, expectedUpdatedAt, {
+        requireChunkCleanup: true,
+      });
       if (!updatedAt) {
         throw new Error("The cloud copy changed on another device — try erasing it again.");
       }
