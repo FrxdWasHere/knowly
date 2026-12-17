@@ -167,6 +167,16 @@ let savedLocalStorage: unknown;
 function installFakeDom(pathname: string, prefersDark: boolean, withMatchMedia = true) {
   const root = makeFakeRoot();
   const storage = makeFakeStorage();
+  // applyThemeToRoot and the bootstrap script both look up the
+  // theme-color meta; without querySelector the optional chain never
+  // gets a chance to guard anything and the call throws.
+  const themeColorAttrs = new Map<string, string>();
+  const themeColorMeta = {
+    setAttribute: (name: string, value: string) => {
+      themeColorAttrs.set(name, value);
+    },
+    getAttribute: (name: string) => themeColorAttrs.get(name) ?? null,
+  };
   const listeners = new Map<string, Set<(event: unknown) => void>>();
   const fakeWindow = {
     location: { pathname },
@@ -189,11 +199,15 @@ function installFakeDom(pathname: string, prefersDark: boolean, withMatchMedia =
   savedWindow = g.window;
   savedLocation = g.location;
   savedLocalStorage = g.localStorage;
-  g.document = { documentElement: root };
+  g.document = {
+    documentElement: root,
+    querySelector: (selector: string) =>
+      selector === 'meta[name="theme-color"]' ? themeColorMeta : null,
+  };
   g.window = fakeWindow;
   g.location = { pathname };
   g.localStorage = storage;
-  return { root, storage, window: fakeWindow };
+  return { root, storage, window: fakeWindow, themeColorMeta };
 }
 
 function restoreDom() {
@@ -274,17 +288,19 @@ describe("theme resolution", () => {
   });
 
   it("applyThemeToRoot applies the dark class for dark settings", () => {
-    const { root } = installFakeDom("/", false);
+    const { root, themeColorMeta } = installFakeDom("/", false);
     applyThemeToRoot(darkSettings());
     expect(root.classList.contains("dark")).toBe(true);
     expect(root.classList.contains("light")).toBe(false);
+    expect(themeColorMeta.getAttribute("content")).toBe("#151310");
   });
 
   it("applyThemeToRoot applies the light class for light settings", () => {
-    const { root } = installFakeDom("/", false);
+    const { root, themeColorMeta } = installFakeDom("/", false);
     applyThemeToRoot(lightSettings());
     expect(root.classList.contains("light")).toBe(true);
     expect(root.classList.contains("dark")).toBe(false);
+    expect(themeColorMeta.getAttribute("content")).toBe("#FCF9F3");
   });
 
   it("applyThemeToRoot resolves system from the OS preference", () => {
@@ -709,7 +725,7 @@ describe("Potato Mode: barebones setting", () => {
   });
 
   it("bootstrap script paints a cached Potato Mode before hydration", () => {
-    const { root, storage } = installFakeDom("/", false);
+    const { root, storage, themeColorMeta } = installFakeDom("/", false);
     storage.setItem(
       THEME_CACHE_KEY,
       JSON.stringify({ ...resolveTheme(potatoSettings()), mode: "light", theme: "light" }),
@@ -718,6 +734,7 @@ describe("Potato Mode: barebones setting", () => {
     expect(root.classList.contains("potato-mode")).toBe(true);
     expect(root.classList.contains("reduce-motion")).toBe(true);
     expect(root.classList.contains("light")).toBe(true);
+    expect(themeColorMeta.getAttribute("content")).toBe("#FCF9F3");
   });
 
   it("bootstrap script does not add potato-mode for a cached theme without it", () => {

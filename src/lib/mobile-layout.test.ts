@@ -184,7 +184,12 @@ describe("mobile bottom navigation and safe areas", () => {
   });
   it("phone touch floor survives compact preference", () => {
     const css = read("../styles.css");
-    expect(css).toContain("--control-h-sm: 2.75rem");
+    // px floor inside max(): rem alone shrinks below 44px when the
+    // font scale drops the root size.
+    expect(css).toContain("--control-h-sm: max(44px, 2.75rem)");
+    expect(css).toContain("--control-icon: max(44px, 2.875rem)");
+    // Potato spinner exception must not beat OS reduced motion.
+    expect(css).toContain("@media (prefers-reduced-motion: no-preference)");
     expect(css).toContain("touch-action: manipulation");
     // Focused/anchored content must clear the fixed bottom nav, the
     // toaster must not keep both vertical offsets, and the 16px field

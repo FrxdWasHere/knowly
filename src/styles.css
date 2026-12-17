@@ -552,9 +552,14 @@
   /* Loading spinners still spin in Potato Mode — a frozen spinner
      reads as a hung app. Inside @layer base with the blanket rule
      above: an unlayered !important would lose to it (important
-     declarations reverse cascade-layer order). */
-  .potato-mode .animate-spin {
-    animation: spin 1s linear infinite !important;
+     declarations reverse cascade-layer order). Scoped to
+     no-preference so an OS reduced-motion request still stops the
+     loop: this layered !important would otherwise beat the
+     unlayered prefers-reduced-motion rule below. */
+  @media (prefers-reduced-motion: no-preference) {
+    .potato-mode .animate-spin {
+      animation: spin 1s linear infinite !important;
+    }
   }
 
   .potato-mode body,
@@ -1340,10 +1345,14 @@
  * Small screens get a taller default target; the preference still wins. */
 @media (max-width: 767px) {
   :root {
-    --control-h-sm: 2.75rem;
-    --control-h: 2.875rem;
-    --control-h-lg: 3.375rem;
-    --control-icon: 2.875rem;
+    /* max(44px, …): rem tracks the scaled root font size, so at
+       fontScale 0.85 a bare 2.875rem target shrinks to ~39px and
+       breaks the phone touch floor. The px floor holds; larger
+       font scales still grow the target. */
+    --control-h-sm: max(44px, 2.75rem);
+    --control-h: max(44px, 2.875rem);
+    --control-h-lg: max(44px, 3.375rem);
+    --control-icon: max(44px, 2.875rem);
     --control-px: 1.25rem;
     --control-px-lg: 1.75rem;
   }
@@ -1381,9 +1390,14 @@
 @media (max-width: 767px) {
   :root[data-btn="sm"],
   :root[data-btn="lg"] {
-    --control-h-sm: 2.75rem;
-    --control-h: 2.875rem;
-    --control-icon: 2.875rem;
+    --control-h-sm: max(44px, 2.75rem);
+    --control-h: max(44px, 2.875rem);
+    --control-icon: max(44px, 2.875rem);
+  }
+  /* Compact's large height (3rem) also dips under the floor at low
+     font scale; large's 3.625rem does not, so floor sm only. */
+  :root[data-btn="sm"] {
+    --control-h-lg: max(44px, 3rem);
   }
 }
 
