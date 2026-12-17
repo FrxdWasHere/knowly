@@ -446,6 +446,15 @@ export async function runBulkImport(
     // Yield so the panel can paint progress (and the cancel button can
     // land) between files, even when the importers themselves are sync.
     await new Promise((resolve) => setTimeout(resolve, 0));
+    // Cancel can land during that yield: no new write starts after it.
+    if (options.signal?.aborted) {
+      summary.cancelled = true;
+      entry.status = "skipped";
+      entry.warnings = [...entry.warnings, "Cancelled before this file was imported."];
+      summary.skipped += 1;
+      options.onUpdate?.(entry);
+      continue;
+    }
 
     try {
       const payload = entry.payload;

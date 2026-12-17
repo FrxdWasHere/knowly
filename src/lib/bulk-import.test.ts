@@ -162,6 +162,23 @@ describe("runBulkImport", () => {
     expect(entries.map((entry) => entry.status)).toEqual(["imported", "skipped", "skipped"]);
     expect(fns.addCourse).not.toHaveBeenCalled();
   });
+
+  it("cancel landing during the between-files yield starts no new write", async () => {
+    const entries = classifyBulkFiles([{ name: "cells.json", raw: SAMPLE_DECK_JSON }]);
+    const controller = new AbortController();
+    const fns = importers();
+    const summary = await runBulkImport(entries, fns, {
+      signal: controller.signal,
+      // The row is marked importing, then the runner yields — aborting
+      // in that window must still stop the write.
+      onUpdate: (entry) => {
+        if (entry.status === "importing") controller.abort();
+      },
+    });
+    expect(summary).toEqual({ imported: 0, failed: 0, skipped: 1, invalid: 0, cancelled: true });
+    expect(entries[0].status).toBe("skipped");
+    expect(fns.addDeck).not.toHaveBeenCalled();
+  });
 });
 
 describe("regressions", () => {
