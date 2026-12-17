@@ -450,9 +450,21 @@
     select {
       font-size: max(16px, 1rem);
     }
-    /* Wide tables scroll inside their card instead of widening page. */
-    table {
+    /* Wide prose tables scroll inside their card instead of widening
+       the page. Scoped to markdown/prose so app/print tables keep
+       their table layout. */
+    :is(.prose, .markdown, .module-markdown) table {
       display: block;
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    img,
+    video,
+    iframe {
+      max-width: 100%;
+    }
+    pre {
       max-width: 100%;
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
@@ -3958,5 +3970,11 @@
   }
   .heatmap-cell {
     rx: 2.5;
+  }
+}
+
+@media (max-width: 767px) {
+  [data-sonner-toaster] {
+    bottom: calc(5.75rem + env(safe-area-inset-bottom)) !important;
   }
 }
