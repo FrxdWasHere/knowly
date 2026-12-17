@@ -159,10 +159,15 @@ function formatMm(mm: number): string {
  * against a timeout: rAF never fires in a backgrounded tab, and a
  * print must not hang (then fire unexpectedly) because of it. */
 function waitForPaint(): Promise<void> {
+  const painted = new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  );
+  // Visible tab: trust rAF (a 250ms cap can print before React
+  // commits on slow hardware). Hidden tab: rAF never fires, so the
+  // timeout is the only way the run ever settles.
+  if (typeof document === "undefined" || !document.hidden) return painted;
   return Promise.race([
-    new Promise<void>((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-    ),
+    painted,
     new Promise<void>((resolve) => setTimeout(resolve, 250)),
   ]);
 }
@@ -176,8 +181,17 @@ async function waitForImageDecode(root: HTMLElement | null): Promise<void> {
     root.querySelectorAll<HTMLImageElement>(".flashcard-image-page img"),
   );
   if (images.length === 0) return;
+  // Batched: decoding every page at once spikes memory on the large
+  // decks this guards. Four at a time, bounded overall.
+  const decodeAll = (async () => {
+    for (let i = 0; i < images.length; i += 4) {
+      await Promise.allSettled(
+        images.slice(i, i + 4).map((img) => img.decode()),
+      );
+    }
+  })();
   await Promise.race([
-    Promise.allSettled(images.map((img) => img.decode())),
+    decodeAll,
     new Promise((resolve) => setTimeout(resolve, 5000)),
   ]);
 }
@@ -991,9 +1005,12 @@ export function DeckFlashcardsStudio({
           />
         </div>
 
-        <div aria-live="polite" className="print-hide">
+        <div className="print-hide">
           {rasterNote && !pendingFallback && (
-            <p className="mx-auto mt-3 max-w-3xl text-sm text-muted-foreground">
+            <p
+              aria-live="polite"
+              className="mx-auto mt-3 max-w-3xl text-sm text-muted-foreground"
+            >
               {rasterNote}
             </p>
           )}
@@ -1008,10 +1025,22 @@ export function DeckFlashcardsStudio({
                 flattened and will print as normal text instead.
                 {pendingFallback.reason ? ` (${pendingFallback.reason})` : ""}
               </p>
-              <Button onClick={() => void printWithFallbacks()}>
+              <Button autoFocus onClick={() => void printWithFallbacks()}>
                 Print anyway
               </Button>
-              <Button variant="outline" onClick={() => setPendingFallback(null)}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  // Declining must stick: clear the flattened pages
+                  // so a later Ctrl+P prints plain text, not the
+                  // mixed output just declined.
+                  setPendingFallback(null);
+                  setImagePages(null);
+                  setRasterNote(
+                    "Didn't print. The flattened pages were discarded.",
+                  );
+                }}
+              >
                 Don&apos;t print
               </Button>
             </div>
@@ -1562,8 +1591,11 @@ export function DeckFlashcardsStudio({
                   <div className="anim-fade-in relative">
                     {rasterizing && (
                       <div
-                        role="status"
-                        aria-busy="true"
+                        role="progressbar"
+                        aria-label="Flattening sheets"
+                        aria-valuemin={0}
+                        aria-valuemax={rasterProgress?.total ?? filteredSheets}
+                        aria-valuenow={rasterProgress?.done ?? 0}
                         className="print-hide absolute inset-0 z-10 space-y-3 rounded-2xl bg-surface/80 p-6 transition-paper"
                       >
                         <div className="skeleton h-5 w-2/5" />

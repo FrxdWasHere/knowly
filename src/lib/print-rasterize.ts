@@ -147,6 +147,23 @@ export const PRINT_PINNED_CUSTOM_PROPERTIES: Readonly<Record<string, string>> = 
   "--warning": "#a05e0a",
   "--destructive": "#b3261e",
   "--exam-accent": "var(--exam-accent-print, #3b5bdb)",
+  // Light values for every newly collected token: friendly neon must
+  // not inherit the skin's dark surfaces under dark ink.
+  "--background": "#ffffff",
+  "--surface": "#ffffff",
+  "--surface-2": "#eef1f5",
+  "--surface-hover": "#e5e9f0",
+  "--popover": "#ffffff",
+  "--popover-foreground": "#1f2937",
+  "--secondary": "#eef1f5",
+  "--secondary-foreground": "#1f2937",
+  "--accent": "#e5e9f0",
+  "--accent-foreground": "#1f2937",
+  "--primary-hover": "#2f4bc4",
+  "--success-foreground": "#ffffff",
+  "--warning-foreground": "#ffffff",
+  "--destructive-foreground": "#ffffff",
+  "--destructive-hover": "#8c1d18",
 };
 
 /**
@@ -1087,9 +1104,11 @@ export function isValidPngDataUrl(value: unknown): value is string {
  */
 export function hasUnflattenableResources(html: string): boolean {
   if (/<canvas[\s>]/i.test(html)) return true;
+  if (/<(?:iframe|object|embed|video)[\s>]/i.test(html)) return true;
+  if (/<img\b[^>]*\bsrcset\s*=/i.test(html)) return true;
   for (const match of html.matchAll(/<img\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
     const src = (match[1] ?? match[2] ?? "").trim();
-    if (src && !src.startsWith("data:")) return true;
+    if (src && !/^data:/i.test(src)) return true;
   }
   for (const match of html.matchAll(/<use\b[^>]*(?:href|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
     const href = (match[1] ?? match[2] ?? "").trim();
@@ -1428,7 +1447,13 @@ export async function rasterizeSheetElements(
       };
     }
     const retryDpi = RETRY_DPI[dpi];
-    if (!result.dataUrl && retryDpi && !signal?.aborted) {
+    // Deterministic failures (timeout, unflattenable resources,
+    // invalid size) answer identically at lower DPI — retrying only
+    // doubles the stall. Retry is for memory/blank class failures.
+    const deterministic =
+      result.error !== undefined &&
+      /timed out|cannot carry|Invalid sheet size/i.test(result.error);
+    if (!result.dataUrl && retryDpi && !deterministic && !signal?.aborted) {
       try {
         const retried = await rasterizeOne(
           sheet, skin, dims, retryDpi, signal, snapshot, options.timeoutMs,

@@ -658,6 +658,17 @@ describe("robustness guards (plant-tested)", () => {
       skin: { themeId: "neon", friendly: true },
     });
     expect(friendly).toContain("--card: #ffffff");
+    // Friendly neon must not leak the skin's dark surfaces.
+    const friendlyDark = buildPrintSheetSvg({
+      sheetHtml: `<div class="print-page">x</div>`,
+      stylesheetCss: [],
+      customProperties: { "--surface": "#1e293b", "--background": "#1e293b" },
+      widthPx: 100,
+      heightPx: 100,
+      skin: { themeId: "neon", friendly: true },
+    });
+    expect(friendlyDark).toContain("--surface: #ffffff");
+    expect(friendlyDark).toContain("--background: #ffffff");
   });
 
   it("retries a failed sheet once at lower DPI and reports progress", async () => {
