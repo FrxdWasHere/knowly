@@ -555,9 +555,13 @@
      declarations reverse cascade-layer order). Scoped to
      no-preference so an OS reduced-motion request still stops the
      loop: this layered !important would otherwise beat the
-     unlayered prefers-reduced-motion rule below. */
+     unlayered prefers-reduced-motion rule below. The :not() does the
+     same for the in-app Reduced motion setting: Potato Mode forces
+     .reduce-motion on either way, so theme-dom.ts paints the explicit
+     setting as its own .reduce-motion-explicit class and this
+     exception must not override it. */
   @media (prefers-reduced-motion: no-preference) {
-    .potato-mode .animate-spin {
+    .potato-mode:not(.reduce-motion-explicit) .animate-spin {
       animation: spin 1s linear infinite !important;
     }
   }

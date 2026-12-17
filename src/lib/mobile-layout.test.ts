@@ -188,8 +188,11 @@ describe("mobile bottom navigation and safe areas", () => {
     // font scale drops the root size.
     expect(css).toContain("--control-h-sm: max(44px, 2.75rem)");
     expect(css).toContain("--control-icon: max(44px, 2.875rem)");
-    // Potato spinner exception must not beat OS reduced motion.
+    // Potato spinner exception must not beat OS reduced motion, nor
+    // the explicit in-app Reduced motion setting.
     expect(css).toContain("@media (prefers-reduced-motion: no-preference)");
+    expect(css).toContain(".potato-mode:not(.reduce-motion-explicit) .animate-spin");
+    expect(css).not.toContain(".potato-mode .animate-spin");
     expect(css).toContain("touch-action: manipulation");
     // Focused/anchored content must clear the fixed bottom nav, the
     // toaster must not keep both vertical offsets, and the 16px field

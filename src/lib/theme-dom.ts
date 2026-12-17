@@ -372,6 +372,14 @@ interface ResolvedTheme {
   highContrast: boolean;
   colorblindPalette: boolean;
   reducedMotion: boolean;
+  /**
+   * Whether the user explicitly enabled the Reduced motion setting, kept
+   * separate from the combined `reducedMotion` above (which Potato Mode
+   * also forces on). The Potato spinner exception in styles.css keys off
+   * this: a frozen spinner reads as hung for Potato-only users, but an
+   * explicit Reduced motion choice must still stop the loop.
+   */
+  explicitReducedMotion: boolean;
   potatoMode: boolean;
   focusIndicators: boolean;
   buttonSize: Settings["buttonSize"];
@@ -410,7 +418,8 @@ export function resolveTheme(settings: Settings): ResolvedTheme {
     theme,
     highContrast: settings.highContrast,
     colorblindPalette: settings.colorblindPalette,
-    reducedMotion: settings.reducedMotion || potatoMode,
+    reducedMotion: settings.reducedMotion === true || potatoMode,
+    explicitReducedMotion: settings.reducedMotion === true,
     potatoMode,
     focusIndicators: settings.focusIndicators,
     buttonSize: settings.buttonSize,
@@ -459,6 +468,7 @@ export function applyThemeToRoot(settings: Settings) {
   root.classList.toggle("contrast-high", theme.highContrast);
   root.classList.toggle("colorblind", theme.colorblindPalette);
   root.classList.toggle("reduce-motion", theme.reducedMotion);
+  root.classList.toggle("reduce-motion-explicit", theme.explicitReducedMotion);
   root.classList.toggle("potato-mode", theme.potatoMode);
   root.classList.toggle("focus-strong", theme.focusIndicators);
   root.dataset.btn = theme.buttonSize;
@@ -520,9 +530,17 @@ export function applyThemeToRoot(settings: Settings) {
  * from before Potato Mode went device-local, awaiting the store's
  * one-time migration) does it fall back to the cached theme's potatoMode.
  *
+ * The explicit Reduced motion class is painted from the cache's
+ * explicitReducedMotion; a cache written before that field existed only
+ * has the combined reducedMotion, so it is treated as explicit (still
+ * spinner for at most the pre-hydration paint, corrected by the first
+ * applyThemeToRoot) rather than spinning against a possible explicit
+ * preference. With no cache at all the class stays off until hydration —
+ * the same gap .reduce-motion itself has without a cache.
+ *
  * NOTE: This script runs synchronously before React loads, so it checks
  * localStorage only and never waits for IndexedDB. applyThemeToRoot
  * mirrors the cache to localStorage synchronously on every apply, so
  * localStorage holds the last cached theme for the initial paint.
  */
-export const THEME_BOOTSTRAP_SCRIPT = `(()=>{try{var r=document.documentElement;var shared=location.pathname.indexOf('/share/')===0||location.pathname.indexOf('/share-preview/')===0;var s='null';try{s=localStorage.getItem('${THEME_CACHE_KEY}')||localStorage.getItem('${LEGACY_THEME_CACHE_KEY}')||'null';}catch(e){}var t=null;try{t=JSON.parse(s);}catch(e){}var praw=null;try{praw=localStorage.getItem('${POTATO_MODE_KEY}');}catch(e){}var potato=praw==='true'?true:praw==='false'?false:!!(t&&t.potatoMode);var dark=false;var dev=null;try{dev=localStorage.getItem('${DEVICE_THEME_KEY}');}catch(e){}if(shared){try{dark=localStorage.getItem('${SHARED_THEME_CACHE_KEY}')==='dark';}catch(e){}}else if(dev==='dark'){dark=true;}else if(dev==='system'&&window.matchMedia){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){}}else if(dev==='light'){dark=false;}else if(t){var v2raw=null;try{v2raw=localStorage.getItem('${THEME_CACHE_KEY}');}catch(e){}var setting=v2raw?(t.theme||t.mode||'light'):'light';if(setting==='dark'){dark=true;}else if(setting==='system'&&window.matchMedia){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){}}}r.classList.toggle('light',!dark);r.classList.toggle('dark',dark);var tc=document.querySelector('meta[name="theme-color"]');if(tc)tc.setAttribute('content',dark?'#151310':'#FCF9F3');r.classList.toggle('potato-mode',potato);if(potato)r.classList.toggle('reduce-motion',true);if(!t)return;r.classList.toggle('contrast-high',!!t.highContrast);r.classList.toggle('colorblind',!!t.colorblindPalette);r.classList.toggle('reduce-motion',!!t.reducedMotion||potato);r.classList.toggle('focus-strong',!!t.focusIndicators);if(t.buttonSize)r.dataset.btn=t.buttonSize;if(Number.isFinite(t.fontScale))r.style.setProperty('--font-scale',String(t.fontScale));if(Number.isFinite(t.radius))r.style.setProperty('--radius',t.radius+'rem');if(Number.isFinite(t.animationSpeed))r.style.setProperty('--speed',String(t.animationSpeed));}catch{}})();`;
+export const THEME_BOOTSTRAP_SCRIPT = `(()=>{try{var r=document.documentElement;var shared=location.pathname.indexOf('/share/')===0||location.pathname.indexOf('/share-preview/')===0;var s='null';try{s=localStorage.getItem('${THEME_CACHE_KEY}')||localStorage.getItem('${LEGACY_THEME_CACHE_KEY}')||'null';}catch(e){}var t=null;try{t=JSON.parse(s);}catch(e){}var praw=null;try{praw=localStorage.getItem('${POTATO_MODE_KEY}');}catch(e){}var potato=praw==='true'?true:praw==='false'?false:!!(t&&t.potatoMode);var dark=false;var dev=null;try{dev=localStorage.getItem('${DEVICE_THEME_KEY}');}catch(e){}if(shared){try{dark=localStorage.getItem('${SHARED_THEME_CACHE_KEY}')==='dark';}catch(e){}}else if(dev==='dark'){dark=true;}else if(dev==='system'&&window.matchMedia){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){}}else if(dev==='light'){dark=false;}else if(t){var v2raw=null;try{v2raw=localStorage.getItem('${THEME_CACHE_KEY}');}catch(e){}var setting=v2raw?(t.theme||t.mode||'light'):'light';if(setting==='dark'){dark=true;}else if(setting==='system'&&window.matchMedia){try{dark=window.matchMedia('(prefers-color-scheme: dark)').matches;}catch(e){}}}r.classList.toggle('light',!dark);r.classList.toggle('dark',dark);var tc=document.querySelector('meta[name="theme-color"]');if(tc)tc.setAttribute('content',dark?'#151310':'#FCF9F3');r.classList.toggle('potato-mode',potato);if(potato)r.classList.toggle('reduce-motion',true);r.classList.toggle('reduce-motion-explicit',!!(t&&(t.explicitReducedMotion===undefined?!!t.reducedMotion:!!t.explicitReducedMotion)));if(!t)return;r.classList.toggle('contrast-high',!!t.highContrast);r.classList.toggle('colorblind',!!t.colorblindPalette);r.classList.toggle('reduce-motion',!!t.reducedMotion||potato);r.classList.toggle('focus-strong',!!t.focusIndicators);if(t.buttonSize)r.dataset.btn=t.buttonSize;if(Number.isFinite(t.fontScale))r.style.setProperty('--font-scale',String(t.fontScale));if(Number.isFinite(t.radius))r.style.setProperty('--radius',t.radius+'rem');if(Number.isFinite(t.animationSpeed))r.style.setProperty('--speed',String(t.animationSpeed));}catch{}})();`;
