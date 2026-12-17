@@ -18,7 +18,7 @@
  *    `<style>`).
  * 2. Browser-only (`rasterizeSheetElement` / `rasterizeSheetElements`) —
  *    collects the stylesheets and custom properties from the live DOM,
- *    loads the SVG into an `Image` via a blob URL, draws it to a canvas
+ *    loads the SVG into an `Image` via a data URL, draws it to a canvas
  *    at the chosen DPI, and returns a PNG data URL. This half cannot run
  *    in vitest's node env and is not unit-tested; that is stated plainly,
  *    not faked.
@@ -260,30 +260,41 @@ function withEffectivePrintInk(
  * --------------------------------------------------------------------- */
 
 /**
- * Rewrite relative `url(...)` references in CSS text to absolute URLs
- * against `baseUrl`, so they still resolve when the CSS is inlined into
- * an SVG loaded from a blob URL. Absolute, protocol-relative, data: and
- * fragment URLs are left alone.
+ * Remove every non-data, non-fragment `url(...)` from CSS destined for
+ * the SVG image. SVG-as-image is self-contained, so external font/image
+ * URLs can never load there anyway; leaving them in only risks canvas
+ * taint in engines that fetch subresources for foreignObject content.
+ * Data URLs (inlined textures) and fragment refs (SVG filters/gradients)
+ * are self-contained and stay.
  */
-export function absolutizeCssUrls(css: string, baseUrl: string | undefined): string {
-  if (!baseUrl) return css;
-  return css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (match, quote, raw) => {
-    const value = String(raw).trim();
-    if (
-      !value ||
-      value.startsWith("data:") ||
-      value.startsWith("#") ||
-      value.startsWith("//") ||
-      /^[a-z][a-z0-9+.-]*:/i.test(value)
-    ) {
-      return match;
-    }
-    try {
-      return `url(${quote}${new URL(value, baseUrl).href}${quote})`;
-    } catch {
-      return match;
-    }
-  });
+export function stripExternalCssUrls(css: string): string {
+  return css
+    .replace(/@import\s+(?:url\([^)]*\)|"(?:[^"]*)"|'(?:[^']*)')\s*[^;]*;/gi, "")
+    .replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (match, _quote, raw) => {
+      const value = String(raw).trim();
+      if (!value || /^data:/i.test(value) || value.startsWith("#")) return match;
+      return 'url("data:,")';
+    });
+}
+
+/**
+ * Encode the sheet SVG as a data URL for `Image.src`.
+ *
+ * NEVER a blob URL: Chrome taints any canvas that draws an SVG image
+ * containing `<foreignObject>` when the image came from a blob URL, so
+ * `toDataURL` then throws "Tainted canvases may not be exported" for
+ * every sheet (verified empirically, Chromium 159: plain-text sheet,
+ * blob = tainted, data URL = clean, external CSS/img refs under a
+ * data URL do not taint). A data URL keeps the image origin-clean.
+ */
+export function svgToDataUrl(svg: string): string {
+  // encodeURIComponent throws URIError on lone surrogates; stylesheet
+  // text is not pre-scrubbed the way sheet HTML is.
+  const clean = svg.replace(
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+    "",
+  );
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(clean)}`;
 }
 
 const VOID_ELEMENTS = new Set([
@@ -909,8 +920,6 @@ export interface BuildPrintSheetSvgInput {
   /** Sheet size in CSS px (96dpi) — the SVG and foreignObject size. */
   widthPx: number;
   heightPx: number;
-  /** Base URL for absolutizing relative `url(...)` in the CSS. */
-  baseUrl?: string;
   /**
    * The live sheet's paper-skin identity. When present the clone is
    * wrapped in a recreated ancestor so the theme wash and accent bar
@@ -955,13 +964,14 @@ export function buildPrintSheetSvg(input: BuildPrintSheetSvgInput): string {
   // references them on Chromium 109 even after the gradients themselves
   // are resolved below.
   for (const [name, value] of Object.entries(properties)) {
-    properties[name] = resolveColorMixInCssValue(value, properties);
+    properties[name] = stripExternalCssUrls(
+      resolveColorMixInCssValue(value, properties),
+    );
   }
   const { html: sheetWithoutStyles, styleTexts } = extractStyleTexts(input.sheetHtml);
-  const css = [
-    ...input.stylesheetCss.map((text) => absolutizeCssUrls(text, input.baseUrl)),
-    ...styleTexts.map((text) => absolutizeCssUrls(text, input.baseUrl)),
-  ]
+  // External url()s cannot load inside an SVG image and only risk
+  // canvas taint; strip them (data:/fragment refs stay).
+  const css = [...input.stylesheetCss, ...styleTexts].map(stripExternalCssUrls)
     .map((text) => resolveColorMixInStylesheet(text, properties).trim())
     .filter(Boolean)
     .join("\n");
@@ -1041,7 +1051,7 @@ export function collectCustomProperties(
 }
 
 /* --------------------------------------------------------------------- *
- * Browser-only rasterization — needs Image/canvas/blob URLs.
+ * Browser-only rasterization — needs Image/canvas.
  * --------------------------------------------------------------------- */
 
 /** Hard canvas ceilings: custom paper reaches 1200x1200mm, which at
@@ -1104,7 +1114,22 @@ export function isValidPngDataUrl(value: unknown): value is string {
  */
 export function hasUnflattenableResources(html: string): boolean {
   if (/<canvas[\s>]/i.test(html)) return true;
-  if (/<(?:iframe|object|embed|video)[\s>]/i.test(html)) return true;
+  if (/<(?:iframe|object|embed|video|link)[\s>]/i.test(html)) return true;
+  // Inline-style background/mask images: a non-data url() cannot load
+  // inside the SVG image, so the sheet would silently lose it (and in
+  // some engines taint the canvas). Fall back to HTML, which prints it.
+  for (const match of html.matchAll(/style\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    const style = match[1] ?? match[2] ?? "";
+    for (const url of style.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi)) {
+      const value = (url[2] ?? "").trim();
+      if (value && !/^data:/i.test(value) && !value.startsWith("#")) return true;
+    }
+  }
+  // SVG <image> elements referencing anything but inline data.
+  for (const match of html.matchAll(/<image\b[^>]*(?:href|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    const href = (match[1] ?? match[2] ?? "").trim();
+    if (href && !/^data:/i.test(href)) return true;
+  }
   if (/<img\b[^>]*\bsrcset\s*=/i.test(html)) return true;
   for (const match of html.matchAll(/<img\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
     const src = (match[1] ?? match[2] ?? "").trim();
@@ -1184,22 +1209,17 @@ function loadSvgImage(
   svg: string,
   signal?: AbortSignal,
   timeoutMs: number = DEFAULT_RASTER_TIMEOUT_MS,
-): Promise<{ image: HTMLImageElement; url: string }> {
+): Promise<{ image: HTMLImageElement }> {
   throwIfAborted(signal);
-  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
-  let image: HTMLImageElement;
-  try {
-    image = new Image();
-  } catch (error) {
-    URL.revokeObjectURL(url);
-    throw error;
-  }
+  // Data URL, never blob: see svgToDataUrl — blob-URL foreignObject
+  // SVGs taint the canvas in Chrome and every sheet fails to export.
+  const url = svgToDataUrl(svg);
+  const image = new Image();
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       cleanup();
       image.onload = null;
       image.onerror = null;
-      URL.revokeObjectURL(url);
       reject(new Error(`Flattening timed out after ${Math.round(timeoutMs / 1000)}s`));
     }, timeoutMs);
     const cleanup = () => {
@@ -1210,17 +1230,15 @@ function loadSvgImage(
       cleanup();
       image.onload = null;
       image.onerror = null;
-      URL.revokeObjectURL(url);
       reject(abortError(signal!));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
     image.onload = () => {
       cleanup();
-      resolve({ image, url });
+      resolve({ image });
     };
     image.onerror = () => {
       cleanup();
-      URL.revokeObjectURL(url);
       reject(new Error("The flattened sheet image failed to load"));
     };
     image.src = url;
@@ -1236,7 +1254,6 @@ export interface PreparedRasterSnapshot {
   customProperties: Record<string, string>;
   themeId?: string;
   friendly: boolean;
-  baseUrl?: string;
 }
 
 export function prepareRasterSnapshot(
@@ -1254,7 +1271,6 @@ export function prepareRasterSnapshot(
     ),
     themeId,
     friendly,
-    baseUrl: doc.baseURI,
   };
 }
 
@@ -1323,10 +1339,9 @@ export async function rasterizeSheetElement(
     customProperties: snap.customProperties,
     widthPx: dims.width,
     heightPx: dims.height,
-    baseUrl: snap.baseUrl,
     skin: { themeId: snap.themeId, friendly: snap.friendly },
   });
-  const { image, url } = await loadSvgImage(svg, signal, timeoutMs);
+  const { image } = await loadSvgImage(svg, signal, timeoutMs);
   let canvas: HTMLCanvasElement | null = null;
   try {
     throwIfAborted(signal);
@@ -1359,7 +1374,27 @@ export async function rasterizeSheetElement(
         attempts: 1,
       };
     }
-    const dataUrl = canvas.toDataURL("image/png");
+    let dataUrl: string;
+    try {
+      dataUrl = canvas.toDataURL("image/png");
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== "SecurityError") {
+        throw error; // OOM etc: the lower-DPI retry exists for these
+      }
+      // SecurityError: tainted canvas (some engines taint on any
+      // foreignObject SVG). Deterministic — retrying at lower DPI
+      // answers identically, so name it for the no-retry filter and
+      // let the caller print this sheet as HTML.
+      return {
+        dataUrl: null,
+        blank: true,
+        error:
+          "Browser blocked exporting the flattened sheet (tainted canvas)",
+        dpiUsed: plan.effectiveDpi,
+        downscaled: plan.downscaled,
+        attempts: 1,
+      };
+    }
     if (!isValidPngDataUrl(dataUrl)) {
       return {
         dataUrl: null,
@@ -1378,7 +1413,6 @@ export async function rasterizeSheetElement(
       attempts: 1,
     };
   } finally {
-    URL.revokeObjectURL(url);
     if (canvas) {
       canvas.width = 0;
       canvas.height = 0;
@@ -1452,7 +1486,7 @@ export async function rasterizeSheetElements(
     // doubles the stall. Retry is for memory/blank class failures.
     const deterministic =
       result.error !== undefined &&
-      /timed out|cannot carry|Invalid sheet size/i.test(result.error);
+      /timed out|cannot carry|Invalid sheet size|tainted canvas/i.test(result.error);
     if (!result.dataUrl && retryDpi && !deterministic && !signal?.aborted) {
       try {
         const retried = await rasterizeOne(
