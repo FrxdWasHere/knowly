@@ -295,15 +295,14 @@ async function captureSnapshot(state: AppState): Promise<CloudSnapshot> {
     ),
     notes,
   };
-  // Item 101: the upload itself refuses an over-limit snapshot (see
-  // checkSnapshotSize in cloud-app-state), but capture feeds the local
-  // snapshot too, which has no size ceiling — so warn here instead of
-  // throwing, or a large library could never save locally either.
+  // Oversized snapshots are compressed and chunked by cloud-app-state;
+  // there is no library-size ceiling any more. Log the shape once so a
+  // genuinely huge library is still visible in diagnostics.
   const bytes = snapshotByteSize(snapshot);
   if (bytes > MAX_CLOUD_SNAPSHOT_BYTES) {
-    console.warn(
-      `[Cloud sync] Library is too large to sync (${describeSnapshotSize(snapshot)}). ` +
-        `The next cloud upload will be refused until it shrinks — remove large notebook images or delete old restore points.`,
+    console.info(
+      `[Cloud sync] Large library (${describeSnapshotSize(snapshot)}); ` +
+        `it will sync compressed/chunked.`,
     );
   }
   return snapshot;
