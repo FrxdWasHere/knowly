@@ -158,9 +158,26 @@ describe("mobile layout F4/F13/F14: 44px controls", () => {
 describe("mobile bottom navigation and safe areas", () => {
   it("primary nav is a fixed bottom thumb bar, not a top scroller", () => {
     const shell = read("../components/app-shell.tsx");
-    expect(shell).toContain("fixed inset-x-0 bottom-0 z-40 md:hidden");
+    for (const token of [
+      "fixed",
+      "inset-x-0",
+      "bottom-0",
+      "z-40",
+      "pl-[env(safe-area-inset-left)]",
+      "pr-[env(safe-area-inset-right)]",
+      "md:hidden",
+    ]) {
+      expect(shell).toContain(token);
+    }
+    // Clearance sits on the footer (after main) so it cannot hide
+    // behind the fixed nav at max scroll.
+    expect(shell).toContain("pb-[calc(var(--mobile-nav-clearance)+2rem)]");
+    // More-row badges anchor to their row, not the fixed panel.
+    expect(shell).toContain("press relative flex min-h-11 w-full");
     expect(shell).toContain("env(safe-area-inset-bottom)");
-    expect(shell).not.toContain("overflow-x-auto rounded-2xl border border-border bg-surface p-1.5");
+    expect(shell).not.toContain(
+      "overflow-x-auto rounded-2xl border border-border bg-surface p-1.5",
+    );
   });
   it("viewport opts into safe areas", () => {
     expect(read("../routes/__root.tsx")).toContain("viewport-fit=cover");
@@ -169,5 +186,11 @@ describe("mobile bottom navigation and safe areas", () => {
     const css = read("../styles.css");
     expect(css).toContain("--control-h-sm: 2.75rem");
     expect(css).toContain("touch-action: manipulation");
+    // Focused/anchored content must clear the fixed bottom nav, the
+    // toaster must not keep both vertical offsets, and the 16px field
+    // floor must sit outside @layer base to beat input utilities.
+    expect(css).toContain("scroll-padding-bottom: calc(var(--mobile-nav-clearance) + 1rem)");
+    expect(css).toContain("top: auto !important");
+    expect(css.indexOf("font-size: max(16px, 1rem)")).toBeGreaterThan(css.indexOf("@layer base"));
   });
 });

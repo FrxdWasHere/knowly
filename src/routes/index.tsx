@@ -261,11 +261,11 @@ function Landing() {
     >
       <style>{KX_CSS}</style>
       {/* Floating sheet header, inset like the app shell's header bar. */}
-      <header className="sticky top-2 z-40 px-3 sm:px-5">
+      <header className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-40 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))]">
         <div className="panel mx-auto flex max-w-6xl items-center gap-1 px-2.5 py-1 sm:gap-2 sm:px-3">
           <Link
             to="/"
-            className={`flex min-h-11 min-w-0 shrink-0 items-center gap-2 rounded-full pr-1 ${FOCUS_RING}`}
+            className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full pr-1 ${FOCUS_RING}`}
             aria-label="Knowly home"
           >
             <span className="icon-tile size-8 shrink-0 bg-primary/10">
@@ -294,7 +294,7 @@ function Landing() {
 
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
             <InstallAppButton className="hidden xl:inline-flex" />
-            <ThemeToggle className="min-h-11 px-2.5 text-[13px]" />
+            <ThemeToggle className="min-h-11 min-w-11 justify-center px-2.5 text-[13px]" />
             {/* Potato Mode, reachable signed-out (Fred): toggles the same
                 app-wide setting Settings uses, so the homepage calms the
                 moment it is pressed and the choice persists. */}

@@ -560,7 +560,7 @@ function LoginPage() {
       {/* Animated paper texture behind everything; the form itself sits
           on a solid sheet, so fields and errors never fight it. */}
       <PaperTexture calm={state.settings.potatoMode || state.settings.reducedMotion} fixed />
-      <div className="relative mx-auto grid min-h-dvh w-full max-w-6xl items-center gap-12 px-5 py-8 sm:px-8 lg:grid-cols-[0.98fr_1.02fr] lg:gap-16 lg:py-14">
+      <div className="relative mx-auto grid min-h-dvh w-full max-w-6xl items-center gap-12 pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-[max(2rem,env(safe-area-inset-top))] sm:pl-[max(2rem,env(safe-area-inset-left))] sm:pr-[max(2rem,env(safe-area-inset-right))] lg:grid-cols-[0.98fr_1.02fr] lg:gap-16 lg:pb-[max(3.5rem,env(safe-area-inset-bottom))] lg:pt-[max(3.5rem,env(safe-area-inset-top))]">
         {/* Account side: first in the DOM, so the form leads on phones and sits left on desktop. */}
         <section className="mx-auto w-full max-w-md">
           <div className="mb-6 flex items-center justify-between gap-3">

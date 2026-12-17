@@ -443,13 +443,6 @@
     touch-action: manipulation;
   }
   @media screen and (max-width: 767px) {
-    /* iOS Safari zooms focused fields under 16px; keep every editable
-       field at 16px on phones regardless of density/font settings. */
-    input,
-    textarea,
-    select {
-      font-size: max(16px, 1rem);
-    }
     /* Wide prose tables scroll inside their card instead of widening
        the page. Scoped to markdown/prose so app/print tables keep
        their table layout. */
@@ -554,6 +547,14 @@
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+
+  /* Loading spinners still spin in Potato Mode — a frozen spinner
+     reads as a hung app. Inside @layer base with the blanket rule
+     above: an unlayered !important would lose to it (important
+     declarations reverse cascade-layer order). */
+  .potato-mode .animate-spin {
+    animation: spin 1s linear infinite !important;
   }
 
   .potato-mode body,
@@ -1361,15 +1362,6 @@
   --control-fs-lg: 0.9375rem;
 }
 
-@media (max-width: 767px) {
-   :root[data-btn="sm"],
-  :root[data-btn="lg"] {
-    --control-h-sm: 2.75rem;
-    --control-h: 2.875rem;
-    --control-icon: 2.875rem;
-  }
-}
-
 :root[data-btn="lg"] {
   --control-h-sm: 2.625rem;
   --control-h: 3.25rem;
@@ -1381,6 +1373,18 @@
   --control-fs-sm: 0.9375rem;
   --control-fs: 1.0625rem;
   --control-fs-lg: 1.125rem;
+}
+
+/* Phone touch floor wins over the button-size preference. After the
+   data-btn blocks above: equal specificity, so source order decides —
+   before them, data-btn="lg" dropped --control-h-sm to 2.625rem. */
+@media (max-width: 767px) {
+  :root[data-btn="sm"],
+  :root[data-btn="lg"] {
+    --control-h-sm: 2.75rem;
+    --control-h: 2.875rem;
+    --control-icon: 2.875rem;
+  }
 }
 
 /* Strong focus indicators (Settings > Accessibility). */
@@ -3975,8 +3979,21 @@
 }
 
 @media (max-width: 767px) {
+  /* Toasts sit above the bottom thumb nav on phones. The root toaster
+     is top-right, so top must be cleared or both offsets stretch the
+     fixed container over the screen and block taps. */
   [data-sonner-toaster] {
+    top: auto !important;
     bottom: calc(5.75rem + env(safe-area-inset-bottom)) !important;
+  }
+  /* iOS Safari zooms focused fields under 16px; keep every editable
+     field at 16px on phones regardless of density/font settings.
+     Unlayered on purpose: inside @layer base the Input/Textarea
+     utilities (text-base, sm:text-[15px]) would win over this floor. */
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1rem);
   }
 }
 
@@ -3986,6 +4003,12 @@
 html {
   scroll-padding-top: 5.5rem;
   overscroll-behavior-y: none;
+}
+@media (max-width: 767px) {
+  /* Focused/anchored content clears the fixed bottom nav. */
+  html {
+    scroll-padding-bottom: calc(var(--mobile-nav-clearance) + 1rem);
+  }
 }
 @media (hover: none) {
   .block-hover:hover,
@@ -4000,9 +4023,6 @@ html {
 .reduce-motion *::after {
   animation-delay: 0ms !important;
   transition-delay: 0ms !important;
-}
-.potato-mode .animate-spin {
-  animation: spin 1s linear infinite !important;
 }
 @media print {
   :is(.prose, .markdown, .module-markdown) table {

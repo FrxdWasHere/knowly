@@ -507,10 +507,10 @@ export function AppShell({
   const density = state.settings.density;
   const pad =
     density === "compact"
-      ? "p-4 pb-[calc(var(--mobile-nav-clearance)+1rem)] sm:p-5 sm:pb-[calc(var(--mobile-nav-clearance)+1rem)] lg:p-6 md:pb-6"
+      ? "p-4 sm:p-5 lg:p-6"
       : density === "spacious"
-        ? "p-5 pb-[calc(var(--mobile-nav-clearance)+1rem)] sm:p-9 sm:pb-[calc(var(--mobile-nav-clearance)+1rem)] lg:p-14 md:pb-9 lg:pb-14"
-        : "p-4 pb-[calc(var(--mobile-nav-clearance)+1rem)] sm:p-7 sm:pb-[calc(var(--mobile-nav-clearance)+1rem)] lg:p-10 md:pb-7 lg:pb-10";
+        ? "p-5 sm:p-9 lg:p-14"
+        : "p-4 sm:p-7 lg:p-10";
   const wallpaper = useWallpaperUrl(state.settings.wallpaper);
   /** Mobile "More" popover: controlled, so it can close on an outside tap,
    *  Escape, or navigation. The old bare details element only closed when a
@@ -582,7 +582,7 @@ export function AppShell({
   const mobilePillClass =
     "press relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold leading-tight text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-primary data-[status=active]:text-primary-foreground";
   const mobileMoreItemClass =
-    "press flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground data-[status=active]:bg-surface-2 data-[status=active]:font-semibold data-[status=active]:text-foreground";
+    "press relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground data-[status=active]:bg-surface-2 data-[status=active]:font-semibold data-[status=active]:text-foreground";
   const renderMobileItem = (item: NavItem, key: string, className: string) => {
     const label = (
       <>
@@ -1003,95 +1003,98 @@ export function AppShell({
         {activeCourse && (
           <CourseMobileBar course={activeCourse} pathname={pathname} search={search} />
         )}
-        {(
-          <div className="print-hide fixed inset-x-0 bottom-0 z-40 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:hidden">
-            <nav
-              aria-label="Main navigation"
-              className="mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-1 rounded-2xl border border-border bg-surface p-1.5 shadow-float"
-            >
-              {mobilePrimaryItems.map((item) =>
-                renderMobileItem(item, `${item.to}-${item.label}`, mobilePillClass),
-              )}
-              {showMobileMore && (
-                <button
-                  ref={moreTriggerRef}
-                  type="button"
-                  aria-expanded={moreOpen}
-                  aria-controls="mobile-more-menu"
-                  aria-label="More navigation options"
-                  onClick={() => setMoreOpen((open) => !open)}
-                  className={mobilePillClass}
-                >
-                  More
-                  <ChevronDown
-                    className={cn("size-3.5 transition-transform", moreOpen && "rotate-180")}
-                  />
-                </button>
-              )}
-            </nav>
-            {moreOpen && (
-              <div
-                ref={moreMenuRef}
-                id="mobile-more-menu"
-                onClick={(event) => {
-                  if (!(event.target instanceof Element)) return;
-                  // The text-size stepper lives in this menu and needs
-                  // several taps in a row — keep the menu open for it.
-                  if (event.target.closest("[data-keep-menu-open]")) return;
-                  if (event.target.closest("a, button")) {
-                    setMoreOpen(false);
-                  }
-                }}
-                role="dialog" aria-label="More navigation" className="anim-fade-in fixed inset-x-3 bottom-[calc(var(--mobile-nav-clearance)+0.75rem)] z-50 max-h-[calc(100dvh-var(--mobile-nav-clearance)-env(safe-area-inset-top)-1.5rem)] overflow-y-auto overscroll-contain rounded-[24px] border border-border bg-surface p-2.5 text-foreground shadow-float"
-              >
-                {visibleNavGroups.map((group) => {
-                  if (!group.items.length) return null;
-                  return (
-                    <section key={group.id} className="py-1">
-                      <h2 className="eyebrow px-3 pb-1.5 pt-2.5">{group.label}</h2>
-                      <div className="space-y-0.5">
-                        {group.items.map((item) =>
-                          renderMobileItem(
-                            item,
-                            `${group.id}-${item.to}-${item.label}`,
-                            mobileMoreItemClass,
-                          ),
-                        )}
-                      </div>
-                    </section>
-                  );
-                })}
-                {/* App text size, same setting as Settings → Appearance →
-                    Font scale. A− / A+ here so it is one tap away on a
-                    phone instead of buried in Settings. */}
-                <section className="mt-1 border-t border-border py-1">
-                  <h2 className="eyebrow px-3 pb-1.5 pt-2.5">Text size</h2>
-                  <div className="px-3 py-1">
-                    <FontSizeStepper
-                      value={state.settings.fontScale}
-                      onChange={(fontScale) => updateSettings({ fontScale })}
-                    />
-                    <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                      App text size — also in Settings → Appearance.
-                    </p>
-                  </div>
-                </section>
-              </div>
+        <div className="print-hide fixed inset-x-0 bottom-0 z-40 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:hidden">
+          <nav
+            aria-label="Main navigation"
+            className="mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-1 rounded-2xl border border-border bg-surface p-1.5 shadow-float"
+          >
+            {mobilePrimaryItems.map((item) =>
+              renderMobileItem(item, `${item.to}-${item.label}`, mobilePillClass),
             )}
-          </div>
-        )}
+            {showMobileMore && (
+              <button
+                ref={moreTriggerRef}
+                type="button"
+                aria-expanded={moreOpen}
+                aria-controls="mobile-more-menu"
+                aria-label="More navigation options"
+                onClick={() => setMoreOpen((open) => !open)}
+                className={mobilePillClass}
+              >
+                More
+                <ChevronDown
+                  className={cn("size-3.5 transition-transform", moreOpen && "rotate-180")}
+                />
+              </button>
+            )}
+          </nav>
+          {moreOpen && (
+            <div
+              ref={moreMenuRef}
+              id="mobile-more-menu"
+              onClick={(event) => {
+                if (!(event.target instanceof Element)) return;
+                // The text-size stepper lives in this menu and needs
+                // several taps in a row — keep the menu open for it.
+                if (event.target.closest("[data-keep-menu-open]")) return;
+                if (event.target.closest("a, button")) {
+                  setMoreOpen(false);
+                }
+              }}
+              className="anim-fade-in fixed left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] bottom-[calc(var(--mobile-nav-clearance)+0.75rem)] z-50 max-h-[calc(100dvh-var(--mobile-nav-clearance)-env(safe-area-inset-top)-1.5rem)] overflow-y-auto overscroll-contain rounded-[24px] border border-border bg-surface p-2.5 text-foreground shadow-float"
+            >
+              {visibleNavGroups.map((group) => {
+                if (!group.items.length) return null;
+                return (
+                  <section key={group.id} className="py-1">
+                    <h2 className="eyebrow px-3 pb-1.5 pt-2.5">{group.label}</h2>
+                    <div className="space-y-0.5">
+                      {group.items.map((item) =>
+                        renderMobileItem(
+                          item,
+                          `${group.id}-${item.to}-${item.label}`,
+                          mobileMoreItemClass,
+                        ),
+                      )}
+                    </div>
+                  </section>
+                );
+              })}
+              {/* App text size, same setting as Settings → Appearance →
+                  Font scale. A− / A+ here so it is one tap away on a
+                  phone instead of buried in Settings. */}
+              <section className="mt-1 border-t border-border py-1">
+                <h2 className="eyebrow px-3 pb-1.5 pt-2.5">Text size</h2>
+                <div className="px-3 py-1">
+                  <FontSizeStepper
+                    value={state.settings.fontScale}
+                    onChange={(fontScale) => updateSettings({ fontScale })}
+                  />
+                  <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                    App text size — also in Settings → Appearance.
+                  </p>
+                </div>
+              </section>
+            </div>
+          )}
+        </div>
 
         <main
           id="main-content"
           tabIndex={-1}
           key={pathname}
           data-full-bleed={fullBleed ? true : undefined}
-          className={cn("anim-fade-up flex-1", fullBleed ? "flex min-h-0 flex-col p-0 pb-[calc(var(--mobile-nav-clearance)+0.75rem)] md:pb-0" : pad)}
+          className={cn(
+            "anim-fade-up flex-1",
+            fullBleed
+              ? "flex min-h-0 flex-col p-0 pb-[calc(var(--mobile-nav-clearance)+0.75rem)] md:pb-0"
+              : pad,
+          )}
         >
           {children}
         </main>
         {!fullBleed && (
-          <footer className="print-hide px-4 pb-8 pt-8 text-center md:px-8">
+          <footer className="print-hide px-4 pb-[calc(var(--mobile-nav-clearance)+2rem)] pt-8 text-center md:px-8 md:pb-8">
             <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 border-t border-border pt-8">
               <BugReportForm />
               <CopyrightNotice />
