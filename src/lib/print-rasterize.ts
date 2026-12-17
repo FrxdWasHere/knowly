@@ -103,6 +103,17 @@ export const PRINT_SHEET_CUSTOM_PROPERTIES = [
   "--document-ink-6",
   "--paper-gap",
   "--font-sans-family",
+  // Document-theme palette pins set inline on the skin
+  // (documentThemeStyle). Without copying these, the raster falls
+  // back to generic .paper-skin values and theme tints diverge from
+  // preview and HTML print; missing --accent/--surface-2 also left
+  // color-mix() over them unresolvable on Chromium 109.
+  "--background", "--surface", "--surface-2", "--surface-hover",
+  "--popover", "--popover-foreground", "--secondary",
+  "--secondary-foreground", "--accent", "--accent-foreground",
+  "--primary-hover", "--success-foreground", "--warning-foreground",
+  "--destructive-foreground", "--destructive-hover",
+  "--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5",
 ] as const;
 // `--paper-wash` / `--paper-wash-size` are deliberately absent: the theme
 // rules set them on the sheet itself (`.paper-skin.paper-theme-*
@@ -136,7 +147,60 @@ export const PRINT_PINNED_CUSTOM_PROPERTIES: Readonly<Record<string, string>> = 
   "--warning": "#a05e0a",
   "--destructive": "#b3261e",
   "--exam-accent": "var(--exam-accent-print, #3b5bdb)",
+  // Light values for every newly collected token: friendly neon must
+  // not inherit the skin's dark surfaces under dark ink.
+  "--background": "#ffffff",
+  "--surface": "#ffffff",
+  "--surface-2": "#eef1f5",
+  "--surface-hover": "#e5e9f0",
+  "--popover": "#ffffff",
+  "--popover-foreground": "#1f2937",
+  "--secondary": "#eef1f5",
+  "--secondary-foreground": "#1f2937",
+  "--accent": "#e5e9f0",
+  "--accent-foreground": "#1f2937",
+  "--primary-hover": "#2f4bc4",
+  "--success-foreground": "#ffffff",
+  "--warning-foreground": "#ffffff",
+  "--destructive-foreground": "#ffffff",
+  "--destructive-hover": "#8c1d18",
 };
+
+/**
+ * Dark-wash counterpart of the pins above, mirroring the neon/sunset
+ * override in `printStylesheet`. Spreading the light pins over a dark
+ * wash defeated the wrapper's dark flip for direct var() uses
+ * (primary #3b5bdb on a dark wash instead of print's #93c5fd).
+ */
+export const PRINT_DARK_PINNED_CUSTOM_PROPERTIES: Readonly<Record<string, string>> = {
+  "--foreground": "#f1f5f9",
+  "--background": "#1e293b",
+  "--card": "#1e293b",
+  "--card-foreground": "#f1f5f9",
+  "--popover": "#1e293b",
+  "--popover-foreground": "#f1f5f9",
+  "--muted": "#273549",
+  "--muted-foreground": "#cbd5e1",
+  "--surface": "#1e293b",
+  "--surface-2": "#273549",
+  "--surface-hover": "#334155",
+  "--secondary": "#273549",
+  "--secondary-foreground": "#f1f5f9",
+  "--accent": "#334155",
+  "--accent-foreground": "#f1f5f9",
+  "--border": "#64748b",
+  "--input": "#64748b",
+  "--primary": "#93c5fd",
+  "--primary-foreground": "#0f172a",
+  "--success": "#5fd3a5",
+  "--warning": "#f2c14e",
+  "--destructive": "#ffa198",
+  "--exam-accent": "var(--exam-accent-print, #93c5fd)",
+};
+
+export function isDarkWashTheme(themeId: string | undefined): boolean {
+  return themeId === "neon" || themeId === "sunset";
+}
 
 /**
  * The print stylesheet flips the ink light for the dark washes (neon,
@@ -154,7 +218,7 @@ export function applyPrintInkFlip(
   if (friendly) {
     next["--document-ink"] = "#1f2937";
     next["--document-muted"] = "#6b7280";
-  } else if (themeId === "neon" || themeId === "sunset") {
+  } else if (isDarkWashTheme(themeId)) {
     next["--document-ink"] = "#f1f5f9";
     next["--document-muted"] = "#cbd5e1";
   }
@@ -317,8 +381,18 @@ function findOpenTag(html: string, from: number): OpenTag | null {
  * `XMLSerializer` output, which is already well-formed — this is the
  * backstop for plain `outerHTML`, which is not.
  */
+/** Strip characters XML 1.0 forbids (control chars, lone surrogates
+ * from imported deck JSON) — one of them makes the whole SVG image
+ * fail to load and every sheet silently falls back. */
+export function stripInvalidXmlChars(text: string): string {
+  return text
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/g, "")
+    .replace(/(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
+}
+
 export function toXhtmlFragment(html: string): string {
-  const entities = html.replace(
+  const entities = stripInvalidXmlChars(html).replace(
     /&([a-zA-Z][a-zA-Z0-9]+);/g,
     (match, name: string) => {
       if (name === "amp" || name === "lt" || name === "gt" || name === "quot" || name === "apos") {
@@ -359,7 +433,10 @@ export function extractStyleTexts(html: string): { html: string; styleTexts: str
 }
 
 function escapeStyleAttributeValue(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  return stripInvalidXmlChars(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/"/g, "&quot;");
 }
 
 /**
@@ -852,9 +929,26 @@ export interface BuildPrintSheetSvgInput {
  */
 export function buildPrintSheetSvg(input: BuildPrintSheetSvgInput): string {
   const { widthPx, heightPx } = input;
-  const properties = withEffectivePrintInk(
-    { ...input.customProperties, ...PRINT_PINNED_CUSTOM_PROPERTIES },
-    input.skin?.friendly === true,
+  if (
+    !Number.isFinite(widthPx) || !Number.isFinite(heightPx) ||
+    widthPx <= 0 || heightPx <= 0
+  ) {
+    throw new Error(`Invalid sheet size ${widthPx}x${heightPx}`);
+  }
+  const friendly = input.skin?.friendly === true;
+  const darkWash = !friendly && isDarkWashTheme(input.skin?.themeId);
+  // Ink flip inside the builder too (idempotent): a neon sheet must
+  // never rasterize dark ink on a dark wash just because collection
+  // returned empty ink or a caller forgot applyPrintInkFlip.
+  const properties = applyPrintInkFlip(
+    {
+      ...input.customProperties,
+      ...(darkWash
+        ? PRINT_DARK_PINNED_CUSTOM_PROPERTIES
+        : PRINT_PINNED_CUSTOM_PROPERTIES),
+    },
+    input.skin?.themeId,
+    friendly,
   );
   // Copied values first: `--exam-soft` / `--exam-border` can arrive as
   // raw `color-mix()` strings, which would poison every gradient that
@@ -905,7 +999,14 @@ export function collectSameOriginStylesheetCss(doc: Document): string[] {
   const sheets = doc.styleSheets;
   for (let i = 0; i < sheets.length; i++) {
     const sheet = sheets[i];
-    if (!sheet) continue;
+    if (!sheet || sheet.disabled) continue;
+    // A media="print" sheet's bare rules would apply in the SVG's
+    // screen context — the opposite of print behaviour. Skip sheets
+    // that do not match screen/all.
+    const media = sheet.media?.mediaText?.trim().toLowerCase();
+    if (media && media !== "all" && !/(^|,)\s*(screen|all)\b/.test(media)) {
+      continue;
+    }
     try {
       const rules = sheet.cssRules;
       if (!rules) continue;
@@ -943,11 +1044,103 @@ export function collectCustomProperties(
  * Browser-only rasterization — needs Image/canvas/blob URLs.
  * --------------------------------------------------------------------- */
 
+/** Hard canvas ceilings: custom paper reaches 1200x1200mm, which at
+ * 300 DPI is a ~200MP / ~800MB bitmap — allocation failure, silent
+ * clamping, or a dead tab. Cap side and area, stepping the effective
+ * DPI down instead; the sheet still prints, just softer. */
+export const MAX_RASTER_SIDE_PX = 8192;
+export const MAX_RASTER_PIXELS = 32_000_000;
+
+export interface RasterCanvasPlan {
+  width: number;
+  height: number;
+  effectiveDpi: number;
+  downscaled: boolean;
+}
+
+export function planRasterCanvas(
+  dims: { width: number; height: number },
+  dpi: PrintImageDpi,
+): RasterCanvasPlan {
+  if (
+    !Number.isFinite(dims.width) || !Number.isFinite(dims.height) ||
+    dims.width <= 0 || dims.height <= 0
+  ) {
+    throw new Error(`Invalid sheet size ${dims.width}x${dims.height}`);
+  }
+  let scale = dpi / 96;
+  const sideScale = Math.min(
+    MAX_RASTER_SIDE_PX / (dims.width * scale),
+    MAX_RASTER_SIDE_PX / (dims.height * scale),
+    1,
+  );
+  scale *= sideScale;
+  const area = dims.width * scale * (dims.height * scale);
+  if (area > MAX_RASTER_PIXELS) scale *= Math.sqrt(MAX_RASTER_PIXELS / area);
+  const width = Math.max(1, Math.floor(dims.width * scale));
+  const height = Math.max(1, Math.floor(dims.height * scale));
+  return {
+    width,
+    height,
+    effectiveDpi: Math.round(scale * 96),
+    downscaled: scale < dpi / 96 - 1e-9,
+  };
+}
+
+/** Oversized canvases can yield "data:," — truthy, but a broken page. */
+export function isValidPngDataUrl(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.startsWith("data:image/png;base64,") &&
+    value.length > "data:image/png;base64,".length + 16
+  );
+}
+
+/**
+ * SVG-as-image is self-contained: non-data <img>, <canvas> bitmaps and
+ * external <use> render as nothing, silently. Detect them so the
+ * sheet falls back to HTML (which prints them) instead of losing
+ * content. Inline SVG and data: images flatten fine.
+ */
+export function hasUnflattenableResources(html: string): boolean {
+  if (/<canvas[\s>]/i.test(html)) return true;
+  if (/<(?:iframe|object|embed|video)[\s>]/i.test(html)) return true;
+  if (/<img\b[^>]*\bsrcset\s*=/i.test(html)) return true;
+  for (const match of html.matchAll(/<img\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    const src = (match[1] ?? match[2] ?? "").trim();
+    if (src && !/^data:/i.test(src)) return true;
+  }
+  for (const match of html.matchAll(/<use\b[^>]*(?:href|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    const href = (match[1] ?? match[2] ?? "").trim();
+    if (href && !href.startsWith("#")) return true;
+  }
+  return false;
+}
+
 export interface RasterizedSheet {
   /** PNG data URL, or null when this sheet fell back to HTML. */
   dataUrl: string | null;
   /** True when the canvas came out blank (or the sheet failed). */
   blank: boolean;
+  /** Why it fell back, when it did — surfaced/logged, never swallowed. */
+  error?: string;
+  /** DPI actually used (after caps / retry step-down). */
+  dpiUsed?: number;
+  /** True when the canvas cap softened this sheet below the pick. */
+  downscaled?: boolean;
+  attempts?: number;
+}
+
+export interface RasterizeProgress {
+  done: number;
+  total: number;
+  fallbackCount: number;
+}
+
+export interface RasterizeOptions {
+  onProgress?: (progress: RasterizeProgress) => void;
+  /** Per-sheet SVG load timeout; a hung sheet falls back to HTML. */
+  timeoutMs?: number;
 }
 
 /**
@@ -985,15 +1178,34 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw abortError(signal);
 }
 
+export const DEFAULT_RASTER_TIMEOUT_MS = 30_000;
+
 function loadSvgImage(
   svg: string,
   signal?: AbortSignal,
+  timeoutMs: number = DEFAULT_RASTER_TIMEOUT_MS,
 ): Promise<{ image: HTMLImageElement; url: string }> {
   throwIfAborted(signal);
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
-  const image = new Image();
+  let image: HTMLImageElement;
+  try {
+    image = new Image();
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
   return new Promise((resolve, reject) => {
-    const cleanup = () => signal?.removeEventListener("abort", onAbort);
+    const timer = setTimeout(() => {
+      cleanup();
+      image.onload = null;
+      image.onerror = null;
+      URL.revokeObjectURL(url);
+      reject(new Error(`Flattening timed out after ${Math.round(timeoutMs / 1000)}s`));
+    }, timeoutMs);
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
     const onAbort = () => {
       cleanup();
       image.onload = null;
@@ -1015,12 +1227,70 @@ function loadSvgImage(
   });
 }
 
+/** Stylesheet CSS + custom properties, collected once per run.
+ * Re-collecting (and re-transforming) the whole app CSS per sheet was
+ * O(sheets x CSS) string work and let sheets snapshot different CSS
+ * mid-run. */
+export interface PreparedRasterSnapshot {
+  stylesheetCss: string[];
+  customProperties: Record<string, string>;
+  themeId?: string;
+  friendly: boolean;
+  baseUrl?: string;
+}
+
+export function prepareRasterSnapshot(
+  doc: Document,
+  skin: HTMLElement,
+): PreparedRasterSnapshot {
+  const themeId = skin.getAttribute("data-document-theme") ?? undefined;
+  const friendly = skin.classList.contains("print-friendly");
+  return {
+    stylesheetCss: collectSameOriginStylesheetCss(doc),
+    customProperties: applyPrintInkFlip(
+      collectCustomProperties(getComputedStyle(skin), PRINT_SHEET_CUSTOM_PROPERTIES),
+      themeId,
+      friendly,
+    ),
+    themeId,
+    friendly,
+    baseUrl: doc.baseURI,
+  };
+}
+
+/** Blank check on a <=256px downscale, before paying PNG encode.
+ * Full-canvas getImageData copied 35-70MB to sample ~2048 pixels. */
+function canvasLooksBlank(
+  doc: Document,
+  canvas: HTMLCanvasElement,
+): boolean {
+  const scale = Math.min(1, 256 / Math.max(canvas.width, canvas.height));
+  const w = Math.max(1, Math.round(canvas.width * scale));
+  const h = Math.max(1, Math.round(canvas.height * scale));
+  const sample = doc.createElement("canvas");
+  try {
+    sample.width = w;
+    sample.height = h;
+    const ctx = sample.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return false;
+    ctx.drawImage(canvas, 0, 0, w, h);
+    const pixels = ctx.getImageData(0, 0, w, h);
+    return isBlankPixelData(pixels.data, w, h);
+  } catch {
+    return false; // tainted/unreadable: assume rendered, safe direction
+  } finally {
+    sample.width = 0;
+    sample.height = 0;
+  }
+}
+
 /**
- * Rasterize one rendered sheet element to a PNG data URL at `dpi`.
- * Throws on SVG load failure or a missing canvas context; returns
- * `{ dataUrl: null, blank: true }` when the canvas comes out blank, so
- * the caller falls back to the HTML sheet for that sheet instead of
- * printing an empty page.
+ * Rasterize one rendered sheet element to a PNG data URL at `dpi`
+ * (capped by planRasterCanvas). Throws on SVG load failure/timeout or
+ * a missing canvas context; returns `{ dataUrl: null, blank: true }`
+ * when the canvas comes out blank or the sheet carries resources an
+ * SVG image cannot load, so the caller falls back to HTML for that
+ * sheet instead of printing an empty or incomplete page.
  */
 export async function rasterizeSheetElement(
   sheet: HTMLElement,
@@ -1028,61 +1298,87 @@ export async function rasterizeSheetElement(
   dims: { width: number; height: number },
   dpi: PrintImageDpi,
   signal?: AbortSignal,
+  snapshot?: PreparedRasterSnapshot,
+  timeoutMs: number = DEFAULT_RASTER_TIMEOUT_MS,
 ): Promise<RasterizedSheet> {
   throwIfAborted(signal);
   const doc = sheet.ownerDocument;
+  const snap = snapshot ?? prepareRasterSnapshot(doc, skin);
   const serializer = new XMLSerializer();
-  // `.print-hide` relies on print-media CSS, which is inert inside
-  // an SVG image. Serialize a copy without those diagnostics so
-  // they cannot appear in the flattened sheet; the live preview is
-  // unchanged.
   const sheetCopy = sheet.cloneNode(true) as HTMLElement;
   sheetCopy.querySelectorAll(".print-hide").forEach((node) => node.remove());
+  const sheetHtml = serializer.serializeToString(sheetCopy);
+  if (hasUnflattenableResources(sheetHtml)) {
+    return {
+      dataUrl: null,
+      blank: true,
+      error: "Sheet contains images an image-print cannot carry",
+      dpiUsed: dpi,
+      attempts: 1,
+    };
+  }
   const svg = buildPrintSheetSvg({
-    sheetHtml: serializer.serializeToString(sheetCopy),
-    stylesheetCss: collectSameOriginStylesheetCss(doc),
-    customProperties: applyPrintInkFlip(
-      collectCustomProperties(getComputedStyle(skin), PRINT_SHEET_CUSTOM_PROPERTIES),
-      skin.getAttribute("data-document-theme") ?? undefined,
-      skin.classList.contains("print-friendly"),
-    ),
+    sheetHtml,
+    stylesheetCss: snap.stylesheetCss,
+    customProperties: snap.customProperties,
     widthPx: dims.width,
     heightPx: dims.height,
-    baseUrl: doc.baseURI,
-    skin: {
-      themeId: skin.getAttribute("data-document-theme") ?? undefined,
-      friendly: skin.classList.contains("print-friendly"),
-    },
+    baseUrl: snap.baseUrl,
+    skin: { themeId: snap.themeId, friendly: snap.friendly },
   });
-  const { image, url } = await loadSvgImage(svg, signal);
+  const { image, url } = await loadSvgImage(svg, signal, timeoutMs);
   let canvas: HTMLCanvasElement | null = null;
   try {
     throwIfAborted(signal);
-    const scale = dpi / 96;
+    const plan = planRasterCanvas(dims, dpi);
     canvas = doc.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(dims.width * scale));
-    canvas.height = Math.max(1, Math.round(dims.height * scale));
+    canvas.width = plan.width;
+    canvas.height = plan.height;
+    // Browsers silently clamp oversized canvases; verify the size we
+    // asked for is the size we got, or the sheet prints squashed.
+    if (canvas.width !== plan.width || canvas.height !== plan.height) {
+      throw new Error(
+        `Canvas clamped to ${canvas.width}x${canvas.height} (wanted ${plan.width}x${plan.height})`,
+      );
+    }
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D context is unavailable");
+    // Paper is opaque: transparent regions must not reach the printer
+    // as transparency (some drivers render it black).
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     throwIfAborted(signal);
-    const dataUrl = canvas.toDataURL("image/png");
-    let blank = false;
-    try {
-      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      blank = isBlankPixelData(pixels.data, canvas.width, canvas.height);
-    } catch {
-      // A tainted canvas cannot be sampled — assume it is not blank
-      // rather than discarding a sheet that may have rendered.
-      blank = false;
+    if (canvasLooksBlank(doc, canvas)) {
+      return {
+        dataUrl: null,
+        blank: true,
+        error: "Flattened sheet came out blank",
+        dpiUsed: plan.effectiveDpi,
+        downscaled: plan.downscaled,
+        attempts: 1,
+      };
     }
-    return blank ? { dataUrl: null, blank: true } : { dataUrl, blank: false };
+    const dataUrl = canvas.toDataURL("image/png");
+    if (!isValidPngDataUrl(dataUrl)) {
+      return {
+        dataUrl: null,
+        blank: true,
+        error: "Flattened sheet produced no image data",
+        dpiUsed: plan.effectiveDpi,
+        downscaled: plan.downscaled,
+        attempts: 1,
+      };
+    }
+    return {
+      dataUrl,
+      blank: false,
+      dpiUsed: plan.effectiveDpi,
+      downscaled: plan.downscaled,
+      attempts: 1,
+    };
   } finally {
     URL.revokeObjectURL(url);
-    // Resetting the size frees the bitmap now instead of whenever the
-    // collector gets to it — at 300 DPI one sheet's canvas plus its
-    // sampled pixels is tens of megabytes, and the next sheet should
-    // not have to share the heap with this one.
     if (canvas) {
       canvas.width = 0;
       canvas.height = 0;
@@ -1090,20 +1386,20 @@ export async function rasterizeSheetElement(
   }
 }
 
+const RETRY_DPI: Partial<Record<PrintImageDpi, PrintImageDpi>> = {
+  300: 200,
+  200: 150,
+};
+
 /**
- * Rasterize every sheet, one at a time. A sheet that throws or comes
- * out blank resolves to `{ dataUrl: null }` — the caller prints that
- * sheet as HTML instead. The whole print never fails because one sheet
- * did, and result order always matches sheet order.
- *
- * Sequential on purpose: each sheet in flight holds a full-size canvas,
- * its sampled pixels and its PNG string at once (tens of megabytes at
- * 300 DPI), so flattening a large deck concurrently multiplies that by
- * the sheet count and can take the tab down with it. One at a time
- * bounds the peak to a single sheet plus the finished PNGs the caller
- * is holding anyway; the print takes a little longer and finishes.
- * `rasterizeOne` is injectable so the sequencing is unit-testable in
- * the node environment, where the real worker cannot run.
+ * Rasterize every sheet, one at a time, with one retry at the next
+ * lower DPI when a sheet throws or comes out blank (memory failures
+ * are the common case and step-down is the obvious recovery). A sheet
+ * that still fails resolves to `{ dataUrl: null, error }` — the
+ * caller prints that sheet as HTML and can say why. Order always
+ * matches sheet order; progress fires after each sheet and the loop
+ * yields so progress/cancel stay responsive on large decks.
+ * `rasterizeOne` is injectable for node-env tests.
  */
 export async function rasterizeSheetElements(
   sheets: readonly HTMLElement[],
@@ -1112,18 +1408,80 @@ export async function rasterizeSheetElements(
   dpi: PrintImageDpi,
   rasterizeOne: typeof rasterizeSheetElement = rasterizeSheetElement,
   signal?: AbortSignal,
+  options: RasterizeOptions = {},
 ): Promise<RasterizedSheet[]> {
   const results: RasterizedSheet[] = [];
+  let fallbackCount = 0;
+  // One CSS/vars snapshot for the whole run (real worker only; the
+  // injected test worker gets undefined and fakes its own world).
+  let snapshot: PreparedRasterSnapshot | undefined;
+  if (rasterizeOne === rasterizeSheetElement && sheets.length > 0) {
+    const doc = sheets[0]!.ownerDocument;
+    // Local fonts/KaTeX must be settled before snapshotting, bounded
+    // so a stuck font load cannot hang the print.
+    try {
+      await Promise.race([
+        doc.fonts?.ready ?? Promise.resolve(),
+        new Promise((resolve) => setTimeout(resolve, 2000)),
+      ]);
+    } catch {
+      // Font readiness is best-effort.
+    }
+    throwIfAborted(signal);
+    snapshot = prepareRasterSnapshot(doc, skin);
+  }
   for (const sheet of sheets) {
     throwIfAborted(signal);
+    let result: RasterizedSheet;
     try {
-      results.push(await rasterizeOne(sheet, skin, dims, dpi, signal));
+      result = await rasterizeOne(
+        sheet, skin, dims, dpi, signal, snapshot, options.timeoutMs,
+      );
     } catch (error) {
-      if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) {
-        throw error;
-      }
-      results.push({ dataUrl: null, blank: true });
+      if (signal?.aborted) throw error;
+      result = {
+        dataUrl: null,
+        blank: true,
+        error: error instanceof Error ? error.message : String(error),
+        attempts: 1,
+      };
     }
+    const retryDpi = RETRY_DPI[dpi];
+    // Deterministic failures (timeout, unflattenable resources,
+    // invalid size) answer identically at lower DPI — retrying only
+    // doubles the stall. Retry is for memory/blank class failures.
+    const deterministic =
+      result.error !== undefined &&
+      /timed out|cannot carry|Invalid sheet size/i.test(result.error);
+    if (!result.dataUrl && retryDpi && !deterministic && !signal?.aborted) {
+      try {
+        const retried = await rasterizeOne(
+          sheet, skin, dims, retryDpi, signal, snapshot, options.timeoutMs,
+        );
+        if (retried.dataUrl) {
+          result = { ...retried, attempts: 2 };
+        } else {
+          result = { ...result, attempts: 2, error: retried.error ?? result.error };
+        }
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        result = {
+          ...result,
+          attempts: 2,
+          error: error instanceof Error ? error.message : result.error,
+        };
+      }
+    }
+    if (!result.dataUrl) fallbackCount += 1;
+    results.push(result);
+    options.onProgress?.({
+      done: results.length,
+      total: sheets.length,
+      fallbackCount,
+    });
+    // Yield so progress paints and Cancel stays clickable; the sync
+    // phases inside a sheet otherwise starve the UI for whole decks.
+    await new Promise((resolve) => setTimeout(resolve, 0));
   }
   return results;
 }

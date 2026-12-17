@@ -16,7 +16,13 @@ import {
   collectCustomProperties,
   collectSameOriginStylesheetCss,
   extractStyleTexts,
+  hasUnflattenableResources,
   isBlankPixelData,
+  isValidPngDataUrl,
+  MAX_RASTER_PIXELS,
+  MAX_RASTER_SIDE_PX,
+  planRasterCanvas,
+  stripInvalidXmlChars,
   normalizePrintImageDpi,
   PRINT_PINNED_CUSTOM_PROPERTIES,
   PRINT_SHEET_CUSTOM_PROPERTIES,
@@ -575,5 +581,130 @@ describe("rasterizeSheetElements", () => {
       ),
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(seen).toEqual([0]);
+  });
+});
+
+
+describe("robustness guards (plant-tested)", () => {
+  it("caps canvas side and area, stepping DPI down", () => {
+    const a4 = planRasterCanvas({ width: 794, height: 1123 }, 300);
+    expect(a4.downscaled).toBe(false);
+    expect(a4.width).toBe(Math.floor(794 * 3.125));
+    // 1200x1200mm custom paper at 300 DPI would be ~200MP uncapped.
+    const huge = planRasterCanvas({ width: 4535, height: 4535 }, 300);
+    expect(huge.downscaled).toBe(true);
+    expect(huge.width).toBeLessThanOrEqual(MAX_RASTER_SIDE_PX);
+    expect(huge.width * huge.height).toBeLessThanOrEqual(MAX_RASTER_PIXELS);
+    expect(huge.effectiveDpi).toBeLessThan(300);
+    expect(() => planRasterCanvas({ width: 0, height: 10 }, 200)).toThrow();
+    expect(() => planRasterCanvas({ width: NaN, height: 10 }, 200)).toThrow();
+  });
+
+  it("rejects empty/oversized-canvas data URLs", () => {
+    expect(isValidPngDataUrl("data:,")).toBe(false);
+    expect(isValidPngDataUrl("")).toBe(false);
+    expect(isValidPngDataUrl(null)).toBe(false);
+    expect(
+      isValidPngDataUrl("data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=="),
+    ).toBe(true);
+  });
+
+  it("detects resources an SVG image cannot carry", () => {
+    expect(hasUnflattenableResources(`<img src="data:image/png;base64,x">`)).toBe(false);
+    expect(hasUnflattenableResources(`<img src="https://x.test/a.png">`)).toBe(true);
+    expect(hasUnflattenableResources(`<img src="blob:abc">`)).toBe(true);
+    expect(hasUnflattenableResources(`<canvas width="4"></canvas>`)).toBe(true);
+    expect(hasUnflattenableResources(`<svg><use href="#icon"/></svg>`)).toBe(false);
+    expect(hasUnflattenableResources(`<svg><use href="sprite.svg#i"/></svg>`)).toBe(true);
+    expect(hasUnflattenableResources(`<p>plain card</p>`)).toBe(false);
+  });
+
+  it("strips invalid XML chars and escapes < in var values", () => {
+    expect(stripInvalidXmlChars("a\u0001b\uD800c")).toBe("abc");
+    const svg = buildPrintSheetSvg({
+      sheetHtml: `<div class="print-page">x</div>`,
+      stylesheetCss: [],
+      customProperties: { "--document-ink": "a<b" },
+      widthPx: 100,
+      heightPx: 100,
+    });
+    expect(svg).toContain("a&lt;b");
+    expect(() =>
+      buildPrintSheetSvg({
+        sheetHtml: "<div/>", stylesheetCss: [], customProperties: {},
+        widthPx: 0, heightPx: 100,
+      }),
+    ).toThrow();
+  });
+
+  it("neon builder is self-contained: dark pins and light ink", () => {
+    const svg = buildPrintSheetSvg({
+      sheetHtml: `<div class="print-page">x</div>`,
+      stylesheetCss: [],
+      customProperties: { "--document-ink": "#1f2937" },
+      widthPx: 100,
+      heightPx: 100,
+      skin: { themeId: "neon" },
+    });
+    expect(svg).toContain("--card: #1e293b");
+    expect(svg).toContain("--primary: #93c5fd");
+    expect(svg).toContain("--document-ink: #f1f5f9");
+    const friendly = buildPrintSheetSvg({
+      sheetHtml: `<div class="print-page">x</div>`,
+      stylesheetCss: [],
+      customProperties: {},
+      widthPx: 100,
+      heightPx: 100,
+      skin: { themeId: "neon", friendly: true },
+    });
+    expect(friendly).toContain("--card: #ffffff");
+    // Friendly neon must not leak the skin's dark surfaces.
+    const friendlyDark = buildPrintSheetSvg({
+      sheetHtml: `<div class="print-page">x</div>`,
+      stylesheetCss: [],
+      customProperties: { "--surface": "#1e293b", "--background": "#1e293b" },
+      widthPx: 100,
+      heightPx: 100,
+      skin: { themeId: "neon", friendly: true },
+    });
+    expect(friendlyDark).toContain("--surface: #ffffff");
+    expect(friendlyDark).toContain("--background: #ffffff");
+  });
+
+  it("retries a failed sheet once at lower DPI and reports progress", async () => {
+    const sheets = [{}, {}] as HTMLElement[];
+    const progress: number[] = [];
+    const seenDpi: number[] = [];
+    const results = await rasterizeSheetElements(
+      sheets,
+      {} as HTMLElement,
+      { width: 100, height: 100 },
+      300,
+      async (_sheet, _skin, _dims, dpi) => {
+        seenDpi.push(dpi);
+        if (dpi === 300) throw new Error("OOM");
+        return { dataUrl: "data:image/png;base64,ok", blank: false, dpiUsed: dpi };
+      },
+      undefined,
+      { onProgress: (p) => progress.push(p.done) },
+    );
+    expect(seenDpi).toEqual([300, 200, 300, 200]);
+    expect(results.every((r) => r.dataUrl && r.attempts === 2)).toBe(true);
+    expect(progress).toEqual([1, 2]);
+  });
+
+  it("keeps the failure reason when retry also fails", async () => {
+    const results = await rasterizeSheetElements(
+      [{}] as HTMLElement[],
+      {} as HTMLElement,
+      { width: 100, height: 100 },
+      200,
+      async () => {
+        throw new Error("svg load failed");
+      },
+    );
+    expect(results[0]?.dataUrl).toBeNull();
+    expect(results[0]?.error).toBe("svg load failed");
+    expect(results[0]?.attempts).toBe(2);
   });
 });

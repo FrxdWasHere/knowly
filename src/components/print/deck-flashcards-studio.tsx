@@ -155,11 +155,45 @@ function formatMm(mm: number): string {
   return String(Math.round(mm * 100) / 100);
 }
 
-/** Two animation frames: React has painted by the second one. */
+/** Two animation frames: React has painted by the second one. Raced
+ * against a timeout: rAF never fires in a backgrounded tab, and a
+ * print must not hang (then fire unexpectedly) because of it. */
 function waitForPaint(): Promise<void> {
-  return new Promise<void>((resolve) =>
+  const painted = new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
   );
+  // Visible tab: trust rAF (a 250ms cap can print before React
+  // commits on slow hardware). Hidden tab: rAF never fires, so the
+  // timeout is the only way the run ever settles.
+  if (typeof document === "undefined" || !document.hidden) return painted;
+  return Promise.race([
+    painted,
+    new Promise<void>((resolve) => setTimeout(resolve, 250)),
+  ]);
+}
+
+/** Wait (bounded) for flattened <img> pages to decode before the
+ * print dialog snapshots them — paint alone does not guarantee
+ * multi-megabyte data URLs have decoded on old hardware. */
+async function waitForImageDecode(root: HTMLElement | null): Promise<void> {
+  if (!root) return;
+  const images = Array.from(
+    root.querySelectorAll<HTMLImageElement>(".flashcard-image-page img"),
+  );
+  if (images.length === 0) return;
+  // Batched: decoding every page at once spikes memory on the large
+  // decks this guards. Four at a time, bounded overall.
+  const decodeAll = (async () => {
+    for (let i = 0; i < images.length; i += 4) {
+      await Promise.allSettled(
+        images.slice(i, i + 4).map((img) => img.decode()),
+      );
+    }
+  })();
+  await Promise.race([
+    decodeAll,
+    new Promise((resolve) => setTimeout(resolve, 5000)),
+  ]);
 }
 
 function layoutsMatchForMigration(
@@ -465,6 +499,20 @@ export function DeckFlashcardsStudio({
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
   const [docxWorking, setDocxWorking] = useState(false);
   const [rasterizing, setRasterizing] = useState(false);
+  const [rasterProgress, setRasterProgress] = useState<{
+    done: number;
+    total: number;
+    fallbackCount: number;
+  } | null>(null);
+  /** Sheets that fell back to text: printing pauses for Fred's call
+   * instead of toasting under the modal print dialog. */
+  const [pendingFallback, setPendingFallback] = useState<{
+    count: number;
+    total: number;
+    reason?: string;
+  } | null>(null);
+  const [rasterNote, setRasterNote] = useState<string | null>(null);
+  const userCancelledRunRef = useRef<number | null>(null);
   /**
    * Print-as-image pages: one PNG data URL per sheet (null = that sheet
    * fell back to HTML), set by handlePrint after rasterizing. The paper
@@ -554,32 +602,54 @@ export function DeckFlashcardsStudio({
     }
     activePrintRef.current = { run, controller };
     setRasterizing(true);
+    setRasterProgress({ done: 0, total: sheets.length, fallbackCount: 0 });
+    setPendingFallback(null);
+    setRasterNote(null);
     try {
       const { rasterizeSheetElements } = await import("@/lib/print-rasterize");
       const results = await rasterizeSheetElements(
         sheets as HTMLElement[],
         skin as HTMLElement,
         dims,
-        options.imageDpi ?? 200,
+        normalizePrintImageDpi(options.imageDpi),
         undefined,
         controller.signal,
+        { onProgress: (progress) => isCurrent() && setRasterProgress(progress) },
       );
       // The deck or options changed mid-raster (or a newer print
       // started): these pages describe sheets that no longer exist.
       if (!isCurrent()) return;
       const pages = results.map((result) => result.dataUrl);
-      const fallbackCount = results.filter((result) => result.dataUrl === null).length;
+      const fallbacks = results.filter((result) => result.dataUrl === null);
+      const downscaled = results.filter((result) => result.downscaled).length;
       setImagePages(pages);
-      if (fallbackCount > 0) {
-        toast.warning(
-          `${fallbackCount} sheet${fallbackCount === 1 ? "" : "s"} couldn't be flattened and will print as text instead.`,
+      if (downscaled > 0) {
+        setRasterNote(
+          `${downscaled} sheet${downscaled === 1 ? " was" : "s were"} flattened at a lower resolution to stay within memory limits.`,
         );
       }
-      // Let React paint the <img> pages before the print dialog opens.
       await waitForPaint();
+      if (!isCurrent()) return;
+      if (fallbacks.length > 0) {
+        // Pause: a toast under the modal print dialog is a warning
+        // nobody reads, and mixed image/text output is exactly what
+        // print-as-image exists to avoid. Fred decides.
+        setPendingFallback({
+          count: fallbacks.length,
+          total: results.length,
+          reason: fallbacks.find((result) => result.error)?.error,
+        });
+        return;
+      }
+      await waitForImageDecode(root);
       if (!isCurrent()) return;
       window.print();
     } catch (error) {
+      if (userCancelledRunRef.current === run) {
+        userCancelledRunRef.current = null;
+        setRasterNote("Flattening cancelled — nothing was printed.");
+        return;
+      }
       // A superseded run stays silent: whatever replaced it owns the
       // dialog (and the toast) now.
       if (!isCurrent()) return;
@@ -601,8 +671,23 @@ export function DeckFlashcardsStudio({
       if (activePrintRef.current?.run === run) {
         activePrintRef.current = null;
         setRasterizing(false);
+        setRasterProgress(null);
       }
     }
+  };
+
+  const cancelRasterizing = () => {
+    const active = activePrintRef.current;
+    if (!active) return;
+    userCancelledRunRef.current = active.run;
+    active.controller.abort();
+  };
+
+  const printWithFallbacks = async () => {
+    setPendingFallback(null);
+    await waitForPaint();
+    await waitForImageDecode(studioRef.current);
+    window.print();
   };
 
   // Feature 129 — editable Word cards: same subset / face filter as the
@@ -849,6 +934,8 @@ export function DeckFlashcardsStudio({
     }
     setImagePages(null);
     setRasterizing(false);
+    setRasterProgress(null);
+    setPendingFallback(null);
   }, [options, planSignature]);
 
   // Unmounting supersedes a raster run and aborts a Word export, so
@@ -890,21 +977,74 @@ export function DeckFlashcardsStudio({
                 <Button
                   variant="outline"
                   onClick={() => void handleExportDocx()}
-                  disabled={docxWorking || filteredCards === 0}
+                  disabled={docxWorking || rasterizing || filteredCards === 0}
                 >
                   <FileDown /> {docxWorking ? "Exporting…" : "Word (.docx)"}
                 </Button>
+                {rasterizing && (
+                  <Button variant="outline" onClick={cancelRasterizing}>
+                    Cancel flattening
+                  </Button>
+                )}
                 <Button
                   size="lg"
                   className="shadow-lift"
                   onClick={() => void handlePrint()}
-                  disabled={filteredCards === 0 || rasterizing}
+                  disabled={filteredCards === 0 || docxWorking}
+                  loading={rasterizing}
                 >
-                  <Printer /> {rasterizing ? "Flattening sheets…" : "Print / Save as PDF"}
+                  <Printer />{" "}
+                  {rasterizing
+                    ? rasterProgress
+                      ? `Flattening ${rasterProgress.done} of ${rasterProgress.total}…`
+                      : "Flattening sheets…"
+                    : "Print / Save as PDF"}
                 </Button>
               </div>
             }
           />
+        </div>
+
+        <div className="print-hide">
+          {rasterNote && !pendingFallback && (
+            <p
+              aria-live="polite"
+              className="mx-auto mt-3 max-w-3xl text-sm text-muted-foreground"
+            >
+              {rasterNote}
+            </p>
+          )}
+          {pendingFallback && (
+            <div
+              role="alert"
+              className="mx-auto mt-3 flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border border-border bg-surface/60 p-4 text-sm"
+            >
+              <p className="min-w-56 flex-1">
+                {pendingFallback.count} of {pendingFallback.total} sheet
+                {pendingFallback.total === 1 ? "" : "s"} couldn&apos;t be
+                flattened and will print as normal text instead.
+                {pendingFallback.reason ? ` (${pendingFallback.reason})` : ""}
+              </p>
+              <Button autoFocus onClick={() => void printWithFallbacks()}>
+                Print anyway
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  // Declining must stick: clear the flattened pages
+                  // so a later Ctrl+P prints plain text, not the
+                  // mixed output just declined.
+                  setPendingFallback(null);
+                  setImagePages(null);
+                  setRasterNote(
+                    "Didn't print. The flattened pages were discarded.",
+                  );
+                }}
+              >
+                Don&apos;t print
+              </Button>
+            </div>
+          )}
         </div>
 
         {deck.questions.length === 0 ? (
@@ -1374,6 +1514,14 @@ export function DeckFlashcardsStudio({
                         ))}
                       </div>
                       <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                        {filteredSheets > 100 && (
+                          <span className="mb-1 block font-medium text-foreground">
+                            {filteredSheets} sheets will be flattened one by
+                            one — this can take a while and use a lot of
+                            memory. Consider multi-card, 150 DPI, or a
+                            subset.
+                          </span>
+                        )}
                         Experiment: rasterized text uses system fonts — the card font can&apos;t be
                         carried into the picture — and maths symbols may render with fallback
                         glyphs. If a sheet fails to flatten, it prints as normal text instead.
@@ -1443,14 +1591,20 @@ export function DeckFlashcardsStudio({
                   <div className="anim-fade-in relative">
                     {rasterizing && (
                       <div
-                        aria-hidden
+                        role="progressbar"
+                        aria-label="Flattening sheets"
+                        aria-valuemin={0}
+                        aria-valuemax={rasterProgress?.total ?? filteredSheets}
+                        aria-valuenow={rasterProgress?.done ?? 0}
                         className="print-hide absolute inset-0 z-10 space-y-3 rounded-2xl bg-surface/80 p-6 transition-paper"
                       >
                         <div className="skeleton h-5 w-2/5" />
                         <div className="skeleton h-4 w-3/5" />
                         <div className="skeleton h-40 w-full" />
-                        <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                          Flattening {filteredSheets} sheet{filteredSheets === 1 ? "" : "s"}…
+                        <p className="font-mono text-xs tabular-nums text-muted-foreground">
+                          {rasterProgress
+                            ? `Flattening sheet ${Math.min(rasterProgress.done + 1, rasterProgress.total)} of ${rasterProgress.total}…`
+                            : `Flattening ${filteredSheets} sheet${filteredSheets === 1 ? "" : "s"}…`}
                         </p>
                       </div>
                     )}

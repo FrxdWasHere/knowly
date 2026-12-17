@@ -1802,10 +1802,10 @@ export function DeckFlashcardsPaper({
         .map((dataUrl, index) => (dataUrl ? index : -1))
         .filter((index) => index >= 0)
     : [];
-  // Image pages beyond the plan list (a stale rasterize after the
-  // options changed) still print, after the last sheet, rather than
-  // silently vanishing.
-  const extraImagePages = imageMode ? printImagePages.slice(plans.length) : [];
+  // Image pages beyond the plan list are stale (options changed after
+  // rasterizing): they must not print — appended sheets break duplex
+  // front/back pairing. The studio invalidates on change; this is the
+  // belt to that braces.
 
   return (
     <div
@@ -1871,17 +1871,6 @@ export function DeckFlashcardsPaper({
             </Fragment>
           );
         })}
-        {extraImagePages.map((dataUrl, extraIndex) =>
-          dataUrl ? (
-            <div
-              key={`image-sheet-extra-${extraIndex}`}
-              className="print-only hidden flashcard-image-page"
-              aria-hidden
-            >
-              <img src={dataUrl} alt="" />
-            </div>
-          ) : null,
-        )}
       </div>
     </div>
   );
