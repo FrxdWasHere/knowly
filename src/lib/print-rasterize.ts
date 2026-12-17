@@ -964,14 +964,13 @@ export function buildPrintSheetSvg(input: BuildPrintSheetSvgInput): string {
   // references them on Chromium 109 even after the gradients themselves
   // are resolved below.
   for (const [name, value] of Object.entries(properties)) {
-    properties[name] = stripExternalCssUrls(
-      resolveColorMixInCssValue(value, properties),
-    );
+    properties[name] = stripExternalCssUrls(resolveColorMixInCssValue(value, properties));
   }
   const { html: sheetWithoutStyles, styleTexts } = extractStyleTexts(input.sheetHtml);
   // External url()s cannot load inside an SVG image and only risk
   // canvas taint; strip them (data:/fragment refs stay).
-  const css = [...input.stylesheetCss, ...styleTexts].map(stripExternalCssUrls)
+  const css = [...input.stylesheetCss, ...styleTexts]
+    .map(stripExternalCssUrls)
     .map((text) => resolveColorMixInStylesheet(text, properties).trim())
     .filter(Boolean)
     .join("\n");
@@ -1107,26 +1106,43 @@ export function isValidPngDataUrl(value: unknown): value is string {
 }
 
 /**
- * SVG-as-image is self-contained: non-data <img>, <canvas> bitmaps and
- * external <use> render as nothing, silently. Detect them so the
- * sheet falls back to HTML (which prints them) instead of losing
- * content. Inline SVG and data: images flatten fine.
+ * Inline-style background/mask images: a non-data url() cannot load
+ * inside the SVG image, so the sheet would silently lose it (and in
+ * some engines taint the canvas). Checked against actual `style`
+ * attribute values collected from the sheet copy's elements, never
+ * against serialized markup: card text can literally contain
+ * `style="background:url(x)"`, the serializer leaves quotes unescaped
+ * in text nodes, and a markup scan would false-positive that text
+ * into the HTML fallback.
  */
-export function hasUnflattenableResources(html: string): boolean {
-  if (/<canvas[\s>]/i.test(html)) return true;
-  if (/<(?:iframe|object|embed|video|link)[\s>]/i.test(html)) return true;
-  // Inline-style background/mask images: a non-data url() cannot load
-  // inside the SVG image, so the sheet would silently lose it (and in
-  // some engines taint the canvas). Fall back to HTML, which prints it.
-  for (const match of html.matchAll(/style\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
-    const style = match[1] ?? match[2] ?? "";
+export function hasExternalInlineStyleUrl(
+  styleValues: Iterable<string | null | undefined>,
+): boolean {
+  for (const style of styleValues) {
+    if (!style) continue;
     for (const url of style.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi)) {
       const value = (url[2] ?? "").trim();
       if (value && !/^data:/i.test(value) && !value.startsWith("#")) return true;
     }
   }
+  return false;
+}
+
+/**
+ * SVG-as-image is self-contained: non-data <img>, <canvas> bitmaps and
+ * external <use> render as nothing, silently. Detect them so the
+ * sheet falls back to HTML (which prints them) instead of losing
+ * content. Inline SVG and data: images flatten fine. Inline styles
+ * are checked separately on the DOM (hasExternalInlineStyleUrl), so
+ * literal card text mentioning a style attribute cannot match here.
+ */
+export function hasUnflattenableResources(html: string): boolean {
+  if (/<canvas[\s>]/i.test(html)) return true;
+  if (/<(?:iframe|object|embed|video|link)[\s>]/i.test(html)) return true;
   // SVG <image> elements referencing anything but inline data.
-  for (const match of html.matchAll(/<image\b[^>]*(?:href|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+  for (const match of html.matchAll(
+    /<image\b[^>]*(?:href|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi,
+  )) {
     const href = (match[1] ?? match[2] ?? "").trim();
     if (href && !/^data:/i.test(href)) return true;
   }
@@ -1323,8 +1339,13 @@ export async function rasterizeSheetElement(
   const serializer = new XMLSerializer();
   const sheetCopy = sheet.cloneNode(true) as HTMLElement;
   sheetCopy.querySelectorAll(".print-hide").forEach((node) => node.remove());
+  // Actual style attributes only (root included), read before
+  // serialization so card text cannot pose as a style attribute.
+  const inlineStyles = [sheetCopy, ...sheetCopy.querySelectorAll("*")].map((node) =>
+    node.getAttribute("style"),
+  );
   const sheetHtml = serializer.serializeToString(sheetCopy);
-  if (hasUnflattenableResources(sheetHtml)) {
+  if (hasExternalInlineStyleUrl(inlineStyles) || hasUnflattenableResources(sheetHtml)) {
     return {
       dataUrl: null,
       blank: true,
@@ -1388,8 +1409,7 @@ export async function rasterizeSheetElement(
       return {
         dataUrl: null,
         blank: true,
-        error:
-          "Browser blocked exporting the flattened sheet (tainted canvas)",
+        error: "Browser blocked exporting the flattened sheet (tainted canvas)",
         dpiUsed: plan.effectiveDpi,
         downscaled: plan.downscaled,
         attempts: 1,

@@ -15,6 +15,7 @@ import {
   collectCustomProperties,
   collectSameOriginStylesheetCss,
   extractStyleTexts,
+  hasExternalInlineStyleUrl,
   hasUnflattenableResources,
   isBlankPixelData,
   isValidPngDataUrl,
@@ -594,9 +595,7 @@ describe("robustness guards (plant-tested)", () => {
     expect(isValidPngDataUrl("data:,")).toBe(false);
     expect(isValidPngDataUrl("")).toBe(false);
     expect(isValidPngDataUrl(null)).toBe(false);
-    expect(
-      isValidPngDataUrl("data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=="),
-    ).toBe(true);
+    expect(isValidPngDataUrl("data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==")).toBe(true);
   });
 
   it("detects resources an SVG image cannot carry", () => {
@@ -607,20 +606,21 @@ describe("robustness guards (plant-tested)", () => {
     expect(hasUnflattenableResources(`<svg><use href="#icon"/></svg>`)).toBe(false);
     expect(hasUnflattenableResources(`<svg><use href="sprite.svg#i"/></svg>`)).toBe(true);
     expect(hasUnflattenableResources(`<p>plain card</p>`)).toBe(false);
-    expect(
-      hasUnflattenableResources(
-        `<div style="background-image: url(https://x.test/bg.png)">x</div>`,
-      ),
-    ).toBe(true);
-    expect(
-      hasUnflattenableResources(
-        `<div style="background-image: url(data:image/png;base64,AAA)">x</div>`,
-      ),
-    ).toBe(false);
-    expect(
-      hasUnflattenableResources(`<svg><image href="https://x.test/a.png"/></svg>`),
-    ).toBe(true);
+    // Literal card text mentioning a style attribute is text, not a
+    // resource: the serializer leaves quotes unescaped in text nodes,
+    // so this must not false-positive into the HTML fallback.
+    expect(hasUnflattenableResources(`<p>style="background:url(x)"</p>`)).toBe(false);
+    expect(hasUnflattenableResources(`<svg><image href="https://x.test/a.png"/></svg>`)).toBe(true);
     expect(hasUnflattenableResources(`<link rel="stylesheet" href="x.css">`)).toBe(true);
+  });
+
+  it("detects external URLs in actual style attribute values", () => {
+    expect(hasExternalInlineStyleUrl(["background-image: url(https://x.test/bg.png)"])).toBe(true);
+    expect(hasExternalInlineStyleUrl(["background-image: url(data:image/png;base64,AAA)"])).toBe(
+      false,
+    );
+    expect(hasExternalInlineStyleUrl(["fill: url(#grad)", null, undefined, ""])).toBe(false);
+    expect(hasExternalInlineStyleUrl([])).toBe(false);
   });
 
   it("encodes the sheet SVG as a data URL, never a blob URL", () => {
