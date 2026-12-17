@@ -41,6 +41,7 @@ import { CustomPaperControl } from "@/components/print/custom-paper-control";
 import { FontSizeDropdown } from "@/components/print/font-size-dropdown";
 import {
   DeckFlashcardsPaper,
+  buildFlashcardSheets,
   defaultDeckFlashcardsOptions,
   defaultDuplexFlipFor,
   flashcardFontPx,
@@ -523,6 +524,8 @@ export function DeckFlashcardsStudio({
   const [imagePages, setImagePages] = useState<(string | null)[] | null>(null);
   const studioRef = useRef<HTMLDivElement | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
+  const [vectorWorking, setVectorWorking] = useState(false);
+  const [vectorProgress, setVectorProgress] = useState<string | null>(null);
   /**
    * Print run token: every raster run captures the current value, and
    * anything that would make its pages stale — an options or deck
@@ -692,6 +695,41 @@ export function DeckFlashcardsStudio({
 
   // Feature 129 — editable Word cards: same subset / face filter as the
   // print preview, front and back as table columns with dashed cut borders.
+
+  // Vector PDF: text drawn directly, no DOM/raster — spools in
+  // seconds where browser print of dense sheets crawls. Refuses
+  // decks the core font would garble (symbols/LaTeX) instead.
+  const handleExportVectorPdf = async () => {
+    if (vectorWorking) return;
+    const sheets = buildFlashcardSheets(deck, options);
+    const { exportFlashcardsVectorPdf, vectorPdfEligibility } =
+      await import("@/lib/flashcard-vector-pdf");
+    const eligibility = vectorPdfEligibility(sheets);
+    if (!eligibility.ok) {
+      toast.error(eligibility.reason);
+      return;
+    }
+    setVectorWorking(true);
+    try {
+      const result = await exportFlashcardsVectorPdf({
+        deckTitle: deck.title,
+        sheets,
+        sheetWmm: dims.width * (25.4 / 96),
+        sheetHmm: dims.height * (25.4 / 96),
+        onProgress: (done, total) => setVectorProgress(`Building PDF… ${done}/${total} sheets`),
+      });
+      toast.success(
+        `Vector PDF ready: ${result.pages} pages, ${Math.max(1, Math.round(result.bytes / 1024))} KB. Print at 100% / actual size.`,
+      );
+    } catch (error) {
+      console.error("Vector PDF export failed:", error);
+      toast.error("Couldn't build the vector PDF — Print / Save as PDF still works.");
+    } finally {
+      setVectorWorking(false);
+      setVectorProgress(null);
+    }
+  };
+
   const handleExportDocx = async () => {
     // A new export supersedes one still running; unmount aborts too
     // (see the cleanup effect below). Without this the signal was
@@ -986,6 +1024,14 @@ export function DeckFlashcardsStudio({
                     Cancel flattening
                   </Button>
                 )}
+                <Button
+                  variant="outline"
+                  onClick={() => void handleExportVectorPdf()}
+                  disabled={vectorWorking || filteredCards === 0}
+                  title="Fast vector PDF, print at 100% / actual size"
+                >
+                  <FileDown /> {vectorWorking ? (vectorProgress ?? "Building PDF…") : "Vector PDF (fast)"}
+                </Button>
                 <Button
                   size="lg"
                   className="shadow-lift"
