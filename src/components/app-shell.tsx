@@ -509,8 +509,8 @@ export function AppShell({
     density === "compact"
       ? "p-4 sm:p-5 lg:p-6"
       : density === "spacious"
-        ? "p-6 sm:p-9 lg:p-14"
-        : "p-5 sm:p-7 lg:p-10";
+        ? "p-5 sm:p-9 lg:p-14"
+        : "p-4 sm:p-7 lg:p-10";
   const wallpaper = useWallpaperUrl(state.settings.wallpaper);
   /** Mobile "More" popover: controlled, so it can close on an outside tap,
    *  Escape, or navigation. The old bare details element only closed when a
@@ -580,21 +580,21 @@ export function AppShell({
     return <main>{children}</main>;
   }
   const mobilePillClass =
-    "press inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-primary data-[status=active]:text-primary-foreground";
+    "press relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold leading-tight text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-primary data-[status=active]:text-primary-foreground";
   const mobileMoreItemClass =
-    "press flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground data-[status=active]:bg-surface-2 data-[status=active]:font-semibold data-[status=active]:text-foreground";
+    "press relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground data-[status=active]:bg-surface-2 data-[status=active]:font-semibold data-[status=active]:text-foreground";
   const renderMobileItem = (item: NavItem, key: string, className: string) => {
     const label = (
       <>
         <item.icon className="size-4 shrink-0" />
         <span className="truncate">{item.label}</span>
         {item.to === "/review" && dueCount > 0 && (
-          <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-primary/15 px-1 text-[10px] font-bold tabular-nums text-primary">
+          <span className="absolute right-2 top-1 inline-grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold tabular-nums text-primary-foreground">
             {dueCount > 99 ? "99+" : dueCount}
           </span>
         )}
         {item.to === "/friends" && pendingFriendRequests > 0 && (
-          <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold tabular-nums text-destructive-foreground">
+          <span className="absolute right-2 top-1 inline-grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold tabular-nums text-destructive-foreground">
             {pendingFriendRequests > 99 ? "99+" : pendingFriendRequests}
           </span>
         )}
@@ -619,7 +619,7 @@ export function AppShell({
   };
 
   return (
-    <div className="workspace relative flex min-h-screen w-full">
+    <div className="workspace relative flex min-h-dvh w-full">
       {/* Keyboard/screen-reader skip link (audit item 18): first tab
           stop, visible only on focus. */}
       <a
@@ -861,7 +861,7 @@ export function AppShell({
       </aside>
 
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-3 z-30 mx-3 mt-3 flex min-h-14 flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 shadow-sheet sm:mx-4 md:mx-5 md:px-4 lg:mx-6">
+        <header className="sticky top-[max(0.75rem,env(safe-area-inset-top))] z-30 mx-3 mt-[max(0.75rem,env(safe-area-inset-top))] flex min-h-14 flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 shadow-sheet sm:mx-4 md:mx-5 md:px-4 lg:mx-6">
           <div className="flex min-w-0 shrink-0 items-center gap-2 md:hidden">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-surface-2">
               <Logo className="size-5 rounded-md" />
@@ -911,11 +911,11 @@ export function AppShell({
                     Ctrl K
                   </kbd>
                 </button>
-                <span className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-surface-2 px-3 py-2 text-xs font-semibold min-[480px]:inline-flex">
+                <span className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-surface-2 px-3 py-2 text-xs font-semibold min-[720px]:inline-flex">
                   <Flame className="size-3.5 text-primary" />
                   {state.progress.streak} day
                 </span>
-                <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 py-2 text-xs font-semibold min-[480px]:inline-flex">
+                <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 py-2 text-xs font-semibold min-[720px]:inline-flex">
                   <Zap className="size-3.5 text-primary" />
                   <span className="max-w-[20vw] truncate">
                     {state.progress.lifetimeXp.toLocaleString()} XP
@@ -1000,97 +1000,101 @@ export function AppShell({
           </div>
         </header>
 
-        {activeCourse ? (
+        {activeCourse && (
           <CourseMobileBar course={activeCourse} pathname={pathname} search={search} />
-        ) : (
-          <div className="print-hide relative md:hidden">
-            <nav
-              aria-label="Main navigation"
-              className="relative mx-3 mt-2 flex gap-1 overflow-x-auto rounded-2xl border border-border bg-surface p-1.5 shadow-sheet"
-            >
-              {mobilePrimaryItems.map((item) =>
-                renderMobileItem(item, `${item.to}-${item.label}`, mobilePillClass),
-              )}
-              {showMobileMore && (
-                <button
-                  ref={moreTriggerRef}
-                  type="button"
-                  aria-expanded={moreOpen}
-                  aria-controls="mobile-more-menu"
-                  aria-label="More navigation options"
-                  onClick={() => setMoreOpen((open) => !open)}
-                  className={cn(mobilePillClass, "px-2.5")}
-                >
-                  More
-                  <ChevronDown
-                    className={cn("size-3.5 transition-transform", moreOpen && "rotate-180")}
-                  />
-                </button>
-              )}
-            </nav>
-            {moreOpen && (
-              <div
-                ref={moreMenuRef}
-                id="mobile-more-menu"
-                onClick={(event) => {
-                  if (!(event.target instanceof Element)) return;
-                  // The text-size stepper lives in this menu and needs
-                  // several taps in a row — keep the menu open for it.
-                  if (event.target.closest("[data-keep-menu-open]")) return;
-                  if (event.target.closest("a, button")) {
-                    setMoreOpen(false);
-                  }
-                }}
-                className="anim-fade-in absolute right-3 top-[calc(100%+0.5rem)] z-50 max-h-[calc(100dvh-5rem)] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-[24px] border border-border bg-surface p-2.5 text-foreground shadow-float"
-              >
-                {visibleNavGroups.map((group) => {
-                  if (!group.items.length) return null;
-                  return (
-                    <section key={group.id} className="py-1">
-                      <h2 className="eyebrow px-3 pb-1.5 pt-2.5">{group.label}</h2>
-                      <div className="space-y-0.5">
-                        {group.items.map((item) =>
-                          renderMobileItem(
-                            item,
-                            `${group.id}-${item.to}-${item.label}`,
-                            mobileMoreItemClass,
-                          ),
-                        )}
-                      </div>
-                    </section>
-                  );
-                })}
-                {/* App text size, same setting as Settings → Appearance →
-                    Font scale. A− / A+ here so it is one tap away on a
-                    phone instead of buried in Settings. */}
-                <section className="mt-1 border-t border-border py-1">
-                  <h2 className="eyebrow px-3 pb-1.5 pt-2.5">Text size</h2>
-                  <div className="px-3 py-1">
-                    <FontSizeStepper
-                      value={state.settings.fontScale}
-                      onChange={(fontScale) => updateSettings({ fontScale })}
-                    />
-                    <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                      App text size — also in Settings → Appearance.
-                    </p>
-                  </div>
-                </section>
-              </div>
-            )}
-          </div>
         )}
+        <div className="print-hide fixed inset-x-0 bottom-0 z-40 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:hidden">
+          <nav
+            aria-label="Main navigation"
+            className="mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-1 rounded-2xl border border-border bg-surface p-1.5 shadow-float"
+          >
+            {mobilePrimaryItems.map((item) =>
+              renderMobileItem(item, `${item.to}-${item.label}`, mobilePillClass),
+            )}
+            {showMobileMore && (
+              <button
+                ref={moreTriggerRef}
+                type="button"
+                aria-expanded={moreOpen}
+                aria-controls="mobile-more-menu"
+                aria-label="More navigation options"
+                onClick={() => setMoreOpen((open) => !open)}
+                className={mobilePillClass}
+              >
+                More
+                <ChevronDown
+                  className={cn("size-3.5 transition-transform", moreOpen && "rotate-180")}
+                />
+              </button>
+            )}
+          </nav>
+          {moreOpen && (
+            <div
+              ref={moreMenuRef}
+              id="mobile-more-menu"
+              onClick={(event) => {
+                if (!(event.target instanceof Element)) return;
+                // The text-size stepper lives in this menu and needs
+                // several taps in a row — keep the menu open for it.
+                if (event.target.closest("[data-keep-menu-open]")) return;
+                if (event.target.closest("a, button")) {
+                  setMoreOpen(false);
+                }
+              }}
+              className="anim-fade-in fixed left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] bottom-[calc(var(--mobile-nav-clearance)+0.75rem)] z-50 max-h-[calc(100dvh-var(--mobile-nav-clearance)-env(safe-area-inset-top)-1.5rem)] overflow-y-auto overscroll-contain rounded-[24px] border border-border bg-surface p-2.5 text-foreground shadow-float"
+            >
+              {visibleNavGroups.map((group) => {
+                if (!group.items.length) return null;
+                return (
+                  <section key={group.id} className="py-1">
+                    <h2 className="eyebrow px-3 pb-1.5 pt-2.5">{group.label}</h2>
+                    <div className="space-y-0.5">
+                      {group.items.map((item) =>
+                        renderMobileItem(
+                          item,
+                          `${group.id}-${item.to}-${item.label}`,
+                          mobileMoreItemClass,
+                        ),
+                      )}
+                    </div>
+                  </section>
+                );
+              })}
+              {/* App text size, same setting as Settings → Appearance →
+                  Font scale. A− / A+ here so it is one tap away on a
+                  phone instead of buried in Settings. */}
+              <section className="mt-1 border-t border-border py-1">
+                <h2 className="eyebrow px-3 pb-1.5 pt-2.5">Text size</h2>
+                <div className="px-3 py-1">
+                  <FontSizeStepper
+                    value={state.settings.fontScale}
+                    onChange={(fontScale) => updateSettings({ fontScale })}
+                  />
+                  <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                    App text size — also in Settings → Appearance.
+                  </p>
+                </div>
+              </section>
+            </div>
+          )}
+        </div>
 
         <main
           id="main-content"
           tabIndex={-1}
           key={pathname}
           data-full-bleed={fullBleed ? true : undefined}
-          className={cn("anim-fade-up flex-1", fullBleed ? "flex min-h-0 flex-col p-0" : pad)}
+          className={cn(
+            "anim-fade-up flex-1",
+            fullBleed
+              ? "flex min-h-0 flex-col p-0 pb-[calc(var(--mobile-nav-clearance)+0.75rem)] md:pb-0"
+              : pad,
+          )}
         >
           {children}
         </main>
         {!fullBleed && (
-          <footer className="print-hide px-4 py-8 text-center md:px-8">
+          <footer className="print-hide px-4 pb-[calc(var(--mobile-nav-clearance)+2rem)] pt-8 text-center md:px-8 md:pb-8">
             <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 border-t border-border pt-8">
               <BugReportForm />
               <CopyrightNotice />
@@ -1444,7 +1448,7 @@ function CourseMobileBar({
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
-        className="press flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left"
+        className="press relative flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left"
       >
         <span
           className="grid size-9 shrink-0 place-items-center rounded-xl text-lg"
@@ -1505,7 +1509,7 @@ export function PageHeader({
   eyebrow?: ReactNode;
 }) {
   return (
-    <div className="anim-fade-up mb-10 flex flex-col gap-5 border-b border-border pb-8 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
+    <div className="anim-fade-up mb-6 flex flex-col gap-4 border-b border-border pb-6 sm:mb-10 sm:gap-5 sm:pb-8 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
       <div className="min-w-0 flex-1">
         <span aria-hidden className="mb-5 block h-1 w-10 rounded-full bg-primary" />
         {eyebrow && <p className="eyebrow mb-3">{eyebrow}</p>}

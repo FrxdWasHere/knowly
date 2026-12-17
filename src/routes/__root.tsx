@@ -135,9 +135,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      {
+        name: "viewport",
+        content:
+          "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
+      },
       { title: "Knowly — A study app that gets you" },
-      // Warm daylight paper, matching the --background token.
+      // Warm daylight paper, matching the --background token. One
+      // meta, rewritten by the theme bootstrap / applyThemeToRoot to
+      // the APPLIED theme — a prefers-color-scheme split would follow
+      // the OS and leak a light chrome strip over an in-app dark UI.
       { name: "theme-color", content: "#FCF9F3" },
       {
         name: "description",

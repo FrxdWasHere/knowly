@@ -426,6 +426,42 @@
        `clip` (unlike `hidden`) does not turn the body into a scroll container,
        so sticky headers keep working. */
     overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overscroll-behavior-y: none;
+  }
+
+  /* Touch: no 300ms delay / double-tap zoom on controls, momentum
+     scrolling in overflow regions on old mobile Safari. */
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  label {
+    touch-action: manipulation;
+  }
+  @media screen and (max-width: 767px) {
+    /* Wide prose tables scroll inside their card instead of widening
+       the page. Scoped to markdown/prose so app/print tables keep
+       their table layout. */
+    :is(.prose, .markdown, .module-markdown) table {
+      display: block;
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    img,
+    video,
+    iframe {
+      max-width: 100%;
+    }
+    pre {
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
   }
 
   h1,
@@ -511,6 +547,23 @@
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+
+  /* Loading spinners still spin in Potato Mode — a frozen spinner
+     reads as a hung app. Inside @layer base with the blanket rule
+     above: an unlayered !important would lose to it (important
+     declarations reverse cascade-layer order). Scoped to
+     no-preference so an OS reduced-motion request still stops the
+     loop: this layered !important would otherwise beat the
+     unlayered prefers-reduced-motion rule below. The :not() does the
+     same for the in-app Reduced motion setting: Potato Mode forces
+     .reduce-motion on either way, so theme-dom.ts paints the explicit
+     setting as its own .reduce-motion-explicit class and this
+     exception must not override it. */
+  @media (prefers-reduced-motion: no-preference) {
+    .potato-mode:not(.reduce-motion-explicit) .animate-spin {
+      animation: spin 1s linear infinite !important;
+    }
   }
 
   .potato-mode body,
@@ -1294,12 +1347,16 @@
  * Buttons, inputs and selects share these tokens so a row never mixes heights
  * and the compact / regular / large preference moves everything together.
  * Small screens get a taller default target; the preference still wins. */
-@media (max-width: 639px) {
+@media (max-width: 767px) {
   :root {
-    --control-h-sm: 2.5rem;
-    --control-h: 2.875rem;
-    --control-h-lg: 3.375rem;
-    --control-icon: 2.875rem;
+    /* max(44px, …): rem tracks the scaled root font size, so at
+       fontScale 0.85 a bare 2.875rem target shrinks to ~39px and
+       breaks the phone touch floor. The px floor holds; larger
+       font scales still grow the target. */
+    --control-h-sm: max(44px, 2.75rem);
+    --control-h: max(44px, 2.875rem);
+    --control-h-lg: max(44px, 3.375rem);
+    --control-icon: max(44px, 2.875rem);
     --control-px: 1.25rem;
     --control-px-lg: 1.75rem;
   }
@@ -1329,6 +1386,23 @@
   --control-fs-sm: 0.9375rem;
   --control-fs: 1.0625rem;
   --control-fs-lg: 1.125rem;
+}
+
+/* Phone touch floor wins over the button-size preference. After the
+   data-btn blocks above: equal specificity, so source order decides —
+   before them, data-btn="lg" dropped --control-h-sm to 2.625rem. */
+@media (max-width: 767px) {
+  :root[data-btn="sm"],
+  :root[data-btn="lg"] {
+    --control-h-sm: max(44px, 2.75rem);
+    --control-h: max(44px, 2.875rem);
+    --control-icon: max(44px, 2.875rem);
+  }
+  /* Compact's large height (3rem) also dips under the floor at low
+     font scale; large's 3.625rem does not, so floor sm only. */
+  :root[data-btn="sm"] {
+    --control-h-lg: max(44px, 3rem);
+  }
 }
 
 /* Strong focus indicators (Settings > Accessibility). */
@@ -3919,5 +3993,58 @@
   }
   .heatmap-cell {
     rx: 2.5;
+  }
+}
+
+@media (max-width: 767px) {
+  /* Toasts sit above the bottom thumb nav on phones. The root toaster
+     is top-right, so top must be cleared or both offsets stretch the
+     fixed container over the screen and block taps. */
+  [data-sonner-toaster] {
+    top: auto !important;
+    bottom: calc(5.75rem + env(safe-area-inset-bottom)) !important;
+  }
+  /* iOS Safari zooms focused fields under 16px; keep every editable
+     field at 16px on phones regardless of density/font settings.
+     Unlayered on purpose: inside @layer base the Input/Textarea
+     utilities (text-base, sm:text-[15px]) would win over this floor. */
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1rem);
+  }
+}
+
+:root {
+  --mobile-nav-clearance: calc(4.375rem + max(0.75rem, env(safe-area-inset-bottom)));
+}
+html {
+  scroll-padding-top: 5.5rem;
+  overscroll-behavior-y: none;
+}
+@media (max-width: 767px) {
+  /* Focused/anchored content clears the fixed bottom nav. */
+  html {
+    scroll-padding-bottom: calc(var(--mobile-nav-clearance) + 1rem);
+  }
+}
+@media (hover: none) {
+  .block-hover:hover,
+  .hover-lift:hover,
+  .sticker-card:hover,
+  .lesson-node:hover {
+    transform: none;
+  }
+}
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-delay: 0ms !important;
+  transition-delay: 0ms !important;
+}
+@media print {
+  :is(.prose, .markdown, .module-markdown) table {
+    display: table;
+    overflow: visible;
   }
 }

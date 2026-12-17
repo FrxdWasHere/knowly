@@ -167,6 +167,16 @@ let savedLocalStorage: unknown;
 function installFakeDom(pathname: string, prefersDark: boolean, withMatchMedia = true) {
   const root = makeFakeRoot();
   const storage = makeFakeStorage();
+  // applyThemeToRoot and the bootstrap script both look up the
+  // theme-color meta; without querySelector the optional chain never
+  // gets a chance to guard anything and the call throws.
+  const themeColorAttrs = new Map<string, string>();
+  const themeColorMeta = {
+    setAttribute: (name: string, value: string) => {
+      themeColorAttrs.set(name, value);
+    },
+    getAttribute: (name: string) => themeColorAttrs.get(name) ?? null,
+  };
   const listeners = new Map<string, Set<(event: unknown) => void>>();
   const fakeWindow = {
     location: { pathname },
@@ -189,11 +199,15 @@ function installFakeDom(pathname: string, prefersDark: boolean, withMatchMedia =
   savedWindow = g.window;
   savedLocation = g.location;
   savedLocalStorage = g.localStorage;
-  g.document = { documentElement: root };
+  g.document = {
+    documentElement: root,
+    querySelector: (selector: string) =>
+      selector === 'meta[name="theme-color"]' ? themeColorMeta : null,
+  };
   g.window = fakeWindow;
   g.location = { pathname };
   g.localStorage = storage;
-  return { root, storage, window: fakeWindow };
+  return { root, storage, window: fakeWindow, themeColorMeta };
 }
 
 function restoreDom() {
@@ -274,17 +288,19 @@ describe("theme resolution", () => {
   });
 
   it("applyThemeToRoot applies the dark class for dark settings", () => {
-    const { root } = installFakeDom("/", false);
+    const { root, themeColorMeta } = installFakeDom("/", false);
     applyThemeToRoot(darkSettings());
     expect(root.classList.contains("dark")).toBe(true);
     expect(root.classList.contains("light")).toBe(false);
+    expect(themeColorMeta.getAttribute("content")).toBe("#151310");
   });
 
   it("applyThemeToRoot applies the light class for light settings", () => {
-    const { root } = installFakeDom("/", false);
+    const { root, themeColorMeta } = installFakeDom("/", false);
     applyThemeToRoot(lightSettings());
     expect(root.classList.contains("light")).toBe(true);
     expect(root.classList.contains("dark")).toBe(false);
+    expect(themeColorMeta.getAttribute("content")).toBe("#FCF9F3");
   });
 
   it("applyThemeToRoot resolves system from the OS preference", () => {
@@ -692,6 +708,80 @@ describe("Potato Mode: barebones setting", () => {
     expect(root.classList.contains("reduce-motion")).toBe(false);
   });
 
+  it("resolveTheme keeps the explicit Reduced motion setting separate", () => {
+    // Potato Mode forces the combined reducedMotion on, but the explicit
+    // signal must still say whether the user chose it — the Potato
+    // spinner exception keys off the explicit class.
+    expect(resolveTheme({ ...potatoSettings(), reducedMotion: false }).explicitReducedMotion).toBe(
+      false,
+    );
+    expect(resolveTheme({ ...potatoSettings(), reducedMotion: true }).explicitReducedMotion).toBe(
+      true,
+    );
+    expect(resolveTheme({ ...lightSettings(), reducedMotion: true }).explicitReducedMotion).toBe(
+      true,
+    );
+  });
+
+  it("applyThemeToRoot paints reduce-motion-explicit only for the explicit setting", () => {
+    const { root } = installFakeDom("/", false);
+    applyThemeToRoot({ ...potatoSettings(), reducedMotion: false });
+    expect(root.classList.contains("potato-mode")).toBe(true);
+    expect(root.classList.contains("reduce-motion")).toBe(true);
+    expect(root.classList.contains("reduce-motion-explicit")).toBe(false);
+    applyThemeToRoot({ ...potatoSettings(), reducedMotion: true });
+    expect(root.classList.contains("reduce-motion-explicit")).toBe(true);
+    // Turning the explicit setting off while Potato stays on restores
+    // the spinner exception without a reload.
+    applyThemeToRoot({ ...potatoSettings(), reducedMotion: false });
+    expect(root.classList.contains("reduce-motion-explicit")).toBe(false);
+    expect(root.classList.contains("reduce-motion")).toBe(true);
+  });
+
+  it("bootstrap: potato-only cache does not paint reduce-motion-explicit", () => {
+    const { root, storage } = installFakeDom("/", false);
+    storage.setItem(
+      THEME_CACHE_KEY,
+      JSON.stringify({
+        ...resolveTheme({ ...potatoSettings(), reducedMotion: false }),
+        mode: "light",
+        theme: "light",
+      }),
+    );
+    (0, eval)(THEME_BOOTSTRAP_SCRIPT);
+    expect(root.classList.contains("potato-mode")).toBe(true);
+    expect(root.classList.contains("reduce-motion")).toBe(true);
+    expect(root.classList.contains("reduce-motion-explicit")).toBe(false);
+  });
+
+  it("bootstrap: explicit Reduced motion cache paints reduce-motion-explicit", () => {
+    const { root, storage } = installFakeDom("/", false);
+    storage.setItem(
+      THEME_CACHE_KEY,
+      JSON.stringify({
+        ...resolveTheme({ ...potatoSettings(), reducedMotion: true }),
+        mode: "light",
+        theme: "light",
+      }),
+    );
+    (0, eval)(THEME_BOOTSTRAP_SCRIPT);
+    expect(root.classList.contains("reduce-motion-explicit")).toBe(true);
+  });
+
+  it("bootstrap: old cache without the explicit field is treated as explicit", () => {
+    const { root, storage } = installFakeDom("/", false);
+    const cached = {
+      ...resolveTheme({ ...potatoSettings(), reducedMotion: false }),
+      mode: "light",
+      theme: "light",
+    } as Record<string, unknown>;
+    delete cached.explicitReducedMotion;
+    storage.setItem(THEME_CACHE_KEY, JSON.stringify(cached));
+    (0, eval)(THEME_BOOTSTRAP_SCRIPT);
+    // Conservative until the first applyThemeToRoot rewrites the cache.
+    expect(root.classList.contains("reduce-motion-explicit")).toBe(true);
+  });
+
   it("composes with light mode: light and potato-mode at once", () => {
     const { root } = installFakeDom("/", false);
     applyThemeToRoot({ ...lightSettings(), potatoMode: true });
@@ -709,7 +799,7 @@ describe("Potato Mode: barebones setting", () => {
   });
 
   it("bootstrap script paints a cached Potato Mode before hydration", () => {
-    const { root, storage } = installFakeDom("/", false);
+    const { root, storage, themeColorMeta } = installFakeDom("/", false);
     storage.setItem(
       THEME_CACHE_KEY,
       JSON.stringify({ ...resolveTheme(potatoSettings()), mode: "light", theme: "light" }),
@@ -718,6 +808,7 @@ describe("Potato Mode: barebones setting", () => {
     expect(root.classList.contains("potato-mode")).toBe(true);
     expect(root.classList.contains("reduce-motion")).toBe(true);
     expect(root.classList.contains("light")).toBe(true);
+    expect(themeColorMeta.getAttribute("content")).toBe("#FCF9F3");
   });
 
   it("bootstrap script does not add potato-mode for a cached theme without it", () => {
