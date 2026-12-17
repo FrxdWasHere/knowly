@@ -330,6 +330,10 @@ interface ChunkTable {
       data: { generation: string; created_at: string }[] | null;
       error: { message: string; code?: string } | null;
     }> & {
+      limit: (count: number) => PromiseLike<{
+        data: { generation: string }[] | null;
+        error: { message: string; code?: string } | null;
+      }>;
       eq: (
         column: string,
         value: string,
@@ -449,100 +453,63 @@ async function readChunks(userId: string, generation: string): Promise<string[]>
 const CHUNK_RECLAIM_GRACE_MS = 15 * 60 * 1000;
 
 /**
- * Which generations may be deleted: every generation except the live
- * one whose newest chunk is older than the grace cutoff. Pure, so the
- * safety rule is unit-testable without a database.
- */
-export function generationsToReclaim(
-  rows: { generation: string; created_at: string }[],
-  liveGeneration: string | null,
-  cutoffMs: number,
-): string[] {
-  const newestByGeneration = new Map<string, number>();
-  for (const row of rows) {
-    const created = Date.parse(row.created_at);
-    if (!Number.isFinite(created)) continue;
-    newestByGeneration.set(
-      row.generation,
-      Math.max(newestByGeneration.get(row.generation) ?? 0, created),
-    );
-  }
-  return [...newestByGeneration.entries()]
-    .filter(([generation, newest]) => generation !== liveGeneration && newest < cutoffMs)
-    .map(([generation]) => generation);
-}
-
-async function liveGeneration(userId: string): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("user_app_state")
-    .select("payload")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) throw error;
-  const manifest = data ? unwrapSyncManifest(data.payload) : null;
-  return manifest?.storage === "chunks" ? (manifest.generation ?? null) : null;
-}
-
-/**
  * Reclaims obsolete chunk generations: everything except the live
  * generation and generations still within the grace window (concurrent
  * staging). Runs before an upload so quota held by obsolete or
  * abandoned generations is freed first, and after a manifest flip.
- * The database function serializes against manifest flips with the
- * same advisory lock the format guard takes, and re-reads the live
- * generation inside that lock; the client-side path is the fallback
- * for a database where the updated migration has not run yet, and it
- * applies the same live-generation + grace rule. With `force` (erase)
- * the grace window is skipped but the live generation is still
- * preserved, and failures throw instead of being swallowed.
+ *
+ * Deletion happens ONLY in the database function: it takes the same
+ * advisory lock as the format guard and re-reads the live generation
+ * inside that lock, so the live-generation guarantee holds at deletion
+ * time. A client-side fallback (read the live pointer, then delete in
+ * separate requests) cannot make that guarantee — another device can
+ * publish a staged generation between the read and the delete, and the
+ * fallback would delete the new live backup — so there is none. The
+ * expected account is passed so a session switch mid-erase cannot
+ * retarget the sweep at the new account while the caller credits the
+ * old one.
+ *
+ * When the function is unavailable (updated migration not re-run yet):
+ * routine cleanup is deferred to a later sync, and forced cleanup
+ * (erase) throws so erasure is never reported on an unproven sweep —
+ * unless the chunk table itself does not exist, in which case there
+ * is nothing to delete. Server time decides the grace window, so
+ * device-clock skew cannot make erase skip recent generations.
  */
-async function reclaimObsoleteChunks(
+export async function reclaimObsoleteChunks(
   userId: string,
   options: { force?: boolean } = {},
 ): Promise<void> {
   const graceSeconds = options.force ? 0 : CHUNK_RECLAIM_GRACE_MS / 1000;
   const { error } = await (supabase as unknown as PruneRpc).rpc("prune_user_app_state_chunks", {
     p_grace_seconds: graceSeconds,
+    p_expected_user: userId,
   });
   if (!error) return;
-  if (options.force) {
-    // Erase must not report success on a fallback that cannot prove
-    // deletion; still try the client path, then surface any failure.
-    await reclaimObsoleteChunksClientSide(userId, options);
-    return;
-  }
-  try {
-    await reclaimObsoleteChunksClientSide(userId, options);
-  } catch {
-    /* best-effort; the next sync retries the reclaim */
-  }
+  if (!options.force) return; // deferred; the next sync retries
+  const { error: probeError } = await chunkTable()
+    .select("generation")
+    .eq("user_id", userId)
+    .limit(1);
+  if (probeError && isMissingChunkTable(probeError)) return;
+  throw new Error(
+    "The cloud copy was emptied, but its old backup parts could not be deleted yet " +
+      `(${error.message}). Run migration 20261217110000_unlimited_sync_chunks.sql in ` +
+      "Supabase once, then erase again to finish — your local library was left untouched.",
+  );
 }
 
-async function reclaimObsoleteChunksClientSide(
-  userId: string,
-  options: { force?: boolean } = {},
-): Promise<void> {
-  const live = await liveGeneration(userId);
-  const { data, error } = await chunkTable().select("generation, created_at").eq("user_id", userId);
-  if (error) {
-    if (isMissingChunkTable(error)) return;
-    throw new Error(`Cloud sync could not clean up old backups: ${error.message}`);
-  }
-  const cutoff = options.force ? Date.now() + 60_000 : Date.now() - CHUNK_RECLAIM_GRACE_MS;
-  for (const generation of generationsToReclaim(data ?? [], live, cutoff)) {
-    const { error: deleteError } = (await chunkTable()
-      .delete()
-      .eq("user_id", userId)
-      .eq("generation", generation)) as {
-      error: { message: string } | null;
-    };
-    if (deleteError) {
-      throw new Error(`Cloud sync could not clean up old backups: ${deleteError.message}`);
-    }
-  }
-}
-
-/** Removes a staged generation this device uploaded but never committed. */
+/**
+ * Removes a staged generation this device uploaded but KNOWS never
+ * committed (chunk upload failed before the manifest write, or the
+ * compare-and-swap matched zero rows). Never call this after a
+ * manifest-write error: the write may have committed and only the
+ * response been lost, and deleting that generation would leave the
+ * live manifest pointing at missing parts. Ambiguous generations are
+ * left for the locked reclaim, which preserves the live one. The
+ * migration's delete guard also refuses to delete the live
+ * generation, as a second line of defence.
+ */
 async function discardStagedGeneration(userId: string, generation: string): Promise<void> {
   try {
     await chunkTable().delete().eq("user_id", userId).eq("generation", generation);
@@ -717,20 +684,20 @@ async function afterManifestWrite(
 export async function createCloudAppState(userId: string, state: CloudSnapshot) {
   const updatedAt = new Date().toISOString();
   const prepared = await preparePayload(userId, state);
-  try {
-    await writeManifestRow(
-      prepared,
-      (row) =>
-        supabase
-          .from("user_app_state")
-          .insert(row as never)
-          .then(({ error }) => ({ error })),
-      { user_id: userId, updated_at: updatedAt },
-    );
-  } catch (writeError) {
-    if (prepared.generation) await discardStagedGeneration(userId, prepared.generation);
-    throw writeError;
-  }
+  // A manifest-write error is ambiguous (the write may have
+  // committed and only the response been lost), so the staged
+  // generation is never discarded here: if it did not commit, the
+  // locked reclaim collects it after the grace window; if it did,
+  // it is the live backup.
+  await writeManifestRow(
+    prepared,
+    (row) =>
+      supabase
+        .from("user_app_state")
+        .insert(row as never)
+        .then(({ error }) => ({ error })),
+    { user_id: userId, updated_at: updatedAt },
+  );
   await afterManifestWrite(userId, prepared);
   return updatedAt;
 }
@@ -745,24 +712,23 @@ export async function replaceCloudAppState(
   // Chunks land first; the manifest flip below is the atomic commit point
   // and stays compare-and-swap on updated_at, exactly as before.
   const prepared = await preparePayload(userId, state);
-  let data: { updated_at: string } | null | undefined;
-  try {
-    ({ data } = await writeManifestRow(
-      prepared,
-      (row) =>
-        supabase
-          .from("user_app_state")
-          .update(row as never)
-          .eq("user_id", userId)
-          .eq("updated_at", expectedUpdatedAt)
-          .select("updated_at")
-          .maybeSingle(),
-      { updated_at: updatedAt },
-    ));
-  } catch (writeError) {
-    if (prepared.generation) await discardStagedGeneration(userId, prepared.generation);
-    throw writeError;
-  }
+  // A manifest-write error is ambiguous (the write may have
+  // committed and only the response been lost), so the staged
+  // generation is never discarded here: if it did not commit, the
+  // locked reclaim collects it after the grace window; if it did,
+  // it is the live backup.
+  const { data } = await writeManifestRow(
+    prepared,
+    (row) =>
+      supabase
+        .from("user_app_state")
+        .update(row as never)
+        .eq("user_id", userId)
+        .eq("updated_at", expectedUpdatedAt)
+        .select("updated_at")
+        .maybeSingle(),
+    { updated_at: updatedAt },
+  );
   if (!data) {
     // Lost the compare-and-swap: the staged generation was never
     // committed, so remove it instead of leaving it on the quota.
@@ -776,20 +742,20 @@ export async function replaceCloudAppState(
 export async function overwriteCloudAppState(userId: string, state: CloudSnapshot) {
   const updatedAt = new Date().toISOString();
   const prepared = await preparePayload(userId, state);
-  try {
-    await writeManifestRow(
-      prepared,
-      (row) =>
-        supabase
-          .from("user_app_state")
-          .upsert(row as never, { onConflict: "user_id" })
-          .then(({ error }) => ({ error })),
-      { user_id: userId, updated_at: updatedAt },
-    );
-  } catch (writeError) {
-    if (prepared.generation) await discardStagedGeneration(userId, prepared.generation);
-    throw writeError;
-  }
+  // A manifest-write error is ambiguous (the write may have
+  // committed and only the response been lost), so the staged
+  // generation is never discarded here: if it did not commit, the
+  // locked reclaim collects it after the grace window; if it did,
+  // it is the live backup.
+  await writeManifestRow(
+    prepared,
+    (row) =>
+      supabase
+        .from("user_app_state")
+        .upsert(row as never, { onConflict: "user_id" })
+        .then(({ error }) => ({ error })),
+    { user_id: userId, updated_at: updatedAt },
+  );
   await afterManifestWrite(userId, prepared);
   return updatedAt;
 }

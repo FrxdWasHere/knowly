@@ -23,6 +23,15 @@
 --
 -- Until this runs, the client falls back to an inline compressed envelope
 -- in the legacy row whenever the compressed library fits 10 MB.
+--
+-- Rollout / rollback: re-run this file BEFORE clients send wrapped
+-- manifests against an already-migrated database (the payload CHECK
+-- replacement below is what lets them in). Once a wrapped snapshot has
+-- committed, the previous unlimited-sync build cannot read it back —
+-- it rejects array payloads — so keep a wrapped-capable build
+-- available for rollback, or replace the cloud copy with a plain
+-- snapshot from a current build before downgrading. Reverting the app
+-- alone does not make a wrapped copy readable.
 
 create table if not exists public.user_app_state_chunks (
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -89,6 +98,28 @@ grant select, insert, delete on public.user_app_state_chunks to authenticated;
 -- Format guard: old clients must never overwrite a chunk manifest.
 alter table public.user_app_state
   add column if not exists format_version integer not null default 1;
+
+-- The original table definition requires an object payload
+-- (user_app_state_payload_check). Wrapped manifests are arrays, and
+-- CHECK constraints run after BEFORE triggers, so without replacing
+-- it every wrapped write fails even with the guard trigger in place.
+-- Accept plain objects and array-wrapped sync manifests; the separate
+-- user_app_state_payload_cap size constraint is untouched. Runs
+-- before the backfill so updating a row that already holds a wrapped
+-- payload is not rejected by the old check.
+alter table public.user_app_state
+  drop constraint if exists user_app_state_payload_check;
+alter table public.user_app_state
+  add constraint user_app_state_payload_check
+  check (
+    jsonb_typeof(payload) = 'object'
+    or (jsonb_typeof(payload) = 'array' and payload ->> 0 = '__knowly_sync')
+  );
+
+-- Drop any guard trigger from an earlier run before the backfill: an
+-- older guard can reject the backfill's format_version change on a
+-- wrapped row. It is recreated below with the current function.
+drop trigger if exists user_app_state_format_guard on public.user_app_state;
 
 -- Backfill manifests written before this column existed (or by the first
 -- build, whose inline envelopes defaulted to format 1): without this, a
@@ -219,7 +250,16 @@ create trigger user_app_state_format_guard
 -- generation is re-read inside the lock. Called by the client before
 -- an upload (freeing quota held by obsolete/abandoned generations so
 -- they cannot deadlock sync) and after a flip; erase passes grace 0.
-create or replace function public.prune_user_app_state_chunks(p_grace_seconds integer)
+-- The expected account binds the sweep to the account that started
+-- it: if the session changed mid-erase, the call fails instead of
+-- pruning the new account's chunks while the caller credits the old
+-- account's erasure. (auth.uid() already scopes the delete; this is
+-- an intent check, not an authorization grant.)
+drop function if exists public.prune_user_app_state_chunks(integer);
+create or replace function public.prune_user_app_state_chunks(
+  p_grace_seconds integer,
+  p_expected_user uuid
+)
 returns integer
 language plpgsql
 security definer
@@ -234,6 +274,9 @@ declare
 begin
   if v_user is null then
     raise exception 'not authenticated';
+  end if;
+  if p_expected_user is distinct from v_user then
+    raise exception 'sync cleanup account mismatch';
   end if;
   perform pg_advisory_xact_lock(hashtext(v_user::text));
   select payload into v_payload
@@ -262,8 +305,54 @@ begin
 end;
 $$;
 
-revoke all on function public.prune_user_app_state_chunks(integer) from public, anon;
-grant execute on function public.prune_user_app_state_chunks(integer) to authenticated;
+revoke all on function public.prune_user_app_state_chunks(integer, uuid) from public, anon;
+grant execute on function public.prune_user_app_state_chunks(integer, uuid) to authenticated;
+
+-- Delete guard: the live generation can never be deleted directly,
+-- by any client path. Takes the same advisory lock as the format
+-- guard and the prune function, then re-reads the live pointer, so
+-- the check holds at deletion time even against a manifest flip
+-- racing the delete. This covers a client discarding a staged
+-- generation whose manifest write actually committed (lost
+-- response) and any unlocked cleanup. Account deletion is
+-- unaffected: delete_my_account removes the user_app_state row
+-- before the auth cascade reaches the chunks, so no live generation
+-- is found. The prune function's own deletes pass because it only
+-- targets non-live generations.
+create or replace function public.user_app_state_chunks_delete_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_payload jsonb;
+  v_manifest jsonb;
+  v_live uuid;
+begin
+  perform pg_advisory_xact_lock(hashtext(old.user_id::text));
+  select payload into v_payload
+    from public.user_app_state
+   where user_id = old.user_id;
+  if jsonb_typeof(v_payload) = 'array' and v_payload ->> 0 = '__knowly_sync' then
+    v_manifest := v_payload -> 1;
+  elsif jsonb_typeof(v_payload) = 'object' then
+    v_manifest := v_payload;
+  end if;
+  if v_manifest ->> '__knowly_sync' = '2' and v_manifest ->> 'storage' = 'chunks' then
+    v_live := (v_manifest ->> 'generation')::uuid;
+  end if;
+  if v_live is not null and old.generation = v_live then
+    raise exception 'cannot delete the live sync generation';
+  end if;
+  return old;
+end;
+$$;
+
+drop trigger if exists user_app_state_chunks_delete_guard on public.user_app_state_chunks;
+create trigger user_app_state_chunks_delete_guard
+  before delete on public.user_app_state_chunks
+  for each row execute function public.user_app_state_chunks_delete_guard();
 
 -- Per-user storage quota: RLS stops cross-user access, not self-abuse
 -- against the project. 256 MiB of base64 per account is far beyond any

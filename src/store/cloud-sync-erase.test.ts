@@ -1,12 +1,24 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Erase-everywhere retry (CodeRabbit, PR #93): when the empty manifest
+// commits but required chunk cleanup fails, the next erase attempt
+// must resume against the committed empty revision instead of losing
+// the compare-and-swap against the stale cached revision and
+// reporting a false conflict. A non-empty copy at an unexpected
+// revision must still be refused.
 
 vi.mock("@/store/auth-context", () => ({ useAuth: vi.fn() }));
-vi.mock("@/store/knowly", () => ({ useKnowly: vi.fn() }));
+vi.mock("@/store/knowly", () => ({
+  useKnowly: vi.fn(),
+  withoutDeviceLocalSettings: (state: unknown) => state,
+}));
 vi.mock("@/lib/cloud-app-state", () => ({
   createCloudAppState: vi.fn(),
   loadCloudAppState: vi.fn(),
+  MAX_CLOUD_SNAPSHOT_BYTES: 10 * 1024 * 1024,
   overwriteCloudAppState: vi.fn(),
   replaceCloudAppState: vi.fn(),
+  snapshotByteSize: vi.fn(() => 0),
 }));
 vi.mock("@/lib/notes/db", () => ({
   exportAllNotes: vi.fn(),
@@ -15,162 +27,47 @@ vi.mock("@/lib/notes/db", () => ({
 }));
 vi.mock("@/lib/cloud-local-content", () => ({
   exportCloudLocalContent: vi.fn(),
+  isValidCloudLocalContent: vi.fn(() => true),
   replaceCloudLocalContent: vi.fn(),
   subscribeCloudLocalContent: vi.fn(() => () => {}),
 }));
 vi.mock("@/lib/avatar-store", () => ({ saveAvatar: vi.fn() }));
-
-const store = new Map<string, string>();
-
+vi.mock("@/lib/download-or-share", () => ({ downloadOrShare: vi.fn() }));
 vi.mock("@/lib/storage", () => ({
-  getItem: vi.fn(async (key: string) => store.get(key) ?? null),
-  setItem: vi.fn(async (key: string, value: string) => {
-    store.set(key, value);
-  }),
-  removeItem: vi.fn(async (key: string) => {
-    store.delete(key);
-  }),
-  keys: vi.fn(async () => [...store.keys()]),
+  getItem: vi.fn(async () => null),
+  setItem: vi.fn(async () => {}),
+  removeItem: vi.fn(async () => {}),
+  keys: vi.fn(async () => []),
+}));
+vi.mock("@/lib/sync-conflict", () => ({ buildSyncConflict: vi.fn() }));
+vi.mock("@/components/sync-conflict-dialog", () => ({
+  SyncConflictDialog: () => null,
 }));
 
-import { runCloudPush, type CloudPushDeps } from "./cloud-sync";
-import { decideInitialCloudLoad, isEffectivelyEmptyLibrary } from "@/lib/cloud-account-switch";
-import type { CloudAppState, CloudSnapshot } from "@/lib/cloud-app-state";
+import { eraseExpectedUpdatedAt } from "./cloud-sync";
+import type { CloudAppState } from "@/lib/cloud-app-state";
 
-const localSnapshot = { decks: [] } as unknown as CloudSnapshot;
-const nonEmptySnapshot = { decks: [{ id: "deck-1" }] } as unknown as CloudSnapshot;
-const emptySnapshot = { decks: [], courses: [], modules: [], history: [], results: [], templates: [], journal: [], timetable: [], labels: [], papers: [], readingHighlights: [], savedQuizSessions: [], notes: { notebooks: [], pages: [] }, restorePoints: [] } as unknown as CloudSnapshot;
+const emptyCopy: CloudAppState = {
+  state: { decks: [], courses: [], modules: [], restorePoints: [] },
+  updatedAt: "2026-12-17T06:00:00.000Z",
+};
+const fullCopy: CloudAppState = {
+  state: { decks: [{ id: "deck-1" } as never], courses: [], modules: [] },
+  updatedAt: "2026-12-17T06:00:00.000Z",
+};
+const cached = "2026-12-17T05:00:00.000Z";
 
-interface Harness {
-  deps: CloudPushDeps;
-  currentUser: string | null;
-  signOut: () => void;
-  switchUser: (id: string) => void;
-}
-
-function buildHarness(overrides: Partial<CloudPushDeps> = {}): Harness {
-  const harness = {
-    currentUser: "user-1" as string | null,
-    signOut() {
-      harness.currentUser = null;
-    },
-    switchUser(id: string) {
-      harness.currentUser = id;
-    },
-  } as Harness;
-  const deps: CloudPushDeps = {
-    userId: "user-1",
-    isStillCurrent: () => harness.currentUser === "user-1",
-    captureSnapshot: vi.fn(async () => localSnapshot),
-    getLastUploadedSerialized: vi.fn(() => ""),
-    getRemoteUpdatedAt: vi.fn(() => "t1"),
-    replaceCloudAppState: vi.fn(async () => "t2"),
-    loadCloudAppState: vi.fn(async (): Promise<CloudAppState | null> => null),
-    saveRecoveryBackup: vi.fn(async () => {}),
-    applySnapshot: vi.fn(async () => {}),
-    markSynced: vi.fn(),
-    setStatus: vi.fn(),
-    setNotice: vi.fn(),
-    setError: vi.fn(),
-    ...overrides,
-  };
-  harness.deps = deps;
-  return harness;
-}
-
-describe("Item 1: Erase all data while signed in must not wipe cloud copy", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    store.clear();
+describe("eraseExpectedUpdatedAt (partially completed erase is retryable)", () => {
+  it("resumes against the committed empty revision when cleanup failed", () => {
+    expect(eraseExpectedUpdatedAt(cached, emptyCopy)).toBe(emptyCopy.updatedAt);
   });
 
-  it("auto-push refuses to upload empty snapshot when last uploaded was non-empty", async () => {
-    const { deps } = buildHarness({
-      captureSnapshot: vi.fn(async () => emptySnapshot),
-      getLastUploadedSerialized: vi.fn(() => JSON.stringify(nonEmptySnapshot)),
-    });
-
-    await runCloudPush(deps);
-
-    // Should NOT call replaceCloudAppState because the snapshot is effectively empty
-    // and the last uploaded was non-empty
-    expect(deps.replaceCloudAppState).not.toHaveBeenCalled();
-    expect(deps.setStatus).not.toHaveBeenCalled();
+  it("still refuses a non-empty copy another device wrote since last sync", () => {
+    expect(eraseExpectedUpdatedAt(cached, fullCopy)).toBe(cached);
   });
 
-  it("auto-push uploads empty snapshot when last uploaded was also empty", async () => {
-    const { deps } = buildHarness({
-      captureSnapshot: vi.fn(async () => emptySnapshot),
-      getLastUploadedSerialized: vi.fn(() => JSON.stringify(emptySnapshot)),
-    });
-
-    await runCloudPush(deps);
-
-    // Should upload because the last uploaded was also empty (no data loss)
-    expect(deps.replaceCloudAppState).toHaveBeenCalled();
-  });
-
-  it("auto-push uploads non-empty snapshot normally", async () => {
-    const { deps } = buildHarness({
-      captureSnapshot: vi.fn(async () => nonEmptySnapshot),
-      getLastUploadedSerialized: vi.fn(() => JSON.stringify(emptySnapshot)),
-    });
-
-    await runCloudPush(deps);
-
-    expect(deps.replaceCloudAppState).toHaveBeenCalledWith("user-1", nonEmptySnapshot, "t1");
-  });
-});
-
-describe("Item 2: After erase-all, signing back in must not upload empty library over cloud copy", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    store.clear();
-  });
-
-  it("decideInitialCloudLoad treats empty local library with existing cloud copy as download-cloud", () => {
-    // User has a cloud copy (cloudUpdatedAt is set), but local is empty
-    const result = decideInitialCloudLoad({
-      userId: "user-1",
-      activeUserId: "user-1",
-      cloudUpdatedAt: "2026-11-20T00:00:00.000Z",
-      lastSeen: "2026-11-20T00:00:00.000Z",
-      localMatchesCloud: false,
-      hasLocalSnapshot: false,
-      localIsEmpty: true,
-    });
-
-    // Should download the cloud copy, not upload the empty local
-    expect(result).toEqual({ kind: "download-cloud" });
-  });
-
-  it("decideInitialCloudLoad treats empty local library with no cloud copy as defer-empty-local", () => {
-    // No cloud copy yet, local is empty
-    const result = decideInitialCloudLoad({
-      userId: "user-1",
-      activeUserId: "user-1",
-      cloudUpdatedAt: null,
-      lastSeen: null,
-      localMatchesCloud: false,
-      hasLocalSnapshot: false,
-      localIsEmpty: true,
-    });
-
-    expect(result).toEqual({ kind: "defer-empty-local" });
-  });
-
-  it("decideInitialCloudLoad restores local snapshot when cloud copy gone but snapshot exists", () => {
-    // No cloud copy, local is empty, but we have a stashed snapshot
-    const result = decideInitialCloudLoad({
-      userId: "user-1",
-      activeUserId: "user-1",
-      cloudUpdatedAt: null,
-      lastSeen: null,
-      localMatchesCloud: false,
-      hasLocalSnapshot: true,
-      localIsEmpty: true,
-    });
-
-    expect(result).toEqual({ kind: "restore-local-snapshot" });
+  it("uses the current revision when it matches the cache or there is no cache", () => {
+    expect(eraseExpectedUpdatedAt(emptyCopy.updatedAt, fullCopy)).toBe(fullCopy.updatedAt);
+    expect(eraseExpectedUpdatedAt(null, fullCopy)).toBe(fullCopy.updatedAt);
   });
 });

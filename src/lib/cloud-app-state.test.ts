@@ -1,11 +1,70 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Controllable Supabase stub for the cleanup/discard rules below: the
+// codec tests never touch it.
+const supabaseState = vi.hoisted(() => ({
+  rpcError: null as { message: string; code?: string } | null,
+  probeError: null as { message: string; code?: string } | null,
+  manifestResult: { data: null, error: null } as {
+    data: { updated_at: string } | null;
+    error: { message: string; code?: string } | null;
+  },
+  rpcCalls: [] as [string, Record<string, unknown>][],
+  chunkDeletes: [] as [string, string][],
+}));
+
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    rpc: async (fn: string, args: Record<string, unknown>) => {
+      supabaseState.rpcCalls.push([fn, args]);
+      return { error: supabaseState.rpcError };
+    },
+    from: (table: string) => {
+      if (table === "user_app_state_chunks") {
+        return {
+          upsert: async () => ({ error: null }),
+          select: () => ({
+            eq: () => ({
+              limit: async () => ({ data: [], error: supabaseState.probeError }),
+              eq: () => ({
+                order: () => ({
+                  range: async () => ({ data: [], error: null }),
+                }),
+              }),
+            }),
+          }),
+          delete: () => ({
+            eq: (_column: string, userId: string) => ({
+              eq: (_column2: string, generation: string) => {
+                supabaseState.chunkDeletes.push([userId, generation]);
+                return Promise.resolve({ error: null });
+              },
+            }),
+          }),
+        };
+      }
+      return {
+        update: () => ({
+          eq: () => ({
+            eq: () => ({
+              select: () => ({
+                maybeSingle: async () => supabaseState.manifestResult,
+              }),
+            }),
+          }),
+        }),
+      };
+    },
+  },
+}));
 import {
   assertRawBytesWithinCeiling,
   checkSnapshotSize,
   decodeSnapshot,
   describeSnapshotSize,
   encodeSnapshot,
-  generationsToReclaim,
+  reclaimObsoleteChunks,
+  replaceCloudAppState,
   MAX_CLOUD_RAW_BYTES,
   MAX_CLOUD_SNAPSHOT_BYTES,
   snapshotByteSize,
@@ -159,31 +218,73 @@ describe("sync manifest envelope", () => {
   });
 });
 
-describe("generationsToReclaim (cleanup can never delete the live backup)", () => {
-  const now = Date.parse("2026-12-17T12:00:00Z");
-  const row = (generation: string, minutesAgo: number) => ({
-    generation,
-    created_at: new Date(now - minutesAgo * 60_000).toISOString(),
+describe("reclaimObsoleteChunks (locked sweep only, no client fallback)", () => {
+  beforeEach(() => {
+    supabaseState.rpcError = null;
+    supabaseState.probeError = null;
+    supabaseState.rpcCalls = [];
+    supabaseState.chunkDeletes = [];
   });
 
-  it("keeps the live generation however old, and anything still staging", () => {
-    const rows = [
-      row("live", 10_000),
-      row("staging", 1),
-      row("obsolete", 60),
-      row("abandoned", 10_000),
-      // A generation still uploading has a recent newest chunk.
-      row("uploading", 120),
-      row("uploading", 0),
-    ];
-    expect(generationsToReclaim(rows, "live", now - 15 * 60_000).sort()).toEqual([
-      "abandoned",
-      "obsolete",
+  it("binds the sweep to the account that started it", async () => {
+    await reclaimObsoleteChunks("user-a", { force: true });
+    expect(supabaseState.rpcCalls).toEqual([
+      ["prune_user_app_state_chunks", { p_grace_seconds: 0, p_expected_user: "user-a" }],
     ]);
   });
 
-  it("reclaims everything non-live when there is no live generation (erase)", () => {
-    const rows = [row("old", 5), row("older", 500)];
-    expect(generationsToReclaim(rows, null, now + 60_000).sort()).toEqual(["old", "older"]);
+  it("defers routine cleanup when the RPC is unavailable instead of deleting unlocked", async () => {
+    supabaseState.rpcError = { message: "function does not exist", code: "PGRST202" };
+    await expect(reclaimObsoleteChunks("user-a")).resolves.toBeUndefined();
+    expect(supabaseState.chunkDeletes).toEqual([]);
+  });
+
+  it("refuses to confirm erase when the sweep cannot run but chunks may exist", async () => {
+    supabaseState.rpcError = { message: "function does not exist", code: "PGRST202" };
+    await expect(reclaimObsoleteChunks("user-a", { force: true })).rejects.toThrow(
+      /could not be deleted yet/,
+    );
+    expect(supabaseState.chunkDeletes).toEqual([]);
+  });
+
+  it("confirms erase when the chunk table does not exist (nothing to delete)", async () => {
+    supabaseState.rpcError = { message: "function does not exist", code: "PGRST202" };
+    supabaseState.probeError = {
+      message: 'relation "user_app_state_chunks" does not exist',
+      code: "42P01",
+    };
+    await expect(reclaimObsoleteChunks("user-a", { force: true })).resolves.toBeUndefined();
+  });
+});
+
+describe("staged generation discard (only when known uncommitted)", () => {
+  // >10 MB plain but highly compressible: travels as chunk rows, so a
+  // staged generation exists at manifest-write time.
+  const bigSnapshot = () => snapshotWithDecks(1, MAX_CLOUD_SNAPSHOT_BYTES + 1024);
+
+  beforeEach(() => {
+    supabaseState.rpcError = null;
+    supabaseState.probeError = null;
+    supabaseState.rpcCalls = [];
+    supabaseState.chunkDeletes = [];
+  });
+
+  it("discards the staged generation when the compare-and-swap matches zero rows", async () => {
+    supabaseState.manifestResult = { data: null, error: null };
+    const result = await replaceCloudAppState("user-a", bigSnapshot(), "2026-12-17T05:00:00.000Z");
+    expect(result).toBeNull();
+    expect(supabaseState.chunkDeletes).toHaveLength(1);
+    expect(supabaseState.chunkDeletes[0][0]).toBe("user-a");
+  });
+
+  it("never discards after a manifest-write error (the write may have committed)", async () => {
+    supabaseState.manifestResult = {
+      data: null,
+      error: { message: "TypeError: Failed to fetch" },
+    };
+    await expect(
+      replaceCloudAppState("user-a", bigSnapshot(), "2026-12-17T05:00:00.000Z"),
+    ).rejects.toBeTruthy();
+    expect(supabaseState.chunkDeletes).toEqual([]);
   });
 });
