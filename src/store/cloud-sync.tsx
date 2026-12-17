@@ -419,6 +419,40 @@ export function eraseExpectedUpdatedAt(
 }
 
 /**
+ * True when the erase compare-and-swap is certain to refuse: the cloud
+ * copy moved past the cached revision and is not our committed empty
+ * revision. Checked BEFORE saving a recovery backup — backing up a
+ * successor the erase will never touch spends one of the few recovery
+ * slots, and repeated retries could prune the backup of the original
+ * library (the one the partial erase actually needs) before cleanup
+ * ever succeeds.
+ */
+export function eraseWillConflict(
+  lastSyncedUpdatedAt: string | null,
+  latest: CloudAppState,
+): boolean {
+  return eraseExpectedUpdatedAt(lastSyncedUpdatedAt, latest) !== latest.updatedAt;
+}
+
+/**
+ * True only while the cloud copy is still the exact empty revision
+ * this erase committed. Re-read after cleanup: another device can
+ * publish a replacement between the empty write and the sweep, and
+ * that superseded erase must not be reported (or acted on locally) as
+ * a confirmed erasure of whatever is in the cloud now.
+ */
+export function isEraseStillCurrent(
+  latest: CloudAppState | null,
+  eraseUpdatedAt: string,
+): boolean {
+  return (
+    latest !== null &&
+    latest.updatedAt === eraseUpdatedAt &&
+    isCommittedEraseRevision(latest.state)
+  );
+}
+
+/**
  * Replaces the live local library with `snapshot`, but only when doing
  * so cannot lose work (CodeRabbit, PR #78 — the conflict fallback
  * replaced the library on three unguarded assumptions):
@@ -1315,6 +1349,17 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       // newest few, so repeated empty backups would prune the backup
       // of the original library before cleanup ever succeeds. The
       // empty revision holds nothing, so skipping loses nothing.
+      // Refuse a certain conflict before touching recovery backups:
+      // if another device published a successor after a partially
+      // completed erase, backing that successor up on every retry
+      // would prune the original library's backup (see
+      // eraseWillConflict).
+      if (eraseWillConflict(remoteAt.current, latest)) {
+        throw new Error(
+          "The cloud copy changed on another device, so nothing more was erased. " +
+            "Sync this device and review the newer copy before erasing again.",
+        );
+      }
       const resumingErase = isCommittedEraseRevision(latest.state);
       if (!resumingErase) {
         await saveRecoveryBackup(user.id, latest.state);
@@ -1339,6 +1384,26 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         throw new Error(
           "Your account changed while erasing, so this device was left untouched. " +
             "Sign back in and erase again to confirm the cloud copy is gone.",
+        );
+      }
+      // The sweep is bound to this erase revision in the database;
+      // re-read once more so a replacement published while cleanup ran
+      // is reported as a superseded erase, never as a confirmed one
+      // (Settings wipes this device on this resolution).
+      const confirmed = await loadCloudAppState(user.id);
+      if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+        throw new Error(
+          "Your account changed while erasing, so this device was left untouched. " +
+            "Sign back in and erase again to confirm the cloud copy is gone.",
+        );
+      }
+      if (!isEraseStillCurrent(confirmed, updatedAt)) {
+        throw new Error(
+          "Another device published a new cloud copy while the erase was " +
+            "finishing, so the erasure was not confirmed and that newer copy " +
+            "was left untouched. Your local library was left untouched — sync " +
+            "this device, review the cloud copy, then erase again if you " +
+            "still want it gone.",
         );
       }
       markSynced(user.id, updatedAt, empty);

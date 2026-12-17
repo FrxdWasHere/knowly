@@ -482,15 +482,31 @@ const CHUNK_RECLAIM_GRACE_MS = 15 * 60 * 1000;
  */
 export async function reclaimObsoleteChunks(
   userId: string,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; expectedUpdatedAt?: string } = {},
 ): Promise<void> {
   const graceSeconds = options.force ? 0 : CHUNK_RECLAIM_GRACE_MS / 1000;
   const { error } = await (supabase as unknown as PruneRpc).rpc("prune_user_app_state_chunks", {
     p_grace_seconds: graceSeconds,
     p_expected_user: userId,
+    // Erase confirmation is bound to the exact empty revision this
+    // device committed: if another device published a replacement
+    // between that write and this sweep, the function refuses instead
+    // of sweeping around the successor and letting the caller report
+    // an erasure that no longer describes the cloud copy.
+    ...(options.expectedUpdatedAt
+      ? { p_expected_updated_at: options.expectedUpdatedAt }
+      : {}),
   });
   if (!error) return;
   if (!options.force) return; // deferred; the next sync retries
+  if (/superseded/i.test(error.message)) {
+    throw new Error(
+      "Another device published a new cloud copy after the erase write, so the " +
+        "erasure was not confirmed and that newer copy was left untouched. " +
+        "Your local library was left untouched — sync this device, review the " +
+        "cloud copy, then erase again if you still want it gone.",
+    );
+  }
   const { error: probeError } = await chunkTable()
     .select("generation")
     .eq("user_id", userId)
@@ -730,10 +746,13 @@ async function writeManifestRow(
 async function afterManifestWrite(
   userId: string,
   _prepared: PreparedPayload,
-  options: { requireChunkCleanup?: boolean } = {},
+  options: { requireChunkCleanup?: boolean; expectedUpdatedAt?: string } = {},
 ): Promise<void> {
   if (options.requireChunkCleanup) {
-    await reclaimObsoleteChunks(userId, { force: true });
+    await reclaimObsoleteChunks(userId, {
+      force: true,
+      expectedUpdatedAt: options.expectedUpdatedAt,
+    });
     return;
   }
   void reclaimObsoleteChunks(userId).catch(() => undefined);
@@ -793,7 +812,10 @@ export async function replaceCloudAppState(
     if (prepared.generation) await discardStagedGeneration(userId, prepared.generation);
     return null;
   }
-  await afterManifestWrite(userId, prepared, options);
+  await afterManifestWrite(userId, prepared, {
+    ...options,
+    expectedUpdatedAt: data.updated_at,
+  });
   return data.updated_at;
 }
 

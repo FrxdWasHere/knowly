@@ -46,8 +46,10 @@ vi.mock("@/components/sync-conflict-dialog", () => ({
 
 import {
   eraseExpectedUpdatedAt,
+  eraseWillConflict,
   freshDefaultSnapshot,
   isCommittedEraseRevision,
+  isEraseStillCurrent,
 } from "./cloud-sync";
 import type { CloudAppState } from "@/lib/cloud-app-state";
 
@@ -105,5 +107,47 @@ describe("eraseExpectedUpdatedAt (partially completed erase is retryable)", () =
   it("uses the current revision when it matches the cache or there is no cache", () => {
     expect(eraseExpectedUpdatedAt(emptyCopy.updatedAt, fullCopy)).toBe(fullCopy.updatedAt);
     expect(eraseExpectedUpdatedAt(null, fullCopy)).toBe(fullCopy.updatedAt);
+  });
+});
+
+describe("eraseWillConflict (refuse before spending a recovery-backup slot)", () => {
+  it("conflicts when a successor replaced the partially erased copy", () => {
+    // Empty write committed, cleanup failed, another device published
+    // a non-default successor: the retry must refuse BEFORE backing
+    // the successor up, or repeated retries prune the original backup.
+    expect(eraseWillConflict(cached, fullCopy)).toBe(true);
+  });
+
+  it("does not conflict when resuming the committed empty revision", () => {
+    expect(eraseWillConflict(cached, emptyCopy)).toBe(false);
+  });
+
+  it("does not conflict when the copy is the revision this device last saw", () => {
+    expect(eraseWillConflict(fullCopy.updatedAt, fullCopy)).toBe(false);
+    expect(eraseWillConflict(null, fullCopy)).toBe(false);
+  });
+});
+
+describe("isEraseStillCurrent (confirmation bound to the erase revision)", () => {
+  it("confirms only the exact empty revision this erase committed", () => {
+    expect(isEraseStillCurrent(emptyCopy, emptyCopy.updatedAt)).toBe(true);
+  });
+
+  it("refuses a successor published while cleanup ran", () => {
+    const successor: CloudAppState = {
+      ...fullCopy,
+      updatedAt: "2026-12-17T06:05:00.000Z",
+    };
+    expect(isEraseStillCurrent(successor, emptyCopy.updatedAt)).toBe(false);
+    // Even an empty successor at a different revision is not this erase.
+    expect(
+      isEraseStillCurrent(
+        { ...emptyCopy, updatedAt: "2026-12-17T06:05:00.000Z" },
+        emptyCopy.updatedAt,
+      ),
+    ).toBe(false);
+    expect(isEraseStillCurrent(null, emptyCopy.updatedAt)).toBe(false);
+    // Same-millisecond overwrite: equal revision, non-empty state.
+    expect(isEraseStillCurrent(fullCopy, fullCopy.updatedAt)).toBe(false);
   });
 });

@@ -247,6 +247,37 @@ describe("reclaimObsoleteChunks (locked sweep only, no client fallback)", () => 
     ]);
   });
 
+  it("binds erase cleanup to the exact empty revision committed", async () => {
+    await reclaimObsoleteChunks("user-a", {
+      force: true,
+      expectedUpdatedAt: "2026-12-17T06:00:00.000Z",
+    });
+    expect(supabaseState.rpcCalls).toEqual([
+      [
+        "prune_user_app_state_chunks",
+        {
+          p_grace_seconds: 0,
+          p_expected_user: "user-a",
+          p_expected_updated_at: "2026-12-17T06:00:00.000Z",
+        },
+      ],
+    ]);
+  });
+
+  it("reports a superseded erase instead of confirming it (CodeRabbit, PR #93)", async () => {
+    supabaseState.rpcError = {
+      message: "sync erase superseded by a newer cloud copy",
+      code: "P0001",
+    };
+    await expect(
+      reclaimObsoleteChunks("user-a", {
+        force: true,
+        expectedUpdatedAt: "2026-12-17T06:00:00.000Z",
+      }),
+    ).rejects.toThrow(/not confirmed/);
+    expect(supabaseState.chunkDeletes).toEqual([]);
+  });
+
   it("defers routine cleanup when the RPC is unavailable instead of deleting unlocked", async () => {
     supabaseState.rpcError = { message: "function does not exist", code: "PGRST202" };
     await expect(reclaimObsoleteChunks("user-a")).resolves.toBeUndefined();

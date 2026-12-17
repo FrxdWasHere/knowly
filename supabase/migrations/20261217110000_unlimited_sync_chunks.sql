@@ -272,9 +272,11 @@ create trigger user_app_state_format_guard
 -- account's erasure. (auth.uid() already scopes the delete; this is
 -- an intent check, not an authorization grant.)
 drop function if exists public.prune_user_app_state_chunks(integer);
+drop function if exists public.prune_user_app_state_chunks(integer, uuid);
 create or replace function public.prune_user_app_state_chunks(
   p_grace_seconds integer,
-  p_expected_user uuid
+  p_expected_user uuid,
+  p_expected_updated_at timestamptz default null
 )
 returns integer
 language plpgsql
@@ -284,6 +286,7 @@ as $$
 declare
   v_user uuid := auth.uid();
   v_payload jsonb;
+  v_updated_at timestamptz;
   v_manifest jsonb;
   v_live uuid;
   v_deleted integer;
@@ -295,9 +298,20 @@ begin
     raise exception 'sync cleanup account mismatch';
   end if;
   perform pg_advisory_xact_lock(hashtext(v_user::text));
-  select payload into v_payload
+  select payload, updated_at into v_payload, v_updated_at
     from public.user_app_state
    where user_id = v_user;
+  -- Erase confirmation binds to the exact empty revision the caller
+  -- committed. The advisory lock serializes this check against
+  -- manifest flips (the format guard takes the same lock), so a
+  -- replacement another device published between the erase write and
+  -- this sweep is detected here instead of being swept around while
+  -- the caller reports the cloud copy erased. Routine reclaim passes
+  -- null and is unaffected.
+  if p_expected_updated_at is not null
+     and v_updated_at is distinct from p_expected_updated_at then
+    raise exception 'sync erase superseded by a newer cloud copy';
+  end if;
   if jsonb_typeof(v_payload) = 'array' and v_payload ->> 0 = '__knowly_sync' then
     v_manifest := v_payload -> 1;
   elsif jsonb_typeof(v_payload) = 'object' then
@@ -332,8 +346,8 @@ begin
 end;
 $$;
 
-revoke all on function public.prune_user_app_state_chunks(integer, uuid) from public, anon;
-grant execute on function public.prune_user_app_state_chunks(integer, uuid) to authenticated;
+revoke all on function public.prune_user_app_state_chunks(integer, uuid, timestamptz) from public, anon;
+grant execute on function public.prune_user_app_state_chunks(integer, uuid, timestamptz) to authenticated;
 
 -- Delete guard: the live generation can never be deleted directly,
 -- by any client path. Takes the same advisory lock as the format
@@ -346,6 +360,17 @@ grant execute on function public.prune_user_app_state_chunks(integer, uuid) to a
 -- before the auth cascade reaches the chunks, so no live generation
 -- is found. The prune function's own deletes pass because it only
 -- targets non-live generations.
+--
+-- The lock is taken with pg_try_advisory_xact_lock, never waited on:
+-- a direct DELETE already holds its row lock when this row trigger
+-- fires, while the prune function takes the advisory lock before its
+-- row locks, so waiting here would close a lock-order cycle and
+-- Postgres would abort one side as a deadlock. Failing fast instead
+-- leaves the prune (which may be an erase's required cleanup) to
+-- finish; the direct delete is a best-effort staging discard that
+-- the grace-window reclaim collects later, and re-entrant calls from
+-- the prune function's own deletes already hold the lock, so the
+-- try always succeeds for them.
 create or replace function public.user_app_state_chunks_delete_guard()
 returns trigger
 language plpgsql
@@ -357,7 +382,9 @@ declare
   v_manifest jsonb;
   v_live uuid;
 begin
-  perform pg_advisory_xact_lock(hashtext(old.user_id::text));
+  if not pg_try_advisory_xact_lock(hashtext(old.user_id::text)) then
+    raise exception 'sync chunk cleanup in progress; retry the delete';
+  end if;
   select payload into v_payload
     from public.user_app_state
    where user_id = old.user_id;
