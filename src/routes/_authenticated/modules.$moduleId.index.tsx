@@ -434,7 +434,7 @@ function ModuleEditor() {
   return (
     <div
       ref={readingRef}
-      className="document-reading mx-auto w-full max-w-[1720px] space-y-8"
+      className="reader-root document-reading mx-auto w-full max-w-[1720px] space-y-8"
       data-document-theme={documentTheme}
       data-document-table-style={getDocumentThemeDesign(documentTheme).tableStyle}
       style={documentThemeStyle(documentTheme, "screen", undefined, { appDark })}

@@ -16,6 +16,7 @@ import { ContentBlockView } from "@/components/blocks/content-block-view";
 import { isContentBlockType, splitContentBlockForPrint } from "@/lib/content-blocks";
 import {
   createReadingHighlightPlugin,
+  markdownImageUrls,
   markdownUrlTransform,
   MarkdownImage,
   MarkdownLink,
@@ -1162,9 +1163,15 @@ export function CoursePaper({
     // an unloaded image measures ~0 tall and the page clips once it
     // loads (mirror module-paper). Same for late typesetting (KaTeX,
     // fonts): re-paginate whenever the hidden flow resizes.
-    const urls = units.flatMap((u) =>
-      u.data.kind === "image" && u.data.block.url ? [u.data.block.url] : [],
-    );
+    const urls = units.flatMap((u) => {
+      if (u.data.kind === "image") return u.data.block.url ? [u.data.block.url] : [];
+      // Inline markdown images too: measuring before they load caches a
+      // too-short height and clips the printed page.
+      if (u.data.kind === "markdown" || u.data.kind === "notes")
+        return markdownImageUrls(u.data.text);
+      if (u.data.kind === "callout") return markdownImageUrls(u.data.block.markdown ?? "");
+      return [];
+    });
     if (urls.length) {
       Promise.all(
         urls.map(
@@ -2560,7 +2567,12 @@ function PaperMarkdown({
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath, remarkLineBreaks]}
         urlTransform={markdownUrlTransform}
-        components={{ a: MarkdownLink, img: MarkdownImage }}
+        components={{
+          a: MarkdownLink,
+          img: ({ src, alt }: { src?: string; alt?: string }) => (
+            <MarkdownImage src={src} alt={alt} eager />
+          ),
+        }}
         rehypePlugins={[
           [rehypeKatex, { maxSize: 20, maxExpand: 500 }],
           createReadingHighlightPlugin([], suggestedHighlights),

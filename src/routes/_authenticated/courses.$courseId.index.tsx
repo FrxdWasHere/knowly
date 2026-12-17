@@ -140,7 +140,7 @@ function CourseOverviewPage() {
 
   return (
     <AppPage>
-      <div className="mx-auto w-full max-w-[1720px]">
+      <div className="reader-root mx-auto w-full max-w-[1720px]">
         <section className="panel anim-fade-up overflow-hidden">
           <div className="h-1.5 w-full" style={{ background: course.color }} aria-hidden />
           <div className="p-6 sm:p-8">

@@ -25,6 +25,20 @@ interface MdastNode {
 
 const NO_BREAK_PARENTS = new Set(["code", "inlineCode", "math", "inlineMath", "html"]);
 
+// Only block-level parents get stray edge breaks trimmed. Inline
+// containers (link, strong, emphasis, ...) keep their edge whitespace:
+// "Read[ **this** ](/guide)now" must stay "Read this now", not collapse
+// to "Readthisnow" when the spaces around the formatted content go.
+const BLOCK_PARENTS = new Set([
+  "root",
+  "paragraph",
+  "heading",
+  "blockquote",
+  "listItem",
+  "tableCell",
+  "footnoteDefinition",
+]);
+
 /**
  * Single newlines in lesson prose are intentional line breaks (the prompt
  * presets tell the LLM to write them), but CommonMark collapses them to
@@ -38,7 +52,11 @@ export function remarkLineBreaks() {
     const visit = (node: MdastNode) => {
       if (!node.children || NO_BREAK_PARENTS.has(node.type)) return;
       node.children = node.children.flatMap((child) => {
-        if (child.type === "text" && typeof child.value === "string" && child.value.includes("\n")) {
+        if (
+          child.type === "text" &&
+          typeof child.value === "string" &&
+          child.value.includes("\n")
+        ) {
           const parts = child.value.split("\n");
           const output: MdastNode[] = [];
           parts.forEach((part, index) => {
@@ -54,12 +72,16 @@ export function remarkLineBreaks() {
       // from an LLM block) would otherwise emit stray leading/trailing
       // <br> — blank space the author never asked for. Trim breaks (and
       // whitespace-only text) at the edges of each parent.
-      const isStrayEdge = (child: MdastNode) =>
-        child.type === "break" ||
-        (child.type === "text" && !(child.value ?? "").trim());
-      while (node.children.length && isStrayEdge(node.children[0]!)) node.children.shift();
-      while (node.children.length && isStrayEdge(node.children[node.children.length - 1]!))
-        node.children.pop();
+      if (BLOCK_PARENTS.has(node.type)) {
+        const isStrayEdge = (child: MdastNode) =>
+          child.type === "break" ||
+          (child.type === "text" &&
+            (child.value ?? "").includes("\n") &&
+            !(child.value ?? "").trim());
+        while (node.children.length && isStrayEdge(node.children[0]!)) node.children.shift();
+        while (node.children.length && isStrayEdge(node.children[node.children.length - 1]!))
+          node.children.pop();
+      }
     };
     visit(tree);
   };
@@ -84,8 +106,18 @@ export function remarkLineBreaks() {
  */
 export function markdownUrlTransform(url: string, key?: string): string {
   const trimmed = url.trim();
-  if (!trimmed || /[\\\s\u0000-\u001f\u007f]/.test(trimmed)) return "";
-  const relative = /^(?:\/(?!\/)|\.\.?\/)/.test(trimmed);
+  // Character-code check, not a control-character regex (no-control-regex).
+  const hasForbiddenChar = [...trimmed].some((char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return char === "\\" || /\s/.test(char) || code <= 0x1f || code === 0x7f;
+  });
+  if (!trimmed || hasForbiddenChar) return "";
+  // Relative references: rooted (/x), explicit (./x, ../x), query-only
+  // (?page=2) and bare (guide.md, images/cell.png — what authors wrote
+  // before this allowlist existed). Anything scheme-shaped that is not
+  // explicitly allowed below is rejected, as is protocol-relative //.
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed);
+  const relative = !hasScheme && !trimmed.startsWith("//") && !trimmed.startsWith("#");
   if (key === "src") {
     if (relative) return trimmed;
     if (/^blob:/i.test(trimmed)) return trimmed;
@@ -98,6 +130,27 @@ export function markdownUrlTransform(url: string, key?: string): string {
 }
 
 /**
+ * Markdown images that will actually render (allowlist applied), with
+ * their alt text. Print preload and the print-parity inventory use this
+ * so a blocked external image is never waited on or counted present
+ * just because its alt text survives as prose.
+ */
+export function markdownImages(markdown: string): Array<{ alt: string; url: string }> {
+  const images: Array<{ alt: string; url: string }> = [];
+  for (const match of markdown.matchAll(
+    /!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)/g,
+  )) {
+    const url = markdownUrlTransform(match[2] ?? "", "src");
+    if (url) images.push({ alt: (match[1] ?? "").trim(), url });
+  }
+  return images;
+}
+
+export function markdownImageUrls(markdown: string): string[] {
+  return markdownImages(markdown).map((image) => image.url);
+}
+
+/**
  * Shared link/image rendering for screen and print markdown, so the
  * allowlist above cannot be bypassed by a renderer that forgets it.
  * Blocked links degrade to plain text; blocked images to their alt text
@@ -105,24 +158,43 @@ export function markdownUrlTransform(url: string, key?: string): string {
  * against the current page.
  */
 export function MarkdownLink({ href, children }: { href?: string; children?: ReactNode }) {
-  if (!href) return <span>{children}</span>;
+  if (!href) return <>{children}</>;
   // Only https leaves the app: mailto/tel hand off to another app and
   // must not spawn a blank tab first.
   if (/^https:/i.test(href)) {
     return (
       <a href={href} target="_blank" rel="noreferrer noopener">
         {children}
-        <span className="sr-only"> (opens in new tab)</span>
+        <span className="sr-only" data-markdown-announcement>
+          {" "}
+          (opens in new tab)
+        </span>
       </a>
     );
   }
   return <a href={href}>{children}</a>;
 }
 
-export function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
-  if (!src) return alt ? <span>{alt}</span> : null;
+export function MarkdownImage({
+  src,
+  alt,
+  eager = false,
+}: {
+  src?: string;
+  alt?: string;
+  /** Paper/print rendering: load now, not when scrolled into view, so
+   * pagination measurement and the print dialog see the real image. */
+  eager?: boolean;
+}) {
+  if (!src) return alt ? <>{alt}</> : null;
   return (
-    <img src={src} alt={alt ?? ""} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+    <img
+      src={src}
+      alt={alt ?? ""}
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+      referrerPolicy="no-referrer"
+    />
   );
 }
 
@@ -464,7 +536,9 @@ export function ModuleMarkdownText({
       </h6>
     ),
     a: MarkdownLink,
-    img: MarkdownImage,
+    img: ({ src, alt }: { src?: string; alt?: string }) => (
+      <MarkdownImage src={src} alt={alt} eager={variant === "paper"} />
+    ),
     hr: () => (
       <div aria-hidden className="my-[1.1em] flex items-center justify-center gap-2">
         <span className="h-px flex-1 bg-[color:var(--document-ink-25)]" />
@@ -529,7 +603,9 @@ export function ModuleMarkdownText({
     after.setStart(range.endContainer, range.endOffset);
     const textWithoutMath = (part: Range) => {
       const contents = part.cloneContents();
-      contents.querySelectorAll(".katex").forEach((node) => node.remove());
+      contents
+        .querySelectorAll(".katex, [data-markdown-announcement]")
+        .forEach((node) => node.remove());
       return contents.textContent ?? "";
     };
     const anchor = createReadingHighlightAnchor(

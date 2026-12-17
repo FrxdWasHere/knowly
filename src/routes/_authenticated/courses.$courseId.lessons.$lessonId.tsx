@@ -471,7 +471,7 @@ function CourseLessonPage() {
 
   return (
     <AppPage>
-      <div className="mx-auto w-full max-w-[1720px]">
+      <div className="reader-root mx-auto w-full max-w-[1720px]">
         <header className="panel anim-fade-up mb-5 flex flex-wrap items-start justify-between gap-4 p-6 sm:p-8">
           <div className="min-w-0 flex-1 basis-72">
             <div className="eyebrow flex flex-wrap items-center gap-1.5">

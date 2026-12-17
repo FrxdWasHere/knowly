@@ -15,6 +15,7 @@
  * whitespace, markdown) so a bold title still matches.
  */
 import JSZip from "jszip";
+import { markdownImages } from "@/components/module-markdown";
 import type { Course, Deck, Module } from "./types";
 
 export type ParityUnitKind =
@@ -56,14 +57,14 @@ function objectiveUnits(objectives: string[], ref: string): ParityUnit[] {
 }
 
 function imageUnitsFromMarkdown(markdown: string, ref: string): ParityUnit[] {
-  const units: ParityUnit[] = [];
-  for (const match of markdown.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)) {
-    const alt = (match[1] ?? "").trim();
-    const url = (match[2] ?? "").trim();
-    if (alt) units.push({ kind: "image", label: alt, ref });
-    else if (url) units.push({ kind: "image", label: url.split("/").pop() ?? url, ref });
-  }
-  return units;
+  // Only images the renderer will actually emit: a blocked external
+  // image degrades to its alt text, and counting that prose as a
+  // present image would report parity for a picture that never prints.
+  return markdownImages(markdown).map(({ alt, url }) => ({
+    kind: "image" as const,
+    label: alt || (url.split("/").pop() ?? url),
+    ref,
+  }));
 }
 
 /** Every unit a course *contains*, in reading order. */

@@ -13,6 +13,15 @@ describe("readRightRailPreference", () => {
     expect(readRightRailPreference({ getItem: () => "closed" }, "k")).toBe(false);
   });
 
+  it("defaults to hidden when acquiring storage itself throws", () => {
+    expect(
+      readRightRailPreference(() => {
+        throw new Error("SecurityError");
+      }, "k"),
+    ).toBe(false);
+    expect(readRightRailPreference(() => ({ getItem: () => "open" }), "k")).toBe(true);
+  });
+
   it("defaults to hidden when storage throws", () => {
     expect(
       readRightRailPreference(

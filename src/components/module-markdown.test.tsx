@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   createReadingHighlightPlugin,
+  markdownImages,
   markdownUrlTransform,
   remarkLineBreaks,
 } from "@/components/module-markdown";
@@ -159,22 +160,13 @@ describe("Module Markdown: outline ids match rendered heading ids", () => {
     // and its link pointed at a missing id (click did nothing) or the
     // wrong section. The extractor now parses with the same remark
     // pipeline as the renderer, so these must agree too.
-    [
-      "indented setext underline",
-      "Title\n  ===\n\nText.\n\n## After",
-    ],
-    [
-      "blockquote setext without space after >",
-      "> Foo\n>===\n\n## After",
-    ],
+    ["indented setext underline", "Title\n  ===\n\nText.\n\n## After"],
+    ["blockquote setext without space after >", "> Foo\n>===\n\n## After"],
     [
       "four-backtick fence containing triple backticks",
       "# Title\n\n````\n```\n# Not a heading\n```\n````\n\n## After",
     ],
-    [
-      "raw HTML block swallowing a heading",
-      "# Title\n\n<div>\n## Inside HTML\n</div>\n\n## After",
-    ],
+    ["raw HTML block swallowing a heading", "# Title\n\n<div>\n## Inside HTML\n</div>\n\n## After"],
     ["HTML comment containing a heading", "# Title\n\n<!-- ## Not a heading -->\n\n## After"],
   ];
   for (const [name, markdown] of cases) {
@@ -214,7 +206,7 @@ describe("Module Markdown: links", () => {
     for (const link of links) expect(link).not.toContain("target=");
   });
 
-  it("renders blocked links as plain text, never href=\"\"", () => {
+  it('renders blocked links as plain text, never href=""', () => {
     const html = renderToStaticMarkup(
       <ModuleMarkdownText
         markdown="[old](http://example.com) [sneaky](/\\evil.example) [script](javascript:alert(1))"
@@ -224,8 +216,9 @@ describe("Module Markdown: links", () => {
     expect(html).not.toContain('href=""');
     expect(html).not.toContain("evil.example");
     expect(html).not.toContain("http://example.com");
-    expect(html).toContain("<span>old</span>");
-    expect(html).toContain("<span>sneaky</span>");
+    expect(html).toContain("old");
+    expect(html).toContain("sneaky");
+    expect(html).not.toContain("<span>old</span>");
   });
 
   it("blocks external images (tracking pixels), keeps alt text", () => {
@@ -237,10 +230,10 @@ describe("Module Markdown: links", () => {
     );
     expect(html).not.toContain("tracker.example");
     expect(html).not.toContain('src=""');
-    expect(html).toContain("<span>diagram</span>");
+    expect(html).toContain("diagram");
     expect(html).toContain('src="/images/cell.png"');
     expect(html).toContain('loading="lazy"');
-    expect(html).toContain('no-referrer');
+    expect(html).toContain("no-referrer");
   });
 
   it("makes wide tables keyboard-scrollable labelled regions", () => {
@@ -316,6 +309,10 @@ describe("Module Markdown line breaks", () => {
     expect(markdownUrlTransform("tel:+15551234567")).toBe("tel:+15551234567");
     expect(markdownUrlTransform("#section")).toBe("#section");
     expect(markdownUrlTransform("/courses/1")).toBe("/courses/1");
+    // Bare relative references authors wrote before the allowlist.
+    expect(markdownUrlTransform("guide.md")).toBe("guide.md");
+    expect(markdownUrlTransform("images/cell.png")).toBe("images/cell.png");
+    expect(markdownUrlTransform("?page=2")).toBe("?page=2");
     // http downgrade, protocol-relative, and the backslash bypasses
     // browsers normalise into protocol-relative URLs.
     expect(markdownUrlTransform("http://example.com")).toBe("");
@@ -336,11 +333,62 @@ describe("Module Markdown line breaks", () => {
     expect(markdownUrlTransform("data:image/svg+xml;base64,PHN2Zz4=", "src")).toBe("");
     expect(markdownUrlTransform("/images/cell.png", "src")).toBe("/images/cell.png");
     expect(markdownUrlTransform("./cell.png", "src")).toBe("./cell.png");
+    expect(markdownUrlTransform("images/cell.png", "src")).toBe("images/cell.png");
     expect(markdownUrlTransform("blob:https://app.example/123", "src")).toBe(
       "blob:https://app.example/123",
     );
     expect(markdownUrlTransform("data:image/png;base64,iVBORw0KGgo=", "src")).toBe(
       "data:image/png;base64,iVBORw0KGgo=",
     );
+  });
+
+  it("preserves whitespace at inline-container edges", () => {
+    const tree = {
+      type: "root",
+      children: [
+        {
+          type: "paragraph",
+          children: [
+            { type: "text", value: "Read" },
+            {
+              type: "link",
+              children: [
+                { type: "text", value: " " },
+                { type: "strong", children: [{ type: "text", value: "this" }] },
+                { type: "text", value: " " },
+              ],
+            },
+            { type: "text", value: "now" },
+          ],
+        },
+      ],
+    };
+    remarkLineBreaks()(tree as never);
+    const link = (tree.children[0]!.children as Array<Record<string, unknown>>)[1]!;
+    expect(link.children).toEqual([
+      { type: "text", value: " " },
+      { type: "strong", children: [{ type: "text", value: "this" }] },
+      { type: "text", value: " " },
+    ]);
+  });
+
+  it("lists only renderable markdown images, for print preload/parity", () => {
+    expect(
+      markdownImages(
+        "![cell](images/cell.png) ![tracker](https://tracker.example/p.gif) ![local](/a.png)",
+      ),
+    ).toEqual([
+      { alt: "cell", url: "images/cell.png" },
+      { alt: "local", url: "/a.png" },
+    ]);
+  });
+
+  it("loads paper images eagerly and screen images lazily", () => {
+    const paper = renderToStaticMarkup(
+      <ModuleMarkdownText markdown="![cell](/cell.png)" variant="paper" />,
+    );
+    expect(paper).toContain('loading="eager"');
+    const screen = renderToStaticMarkup(<ModuleMarkdownText markdown="![cell](/cell.png)" />);
+    expect(screen).toContain('loading="lazy"');
   });
 });

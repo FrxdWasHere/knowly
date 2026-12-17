@@ -8,11 +8,18 @@ import { Button } from "@/components/ui/button";
  * choice persists on this device only, never in the account.
  */
 export function readRightRailPreference(
-  storage: Pick<Storage, "getItem"> | null | undefined,
+  storage:
+    | Pick<Storage, "getItem">
+    | null
+    | undefined
+    | (() => Pick<Storage, "getItem"> | null | undefined),
   storageKey: string,
 ): boolean {
   try {
-    return storage?.getItem(storageKey) === "open";
+    // Resolve inside the try: even reading window.localStorage can throw
+    // (blocked storage), and that must default to hidden, not crash render.
+    const resolved = typeof storage === "function" ? storage() : storage;
+    return resolved?.getItem(storageKey) === "open";
   } catch {
     return false;
   }
@@ -21,7 +28,7 @@ export function readRightRailPreference(
 export function useRightRail(storageKey: string) {
   const [open, setOpen] = useState<boolean>(() =>
     readRightRailPreference(
-      typeof window === "undefined" ? null : window.localStorage,
+      () => (typeof window === "undefined" ? null : window.localStorage),
       storageKey,
     ),
   );
