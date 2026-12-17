@@ -3,26 +3,28 @@
  * print-rasterize.ts.
  *
  * The browser half (`rasterizeSheetElement`, which needs `Image`,
- * canvas and blob URLs) cannot run in vitest's node env and is not
+ * canvas and image loading) cannot run in vitest's node env and is not
  * tested here — that is stated, not faked. The DOM collectors are
  * exercised with fake document/style objects instead of a real DOM.
  */
 import { describe, expect, it } from "vitest";
 
 import {
-  absolutizeCssUrls,
   applyPrintInkFlip,
   buildPrintSheetSvg,
   collectCustomProperties,
   collectSameOriginStylesheetCss,
   extractStyleTexts,
+  hasExternalInlineStyleUrl,
   hasUnflattenableResources,
   isBlankPixelData,
   isValidPngDataUrl,
   MAX_RASTER_PIXELS,
   MAX_RASTER_SIDE_PX,
   planRasterCanvas,
+  stripExternalCssUrls,
   stripInvalidXmlChars,
+  svgToDataUrl,
   normalizePrintImageDpi,
   PRINT_PINNED_CUSTOM_PROPERTIES,
   PRINT_SHEET_CUSTOM_PROPERTIES,
@@ -138,17 +140,25 @@ describe("buildPrintSheetSvg", () => {
     expect(svg).toContain("width: 100px; height: 100px");
   });
 
-  it("absolutizes relative font/image URLs against the base URL", () => {
+  it("strips external font/image URLs instead of absolutizing them", () => {
+    // External refs cannot load inside an SVG image and risk canvas
+    // taint; the builder must not put live URLs into the SVG.
     const svg = buildPrintSheetSvg({
       sheetHtml,
-      stylesheetCss: [`@font-face { src: url(/fonts/katex.woff2); } .a { background: url(img/bg.png); }`],
-      customProperties: {},
+      stylesheetCss: [
+        `@font-face { src: url(/fonts/katex.woff2); } .a { background: url(img/bg.png); }` +
+          ` .b { background: url(https://cdn.test/x.png); }` +
+          ` .c { background: url(data:image/png;base64,AAA); } .d { fill: url(#grad); }`,
+      ],
+      customProperties: { "--document-page": "url(https://cdn.test/paper.png)" },
       widthPx: 100,
       heightPx: 100,
-      baseUrl: "https://example.test/decks/1/flashcards",
     });
-    expect(svg).toContain("url(https://example.test/fonts/katex.woff2)");
-    expect(svg).toContain("url(https://example.test/decks/1/img/bg.png)");
+    expect(svg).not.toContain("katex.woff2");
+    expect(svg).not.toContain("img/bg.png");
+    expect(svg).not.toContain("cdn.test");
+    expect(svg).toContain("url(data:image/png;base64,AAA)");
+    expect(svg).toContain("url(#grad)");
   });
 
   it("wraps the clone in the paper-skin ancestor so wash and bar selectors match", () => {
@@ -287,25 +297,6 @@ describe("withRootInlineVars", () => {
     expect(withRootInlineVars(`<div>x</div>`, { "--exam-accent": "" })).toBe(
       `<div xmlns="http://www.w3.org/1999/xhtml">x</div>`,
     );
-  });
-});
-
-describe("absolutizeCssUrls", () => {
-  it("rewrites relative URLs and leaves absolute/data/fragment URLs alone", () => {
-    const css = `.a{background:url(bg.png)} .b{background:url("fonts/a.woff2")} ` +
-      `.c{background:url(data:image/png;base64,AAA)} .d{background:url(https://x.test/a.png)} ` +
-      `.e{background:url(//cdn.test/a.png)} .f{background:url(#frag)}`;
-    const out = absolutizeCssUrls(css, "https://example.test/app/page");
-    expect(out).toContain("url(https://example.test/app/bg.png)");
-    expect(out).toContain(`url("https://example.test/app/fonts/a.woff2")`);
-    expect(out).toContain("url(data:image/png;base64,AAA)");
-    expect(out).toContain("url(https://x.test/a.png)");
-    expect(out).toContain("url(//cdn.test/a.png)");
-    expect(out).toContain("url(#frag)");
-  });
-
-  it("returns CSS unchanged without a base URL", () => {
-    expect(absolutizeCssUrls(`.a{url(x.png)}`, undefined)).toBe(`.a{url(x.png)}`);
   });
 });
 
@@ -604,9 +595,7 @@ describe("robustness guards (plant-tested)", () => {
     expect(isValidPngDataUrl("data:,")).toBe(false);
     expect(isValidPngDataUrl("")).toBe(false);
     expect(isValidPngDataUrl(null)).toBe(false);
-    expect(
-      isValidPngDataUrl("data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=="),
-    ).toBe(true);
+    expect(isValidPngDataUrl("data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==")).toBe(true);
   });
 
   it("detects resources an SVG image cannot carry", () => {
@@ -617,6 +606,52 @@ describe("robustness guards (plant-tested)", () => {
     expect(hasUnflattenableResources(`<svg><use href="#icon"/></svg>`)).toBe(false);
     expect(hasUnflattenableResources(`<svg><use href="sprite.svg#i"/></svg>`)).toBe(true);
     expect(hasUnflattenableResources(`<p>plain card</p>`)).toBe(false);
+    // Literal card text mentioning a style attribute is text, not a
+    // resource: the serializer leaves quotes unescaped in text nodes,
+    // so this must not false-positive into the HTML fallback.
+    expect(hasUnflattenableResources(`<p>style="background:url(x)"</p>`)).toBe(false);
+    expect(hasUnflattenableResources(`<svg><image href="https://x.test/a.png"/></svg>`)).toBe(true);
+    expect(hasUnflattenableResources(`<link rel="stylesheet" href="x.css">`)).toBe(true);
+  });
+
+  it("detects external URLs in actual style attribute values", () => {
+    expect(hasExternalInlineStyleUrl(["background-image: url(https://x.test/bg.png)"])).toBe(true);
+    expect(hasExternalInlineStyleUrl(["background-image: url(data:image/png;base64,AAA)"])).toBe(
+      false,
+    );
+    expect(hasExternalInlineStyleUrl(["fill: url(#grad)", null, undefined, ""])).toBe(false);
+    expect(hasExternalInlineStyleUrl([])).toBe(false);
+  });
+
+  it("encodes the sheet SVG as a data URL, never a blob URL", () => {
+    // Blob-URL foreignObject SVGs taint the canvas in Chrome
+    // ("Tainted canvases may not be exported" on every sheet).
+    const svg = `<svg><foreignObject><div>Card · café #1</div></foreignObject></svg>`;
+    const url = svgToDataUrl(svg);
+    expect(url.startsWith("data:image/svg+xml;charset=utf-8,")).toBe(true);
+    expect(url.startsWith("blob:")).toBe(false);
+    expect(decodeURIComponent(url.slice(url.indexOf(",") + 1))).toBe(svg);
+  });
+
+  it("stripExternalCssUrls keeps data/fragment and drops the rest", () => {
+    const css =
+      `.a{background:url(bg.png)} .b{background:url("https://x.test/a.png")} ` +
+      `.c{background:url(data:image/png;base64,AAA)} .d{fill:url(#frag)} ` +
+      `.e{background:url(//cdn.test/a.png)}`;
+    const out = stripExternalCssUrls(css);
+    expect(out).not.toContain("bg.png");
+    expect(out).not.toContain("x.test");
+    expect(out).not.toContain("cdn.test");
+    expect(out).toContain("url(data:image/png;base64,AAA)");
+    expect(out).toContain("url(#frag)");
+    // Case-insensitive, @import string form, uppercase DATA: kept.
+    const tricky = stripExternalCssUrls(
+      `@import "https://x.test/a.css"; .f{background:URL(/x.png)} ` +
+        `.g{background:url(DATA:image/png;base64,AAA)}`,
+    );
+    expect(tricky).not.toContain("x.test");
+    expect(tricky).not.toContain("/x.png");
+    expect(tricky).toContain("DATA:image/png");
   });
 
   it("strips invalid XML chars and escapes < in var values", () => {
@@ -691,6 +726,28 @@ describe("robustness guards (plant-tested)", () => {
     expect(seenDpi).toEqual([300, 200, 300, 200]);
     expect(results.every((r) => r.dataUrl && r.attempts === 2)).toBe(true);
     expect(progress).toEqual([1, 2]);
+  });
+
+  it("does not retry a tainted-canvas failure at lower DPI", async () => {
+    let calls = 0;
+    const results = await rasterizeSheetElements(
+      [{}] as HTMLElement[],
+      {} as HTMLElement,
+      { width: 100, height: 100 },
+      300,
+      async () => {
+        calls += 1;
+        return {
+          dataUrl: null,
+          blank: true,
+          error:
+            "Browser blocked exporting the flattened sheet (tainted canvas)",
+          attempts: 1,
+        };
+      },
+    );
+    expect(calls).toBe(1);
+    expect(results[0]?.attempts).toBe(1);
   });
 
   it("keeps the failure reason when retry also fails", async () => {
