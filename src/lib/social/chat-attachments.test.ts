@@ -85,9 +85,7 @@ describe("marker parsing", () => {
   it("rejects traversal, wrong shapes, and non-markers", () => {
     expect(parseChatAttachmentMarker("chat-attachment://../etc/passwd")).toBeNull();
     expect(parseChatAttachmentMarker(`chat-attachment://${THREAD}/file.pdf`)).toBeNull();
-    expect(
-      parseChatAttachmentMarker(`chat-attachment://${THREAD}/${USER}/../secret`),
-    ).toBeNull();
+    expect(parseChatAttachmentMarker(`chat-attachment://${THREAD}/${USER}/../secret`)).toBeNull();
     expect(parseChatAttachmentMarker("https://example.com/a.pdf")).toBeNull();
     expect(parseChatAttachmentMarker(null)).toBeNull();
   });

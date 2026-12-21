@@ -7,11 +7,11 @@ still support it. **Linux and macOS are unaffected — this is Windows-only.**
 
 ## The recipe (all verified)
 
-| Piece | Pinned version | Why |
-| --- | --- | --- |
-| Tauri | 2.11.x (Cargo.toml pins 2.11.3; the lockfile resolves 2.11.5) | Last Tauri with Windows 7 support; 2.12 dropped it (tauri RFC #15579) |
-| Rust toolchain | 1.77.2 | Last Rust with built-in Windows 7 support |
-| WebView2 runtime | 109 (fixed version) | Last runtime for Windows 7/8/8.1; Chromium 109, no security updates since Jan 2023 |
+| Piece            | Pinned version                                                | Why                                                                                |
+| ---------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Tauri            | 2.11.x (Cargo.toml pins 2.11.3; the lockfile resolves 2.11.5) | Last Tauri with Windows 7 support; 2.12 dropped it (tauri RFC #15579)              |
+| Rust toolchain   | 1.77.2                                                        | Last Rust with built-in Windows 7 support                                          |
+| WebView2 runtime | 109 (fixed version)                                           | Last runtime for Windows 7/8/8.1; Chromium 109, no security updates since Jan 2023 |
 
 The frontend needs no JS polyfills for Chromium 109: `structuredClone`,
 `Object.hasOwn`, `String.replaceAll` are all native there. The remaining
@@ -118,6 +118,7 @@ The installer lands at
 
 To build the normal Windows 10/11 installer instead, skip the toolchain
 pin, unset the flag, and drop `--config`:
+
 ```powershell
 npm run desktop:build -- --bundles nsis
 ```
@@ -152,7 +153,7 @@ no GitHub Actions workflow for it.
   `--document-accent`, …) and 3 `currentcolor` mixes. Important context,
   measured on the real build output: Tailwind emits a fallback rule
   (plain `var()` color, full opacity) alongside every `@supports
-  (color: color-mix(...))` block, so in Chromium 109 the app still renders
+(color: color-mix(...))` block, so in Chromium 109 the app still renders
   with correct colors — the accepted legacy trade-off is that **opacity
   effects are lost** (everything renders at full opacity). Exactly one
   declaration (a `currentcolor` placeholder mix) has no fallback and is

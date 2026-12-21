@@ -27,10 +27,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { getSocialClient } from "./social-client";
 import { getDemoMyId, hasDemoSocial, isDemoSocialActive } from "./demo-social";
-import {
-  getPrivacyPreferences,
-  subscribePrivacyPreferences,
-} from "./privacy-preferences";
+import { getPrivacyPreferences, subscribePrivacyPreferences } from "./privacy-preferences";
 
 /** Realtime channel name for one thread's presence + typing. */
 export function presenceChannelName(threadId: string): string {

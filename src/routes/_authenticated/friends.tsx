@@ -258,7 +258,6 @@ function FriendsPage() {
         setLoadError("Couldn't load your friends just now — try again in a moment.");
         setLoading(false);
       }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     },
     [configured, myId],
   );

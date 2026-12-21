@@ -141,11 +141,24 @@
   color-scheme: light;
   --radius: 1rem; /* matches the Settings corner-radius default */
   /* Compact density tokens (6.0 overhaul): one spacing/type rhythm. */
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
-  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px;
-  --gutter: 16px; --section-gap: 20px; --card-pad: 16px; --card-gap: 12px;
-  --row-min-h: 44px; --text-meta: 12px; --text-body: 14px;
-  --text-card-title: 16px; --text-section: 18px; --text-page-title: 32px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --gutter: 16px;
+  --section-gap: 20px;
+  --card-pad: 16px;
+  --card-gap: 12px;
+  --row-min-h: 44px;
+  --text-meta: 12px;
+  --text-body: 14px;
+  --text-card-title: 16px;
+  --text-section: 18px;
+  --text-page-title: 32px;
   --font-display-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-sans-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
@@ -1547,15 +1560,34 @@
   }
 
   /* 6.0 print geometry: flowing exam papers only; pre-paginated sheets own their breaks. */
-  .exam-paper, .paper-skin { orphans: 3; widows: 3; }
-  .exam-paper h1, .exam-paper h2, .exam-paper h3,
-  
-  .exam-paper table { break-inside: auto; }
-  .exam-paper thead { display: table-header-group; }
-  .exam-paper tfoot { display: table-footer-group; }
-  .exam-paper tr { break-inside: avoid; }
-  .exam-paper img { max-width: 100% !important; height: auto !important; break-inside: avoid; }
-  .exam-paper figure { break-inside: avoid; }
+  .exam-paper,
+  .paper-skin {
+    orphans: 3;
+    widows: 3;
+  }
+  .exam-paper h1,
+  .exam-paper h2,
+  .exam-paper h3,
+  .exam-paper table {
+    break-inside: auto;
+  }
+  .exam-paper thead {
+    display: table-header-group;
+  }
+  .exam-paper tfoot {
+    display: table-footer-group;
+  }
+  .exam-paper tr {
+    break-inside: avoid;
+  }
+  .exam-paper img {
+    max-width: 100% !important;
+    height: auto !important;
+    break-inside: avoid;
+  }
+  .exam-paper figure {
+    break-inside: avoid;
+  }
 
   .exam-question {
     break-inside: avoid;
@@ -3868,7 +3900,10 @@
   box-shadow: var(--document-shadow, none);
 }
 .document-markdown[data-document-theme="classic"] th,
-.paper-skin[data-document-theme="classic"] .print-page .paper-markdown[data-document-theme="classic"] th {
+.paper-skin[data-document-theme="classic"]
+  .print-page
+  .paper-markdown[data-document-theme="classic"]
+  th {
   background: var(--document-ink);
   color: var(--document-page);
   font-family: var(--document-mono-font);

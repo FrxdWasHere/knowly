@@ -131,10 +131,7 @@ export function ExamPaper({
             boxShadow: "var(--document-shadow, none)",
           }}
         >
-          <h2
-            className="font-bold"
-            style={{ fontFamily: "var(--document-heading-font)" }}
-          >
+          <h2 className="font-bold" style={{ fontFamily: "var(--document-heading-font)" }}>
             Instructions
           </h2>
           <p className="mt-1 whitespace-pre-line">{exam.instructions}</p>

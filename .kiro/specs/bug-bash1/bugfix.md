@@ -3,6 +3,7 @@
 ## Introduction
 
 This bugfix addresses multiple online functionality issues in the application:
+
 - Account switching and management
 - Onboarding flow for existing accounts
 - Smart Mode file upload behavior

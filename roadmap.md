@@ -1,4 +1,5 @@
 # App design continuity
+
 - [x] Promote homepage Ocean Deep tokens across all app screens and overlays.
 - [x] Refine shared navigation, page headings, panels, and workspace presentation.
 - [x] Verify study pages and theme rendering.
@@ -8,18 +9,22 @@
 - [x] Remove fixed Ocean Deep page scopes and make pre-load/error states reuse the selected palette.
 
 # Spaced repetition
+
 - [x] SRS scheduler, Daily Review session, dashboard widget, deck due rings.
 - [x] Verified with sample data: review grading, XP, forecast and due counts all render correctly.
 
 # Branding
+
 - [x] Use src-tauri/icons artwork as the single app logo everywhere.
 
 # Responsive widget layouts
+
 - [x] Reflow widget-heavy views across phone, tablet, landscape, and wide desktop sizes.
 - [x] Make the Spaced Repetition dashboard widget full-width and use its horizontal space efficiently.
 - [x] Verify no overflow, overlap, or stranded grid space at representative viewports.
 
 # 15 new sidebar features (all fully offline — no network calls, no accounts)
+
 Built one at a time, in this order:
 
 1. [x] Weak Spots — drill the cards and concepts you keep getting wrong.

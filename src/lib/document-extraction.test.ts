@@ -14,8 +14,7 @@ import { extractDocument, extractFromDOCX, extractFromText } from "./document-ex
 // though a single extraction takes ~200 ms.
 vi.setConfig({ testTimeout: 15000 });
 
-const W =
-  "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
 const M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
@@ -85,7 +84,9 @@ export async function makeDocx(parts: DocxParts = {}): Promise<File> {
       ".rels",
       `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
     );
-  zip.folder("word")!.file("document.xml", parts.documentXml ?? docXml(parts.body ?? p("Hello world")));
+  zip
+    .folder("word")!
+    .file("document.xml", parts.documentXml ?? docXml(parts.body ?? p("Hello world")));
   zip.folder("word/_rels")!.file("document.xml.rels", rels());
   zip.folder("word")!.file("styles.xml", STYLES);
   if (parts.numbering !== null) {
@@ -423,8 +424,7 @@ describe("buildSections — endIndex off-by-one (finding 21)", () => {
 describe("extractFromDOCX — non-w: namespace prefix (item 49)", () => {
   /** A .docx whose WordprocessingML namespace is bound to `x:` instead of `w:`. */
   async function makePrefixedDocx(): Promise<File> {
-    const xp = (text: string) =>
-      `<x:p><x:r><x:t>${text}</x:t></x:r></x:p>`;
+    const xp = (text: string) => `<x:p><x:r><x:t>${text}</x:t></x:r></x:p>`;
     const xListItem = (numId: number, ilvl: number, text: string) =>
       `<x:p><x:pPr><x:numPr><x:ilvl x:val="${ilvl}"/><x:numId x:val="${numId}"/></x:numPr></x:pPr><x:r><x:t>${text}</x:t></x:r></x:p>`;
     const zip = new JSZip();
@@ -499,7 +499,9 @@ describe("tidy() — intentional multiple spaces survive import (item 50)", () =
 
 describe("buildSections — 200-section cap (fix 59)", () => {
   const longMarkdown = (headings: number) =>
-    Array.from({ length: headings }, (_, i) => `# Chapter ${i + 1}\n\nBody text here.\n`).join("\n");
+    Array.from({ length: headings }, (_, i) => `# Chapter ${i + 1}\n\nBody text here.\n`).join(
+      "\n",
+    );
 
   it("keeps 200 sections from a 250-heading document and reports the 50 dropped", async () => {
     const file = new File([longMarkdown(250)], "long.md", { type: "text/markdown" });

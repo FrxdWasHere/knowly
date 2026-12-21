@@ -23,9 +23,7 @@ export const INITIAL_APP_STATUS: AppStatusState = {
 };
 
 export type AppStatusEvent =
-  | { type: "update-ready" }
-  | { type: "update-dismissed" }
-  | { type: "reloaded" };
+  { type: "update-ready" } | { type: "update-dismissed" } | { type: "reloaded" };
 
 export function appStatusReducer(state: AppStatusState, event: AppStatusEvent): AppStatusState {
   switch (event.type) {

@@ -262,11 +262,14 @@ describe("density scales paragraph text, not just blocks", () => {
     // theme values by --paper-gap (fallback 1, so screen rendering is
     // unchanged) or the density slider can never reach paragraph text.
     const css = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
-    const markdownLineHeight = /\.document-markdown p,\s*\.document-markdown li\s*\{[^}]*\}/.exec(css);
+    const markdownLineHeight = /\.document-markdown p,\s*\.document-markdown li\s*\{[^}]*\}/.exec(
+      css,
+    );
     expect(markdownLineHeight?.[0]).toContain("var(--paper-gap");
     const markdownGap = /\.document-markdown p\s*\{[^}]*margin-block[^}]*\}/.exec(css);
     expect(markdownGap?.[0]).toContain("var(--paper-gap");
-    const paperMarkdown = /\.paper-skin\[data-document-theme\] \.print-page \.paper-markdown\s*\{[^}]*\}/.exec(css);
+    const paperMarkdown =
+      /\.paper-skin\[data-document-theme\] \.print-page \.paper-markdown\s*\{[^}]*\}/.exec(css);
     expect(paperMarkdown?.[0]).toContain("var(--paper-gap");
   });
 

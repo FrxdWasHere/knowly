@@ -13,9 +13,7 @@ import {
 
 describe("font-size dropdown — the point-size contract", () => {
   it("offers the Word-style sizes 8–72", () => {
-    expect(FONT_SIZE_PT_OPTIONS).toEqual([
-      8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72,
-    ]);
+    expect(FONT_SIZE_PT_OPTIONS).toEqual([8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72]);
     expect(FONT_SIZE_PT_MIN).toBe(6);
     expect(FONT_SIZE_PT_MAX).toBe(72);
   });

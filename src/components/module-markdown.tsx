@@ -111,7 +111,12 @@ export function markdownUrlTransform(url: string, key?: string): string {
     const code = char.codePointAt(0) ?? 0;
     return char === "\\" || /\s/.test(char) || code <= 0x1f || code === 0x7f;
   });
-  if (!trimmed || hasForbiddenChar) return "";
+  // The markdown parser percent-encodes a backslash before this transform
+  // sees it ("/\\evil.example" arrives as "/%5Cevil.example"), so the
+  // literal check above never fires on that path. Reject the encoded form
+  // of backslash and control characters too.
+  const hasEncodedForbidden = /%(?:5c|0[0-9a-f]|1[0-9a-f]|7f)/i.test(trimmed);
+  if (!trimmed || hasForbiddenChar || hasEncodedForbidden) return "";
   // Relative references: rooted (/x), explicit (./x, ../x), query-only
   // (?page=2) and bare (guide.md, images/cell.png — what authors wrote
   // before this allowlist existed). Anything scheme-shaped that is not

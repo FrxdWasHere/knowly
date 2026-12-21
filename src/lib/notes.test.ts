@@ -245,9 +245,7 @@ describe("notebook paper mode", () => {
     expect(pagePaperMode(legacy)).toBe("light");
     expect(pagePaperMode({ ...legacy, paperMode: "dark" })).toBe("dark");
     expect(pagePaperMode({ ...legacy, paperMode: "light" })).toBe("light");
-    expect(
-      pagePaperMode({ ...legacy, paperMode: "sepia" as never }),
-    ).toBe("light");
+    expect(pagePaperMode({ ...legacy, paperMode: "sepia" as never })).toBe("light");
   });
 
   it("each paper pair reads at AA for text (ink on paper >= 4.5:1)", () => {
@@ -255,8 +253,7 @@ describe("notebook paper mode", () => {
       const { paper, ink } = NOTE_PAPER_PAIR[mode];
       const paperLum = hexLuminance(paper)!;
       const inkLum = hexLuminance(ink)!;
-      const contrast =
-        (Math.max(paperLum, inkLum) + 0.05) / (Math.min(paperLum, inkLum) + 0.05);
+      const contrast = (Math.max(paperLum, inkLum) + 0.05) / (Math.min(paperLum, inkLum) + 0.05);
       expect(contrast).toBeGreaterThanOrEqual(4.5);
     }
   });

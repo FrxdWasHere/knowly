@@ -24,12 +24,12 @@ The headline of v3.4: **deck study is now a game.** A big deck is split into par
 ### New: the three buttons
 
 - **Hint** crosses out one wrong option (plus the card's saved hint), **Reveal** shows the answer, **Explain** shows the answer with its explanation and marks every option right or wrong.
-- **Think first.** Multiple-choice options stay hidden behind *Show options* until you have an answer in mind — the recall happens before the recognition.
+- **Think first.** Multiple-choice options stay hidden behind _Show options_ until you have an answer in mind — the recall happens before the recognition.
 
 ### New: harder rounds and bosses
 
 - **Hard round** (hard cards only) and **speed run** (15 seconds a card) pay 1.5× and 2× XP.
-- **Boss rounds.** Finish a part and *The Forgetting Curve* appears: your six highest-risk cards back to back, each right answer a hit on a visible HP bar. Weighting is `questionWeight()` — lapses, low ease, hard difficulty, never mastered.
+- **Boss rounds.** Finish a part and _The Forgetting Curve_ appears: your six highest-risk cards back to back, each right answer a hit on a visible HP bar. Weighting is `questionWeight()` — lapses, low ease, hard difficulty, never mastered.
 
 ### New: pre-written tutor notes
 
@@ -123,12 +123,12 @@ The headline of v3: **your courses can now leave the screen.** A full print & pu
 ### New: Sidebar that shows its work
 
 - The whole sidebar is redesigned: flat, always-visible sections — **Home · Study cycle · Courses · Decks & cards · Build & import · Notes · Progress · System** — so every feature is one click away with no buried submenus.
-- Every item carries a **one-line explanation** under its label (e.g. *Cram Mode — last-minute blitz, ignores the schedule*), and Daily Review shows a **live due-count badge** (desktop and mobile) so the next action is never missed.
+- Every item carries a **one-line explanation** under its label (e.g. _Cram Mode — last-minute blitz, ignores the schedule_), and Daily Review shows a **live due-count badge** (desktop and mobile) so the next action is never missed.
 - Section headings highlight on the active area and can be collapsed by power users; the collapsed icon rail keeps richer tooltips; the mobile chip rail matches the same grouping.
 
 ### New: A workspace that breathes
 
-- The main app gained an ambient backdrop: slow **aurora washes**, gently **floating orbs** and a counter-drifting **blueprint grid**, anchored by a glowing hairline — tuned to stay subtle in dark *and* light themes, respect the animation-speed setting and reduced motion, skip itself when a user wallpaper is set, and disappear entirely in print.
+- The main app gained an ambient backdrop: slow **aurora washes**, gently **floating orbs** and a counter-drifting **blueprint grid**, anchored by a glowing hairline — tuned to stay subtle in dark _and_ light themes, respect the animation-speed setting and reduced motion, skip itself when a user wallpaper is set, and disappear entirely in print.
 
 ### New: Try Knowly instantly
 

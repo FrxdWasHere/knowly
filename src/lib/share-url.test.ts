@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildShareUrl, DESKTOP_SHARE_BASE_URL, getShareBaseUrl, isDesktopEnvironment } from "./share-url";
+import {
+  buildShareUrl,
+  DESKTOP_SHARE_BASE_URL,
+  getShareBaseUrl,
+  isDesktopEnvironment,
+} from "./share-url";
 
 /**
  * Bug-bash-1 bug 4 (requirements 1.4 / 2.4, preservation 3.3):

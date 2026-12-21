@@ -78,9 +78,7 @@ describe("ChatMarkdown", () => {
   });
 
   it("never renders a javascript: link or raw HTML", () => {
-    const html = renderMarkdown(
-      '[click](javascript:alert(1)) and <script>alert(1)</script>',
-    );
+    const html = renderMarkdown("[click](javascript:alert(1)) and <script>alert(1)</script>");
     expect(html).not.toContain('href="javascript:');
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;script&gt;");

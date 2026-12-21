@@ -77,7 +77,10 @@ function testModule(overrides: Partial<Module> = {}): Module {
 const unit = (id: string, kind: string, extra: Record<string, unknown> = {}) =>
   ({ id, data: { kind, ...extra } }) as never;
 
-const para = (id: string, height: number) => ({ unit: unit(id, "markdown", { text: "Prose." }), height });
+const para = (id: string, height: number) => ({
+  unit: unit(id, "markdown", { text: "Prose." }),
+  height,
+});
 const blurb = (id: string, height: number) => ({
   unit: unit(id, "markdown", { text: "| a | b |", blurb: true }),
   height,

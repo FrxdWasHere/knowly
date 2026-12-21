@@ -12,8 +12,7 @@ const mocks = vi.hoisted(() => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   client: null as any,
   auth: { ok: true, userId: "user-a" } as
-    | { ok: true; userId: string }
-    | { ok: false; error: "signed-out"; message: string },
+    { ok: true; userId: string } | { ok: false; error: "signed-out"; message: string },
 }));
 
 vi.mock("./social-client", () => {

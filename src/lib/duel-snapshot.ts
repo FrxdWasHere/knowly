@@ -21,15 +21,11 @@
  */
 import { createViewerDeckCopy } from "./share-content";
 import { isValidShareIdentifier, readSharedResource } from "./share-links";
-import {
-  parseDuelSnapshotId,
-  viewerDeckIdForSnapshot,
-} from "./social-helpers";
+import { parseDuelSnapshotId, viewerDeckIdForSnapshot } from "./social-helpers";
 import type { Deck } from "./types";
 
 export type DuelDeckResolution =
-  | { ok: true; deck: Deck; fromSnapshot: boolean }
-  | { ok: false; error: string };
+  { ok: true; deck: Deck; fromSnapshot: boolean } | { ok: false; error: string };
 
 /**
  * Resolve a duel snapshot to a local deck. `addDeck` is the store's addDeck

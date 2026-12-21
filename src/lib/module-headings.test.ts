@@ -95,7 +95,10 @@ describe("extractModuleHeadings", () => {
   });
 
   it("counts h4–h6 too (feature 134: the renderer gives them ids now)", () => {
-    const headings = extractModuleHeadings("# Title\n\n#### Deep heading\n\n##### Deeper\n\n###### Deepest\n\n## After", PREFIX);
+    const headings = extractModuleHeadings(
+      "# Title\n\n#### Deep heading\n\n##### Deeper\n\n###### Deepest\n\n## After",
+      PREFIX,
+    );
     expect(headings.map((h) => [h.level, h.text])).toEqual([
       [1, "Title"],
       [4, "Deep heading"],

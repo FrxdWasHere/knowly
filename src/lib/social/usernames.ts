@@ -26,9 +26,7 @@ export function normalizeUsername(raw: string): string {
     .replace(/[^a-z0-9_]/g, "");
 }
 
-export type UsernameValidation =
-  | { ok: true; normalized: string }
-  | { ok: false; error: string };
+export type UsernameValidation = { ok: true; normalized: string } | { ok: false; error: string };
 
 /** Strict check on the (already normalised) handle. */
 export function validateUsername(raw: string): UsernameValidation {

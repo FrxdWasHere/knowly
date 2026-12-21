@@ -3,6 +3,7 @@
 ## Overview
 
 This implementation plan addresses seven critical user experience issues in the Knowly application:
+
 1. Account Switching: System loses session when switching between accounts
 2. Onboarding Flow: Existing accounts with completed onboarding are incorrectly redirected to onboarding flow
 3. Smart Mode File Upload: Multiple files uploaded incrementally overwrite previous files instead of accumulating
@@ -12,6 +13,7 @@ This implementation plan addresses seven critical user experience issues in the 
 7. Back Button Navigation: Returns to fixed location instead of user's previous page
 
 The implementation follows a systematic bugfix workflow:
+
 1. Explore: Write tests BEFORE fix to understand the bug (Bug Condition)
 2. Preserve: Write tests for non-buggy behavior (Preservation Requirements)
 3. Implement: Apply the fix with understanding (Expected Behavior)
@@ -198,9 +200,9 @@ graph TD
   - Write property-based tests capturing observed behavior patterns from Preservation Requirements
   - Property-based testing generates many test cases for stronger guarantees
   - Run tests on UNFIXED code
-  **EXPECTED OUTCOME**: Tests PASS (this confirms baseline behavior to preserve)
-  Mark task complete when tests are written, run, and passing on unfixed code
-  _Requirements: All from Preservation Requirements in design.md_
+    **EXPECTED OUTCOME**: Tests PASS (this confirms baseline behavior to preserve)
+    Mark task complete when tests are written, run, and passing on unfixed code
+    _Requirements: All from Preservation Requirements in design.md_
 
   **Preservation Test Cases:**
   - Test 2.1: Account switching preserves account-specific data
@@ -326,16 +328,16 @@ graph TD
     - The test from task 1 encodes the expected behavior
     - When this test passes, it confirms the expected behavior is satisfied
     - Run bug condition exploration test from step 1
-    **EXPECTED OUTCOME**: Test PASSES (confirms bug is fixed)
-    _Requirements: All from Bug Condition properties in design_
+      **EXPECTED OUTCOME**: Test PASSES (confirms bug is fixed)
+      _Requirements: All from Bug Condition properties in design_
 
   - [ ] 3.9 Verify preservation tests still pass
     - **Property 2: Preservation** - Regression Prevention
     - **IMPORTANT**: Re-run the SAME tests from task 2 - do NOT write new tests
     - Run preservation property tests from step 2
-    **EXPECTED OUTCOME**: Tests PASS (confirms no regressions)
-    Confirm all tests still pass after fix (no regressions)
-    _Requirements: All from Preservation Requirements in design_
+      **EXPECTED OUTCOME**: Tests PASS (confirms no regressions)
+      Confirm all tests still pass after fix (no regressions)
+      _Requirements: All from Preservation Requirements in design_
 
 ### Checkpoint
 
@@ -345,6 +347,7 @@ graph TD
 ## Notes
 
 This implementation follows the exploratory bugfix workflow pattern:
+
 1. Explore phase: Write tests BEFORE fix to understand the bugs and surface counterexamples
 2. Preserve phase: Write tests capturing existing correct behavior for non-buggy inputs
 3. Implement phase: Apply fixes based on understanding from exploration

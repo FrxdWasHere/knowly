@@ -56,9 +56,7 @@ export function isPopoutSupported(): boolean {
 /** Whether this window is a pop-out (`?popup=1` in the raw query string). */
 export function isPopupWindow(): boolean {
   if (typeof window === "undefined") return false;
-  return (
-    new URLSearchParams(window.location.search).get(POPUP_SEARCH_PARAM) === POPUP_SEARCH_VALUE
-  );
+  return new URLSearchParams(window.location.search).get(POPUP_SEARCH_PARAM) === POPUP_SEARCH_VALUE;
 }
 
 /**

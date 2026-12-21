@@ -126,7 +126,7 @@ export async function listThreads(): Promise<SocialResult<ChatThreadSummary[]>> 
   });
   let messages: ChatMessage[];
   if (!latestResult.error) {
-    messages = ((latestResult.data ?? []) as ChatMessage[]);
+    messages = (latestResult.data ?? []) as ChatMessage[];
   } else {
     const legacy = await client
       .from("chat_messages")
@@ -239,7 +239,9 @@ export async function sendMessage(
     ...(options?.replyToMessageId ? { reply_to_message_id: options.replyToMessageId } : {}),
     ...(options?.kind && options.kind !== "text" ? { kind: options.kind } : {}),
     ...(options?.attachmentUrl ? { attachment_url: options.attachmentUrl } : {}),
-    ...(options?.attachmentMeta ? { attachment_meta: options.attachmentMeta as unknown as Json } : {}),
+    ...(options?.attachmentMeta
+      ? { attachment_meta: options.attachmentMeta as unknown as Json }
+      : {}),
     ...(options?.forwardedFrom ? { forwarded_from: options.forwardedFrom as unknown as Json } : {}),
   };
   const hasNewColumns = Object.keys(fullRow).length > Object.keys(baseRow).length;
@@ -634,11 +636,7 @@ export function subscribeToThread(
     const messages = await getThreadMessages(threadId);
     if (messages.ok) {
       callbacks.onMessagesChange?.(
-        mergeMessagesById(
-          callbacks.getCurrentMessages?.() ?? [],
-          messages.data,
-          callbacks.myId,
-        ),
+        mergeMessagesById(callbacks.getCurrentMessages?.() ?? [], messages.data, callbacks.myId),
       );
     }
   };

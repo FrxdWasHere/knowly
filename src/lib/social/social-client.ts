@@ -16,8 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 /** Every social call returns one of these — never a thrown error. */
 export type SocialResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: SocialErrorCode; message: string };
+  { ok: true; data: T } | { ok: false; error: SocialErrorCode; message: string };
 
 export type SocialErrorCode =
   | "unavailable" // Supabase not configured (no env vars) — social is off
@@ -88,13 +87,18 @@ export async function requireSocialUser(): Promise<
 }
 
 /** Map a Postgrest error to the closest SocialErrorCode. */
-export function toSocialErrorCode(error: { code?: string; status?: number; message?: string }): SocialErrorCode {
+export function toSocialErrorCode(error: {
+  code?: string;
+  status?: number;
+  message?: string;
+}): SocialErrorCode {
   const code = error.code ?? "";
   const status = error.status ?? 0;
   if (code === "23505" || status === 409) return "conflict";
   if (code === "PGRST116" || status === 404) return "not-found";
   if (status === 401 || status === 403) return "forbidden";
-  if (typeof error.message === "string" && /fetch|network|failed/i.test(error.message)) return "network";
+  if (typeof error.message === "string" && /fetch|network|failed/i.test(error.message))
+    return "network";
   return "unknown";
 }
 

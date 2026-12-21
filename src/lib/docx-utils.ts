@@ -197,14 +197,25 @@ export { seededShuffle } from "./question-display";
  * titles cannot exceed filesystem limits. Returns `fallback` when nothing
  * usable remains.
  */
-export function sanitizeDocxFilename(title: string, fallback = "document", maxLength = 100): string {
+export function sanitizeDocxFilename(
+  title: string,
+  fallback = "document",
+  maxLength = 100,
+): string {
   const cleaned = title
     .replace(/[\\/:*?"<>|]+/g, "-")
+    // eslint-disable-next-line no-control-regex -- stripping control chars from filenames is the point
     .replace(/[\x00-\x1f\x7f]+/g, "")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^[.-]+|[.-]+$/g, "");
-  const capped = cleaned.length > maxLength ? cleaned.slice(0, maxLength).trim().replace(/[.-]+$/g, "") : cleaned;
+  const capped =
+    cleaned.length > maxLength
+      ? cleaned
+          .slice(0, maxLength)
+          .trim()
+          .replace(/[.-]+$/g, "")
+      : cleaned;
   return capped || fallback;
 }
 
@@ -260,7 +271,12 @@ export function estimateDocxBytes(args: {
   imageBytes?: number;
   textChars?: number;
 }): number {
-  return 60_000 + args.questionCount * 2_000 + (args.imageBytes ?? 0) + Math.round((args.textChars ?? 0) * 2);
+  return (
+    60_000 +
+    args.questionCount * 2_000 +
+    (args.imageBytes ?? 0) +
+    Math.round((args.textChars ?? 0) * 2)
+  );
 }
 
 /** Warn (via `onStatus`) when an export is estimated to be very large. */
@@ -359,8 +375,7 @@ export function estimateDocxExport(args: {
   imageBytes?: number;
   textChars?: number;
 }): DocxExportEstimate {
-  const bytes =
-    estimateDocxBytes(args) + (args.blockCount ?? 0) * 500;
+  const bytes = estimateDocxBytes(args) + (args.blockCount ?? 0) * 500;
   return {
     bytes,
     questionCount: args.questionCount,

@@ -42,9 +42,9 @@ describe("detectImportKind", () => {
 
   it("does not mistake a sheet for a module or deck", () => {
     // No blocks, no questions — only sections with points.
-    expect(
-      detectImportKind({ title: "X", sections: [{ title: "A", points: [] }] }),
-    ).toBe("cheat-sheet");
+    expect(detectImportKind({ title: "X", sections: [{ title: "A", points: [] }] })).toBe(
+      "cheat-sheet",
+    );
     expect(detectImportKind({ title: "X", sections: "nope" })).toBeNull();
   });
 

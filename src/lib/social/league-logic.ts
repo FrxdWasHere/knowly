@@ -82,10 +82,7 @@ export function addLeagueWeekXp(
  * truncated out of history cannot be recovered, but nothing further
  * is lost once the entry exists.
  */
-export function backfillLeagueXpWeek(
-  history: SessionLike[],
-  weekStart: string,
-): number {
+export function backfillLeagueXpWeek(history: SessionLike[], weekStart: string): number {
   return aggregateWeeklyXp(history, weekStart);
 }
 

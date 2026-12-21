@@ -170,7 +170,13 @@ export function buildCourseQuizSession(
     combo = correct ? combo + 1 : 0;
   }
 
-  return { lessonRecords, moduleRecords, conceptStats, xpEarned, bestCombo: bestComboOfAnswers(records) };
+  return {
+    lessonRecords,
+    moduleRecords,
+    conceptStats,
+    xpEarned,
+    bestCombo: bestComboOfAnswers(records),
+  };
 }
 
 export function lessonProgress(

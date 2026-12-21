@@ -90,7 +90,9 @@ describe("deleteGroupIconFile (Item 74)", () => {
   beforeEach(() => {
     mocks.demoActive = false;
     mocks.client = {
-      storage: { from: vi.fn(() => ({ remove: vi.fn(() => Promise.resolve({ data: [], error: null })) })) },
+      storage: {
+        from: vi.fn(() => ({ remove: vi.fn(() => Promise.resolve({ data: [], error: null })) })),
+      },
     };
   });
 

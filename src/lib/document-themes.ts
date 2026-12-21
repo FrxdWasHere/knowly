@@ -1287,12 +1287,7 @@ export function documentThemeStyle(
     "--document-title-rule": `${theme === "classic" ? "3px" : "2px"} ${selected.titleRule} var(--document-accent)`,
     // Neo-brutalist extras (classic carries them; other themes get inert
     // values so consumers can use the vars unconditionally).
-    "--document-accent-2":
-      theme === "classic"
-        ? darkApp
-          ? "#c4a1f5"
-          : "#8a4ada"
-        : documentAccent,
+    "--document-accent-2": theme === "classic" ? (darkApp ? "#c4a1f5" : "#8a4ada") : documentAccent,
     "--document-rule-width": theme === "classic" ? "3px" : "2px",
     "--document-shadow":
       theme === "classic"

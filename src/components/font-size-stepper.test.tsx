@@ -12,20 +12,14 @@ import { FontSizeStepper } from "@/components/font-size-stepper";
 
 describe("FontSizeStepper", () => {
   it("shows the current size as a whole percent", () => {
-    const html = renderToStaticMarkup(
-      <FontSizeStepper value={1} onChange={vi.fn()} />,
-    );
+    const html = renderToStaticMarkup(<FontSizeStepper value={1} onChange={vi.fn()} />);
     expect(html).toContain("100%");
-    const large = renderToStaticMarkup(
-      <FontSizeStepper value={1.15} onChange={vi.fn()} />,
-    );
+    const large = renderToStaticMarkup(<FontSizeStepper value={1.15} onChange={vi.fn()} />);
     expect(large).toContain("115%");
   });
 
   it("labels both buttons and marks the row to keep the mobile menu open", () => {
-    const html = renderToStaticMarkup(
-      <FontSizeStepper value={1} onChange={vi.fn()} />,
-    );
+    const html = renderToStaticMarkup(<FontSizeStepper value={1} onChange={vi.fn()} />);
     expect(html).toContain('aria-label="Decrease text size"');
     expect(html).toContain('aria-label="Increase text size"');
     expect(html).toContain("data-keep-menu-open");
@@ -33,18 +27,14 @@ describe("FontSizeStepper", () => {
   });
 
   it("enables both buttons mid-range", () => {
-    const html = renderToStaticMarkup(
-      <FontSizeStepper value={1} onChange={vi.fn()} />,
-    );
+    const html = renderToStaticMarkup(<FontSizeStepper value={1} onChange={vi.fn()} />);
     // No disabled attribute on either button (the class name
     // "disabled:opacity-30" still appears — that is only the styling).
     expect(html).not.toContain('disabled=""');
   });
 
   it("disables only the decrease button at the 85% floor", () => {
-    const html = renderToStaticMarkup(
-      <FontSizeStepper value={0.85} onChange={vi.fn()} />,
-    );
+    const html = renderToStaticMarkup(<FontSizeStepper value={0.85} onChange={vi.fn()} />);
     expect(html).toContain("85%");
     const disabledCount = (html.match(/disabled=""/g) ?? []).length;
     expect(disabledCount).toBe(1);
@@ -52,9 +42,7 @@ describe("FontSizeStepper", () => {
   });
 
   it("disables only the increase button at the 130% ceiling", () => {
-    const html = renderToStaticMarkup(
-      <FontSizeStepper value={1.3} onChange={vi.fn()} />,
-    );
+    const html = renderToStaticMarkup(<FontSizeStepper value={1.3} onChange={vi.fn()} />);
     expect(html).toContain("130%");
     const disabledCount = (html.match(/disabled=""/g) ?? []).length;
     expect(disabledCount).toBe(1);

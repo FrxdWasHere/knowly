@@ -290,7 +290,9 @@ describe("fronts — the question side", () => {
     // Rendered in the shuffled order, not the stored order. The option text
     // sits in its own MathText span, so match that — a bare indexOf would
     // hit the same digit inside the KaTeX question.
-    const positions = options.map((option) => markup.indexOf(`class="min-w-0">${option}</span>`));
+    const positions = options.map((option) =>
+      markup.indexOf(`class="whitespace-pre-line min-w-0">${option}</span>`),
+    );
     positions.forEach((position) => expect(position).toBeGreaterThan(-1));
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
     expect(options).not.toEqual(["3", "4", "5", "6"]);
@@ -385,15 +387,15 @@ describe("backs — the answer side", () => {
     const markup = renderSide(allTypesDeck(), 8, "back");
     // The sheet header still shows the raw question (with its blanks); the
     // answer body below it must have every blank filled, in bold.
-    expect(markup).toContain("<strong><span>Jupiter</span></strong>");
-    expect(markup).toContain("<strong><span>Mars</span></strong>");
+    expect(markup).toContain('<strong><span class="whitespace-pre-line">Jupiter</span></strong>');
+    expect(markup).toContain('<strong><span class="whitespace-pre-line">Mars</span></strong>');
     expect(answerPart(markup)).not.toContain("___");
     expect(markup).toContain("largest planet");
   });
 
   it("fill-blank back puts the answer in place of the blank", () => {
     const markup = renderSide(allTypesDeck(), 4, "back");
-    expect(markup).toContain("<strong><span>Paris</span></strong>");
+    expect(markup).toContain('<strong><span class="whitespace-pre-line">Paris</span></strong>');
     expect(answerPart(markup)).not.toContain("___");
     expect(markup).toContain("capital of France is");
   });
@@ -413,8 +415,10 @@ describe("backs — the answer side", () => {
       }),
     ]);
     const markup = renderSide(deck, 0, "back");
-    expect(markup).toContain("<strong><span>mitochondria</span></strong>");
-    expect(markup).toContain("<strong><span>cell</span></strong>");
+    expect(markup).toContain(
+      '<strong><span class="whitespace-pre-line">mitochondria</span></strong>',
+    );
+    expect(markup).toContain('<strong><span class="whitespace-pre-line">cell</span></strong>');
     expect(answerPart(markup)).not.toContain("___");
   });
 
@@ -705,10 +709,7 @@ describe("font — every theme prints flashcards in the default font", () => {
     // overridden, and classic (already the default font) must stay pinned.
     for (const theme of ["neon", "chalkboard", "classic"] as const) {
       const markup = renderToStaticMarkup(
-        <DeckFlashcardsPaper
-          deck={deck}
-          options={{ ...defaultDeckFlashcardsOptions, theme }}
-        />,
+        <DeckFlashcardsPaper deck={deck} options={{ ...defaultDeckFlashcardsOptions, theme }} />,
       );
       expect(markup).toContain("--document-body-font:var(--font-sans-family)");
       // Classic headings keep Space Grotesk (Paper & Ink); others pin DM Sans.
@@ -808,13 +809,48 @@ describe("flashcard subsets and cut guides (#124)", () => {
     const deck = makeDeck([
       makeQuestion({ id: "q-new", type: "flashcard", question: "New card?", answer: "new" }),
       makeQuestion({ id: "q-due", type: "flashcard", question: "Due card?", answer: "due" }),
-      makeQuestion({ id: "q-missed", type: "multiple-choice", question: "Missed card?", answer: "B", options: ["A", "B"] }),
-      makeQuestion({ id: "q-marked", type: "flashcard", question: "Marked card?", answer: "marked" }),
+      makeQuestion({
+        id: "q-missed",
+        type: "multiple-choice",
+        question: "Missed card?",
+        answer: "B",
+        options: ["A", "B"],
+      }),
+      makeQuestion({
+        id: "q-marked",
+        type: "flashcard",
+        question: "Marked card?",
+        answer: "marked",
+      }),
     ]);
     deck.srs = {
-      "q-due": { reps: 3, interval: 2, ease: 2.5, due: NOW - DAY, lapses: 0, streak: 3, lastReviewed: NOW - DAY },
-      "q-missed": { reps: 2, interval: 0, ease: 2.0, due: NOW + DAY, lapses: 2, streak: 0, lastReviewed: NOW - DAY },
-      "q-marked": { reps: 1, interval: 1, ease: 2.5, due: NOW + DAY, lapses: 0, streak: 1, lastReviewed: NOW - DAY },
+      "q-due": {
+        reps: 3,
+        interval: 2,
+        ease: 2.5,
+        due: NOW - DAY,
+        lapses: 0,
+        streak: 3,
+        lastReviewed: NOW - DAY,
+      },
+      "q-missed": {
+        reps: 2,
+        interval: 0,
+        ease: 2.0,
+        due: NOW + DAY,
+        lapses: 2,
+        streak: 0,
+        lastReviewed: NOW - DAY,
+      },
+      "q-marked": {
+        reps: 1,
+        interval: 1,
+        ease: 2.5,
+        due: NOW + DAY,
+        lapses: 0,
+        streak: 1,
+        lastReviewed: NOW - DAY,
+      },
     };
     deck.bookmarks = ["q-marked"];
     return deck;
@@ -822,34 +858,34 @@ describe("flashcard subsets and cut guides (#124)", () => {
 
   it("buildFlashcardSides filters by subset", () => {
     const deck = mixedDeck();
-    const distinct = (sides: ReturnType<typeof buildFlashcardSides>) =>
-      [...new Set(sides.map((s) => s.question.id))];
+    const distinct = (sides: ReturnType<typeof buildFlashcardSides>) => [
+      ...new Set(sides.map((s) => s.question.id)),
+    ];
     // Two sides (front + back) per question.
     expect(buildFlashcardSides(deck, "all", "all", NOW)).toHaveLength(8);
     expect(distinct(buildFlashcardSides(deck, "all", "all", NOW))).toEqual([
-      "q-new", "q-due", "q-missed", "q-marked",
-    ]);
-    // A card with no SRS record is new, and new cards count as due.
-    expect(distinct(buildFlashcardSides(deck, "due", "all", NOW))).toEqual([
-      "q-new", "q-due",
-    ]);
-    expect(distinct(buildFlashcardSides(deck, "missed", "all", NOW))).toEqual([
+      "q-new",
+      "q-due",
       "q-missed",
-    ]);
-    expect(distinct(buildFlashcardSides(deck, "bookmarked", "all", NOW))).toEqual([
       "q-marked",
     ]);
+    // A card with no SRS record is new, and new cards count as due.
+    expect(distinct(buildFlashcardSides(deck, "due", "all", NOW))).toEqual(["q-new", "q-due"]);
+    expect(distinct(buildFlashcardSides(deck, "missed", "all", NOW))).toEqual(["q-missed"]);
+    expect(distinct(buildFlashcardSides(deck, "bookmarked", "all", NOW))).toEqual(["q-marked"]);
   });
 
   it("buildFlashcardSides filters by type and drops paused cards", () => {
     const deck = mixedDeck();
     deck.suspended = ["q-new"];
-    expect(
-      [...new Set(buildFlashcardSides(deck, "all", "multiple-choice", NOW).map((s) => s.question.id))],
-    ).toEqual(["q-missed"]);
-    expect(
-      buildFlashcardSides(deck, "all", "all", NOW).map((s) => s.question.id),
-    ).not.toContain("q-new");
+    expect([
+      ...new Set(
+        buildFlashcardSides(deck, "all", "multiple-choice", NOW).map((s) => s.question.id),
+      ),
+    ]).toEqual(["q-missed"]);
+    expect(buildFlashcardSides(deck, "all", "all", NOW).map((s) => s.question.id)).not.toContain(
+      "q-new",
+    );
   });
 
   it("filterFlashcardFaces keeps only the requested faces", () => {
@@ -875,7 +911,12 @@ describe("flashcard subsets and cut guides (#124)", () => {
       deck,
       // The old flag, cast in: it is not part of the options type
       // anymore, which is exactly the point — nothing reads it.
-      { ...defaultDeckFlashcardsOptions, subset: "all", cardsPerSheet: 2, paper: "a6" } as DeckFlashcardsOptions,
+      {
+        ...defaultDeckFlashcardsOptions,
+        subset: "all",
+        cardsPerSheet: 2,
+        paper: "a6",
+      } as DeckFlashcardsOptions,
       NOW,
     );
     expect(oldTwoUp).toEqual({ cards: 4, sheets: 8 });
@@ -884,7 +925,10 @@ describe("flashcard subsets and cut guides (#124)", () => {
   it("DeckFlashcardsPaper renders cut guides and single-card sheets", () => {
     const deck = mixedDeck();
     const cut = renderToStaticMarkup(
-      <DeckFlashcardsPaper deck={deck} options={{ ...defaultDeckFlashcardsOptions, cutGuides: true, subset: "due" }} />,
+      <DeckFlashcardsPaper
+        deck={deck}
+        options={{ ...defaultDeckFlashcardsOptions, cutGuides: true, subset: "due" }}
+      />,
     );
     expect(cut).toContain("✂");
     expect(cut).toContain("Due card?");
@@ -921,7 +965,9 @@ describe("print-as-image — flattened sheets", () => {
       ".paper-flow > .flashcard-image-page:last-child { break-after: auto; page-break-after: auto; }",
     );
     expect(css).not.toContain(".flashcard-image-page:last-of-type");
-    expect(css).toContain(".flashcard-image-page img { display: block; width: 100%; height: 100%; }");
+    expect(css).toContain(
+      ".flashcard-image-page img { display: block; width: 100%; height: 100%; }",
+    );
     expect(css).toContain(
       `.flashcard-image-print .print-page[data-sheet-index="0"] { display: none !important; }`,
     );

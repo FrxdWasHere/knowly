@@ -7,8 +7,22 @@ const base = (): RoomState => ({
   current_question_index: 0,
   question_count: 3,
   players: [
-    { user_id: "host", display_name: "Host", score: 0, correct_count: 0, joined_at: "2026-11-30T10:00:00Z", left_at: null },
-    { user_id: "p2", display_name: "P2", score: 0, correct_count: 0, joined_at: "2026-11-30T10:01:00Z", left_at: null },
+    {
+      user_id: "host",
+      display_name: "Host",
+      score: 0,
+      correct_count: 0,
+      joined_at: "2026-11-30T10:00:00Z",
+      left_at: null,
+    },
+    {
+      user_id: "p2",
+      display_name: "P2",
+      score: 0,
+      correct_count: 0,
+      joined_at: "2026-11-30T10:01:00Z",
+      left_at: null,
+    },
   ],
 });
 
@@ -205,9 +219,30 @@ describe("leave / host migration", () => {
 describe("rankRoomPlayers", () => {
   it("ranks by score, then correct count, then earliest join", () => {
     const players = [
-      { user_id: "a", display_name: "A", score: 10, correct_count: 2, joined_at: "2026-11-30T10:02:00Z", left_at: null },
-      { user_id: "b", display_name: "B", score: 10, correct_count: 3, joined_at: "2026-11-30T10:01:00Z", left_at: null },
-      { user_id: "c", display_name: "C", score: 20, correct_count: 1, joined_at: "2026-11-30T10:00:00Z", left_at: null },
+      {
+        user_id: "a",
+        display_name: "A",
+        score: 10,
+        correct_count: 2,
+        joined_at: "2026-11-30T10:02:00Z",
+        left_at: null,
+      },
+      {
+        user_id: "b",
+        display_name: "B",
+        score: 10,
+        correct_count: 3,
+        joined_at: "2026-11-30T10:01:00Z",
+        left_at: null,
+      },
+      {
+        user_id: "c",
+        display_name: "C",
+        score: 20,
+        correct_count: 1,
+        joined_at: "2026-11-30T10:00:00Z",
+        left_at: null,
+      },
     ];
     expect(rankRoomPlayers(players).map((p) => p.user_id)).toEqual(["c", "b", "a"]);
   });

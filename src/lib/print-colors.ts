@@ -25,7 +25,10 @@ function channelToHex(channel: number) {
 function parseRgb(value: string): [number, number, number] | null {
   const rgb = /^rgba?\(([^)]+)\)$/i.exec(value);
   if (rgb) {
-    const [r, g, b] = rgb[1]!.split(/[,\s/]+/).filter(Boolean).map(Number);
+    const [r, g, b] = rgb[1]!
+      .split(/[,\s/]+/)
+      .filter(Boolean)
+      .map(Number);
     if ([r, g, b].some((channel) => !Number.isFinite(channel))) return null;
     return [r!, g!, b!];
   }

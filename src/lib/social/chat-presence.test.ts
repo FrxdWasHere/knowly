@@ -215,7 +215,7 @@ describe("subscribeToChatPresence", () => {
     });
     channel.fire("presence", "sync");
     expect(seen).toHaveLength(1);
-    expect((seen[0] as Record<string, { user_id: string }>)).toEqual({
+    expect(seen[0] as Record<string, { user_id: string }>).toEqual({
       "user-b": { user_id: "user-b", display_name: "Bo", typing: false },
     });
     sub.unsubscribe();
@@ -238,10 +238,7 @@ describe("subscribeToChatPresence", () => {
     channel.fire("broadcast", "typing", {
       payload: { user_id: "user-a", display_name: "Alex", typing: true },
     });
-    expect(seen).toEqual([
-      [{ user_id: "user-b", display_name: "Bo" }],
-      [],
-    ]);
+    expect(seen).toEqual([[{ user_id: "user-b", display_name: "Bo" }], []]);
     sub.unsubscribe();
   });
 

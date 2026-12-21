@@ -525,7 +525,9 @@ function ShareDialog({
                     <Trash2 className="size-4" /> Remove link
                   </Button>
                 ) : (
-                  <span className="text-[11px] text-muted-foreground">Viewers can read and copy this content</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    Viewers can read and copy this content
+                  </span>
                 )}
                 <Button
                   type="button"

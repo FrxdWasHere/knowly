@@ -249,8 +249,8 @@ export function estimateCheatSheetFit(
 
   // Two-column fill, in order: a section goes to the first column with
   // room for it (break-inside: avoid), otherwise it is over.
-  let remaining = [contentHeightMm, contentHeightMm];
-  let used = [0, 0];
+  const remaining = [contentHeightMm, contentHeightMm];
+  const used = [0, 0];
   const sectionsOver: string[] = [];
   let overHeightMm = 0;
   for (const section of sectionHeights) {

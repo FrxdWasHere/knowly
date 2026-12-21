@@ -255,9 +255,7 @@ export function buildRoomRecap(
       const elapsed = Math.max(0, nowMs - startedMs);
       const fullCycles = Math.floor(elapsed / cycleMs);
       const within = elapsed % cycleMs;
-      totalFocusMinutes = Math.floor(
-        (fullCycles * focusMs + Math.min(within, focusMs)) / 60_000,
-      );
+      totalFocusMinutes = Math.floor((fullCycles * focusMs + Math.min(within, focusMs)) / 60_000);
     }
   }
   const present = members.filter((member) => !isMemberAway(member.last_seen, nowMs));

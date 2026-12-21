@@ -99,10 +99,7 @@ export function isPinned(message: ChatMessage): boolean {
  * when it is not a reply or the original is not loaded (older than
  * the loaded page; the caller can resolve it with `getMessageById`).
  */
-export function getReplyParent(
-  messages: ChatMessage[],
-  message: ChatMessage,
-): ChatMessage | null {
+export function getReplyParent(messages: ChatMessage[], message: ChatMessage): ChatMessage | null {
   if (!message.reply_to_message_id) return null;
   return messages.find((m) => m.id === message.reply_to_message_id) ?? null;
 }
@@ -204,10 +201,7 @@ export async function editMessage(
 }
 
 /** Demo mirror of `editMessage`: edits the blob row in place. */
-export function demoEditMessage(
-  messageId: string,
-  rawBody: string,
-): SocialResult<ChatMessage> {
+export function demoEditMessage(messageId: string, rawBody: string): SocialResult<ChatMessage> {
   const validated = validateMessageBody(rawBody);
   if (!validated.ok) return socialError("unknown", validated.error);
   const data = readDemoSocial();
@@ -379,10 +373,7 @@ export async function setMessagePin(
 }
 
 /** Demo mirror of `setMessagePin`: sets / clears `pinned_at` + `pinned_by`. */
-export function demoSetMessagePin(
-  messageId: string,
-  pinned: boolean,
-): SocialResult<ChatMessage> {
+export function demoSetMessagePin(messageId: string, pinned: boolean): SocialResult<ChatMessage> {
   const data = readDemoSocial();
   if (!data) return socialError("unavailable", "No demo data loaded.");
   const message = data.messages.find((m) => m.id === messageId) ?? null;
@@ -452,11 +443,7 @@ export async function getMessageById(messageId: string): Promise<SocialResult<Ch
   if (!auth.ok) return auth;
   const client = getSocialClient();
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
-  const result = await client
-    .from("chat_messages")
-    .select("*")
-    .eq("id", messageId)
-    .single();
+  const result = await client.from("chat_messages").select("*").eq("id", messageId).single();
   return wrapQuery(result, "Message not found.") as SocialResult<ChatMessage>;
 }
 

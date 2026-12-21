@@ -569,9 +569,7 @@ describe("share content", () => {
       linkedDeckIds: ["deck-1"],
     };
 
-    const parsed = parseShareSnapshot(
-      buildLessonShareSnapshot(lesson, "Cell biology", "classic"),
-    );
+    const parsed = parseShareSnapshot(buildLessonShareSnapshot(lesson, "Cell biology", "classic"));
 
     expect(parsed).not.toBeNull();
     expect(parsed?.resourceType).toBe("lesson");
@@ -768,9 +766,7 @@ describe("share content", () => {
         sections: [{ id: "css-1", title: "Broken", points: "not an array" }],
       }),
     ).toBeNull();
-    expect(
-      parseShareSnapshot({ version: 1, resourceType: "cheat_sheet" }),
-    ).toBeNull();
+    expect(parseShareSnapshot({ version: 1, resourceType: "cheat_sheet" })).toBeNull();
   });
 
   it("still parses old course links whose nested lessons have no id", () => {

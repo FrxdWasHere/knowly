@@ -31,10 +31,7 @@ function main() {
   );
 
   ensureDir(PUBLIC_DIR);
-  writeFileSync(
-    resolve(PUBLIC_DIR, "sample-profile.json"),
-    JSON.stringify(profile),
-  );
+  writeFileSync(resolve(PUBLIC_DIR, "sample-profile.json"), JSON.stringify(profile));
   console.log(`[generate-sample-data] Wrote public/sample-profile.json`);
 
   console.log("[generate-sample-data] Building sample social...");
@@ -43,22 +40,14 @@ function main() {
     `[generate-sample-data] Social: ${social.profiles.length} profiles, ${social.friendships.length} friendships, ${social.threads.length} threads, ${social.messages.length} messages`,
   );
 
-  writeFileSync(
-    resolve(PUBLIC_DIR, "sample-social.json"),
-    JSON.stringify(social),
-  );
+  writeFileSync(resolve(PUBLIC_DIR, "sample-social.json"), JSON.stringify(social));
   console.log(`[generate-sample-data] Wrote public/sample-social.json`);
 
   console.log("[generate-sample-data] Building sample notebooks...");
   const notebooks = buildSampleNotebooks(now);
-  console.log(
-    `[generate-sample-data] Notebooks: ${notebooks.length} bundles`,
-  );
+  console.log(`[generate-sample-data] Notebooks: ${notebooks.length} bundles`);
 
-  writeFileSync(
-    resolve(PUBLIC_DIR, "sample-notebooks.json"),
-    JSON.stringify(notebooks),
-  );
+  writeFileSync(resolve(PUBLIC_DIR, "sample-notebooks.json"), JSON.stringify(notebooks));
   console.log(`[generate-sample-data] Wrote public/sample-notebooks.json`);
 
   console.log("[generate-sample-data] Done.");

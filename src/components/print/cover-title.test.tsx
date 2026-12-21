@@ -113,7 +113,8 @@ describe("default print options — the default cover is Paper & Ink", () => {
 describe("print stylesheets — cover/hero titles keep the cover ink", () => {
   it("course: the cover title rule uses the design's ink, after the dark-forcing rules", () => {
     const css = printStylesheet(A4);
-    const titleRule = ".paper-flow .print-page .cover-art h1 { color: var(--cover-ink, #ffffff) !important; }";
+    const titleRule =
+      ".paper-flow .print-page .cover-art h1 { color: var(--cover-ink, #ffffff) !important; }";
     expect(css).toContain(titleRule);
     // Later in the stylesheet than the rules that force document ink, so it wins.
     expect(css.indexOf(titleRule)).toBeGreaterThan(
@@ -126,7 +127,8 @@ describe("print stylesheets — cover/hero titles keep the cover ink", () => {
 
   it("module: the hero title rule uses the design's ink, after the dark-forcing rules", () => {
     const css = modulePrintStylesheet(A4, 900);
-    const titleRule = ".paper-flow .print-page .module-hero h1 { color: var(--cover-ink, #ffffff) !important; }";
+    const titleRule =
+      ".paper-flow .print-page .module-hero h1 { color: var(--cover-ink, #ffffff) !important; }";
     expect(css).toContain(titleRule);
     expect(css.indexOf(titleRule)).toBeGreaterThan(
       css.indexOf(".paper-flow .print-page .text-foreground"),

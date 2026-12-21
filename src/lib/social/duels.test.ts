@@ -12,8 +12,7 @@ const mocks = vi.hoisted(() => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   client: null as any,
   auth: { ok: true, userId: "user-a" } as
-    | { ok: true; userId: string }
-    | { ok: false; error: "signed-out"; message: string },
+    { ok: true; userId: string } | { ok: false; error: "signed-out"; message: string },
 }));
 
 vi.mock("./social-client", () => {
@@ -46,8 +45,7 @@ const friendMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("./friendships", () => ({
-  areFriends: (_id: string) =>
-    Promise.resolve({ ok: true, data: friendMocks.areFriends }),
+  areFriends: (_id: string) => Promise.resolve({ ok: true, data: friendMocks.areFriends }),
 }));
 
 import { cancelDuel, createDuel, getDuel, submitDuelResult } from "./duels";
@@ -286,7 +284,12 @@ describe("submitDuelResult — normal operation", () => {
       return b;
     });
 
-    const result = await submitDuelResult("duel-1", { score: 8, total: 10, time_ms: 50_000, hints_used: 0 });
+    const result = await submitDuelResult("duel-1", {
+      score: 8,
+      total: 10,
+      time_ms: 50_000,
+      hints_used: 0,
+    });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.data.status).toBe("active");
@@ -322,7 +325,12 @@ describe("submitDuelResult — normal operation", () => {
     });
 
     mocks.auth = { ok: true, userId: "user-b" };
-    const result = await submitDuelResult("duel-1", { score: 9, total: 10, time_ms: 45_000, hints_used: 1 });
+    const result = await submitDuelResult("duel-1", {
+      score: 9,
+      total: 10,
+      time_ms: 45_000,
+      hints_used: 1,
+    });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.data.status).toBe("completed");
@@ -347,7 +355,12 @@ describe("submitDuelResult — normal operation", () => {
     });
 
     mocks.auth = { ok: true, userId: "user-b" };
-    const result = await submitDuelResult("duel-1", { score: 8, total: 10, time_ms: 50_000, hints_used: 0 });
+    const result = await submitDuelResult("duel-1", {
+      score: 8,
+      total: 10,
+      time_ms: 50_000,
+      hints_used: 0,
+    });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.data.status).toBe("completed");
@@ -363,7 +376,12 @@ describe("submitDuelResult — normal operation", () => {
       return b;
     });
 
-    const result = await submitDuelResult("duel-1", { score: 8, total: 10, time_ms: 50_000, hints_used: 0 });
+    const result = await submitDuelResult("duel-1", {
+      score: 8,
+      total: 10,
+      time_ms: 50_000,
+      hints_used: 0,
+    });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBe("conflict");
   });
@@ -379,7 +397,12 @@ describe("submitDuelResult — normal operation", () => {
       return b;
     });
 
-    const result = await submitDuelResult("duel-1", { score: 8, total: 10, time_ms: 50_000, hints_used: 0 });
+    const result = await submitDuelResult("duel-1", {
+      score: 8,
+      total: 10,
+      time_ms: 50_000,
+      hints_used: 0,
+    });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBe("conflict");
   });

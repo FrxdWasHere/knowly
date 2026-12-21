@@ -45,11 +45,7 @@ describe("robots.txt and sitemap.xml", () => {
 
   it("sitemap lists only the three public pages", () => {
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    expect(locs).toEqual([
-      `${SITE_ORIGIN}/`,
-      `${SITE_ORIGIN}/privacy`,
-      `${SITE_ORIGIN}/terms`,
-    ]);
+    expect(locs).toEqual([`${SITE_ORIGIN}/`, `${SITE_ORIGIN}/privacy`, `${SITE_ORIGIN}/terms`]);
   });
 
   it("robots allows public pages and disallows auth/account/share/app", () => {

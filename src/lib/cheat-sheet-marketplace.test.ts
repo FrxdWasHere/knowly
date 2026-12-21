@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  getThemesByDocumentType,
-  THEME_CONFIGS,
-} from "./print-themes";
+import { getThemesByDocumentType, THEME_CONFIGS } from "./print-themes";
 
 describe("theme marketplace — cheat sheets", () => {
   it("every marketplace theme prints for cheat sheets", () => {

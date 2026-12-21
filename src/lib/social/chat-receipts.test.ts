@@ -8,12 +8,10 @@ const mocks = vi.hoisted(() => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   client: null as any,
   auth: { ok: true, userId: "user-a" } as
-    | { ok: true; userId: string }
-    | { ok: false; error: "signed-out"; message: string },
+    { ok: true; userId: string } | { ok: false; error: "signed-out"; message: string },
   demo: false,
   demoData: null as {
     members: { thread_id: string; user_id: string; last_read_at?: string | null }[];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } | null,
 }));
 
