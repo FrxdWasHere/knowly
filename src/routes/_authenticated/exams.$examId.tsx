@@ -17,6 +17,7 @@ import {
 import { gradeQuestionFraction } from "@/lib/answers";
 import { EXAM_THEMES, type ExamTheme } from "@/lib/exam-print";
 import {
+  examAttemptMatchesStored,
   examQuestions,
   examTotalPoints,
   type ExamAttempt,
@@ -51,9 +52,42 @@ function ExamPage() {
   const startedAt = useRef(Date.now());
   const sittingExamId = useRef<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const [reviewClosed, setReviewClosed] = useState(false);
+  const reviewClosedRef = useRef<HTMLDivElement>(null);
 
   const questions = useMemo(() => (exam ? examQuestions(exam) : []), [exam]);
   const answered = questions.filter((q) => (own(answers, q.id) ?? "").trim()).length;
+
+  // The review holds its submitted attempt in component state and
+  // writes rubric marks back by id. If the library was replaced
+  // underneath it (Cloud Sync restore, import, other-tab reload) with
+  // a copy that predates the attempt or holds an earlier version,
+  // those writes would silently no-op or overwrite from stale state
+  // while the screen showed the adjusted score as saved (round 4).
+  // Invalidate the review instead: answers stay on screen and can be
+  // submitted again as a new attempt.
+  const storedAttempt = submitted
+    ? state.examAttempts.find((a) => a.id === submitted.id)
+    : undefined;
+  const reviewStale = !!submitted && !examAttemptMatchesStored(submitted, storedAttempt);
+  useEffect(() => {
+    if (!reviewStale) return;
+    setSubmitted(null);
+    setSelfMarks(emptyRecord());
+    // Fresh sitting clock (specialist hire): without this, clearing
+    // `submitted` re-arms the deadline timer against the original
+    // start, and a timed exam whose limit passed during review
+    // auto-resubmits immediately — without the rubric marks just
+    // cleared and without the user choosing to submit.
+    startedAt.current = Date.now();
+    // Persistent inline notice, not toast-only (accessibility hire):
+    // a transient toast is not re-readable, and the control the user
+    // was focused on may unmount or change meaning under them.
+    setReviewClosed(true);
+  }, [reviewStale]);
+  useEffect(() => {
+    if (reviewClosed) reviewClosedRef.current?.focus();
+  }, [reviewClosed]);
 
   // Deadline-based timer (finding 25): remaining time is always derived
   // from startedAt + limit, so sleep / tab throttling / a paused interval
@@ -133,12 +167,14 @@ function ExamPage() {
     };
     recordExamAttempt(attempt);
     setSubmitted(attempt);
+    setReviewClosed(false);
     toast.success(attempt.passed ? "Passed" : "Submitted", {
       description: `${formatMarks(score)} / ${formatMarks(total)} (${Math.round(percentage)}%)`,
     });
   }
 
   function retake() {
+    setReviewClosed(false);
     setAnswers(emptyRecord());
     setSelfMarks(emptyRecord());
     setSubmitted(null);
@@ -154,6 +190,9 @@ function ExamPage() {
   const livePercentage =
     submitted && submitted.total ? ((liveScore ?? 0) / submitted.total) * 100 : 0;
   function handleSelfMark(id: string, fraction: number) {
+    // Never present a mark as saved when the stored attempt is gone
+    // or no longer the version this review is holding.
+    if (submitted && reviewStale) return;
     const next: Record<string, number> = Object.assign(emptyRecord(), selfMarks, {
       [id]: fraction,
     });
@@ -181,7 +220,7 @@ function ExamPage() {
       passed: percentage >= exam.passingScore,
     };
     setSubmitted(updated);
-    updateExamAttempt(updated);
+    updateExamAttempt(updated, submitted);
   }
 
   return (
@@ -196,6 +235,21 @@ function ExamPage() {
               : `${answered} of ${questions.length} answered${secondsLeft !== null ? ` · ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")} left` : ""}`
           }
         />
+        {reviewClosed && (
+          <div
+            ref={reviewClosedRef}
+            tabIndex={-1}
+            role="alert"
+            className="mb-4 rounded-lg border border-amber-600/50 bg-amber-500/10 px-4 py-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <p className="font-semibold">Library changed — review closed.</p>
+            <p className="mt-1">
+              This attempt is no longer in your library as submitted, so rubric marks can't be saved
+              to it. Your answers are still here and the clock has restarted; submit again when
+              ready to record a new attempt.
+            </p>
+          </div>
+        )}
         <div className="mb-4 flex flex-wrap items-end gap-2 print:hidden">
           <Button asChild variant="ghost" className="min-h-11">
             <Link to="/exams">

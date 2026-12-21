@@ -330,6 +330,93 @@ describe("malformed saved learning paths (#6)", () => {
     expect(repaired.reinforcementQuestionIds).not.toContain(undefined);
   });
 
+  it("repair keeps answered history when a later copy is unattempted (round 4)", () => {
+    // reinforcementQuestionIds: [null] rejects the stored path as
+    // well-formed and routes it through parseLearningPath. q1 appears
+    // twice: answered/mastered first (no timestamp), then an
+    // unattempted reinforcement copy. The empty copy must not reset
+    // attempts or mastery in any occurrence.
+    const deck = makeDeck();
+    const parsed = parseLearningPath(
+      {
+        reinforcementQuestionIds: [null],
+        stages: [
+          {
+            id: "s1",
+            activities: [
+              {
+                id: "a1",
+                questions: [
+                  { questionId: "q1", mastered: true, attempts: 2, correctAttempts: 2 },
+                  { questionId: "q2", mastered: false, attempts: 0, correctAttempts: 0 },
+                ],
+              },
+              {
+                id: "a2",
+                type: "reinforcement-practice",
+                questions: [{ questionId: "q1", mastered: false, attempts: 0, correctAttempts: 0 }],
+              },
+            ],
+          },
+        ],
+      },
+      deck,
+    );
+    const q1Refs = parsed.stages.flatMap((s) =>
+      s.activities.flatMap((a) => a.questions.filter((r) => r.questionId === "q1")),
+    );
+    expect(q1Refs.length).toBeGreaterThanOrEqual(2);
+    for (const ref of q1Refs) {
+      expect(ref.attempts).toBe(2);
+      expect(ref.correctAttempts).toBe(2);
+      expect(ref.mastered).toBe(true);
+    }
+    // A later ANSWERED copy still wins: a miss after mastery clears it.
+    const missed = parseLearningPath(
+      {
+        stages: [
+          {
+            id: "s1",
+            activities: [
+              {
+                id: "a1",
+                questions: [
+                  {
+                    questionId: "q1",
+                    mastered: true,
+                    attempts: 1,
+                    correctAttempts: 1,
+                    lastAnsweredAt: 100,
+                  },
+                ],
+              },
+              {
+                id: "a2",
+                questions: [
+                  {
+                    questionId: "q1",
+                    mastered: false,
+                    attempts: 2,
+                    correctAttempts: 1,
+                    lastAnsweredAt: 200,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      deck,
+    );
+    const missedRefs = missed.stages.flatMap((s) =>
+      s.activities.flatMap((a) => a.questions.filter((r) => r.questionId === "q1")),
+    );
+    for (const ref of missedRefs) {
+      expect(ref.attempts).toBe(2);
+      expect(ref.mastered).toBe(false);
+    }
+  });
+
   it("pathStats degrades to empty stats instead of throwing on a misshapen path", () => {
     const stats = pathStats({ stages: "nope" } as unknown as import("./types").LearningPath);
     expect(stats).toMatchObject({

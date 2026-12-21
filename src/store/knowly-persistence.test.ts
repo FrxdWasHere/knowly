@@ -1208,6 +1208,62 @@ describe("normalizeState — Proper Exams (PR #94 A1/A4, finding 28)", () => {
     ).toBeUndefined();
   });
 
+  it("recomputes path progress after restoring a pruned question (round 4)", () => {
+    // Stage holds a mastered legacy card and an unmastered computation
+    // question. The old client prunes the computation question, so
+    // deck normalisation alone would mark the stage complete over the
+    // legacy card; restoration must recompute, leaving the restored
+    // unanswered question in an incomplete stage.
+    const computation = {
+      id: "q-comp",
+      type: "computation",
+      question: "Speed?",
+      answer: "72",
+      difficulty: "medium",
+      numeric: { value: 72, tolerance: 0.5, unit: "km/h" },
+    };
+    const full = normalizeState({
+      decks: [
+        goodDeck({
+          questions: [
+            {
+              id: "q1",
+              type: "flashcard",
+              question: "What is a cell?",
+              answer: "The basic unit of life",
+              difficulty: "easy",
+            },
+            computation,
+          ],
+        }),
+      ],
+    } as never);
+    const path = buildLearningPath(full.decks[0]);
+    for (const stage of path.stages) {
+      for (const activity of stage.activities) {
+        for (const ref of activity.questions) {
+          if (ref.questionId === "q1") {
+            ref.mastered = true;
+            ref.attempts = 1;
+            ref.correctAttempts = 1;
+          }
+        }
+      }
+    }
+    const serialised = withPreservedExamQuestions({
+      ...full,
+      decks: [{ ...full.decks[0], learningPath: path }],
+    }) as unknown as Record<string, unknown>;
+    const pruned = JSON.parse(JSON.stringify(serialised)) as Record<string, unknown>;
+    const prunedDeck = (pruned.decks as { questions: { id: string }[] }[])[0];
+    prunedDeck.questions = prunedDeck.questions.filter((q) => q.id !== "q-comp");
+    const restored = normalizeState(pruned as never);
+    expect(restored.decks[0].questions.map((q) => q.id)).toContain("q-comp");
+    const restoredPath = restored.decks[0].learningPath!;
+    expect(restoredPath.totalMasteryPct).toBeLessThan(100);
+    expect(restoredPath.stages.some((s) => s.progress.status === "completed")).toBe(false);
+  });
+
   it("does not resurrect preserved questions into a deleted deck (A1)", () => {
     const state = normalizeState({
       decks: [goodDeck({ questions: [essayQuestion] })],

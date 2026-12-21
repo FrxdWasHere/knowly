@@ -617,6 +617,10 @@ export function ExamPaper({
     ...documentThemeStyle(skin.theme.id, "paper", skin.accent),
     "--document-body-font": DEFAULT_DOCUMENT_FONT,
     "--document-heading-font": documentHeadingFont(skin.theme.id), // classic keeps Space Grotesk (Paper & Ink)
+    // Raw palette accent: borders/blocks only. Accent TEXT (masthead,
+    // Total, question numbers) reads --document-accent, which
+    // documentThemeStyle deepens to AA on the paper surfaces — the
+    // raw mustard accent measured 3.78:1 as small text (round 4).
     "--exam-accent": skin.accent,
     "--exam-soft": skin.soft,
     "--exam-border": skin.border,
@@ -671,7 +675,7 @@ export function ExamPaper({
           className={cn(
             "exam-masthead mb-5 flex items-center justify-between gap-3 border-b-2 pb-2 text-[0.68em] font-bold uppercase tracking-[0.2em]",
             themed || classic
-              ? "border-[var(--exam-accent)] text-[var(--exam-accent)]"
+              ? "border-[var(--exam-accent)] text-[var(--document-accent)]"
               : "border-slate-300 text-slate-500",
           )}
         >
@@ -717,7 +721,7 @@ export function ExamPaper({
               <p
                 className={cn(
                   "font-semibold",
-                  themed || classic ? "text-[var(--exam-accent)]" : "text-slate-700",
+                  themed || classic ? "text-[var(--document-accent)]" : "text-slate-700",
                 )}
               >
                 Total: ____ / {totalMarks} marks
@@ -791,7 +795,7 @@ export function ExamPaper({
               <span
                 className={cn(
                   "exam-question-number shrink-0 font-bold",
-                  themed && "text-[var(--exam-accent)]",
+                  themed && "text-[var(--document-accent)]",
                 )}
               >
                 {examQuestionLabel(i, options.numberStyle)}

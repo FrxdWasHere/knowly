@@ -9,7 +9,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { coverDesign, coverVars } from "./cover-designs";
+import { CoverOrnament, coverDesign, coverVars } from "./cover-designs";
+import { renderToStaticMarkup } from "react-dom/server";
 import { printStylesheet } from "./course-paper";
 import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { defaultModulePrintOptions, modulePrintStylesheet } from "./module-paper";
@@ -25,6 +26,38 @@ describe("coverDesign — the design's own ink decides the title colour", () => 
     const terminal = coverDesign("terminal", "#3b5bdb");
     expect(terminal.dark).toBe(true);
     expect(terminal.ink).toBe("#c9ffdf");
+  });
+
+  it("classic cover colour changes the accent detail, not paper or ink (round 4)", () => {
+    const coral = coverDesign("classic", "#c1282e");
+    const blue = coverDesign("classic", "#1d4ed8");
+    // Paper & Ink identity is fixed…
+    expect(blue.surface).toContain("#fcf9f3");
+    expect(blue.ink).toBe("#1b1610");
+    // …but the chosen cover colour reaches the design: stripe block
+    // and chip fill both change with it.
+    expect(coral.accent).toBe("#c1282e");
+    expect(blue.accent).toBe("#1d4ed8");
+    expect(blue.fill).not.toBe(coral.fill);
+    const ornament = renderToStaticMarkup(
+      <CoverOrnament theme="classic" padX={64} accent="#1d4ed8" design={blue} />,
+    );
+    expect(ornament).toContain("background:#1d4ed8");
+  });
+
+  it("compact classic stripe clears the hero header (round 4)", () => {
+    const design = coverDesign("classic", "#c1282e");
+    const compact = renderToStaticMarkup(
+      <CoverOrnament theme="classic" padX={32} accent="#c1282e" design={design} compact />,
+    );
+    // Above the ~26px header padding, not at inset + 30 = 48px where
+    // the title's first line sits.
+    expect(compact).toContain("top:8px");
+    expect(compact).not.toContain("top:48px");
+    const full = renderToStaticMarkup(
+      <CoverOrnament theme="classic" padX={64} accent="#c1282e" design={design} />,
+    );
+    expect(full).toContain("top:65px");
   });
 
   it("light covers carry dark ink", () => {

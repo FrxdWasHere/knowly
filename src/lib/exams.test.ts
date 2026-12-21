@@ -4,11 +4,13 @@ import { EXAM_THEMES } from "./exam-print";
 import {
   buildExamFromDeck,
   buildSampleExam,
+  examAttemptMatchesStored,
   examStats,
   normalizeExam,
   partitionPersistableExamQuestions,
   validateExamJson,
   SAMPLE_EXAM_JSON,
+  type ExamAttempt,
 } from "./exams";
 import { QUESTION_TYPE_DEFS } from "./question-types";
 import { QUESTION_SCHEMA_TEXT } from "./prompt";
@@ -33,6 +35,36 @@ describe("question type registry", () => {
     for (const id of ["short-response", "essay", "practical-task"] as const) {
       expect(QUESTION_TYPE_DEFS.find((d) => d.id === id)?.autoGraded).toBe(false);
     }
+  });
+});
+
+describe("examAttemptMatchesStored — self-mark review revision check (round 4)", () => {
+  const submitted: ExamAttempt = {
+    id: "exa-1",
+    examId: "exam-1",
+    startedAt: 100,
+    submittedAt: 200,
+    durationMs: 100,
+    items: [{ questionId: "q1", given: "essay text", earned: 0, possible: 5, correct: false }],
+    score: 0,
+    total: 5,
+    percentage: 0,
+    passed: false,
+  };
+  it("matches an identical stored copy (e.g. after normalisation)", () => {
+    expect(examAttemptMatchesStored(submitted, structuredClone(submitted))).toBe(true);
+  });
+  it("rejects a missing attempt (library replaced with an older copy)", () => {
+    expect(examAttemptMatchesStored(submitted, undefined)).toBe(false);
+  });
+  it("rejects an earlier version of the same attempt", () => {
+    const earlier = structuredClone(submitted);
+    earlier.items[0].earned = 5;
+    earlier.score = 5;
+    expect(examAttemptMatchesStored(submitted, earlier)).toBe(false);
+    const remarked = structuredClone(submitted);
+    remarked.items[0].selfMarked = true;
+    expect(examAttemptMatchesStored(submitted, remarked)).toBe(false);
   });
 });
 

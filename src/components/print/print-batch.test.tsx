@@ -665,6 +665,32 @@ describe("covers read cover ink by default, classic is Paper & Ink", () => {
   });
 });
 
+describe("exam accent text — contrast-adjusted token (round 4)", () => {
+  it("classic + mustard: masthead/Total text reads --document-accent, not the raw accent", () => {
+    const markup = renderToStaticMarkup(
+      <ExamPaper
+        questions={[plainQuestion]}
+        options={{
+          ...defaultExamOptions(),
+          theme: "classic",
+          palette: "mustard",
+          headerText: "Knowly",
+          showPoints: true,
+        }}
+      />,
+    );
+    // Raw mustard stays available for borders…
+    expect(markup).toContain("--exam-accent:#a9760a");
+    // …but no text site reads it (3.78:1 on classic paper); the
+    // document accent is deepened to AA by documentThemeStyle.
+    expect(markup).not.toContain("text-[var(--exam-accent)]");
+    expect(markup).toContain("text-[var(--document-accent)]");
+    const documentAccent = markup.match(/--document-accent:([^;]+);/)?.[1];
+    expect(documentAccent).toBeDefined();
+    expect(documentAccent).not.toBe("#a9760a");
+  });
+});
+
 describe("exam footer — never split across pages in print", () => {
   it("the exam print CSS keeps the footer (and the answer-key heading) intact", () => {
     const markup = renderToStaticMarkup(

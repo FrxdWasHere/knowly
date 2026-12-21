@@ -2454,7 +2454,7 @@ function CompactHero({
       className="cover-art relative flex flex-col gap-4 overflow-hidden rounded-xl"
       style={{ ...coverVars(design), maxHeight: height, padding: "26px 30px" }}
     >
-      <CoverOrnament theme={theme} padX={30} accent="var(--exam-accent)" design={design} />
+      <CoverOrnament theme={theme} padX={30} accent="var(--exam-accent)" design={design} compact />
       <div className="relative flex items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-11 shrink-0 place-items-center rounded-lg border border-[color:var(--cover-line)] bg-[color:var(--cover-fill)] text-[1.4em]">

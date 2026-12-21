@@ -273,6 +273,50 @@ export function normalizeExamAttempt(raw: unknown): ExamAttempt | null {
   };
 }
 
+/**
+ * Revision check for the post-submit self-mark review (CodeRabbit
+ * round 4): the review screen holds its submitted attempt in
+ * component state and writes rubric marks back by attempt id. If
+ * Cloud Sync (or an import / other-tab reload) replaced the library
+ * with a copy that predates the attempt — or holds an earlier
+ * version of it — that write would silently no-op or overwrite the
+ * stored version from stale review state while the screen showed the
+ * adjusted score as saved. The review is only valid while the stored
+ * attempt is exactly the version the screen is holding.
+ */
+export function examAttemptMatchesStored(
+  submitted: ExamAttempt,
+  stored: ExamAttempt | undefined,
+): boolean {
+  if (!stored) return false;
+  if (
+    stored.id !== submitted.id ||
+    stored.examId !== submitted.examId ||
+    stored.startedAt !== submitted.startedAt ||
+    stored.submittedAt !== submitted.submittedAt ||
+    stored.durationMs !== submitted.durationMs ||
+    stored.score !== submitted.score ||
+    stored.total !== submitted.total ||
+    stored.percentage !== submitted.percentage ||
+    stored.passed !== submitted.passed ||
+    stored.items.length !== submitted.items.length
+  ) {
+    return false;
+  }
+  return submitted.items.every((item, index) => {
+    const other = stored.items[index];
+    return (
+      other !== undefined &&
+      other.questionId === item.questionId &&
+      other.given === item.given &&
+      other.earned === item.earned &&
+      other.possible === item.possible &&
+      other.correct === item.correct &&
+      other.selfMarked === item.selfMarked
+    );
+  });
+}
+
 export interface ExamValidationResult {
   ok: boolean;
   errors: string[];

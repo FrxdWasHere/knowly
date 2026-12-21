@@ -112,7 +112,7 @@ import type { PaperRecord } from "@/lib/papers";
 import type { CheatSheet } from "@/lib/cheat-sheets";
 import { normalizeCheatSheet } from "@/lib/cheat-sheets";
 import type { Exam, ExamAttempt } from "@/lib/exams";
-import { normalizeExam, normalizeExamAttempt } from "@/lib/exams";
+import { examAttemptMatchesStored, normalizeExam, normalizeExamAttempt } from "@/lib/exams";
 
 const STORAGE_KEY = "studyforge.state.v1";
 /**
@@ -1030,6 +1030,7 @@ function restorePreservedQuestions(
     paper: new Map(collections.papers.map((paper) => [paper.id, paper])),
   } as const;
   let restored = 0;
+  const restoredByDeck = new Map<string, Question[]>();
   for (const entry of rawField) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
     const { container, containerId, question } = entry as Partial<PreservedQuestionEntry>;
@@ -1042,6 +1043,46 @@ function restorePreservedQuestions(
     if (target.questions.some((existing) => existing.id === repaired.id)) continue;
     target.questions = [...target.questions, repaired];
     restored += 1;
+    if (container === "deck") {
+      restoredByDeck.set(containerId, [...(restoredByDeck.get(containerId) ?? []), repaired]);
+    }
+  }
+  if (restoredByDeck.size > 0) {
+    // Deck normalisation (and its learning-path recompute) ran BEFORE
+    // restoration, over the pruned question set: a stage whose only
+    // unmastered question was pruned could have been marked complete
+    // vacuously, and restoration alone never recomputed it — the
+    // restored, unanswered question sat in a "completed" stage with
+    // the next stage unlocked (CodeRabbit round 4). Re-ensure the
+    // path for every deck that gained a question back; unchanged
+    // paths return as-is.
+    collections = {
+      ...collections,
+      decks: collections.decks.map((deck) => {
+        const restoredQuestions = restoredByDeck.get(deck.id);
+        if (!restoredQuestions) return deck;
+        const ensured = ensureDeckLearningPath(deck);
+        if (!ensured.learningPath) return ensured;
+        // A misshapen/absent stored path was parsed or built over the
+        // pruned set, so the restored question may have no reference
+        // at all (specialist hire): merge it in, which also
+        // recomputes progress over the full eligible set.
+        const refIds = new Set(
+          ensured.learningPath.stages.flatMap((stage) =>
+            stage.activities.flatMap((activity) =>
+              activity.questions.map((ref) => ref.questionId),
+            ),
+          ),
+        );
+        const missing = restoredQuestions.filter((question) => !refIds.has(question.id));
+        return missing.length
+          ? {
+              ...ensured,
+              learningPath: mergeQuestionsIntoPath(ensured.learningPath, ensured, missing),
+            }
+          : ensured;
+      }),
+    };
   }
   if (restored > 0) {
     console.warn(
@@ -2041,7 +2082,7 @@ interface Ctx {
   updateExam: (id: string, patch: Partial<Exam>) => void;
   deleteExam: (id: string) => void;
   recordExamAttempt: (attempt: ExamAttempt) => void;
-  updateExamAttempt: (attempt: ExamAttempt) => void;
+  updateExamAttempt: (attempt: ExamAttempt, expected?: ExamAttempt) => void;
   resetAll: () => void;
   exportState: () => string;
   /**
@@ -3118,12 +3159,21 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
   );
   // Self-marking after submit re-grades the same attempt in place, so the
   // stored score/best-% include rubric marks instead of freezing at submit.
+  // Revision-bound when `expected` is given (round 4): if the library
+  // was replaced with a copy predating the attempt or holding an
+  // earlier version, the update refuses instead of silently no-oping
+  // or overwriting that version from stale review state.
   const updateExamAttempt = useCallback(
-    (attempt: ExamAttempt) => {
-      setState((s) => ({
-        ...s,
-        examAttempts: s.examAttempts.map((a) => (a.id === attempt.id ? attempt : a)),
-      }));
+    (attempt: ExamAttempt, expected?: ExamAttempt) => {
+      setState((s) => {
+        const stored = s.examAttempts.find((a) => a.id === attempt.id);
+        if (!stored) return s;
+        if (expected && !examAttemptMatchesStored(expected, stored)) return s;
+        return {
+          ...s,
+          examAttempts: s.examAttempts.map((a) => (a.id === attempt.id ? attempt : a)),
+        };
+      });
     },
     [setState],
   );

@@ -1720,6 +1720,44 @@ function resolveQuestionRefs(value: unknown, deck: Deck): Question[] {
   return picked;
 }
 
+/**
+ * Latest-evidence merge for repeated references to one question (the
+ * builder emits an original plus reinforcement copies). An unattempted
+ * reference never overwrites answered evidence — including when the
+ * answered copy carries no timestamp, where a plain max-timestamp
+ * compare ties at "never" and the later empty copy would reset
+ * attempts and mastery during repair (CodeRabbit round 4). Between
+ * two answered copies the later `lastAnsweredAt` wins; equal or
+ * missing timestamps fall to more attempts, then to the later copy in
+ * path order (a reinforcement copy after a miss). Summing attempts or
+ * OR-ing `mastered` would resurrect mastery a later miss cleared.
+ */
+function preferHistoryRef(
+  existing: ActivityQuestionReference | undefined,
+  candidate: ActivityQuestionReference,
+): ActivityQuestionReference {
+  if (!existing) return candidate;
+  const keep = (chosen: ActivityQuestionReference) => ({
+    ...chosen,
+    isReinforcement: existing.isReinforcement || candidate.isReinforcement,
+  });
+  const answered = (ref: ActivityQuestionReference) =>
+    ref.attempts > 0 ||
+    ref.correctAttempts > 0 ||
+    ref.mastered ||
+    (typeof ref.lastAnsweredAt === "number" && Number.isFinite(ref.lastAnsweredAt));
+  if (!answered(candidate)) return keep(existing);
+  if (!answered(existing)) return keep(candidate);
+  const candidateTime = candidate.lastAnsweredAt ?? -Infinity;
+  const existingTime = existing.lastAnsweredAt ?? -Infinity;
+  if (candidateTime !== existingTime)
+    return keep(candidateTime > existingTime ? candidate : existing);
+  if (candidate.attempts !== existing.attempts) {
+    return keep(candidate.attempts > existing.attempts ? candidate : existing);
+  }
+  return keep(candidate);
+}
+
 function refsFromQuestions(
   questions: Question[],
   existing: Map<string, ActivityQuestionReference>,
@@ -1775,14 +1813,21 @@ export function parseLearningPath(
           const ref = refValue as Record<string, unknown>;
           const id = coerceString(ref.questionId) ?? coerceString(ref.id);
           if (!id) return;
-          existingRefs.set(id, {
-            questionId: id,
-            isReinforcement: Boolean(ref.isReinforcement),
-            mastered: Boolean(ref.mastered),
-            attempts: typeof ref.attempts === "number" ? ref.attempts : 0,
-            correctAttempts: typeof ref.correctAttempts === "number" ? ref.correctAttempts : 0,
-            lastAnsweredAt: typeof ref.lastAnsweredAt === "number" ? ref.lastAnsweredAt : undefined,
-          });
+          // Repeated references consolidate by latest answered
+          // evidence: a later unattempted copy must not reset the
+          // history an earlier copy recorded (round 4).
+          existingRefs.set(
+            id,
+            preferHistoryRef(existingRefs.get(id), {
+              questionId: id,
+              isReinforcement: Boolean(ref.isReinforcement),
+              mastered: Boolean(ref.mastered),
+              attempts: typeof ref.attempts === "number" ? ref.attempts : 0,
+              correctAttempts: typeof ref.correctAttempts === "number" ? ref.correctAttempts : 0,
+              lastAnsweredAt:
+                typeof ref.lastAnsweredAt === "number" ? ref.lastAnsweredAt : undefined,
+            }),
+          );
         });
       });
     });
@@ -2096,21 +2141,9 @@ export function rebuildLearningPath(
   previous.stages.forEach((stage) =>
     stage.activities.forEach((activity) =>
       activity.questions.forEach((ref) => {
-        const existing = history.get(ref.questionId);
-        if (!existing) {
-          history.set(ref.questionId, { ...ref });
-          return;
-        }
-        // Latest evidence wins (#22). A card can appear twice — its
-        // original plus a reinforcement copy queued after a miss — and
-        // summing attempts or OR-ing `mastered` across the two refs
-        // resurrects mastery a later miss had cleared and inflates the
-        // count. Keep the single most recent ref (max lastAnsweredAt;
-        // an unanswered copy never outranks an answered one, and ties
-        // fall to the later copy in path order).
-        const refTime = ref.lastAnsweredAt ?? -Infinity;
-        const existingTime = existing.lastAnsweredAt ?? -Infinity;
-        if (refTime >= existingTime) history.set(ref.questionId, { ...ref });
+        // Latest evidence wins (#22, preferHistoryRef): an unanswered
+        // copy never outranks an answered one, even with no timestamp.
+        history.set(ref.questionId, preferHistoryRef(history.get(ref.questionId), { ...ref }));
       }),
     ),
   );
@@ -2325,25 +2358,18 @@ export function auditLearningPath(path: LearningPath | undefined, deck: Deck): P
 }
 
 /**
- * Latest-evidence merge for one question's history: when a card appears in
- * several refs (original plus reinforcement copy), keep the single most
- * recent ref (max `lastAnsweredAt`, ties broken by more attempts) instead
- * of summing attempts and OR-ing mastery — the item-22 shape, applied
- * here so a repair never resurrects mastery a later miss had cleared.
+ * Latest-evidence merge for one question's history (preferHistoryRef):
+ * when a card appears in several refs (original plus reinforcement
+ * copy), keep the single most recent answered ref instead of summing
+ * attempts and OR-ing mastery — the item-22 shape, applied here so a
+ * repair never resurrects mastery a later miss had cleared and never
+ * lets an unattempted copy erase answered evidence.
  */
 function latestEvidenceRefs(path: LearningPath): Map<string, ActivityQuestionReference> {
   const byId = new Map<string, ActivityQuestionReference>();
   for (const locations of pathRefLocations(path).values()) {
     for (const { ref } of locations) {
-      const existing = byId.get(ref.questionId);
-      if (
-        !existing ||
-        (ref.lastAnsweredAt ?? 0) > (existing.lastAnsweredAt ?? 0) ||
-        ((ref.lastAnsweredAt ?? 0) === (existing.lastAnsweredAt ?? 0) &&
-          ref.attempts > existing.attempts)
-      ) {
-        byId.set(ref.questionId, { ...ref });
-      }
+      byId.set(ref.questionId, preferHistoryRef(byId.get(ref.questionId), { ...ref }));
     }
   }
   return byId;

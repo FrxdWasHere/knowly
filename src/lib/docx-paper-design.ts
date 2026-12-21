@@ -314,13 +314,15 @@ function coverInk(theme: ExamTheme, accent: string): DocxCoverInk {
         "rgba(58, 74, 52, 0.07)",
       );
     case "classic":
-      // Paper & Ink: warm paper cover, espresso ink (mirrors cover-designs).
+      // Paper & Ink: warm paper cover, espresso ink (mirrors
+      // cover-designs, including the chosen cover colour tinting the
+      // chip fill — CodeRabbit round 4).
       return light(
         "#fcf9f3",
         "#1b1610",
         "rgba(27, 22, 16, 0.68)",
         "#1b1610",
-        "rgba(193, 40, 46, 0.08)",
+        mixHex("#fcf9f3", accent, 0.14),
       );
     default:
       return dark("#091120", "#ffffff");
@@ -1851,7 +1853,7 @@ export function coverArtSvg(design: DocxPaperDesign, dims: PaperDims): string {
     case "classic":
       ornament.push(
         frame(inset, inset, w - inset * 2, h - inset * 2, line),
-        `<rect x="${w / 2 - 84}" y="${inset + 30}" width="56" height="10" fill="#c1282e"/>`,
+        `<rect x="${w / 2 - 84}" y="${inset + 30}" width="56" height="10" fill="${accent}"/>`,
         `<rect x="${w / 2 - 28}" y="${inset + 30}" width="56" height="10" fill="#8a4ada"/>`,
         `<rect x="${w / 2 + 28}" y="${inset + 30}" width="56" height="10" fill="#1b1610"/>`,
       );

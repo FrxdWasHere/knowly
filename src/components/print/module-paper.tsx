@@ -1687,7 +1687,9 @@ function UnitView({
           }}
         >
           {/* every paper theme keeps its ornament in the compact hero too */}
-          {compact && <CoverOrnament theme={theme} padX={32} accent={accent} design={heroDesign} />}
+          {compact && (
+            <CoverOrnament theme={theme} padX={32} accent={accent} design={heroDesign} compact />
+          )}
           {/* faint oversized emoji ornament, top-right */}
           <span
             aria-hidden

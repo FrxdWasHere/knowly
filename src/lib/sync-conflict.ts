@@ -210,6 +210,13 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
   // merge promised to keep as this device's. Entries for containers
   // that do not survive the merge (deleted decks, their unmerged
   // modules/papers) stay dropped, matching restorePreservedQuestions.
+  // The shared-deck restore additionally requires THEIR copy of the
+  // deck to survive in the remote snapshot (CodeRabbit round 4): a
+  // v9 device that deleted the whole deck can still carry its opaque
+  // preservation entry, and without a surviving remote container
+  // that entry is not evidence of pruning — restoring it would mutate
+  // this device's retained deck with a question from a deck the
+  // remote library no longer holds.
   const copiedIdByOriginalId = new Map(
     theirDecks
       .filter((deck) => !myDeckIds.has(deck.id))
@@ -230,7 +237,15 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
   for (const entry of preservedEntries(theirs)) {
     if (entry.container !== "deck") continue;
     const copiedId = copiedIdByOriginalId.get(entry.containerId);
-    const targetId = copiedId ?? (myDeckIds.has(entry.containerId) ? entry.containerId : null);
+    // Shared deck: only a deck that still exists in THEIR snapshot can
+    // evidence legacy pruning. If their library no longer holds the
+    // deck at all (deleted on the old client, preservation entry
+    // carried through), the entry must not mutate my retained copy.
+    const sharedId =
+      myDeckIds.has(entry.containerId) && theirQuestionIdsByDeckId.has(entry.containerId)
+        ? entry.containerId
+        : null;
+    const targetId = copiedId ?? sharedId;
     if (!targetId) continue;
     // Shared deck, question still present in their copy: routine
     // serialisation duplicate, not legacy pruning (see above). Skip
