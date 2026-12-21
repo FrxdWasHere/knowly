@@ -1,6 +1,17 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Search, Star, Plus, Layers } from "lucide-react";
+import { Search, Star, Plus, Layers, Trash2, Download, Copy } from "lucide-react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import {
+  MultiSelectToolbar,
+  SelectToggleButton,
+  SelectionCheckbox,
+  SelectionOverlay,
+} from "@/components/multi-select";
+import { downloadSelectedJson, selectedInOrder, selectionCardClass } from "@/lib/multi-select";
+import { useMultiSelect } from "@/lib/use-multi-select";
+import { duplicateDeck, exportableDeck } from "@/lib/duplicate";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -49,7 +60,7 @@ export const Route = createFileRoute("/_authenticated/decks/")({
 });
 
 function DeckLibrary() {
-  const { state, updateDeck } = useKnowly();
+  const { state, updateDeck, deleteDeck, addDeck } = useKnowly();
   const search = Route.useSearch();
   const [q, setQ] = useState(search.q ?? "");
   const [sort, setSort] = useState("recent");
@@ -106,6 +117,10 @@ function DeckLibrary() {
     return list;
   }, [state.decks, q, sort, subject, tag, labelFilter]);
 
+  const selection = useMultiSelect(decks.map((d) => d.id));
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const selectedDecks = selectedInOrder(decks, selection.selected);
+
   return (
     <div>
       <PageHeader
@@ -113,9 +128,12 @@ function DeckLibrary() {
         title="Deck Library"
         description={`${state.decks.length} deck${state.decks.length === 1 ? "" : "s"} stored on this device.`}
         action={
-          <Button onClick={() => openImportPanel()}>
-            <Plus /> Import deck
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <SelectToggleButton selection={selection} total={decks.length} />
+            <Button onClick={() => openImportPanel()}>
+              <Plus /> Import deck
+            </Button>
+          </div>
         }
       />
 
@@ -203,6 +221,56 @@ function DeckLibrary() {
         </div>
       </div>
 
+      <MultiSelectToolbar
+        selection={selection}
+        noun="decks"
+        total={decks.length}
+        actions={[
+          {
+            label: "Favorite",
+            icon: <Star aria-hidden />,
+            onClick: () => {
+              selectedDecks.forEach((d) => updateDeck(d.id, { favorite: true }));
+              toast.success(`${selectedDecks.length} deck(s) favorited`);
+              selection.exit();
+            },
+          },
+          {
+            label: "Duplicate",
+            icon: <Copy aria-hidden />,
+            onClick: () => {
+              selectedDecks.forEach((d) => addDeck(duplicateDeck(d)));
+              toast.success(`${selectedDecks.length} deck(s) duplicated`);
+              selection.exit();
+            },
+          },
+          {
+            label: "Export JSON",
+            icon: <Download aria-hidden />,
+            onClick: () =>
+              downloadSelectedJson("knowly-decks.json", "deck", selectedDecks.map(exportableDeck)),
+          },
+          {
+            label: "Delete",
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            onClick: () => setConfirmBulkDelete(true),
+          },
+        ]}
+      />
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        onOpenChange={setConfirmBulkDelete}
+        title={`Delete ${selection.count} deck(s)?`}
+        description="The selected decks and their study progress will be removed from this device. This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          selectedDecks.forEach((d) => deleteDeck(d.id));
+          toast.success(`${selectedDecks.length} deck(s) deleted`);
+          selection.exit();
+        }}
+      />
       {decks.length === 0 ? (
         <FancyEmpty
           icon={<Layers className="size-6" aria-hidden />}
@@ -242,8 +310,11 @@ function DeckLibrary() {
                 className={cn(
                   "sticker-card group relative flex overflow-hidden",
                   view === "grid" ? "flex-col" : "flex-col sm:flex-row",
+                  selectionCardClass(selection, d.id),
                 )}
               >
+                <SelectionOverlay selection={selection} id={d.id} label={d.title} />
+                <SelectionCheckbox selection={selection} id={d.id} label={d.title} />
                 <div
                   className={cn(
                     "shrink-0",

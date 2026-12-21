@@ -12,7 +12,22 @@ import {
   Sparkles,
   Star,
   Wand2,
+  Trash2,
+  Download,
+  Copy,
 } from "lucide-react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import {
+  MultiSelectToolbar,
+  SelectToggleButton,
+  SelectionCheckbox,
+  SelectionOverlay,
+} from "@/components/multi-select";
+import { downloadSelectedJson, selectedInOrder, selectionCardClass } from "@/lib/multi-select";
+import { useMultiSelect } from "@/lib/use-multi-select";
+import { duplicateCourse } from "@/lib/duplicate";
+import { toast } from "sonner";
+
 import { AppPage } from "@/components/app-page";
 import { FeatureTour, useFeatureTour, type TourStep } from "@/components/feature-tour";
 import { PageHeader } from "@/components/app-shell";
@@ -107,7 +122,7 @@ const COURSE_TOUR_STEPS: TourStep[] = [
 ];
 
 function CoursesPage() {
-  const { state } = useKnowly();
+  const { state, deleteCourse, addCourse } = useKnowly();
   const tour = useFeatureTour("knowly.courses.tour.v1");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<CourseSort>("recent");
@@ -145,6 +160,10 @@ function CoursesPage() {
     return sortCourses(filtered, state.courseProgress, sort);
   }, [state.courses, state.courseProgress, query, sort, subject, tag, labelFilter]);
 
+  const selection = useMultiSelect(courses.map((c) => c.id));
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const selectedCourses = selectedInOrder(courses, selection.selected);
+
   return (
     <AppPage>
       <PageHeader
@@ -153,6 +172,7 @@ function CoursesPage() {
         description="Structured learning paths with lessons, checkpoints and assessments — independent of decks, connected when you want them to be."
         action={
           <>
+            <SelectToggleButton selection={selection} total={courses.length} />
             <Button variant="ghost" onClick={tour.replay}>
               <Compass className="size-4" />
               <span className="hidden sm:inline">Tour</span>
@@ -252,6 +272,46 @@ function CoursesPage() {
         </div>
       </div>
 
+      <MultiSelectToolbar
+        selection={selection}
+        noun="courses"
+        total={courses.length}
+        actions={[
+          {
+            label: "Duplicate",
+            icon: <Copy aria-hidden />,
+            onClick: () => {
+              selectedCourses.forEach((c) => addCourse(duplicateCourse(c)));
+              toast.success(`${selectedCourses.length} course(s) duplicated`);
+              selection.exit();
+            },
+          },
+          {
+            label: "Export JSON",
+            icon: <Download aria-hidden />,
+            onClick: () => downloadSelectedJson("knowly-courses.json", "course", selectedCourses),
+          },
+          {
+            label: "Delete",
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            onClick: () => setConfirmBulkDelete(true),
+          },
+        ]}
+      />
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        onOpenChange={setConfirmBulkDelete}
+        title={`Delete ${selection.count} course(s)?`}
+        description="The selected courses and their progress will be removed from this device. This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          selectedCourses.forEach((c) => deleteCourse(c.id));
+          toast.success(`${selectedCourses.length} course(s) deleted`);
+          selection.exit();
+        }}
+      />
       {courses.length === 0 ? (
         <EmptyCourses
           hasCourses={state.courses.length > 0}
@@ -265,7 +325,14 @@ function CoursesPage() {
           )}
         >
           {courses.map((course) => (
-            <CourseCard key={course.id} course={course} view={view} />
+            <div
+              key={course.id}
+              className={`relative h-full rounded-[calc(var(--radius)+2px)] ${selectionCardClass(selection, course.id)}`}
+            >
+              <SelectionOverlay selection={selection} id={course.id} label={course.title} />
+              <SelectionCheckbox selection={selection} id={course.id} label={course.title} />
+              <CourseCard course={course} view={view} />
+            </div>
           ))}
         </div>
       )}

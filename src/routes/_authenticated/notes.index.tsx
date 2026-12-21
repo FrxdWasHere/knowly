@@ -13,6 +13,8 @@ import {
   Search,
   Sparkles,
   Star,
+  Trash2,
+  Download,
   UploadCloud,
   X,
 } from "lucide-react";
@@ -34,10 +36,20 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createId } from "@/lib/id";
+import {
+  MultiSelectToolbar,
+  SelectToggleButton,
+  SelectionCheckbox,
+  SelectionOverlay,
+} from "@/components/multi-select";
+import { downloadSelectedJson, selectedInOrder, selectionCardClass } from "@/lib/multi-select";
+import { useMultiSelect } from "@/lib/use-multi-select";
 import { resolveTheme } from "@/lib/theme-dom";
 import { useKnowly } from "@/store/knowly";
 import {
   deleteNotebook,
+  exportNotebookBundle,
+  getNotebook,
   deletePage,
   importNotebookBundle,
   listNotebooks,
@@ -299,6 +311,11 @@ function NotesLibraryPage() {
     }
   };
 
+  const selection = useMultiSelect(filtered.map((n) => n.id));
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const selectedNotebooks = selectedInOrder(filtered, selection.selected);
+
   return (
     <AppPage>
       <PageHeader
@@ -342,6 +359,7 @@ function NotesLibraryPage() {
             <Button onClick={() => setNewOpen(true)}>
               <Plus className="size-4" /> New notebook
             </Button>
+            <SelectToggleButton selection={selection} total={filtered.length} />
             <Button variant="ghost" size="icon" onClick={tour.replay} aria-label="Replay tour">
               <Compass className="size-4" />
             </Button>
@@ -423,6 +441,99 @@ function NotesLibraryPage() {
         />
       )}
 
+      <MultiSelectToolbar
+        selection={selection}
+        noun="notebooks"
+        total={filtered.length}
+        actions={[
+          {
+            label: "Favorite",
+            icon: <Star aria-hidden />,
+            disabled: bulkBusy,
+            onClick: () => {
+              void (async () => {
+                setBulkBusy(true);
+                try {
+                  let failed = 0;
+                  for (const nb of selectedNotebooks) {
+                    try {
+                      const fresh = await getNotebook(nb.id);
+                      if (!fresh) throw new Error("missing");
+                      await putNotebook({ ...fresh, favorite: true, updatedAt: Date.now() });
+                    } catch {
+                      failed += 1;
+                    }
+                  }
+                  await refresh();
+                  if (failed) toast.error(`${failed} notebook(s) could not be favorited`);
+                  else toast.success(`${selectedNotebooks.length} notebook(s) favorited`);
+                  selection.exit();
+                } finally {
+                  setBulkBusy(false);
+                }
+              })();
+            },
+          },
+          {
+            label: "Export JSON",
+            icon: <Download aria-hidden />,
+            disabled: bulkBusy,
+            onClick: () => {
+              void (async () => {
+                setBulkBusy(true);
+                try {
+                  const bundles: unknown[] = [];
+                  let failed = 0;
+                  for (const nb of selectedNotebooks) {
+                    try {
+                      const bundle = await exportNotebookBundle(nb.id);
+                      if (bundle) bundles.push(JSON.parse(bundle));
+                      else failed += 1;
+                    } catch {
+                      failed += 1;
+                    }
+                  }
+                  if (bundles.length)
+                    downloadSelectedJson("knowly-notebooks.json", "notebook", bundles);
+                  if (failed) toast.error(`${failed} notebook(s) could not be exported`);
+                  else toast.success(`${bundles.length} notebook(s) exported`);
+                } finally {
+                  setBulkBusy(false);
+                }
+              })();
+            },
+          },
+          {
+            label: "Delete",
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            disabled: bulkBusy,
+            onClick: () => setConfirmBulkDelete(true),
+          },
+        ]}
+      />
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        onOpenChange={setConfirmBulkDelete}
+        title={`Delete ${selection.count} notebook(s)?`}
+        description="The selected notebooks and all of their pages will be removed from this device. This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={async () => {
+          let failed = 0;
+          for (const nb of selectedNotebooks) {
+            try {
+              await deleteNotebook(nb.id);
+            } catch {
+              failed += 1;
+            }
+          }
+          await refresh();
+          if (failed) toast.error(`${failed} notebook(s) could not be deleted`);
+          else toast.success(`${selectedNotebooks.length} notebook(s) deleted`);
+          selection.exit();
+        }}
+      />
       {loading ? (
         <div className="grid min-h-48 place-items-center">
           <div className="flex flex-col items-center gap-3">
@@ -460,12 +571,18 @@ function NotesLibraryPage() {
         <>
           <div className="bento-grid sm:grid-cols-2 xl:grid-cols-3">
             {filtered.map((notebook) => (
-              <NotebookCard
+              <div
                 key={notebook.id}
-                notebook={notebook}
-                onFavorite={() => toggleFavorite(notebook)}
-                onDelete={() => setDeleteTarget(notebook)}
-              />
+                className={`relative h-full rounded-[calc(var(--radius)+2px)] ${selectionCardClass(selection, notebook.id)}`}
+              >
+                <SelectionOverlay selection={selection} id={notebook.id} label={notebook.title} />
+                <SelectionCheckbox selection={selection} id={notebook.id} label={notebook.title} />
+                <NotebookCard
+                  notebook={notebook}
+                  onFavorite={() => toggleFavorite(notebook)}
+                  onDelete={() => setDeleteTarget(notebook)}
+                />
+              </div>
             ))}
           </div>
           {filtered.length === 0 && (
