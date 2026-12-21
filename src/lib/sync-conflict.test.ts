@@ -552,6 +552,72 @@ describe("mergeConflictSnapshots", () => {
     ]);
   });
 
+  it("recognizes its own conflict copy for an exam id longer than 4096 characters (PR #105)", () => {
+    const exam = (id: string, answer: string, title = "Bio") => ({
+      id,
+      title,
+      passingScore: 60,
+      sections: [
+        {
+          id: "s1",
+          title: "A",
+          questions: [{ id: "q1", type: "multiple-choice", question: "Q?", answer, points: 1 }],
+        },
+      ],
+    });
+    // Snapshot normalization preserves a nonempty id this long, and
+    // copy creation embeds it unchanged, so recognition must accept
+    // the same id minting can produce — otherwise a later merge
+    // mints a second copy and splits the score history.
+    const longId = `e${"x".repeat(5000)}`;
+    const copyId = `conflict-m0abc123-exam-0-${longId}`;
+    const paperA = exam(longId, "A");
+    const paperB = exam(longId, "B");
+    const copyB = exam(copyId, "B", "Bio (from other device)");
+    const stampB = examPaperFingerprint(paperB);
+    const mine = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [paperA, copyB] as never,
+      examAttempts: [{ id: "a", examId: copyId, paperFingerprint: stampB }] as never,
+    };
+    const theirs = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [paperB] as never,
+      examAttempts: [
+        { id: "a", examId: longId, paperFingerprint: stampB },
+        { id: "b", examId: longId, paperFingerprint: stampB },
+      ] as never,
+    };
+    const merged = mergeConflictSnapshots(mine, theirs);
+    expect(merged.exams?.map((e) => e.id)).toEqual([longId, copyId]);
+    expect(merged.examAttempts?.map((a) => [a.id, a.examId])).toEqual([
+      ["a", copyId],
+      ["b", copyId],
+    ]);
+
+    // Same recognition on the transfer-adoption path: this device
+    // still points the shared attempt at the long original id (whose
+    // paper also matches the stamp), and only recognizing the cloud
+    // assignment as the minted copy keeps the completed transfer
+    // from being undone.
+    const mineBeforeTransfer = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [paperB, copyB] as never,
+      examAttempts: [{ id: "a", examId: longId, paperFingerprint: stampB }] as never,
+    };
+    const theirsAfterTransfer = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [paperB, copyB] as never,
+      examAttempts: [{ id: "a", examId: copyId, paperFingerprint: stampB }] as never,
+    };
+    expect(
+      mergeConflictSnapshots(mineBeforeTransfer, theirsAfterTransfer).examAttempts?.map((a) => [
+        a.id,
+        a.examId,
+      ]),
+    ).toEqual([["a", copyId]]);
+  });
+
   it("carries preserved attempt fingerprints across Keep both (PR #95)", () => {
     const mine = {
       ...snapshot([{ id: "d1", title: "Biology" }]),

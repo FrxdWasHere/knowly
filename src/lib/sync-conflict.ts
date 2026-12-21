@@ -101,16 +101,26 @@ function preservedAttemptFingerprints(snapshot: CloudSnapshot): PreservedAttempt
  * practically never mistaken for a Keep both copy.
  */
 function isMintedExamCopyId(copyId: string, originalExamId: string): boolean {
-  // Cheap guards before constructing the regex: almost no candidate
-  // id carries the prefix, and a malformed snapshot with an absurdly
-  // long exam id must degrade to "not a copy" instead of throwing
-  // "Regular expression too large" out of the merge.
+  // Parse the minted shape structurally instead of building a regex
+  // from the original id: snapshot normalization preserves nonempty
+  // ids of any length and copy creation embeds them unchanged, so
+  // recognition must accept every id minting can produce — a length
+  // cutoff here would let a later merge mint a second copy and split
+  // the score history (PR #105). Only the middle segment this
+  // mechanism mints (base36 stamp plus copy index) is bounded, which
+  // also keeps a malformed snapshot from making the merge scan an
+  // absurd candidate instead of degrading to "not a copy".
   if (typeof copyId !== "string" || typeof originalExamId !== "string") return false;
-  if (!copyId.startsWith("conflict-") || !copyId.endsWith(`-${originalExamId}`)) return false;
-  if (originalExamId.length > 4096) return false;
-  return new RegExp(
-    `^conflict-[0-9a-z]+-exam-\\d+-${originalExamId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
-  ).test(copyId);
+  if (!copyId.startsWith("conflict-")) return false;
+  const middleLength = copyId.length - "conflict-".length - originalExamId.length - 1;
+  if (middleLength <= 0 || middleLength > 64) return false;
+  if (!copyId.endsWith(`-${originalExamId}`)) return false;
+  const middle = copyId.slice("conflict-".length, "conflict-".length + middleLength);
+  const separator = middle.indexOf("-exam-");
+  if (separator <= 0) return false;
+  const stamp = middle.slice(0, separator);
+  const index = middle.slice(separator + "-exam-".length);
+  return /^[0-9a-z]+$/.test(stamp) && /^\d+$/.test(index);
 }
 
 export type SyncConflictChoice = "mine" | "theirs" | "both";
