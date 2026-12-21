@@ -170,6 +170,24 @@ describe("buildRounds", () => {
     expect(buildRounds(deck([]), cards, "speed")).toHaveLength(Math.ceil(18 / ROUND_SIZE));
   });
 
+  it("self-marked types never enter a binary round, in any mode", () => {
+    const cards = [
+      question(),
+      question({ type: "short-response" }),
+      question({ type: "essay", difficulty: "hard" }),
+      question({ type: "practical-task", difficulty: "hard" }),
+    ];
+    const target = deck(cards);
+    for (const mode of ["normal", "hard", "speed", "boss"] as const) {
+      const flat = buildRounds(target, cards, mode).flat();
+      expect(flat.map((q) => q.type)).toEqual(["short-answer"]);
+    }
+    expect(hardestQuestions(target, 6, cards).map((q) => q.type)).toEqual(["short-answer"]);
+    // A part of only self-marked cards yields no rounds, not a binary one.
+    const essays = [question({ type: "essay" })];
+    expect(buildRounds(deck(essays), essays)).toEqual([]);
+  });
+
   it("a boss round caps at the boss size", () => {
     const cards = Array.from({ length: 30 }, () => question());
     const rounds = buildRounds(deck(cards), cards, "boss");

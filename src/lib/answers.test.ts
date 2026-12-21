@@ -3,11 +3,19 @@ import {
   checkAnswer,
   dayKey,
   formatDuration,
+  gradeQuestionFraction,
+  parseNumericAnswer,
   questionFeedbackExplanation,
   questionOptionExplanation,
   shuffleArray,
   similarity,
 } from "./answers";
+import {
+  decodeCompoundAnswer,
+  decodePairAnswer,
+  encodeCompoundAnswer,
+  encodePairAnswer,
+} from "./compound-answer";
 import type { Question } from "./types";
 
 const make = (over: Partial<Question>): Question => ({
@@ -159,5 +167,166 @@ describe("formatDuration", () => {
   });
   it("formats hours", () => {
     expect(formatDuration(3_600_000 * 2)).toBe("2h 0m");
+  });
+});
+
+describe("CodeRabbit PR #94 grading regressions", () => {
+  it("parses leading decimals as fractions, not whole numbers", () => {
+    expect(parseNumericAnswer(".5")).toBe(0.5);
+    expect(parseNumericAnswer("-.5")).toBe(-0.5);
+    expect(parseNumericAnswer("0.5")).toBe(0.5);
+    const q = make({
+      type: "computation",
+      answer: "0.5",
+      numeric: { value: 0.5, tolerance: 0 },
+    });
+    expect(checkAnswer(q, ".5")).toBe(true);
+    expect(checkAnswer(q, "5")).toBe(false);
+  });
+
+  it("does not let option 12 pass for a 1.2 table/chart answer", () => {
+    for (const type of ["table-interpretation", "chart-reading"] as const) {
+      const q = make({ type, answer: "1.2", options: ["1.2", "12"] });
+      expect(checkAnswer(q, "12")).toBe(false);
+      expect(checkAnswer(q, "1.2")).toBe(true);
+    }
+  });
+
+  it("fails the unchanged sentence in sentence correction", () => {
+    const q = make({
+      type: "sentence-correction",
+      question: "He go to school every day with his friends",
+      answer: "He goes to school every day with his friends",
+    });
+    // 8 of 9 tokens already match — similarity alone used to pass this.
+    expect(checkAnswer(q, "He go to school every day with his friends")).toBe(false);
+    expect(checkAnswer(q, "He goes to school every day with his friends")).toBe(true);
+  });
+
+  it("keeps punctuation-only corrections distinguishable", () => {
+    const q = make({
+      type: "sentence-correction",
+      question: "Lets eat grandma",
+      answer: "Let's eat, grandma.",
+    });
+    expect(checkAnswer(q, "Lets eat grandma")).toBe(false);
+    expect(checkAnswer(q, "Let's eat, grandma.")).toBe(true);
+  });
+
+  it("earns nothing for confidence with no choice", () => {
+    const q = make({ type: "confidence-mc", answer: "Mars", options: ["Mars", "Venus"] });
+    expect(gradeQuestionFraction(q, " | 1")).toBe(0);
+    expect(gradeQuestionFraction(q, " | 3")).toBe(0);
+    expect(gradeQuestionFraction(q, "Venus | 1")).toBeGreaterThan(0);
+  });
+
+  it("gives matching partial credit by mapping, not position", () => {
+    const q = make({
+      type: "matching",
+      answer: "A => 1 | B => 2 | C => 3",
+      pairs: [
+        { left: "A", right: "1" },
+        { left: "B", right: "2" },
+        { left: "C", right: "3" },
+      ],
+    });
+    expect(gradeQuestionFraction(q, "B => 2")).toBeCloseTo(1 / 3);
+    expect(gradeQuestionFraction(q, "C => 3 | A => 1")).toBeCloseTo(2 / 3);
+    expect(gradeQuestionFraction(q, "B => 1")).toBe(0);
+  });
+});
+
+describe("compound answer encoding (finding 7)", () => {
+  it("round-trips parts containing pipes, backslashes and arrows", () => {
+    const parts = ["a | b", "c\\d", "e => f", "plain"];
+    expect(decodeCompoundAnswer(encodeCompoundAnswer(parts))).toEqual(parts);
+    const pairs = [
+      { left: "x | y", right: "1 => 2" },
+      { left: "back\\slash", right: "z" },
+    ];
+    expect(decodePairAnswer(encodePairAnswer(pairs))).toEqual(pairs);
+  });
+
+  it("decodes plain legacy answers to themselves", () => {
+    expect(decodeCompoundAnswer("Venus | 1")).toEqual(["Venus", "1"]);
+    expect(decodeCompoundAnswer("just one part")).toEqual(["just one part"]);
+    expect(decodePairAnswer("A => 1 | B => 2")).toEqual([
+      { left: "A", right: "1" },
+      { left: "B", right: "2" },
+    ]);
+  });
+
+  it("grades encoded cloze and multi-part answers with separator text inside parts", () => {
+    const cloze = make({
+      type: "cloze-passage",
+      answer: "a | b | c\\d",
+      blanks: ["a | b", "c\\d"],
+    });
+    expect(gradeQuestionFraction(cloze, encodeCompoundAnswer(["a | b", "c\\d"]))).toBe(1);
+    expect(checkAnswer(cloze, encodeCompoundAnswer(["a | b", "c\\d"]))).toBe(true);
+    // One wrong blank still earns exactly its share, not a shifted phantom part.
+    expect(gradeQuestionFraction(cloze, encodeCompoundAnswer(["a | b", "nope"]))).toBe(0.5);
+
+    const multi = make({
+      type: "multi-part",
+      answer: "",
+      parts: [
+        { id: "p1", label: "(a)", question: "First?", answer: "x | y" },
+        { id: "p2", label: "(b)", question: "Second?", answer: "u => v" },
+      ],
+    });
+    expect(gradeQuestionFraction(multi, encodeCompoundAnswer(["x | y", "u => v"]))).toBe(1);
+    expect(checkAnswer(multi, encodeCompoundAnswer(["x | y", "u => v"]))).toBe(true);
+  });
+
+  it("grades encoded diagram/matching pairs whose sides contain separators", () => {
+    const pairs = [
+      { left: "a | b", right: "1 => 2" },
+      { left: "c", right: "d\\e" },
+    ];
+    const diagram = make({ type: "diagram-labelling", answer: "", pairs });
+    expect(gradeQuestionFraction(diagram, encodePairAnswer(pairs))).toBe(1);
+    expect(checkAnswer(diagram, encodePairAnswer([...pairs].reverse()))).toBe(true);
+    const matching = make({ type: "matching", answer: "", pairs });
+    expect(gradeQuestionFraction(matching, encodePairAnswer([pairs[0]]))).toBe(0.5);
+    expect(checkAnswer(matching, encodePairAnswer(pairs))).toBe(true);
+  });
+
+  it("grades two-tier, confidence and odd-one-out choices containing pipes", () => {
+    const twoTier = make({
+      type: "two-tier",
+      answer: "up | down",
+      options: ["up | down", "left"],
+      tier2: { question: "Why?", options: ["a => b", "c"], answer: "a => b" },
+    });
+    expect(gradeQuestionFraction(twoTier, encodeCompoundAnswer(["up | down", "a => b"]))).toBe(1);
+    expect(checkAnswer(twoTier, encodeCompoundAnswer(["up | down", "a => b"]))).toBe(true);
+
+    const confidence = make({
+      type: "confidence-mc",
+      answer: "x | y",
+      options: ["x | y", "z"],
+    });
+    expect(gradeQuestionFraction(confidence, encodeCompoundAnswer(["x | y", "3"]))).toBe(1);
+    expect(checkAnswer(confidence, encodeCompoundAnswer(["x | y", "3"]))).toBe(true);
+
+    const odd = make({ type: "odd-one-out", answer: "p | q", options: ["p | q", "r"] });
+    expect(checkAnswer(odd, encodeCompoundAnswer(["p | q", "because"]))).toBe(true);
+  });
+
+  it("still grades plain legacy compound answers", () => {
+    const cloze = make({ type: "cloze-passage", answer: "x | y", blanks: ["x", "y"] });
+    expect(gradeQuestionFraction(cloze, "x | y")).toBe(1);
+    expect(checkAnswer(cloze, "x | y")).toBe(true);
+    const matching = make({
+      type: "matching",
+      answer: "A => 1 | B => 2",
+      pairs: [
+        { left: "A", right: "1" },
+        { left: "B", right: "2" },
+      ],
+    });
+    expect(gradeQuestionFraction(matching, "B => 2 | A => 1")).toBe(1);
+    expect(checkAnswer(matching, "B => 2 | A => 1")).toBe(true);
   });
 });

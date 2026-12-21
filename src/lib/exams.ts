@@ -83,6 +83,14 @@ export interface ExamAttempt {
 
 export const EXAM_COLORS = ["#c1282e", "#8a4ada", "#1d4e89", "#35735b", "#b45309", "#1b1610"];
 
+/**
+ * Exam size caps, enforced where exams enter the app — creation from a
+ * deck/course/module and JSON import — never by truncating a saved exam
+ * on load. Creation, import and persistence must agree on what fits.
+ */
+export const MAX_EXAM_QUESTIONS = 2000;
+export const MAX_EXAM_SECTIONS = 50;
+
 export function examQuestions(exam: Exam): Question[] {
   return exam.sections.flatMap((s) => s.questions);
 }
@@ -150,11 +158,10 @@ function normalizeQuestion(raw: unknown): Question | null {
 function normalizeSection(raw: unknown, index: number): ExamSection | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const s = raw as Partial<ExamSection>;
+  // No truncation here: a saved exam must reload whole. Size caps live at
+  // creation/import (MAX_EXAM_QUESTIONS), so anything persisted fits.
   const questions = Array.isArray(s.questions)
-    ? s.questions
-        .slice(0, 500)
-        .map(normalizeQuestion)
-        .filter((q): q is Question => q !== null)
+    ? s.questions.map(normalizeQuestion).filter((q): q is Question => q !== null)
     : [];
   return {
     id: typeof s.id === "string" && s.id ? s.id : createId("exs"),
@@ -172,10 +179,7 @@ export function normalizeExam(raw: unknown): Exam | null {
     const e = raw as Partial<Exam> & { questions?: unknown };
     const now = Date.now();
     let sections = Array.isArray(e.sections)
-      ? e.sections
-          .slice(0, 50)
-          .map(normalizeSection)
-          .filter((s): s is ExamSection => s !== null)
+      ? e.sections.map(normalizeSection).filter((s): s is ExamSection => s !== null)
       : [];
     // Flat question list (Prompt Forge shorthand) becomes one section.
     if (!sections.length && Array.isArray(e.questions)) {
@@ -269,6 +273,52 @@ export function validateExamJson(raw: string): ExamValidationResult {
     data = (data as { exam: unknown }).exam;
     warnings.push("Your file had the exam wrapped in an extra layer — we fixed it automatically.");
   }
+  // Validate the ORIGINAL questions before repair: normalizeExam drops
+  // malformed questions to keep saved state loadable, so validating only
+  // afterwards would let an import silently succeed incomplete (e.g. a
+  // table question whose stimulusTable.columns is a string vanishing).
+  // Import must reject and report instead. Caps are counted here too,
+  // before any per-question schema work, so oversized imports stay cheap
+  // to refuse.
+  if (data && typeof data === "object" && !Array.isArray(data)) {
+    const rawExam = data as { sections?: unknown; questions?: unknown };
+    const sectionQuestions: unknown[][] = [];
+    if (Array.isArray(rawExam.sections) && rawExam.sections.length) {
+      if (rawExam.sections.length > MAX_EXAM_SECTIONS) {
+        return {
+          ok: false,
+          errors: [`That exam has too many sections (max ${MAX_EXAM_SECTIONS}).`],
+          warnings,
+        };
+      }
+      rawExam.sections.forEach((section, si) => {
+        if (!section || typeof section !== "object" || Array.isArray(section)) {
+          errors.push(`sections[${si}]: each section must be an object with a questions list.`);
+          return;
+        }
+        const qs = (section as { questions?: unknown }).questions;
+        if (qs === undefined) return;
+        if (!Array.isArray(qs)) {
+          errors.push(`sections[${si}].questions: must be a list of questions.`);
+          return;
+        }
+        sectionQuestions.push(qs);
+      });
+    } else if (Array.isArray(rawExam.questions)) {
+      sectionQuestions.push(rawExam.questions);
+    }
+    if (errors.length) return { ok: false, errors, warnings };
+    const rawCount = sectionQuestions.reduce((sum, qs) => sum + qs.length, 0);
+    if (rawCount > MAX_EXAM_QUESTIONS) {
+      return {
+        ok: false,
+        errors: [`That exam has too many questions (max ${MAX_EXAM_QUESTIONS}).`],
+        warnings,
+      };
+    }
+    const original = validateQuestionList(sectionQuestions.flat());
+    if (original.errors.length) return { ok: false, errors: original.errors, warnings };
+  }
   const exam = normalizeExam(data);
   if (!exam)
     return {
@@ -280,8 +330,12 @@ export function validateExamJson(raw: string): ExamValidationResult {
   if (!questions.length) {
     return { ok: false, errors: ["That exam has no questions — nothing to import."], warnings };
   }
-  if (questions.length > 2000) {
-    return { ok: false, errors: ["That exam has too many questions (max 2000)."], warnings };
+  if (questions.length > MAX_EXAM_QUESTIONS) {
+    return {
+      ok: false,
+      errors: [`That exam has too many questions (max ${MAX_EXAM_QUESTIONS}).`],
+      warnings,
+    };
   }
   // Same trust boundary as deck import: every question must pass the shared
   // schema + per-type rules (computation needs numeric, grid needs correct
@@ -370,11 +424,13 @@ export function buildExamFromDeck(deck: Deck, options: DeckExamOptions): Exam {
       (!options.difficulties?.length || options.difficulties.includes(q.difficulty)),
   );
   if (options.shuffle !== false) pool = shuffleArray(pool);
-  const picked = pool.slice(0, Math.max(1, options.count)).map((q) => ({
-    ...q,
-    id: createId("q"),
-    points: q.points ?? 1,
-  }));
+  const picked = pool
+    .slice(0, Math.min(MAX_EXAM_QUESTIONS, Math.max(1, options.count)))
+    .map((q) => ({
+      ...q,
+      id: createId("q"),
+      points: q.points ?? 1,
+    }));
   return createExam({
     title: options.title?.trim() || `${deck.title} — Exam`,
     subject: deck.subject,
@@ -399,7 +455,7 @@ export function courseExamQuestions(course: Course): Question[] {
 
 export function buildExamFromCourse(course: Course, count = 30): Exam {
   const picked = shuffleArray(courseExamQuestions(course))
-    .slice(0, count)
+    .slice(0, Math.min(MAX_EXAM_QUESTIONS, Math.max(0, count)))
     .map((q) => ({ ...q, id: createId("q"), points: q.points ?? 1 }));
   return createExam({
     title: `${course.title} — Exam`,
@@ -412,7 +468,7 @@ export function buildExamFromCourse(course: Course, count = 30): Exam {
 
 export function buildExamFromModule(mod: Module, count = 30): Exam {
   const picked = shuffleArray(mod.questions)
-    .slice(0, count)
+    .slice(0, Math.min(MAX_EXAM_QUESTIONS, Math.max(0, count)))
     .map((q) => ({ ...q, id: createId("q"), points: q.points ?? 1 }));
   return createExam({
     title: `${mod.title} — Exam`,

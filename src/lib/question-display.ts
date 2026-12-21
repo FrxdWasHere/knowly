@@ -18,6 +18,9 @@
  *   grading compares left→right maps, order-independent.
  * - `true-false` (binary — there is nothing to shuffle), `flashcard`
  *   (no choices), `fill-blank` / `short-answer` (typed answers).
+ * - `error-spotting`: its `options` are the sentence segments in sentence
+ *   order — shuffling them destroys the sentence on every surface (Deck
+ *   Print, course/module papers, interactive), so they are never shuffled.
  *
  * `shuffleQuestionDisplay` is the print/static counterpart of
  * `shuffleQuestionChoices`: it shuffles EVERY display list — MC/MS options,
@@ -90,7 +93,7 @@ const SHUFFLEABLE_TYPES: Question["type"][] = [
   "multiple-select",
   "table-interpretation",
   "chart-reading",
-  "error-spotting",
+  // NOT error-spotting: its options are sentence segments in order.
   "odd-one-out",
   "two-tier",
   "confidence-mc",
@@ -129,7 +132,6 @@ export function shuffleQuestionDisplay(question: Question, seed?: string): Quest
     case "multiple-select":
     case "table-interpretation":
     case "chart-reading":
-    case "error-spotting":
     case "odd-one-out":
     case "confidence-mc":
       return shuffleQuestionChoices(question, seed);

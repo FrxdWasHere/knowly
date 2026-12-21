@@ -18,6 +18,7 @@ import {
   DEFAULT_SETTINGS,
   DEFAULT_STATE,
   STATE_VERSION,
+  isSelfMarkedQuestionType,
   oceanDeckColor,
 } from "@/lib/defaults";
 import { DEFAULT_CUSTOM_THEME } from "@/lib/themes";
@@ -346,9 +347,14 @@ function normalizeQuizConfig(input: unknown): QuizConfig {
       questionCount: asFiniteNumber(raw.questionCount, d.questionCount),
       // An absent or fully-invalid list falls back to the defaults — an
       // empty type/difficulty list would make every quiz unbuildable.
+      // Self-marked types are stripped even when a saved config (written
+      // before the exclusion, or hand-edited) lists them: the ordinary
+      // quiz is binary-scored and must never grade a rubric answer.
       types: withFallback(
-        asStringArray(raw.types).filter((type): type is (typeof QUESTION_TYPES)[number] =>
-          (QUESTION_TYPES as readonly string[]).includes(type),
+        asStringArray(raw.types).filter(
+          (type): type is (typeof QUESTION_TYPES)[number] =>
+            (QUESTION_TYPES as readonly string[]).includes(type) &&
+            !isSelfMarkedQuestionType(type as Question["type"]),
         ),
         d.types,
       ),
@@ -738,6 +744,128 @@ function normalizeQuestion(raw: unknown): Question | null {
       Array.isArray(value)
         ? value.filter((item): item is string => typeof item === "string")
         : undefined;
+    const optionalString = (value: unknown): string | undefined =>
+      typeof value === "string" ? value : undefined;
+    const optionalFinite = (value: unknown): number | undefined =>
+      typeof value === "number" && Number.isFinite(value) ? value : undefined;
+    const isRecord = (value: unknown): value is Record<string, unknown> =>
+      Boolean(value) && typeof value === "object" && !Array.isArray(value);
+    // Structured exam-grade payloads are validated field by field, not
+    // spread through on trust (CodeRabbit PR #94, finding 28): a
+    // persisted `parts: {}` (or a rubric with string points, a chart
+    // with non-numeric values, …) previously survived repair verbatim
+    // and reached renderers/graders that assume the declared shape.
+    // A malformed structured field is dropped — the question itself,
+    // with its prompt and answer, is kept — and malformed entries
+    // inside a list field are dropped individually.
+    const stimulusTable = isRecord(q.stimulusTable)
+      ? (() => {
+          const columns = optionalStringArray(q.stimulusTable.columns);
+          const rows = Array.isArray(q.stimulusTable.rows)
+            ? q.stimulusTable.rows
+                .map((row) => optionalStringArray(row))
+                .filter((row): row is string[] => row !== undefined)
+            : undefined;
+          return columns && rows ? { columns, rows } : undefined;
+        })()
+      : undefined;
+    const stimulusChart =
+      isRecord(q.stimulusChart) &&
+      (q.stimulusChart.chartType === "bar" ||
+        q.stimulusChart.chartType === "line" ||
+        q.stimulusChart.chartType === "pie") &&
+      optionalStringArray(q.stimulusChart.labels) !== undefined &&
+      Array.isArray(q.stimulusChart.values) &&
+      q.stimulusChart.values.every((value) => typeof value === "number" && Number.isFinite(value))
+        ? {
+            chartType: q.stimulusChart.chartType,
+            labels: optionalStringArray(q.stimulusChart.labels) as string[],
+            values: [...(q.stimulusChart.values as number[])],
+            unit: optionalString(q.stimulusChart.unit),
+          }
+        : undefined;
+    const numeric =
+      isRecord(q.numeric) && optionalFinite(q.numeric.value) !== undefined
+        ? {
+            value: q.numeric.value as number,
+            tolerance: optionalFinite(q.numeric.tolerance),
+            unit: optionalString(q.numeric.unit),
+          }
+        : undefined;
+    const rubric = Array.isArray(q.rubric)
+      ? q.rubric.filter(
+          (entry): entry is { criterion: string; points: number } =>
+            isRecord(entry) &&
+            typeof entry.criterion === "string" &&
+            optionalFinite(entry.points) !== undefined,
+        )
+      : undefined;
+    const parts = Array.isArray(q.parts)
+      ? q.parts
+          .filter(
+            (part) =>
+              isRecord(part) &&
+              typeof part.question === "string" &&
+              typeof part.answer === "string",
+          )
+          .map((part, index) => {
+            const entry = part as Record<string, unknown>;
+            return {
+              id: typeof entry.id === "string" && entry.id ? entry.id : `part-${index + 1}`,
+              label: typeof entry.label === "string" ? entry.label : String(index + 1),
+              question: entry.question as string,
+              answer: entry.answer as string,
+              options: optionalStringArray(entry.options),
+              points: optionalFinite(entry.points),
+            };
+          })
+      : undefined;
+    const grid =
+      isRecord(q.grid) &&
+      optionalStringArray(q.grid.rows) !== undefined &&
+      optionalStringArray(q.grid.columns) !== undefined &&
+      optionalStringArray(q.grid.correct) !== undefined
+        ? {
+            rows: optionalStringArray(q.grid.rows) as string[],
+            columns: optionalStringArray(q.grid.columns) as string[],
+            correct: optionalStringArray(q.grid.correct) as string[],
+          }
+        : undefined;
+    const checklist = Array.isArray(q.checklist)
+      ? q.checklist.filter(
+          (entry): entry is { step: string; points: number } =>
+            isRecord(entry) &&
+            typeof entry.step === "string" &&
+            optionalFinite(entry.points) !== undefined,
+        )
+      : undefined;
+    const tier2 =
+      isRecord(q.tier2) &&
+      typeof q.tier2.question === "string" &&
+      typeof q.tier2.answer === "string" &&
+      optionalStringArray(q.tier2.options) !== undefined
+        ? {
+            question: q.tier2.question,
+            options: optionalStringArray(q.tier2.options) as string[],
+            answer: q.tier2.answer,
+          }
+        : undefined;
+    const tutor = isRecord(q.tutor)
+      ? {
+          simple: optionalString(q.tutor.simple),
+          whyCorrect: optionalString(q.tutor.whyCorrect),
+          mnemonic: optionalString(q.tutor.mnemonic),
+          example: optionalString(q.tutor.example),
+          whyWrong: Array.isArray(q.tutor.whyWrong)
+            ? q.tutor.whyWrong.filter(
+                (entry): entry is { option: string; why: string } =>
+                  isRecord(entry) &&
+                  typeof entry.option === "string" &&
+                  typeof entry.why === "string",
+              )
+            : undefined,
+        }
+      : undefined;
     return {
       ...(q as Question),
       id: typeof q.id === "string" && q.id ? q.id : createId("q"),
@@ -749,10 +877,15 @@ function normalizeQuestion(raw: unknown): Question | null {
         : "medium",
       options: optionalStringArray(q.options),
       correctOptions: optionalStringArray(q.correctOptions),
+      explanation: optionalString(q.explanation),
+      incorrectExplanation: optionalString(q.incorrectExplanation),
+      concept: optionalString(q.concept),
+      hint: optionalString(q.hint),
       items: optionalStringArray(q.items),
       blanks: optionalStringArray(q.blanks),
       wordBank: optionalStringArray(q.wordBank),
       tags: optionalStringArray(q.tags),
+      tutor,
       pairs: Array.isArray(q.pairs)
         ? q.pairs.filter(
             (pair): pair is { left: string; right: string } =>
@@ -762,11 +895,145 @@ function normalizeQuestion(raw: unknown): Question | null {
               typeof (pair as { right?: unknown }).right === "string",
           )
         : undefined,
+      stimulus: optionalString(q.stimulus),
+      stimulusTable,
+      stimulusChart,
+      numeric,
+      rubric: rubric && rubric.length > 0 ? rubric : undefined,
+      parts: parts && parts.length > 0 ? parts : undefined,
+      points: optionalFinite(q.points),
+      assertion: optionalString(q.assertion),
+      reason: optionalString(q.reason),
+      diagram: optionalString(q.diagram),
+      grid,
+      checklist: checklist && checklist.length > 0 ? checklist : undefined,
+      tier2,
     };
   } catch (err) {
     console.warn("[Storage] Skipping a question that could not be repaired:", err);
     return null;
   }
+}
+
+/**
+ * Downgrade preservation (CodeRabbit PR #94, A1).
+ *
+ * A pre-Proper-Exams client (state version 9, nine known question
+ * types) that opens a version-10 library drops every exam-grade
+ * question nested in a deck/module/paper as "malformed" in its
+ * `normalizeQuestion`, then autosaves / cloud-pushes the pruned
+ * library over the good copy. Nothing written into the version-10
+ * blob can make that old client refuse the library — it ignores the
+ * version number entirely (verified against the base code: `migrate`
+ * only walks versions *up* to its own and restamps). What the old
+ * client does do, on every path (local load, autosave, cloud capture,
+ * import), is spread unknown top-level fields through untouched.
+ *
+ * So every serialisation boundary in this client also writes a
+ * preserved copy of exactly the questions an old client would drop —
+ * the twenty exam-grade types — under an unknown top-level key. The
+ * old client carries it through its save/push verbatim; when a
+ * version-10 client next normalizes that blob, any preserved question
+ * missing from its container is restored. `exams`/`examAttempts`
+ * need no such copy: as unknown top-level collections they already
+ * spread through the old client untouched.
+ *
+ * Limits, honestly: this preserves the questions, not their position
+ * (restored questions append to their container) and not edits an old
+ * client makes to a deck's other fields in the meantime (those stand).
+ * A container deleted on the old client stays deleted — its preserved
+ * questions are ignored and dropped on the next version-10 save,
+ * which regenerates this field from the live library. And a library
+ * that never passes through a version-10 save after gaining
+ * exam-grade questions (e.g. hand-crafted) has no preserved copy.
+ */
+export const PRESERVED_QUESTIONS_KEY = "__knowlyPreservedExamQuestions";
+
+/** The nine types a pre-Proper-Exams client knows; everything else is preserved. */
+const LEGACY_QUESTION_TYPES: readonly string[] = [
+  "flashcard",
+  "multiple-choice",
+  "multiple-select",
+  "true-false",
+  "fill-blank",
+  "short-answer",
+  "ordering",
+  "matching",
+  "word-bank",
+];
+
+interface PreservedQuestionEntry {
+  container: "deck" | "module" | "paper";
+  containerId: string;
+  question: Question;
+}
+
+/**
+ * The state as it may be serialised (local blob, backup file, cloud
+ * snapshot): with the preserved copy of exam-grade questions attached,
+ * regenerated from the live library so deletions stick. The in-memory
+ * state never carries the field — `normalizeStateWithReport` strips
+ * it after restoring from it.
+ */
+export function withPreservedExamQuestions<T extends AppState>(state: T): T {
+  const entries: PreservedQuestionEntry[] = [];
+  const collect = (
+    container: PreservedQuestionEntry["container"],
+    containers: readonly { id: string; questions?: Question[] }[],
+  ) => {
+    for (const item of containers ?? []) {
+      for (const question of item.questions ?? []) {
+        if (!LEGACY_QUESTION_TYPES.includes(question.type)) {
+          entries.push({ container, containerId: item.id, question });
+        }
+      }
+    }
+  };
+  collect("deck", state.decks);
+  collect("module", state.modules);
+  collect("paper", state.papers);
+  const { [PRESERVED_QUESTIONS_KEY]: _stale, ...rest } = state as T & Record<string, unknown>;
+  void _stale;
+  if (entries.length === 0) return rest as T;
+  return { ...rest, [PRESERVED_QUESTIONS_KEY]: entries } as T;
+}
+
+/**
+ * Restores preserved exam-grade questions into their containers when
+ * they are missing there (the signature of an old client having pruned
+ * them). Entries are re-validated through `normalizeQuestion`; a
+ * container that no longer exists keeps its deletion.
+ */
+function restorePreservedQuestions(
+  collections: { decks: Deck[]; modules: Module[]; papers: PaperRecord[] },
+  rawField: unknown,
+): { decks: Deck[]; modules: Module[]; papers: PaperRecord[] } {
+  if (!Array.isArray(rawField) || rawField.length === 0) return collections;
+  const targets = {
+    deck: new Map(collections.decks.map((deck) => [deck.id, deck])),
+    module: new Map(collections.modules.map((module) => [module.id, module])),
+    paper: new Map(collections.papers.map((paper) => [paper.id, paper])),
+  } as const;
+  let restored = 0;
+  for (const entry of rawField) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const { container, containerId, question } = entry as Partial<PreservedQuestionEntry>;
+    if (container !== "deck" && container !== "module" && container !== "paper") continue;
+    if (typeof containerId !== "string") continue;
+    const target = targets[container].get(containerId);
+    if (!target) continue;
+    const repaired = normalizeQuestion(question);
+    if (!repaired) continue;
+    if (target.questions.some((existing) => existing.id === repaired.id)) continue;
+    target.questions = [...target.questions, repaired];
+    restored += 1;
+  }
+  if (restored > 0) {
+    console.warn(
+      `[Storage] Restored ${restored} exam-grade question${restored === 1 ? "" : "s"} an older Knowly had dropped.`,
+    );
+  }
+  return collections;
 }
 
 /**
@@ -1039,6 +1306,18 @@ const MIGRATIONS: Partial<Record<number, Migration>> = {
         config: { ...DEFAULT_SETTINGS.defaultQuizConfig, ...(session.config ?? {}) },
       })),
   }),
+  // v9 → v10: Proper Exams (exams + examAttempts collections, twenty
+  // exam-grade question types). The collections default empty; the
+  // quiz-config repair strips self-marked types a v9 config may list.
+  9: (state) => ({
+    ...state,
+    exams: state.exams ?? [],
+    examAttempts: state.examAttempts ?? [],
+    settings: {
+      ...state.settings,
+      defaultQuizConfig: normalizeQuizConfig(state.settings.defaultQuizConfig),
+    },
+  }),
 };
 
 /** Applies every migration needed to bring `parsed` up to `STATE_VERSION`. */
@@ -1072,6 +1351,22 @@ function migrate(parsed: Partial<AppState>): AppState {
         : DEFAULT_PROGRESS,
   };
   let version = typeof parsed.version === "number" ? parsed.version : 1;
+  // A blob from a NEWER Knowly is refused, never repaired: this client
+  // cannot know which of its collections/question types it would drop
+  // as malformed, and normalizing anyway then autosaving/pushing is
+  // exactly how an incompatible writer replaces data it cannot
+  // preserve (CodeRabbit PR #94, A1). Callers already treat a throw
+  // safely — local load quarantines the blob and pauses autosave,
+  // import returns false, cloud apply fails before replacing anything.
+  // (The pre-v10 client has no such guard, which is why v10 saves also
+  // carry the preserved-questions copy above.)
+  if (version > STATE_VERSION) {
+    throw new Error(
+      `This library was saved by a newer version of Knowly (state version ${version}; ` +
+        `this build understands up to ${STATE_VERSION}). Update Knowly to open it — ` +
+        `nothing was changed.`,
+    );
+  }
   // A save that declares no version predates versioning: treat it as v1.
   // Reading the version off the merged state instead would stamp it
   // current (DEFAULT_STATE carries STATE_VERSION) and skip every
@@ -1104,7 +1399,9 @@ export interface NormalizeReport {
  * course, module, timetable slot, label, paper, journal entry or question
  * passed through as-is and could crash its page. `normalizeState` is the
  * same call without the report, for import/restore paths that don't need
- * the counts. Never throws.
+ * the counts. Never throws on malformed data; the one deliberate
+ * throw is a blob from a newer state version, which is refused
+ * rather than pruned (see `migrate`).
  */
 export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeReport {
   const state = migrate(parsed);
@@ -1117,7 +1414,7 @@ export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeRe
       console.warn(`[Storage] Skipped ${n} malformed ${key} while loading the library.`);
     }
   };
-  const decks = state.decks
+  let decks = state.decks
     .map((deck) => normalizeDeck(deck))
     .filter((deck): deck is Deck => deck !== null);
   countDropped("decks", state.decks.length, decks.length);
@@ -1125,7 +1422,7 @@ export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeRe
     .map((course) => normalizeCourse(course))
     .filter((course): course is Course => course !== null);
   countDropped("courses", asArray(state.courses).length, courses.length);
-  const modules = asArray(state.modules)
+  let modules = asArray(state.modules)
     .map((module) => normalizeModule(module))
     .filter((module): module is Module => module !== null);
   countDropped("modules", asArray(state.modules).length, modules.length);
@@ -1140,6 +1437,7 @@ export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeRe
   const examAttempts = asArray(state.examAttempts)
     .map((raw) => normalizeExamAttempt(raw))
     .filter((a): a is ExamAttempt => a !== null);
+  countDropped("examAttempts", asArray(state.examAttempts).length, examAttempts.length);
   const timetable = asArray(state.timetable)
     .map((slot) => normalizeTimetableSlot(slot))
     .filter((slot): slot is TimetableSlot => slot !== null);
@@ -1148,7 +1446,7 @@ export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeRe
     .map((label) => normalizeLabel(label))
     .filter((label): label is BinderLabel => label !== null);
   countDropped("labels", asArray(state.labels).length, labels.length);
-  const papers = asArray(state.papers)
+  let papers = asArray(state.papers)
     .map((paper) => normalizePaper(paper))
     .filter((paper): paper is PaperRecord => paper !== null);
   countDropped("papers", asArray(state.papers).length, papers.length);
@@ -1156,6 +1454,13 @@ export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeRe
     .map((entry) => normalizeJournalEntry(entry))
     .filter((entry): entry is JournalEntry => entry !== null);
   countDropped("journal", asArray(state.journal).length, journal.length);
+  // An older client may have pruned exam-grade questions it could not
+  // read; the preserved copy it carried through puts them back before
+  // the dropped-question count is taken (see PRESERVED_QUESTIONS_KEY).
+  ({ decks, modules, papers } = restorePreservedQuestions(
+    { decks, modules, papers },
+    (parsed as Record<string, unknown>)[PRESERVED_QUESTIONS_KEY],
+  ));
   // Questions live nested inside decks, modules and papers: count them
   // across all three, so a dropped question is reported too.
   const questionInputs = [
@@ -1180,9 +1485,12 @@ export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeRe
   // Preset palettes are gone: whatever this save was last using — a dark
   // preset or a dark custom palette — it comes up on the built-in theme
   // now. The palette id is retired below.
+  const { [PRESERVED_QUESTIONS_KEY]: _preserved, ...stateWithoutPreserved } = state as AppState &
+    Record<string, unknown>;
+  void _preserved;
   return {
     state: {
-      ...state,
+      ...stateWithoutPreserved,
       settings: {
         ...settings,
         colorTheme: "default",
@@ -1223,7 +1531,8 @@ export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeRe
 
 /**
  * Merges defaults, applies migrations, and repairs known field shapes.
- * Defensive by design: it must not throw on any JSON-shaped input — a bad
+ * Defensive by design: it must not throw on any malformed JSON-shaped
+ * input (a newer state version is refused instead — see `migrate`) — a bad
  * deck is repaired or dropped, an explicit `null` collection becomes `[]`,
  * and a `null` settings/progress repairs to defaults. Exported so snapshot
  * restore (and any other load path) runs the same normalization as import.
@@ -1520,10 +1829,13 @@ export function buildAutosaveSnapshot(state: AppState): AppState {
   const settings = hasUnpersistedDevicePotatoMode()
     ? { ...stripped.settings, potatoMode: state.settings.potatoMode === true }
     : stripped.settings;
-  return {
+  // Attach the preserved copy of exam-grade questions an older client
+  // would drop, so its autosave cannot destroy them (see
+  // PRESERVED_QUESTIONS_KEY).
+  return withPreservedExamQuestions({
     ...stripped,
     settings: { ...settings, wallpaper: null, avatarImage: null },
-  };
+  });
 }
 
 /**
@@ -3453,7 +3765,10 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         // not even in a backup file.
         const stripped = withoutDeviceLocalSettings(state);
         return JSON.stringify(
-          { ...stripped, settings: { ...stripped.settings, avatarImage: null } },
+          withPreservedExamQuestions({
+            ...stripped,
+            settings: { ...stripped.settings, avatarImage: null },
+          }),
           null,
           2,
         );

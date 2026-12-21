@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/store/auth-context";
-import { useKnowly, withoutDeviceLocalSettings } from "@/store/knowly";
+import { useKnowly, withPreservedExamQuestions, withoutDeviceLocalSettings } from "@/store/knowly";
 import { DEFAULT_STATE } from "@/lib/defaults";
 import {
   decideInitialCloudLoad,
@@ -286,7 +286,10 @@ async function captureSnapshot(state: AppState): Promise<CloudSnapshot> {
   // from every existing restore point's data before this snapshot is
   // uploaded or stashed, preserving all other restore-point data.
   const snapshot = {
-    ...withoutDeviceLocalSettings(state),
+    // Preserved copy of exam-grade questions, so an older client that
+    // adopts this snapshot and pushes it back cannot prune them
+    // (see PRESERVED_QUESTIONS_KEY in store/knowly.tsx).
+    ...withPreservedExamQuestions(withoutDeviceLocalSettings(state)),
     ...content,
     restorePoints: content.restorePoints.map((point) =>
       point.data?.settings && "potatoMode" in point.data.settings
@@ -539,6 +542,17 @@ export async function applySnapshotWithRecoveryBackup(
   return "applied";
 }
 
+/** Nested questions across decks/modules/papers in a snapshot. */
+export function countSnapshotQuestions(snapshot: CloudSnapshot): number {
+  const countIn = (containers: readonly { questions?: unknown }[] | undefined) =>
+    (containers ?? []).reduce(
+      (total, container) =>
+        total + (Array.isArray(container.questions) ? container.questions.length : 0),
+      0,
+    );
+  return countIn(snapshot.decks) + countIn(snapshot.modules) + countIn(snapshot.papers);
+}
+
 export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
   const { userId } = deps;
   try {
@@ -580,7 +594,15 @@ export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
     // last-uploaded snapshot, not the new local one.
     if (lastUploadedSnapshot && !isEffectivelyEmptyLibrary(lastUploadedSnapshot)) {
       const beforeCount = countLibraryItems(lastUploadedSnapshot);
-      if (beforeCount > 0 && countLibraryItems(snapshot) < beforeCount / 2) {
+      // Questions count too, not just top-level items: a writer that
+      // pruned nested questions (e.g. types it could not read) leaves
+      // deck counts untouched while gutting the library, and that
+      // push must back the cloud copy up first just the same.
+      const beforeQuestions = countSnapshotQuestions(lastUploadedSnapshot);
+      const shrinksItems = beforeCount > 0 && countLibraryItems(snapshot) < beforeCount / 2;
+      const shrinksQuestions =
+        beforeQuestions > 0 && countSnapshotQuestions(snapshot) < beforeQuestions / 2;
+      if (shrinksItems || shrinksQuestions) {
         await deps.saveRecoveryBackup(userId, lastUploadedSnapshot);
         if (!deps.isStillCurrent()) return;
       }

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { buildExamPrompt, examPromptFromCourse, examPromptFromModule } from "@/lib/exam-prompt";
+import { buildExamPrompt } from "@/lib/exam-prompt";
 import { clearExamPrefill, useExamPrefill } from "@/lib/exam-prefill";
 import { QUESTION_TYPE_DEFS } from "@/lib/question-types";
 import { openImportPanel } from "@/lib/import-panel";
@@ -39,39 +39,73 @@ function ExamForge() {
   const [minutes, setMinutes] = useState(45);
   const [types, setTypes] = useState<string[]>([]);
   const [extra, setExtra] = useState("");
-  const [sourcePrompt, setSourcePrompt] = useState<string | null>(null);
+  // Source descriptor, not a prebuilt prompt (finding 27): a course/module
+  // prefill used to freeze the prompt, so subject/count/minutes/types/extra
+  // settings were silently ignored. Keep topic/subject/source text and run
+  // them through buildExamPrompt with the live settings every render.
+  const [source, setSource] = useState<{
+    topic: string;
+    subject?: string;
+    level?: string;
+    sourceText: string;
+  } | null>(null);
 
   // Cheat-sheet logic mirrored: a course/module Exam button queues a prefill,
   // the forge turns that source into the prompt, then clears the request.
   useEffect(() => {
     if (!prefill) return;
-    const prompt =
-      prefill.sourceType === "course"
-        ? (() => {
-            const course = state.courses.find((c) => c.id === prefill.sourceId);
-            return course ? examPromptFromCourse(course) : null;
-          })()
-        : (() => {
-            const mod = state.modules.find((m) => m.id === prefill.sourceId);
-            return mod ? examPromptFromModule(mod) : null;
-          })();
-    if (prompt) setSourcePrompt(prompt);
+    if (prefill.sourceType === "course") {
+      const course = state.courses.find((c) => c.id === prefill.sourceId);
+      if (course) {
+        const topics = course.modules.flatMap((m) => [m.title, ...m.lessons.map((l) => l.title)]);
+        setSource({
+          topic: course.title,
+          subject: course.subject,
+          level: course.level,
+          sourceText: [
+            course.description ?? "",
+            "Objectives:",
+            ...course.objectives.map((o) => `- ${o}`),
+            "Topics:",
+            ...topics.map((t) => `- ${t}`),
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        });
+      }
+    } else {
+      const mod = state.modules.find((m) => m.id === prefill.sourceId);
+      if (mod) {
+        setSource({
+          topic: mod.title,
+          subject: mod.subject,
+          sourceText: [
+            "Objectives:",
+            ...mod.objectives.map((o) => `- ${o}`),
+            ...mod.blocks.map((b) => b.markdown ?? "").filter(Boolean),
+          ].join("\n"),
+        });
+      }
+    }
     clearExamPrefill();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill]);
 
   const prompt = useMemo(
     () =>
-      sourcePrompt ??
       buildExamPrompt({
-        topic: topic.trim() || "the topic below",
-        subject: subject.trim() || undefined,
-        questionCount: count,
-        timeLimitMinutes: minutes || undefined,
+        topic: source?.topic ?? (topic.trim() || "the topic below"),
+        // A typed subject overrides the source's; blank keeps the source's.
+        subject: subject.trim() || source?.subject || undefined,
+        level: source?.level,
+        questionCount: Number.isFinite(count) ? Math.min(200, Math.max(1, Math.floor(count))) : 20,
+        timeLimitMinutes:
+          Number.isFinite(minutes) && minutes > 0 ? Math.min(600, Math.floor(minutes)) : undefined,
         types: types.length ? types : undefined,
+        sourceText: source?.sourceText,
         extra: extra.trim() || undefined,
       }),
-    [sourcePrompt, topic, subject, count, minutes, types, extra],
+    [source, topic, subject, count, minutes, types, extra],
   );
 
   return (
@@ -91,7 +125,7 @@ function ExamForge() {
               value={topic}
               onChange={(e) => {
                 setTopic(e.target.value);
-                setSourcePrompt(null);
+                setSource(null);
               }}
               placeholder="e.g. Photosynthesis and respiration"
               className="min-h-11"

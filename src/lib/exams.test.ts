@@ -10,7 +10,8 @@ import {
   SAMPLE_EXAM_JSON,
 } from "./exams";
 import { QUESTION_TYPE_DEFS } from "./question-types";
-import { validateDeckJson } from "./schema";
+import { QUESTION_SCHEMA_TEXT } from "./prompt";
+import { ASSERTION_REASON_VERDICTS, validateDeckJson, validateQuestionList } from "./schema";
 import type { Deck, Question } from "./types";
 
 const q = (partial: Partial<Question>): Question => ({
@@ -218,7 +219,11 @@ describe("gauntlet blocker regressions", () => {
       }),
     );
     expect(result.ok).toBe(false);
-    const ok = validateExamJson(SAMPLE_EXAM_JSON);
+    // The valid sample must carry the id too, or the fresh-id assertion
+    // below passes vacuously against a sample that never had one.
+    const ok = validateExamJson(
+      JSON.stringify({ ...JSON.parse(SAMPLE_EXAM_JSON), id: "exam-existing" }),
+    );
     expect(ok.ok).toBe(true);
     expect(ok.exam?.id).not.toBe("exam-existing");
   });
@@ -251,5 +256,141 @@ describe("gauntlet blocker regressions", () => {
     expect(gradeQuestionFraction(grid, JSON.stringify(["Whale × Mammal", "Whale × Mammal"]))).toBe(
       1,
     );
+  });
+});
+
+describe("CodeRabbit PR #94 regressions", () => {
+  const mc = (n: number) => ({
+    type: "multiple-choice",
+    question: `Question ${n}?`,
+    options: ["A", "B"],
+    answer: "A",
+    difficulty: "medium",
+  });
+
+  it("saved exams reload whole past the old 500-per-section truncation", () => {
+    const questions = Array.from({ length: 501 }, (_, i) => mc(i));
+    const exam = normalizeExam({ title: "Big", sections: [{ title: "A", questions }] });
+    expect(exam && examStats(exam).questions).toBe(501);
+    // Creation agrees with persistence: a 501-question deck exam keeps 501.
+    const deck: Deck = {
+      id: "d1",
+      title: "Big deck",
+      subject: "General",
+      color: "#000",
+      tags: [],
+      createdAt: 0,
+      favorite: false,
+      masteredIds: [],
+      bookmarks: [],
+      notes: {},
+      questions: questions.map((question, i) => q({ id: `q${i}`, question: question.question })),
+    };
+    const built = buildExamFromDeck(deck, { count: 501, shuffle: false });
+    expect(examStats(built).questions).toBe(501);
+    expect(normalizeExam(JSON.parse(JSON.stringify(built)))?.sections[0].questions).toHaveLength(
+      501,
+    );
+  });
+
+  it("exam import rejects a malformed question instead of dropping it silently", () => {
+    const result = validateExamJson(
+      JSON.stringify({
+        title: "Mixed",
+        sections: [
+          {
+            title: "A",
+            questions: [
+              mc(1),
+              {
+                type: "table-interpretation",
+                question: "Read the table",
+                answer: "x",
+                options: ["x", "y"],
+                stimulusTable: { columns: "nope", rows: [] },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toContain("stimulusTable");
+  });
+
+  it("prompt documents all five exact assertion-reason verdicts", () => {
+    expect(ASSERTION_REASON_VERDICTS).toHaveLength(5);
+    for (const verdict of ASSERTION_REASON_VERDICTS)
+      expect(QUESTION_SCHEMA_TEXT).toContain(`"${verdict}"`);
+  });
+
+  it("multi-part parts need a real answer, among their options when given", () => {
+    for (const type of ["passage-set", "case-set", "source-analysis", "multi-part"] as const) {
+      const base = {
+        type,
+        question: "Answer both parts",
+        stimulus: "A passage.",
+        difficulty: "medium",
+      };
+      const notAnOption = validateQuestionList([
+        {
+          ...base,
+          parts: [
+            { label: "a", question: "Pick", answer: "Z", options: ["X", "Y"] },
+            { label: "b", question: "Say", answer: "words" },
+          ],
+        },
+      ]);
+      expect(notAnOption.errors.join(" ")).toContain("isn't one of its options");
+      const empty = validateQuestionList([
+        {
+          ...base,
+          parts: [
+            { label: "a", question: "Pick", answer: "X", options: ["X", "Y"] },
+            { label: "b", question: "Say", answer: "  " },
+          ],
+        },
+      ]);
+      expect(empty.errors.join(" ")).toContain("missing its correct answer");
+    }
+  });
+
+  it("diagram-labelling rejects duplicate prompt sides", () => {
+    const { errors } = validateQuestionList([
+      {
+        type: "diagram-labelling",
+        question: "Label the diagram",
+        pairs: [
+          { left: "A", right: "Nucleus" },
+          { left: "a", right: "Ribosome" },
+        ],
+        difficulty: "medium",
+      },
+    ]);
+    expect(errors.join(" ")).toContain("unique prompt sides");
+  });
+
+  it("ranking rejects duplicate items", () => {
+    const { errors } = validateQuestionList([
+      {
+        type: "ranking",
+        question: "Rank them",
+        items: ["Atom", "atom", "Cell"],
+        difficulty: "medium",
+      },
+    ]);
+    expect(errors.join(" ")).toContain("ranking items must be unique");
+  });
+
+  it("grid-selection rejects correct cells outside rows × columns", () => {
+    const { errors } = validateQuestionList([
+      {
+        type: "grid-selection",
+        question: "Tick the mammals",
+        grid: { rows: ["Whale"], columns: ["Mammal"], correct: ["Whale × Fish"] },
+        difficulty: "medium",
+      },
+    ]);
+    expect(errors.join(" ")).toContain("aren't in the grid");
   });
 });

@@ -1,6 +1,13 @@
 import { useMemo } from "react";
 import type { Question } from "@/lib/types";
 import { shuffleArray } from "@/lib/answers";
+import { shuffleDisplayList } from "@/lib/question-display";
+import {
+  decodeCompoundAnswer,
+  decodePairAnswer,
+  encodeCompoundAnswer,
+  encodePairAnswer,
+} from "@/lib/compound-answer";
 import { MathText } from "@/components/math/math-text";
 import { cn } from "@/lib/utils";
 
@@ -143,20 +150,74 @@ export function ExamGradeInput({
   onChange,
   disabled,
   revealed,
+  seed,
 }: {
   question: Question;
   value: string;
   onChange: (v: string) => void;
   disabled?: boolean;
   revealed?: boolean;
+  /** Sitting seed: a retake reshuffles; without one, shuffle per mount. */
+  seed?: string;
 }) {
+  // Every hook runs unconditionally at the top (finding 8): the diagram
+  // labels used to be a useMemo inside the switch, so switching question
+  // type on a mounted component changed the hook count and crashed.
   const shuffledOptions = useMemo(
-    () => (question.options ? shuffleArray(question.options) : []),
-    // Shuffle once per question mount; answers shuffle wherever shown.
+    () =>
+      question.options
+        ? seed
+          ? shuffleDisplayList(question.options, `${seed}-${question.id}-options`)
+          : shuffleArray(question.options)
+        : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [question.id],
+    [question.id, seed],
   );
-  const parts = value.split(" | ");
+  const shuffledTier2Options = useMemo(
+    () =>
+      question.tier2
+        ? seed
+          ? shuffleDisplayList(question.tier2.options, `${seed}-${question.id}-tier2`)
+          : shuffleArray(question.tier2.options)
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [question.id, seed],
+  );
+  const shuffledPartOptions = useMemo(
+    () =>
+      (question.parts ?? []).map((part, i) =>
+        part.options?.length
+          ? seed
+            ? shuffleDisplayList(part.options, `${seed}-${question.id}-part-${i}`)
+            : shuffleArray(part.options)
+          : [],
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [question.id, seed],
+  );
+  const diagramLabels = useMemo(
+    () => {
+      const rights = (question.pairs ?? []).map((pair) => pair.right);
+      return seed
+        ? shuffleDisplayList(rights, `${seed}-${question.id}-labels`)
+        : shuffleArray(rights);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [question.id, seed],
+  );
+  // Ranking opens shuffled, never in canonical (correct) order (finding 9);
+  // the stored key in question.items is untouched.
+  const rankingInitial = useMemo(
+    () => {
+      const items = question.items ?? [];
+      return seed
+        ? shuffleDisplayList(items, `${seed}-${question.id}-ranking`)
+        : shuffleDisplayList(items);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [question.id, seed],
+  );
+  const parts = decodeCompoundAnswer(value);
 
   switch (question.type) {
     case "passage-set":
@@ -177,7 +238,7 @@ export function ExamGradeInput({
                 <ChoiceList
                   name={`${question.id}-${part.id}`}
                   label={part.question}
-                  options={part.options}
+                  options={shuffledPartOptions[i]?.length ? shuffledPartOptions[i] : part.options}
                   value={parts[i] ?? ""}
                   disabled={disabled}
                   revealed={revealed}
@@ -185,7 +246,7 @@ export function ExamGradeInput({
                   onChange={(v) => {
                     const next = [...parts];
                     next[i] = v;
-                    onChange(next.join(" | "));
+                    onChange(encodeCompoundAnswer(next));
                   }}
                 />
               ) : (
@@ -196,7 +257,7 @@ export function ExamGradeInput({
                   onChange={(e) => {
                     const next = [...parts];
                     next[i] = e.target.value;
-                    onChange(next.join(" | "));
+                    onChange(encodeCompoundAnswer(next));
                   }}
                   className="mt-1 min-h-11 w-full border-b border-current/40 bg-transparent px-1 py-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current focus:border-current"
                 />
@@ -221,7 +282,7 @@ export function ExamGradeInput({
                   onChange={(e) => {
                     const next = [...parts];
                     next[i] = e.target.value;
-                    onChange(next.join(" | "));
+                    onChange(encodeCompoundAnswer(next));
                   }}
                   className="mx-1 min-h-11 w-28 border-b border-current/50 bg-transparent px-1 text-center outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current focus:border-current"
                 />
@@ -324,17 +385,9 @@ export function ExamGradeInput({
       );
     }
     case "diagram-labelling": {
-      const labels = useMemo(
-        () => shuffleArray((question.pairs ?? []).map((p) => p.right)),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [question.id],
-      );
+      const labels = diagramLabels;
       const chosen = new Map(
-        value
-          .split(" | ")
-          .map((c) => c.split(" => "))
-          .filter((x) => x.length === 2)
-          .map(([l, r]) => [l, r] as const),
+        decodePairAnswer(value).map((pair) => [pair.left, pair.right] as const),
       );
       return (
         <div>
@@ -353,7 +406,7 @@ export function ExamGradeInput({
                   onChange={(e) => {
                     const next = new Map(chosen);
                     next.set(pair.left, e.target.value);
-                    onChange([...next].map(([l, r]) => `${l} => ${r}`).join(" | "));
+                    onChange(encodePairAnswer([...next].map(([left, right]) => ({ left, right }))));
                   }}
                   className="min-h-11 rounded border border-current/30 bg-transparent px-2"
                 >
@@ -382,7 +435,7 @@ export function ExamGradeInput({
             disabled={disabled}
             revealed={revealed}
             answer={question.answer}
-            onChange={(v) => onChange(`${v} | ${parts[1] ?? ""}`)}
+            onChange={(v) => onChange(encodeCompoundAnswer([v, parts[1] ?? ""]))}
           />
           <label className="mt-3 block text-sm font-medium">
             Justify your choice
@@ -390,7 +443,7 @@ export function ExamGradeInput({
               value={parts[1] ?? ""}
               disabled={disabled}
               rows={2}
-              onChange={(e) => onChange(`${parts[0] ?? ""} | ${e.target.value}`)}
+              onChange={(e) => onChange(encodeCompoundAnswer([parts[0] ?? "", e.target.value]))}
               className="mt-1 w-full border-b border-current/30 bg-transparent px-1 py-2 leading-7 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current focus:border-current"
             />
           </label>
@@ -398,13 +451,16 @@ export function ExamGradeInput({
       );
     case "ranking": {
       const items = question.items ?? [];
-      const order = parts.filter(Boolean).length === items.length ? parts : items;
+      const isPermutation =
+        parts.length === items.length &&
+        JSON.stringify([...parts].sort()) === JSON.stringify([...items].sort());
+      const order = isPermutation ? parts : rankingInitial;
       const move = (index: number, dir: -1 | 1) => {
         const next = [...order];
         const target = index + dir;
         if (target < 0 || target >= next.length) return;
         [next[index], next[target]] = [next[target], next[index]];
-        onChange(next.join(" | "));
+        onChange(encodeCompoundAnswer(next));
       };
       return (
         <div>
@@ -412,7 +468,7 @@ export function ExamGradeInput({
           <ol className="space-y-1">
             {order.map((item, i) => (
               <li
-                key={item}
+                key={`${item}-${i}`}
                 className="flex min-h-11 items-center gap-2 rounded px-2 py-1 hover:bg-current/5"
               >
                 <span className="font-bold tabular-nums">{i + 1}.</span>
@@ -458,7 +514,7 @@ export function ExamGradeInput({
             disabled={disabled}
             revealed={revealed}
             answer={question.answer}
-            onChange={(v) => onChange(`${v} | ${parts[1] ?? ""}`)}
+            onChange={(v) => onChange(encodeCompoundAnswer([v, parts[1] ?? ""]))}
           />
           {question.tier2 && (
             <div>
@@ -468,12 +524,12 @@ export function ExamGradeInput({
               <ChoiceList
                 name={`${question.id}-tier2`}
                 label={question.tier2.question}
-                options={question.tier2.options}
+                options={shuffledTier2Options}
                 value={parts[1] ?? ""}
                 disabled={disabled}
                 revealed={revealed}
                 answer={question.tier2.answer}
-                onChange={(v) => onChange(`${parts[0] ?? ""} | ${v}`)}
+                onChange={(v) => onChange(encodeCompoundAnswer([parts[0] ?? "", v]))}
               />
             </div>
           )}
@@ -491,7 +547,7 @@ export function ExamGradeInput({
             disabled={disabled}
             revealed={revealed}
             answer={question.answer}
-            onChange={(v) => onChange(`${v} | ${parts[1] ?? "2"}`)}
+            onChange={(v) => onChange(encodeCompoundAnswer([v, parts[1] ?? "2"]))}
           />
           <fieldset className="mt-3">
             <legend className="text-sm font-medium">How confident are you?</legend>
@@ -510,7 +566,7 @@ export function ExamGradeInput({
                     name={`${question.id}-confidence`}
                     checked={(parts[1] ?? "2") === level}
                     disabled={disabled}
-                    onChange={() => onChange(`${parts[0] ?? ""} | ${level}`)}
+                    onChange={() => onChange(encodeCompoundAnswer([parts[0] ?? "", level]))}
                     className="size-4"
                   />
                   {label}

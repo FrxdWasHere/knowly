@@ -564,6 +564,20 @@ describe("shuffleQuestionDisplay — MC/MS delegation and no-op types", () => {
     expect(shuffleQuestionDisplay(sa, "seed-1")).toBe(sa);
   });
 
+  it("error-spotting segments stay in sentence order on every surface", () => {
+    const q = make({
+      type: "error-spotting",
+      answer: "go",
+      options: ["He", "go", "to school", "every day"],
+    });
+    // Same reference: neither the print/display shuffle nor the
+    // interactive choices shuffle may permute sentence segments.
+    expect(shuffleQuestionDisplay(q, "seed-1")).toBe(q);
+    expect(shuffleQuestionDisplay(q)).toBe(q);
+    expect(shuffleQuestionChoices(q, "seed-1")).toBe(q);
+    expect(shuffleQuestionChoices(q)).toBe(q);
+  });
+
   it("unseeded display shuffles (fresh shuffle per call) and keeps the multiset", () => {
     const q = ordering();
     const a = shuffleQuestionDisplay(q);

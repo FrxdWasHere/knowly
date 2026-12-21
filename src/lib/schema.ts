@@ -349,6 +349,16 @@ function buildQuestion(
         !q.stimulus?.trim()
       )
         errors.push(`questions[${i}]: ${q.type} questions need a stimulus (passage/source/case).`);
+      (q.parts ?? []).forEach((part, pi) => {
+        if (!part.answer.trim())
+          errors.push(
+            `questions[${i}]: part ${part.label || pi + 1} is missing its correct answer.`,
+          );
+        else if (part.options?.length && !part.options.includes(part.answer))
+          errors.push(
+            `questions[${i}]: part ${part.label || pi + 1}'s correct answer isn't one of its options.`,
+          );
+      });
       answer = (q.parts ?? []).map((part) => part.answer).join(" | ");
       break;
     }
@@ -396,12 +406,28 @@ function buildQuestion(
     case "diagram-labelling": {
       if (!q.pairs || q.pairs.length < 2)
         errors.push(`questions[${i}]: diagram-labelling needs at least 2 label pairs.`);
+      else if (q.pairs.some((p) => !p.left.trim() || !p.right.trim()))
+        errors.push(
+          `questions[${i}]: every diagram label needs both the prompt side and the label filled in.`,
+        );
+      else if (new Set(q.pairs.map((p) => p.left.trim().toLowerCase())).size !== q.pairs.length)
+        errors.push(
+          `questions[${i}]: diagram-labelling pairs must have unique prompt sides — responses are keyed by them.`,
+        );
+      else if (new Set(q.pairs.map((p) => p.right.trim().toLowerCase())).size !== q.pairs.length)
+        errors.push(`questions[${i}]: diagram-labelling pairs must have unique labels.`);
       else answer = serializeMatching(q.pairs);
       break;
     }
     case "ranking": {
       if (!q.items || q.items.length < 3)
         errors.push(`questions[${i}]: ranking needs at least 3 items in correct order.`);
+      else if (q.items.some((item) => !item.trim()))
+        errors.push(`questions[${i}]: ranking items cannot be blank.`);
+      else if (new Set(q.items.map((item) => item.trim().toLowerCase())).size !== q.items.length)
+        errors.push(
+          `questions[${i}]: ranking items must be unique — a repeated item can never earn full marks.`,
+        );
       else answer = serializeOrdering(q.items);
       break;
     }
@@ -415,7 +441,27 @@ function buildQuestion(
     case "grid-selection": {
       if (!q.grid?.rows.length || !q.grid.columns.length || !q.grid.correct.length)
         errors.push(`questions[${i}]: grid-selection needs grid rows, columns and correct cells.`);
-      else answer = JSON.stringify(q.grid.correct);
+      else if (
+        [...q.grid.rows, ...q.grid.columns].some((label) => !label.trim()) ||
+        new Set(q.grid.rows.map((r) => r.trim().toLowerCase())).size !== q.grid.rows.length ||
+        new Set(q.grid.columns.map((c) => c.trim().toLowerCase())).size !== q.grid.columns.length
+      )
+        errors.push(`questions[${i}]: grid rows and columns must be non-blank and unique.`);
+      else if (new Set(q.grid.correct).size !== q.grid.correct.length)
+        errors.push(`questions[${i}]: grid correct cells must not contain duplicates.`);
+      else {
+        // Correct cells are "Row × Column" strings the grid UI generates
+        // verbatim; one outside rows × columns can never be ticked.
+        const cells = new Set(
+          q.grid.rows.flatMap((row) => q.grid!.columns.map((col) => `${row} × ${col}`)),
+        );
+        const outside = q.grid.correct.filter((cell) => !cells.has(cell));
+        if (outside.length)
+          errors.push(
+            `questions[${i}]: grid correct cell(s) ${outside.map((c) => `"${c}"`).join(", ")} aren't in the grid — use "Row × Column" with a listed row and column.`,
+          );
+        else answer = JSON.stringify(q.grid.correct);
+      }
       break;
     }
     case "short-response":

@@ -18,6 +18,7 @@ import { shuffleQuestionChoices } from "@/lib/question-display";
 import { allCourseQuestions, allLessons } from "@/lib/courses";
 import { xpForAnswer } from "@/lib/gamification";
 import { gradeFromOutcome } from "@/lib/srs";
+import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import { createId } from "@/lib/id";
 import { useKnowly } from "@/store/knowly";
 import type { CourseAssessmentResult, Question } from "@/lib/types";
@@ -57,8 +58,13 @@ function CourseQuizPage() {
   const selected = assessment ? assessmentList.find((item) => item.id === assessment) : undefined;
   const questions = useMemo(() => {
     if (!course) return [];
-    if (selected) return selected.questions;
-    return allCourseQuestions(course);
+    const pool = selected ? selected.questions : allCourseQuestions(course);
+    // Self-marked types (short-response/essay/practical-task) never enter
+    // this binary-scored quiz: checkAnswer would auto-fail an essay and
+    // similarity-grade a short response, moving score, SRS and XP on a
+    // rubric item. They belong in a proper exam, where self-marking exists
+    // (quiz-engine treatment, CodeRabbit PR #94).
+    return pool.filter((q) => !isSelfMarkedQuestionType(q.type));
   }, [course, selected]);
 
   const [index, setIndex] = useState(0);
@@ -124,7 +130,7 @@ function CourseQuizPage() {
       <AppPage>
         <PageHeader
           title={selected?.title || "Course quiz"}
-          description="No questions are available in this assessment yet."
+          description="No auto-graded questions are available in this assessment yet. Self-marked questions (short response, essay, practical task) are marked in a proper exam instead."
           action={
             <>
               <Button asChild variant="outline">

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { FileText, Plus, Printer, Search, Trash2, Wand2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
@@ -22,19 +22,26 @@ function ExamsPage() {
     () => [...new Set(state.exams.flatMap((e) => e.tags))].sort(),
     [state.exams],
   );
+  // A tag whose last exam was deleted must not keep filtering invisibly:
+  // the chip row disappears with the tag, so derive the effective filter
+  // (and clear the stale state) instead of trapping the list at empty.
+  const effectiveTag = tag && tags.includes(tag) ? tag : "";
+  useEffect(() => {
+    if (tag && !tags.includes(tag)) setTag("");
+  }, [tag, tags]);
   const exams = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return state.exams
       .filter(
         (e) =>
-          (!tag || e.tags.includes(tag)) &&
+          (!effectiveTag || e.tags.includes(effectiveTag)) &&
           (needle === "" ||
             e.title.toLowerCase().includes(needle) ||
             e.subject.toLowerCase().includes(needle) ||
             e.tags.some((t) => t.toLowerCase().includes(needle))),
       )
       .sort((a, b) => b.updatedAt - a.updatedAt);
-  }, [state.exams, q, tag]);
+  }, [state.exams, q, effectiveTag]);
 
   const best = (exam: Exam) => {
     const attempts = state.examAttempts.filter((a) => a.examId === exam.id);
@@ -84,9 +91,9 @@ function ExamsPage() {
         <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Filter by tag">
           <button
             onClick={() => setTag("")}
-            aria-pressed={tag === ""}
+            aria-pressed={effectiveTag === ""}
             className={
-              tag === ""
+              effectiveTag === ""
                 ? "min-h-11 rounded-full border border-current bg-foreground px-3 text-sm font-semibold text-background"
                 : "min-h-11 rounded-full border px-3 text-sm"
             }
@@ -96,10 +103,10 @@ function ExamsPage() {
           {tags.map((t) => (
             <button
               key={t}
-              onClick={() => setTag(tag === t ? "" : t)}
-              aria-pressed={tag === t}
+              onClick={() => setTag(effectiveTag === t ? "" : t)}
+              aria-pressed={effectiveTag === t}
               className={
-                tag === t
+                effectiveTag === t
                   ? "min-h-11 rounded-full border border-current bg-foreground px-3 text-sm font-semibold text-background"
                   : "min-h-11 rounded-full border px-3 text-sm"
               }
@@ -110,10 +117,25 @@ function ExamsPage() {
         </div>
       )}
       {exams.length === 0 ? (
-        <p className="mt-10 text-center opacity-70">
-          No exams yet. Make one in Prompt Forge, from a deck, course or module — or add the sample
-          exam to see the paper.
-        </p>
+        <div className="mt-10 text-center">
+          <p className="opacity-70">
+            {state.exams.length > 0
+              ? "No exams match the current search or tag filter."
+              : "No exams yet. Make one in Prompt Forge, from a deck, course or module — or add the sample exam to see the paper."}
+          </p>
+          {(q || effectiveTag) && (
+            <Button
+              variant="outline"
+              className="mt-3 min-h-11"
+              onClick={() => {
+                setQ("");
+                setTag("");
+              }}
+            >
+              Clear search and tag filter
+            </Button>
+          )}
+        </div>
       ) : (
         <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {exams.map((exam) => {

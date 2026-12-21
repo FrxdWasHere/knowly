@@ -15,6 +15,7 @@
  *    formula; it only re-derives totals from stored answers for display.
  */
 import { seededShuffle } from "@/lib/question-display";
+import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import { XP_PER_ANSWER, XP_PER_CORRECT } from "@/lib/gamification";
 import type { Question } from "@/lib/types";
 import { rankRoomPlayers, type RoomPlayerState } from "@/lib/social/room-logic";
@@ -41,6 +42,9 @@ export function liveRoomJoinUrl(origin: string, code: string): string {
  *
  * Flashcards are excluded: they are self-graded ("Got it / Missed it"),
  * which cannot be raced fairly, so a room can never ask one. The
+ * self-marked rubric types (essay / short-response / practical-task)
+ * are excluded for the same reason: live scoring is binary, and an
+ * essay routed through checkAnswer scores zero for everyone. The
  * remaining questions are deterministically shuffled with the room seed
  * and the first `count` are taken — every client with the same snapshot
  * and seed derives the identical list.
@@ -50,7 +54,9 @@ export function selectRoomQuestions(
   seed: string,
   count: number,
 ): { questions: Question[]; excludedFlashcardCount: number } {
-  const playable = questions.filter((q) => q.type !== "flashcard");
+  const playable = questions.filter(
+    (q) => q.type !== "flashcard" && !isSelfMarkedQuestionType(q.type),
+  );
   const shuffled = seededShuffle(playable, seed);
   return {
     questions: shuffled.slice(0, Math.max(0, count)),

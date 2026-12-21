@@ -23,6 +23,7 @@ describe("describeSyncConflictSide", () => {
       "2026-12-07T00:00:00Z",
     );
     expect(side.deckCount).toBe(1);
+    expect(side.examCount).toBe(0);
     expect(side.courseCount).toBe(1);
     expect(side.sessionCount).toBe(3);
     expect(side.sizeBytes).toBeGreaterThan(0);
@@ -45,6 +46,31 @@ describe("mergeConflictSnapshots", () => {
     expect(copied?.id).not.toBe("d2");
     // Their courses/history are NOT merged — only decks copy safely.
     expect(merged.courses).toEqual(mine.courses);
+  });
+
+  it("preserves remote-only exams and their attempts (PR #94 A2)", () => {
+    const mine = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [{ id: "e1", title: "Mine" }] as never,
+      examAttempts: [{ id: "a1", examId: "e1" }] as never,
+    };
+    const theirs = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [
+        { id: "e1", title: "Theirs (same id)" },
+        { id: "e2", title: "Remote only" },
+      ] as never,
+      examAttempts: [
+        { id: "a1", examId: "e1" },
+        { id: "a2", examId: "e2" },
+        { id: "a3", examId: "e-missing" },
+      ] as never,
+    };
+    const merged = mergeConflictSnapshots(mine, theirs);
+    expect(merged.exams?.map((e) => e.id)).toEqual(["e1", "e2"]);
+    expect(merged.exams?.[0].title).toBe("Mine");
+    // a2 kept (its exam came across); a3 dropped (no such exam).
+    expect(merged.examAttempts?.map((a) => a.id)).toEqual(["a1", "a2"]);
   });
 
   it("copies nothing when their decks are all already mine", () => {

@@ -1,12 +1,21 @@
+import { decodeCompoundAnswer, decodePairAnswer } from "./compound-answer";
 import { checkInteractive, isInteractive } from "./interactive";
 import { QUESTION_TYPE_DEFS } from "./question-types";
 import type { Question } from "./types";
 
+// Decimal points are meaning, not punctuation: "1.2" must never normalise
+// to "12" (a table/chart option "12" would pass for the answer "1.2"), and
+// a leading ".5" must stay distinct from "5". Park them behind a sentinel
+// while the other punctuation is stripped, then restore them.
+const DECIMAL_POINT = "\u0000";
 const normalize = (v: string) =>
   v
     .toLowerCase()
     .trim()
+    .replace(/(\d)\.(?=\d)/g, `$1${DECIMAL_POINT}`)
+    .replace(/(^|[\s-])\.(?=\d)/g, `$1${DECIMAL_POINT}`)
     .replace(/[.,;:!?"'`]/g, "")
+    .replace(/\u0000/g, ".")
     .replace(/\s+/g, " ");
 
 /** Lightweight similarity for short answers (token overlap). */
@@ -23,8 +32,79 @@ export function similarity(a: string, b: string) {
 
 /** Strict numeric parse: "72 km/h" and "1,200" parse; "1e3" is 1000, "" is NaN (never 0). */
 export function parseNumericAnswer(given: string): number {
-  const match = given.replace(/,/g, "").match(/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/);
+  // Leading-decimal forms count too: ".5" is 0.5 and "-.5" is -0.5, never 5.
+  const match = given.replace(/,/g, "").match(/-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/);
   return match ? Number(match[0]) : NaN;
+}
+
+/**
+ * Tokens with punctuation and case intact (only wrapping quotes/brackets
+ * shed). Sentence correction is judged on these: a punctuation- or
+ * capitalisation-only fix must be visible, not normalised away.
+ */
+const punctTokens = (v: string) =>
+  v
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((t) => t.replace(/^["“”([{]+/, "").replace(/["“”)\]}]+$/, ""))
+    .filter(Boolean);
+
+/** Tokens in `a` beyond their multiplicity in `b` (multiset difference). */
+function multisetDiff(a: string[], b: string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const t of b) counts.set(t, (counts.get(t) ?? 0) + 1);
+  const out: string[] = [];
+  for (const t of a) {
+    const left = counts.get(t) ?? 0;
+    if (left > 0) counts.set(t, left - 1);
+    else out.push(t);
+  }
+  return out;
+}
+
+/**
+ * Sentence correction: token similarity alone passes the unchanged error
+ * (8 of 9 tokens already match the corrected sentence), so similarity is
+ * necessary but not sufficient. When the erroneous sentence is embedded in
+ * the question/stimulus (it shares most tokens with the model correction),
+ * the diff between them defines the fix: every corrected token must appear
+ * in the response and no error token may survive beyond its count in the
+ * model. That also keeps punctuation-only corrections distinguishable.
+ */
+function checkSentenceCorrection(question: Question, given: string): boolean {
+  const answerTokens = punctTokens(question.answer);
+  const givenTokens = punctTokens(given);
+  if (givenTokens.join(" ") === answerTokens.join(" ")) return true;
+  if (similarity(given, question.answer) < 0.8) return false;
+  let original: string[] | null = null;
+  let bestShare = 0;
+  // Detect the embedded erroneous sentence by normalised containment (a
+  // punctuation-only fix shares almost no punctuated tokens with the
+  // original, but every normalised one); diff on punctuated tokens below.
+  const answerNorm = normalize(question.answer).split(" ").filter(Boolean);
+  for (const candidate of [question.question, question.stimulus ?? ""]) {
+    if (!candidate.trim()) continue;
+    const normTokens = normalize(candidate).split(" ").filter(Boolean);
+    const shared = answerNorm.length - multisetDiff(answerNorm, normTokens).length;
+    const share = answerNorm.length ? shared / answerNorm.length : 0;
+    if (share > bestShare) {
+      bestShare = share;
+      original = punctTokens(candidate);
+    }
+  }
+  // No embedded erroneous sentence to diff against (e.g. it lives in an
+  // image or a passage the answer barely overlaps): similarity decides.
+  if (!original || bestShare < 0.5) return true;
+  const added = multisetDiff(answerTokens, original);
+  if (multisetDiff(added, givenTokens).length) return false;
+  const removed = multisetDiff(original, answerTokens);
+  for (const token of new Set(removed)) {
+    const inGiven = givenTokens.filter((t) => t === token).length;
+    const inAnswer = answerTokens.filter((t) => t === token).length;
+    if (inGiven > inAnswer) return false;
+  }
+  return true;
 }
 
 export function checkAnswer(question: Question, given: string): boolean {
@@ -63,6 +143,7 @@ export function checkAnswer(question: Question, given: string): boolean {
     case "assertion-reason":
       return g === a;
     case "sentence-correction":
+      return checkSentenceCorrection(question, given);
     case "short-response":
       return g === a || similarity(given, question.answer) >= 0.8;
     case "essay":
@@ -184,7 +265,7 @@ export function gradeQuestionFraction(
     case "cloze-passage": {
       const expected = question.blanks ?? [];
       if (!expected.length) break;
-      const got = given.split(" | ");
+      const got = decodeCompoundAnswer(given);
       const hits = expected.filter(
         (e, i) => (got[i] ?? "").trim().toLowerCase() === e.trim().toLowerCase(),
       ).length;
@@ -194,11 +275,9 @@ export function gradeQuestionFraction(
       const pairs = question.pairs ?? [];
       if (!pairs.length) break;
       const got = new Map(
-        given
-          .split(" | ")
-          .map((c) => c.split(" => "))
-          .filter((x) => x.length === 2)
-          .map(([l, r]) => [l.trim().toLowerCase(), r.trim().toLowerCase()] as const),
+        decodePairAnswer(given).map(
+          (pair) => [pair.left.trim().toLowerCase(), pair.right.trim().toLowerCase()] as const,
+        ),
       );
       const hits = pairs.filter(
         (pair) => got.get(pair.left.trim().toLowerCase()) === pair.right.trim().toLowerCase(),
@@ -208,7 +287,7 @@ export function gradeQuestionFraction(
     case "ranking": {
       const expected = question.items ?? [];
       if (!expected.length) break;
-      const got = given.split(" | ");
+      const got = decodeCompoundAnswer(given);
       // Partial credit: pairs in the correct relative order (Kendall-style),
       // so one swap costs a little, a reversal costs everything.
       let totalPairs = 0;
@@ -227,7 +306,7 @@ export function gradeQuestionFraction(
       return totalPairs ? rightPairs / totalPairs : 0;
     }
     case "two-tier": {
-      const [first, second] = given.split(" | ");
+      const [first, second] = decodeCompoundAnswer(given);
       let earned = 0;
       if (first && first.trim().toLowerCase() === question.answer.trim().toLowerCase())
         earned += 0.5;
@@ -240,7 +319,10 @@ export function gradeQuestionFraction(
       return earned;
     }
     case "confidence-mc": {
-      const [choice, confRaw] = given.split(" | ");
+      const [choice, confRaw] = decodeCompoundAnswer(given);
+      // Confidence alone earns nothing: " | 1" with no choice chosen is a
+      // blank answer, not a low-confidence wrong one worth ~0.2.
+      if (!choice?.trim()) return 0;
       const confidence = Math.min(3, Math.max(1, Number(confRaw) || 1));
       const correct = (choice ?? "").trim().toLowerCase() === question.answer.trim().toLowerCase();
       return correct ? 0.6 + (0.4 * confidence) / 3 : Math.max(0, 0.3 - 0.1 * confidence);
@@ -253,7 +335,7 @@ export function gradeQuestionFraction(
         const parsed: unknown = JSON.parse(given);
         got = Array.isArray(parsed) ? parsed.map(String) : [];
       } catch {
-        got = given.split(" | ").filter(Boolean);
+        got = decodeCompoundAnswer(given).filter(Boolean);
       }
       const normSet = new Set(correct.map((c) => c.trim().toLowerCase()));
       const unique = [...new Set(got.map((g) => g.trim().toLowerCase()))];
@@ -262,7 +344,7 @@ export function gradeQuestionFraction(
       return Math.min(1, Math.max(0, (hits - wrong) / correct.length));
     }
     case "odd-one-out": {
-      const [choice, justification] = given.split(" | ");
+      const [choice, justification] = decodeCompoundAnswer(given);
       const picked = (choice ?? "").trim().toLowerCase() === question.answer.trim().toLowerCase();
       if (!picked) return 0;
       // Choice is auto-graded; justification earns its share when present and
@@ -297,7 +379,7 @@ export function gradeQuestionFraction(
   if (question.parts?.length) {
     let earned = 0;
     let possible = 0;
-    const answers = given.split(" | ");
+    const answers = decodeCompoundAnswer(given);
     question.parts.forEach((part, i) => {
       const pts = part.points ?? 1;
       possible += pts;
@@ -348,13 +430,26 @@ export function gradeQuestionFraction(
         got = [];
       }
       const unique = [...new Set(got.map((g) => g.trim().toLowerCase()))];
-      const hits = unique.filter((g) =>
-        expected.some((e) => e.trim().toLowerCase() === g),
-      ).length;
+      const hits = unique.filter((g) => expected.some((e) => e.trim().toLowerCase() === g)).length;
       const wrong = unique.length - hits;
       return Math.min(1, Math.max(0, (hits - wrong) / expected.length));
     }
-    got = given.split(" | ");
+    got = decodeCompoundAnswer(given);
+    if (question.type === "matching") {
+      // Partial credit by mapping identity, not position: answering only
+      // "B => 2" earns its pair even though it sits in slot 1. (Ordering
+      // and word-bank below stay positional — there, position IS meaning.)
+      const chosen = new Map(
+        decodePairAnswer(given).map(
+          (pair) => [pair.left.trim().toLowerCase(), pair.right.trim().toLowerCase()] as const,
+        ),
+      );
+      const pairs = question.pairs ?? [];
+      const hits = pairs.filter(
+        (pair) => chosen.get(pair.left.trim().toLowerCase()) === pair.right.trim().toLowerCase(),
+      ).length;
+      return hits / expected.length;
+    }
     const hits = expected.filter(
       (e, i) => (got[i] ?? "").trim().toLowerCase() === e.trim().toLowerCase(),
     ).length;

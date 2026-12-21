@@ -104,7 +104,11 @@ export function isNavItemActive(
 ): boolean {
   if (item.active !== undefined) return item.active;
   const itemPath = item.to.split("?")[0];
-  const pathMatches = item.exact ? pathname === itemPath : pathname.startsWith(itemPath);
+  // Segment match, not raw prefix: "/exam" must not claim "/exams/…" (both
+  // highlighted), while "/exams" still claims "/exams/<id>".
+  const segmentMatches = (path: string) =>
+    pathname === path || pathname.startsWith(path.endsWith("/") ? path : `${path}/`);
+  const pathMatches = item.exact ? pathname === itemPath : segmentMatches(itemPath);
   if (!pathMatches) return false;
   if (item.search) return matchesSearch(item.search, search);
   return !siblings.some(
@@ -112,7 +116,7 @@ export function isNavItemActive(
       sibling !== item &&
       sibling.search &&
       matchesSearch(sibling.search, search) &&
-      pathname.startsWith(sibling.to.split("?")[0]),
+      segmentMatches(sibling.to.split("?")[0]),
   );
 }
 

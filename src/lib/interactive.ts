@@ -1,3 +1,4 @@
+import { decodeCompoundAnswer, decodePairAnswer } from "./compound-answer";
 import type { Question, QuestionType } from "./types";
 
 /** Separators used to serialise multi-item answers into the flat `answer` string. */
@@ -188,10 +189,10 @@ export function checkInteractive(q: Question, given: string): boolean {
     }
   }
   if (q.type === "confidence-mc" || q.type === "odd-one-out") {
-    return norm(given.split(ITEM_SEP)[0] ?? "") === norm(q.answer);
+    return norm(decodeCompoundAnswer(given)[0] ?? "") === norm(q.answer);
   }
   if (q.type === "two-tier") {
-    const [first, second] = given.split(ITEM_SEP);
+    const [first, second] = decodeCompoundAnswer(given);
     return (
       norm(first ?? "") === norm(q.answer) &&
       (!q.tier2 || norm(second ?? "") === norm(q.tier2.answer))
@@ -211,21 +212,23 @@ export function checkInteractive(q: Question, given: string): boolean {
     );
   }
   if (q.type === "matching" || q.type === "diagram-labelling") {
-    const toMap = (s: string) =>
-      new Map(
-        s
-          .split(ITEM_SEP)
-          .map((chunk) => chunk.split(PAIR_SEP))
-          .filter((parts) => parts.length === 2)
-          .map(([l, r]) => [norm(l), norm(r)] as const),
-      );
-    const exp = toMap(expected);
-    const got = toMap(given);
+    const toMap = (pairs: { left: string; right: string }[]) =>
+      new Map(pairs.map((pair) => [norm(pair.left), norm(pair.right)] as const));
+    const exp = toMap(q.pairs?.length ? q.pairs : decodePairAnswer(expected));
+    const got = toMap(decodePairAnswer(given));
     if (exp.size === 0 || exp.size !== got.size) return false;
     for (const [l, r] of exp) if (got.get(l) !== r) return false;
     return true;
   }
-  const a = expected.split(ITEM_SEP).map(norm);
-  const b = given.split(ITEM_SEP).map(norm);
+  const expectedParts =
+    q.type === "ordering" || q.type === "ranking"
+      ? (q.items ?? expected.split(ITEM_SEP))
+      : q.type === "word-bank" || q.type === "cloze-passage"
+        ? (q.blanks ?? expected.split(ITEM_SEP))
+        : q.parts?.length
+          ? q.parts.map((part) => part.answer)
+          : expected.split(ITEM_SEP);
+  const a = expectedParts.map(norm);
+  const b = decodeCompoundAnswer(given).map(norm);
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }

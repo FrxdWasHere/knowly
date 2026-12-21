@@ -1,9 +1,10 @@
 import { useMemo } from "react";
 import type { Question } from "@/lib/types";
-import { shuffleQuestionDisplay } from "@/lib/question-display";
+import { shuffleDisplayList, shuffleQuestionDisplay } from "@/lib/question-display";
 import { isInteractive } from "@/lib/interactive";
 import { InteractiveQuestion } from "@/components/questions/interactive-question";
 import { ExamGradeInput } from "@/components/questions/exam-grade-input";
+import { decodeCompoundAnswer, encodeCompoundAnswer } from "@/lib/compound-answer";
 import { questionTypeDef } from "@/lib/question-types";
 import { MathText } from "@/components/math/math-text";
 import { cn } from "@/lib/utils";
@@ -104,12 +105,13 @@ export function ExamQuestionInput({
         onChange={onChange}
         disabled={disabled}
         revealed={revealed}
+        seed={seed}
       />
     );
   }
 
   if (question.parts?.length) {
-    const answers = value.split(" | ");
+    const answers = decodeCompoundAnswer(value);
     return (
       <div className="space-y-4">
         <StimulusBlock question={question} />
@@ -122,7 +124,10 @@ export function ExamQuestionInput({
             </p>
             {part.options?.length ? (
               <div className="mt-2 space-y-1" role="radiogroup" aria-label={`Part ${part.label}`}>
-                {part.options.map((option) => (
+                {(seed
+                  ? shuffleDisplayList(part.options, `${seed}-${question.id}-part-${i}`)
+                  : part.options
+                ).map((option) => (
                   <label
                     key={option}
                     className="flex min-h-11 cursor-pointer items-center gap-2 rounded px-2 py-1 hover:bg-current/5"
@@ -135,7 +140,7 @@ export function ExamQuestionInput({
                       onChange={() => {
                         const next = [...answers];
                         next[i] = option;
-                        onChange(next.join(" | "));
+                        onChange(encodeCompoundAnswer(next));
                       }}
                       className="size-4 shrink-0"
                     />
@@ -150,7 +155,7 @@ export function ExamQuestionInput({
                 onChange={(e) => {
                   const next = [...answers];
                   next[i] = e.target.value;
-                  onChange(next.join(" | "));
+                  onChange(encodeCompoundAnswer(next));
                 }}
                 aria-label={`Answer for part ${part.label}`}
                 className="mt-1 min-h-11 w-full border-b border-current/40 bg-transparent px-1 py-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current focus:border-current"
@@ -163,11 +168,19 @@ export function ExamQuestionInput({
   }
 
   if (isInteractive(question.type)) {
+    // Matching/ordering must receive the CANONICAL question (finding 6):
+    // shuffleQuestionDisplay permutes pairs/items, and InteractiveQuestion
+    // treats what it receives as the answer key (revealed mapping, correct
+    // positions) while shuffling display internally. Other interactive
+    // types only have options/pool permuted, which is display-only.
+    const interactiveQuestion =
+      question.type === "matching" || question.type === "ordering" ? question : display;
     return (
       <div>
         <StimulusBlock question={question} />
         <InteractiveQuestion
-          question={display}
+          key={seed ?? question.id}
+          question={interactiveQuestion}
           value={value}
           onChange={onChange}
           disabled={disabled}

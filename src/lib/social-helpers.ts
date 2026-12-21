@@ -27,6 +27,7 @@
  * encoding existed.
  */
 import { seededShuffle } from "./question-display";
+import { isSelfMarkedQuestionType } from "./defaults";
 import { decideDuelWinner, isDuelExpired } from "./social/duel-scoring";
 import { evaluateStreakRace, raceDayKeys } from "./social/streak-race-logic";
 import { localDayKey } from "./social/league-logic";
@@ -91,7 +92,12 @@ export function selectDuelQuestions(
   questionCount: number,
 ): Question[] {
   if (questionCount <= 0 || deck.questions.length === 0) return [];
-  return seededShuffle(deck.questions, seed).slice(0, questionCount);
+  // Self-marked rubric types never enter a duel: duel scoring is
+  // binary, and an essay routed through checkAnswer is a guaranteed
+  // miss for both sides. Both sides filter identically, so the sets
+  // stay identical.
+  const playable = deck.questions.filter((q) => !isSelfMarkedQuestionType(q.type));
+  return seededShuffle(playable, seed).slice(0, questionCount);
 }
 
 /** Which side of a duel a user is on, or null when they are not a player. */

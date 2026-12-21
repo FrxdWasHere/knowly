@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { buildExamFromDeck } from "@/lib/exams";
+import { buildExamFromDeck, MAX_EXAM_QUESTIONS } from "@/lib/exams";
 import { QUESTION_TYPE_DEFS } from "@/lib/question-types";
 import type { Deck, Difficulty, QuestionType } from "@/lib/types";
 import { useKnowly } from "@/store/knowly";
@@ -52,13 +52,21 @@ export function DeckExamDialog({
     deck.questions.some((q) => q.type === d.id),
   );
 
+  // 0 minutes = untimed; anything negative / non-finite / over the cap must
+  // never reach the exam, where a negative limit auto-submits on open.
+  const minutesValid = Number.isFinite(minutes) && minutes >= 0 && minutes <= 600;
+  // Creation caps an exam at MAX_EXAM_QUESTIONS; say so here instead of
+  // silently building a shorter exam than the count asked for.
+  const countValid = Number.isFinite(count) && count >= 1 && count <= MAX_EXAM_QUESTIONS;
+
   const create = () => {
+    if (!minutesValid || !countValid || available === 0) return;
     const exam = buildExamFromDeck(deck, {
-      count: Math.min(count, available),
+      count: Math.min(Math.floor(count), available),
       types: types.length ? types : undefined,
       difficulties: difficulties.length ? difficulties : undefined,
       shuffle,
-      timeLimitMinutes: minutes || undefined,
+      timeLimitMinutes: minutes > 0 ? Math.floor(minutes) : undefined,
     });
     addExam(exam);
     onOpenChange(false);
@@ -86,11 +94,24 @@ export function DeckExamDialog({
                 id="deck-exam-count"
                 type="number"
                 min={1}
-                max={available}
+                max={Math.min(available, MAX_EXAM_QUESTIONS)}
                 value={count}
                 onChange={(e) => setCount(Number(e.target.value))}
+                aria-invalid={!countValid}
+                aria-describedby={countValid ? undefined : "deck-exam-count-error"}
                 className="min-h-11"
               />
+              {countValid && available > MAX_EXAM_QUESTIONS && (
+                <p className="mt-1 text-xs opacity-70">
+                  One exam holds at most {MAX_EXAM_QUESTIONS.toLocaleString()} questions.
+                </p>
+              )}
+              {!countValid && (
+                <p id="deck-exam-count-error" role="alert" className="mt-1 text-xs text-red-600">
+                  Enter 1–{MAX_EXAM_QUESTIONS.toLocaleString()} questions (the most one exam can
+                  hold).
+                </p>
+              )}
             </div>
             <div>
               <Label htmlFor="deck-exam-minutes">Minutes (0 = untimed)</Label>
@@ -101,8 +122,15 @@ export function DeckExamDialog({
                 max={600}
                 value={minutes}
                 onChange={(e) => setMinutes(Number(e.target.value))}
+                aria-invalid={!minutesValid}
+                aria-describedby={minutesValid ? undefined : "deck-exam-minutes-error"}
                 className="min-h-11"
               />
+              {!minutesValid && (
+                <p id="deck-exam-minutes-error" role="alert" className="mt-1 text-xs text-red-600">
+                  Enter 0 for untimed, or 1–600 minutes.
+                </p>
+              )}
             </div>
           </div>
           <fieldset>
@@ -160,7 +188,11 @@ export function DeckExamDialog({
           <Button variant="ghost" className="min-h-11" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button className="min-h-11" disabled={available === 0 || count < 1} onClick={create}>
+          <Button
+            className="min-h-11"
+            disabled={available === 0 || !countValid || !minutesValid}
+            onClick={create}
+          >
             Create exam
           </Button>
         </DialogFooter>

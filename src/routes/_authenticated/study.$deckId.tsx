@@ -42,6 +42,7 @@ import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices, hintEliminableOptions } from "@/lib/question-display";
 import { firstAttemptPerQuestion, xpForAnswer } from "@/lib/gamification";
 import { gradeFromOutcome, capRetryGrade } from "@/lib/srs";
+import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import { isInsideDialog } from "@/lib/keyboard-ownership";
 import { isStageUnlocked, purposeLabel } from "@/lib/learning-paths";
 import {
@@ -174,7 +175,7 @@ function RoundsSession() {
 
   const [input, setInput] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<null | { correct: boolean }>(null);
+  const [feedback, setFeedback] = useState<null | { correct: boolean; ungraded?: boolean }>(null);
   const [revealed, setRevealed] = useState(false);
   const [explainOpen, setExplainOpen] = useState(false);
   const [eliminated, setEliminated] = useState<string[]>([]);
@@ -295,9 +296,15 @@ function RoundsSession() {
   );
 
   const commit = useCallback(
-    (outcome: "correct" | "incorrect" | "skip", given?: string) => {
+    (rawOutcome: "correct" | "incorrect" | "skip", given?: string) => {
       if (!question || !deck || answering.current) return;
       answering.current = true;
+      // Self-marked types are excluded from rounds (buildRounds); if one
+      // still arrives it is recorded ungraded — skip outcome, so no heart,
+      // no SRS grade, no XP, no path progress — never as the wrong answer
+      // binary grading was guaranteed to produce (quiz-engine treatment).
+      const ungraded = isSelfMarkedQuestionType(question.type);
+      const outcome = ungraded ? "skip" : rawOutcome;
       const record: AnswerRecord = {
         questionId: question.id,
         deckId: deck.id,
@@ -339,7 +346,7 @@ function RoundsSession() {
         );
       }
 
-      const nextCombo = outcome === "correct" ? combo + 1 : 0;
+      const nextCombo = ungraded ? combo : outcome === "correct" ? combo + 1 : 0;
       const gained =
         isRetry || outcome === "skip"
           ? 0
@@ -350,7 +357,7 @@ function RoundsSession() {
       setCombo(nextCombo);
       setBestCombo((b) => Math.max(b, nextCombo));
       setXp((x) => x + gained);
-      setFeedback({ correct: outcome === "correct" });
+      setFeedback({ correct: outcome === "correct", ungraded });
 
       if (outcome === "incorrect") {
         setHearts((h) => Math.max(0, h - 1));
@@ -774,6 +781,14 @@ function RoundsSession() {
               All stage activities
             </Button>
           </div>
+        )}
+
+        {part.questions.some((q) => isSelfMarkedQuestionType(q.type)) && (
+          <p className="panel mb-4 p-4 text-sm leading-6 text-muted-foreground">
+            {part.questions.filter((q) => isSelfMarkedQuestionType(q.type)).length} self-marked
+            card(s) in this part (short response, essay or practical task) sit out study rounds —
+            they are marked against their rubric in a proper exam, not binary-graded here.
+          </p>
         )}
 
         {!selectedActivity && (
@@ -1408,10 +1423,22 @@ function RoundsSession() {
 
           {feedback && (
             <Banner
-              status={feedback.correct ? "success" : "error"}
-              title={feedback.correct ? "Correct" : "Not quite"}
+              status={feedback.ungraded ? "warning" : feedback.correct ? "success" : "error"}
+              title={
+                feedback.ungraded
+                  ? "Self-marked — not graded here"
+                  : feedback.correct
+                    ? "Correct"
+                    : "Not quite"
+              }
               description={
-                !feedback.correct ? (
+                feedback.ungraded ? (
+                  <span className="text-sm">
+                    This type is marked against its rubric in a proper exam, so it costs no heart,
+                    SRS grade or XP here. <span className="text-muted-foreground">Rubric: </span>
+                    <MathText text={displayAnswer(question)} />
+                  </span>
+                ) : !feedback.correct ? (
                   <span className="text-sm">
                     <span className="text-muted-foreground">Answer: </span>
                     <MathText text={displayAnswer(question)} />

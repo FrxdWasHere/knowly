@@ -1,4 +1,5 @@
 import { shuffleArray } from "./answers";
+import { isSelfMarkedQuestionType } from "./defaults";
 import { isCardActive } from "./srs";
 import type { Deck, Difficulty, Question } from "./types";
 
@@ -196,7 +197,8 @@ export function questionWeight(deck: Deck, question: Question) {
 
 /** The `count` cards in `pool` most likely to trip the learner up. */
 export function hardestQuestions(deck: Deck, count: number, pool?: Question[]) {
-  const questions = pool ?? deck.questions;
+  // Boss rounds are binary-scored: self-marked types never enter the pool.
+  const questions = (pool ?? deck.questions).filter((q) => !isSelfMarkedQuestionType(q.type));
   return [...questions]
     .sort((a, b) => questionWeight(deck, b) - questionWeight(deck, a) || a.id.localeCompare(b.id))
     .slice(0, Math.max(0, count));
@@ -215,8 +217,14 @@ export function buildRounds(
 ): Question[][] {
   // Paused cards never reach a round, in any mode — the pool is filtered
   // before the mode picks from it, so a hard or boss round cannot resurrect
-  // one either.
-  const active = questions.filter((q) => isCardActive(deck, q.id));
+  // one either. Self-marked types (short-response/essay/practical-task) are
+  // excluded the same way: study rounds are binary-scored (hearts, SRS, XP),
+  // and checkAnswer would auto-fail an essay / similarity-grade a short
+  // response. They belong in Proper Exams, where self-marking exists
+  // (CodeRabbit PR #94 — same treatment as the quiz engine).
+  const active = questions.filter(
+    (q) => isCardActive(deck, q.id) && !isSelfMarkedQuestionType(q.type),
+  );
   let pool: Question[];
   switch (mode) {
     case "hard": {

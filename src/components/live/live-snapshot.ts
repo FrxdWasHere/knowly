@@ -93,7 +93,8 @@ export async function loadRoomQuestions(
     if (selected.questions.length === 0) {
       return {
         ok: false,
-        error: "This room's deck has no questions that can be raced (flashcards can't be raced).",
+        error:
+          "This room's deck has no questions that can be raced (flashcards and self-marked rubric questions can't be raced).",
       };
     }
     return {

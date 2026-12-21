@@ -5,6 +5,7 @@ import {
   SAMPLE_MODULE_JSON,
   COURSE_FIELD_DOCS,
   MODULE_FIELD_DOCS,
+  ASSERTION_REASON_VERDICTS,
 } from "./schema";
 import type { Difficulty, QuestionType } from "./types";
 import {
@@ -79,7 +80,8 @@ export const QUESTION_SCHEMA_TEXT = `{
   "numeric": { "value": number, "tolerance": number, "unit": string }, // optional — computation answer with tolerance
   "rubric": [{ "criterion": string, "points": number }], // optional — self-mark criteria for long answers
   "parts": [{ "label": string, "question": string, "answer": string, "options": string[], "points": number }], // required for passage-set/case-set/source-analysis/multi-part (2+ parts; stimulus required for set types)
-  "assertion": string, "reason": string,          // required for assertion-reason; answer is one of the four standard verdicts
+  "assertion": string, "reason": string,          // required for assertion-reason; "answer" must be exactly one of these five verdicts, verbatim:
+${ASSERTION_REASON_VERDICTS.map((verdict) => `  //   "${verdict}"`).join("\n")}
   "diagram": string,                              // diagram-labelling: describe the diagram in words; labels go in "pairs"
   "grid": { "rows": string[], "columns": string[], "correct": string[] }, // grid-selection: correct cells as "Row × Column"
   "checklist": [{ "step": string, "points": number }], // practical-task: observable steps

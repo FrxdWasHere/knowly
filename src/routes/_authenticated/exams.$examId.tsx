@@ -25,6 +25,16 @@ import {
 import { createId } from "@/lib/id";
 import { useKnowly } from "@/store/knowly";
 
+/** Own-property read (finding 24): ids like "toString"/"__proto__" must not
+ *  resolve through Object.prototype — answers["toString"] is a function and
+ *  .trim() on it throws. State records are also null-prototype. */
+const own = <T,>(record: Record<string, T>, key: string): T | undefined =>
+  Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+const emptyRecord = <T,>(): Record<string, T> => Object.create(null) as Record<string, T>;
+/** Preserve fractional marks exactly (finding 26), trimming float dust. */
+const exactMarks = (value: number): number => Math.round(value * 1e6) / 1e6;
+const formatMarks = (value: number): string => String(exactMarks(value));
+
 export const Route = createFileRoute("/_authenticated/exams/$examId")({
   head: () => ({ meta: [{ title: "Exam | Knowly" }] }),
   component: ExamPage,
@@ -34,25 +44,43 @@ function ExamPage() {
   const { examId } = Route.useParams();
   const { state, updateExam, recordExamAttempt, updateExamAttempt } = useKnowly();
   const exam = state.exams.find((e) => e.id === examId);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [selfMarks, setSelfMarks] = useState<Record<string, number>>({});
+  const [answers, setAnswers] = useState<Record<string, string>>(emptyRecord);
+  const [selfMarks, setSelfMarks] = useState<Record<string, number>>(emptyRecord);
   const [submitted, setSubmitted] = useState<ExamAttempt | null>(null);
   const [seed, setSeed] = useState(() => createId("sitting"));
   const startedAt = useRef(Date.now());
+  const sittingExamId = useRef<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
 
   const questions = useMemo(() => (exam ? examQuestions(exam) : []), [exam]);
-  const answered = questions.filter((q) => (answers[q.id] ?? "").trim()).length;
+  const answered = questions.filter((q) => (own(answers, q.id) ?? "").trim()).length;
 
+  // Deadline-based timer (finding 25): remaining time is always derived
+  // from startedAt + limit, so sleep / tab throttling / a paused interval
+  // cannot stretch the sitting — on wake the next tick (or the visibility
+  // listener) recomputes from the wall clock and submits if past due.
   useEffect(() => {
-    if (!exam?.timeLimitMinutes || submitted) return;
-    setSecondsLeft(exam.timeLimitMinutes * 60);
-    const timer = setInterval(
-      () => setSecondsLeft((s) => (s === null ? s : Math.max(0, s - 1))),
-      1000,
-    );
-    return () => clearInterval(timer);
-  }, [exam?.id, exam?.timeLimitMinutes, submitted]);
+    const minutes = exam?.timeLimitMinutes;
+    if (!minutes || minutes <= 0 || submitted) {
+      setSecondsLeft(null);
+      return;
+    }
+    if (sittingExamId.current !== exam?.id) {
+      sittingExamId.current = exam?.id ?? null;
+      startedAt.current = Date.now();
+    }
+    const deadline = startedAt.current + minutes * 60_000;
+    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    tick();
+    const timer = setInterval(tick, 500);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("focus", tick);
+    };
+  }, [exam?.id, exam?.timeLimitMinutes, submitted, seed]);
 
   useEffect(() => {
     if (secondsLeft === 0 && !submitted) submit();
@@ -73,14 +101,14 @@ function ExamPage() {
   function grade(): ExamAttemptItem[] {
     return questions.map((q) => {
       const possible = q.points ?? 1;
-      const fraction = gradeQuestionFraction(q, answers[q.id] ?? "", selfMarks[q.id]);
+      const fraction = gradeQuestionFraction(q, own(answers, q.id) ?? "", own(selfMarks, q.id));
       return {
         questionId: q.id,
-        given: answers[q.id] ?? "",
-        earned: Math.round(fraction * possible * 10) / 10,
+        given: own(answers, q.id) ?? "",
+        earned: exactMarks(fraction * possible),
         possible,
         correct: fraction >= 0.999,
-        selfMarked: selfMarks[q.id] !== undefined,
+        selfMarked: own(selfMarks, q.id) !== undefined,
       };
     });
   }
@@ -89,7 +117,7 @@ function ExamPage() {
     if (!exam || submitted) return;
     const items = grade();
     const total = examTotalPoints(exam);
-    const score = items.reduce((s, i) => s + i.earned, 0);
+    const score = exactMarks(items.reduce((s, i) => s + i.earned, 0));
     const percentage = total ? (score / total) * 100 : 0;
     const attempt: ExamAttempt = {
       id: createId("exa"),
@@ -106,13 +134,13 @@ function ExamPage() {
     recordExamAttempt(attempt);
     setSubmitted(attempt);
     toast.success(attempt.passed ? "Passed" : "Submitted", {
-      description: `${score} / ${total} (${Math.round(percentage)}%)`,
+      description: `${formatMarks(score)} / ${formatMarks(total)} (${Math.round(percentage)}%)`,
     });
   }
 
   function retake() {
-    setAnswers({});
-    setSelfMarks({});
+    setAnswers(emptyRecord());
+    setSelfMarks(emptyRecord());
     setSubmitted(null);
     setSeed(createId("sitting"));
     startedAt.current = Date.now();
@@ -121,26 +149,29 @@ function ExamPage() {
   // Self-mark adjustments after submit re-grade the sitting live AND persist
   // to the stored attempt, so score/best-% include rubric marks.
   const liveItems = submitted ? grade() : undefined;
-  const liveScore = liveItems?.reduce((s, i) => s + i.earned, 0);
+  const liveScore =
+    liveItems === undefined ? undefined : exactMarks(liveItems.reduce((s, i) => s + i.earned, 0));
   const livePercentage =
     submitted && submitted.total ? ((liveScore ?? 0) / submitted.total) * 100 : 0;
   function handleSelfMark(id: string, fraction: number) {
-    const next = { ...selfMarks, [id]: fraction };
+    const next: Record<string, number> = Object.assign(emptyRecord(), selfMarks, {
+      [id]: fraction,
+    });
     setSelfMarks(next);
     if (!submitted || !exam) return;
     const items = questions.map((q) => {
       const possible = q.points ?? 1;
-      const f = gradeQuestionFraction(q, answers[q.id] ?? "", next[q.id]);
+      const f = gradeQuestionFraction(q, own(answers, q.id) ?? "", own(next, q.id));
       return {
         questionId: q.id,
-        given: answers[q.id] ?? "",
-        earned: Math.round(f * possible * 10) / 10,
+        given: own(answers, q.id) ?? "",
+        earned: exactMarks(f * possible),
         possible,
         correct: f >= 0.999,
-        selfMarked: next[q.id] !== undefined,
+        selfMarked: own(next, q.id) !== undefined,
       };
     });
-    const score = items.reduce((s, i) => s + i.earned, 0);
+    const score = exactMarks(items.reduce((s, i) => s + i.earned, 0));
     const percentage = submitted.total ? (score / submitted.total) * 100 : 0;
     const updated: ExamAttempt = {
       ...submitted,
@@ -161,7 +192,7 @@ function ExamPage() {
           title={exam.title}
           description={
             submitted
-              ? `${liveScore} / ${submitted.total} (${Math.round(livePercentage)}%) — ${livePercentage >= exam.passingScore ? "passed" : "below the pass mark"}. Review the key below, self-mark long answers, or retake.`
+              ? `${formatMarks(liveScore ?? 0)} / ${formatMarks(submitted.total)} (${Math.round(livePercentage)}%) — ${livePercentage >= exam.passingScore ? "passed" : "below the pass mark"}. Review the key below, self-mark long answers, or retake.`
               : `${answered} of ${questions.length} answered${secondsLeft !== null ? ` · ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")} left` : ""}`
           }
         />
@@ -209,7 +240,9 @@ function ExamPage() {
         <ExamPaper
           exam={exam}
           answers={answers}
-          onAnswer={(id, v) => setAnswers((a) => ({ ...a, [id]: v }))}
+          onAnswer={(id, v) =>
+            setAnswers((a) => Object.assign(emptyRecord<string>(), a, { [id]: v }))
+          }
           submitted={!!submitted}
           items={liveItems}
           selfMarks={selfMarks}
@@ -222,7 +255,7 @@ function ExamPage() {
       <div className="hidden print:block">
         <ExamPaper
           exam={exam}
-          answers={{}}
+          answers={emptyRecord()}
           mode="paper"
           studentName={state.settings.displayName || undefined}
           seed={`print-${exam.id}`}

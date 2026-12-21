@@ -9,6 +9,14 @@ import { MathText } from "@/components/math/math-text";
 import { ExamQuestionInput } from "./exam-question-input";
 import { cn } from "@/lib/utils";
 
+/** Own-property read: a question id like "toString"/"__proto__" must not
+ *  resolve through Object.prototype into a function (finding 24). */
+const own = <T,>(record: Record<string, T> | undefined, key: string): T | undefined =>
+  record && Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+
+/** Preserve fractional marks (0.25 stays 0.25, finding 26), trim float dust. */
+const formatMarks = (value: number): string => String(Math.round(value * 1e6) / 1e6);
+
 /**
  * The simulated paper: exam-paper layout, but clickable. On screen it wears
  * the exam's doc theme (all EXAM_THEMES; dark app = box matches background
@@ -69,18 +77,19 @@ export function ExamPaper({
           <p>
             Name:{" "}
             <span className="inline-block min-w-32 border-b border-current/50">
-              {studentName ?? " "}
+              {studentName ?? "\u00a0"}
             </span>
           </p>
           <p>
-            Date: <span className="inline-block min-w-24 border-b border-current/50"> </span>
+            Date:{" "}
+            <span className="inline-block min-w-24 border-b border-current/50">{"\u00a0"}</span>
           </p>
           <p className="sm:text-right">
             Score:{" "}
             <span className="inline-block min-w-16 border-b border-current/50 text-center">
               {submitted && items
-                ? `${items.reduce((s, i) => s + i.earned, 0)} / ${total}`
-                : `  / ${total}`}
+                ? `${formatMarks(items.reduce((s, i) => s + i.earned, 0))} / ${formatMarks(total)}`
+                : `\u00a0 / ${formatMarks(total)}`}
             </span>
           </p>
         </div>
@@ -128,16 +137,25 @@ export function ExamPaper({
                     <span className="shrink-0 text-sm tabular-nums opacity-70">[{points}]</span>
                   </div>
                   <div className="mt-2 pl-6">
-                    {mode === "paper" && !showAnswerKey ? (
+                    {mode === "paper" ? (
+                      // Paper always prints the answer space (finding 2):
+                      // with the key on, the key is appended after the
+                      // paper below — never swap in screen inputs, which
+                      // lose ruled lines and show ranking in key order.
+                      // Error-spotting segments keep their order.
                       <PrintAnswerSpace
-                        question={shuffleQuestionDisplay(q, seed ?? `print-${exam.id}`)}
+                        question={
+                          q.type === "error-spotting"
+                            ? q
+                            : shuffleQuestionDisplay(q, seed ?? `print-${exam.id}`)
+                        }
                       />
                     ) : (
                       <ExamQuestionInput
                         question={q}
-                        value={answers[q.id] ?? ""}
+                        value={own(answers, q.id) ?? ""}
                         onChange={(v) => onAnswer?.(q.id, v)}
-                        disabled={submitted || mode === "paper"}
+                        disabled={submitted}
                         revealed={submitted}
                         seed={seed}
                       />
@@ -151,7 +169,7 @@ export function ExamPaper({
                         role="status"
                       >
                         <p className="font-semibold">
-                          {item.earned} / {item.possible} marks
+                          {formatMarks(item.earned)} / {formatMarks(item.possible)} marks
                           {item.selfMarked ? " (self-marked)" : ""}
                         </p>
                         <p>
@@ -174,13 +192,14 @@ export function ExamPaper({
                                 type="range"
                                 min={0}
                                 max={100}
-                                value={Math.round((selfMarks?.[q.id] ?? 0) * 100)}
+                                value={Math.round((own(selfMarks, q.id) ?? 0) * 100)}
                                 onChange={(e) => onSelfMark(q.id, Number(e.target.value) / 100)}
                                 aria-label={`Self-mark for question ${number}`}
                                 className="min-h-11"
                               />
                               <span className="tabular-nums">
-                                {Math.round((selfMarks?.[q.id] ?? 0) * points * 10) / 10} / {points}
+                                {formatMarks((own(selfMarks, q.id) ?? 0) * points)} /{" "}
+                                {formatMarks(points)}
                               </span>
                             </label>
                           )}
@@ -195,7 +214,7 @@ export function ExamPaper({
       ))}
 
       <footer className="mt-10 border-t border-current/40 pt-3 text-center text-sm opacity-70">
-        — End of paper — Total: {total} marks
+        — End of paper — Total: {formatMarks(total)} marks
       </footer>
 
       {showAnswerKey && (
@@ -234,7 +253,10 @@ function PrintAnswerSpace({
         <PrintAnswerSpaceInner
           question={{
             ...question,
-            stimulus: undefined,
+            // Cloze: the stimulus IS the passage with blanks — stripping it
+            // left nothing to fill in (finding 3). PrintStimulus already
+            // skips it for cloze, so no duplicate.
+            stimulus: question.type === "cloze-passage" ? question.stimulus : undefined,
             stimulusTable: undefined,
             stimulusChart: undefined,
             diagram: undefined,
@@ -334,6 +356,34 @@ function PrintAnswerSpaceInner({
             <span className="font-semibold">{String.fromCharCode(65 + i)}.</span> {option}
           </p>
         ))}
+      </div>
+    );
+  }
+  if (question.type === "two-tier") {
+    // Both tiers print (finding 4): tier-1 options and tier-2 prompt +
+    // options, each already display-shuffled by shuffleQuestionDisplay.
+    const tier = (options: string[]) => (
+      <div className="space-y-1.5">
+        {options.map((option, i) => (
+          <p key={`${option}-${i}`} className="text-[15px] leading-7">
+            <span className="mr-2 inline-block size-3.5 rounded-full border border-current align-middle" />
+            <span className="font-semibold">{String.fromCharCode(65 + i)}.</span>{" "}
+            <MathText text={option} />
+          </p>
+        ))}
+      </div>
+    );
+    return (
+      <div className="space-y-4">
+        {tier(question.options ?? [])}
+        {question.tier2 && (
+          <div>
+            <p className="text-[15px] font-medium leading-7">
+              <MathText text={question.tier2.question} />
+            </p>
+            <div className="mt-1.5">{tier(question.tier2.options)}</div>
+          </div>
+        )}
       </div>
     );
   }

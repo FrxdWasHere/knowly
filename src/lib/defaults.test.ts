@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { stemFlagsForSubject } from "./defaults";
+import {
+  DEFAULT_QUIZ_CONFIG,
+  SELF_MARKED_QUESTION_TYPES,
+  isSelfMarkedQuestionType,
+  stemFlagsForSubject,
+} from "./defaults";
 
 describe("stemFlagsForSubject", () => {
   it("stays neutral for an empty or missing subject", () => {
@@ -65,5 +70,16 @@ describe("stemFlagsForSubject", () => {
       needsEquations: true,
       needsGraphs: false,
     });
+  });
+});
+
+describe("self-marked question types (PR #94 A4)", () => {
+  it("keeps rubric types out of the default binary quiz pool", () => {
+    for (const type of SELF_MARKED_QUESTION_TYPES) {
+      expect(DEFAULT_QUIZ_CONFIG.types).not.toContain(type);
+      expect(isSelfMarkedQuestionType(type)).toBe(true);
+    }
+    expect(isSelfMarkedQuestionType("multiple-choice")).toBe(false);
+    expect(isSelfMarkedQuestionType("flashcard")).toBe(false);
   });
 });

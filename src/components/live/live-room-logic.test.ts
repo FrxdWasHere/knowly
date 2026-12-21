@@ -75,6 +75,18 @@ describe("selectRoomQuestions", () => {
     expect(result.excludedFlashcardCount).toBe(2);
   });
 
+  it("excludes self-marked rubric types from the race (PR #94 A4)", () => {
+    const deck = [
+      question("q-1"),
+      question("essay-1", "essay"),
+      question("sr-1", "short-response"),
+      question("pt-1", "practical-task"),
+    ];
+    const result = selectRoomQuestions(deck, "seed", 10);
+    expect(result.questions.map((q) => q.id)).toEqual(["q-1"]);
+    expect(result.excludedFlashcardCount).toBe(3);
+  });
+
   it("returns an empty list when the deck has only flashcards", () => {
     const result = selectRoomQuestions([question("fc-1", "flashcard")], "seed", 10);
     expect(result.questions).toEqual([]);
@@ -237,8 +249,6 @@ describe("liveRoomXp (Item 65)", () => {
   });
   it("keys the once-per-room award guard by room and player", () => {
     expect(liveRoomXpAwardKey("room-1", "user-a")).toBe("knowly:live-room-xp:room-1:user-a");
-    expect(liveRoomXpAwardKey("room-1", "user-b")).not.toBe(
-      liveRoomXpAwardKey("room-1", "user-a"),
-    );
+    expect(liveRoomXpAwardKey("room-1", "user-b")).not.toBe(liveRoomXpAwardKey("room-1", "user-a"));
   });
 });
