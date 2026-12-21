@@ -112,7 +112,12 @@ import type { PaperRecord } from "@/lib/papers";
 import type { CheatSheet } from "@/lib/cheat-sheets";
 import { normalizeCheatSheet } from "@/lib/cheat-sheets";
 import type { Exam, ExamAttempt } from "@/lib/exams";
-import { examAttemptMatchesStored, normalizeExam, normalizeExamAttempt } from "@/lib/exams";
+import {
+  examAttemptMatchesStored,
+  isExamPaperFingerprint,
+  normalizeExam,
+  normalizeExamAttempt,
+} from "@/lib/exams";
 
 const STORAGE_KEY = "studyforge.state.v1";
 /**
@@ -961,8 +966,27 @@ function normalizeQuestion(raw: unknown): Question | null {
  * which regenerates this field from the live library. And a library
  * that never passes through a version-10 save after gaining
  * exam-grade questions (e.g. hand-crafted) has no preserved copy.
+ *
+ * The same trick covers exam attempt paper stamps (PR #95): the
+ * merge-base version-10 client understands exams, so it is a
+ * compatible writer by version, but its attempt normaliser predates
+ * `paperFingerprint` and drops the stamp — after which the attempt
+ * reads as legacy and can count against the wrong paper revision.
+ * Rather than bump the state version and lock that client out of
+ * Cloud Sync entirely, every serialisation also writes the stamps
+ * under a second unknown top-level key; the older client carries it
+ * through untouched and this client restores any stamp the attempt
+ * itself no longer holds. A stamp already on the attempt always
+ * wins, and entries for deleted attempts are ignored and dropped
+ * on the next save, exactly like the preserved questions.
  */
 export const PRESERVED_QUESTIONS_KEY = "__knowlyPreservedExamQuestions";
+export const PRESERVED_ATTEMPT_FINGERPRINTS_KEY = "__knowlyPreservedAttemptPaperFingerprints";
+
+interface PreservedAttemptFingerprintEntry {
+  attemptId: string;
+  paperFingerprint: string;
+}
 
 /** The nine types a pre-Proper-Exams client knows; everything else is preserved. */
 const LEGACY_QUESTION_TYPES: readonly string[] = [
@@ -1007,10 +1031,52 @@ export function withPreservedExamQuestions<T extends AppState>(state: T): T {
   collect("deck", state.decks);
   collect("module", state.modules);
   collect("paper", state.papers);
-  const { [PRESERVED_QUESTIONS_KEY]: _stale, ...rest } = state as T & Record<string, unknown>;
+  const stampEntries: PreservedAttemptFingerprintEntry[] = (state.examAttempts ?? [])
+    .filter((attempt) => isExamPaperFingerprint(attempt.paperFingerprint))
+    .map((attempt) => ({
+      attemptId: attempt.id,
+      paperFingerprint: attempt.paperFingerprint as string,
+    }));
+  const {
+    [PRESERVED_QUESTIONS_KEY]: _stale,
+    [PRESERVED_ATTEMPT_FINGERPRINTS_KEY]: _staleStamps,
+    ...rest
+  } = state as T & Record<string, unknown>;
   void _stale;
-  if (entries.length === 0) return rest as T;
-  return { ...rest, [PRESERVED_QUESTIONS_KEY]: entries } as T;
+  void _staleStamps;
+  const serialised: Record<string, unknown> = { ...rest };
+  if (entries.length > 0) serialised[PRESERVED_QUESTIONS_KEY] = entries;
+  if (stampEntries.length > 0) {
+    serialised[PRESERVED_ATTEMPT_FINGERPRINTS_KEY] = stampEntries;
+  }
+  return serialised as T;
+}
+
+/**
+ * Restores attempt paper stamps a pre-stamp client stripped (see
+ * PRESERVED_ATTEMPT_FINGERPRINTS_KEY). Only fills a missing stamp —
+ * one the attempt itself holds is authoritative — and ignores
+ * entries for attempts the library no longer holds.
+ */
+function restorePreservedAttemptFingerprints(
+  examAttempts: AppState["examAttempts"],
+  rawField: unknown,
+): AppState["examAttempts"] {
+  if (!Array.isArray(rawField) || rawField.length === 0) return examAttempts;
+  const stampByAttemptId = new Map<string, string>();
+  for (const entry of rawField) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const { attemptId, paperFingerprint } = entry as Partial<PreservedAttemptFingerprintEntry>;
+    if (typeof attemptId !== "string" || !attemptId) continue;
+    if (!isExamPaperFingerprint(paperFingerprint)) continue;
+    if (!stampByAttemptId.has(attemptId)) stampByAttemptId.set(attemptId, paperFingerprint);
+  }
+  if (stampByAttemptId.size === 0) return examAttempts;
+  return examAttempts.map((attempt) => {
+    if (attempt.paperFingerprint) return attempt;
+    const stamp = stampByAttemptId.get(attempt.id);
+    return stamp ? { ...attempt, paperFingerprint: stamp } : attempt;
+  });
 }
 
 /**
@@ -1488,9 +1554,12 @@ export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeRe
     .map((raw) => normalizeExam(raw))
     .filter((exam): exam is Exam => exam !== null);
   countDropped("exams", asArray(state.exams).length, exams.length);
-  const examAttempts = asArray(state.examAttempts)
-    .map((raw) => normalizeExamAttempt(raw))
-    .filter((a): a is ExamAttempt => a !== null);
+  const examAttempts = restorePreservedAttemptFingerprints(
+    asArray(state.examAttempts)
+      .map((raw) => normalizeExamAttempt(raw))
+      .filter((a): a is ExamAttempt => a !== null),
+    (parsed as Record<string, unknown>)[PRESERVED_ATTEMPT_FINGERPRINTS_KEY],
+  );
   countDropped("examAttempts", asArray(state.examAttempts).length, examAttempts.length);
   const timetable = asArray(state.timetable)
     .map((slot) => normalizeTimetableSlot(slot))
@@ -1539,9 +1608,13 @@ export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeRe
   // Preset palettes are gone: whatever this save was last using — a dark
   // preset or a dark custom palette — it comes up on the built-in theme
   // now. The palette id is retired below.
-  const { [PRESERVED_QUESTIONS_KEY]: _preserved, ...stateWithoutPreserved } = state as AppState &
-    Record<string, unknown>;
+  const {
+    [PRESERVED_QUESTIONS_KEY]: _preserved,
+    [PRESERVED_ATTEMPT_FINGERPRINTS_KEY]: _preservedStamps,
+    ...stateWithoutPreserved
+  } = state as AppState & Record<string, unknown>;
   void _preserved;
+  void _preservedStamps;
   return {
     state: {
       ...stateWithoutPreserved,

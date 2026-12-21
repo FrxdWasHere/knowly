@@ -10,6 +10,7 @@ import { SAMPLE_COURSE_JSON } from "./course-schema";
 import { CONTENT_BLOCK_PROMPT_TEXT } from "./content-blocks";
 import { lengthBudgetFor } from "./length-detail";
 import type { Difficulty, QuestionType } from "./types";
+import { forgeBaseSection, type ForgeBaseInput } from "./forge-base";
 
 export interface CoursePromptOptions {
   topic: string;
@@ -49,6 +50,8 @@ export interface CoursePromptOptions {
   lengthSliderValue?: number;
   /** identify source-analysis guidance in the prompt */
   smartModeEnabled?: boolean;
+  /** shared Prompt Forge base layer (parity across subsections) */
+  base?: ForgeBaseInput;
 }
 
 /** The full course sample, minus "quiz" and "finalExam" for a no-assessments run. */
@@ -280,7 +283,7 @@ ${o.smartModeEnabled ? "(independently infer the topic from the complete source 
 REFERENCE MATERIAL
 ${material}
 
-COURSE BRIEF
+${o.base ? `${forgeBaseSection(o.base, "course")}\n\n` : ""}COURSE BRIEF
 - Title: ${o.smartModeEnabled ? "(choose a precise title from the source material)" : o.title.trim() || "(suggest a precise title)"}
 - Subject: ${o.smartModeEnabled ? "(infer the subject from the material and scope)" : o.subject.trim() || "(infer the subject from the material and scope)"}
 - Description: ${o.smartModeEnabled ? "(write a description that reflects the scope you choose)" : o.description?.trim() || "(write a clear description of course outcomes and scope)"}

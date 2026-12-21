@@ -1,6 +1,7 @@
 import { jsonFileRule, mathPromptSection, SAMPLE_NOTE, STRICT_FORMAT_RULES } from "./prompt";
 import { contentBlockPlainText, isContentBlockType } from "./content-blocks";
 import type { Course, CourseBlock, Module } from "./types";
+import { forgeBaseSection, type ForgeBaseInput } from "./forge-base";
 import { CHEAT_SHEET_MAX_POINTS_PER_SECTION, CHEAT_SHEET_MAX_SECTIONS } from "./cheat-sheets";
 
 /* ------------------------------------------------------------------ *
@@ -131,7 +132,7 @@ export const CHEAT_SHEET_AUTO_DENSITY = `DENSITY — your call, not ours
 - There are no section or point counts to hit in this brief — the shape of the sheet is yours to choose.`;
 
 export interface CheatSheetPromptSource {
-  kind: "module" | "course";
+  kind: "module" | "course" | "deck" | "exam" | "cheat-sheet" | "paste";
   title: string;
   subject: string;
   /** "Core (2)" for a module, the course level ("Grade 11") for a course. */
@@ -169,6 +170,8 @@ export interface CheatSheetPromptOptions {
   audience?: string;
   /** why the learner is studying, from the profile */
   purpose?: string;
+  /** shared Prompt Forge base layer (parity across subsections) */
+  base?: ForgeBaseInput;
 }
 
 const clamp = (value: number, min: number, max: number) =>
@@ -223,7 +226,7 @@ ${densityBlock}
 
 ${detailBlock}
 
-SOURCE — ${source.kind} "${source.title}"
+${o.base ? `${forgeBaseSection(o.base, "cheat sheet")}\n\n` : ""}SOURCE — ${source.kind} "${source.title}"
 - Subject: ${source.subject || "General"}
 - Level: ${source.level}
 ${source.description ? `- About: ${source.description}` : ""}

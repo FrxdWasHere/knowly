@@ -87,7 +87,7 @@ function StatsPage() {
         }
       />
 
-      <section className="panel mb-5 p-6 sm:p-7">
+      <section className="panel mb-5 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="eyebrow">Level {level}</p>
@@ -114,7 +114,7 @@ function StatsPage() {
         ))}
       </section>
 
-      <section className="panel mb-5 p-6 sm:p-7">
+      <section className="panel mb-5 p-4 sm:p-5">
         <p className="eyebrow">Activity</p>
         <h2 className="mt-2 font-display text-xl font-semibold tracking-[-0.01em]">
           Last 12 weeks
@@ -143,7 +143,7 @@ function StatsPage() {
       </section>
 
       <div className="grid items-start gap-5 xl:grid-cols-2">
-        <section className="panel p-6 sm:p-7">
+        <section className="panel p-4 sm:p-5">
           <p className="eyebrow">Mastery</p>
           <h2 className="mt-2 font-display text-xl font-semibold tracking-[-0.01em]">
             Concepts ranked by mastery
@@ -179,7 +179,7 @@ function StatsPage() {
           )}
         </section>
 
-        <section className="panel p-6 sm:p-7">
+        <section className="panel p-4 sm:p-5">
           <p className="eyebrow">History</p>
           <h2 className="mt-2 font-display text-xl font-semibold tracking-[-0.01em]">
             Recent sessions

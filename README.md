@@ -4,7 +4,7 @@
 
 [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0-C1282E)](LICENSE)
 [![Live site](https://img.shields.io/badge/live-sols--knowly.vercel.app-1B1610)](https://sols-knowly.vercel.app)
-[![Version](https://img.shields.io/badge/version-5.3.0-8A4ADA)](package.json)
+[![Version](https://img.shields.io/badge/version-6.0.0-8A4ADA)](package.json)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-C1282E)](CONTRIBUTING.md)
 
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
@@ -64,12 +64,12 @@ The same codebase ships as a [Tauri](https://tauri.app) desktop app and an Andro
 
 Platform floors:
 
-| Platform | Minimum |
-| --- | --- |
-| Windows | Windows 10 (1803+) |
-| Linux | Ubuntu 24.04 / Debian 13 |
-| macOS | macOS 11 Big Sur |
-| Android | Android 7.0 (API 24) |
+| Platform | Minimum                  |
+| -------- | ------------------------ |
+| Windows  | Windows 10 (1803+)       |
+| Linux    | Ubuntu 24.04 / Debian 13 |
+| macOS    | macOS 11 Big Sur         |
+| Android  | Android 7.0 (API 24)     |
 
 Building the desktop app needs the Rust toolchain plus your platform's build tools (on Windows, the Visual Studio C++ workload):
 

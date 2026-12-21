@@ -1748,8 +1748,16 @@ function preferHistoryRef(
     (typeof ref.lastAnsweredAt === "number" && Number.isFinite(ref.lastAnsweredAt));
   if (!answered(candidate)) return keep(existing);
   if (!answered(existing)) return keep(candidate);
-  const candidateTime = candidate.lastAnsweredAt ?? -Infinity;
-  const existingTime = existing.lastAnsweredAt ?? -Infinity;
+  // Non-finite timestamps (an imported 1e400 parses to Infinity) are
+  // not evidence of recency (round 5): Infinity would outrank every
+  // valid answered copy and NaN would poison the comparison, so both
+  // read as "no timestamp" here.
+  const finiteTime = (ref: ActivityQuestionReference) =>
+    typeof ref.lastAnsweredAt === "number" && Number.isFinite(ref.lastAnsweredAt)
+      ? ref.lastAnsweredAt
+      : -Infinity;
+  const candidateTime = finiteTime(candidate);
+  const existingTime = finiteTime(existing);
   if (candidateTime !== existingTime)
     return keep(candidateTime > existingTime ? candidate : existing);
   if (candidate.attempts !== existing.attempts) {
@@ -1822,10 +1830,22 @@ export function parseLearningPath(
               questionId: id,
               isReinforcement: Boolean(ref.isReinforcement),
               mastered: Boolean(ref.mastered),
-              attempts: typeof ref.attempts === "number" ? ref.attempts : 0,
-              correctAttempts: typeof ref.correctAttempts === "number" ? ref.correctAttempts : 0,
+              attempts:
+                typeof ref.attempts === "number" && Number.isFinite(ref.attempts)
+                  ? ref.attempts
+                  : 0,
+              correctAttempts:
+                typeof ref.correctAttempts === "number" && Number.isFinite(ref.correctAttempts)
+                  ? ref.correctAttempts
+                  : 0,
+              // 1e400 in imported JSON parses to Infinity (round 5):
+              // retaining it would outrank valid answered duplicates
+              // in preferHistoryRef and fail isWellFormedLearningPath
+              // on the repaired path.
               lastAnsweredAt:
-                typeof ref.lastAnsweredAt === "number" ? ref.lastAnsweredAt : undefined,
+                typeof ref.lastAnsweredAt === "number" && Number.isFinite(ref.lastAnsweredAt)
+                  ? ref.lastAnsweredAt
+                  : undefined,
             }),
           );
         });
@@ -2040,8 +2060,32 @@ export function mergeQuestionsIntoPath(
   if (!path.stages.length) return buildLearningPath(deck, options);
 
   const now = Date.now();
-  const stages = path.stages.map((stage) => ({ ...stage, activities: [...stage.activities] }));
+  // Clone the containers this merge mutates (stage concepts, activity
+  // question lists) so the caller's path is never edited in place.
+  const stages = path.stages.map((stage) => ({
+    ...stage,
+    concepts: [...stage.concepts],
+    activities: stage.activities.map((activity) => ({
+      ...activity,
+      questions: [...activity.questions],
+    })),
+  }));
   const leftovers: Question[] = [];
+  // Index once and batch (round 5): resolving every accumulated
+  // reference with a linear deck scan after EACH insertion made
+  // same-concept restoration cubic in the number of questions.
+  // References are appended first; each touched activity's estimate
+  // is refreshed once, from the index, after the loop.
+  // First match wins, as every other question lookup in the app
+  // resolves duplicate ids (PR #95): a plain Map construction would
+  // keep the last duplicate and change estimates for imported decks
+  // that carry the same id twice.
+  const questionById = new Map<string, Question>();
+  for (const question of deck.questions) {
+    if (!questionById.has(question.id)) questionById.set(question.id, question);
+  }
+  const refIdsByActivity = new Map<LearningActivity, Set<string>>();
+  const touchedActivities = new Set<LearningActivity>();
 
   fresh.forEach((question) => {
     const concept = conceptOf(question, deck.subject);
@@ -2063,16 +2107,49 @@ export function mergeQuestionsIntoPath(
       leftovers.push(question);
       return;
     }
-    if (!activity.questions.some((ref) => ref.questionId === question.id)) {
-      activity.questions.push(refFor(question));
+    let refIds = refIdsByActivity.get(activity);
+    if (!refIds) {
+      refIds = new Set(activity.questions.map((ref) => ref.questionId));
+      refIdsByActivity.set(activity, refIds);
     }
-    // Recompute from every question now in the activity: appending more
-    // questions must grow the estimate, not just race the old one.
+    if (!refIds.has(question.id)) {
+      refIds.add(question.id);
+      activity.questions.push(refFor(question));
+      touchedActivities.add(activity);
+    }
+  });
+
+  // Recompute from every question now in each touched activity:
+  // appending more questions must grow the estimate, not just race
+  // the old one — once per activity, not once per insertion.
+  touchedActivities.forEach((activity) => {
     activity.estimatedMinutes = questionMinutes(
       activity.questions
-        .map((ref) => deck.questions.find((q) => q.id === ref.questionId))
+        .map((ref) => questionById.get(ref.questionId))
         .filter((q): q is Question => Boolean(q)),
     );
+  });
+
+  // Repair non-finite activity estimates before summing them: an
+  // imported 1e400 parses to Infinity (and NaN survives Math.max in
+  // parseLearningPath), so an untouched activity could otherwise turn
+  // its stage total — and the path total below — non-finite even
+  // though the imported path total was finite (PR #95 round 3).
+  // Absurd finite values (two imported 1e308 estimates sum to
+  // Infinity the same way) get the same repair; 100,000 minutes is
+  // the app's existing ceiling for an exam time limit, and no single
+  // activity plausibly exceeds it. Recompute from the activity's own
+  // questions, as touched activities already are above.
+  stages.forEach((stage) => {
+    stage.activities.forEach((activity) => {
+      if (!Number.isFinite(activity.estimatedMinutes) || activity.estimatedMinutes > 100_000) {
+        activity.estimatedMinutes = questionMinutes(
+          activity.questions
+            .map((ref) => questionById.get(ref.questionId))
+            .filter((q): q is Question => Boolean(q)),
+        );
+      }
+    });
   });
 
   // Stage totals follow their activities: recomputeStage keeps a truthy
@@ -2122,6 +2199,10 @@ export function mergeQuestionsIntoPath(
     ...path,
     stages: stages.map((stage, index) => ({ ...stage, index })),
     conceptsCovered: unique(stages.flatMap((stage) => stage.concepts)),
+    // Path total follows its stages (leftovers stage included);
+    // spreading the old path would keep the pre-merge estimate
+    // while activities and stages grew (PR #95 round 2).
+    estimatedMinutes: stages.reduce((total, stage) => total + stage.estimatedMinutes, 0),
     updatedAt: now,
   };
 

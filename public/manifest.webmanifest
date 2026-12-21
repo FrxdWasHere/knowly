@@ -1,15 +1,9 @@
 {
   "background_color": "#FCF9F3",
-  "categories": [
-    "education",
-    "productivity"
-  ],
+  "categories": ["education", "productivity"],
   "description": "A study workspace that keeps your library on your device and works offline.",
   "display": "standalone",
-  "display_override": [
-    "standalone",
-    "minimal-ui"
-  ],
+  "display_override": ["standalone", "minimal-ui"],
   "icons": [
     {
       "purpose": "any",

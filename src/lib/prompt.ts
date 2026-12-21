@@ -8,6 +8,7 @@ import {
   ASSERTION_REASON_VERDICTS,
 } from "./schema";
 import type { Difficulty, QuestionType } from "./types";
+import { forgeBaseSection, type ForgeBaseInput } from "./forge-base";
 import {
   getLengthInstructions,
   lengthBudgetFor,
@@ -155,6 +156,8 @@ export interface PromptOptions {
   smartModeEnabled?: boolean;
   /** the learning-path structure requested by the learner */
   learningPath?: LearningPathPromptOptions;
+  /** shared Prompt Forge base layer (parity across subsections) */
+  base?: ForgeBaseInput;
 }
 
 /**
@@ -317,7 +320,7 @@ ${o.audience ? `- learner level: ${o.audience} — pitch wording and depth accor
 ${o.purpose ? `- study goal: ${o.purpose} — bias the questions toward this goal` : ""}
 ${mathPromptSection(o.smartModeEnabled ? {} : o)}
 
-QUALITY BAR
+${o.base ? `${forgeBaseSection(o.base, "deck")}\n\n` : ""}QUALITY BAR
 - Test understanding, not trivia phrasing. Avoid duplicate questions.
 - Distractors must be plausible and mutually exclusive.
 - Keep every "concept" value consistent so topic analytics and stages group correctly.
@@ -370,6 +373,7 @@ export interface AppendPromptOptions {
   lengthSliderValue?: number;
   /** guidance for how the new questions should join the existing path */
   learningPath?: LearningPathPromptOptions;
+  base?: ForgeBaseInput;
 }
 
 export function buildAppendPrompt(o: AppendPromptOptions) {
@@ -429,7 +433,7 @@ LEARNING PATH CONTINUITY
 EXISTING QUESTIONS — DO NOT REPEAT OR REPHRASE
 ${sample.length ? sample.map((q, i) => `${i + 1}. ${q}`).join("\n") : "(none)"}
 
-QUALITY BAR
+${o.base ? `${forgeBaseSection(o.base, "deck")}\n\n` : ""}QUALITY BAR
 - Cover gaps and deeper angles rather than restating what is already asked.
 - Distractors must be plausible and mutually exclusive.
 - Explanations: 1-2 sentences, self-contained.

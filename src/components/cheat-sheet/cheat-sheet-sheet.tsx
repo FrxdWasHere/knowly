@@ -820,7 +820,6 @@ export function CheatSheetSheet({
     // Intentionally after every render: the loop measures what actually
     // rendered and re-scales until it settles; a dep list would skip the
     // re-measure after the factor itself changes the layout.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   });
 
   /* Responsive preview scale: measure the stage the paper sits in, and the

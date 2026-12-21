@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
   demo: false,
   demoData: null as {
     members: { thread_id: string; user_id: string; last_read_at?: string | null }[];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } | null,
 }));
 

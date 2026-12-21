@@ -35,11 +35,12 @@ This design formalizes the bug conditions, specifies expected behavior, hypothes
 When switching between accounts, the system loses the current session and requires re-authentication. This occurs because account switching is not properly implemented - there's no mechanism to persist and restore multiple user profiles, and session switching lacks proper state management.
 
 **Formal Specification:**
+
 ```
 FUNCTION isAccountSwitchBugCondition(input)
   INPUT: input of type {previousUserId: string, newUserId: string}
   OUTPUT: boolean
-  
+
   RETURN previousUserId exists
          AND newUserId exists
          AND activeUser Key updated to newUserId
@@ -52,11 +53,12 @@ END FUNCTION
 When signing in with an account that has completed onboarding, the system redirects to onboarding flow instead of dashboard. This occurs because the onboardingComplete flag is not properly synchronized between local state and database, or the navigation logic doesn't check the correct state.
 
 **Formal Specification:**
+
 ```
 FUNCTION isOnboardingBugCondition(input)
   INPUT: input of type {userId: string, onboardingComplete: boolean, userSignedIn: boolean}
   OUTPUT: boolean
-  
+
   RETURN userId exists
          AND onboardingComplete = true
          AND userSignedIn = true
@@ -69,11 +71,12 @@ END FUNCTION
 When uploading multiple files one at a time in Smart Mode, each new file overwrites previous files instead of accumulating. This occurs because the file array state is not properly maintained during incremental uploads.
 
 **Formal Specification:**
+
 ```
 FUNCTION isSmartModeFileBugCondition(input)
   INPUT: input of type {existingFiles: SmartModeSourceFile[], newFile: File, uploadMethod: string}
   OUTPUT: boolean
-  
+
   RETURN existingFiles.length >= 0
          AND uploadMethod = "incremental"
          AND newFile added to system
@@ -86,11 +89,12 @@ END FUNCTION
 When sharing content from desktop app (localhost), share links break because the base URL is not configured for desktop environments.
 
 **Formal Specification:**
+
 ```
 FUNCTION isShareUrlBugCondition(input)
   INPUT: input of type {origin: string, environment: string}
   OUTPUT: boolean
-  
+
   RETURN origin includes "localhost" OR "127.0.0.1"
          AND environment = "desktop"
          AND shareUrl DOES NOT use hardcoded URL
@@ -102,11 +106,12 @@ END FUNCTION
 When dark mode is enabled, colors are broken and unreadable throughout the application.
 
 **Formal Specification:**
+
 ```
 FUNCTION isDarkModeBugCondition(input)
   INPUT: input of type {themeMode: string, systemTheme: string, userSettings: Settings}
   OUTPUT: boolean
-  
+
   RETURN themeMode = "dark"
          AND (colors unreadable OR contrast insufficient OR styling broken)
 END FUNCTION
@@ -117,11 +122,12 @@ END FUNCTION
 When signing out, the system does not navigate to homepage.
 
 **Formal Specification:**
+
 ```
 FUNCTION isSignOutBugCondition(input)
   INPUT: input of type {beforeRoute: string, signOutCalled: boolean, afterRoute: string}
   OUTPUT: boolean
-  
+
   RETURN signOutCalled = true
          AND afterRoute != "/" OR "/login" OR "/dashboard"
 END FUNCTION
@@ -132,11 +138,12 @@ END FUNCTION
 When clicking "Back to Knowly" button, the system always returns to a fixed location instead of the user's previous page.
 
 **Formal Specification:**
+
 ```
 FUNCTION isBackButtonBugCondition(input)
   INPUT: input of type {historyLength: number, currentRoute: string, targetRoute: string}
   OUTPUT: boolean
-  
+
   RETURN currentRoute != targetRoute
          AND historyLength > 1
          AND targetRoute IS NOT last page in history
@@ -164,6 +171,7 @@ END FUNCTION
 ### Preservation Requirements
 
 **Unchanged Behaviors:**
+
 - New accounts must still show onboarding flow (Bug 2)
 - File upload in Smart Mode must continue to validate and process each file (Bug 3)
 - Share functionality must continue to generate shareable links (Bug 4)
@@ -174,6 +182,7 @@ END FUNCTION
 
 **Scope:**
 All inputs that do NOT involve the bug conditions should be completely unaffected by this fix. This includes:
+
 - Normal account operations (create, update, delete)
 - File upload validation and error handling
 - Sharing functionality for web application
@@ -298,6 +307,7 @@ Assuming our root cause analysis is correct:
 **Function**: CloudSyncProvider state management and activeUser tracking
 
 **Specific Changes**:
+
 1. **Multi-user state persistence**: Implement storage of multiple user profiles with proper state isolation
    - Store user state snapshots with user ID as key
    - Implement restore mechanism to load appropriate state for each user
@@ -313,6 +323,7 @@ Assuming our root cause analysis is correct:
 **Function**: State management and persistence
 
 **Specific Changes**:
+
 1. **State isolation per user**: Implement user-specific state storage
    - Use user ID as part of storage key for user-specific data
    - Clear user-specific data on sign-out
@@ -323,6 +334,7 @@ Assuming our root cause analysis is correct:
 **Function**: addFiles useCallback
 
 **Specific Changes**:
+
 1. **File array preservation**: Ensure existing files are preserved during new upload
    - Current implementation uses spread operator: `sourceFiles: [...prev.sourceFiles, ...entries]`
    - Verify this is working correctly
@@ -333,6 +345,7 @@ Assuming our root cause analysis is correct:
 **Function**: shareUrl useMemo
 
 **Specific Changes**:
+
 1. **URL configuration**: Add desktop environment URL override
    - Check for desktop environment (check window.navigator.userAgent or environment variable)
    - Use hardcoded URL "https://sols-knowly.vercel.app/" for desktop environment
@@ -343,6 +356,7 @@ Assuming our root cause analysis is correct:
 **Function**: applyThemeToRoot
 
 **Specific Changes**:
+
 1. **Theme application**: Fix dark mode rendering
    - Verify CSS variable application for dark theme
    - Ensure theme classes are properly toggled on document root
@@ -357,6 +371,7 @@ Assuming our root cause analysis is correct:
 **Function**: signOut
 
 **Specific Changes**:
+
 1. **Sign out navigation**: Add navigation after sign-out
    - Navigate to homepage (/login or /dashboard) after successful signOut
    - Use navigate({ to: "/", replace: true }) after signOut completes
@@ -366,6 +381,7 @@ Assuming our root cause analysis is correct:
 **Function**: Back to Knowly button Link component
 
 **Specific Changes**:
+
 1. **History-based navigation**: Use router history instead of fixed route
    - Replace `<Link to="/dashboard">` with router's back function
    - Use `go(-1)` or `location.state` to track previous page
@@ -384,6 +400,7 @@ The testing strategy follows a two-phase approach: first, surface counterexample
 **Test Plan**: Write tests that simulate the bug conditions and assert that the correct behavior occurs. Run these tests on the UNFIXED code to observe failures and understand the root cause.
 
 **Test Cases**:
+
 1. **Account Switching Test**: Simulate switching between accounts and verify session persists without re-authentication (will fail on unfixed code)
 2. **Onboarding Check Test**: Sign in with completed onboarding and verify navigation goes to dashboard (will fail on unfixed code)
 3. **File Accumulation Test**: Upload multiple files incrementally and verify all files persist (will fail on unfixed code)
@@ -393,6 +410,7 @@ The testing strategy follows a two-phase approach: first, surface counterexample
 7. **Back Button Test**: Navigate through multiple pages and verify back button returns to last page (will fail on unfixed code)
 
 **Expected Counterexamples**:
+
 - Session lost during account switching
 - Onboarding shown despite completion
 - Files overwritten during incremental upload
@@ -406,6 +424,7 @@ The testing strategy follows a two-phase approach: first, surface counterexample
 **Goal**: Verify that for all inputs where the bug condition holds, the fixed function produces the expected behavior.
 
 **Pseudocode**:
+
 ```
 FOR ALL input WHERE isBugCondition(input) DO
   result := fixedFunction(input)
@@ -418,6 +437,7 @@ END FOR
 **Goal**: Verify that for all inputs where the bug condition does NOT hold, the fixed function produces the same result as the original function.
 
 **Pseudocode**:
+
 ```
 FOR ALL input WHERE NOT isBugCondition(input) DO
   ASSERT originalFunction(input) = fixedFunction(input)
@@ -425,6 +445,7 @@ END FOR
 ```
 
 **Testing Approach**: Property-based testing is recommended for preservation checking because:
+
 - It generates many test cases automatically across the input domain
 - It catches edge cases that manual unit tests might miss
 - It provides strong guarantees that behavior is unchanged for all non-buggy inputs
@@ -432,6 +453,7 @@ END FOR
 **Test Plan**: Observe behavior on UNFIXED code first for normal operations, then write property-based tests capturing that behavior.
 
 **Test Cases**:
+
 1. **Normal Account Operations**: Verify creating, updating, deleting accounts works normally
 2. **File Validation**: Verify file upload validation and error handling unchanged
 3. **Share Generation**: Verify web share link generation unchanged

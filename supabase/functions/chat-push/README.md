@@ -24,14 +24,14 @@ Private Key: ...
 In the Supabase Dashboard for the Knowly project → **Edge Functions →
 Secrets** (or with the Supabase CLI: `supabase secrets set ...`), add:
 
-| Secret | Value |
-|---|---|
-| `VAPID_PUBLIC_KEY` | the Public Key from step 1 |
-| `VAPID_PRIVATE_KEY` | the Private Key from step 1 |
-| `VAPID_SUBJECT` | `mailto:` + your email, e.g. `mailto:fred@example.com` |
-| `SUPABASE_URL` | already set by Supabase for functions |
-| `SUPABASE_SERVICE_ROLE_KEY` | already set by Supabase for functions |
-| `CHAT_PUSH_WEBHOOK_SECRET` | a long random string you invent (e.g. from a password generator); step 5 sends it back. The function refuses every call without it (security fix SEC-02) — the anon key alone proves nothing because it is public |
+| Secret                      | Value                                                                                                                                                                                                             |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VAPID_PUBLIC_KEY`          | the Public Key from step 1                                                                                                                                                                                        |
+| `VAPID_PRIVATE_KEY`         | the Private Key from step 1                                                                                                                                                                                       |
+| `VAPID_SUBJECT`             | `mailto:` + your email, e.g. `mailto:fred@example.com`                                                                                                                                                            |
+| `SUPABASE_URL`              | already set by Supabase for functions                                                                                                                                                                             |
+| `SUPABASE_SERVICE_ROLE_KEY` | already set by Supabase for functions                                                                                                                                                                             |
+| `CHAT_PUSH_WEBHOOK_SECRET`  | a long random string you invent (e.g. from a password generator); step 5 sends it back. The function refuses every call without it (security fix SEC-02) — the anon key alone proves nothing because it is public |
 
 ## Step 3 — Give the app the public key (so browsers can subscribe)
 

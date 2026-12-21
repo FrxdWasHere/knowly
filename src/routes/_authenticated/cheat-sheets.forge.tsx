@@ -4,6 +4,9 @@ import { Copy, Download, ExternalLink, LayoutGrid, Sparkles, Wand2 } from "lucid
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PromptStudioNav } from "@/components/prompt-studio-nav";
+import { ForgeBaseFields } from "@/components/forge-base-fields";
+import { useForgeBase, useForgeSource } from "@/lib/use-forge-base";
+
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -46,6 +49,8 @@ export const Route = createFileRoute("/_authenticated/cheat-sheets/forge")({
 function CheatSheetForge() {
   const { state } = useKnowly();
   const prefill = useCheatSheetPrefill();
+  const { base, setBase } = useForgeBase();
+  const forgeSource = useForgeSource(base);
   const [sourceType, setSourceType] = useState<"module" | "course">("module");
   const [sourceId, setSourceId] = useState(state.modules[0]?.id ?? "");
   const [sections, setSections] = useState(CHEAT_SHEET_DEFAULT_SECTIONS);
@@ -100,7 +105,32 @@ function CheatSheetForge() {
     selectedModuleIds.length === 0 &&
     courseModuleIds.length > 0;
 
+  const baseSource = useMemo(() => {
+    // An explicit module/course prefill wins over a stale base source.
+    if (prefillApplied.current && (sourceModule || sourceCourse)) return undefined;
+    if (!forgeSource || !forgeSource.text.trim()) return undefined;
+    if (forgeSource.kind === "module" || forgeSource.kind === "course") return undefined;
+    return {
+      kind: forgeSource.kind,
+      title: forgeSource.title || base.title.trim() || "Pasted source",
+      subject: forgeSource.subject || base.subject.trim() || "General",
+      level: forgeSource.level || base.level.trim() || state.settings.gradeLevel || "Core",
+      objectives: [] as string[],
+      topics: [] as string[],
+      material: forgeSource.text,
+    };
+  }, [
+    forgeSource,
+    base.title,
+    base.subject,
+    base.level,
+    state.settings.gradeLevel,
+    sourceModule,
+    sourceCourse,
+  ]);
+
   const { source, scopeNote } = useMemo(() => {
+    if (baseSource) return { source: baseSource, scopeNote: undefined };
     if (sourceModule)
       return { source: cheatSheetSourceFromModule(sourceModule), scopeNote: undefined };
     if (sourceCourse) {
@@ -110,7 +140,7 @@ function CheatSheetForge() {
     return { source: undefined, scopeNote: undefined };
     // effectiveModuleIds is derived from the selection above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceModule, sourceCourse, selectedModuleIds]);
+  }, [baseSource, sourceModule, sourceCourse, selectedModuleIds]);
 
   const prompt = useMemo(
     () =>
@@ -123,8 +153,13 @@ function CheatSheetForge() {
             extra,
             auto,
             detail,
-            audience: state.settings.gradeLevel,
-            purpose: state.settings.studyReason,
+            audience: base.level.trim() || state.settings.gradeLevel,
+            purpose: base.purpose.trim() || state.settings.studyReason,
+            base: {
+              base,
+              source: baseSource ? forgeSource : null,
+              sourceEmbeddedElsewhere: true,
+            },
           })
         : "",
     [
@@ -137,6 +172,9 @@ function CheatSheetForge() {
       detail,
       state.settings.gradeLevel,
       state.settings.studyReason,
+      base,
+      forgeSource,
+      baseSource,
     ],
   );
 
@@ -158,7 +196,13 @@ function CheatSheetForge() {
     });
   };
 
-  const hasAnySource = state.modules.length > 0 || state.courses.length > 0;
+  const hasAnySource =
+    state.modules.length > 0 ||
+    state.courses.length > 0 ||
+    state.decks.length > 0 ||
+    state.exams.length > 0 ||
+    state.cheatSheets.length > 0 ||
+    base.pastedSource.trim().length > 0;
 
   return (
     <AppPage>
@@ -180,6 +224,9 @@ function CheatSheetForge() {
 
       <div className="mb-6">
         <PromptStudioNav active="cheat-sheet" />
+      </div>
+      <div className="mb-6">
+        <ForgeBaseFields base={base} setBase={setBase} source={forgeSource} />
       </div>
 
       {!hasAnySource ? (

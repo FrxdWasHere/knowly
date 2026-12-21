@@ -4,14 +4,14 @@
 >
 > **Read [`docs/brand-guide.md`](./brand-guide.md) for anything visual** — palette, borders, shadows, tilts, type scale, components, copy, accessibility and tokens. In short, what changed:
 >
-> | Was (this document) | Now (brand guide) |
-> | --- | --- |
-> | Ocean `oklch(0.165 0.048 250)` canvas | Paper `#FFFBF5` canvas; dark mode is "night paper" charcoal + cream ink |
-> | Hairline `1px` borders at 8% opacity | Solid `3px` borders in `--foreground` |
-> | Soft ambient shadows, tinted glass, glow on the active path | Hard offset black shadows (`--shadow-panel` 4px, `--shadow-forge` 5px); no glass, no glow |
-> | One primary + tints | Six flat blocks (`--block-coral/lemon/grape/mint/sky/pink`) with black text, plus Coral Ink `--primary` for actions |
-> | 12–18px radii, nested soft corners | Radius ladder from `--radius` (default 1rem); 3px borders step down with nesting |
-> | Gradient washes, aurora backdrops, backdrop blur | Dot-grid paper texture; gradients and blur removed from app chrome |
+> | Was (this document)                                         | Now (brand guide)                                                                                                   |
+> | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+> | Ocean `oklch(0.165 0.048 250)` canvas                       | Paper `#FFFBF5` canvas; dark mode is "night paper" charcoal + cream ink                                             |
+> | Hairline `1px` borders at 8% opacity                        | Solid `3px` borders in `--foreground`                                                                               |
+> | Soft ambient shadows, tinted glass, glow on the active path | Hard offset black shadows (`--shadow-panel` 4px, `--shadow-forge` 5px); no glass, no glow                           |
+> | One primary + tints                                         | Six flat blocks (`--block-coral/lemon/grape/mint/sky/pink`) with black text, plus Coral Ink `--primary` for actions |
+> | 12–18px radii, nested soft corners                          | Radius ladder from `--radius` (default 1rem); 3px borders step down with nesting                                    |
+> | Gradient washes, aurora backdrops, backdrop blur            | Dot-grid paper texture; gradients and blur removed from app chrome                                                  |
 >
 > This document is still accurate on **product structure, information architecture, print/export and the local-first model**, and it remains useful as historical rationale. Do not treat its colour, elevation or motion specs as current.
 
@@ -907,21 +907,22 @@ Footer styles: `3 / 9` (count), `Page 3 of 9` (formal), `3` (minimal), `None`. T
 - Covers: **Themed** (the paper theme designs the cover) or **Plain** (white title page with accent rules).
 - **Covers are per theme, not one gradient for everyone.** `coverDesign()` in `src/components/print/cover-designs.tsx` returns `{ dark, surface, ink, muted, line, fill }` for the selected paper theme and `CoverOrnament()` draws its art. `dark` is the contract: light themes (lab report, workbook, manuscript, newspaper, comic, botanical) print dark ink on a pale surface; dark themes (classic, module, field notes, blueprint, terminal) print light ink. No combination can put pale type on a pale cover. The cover's own `--cover-ink` / `--cover-muted` / `--cover-line` / `--cover-fill` are set inline, so the cover reads them instead of the sheet palette. Print friendly replaces the paint with white paper and drops the ornament.
 
-| theme | surface | ornament |
-| ----- | ------- | -------- |
-| `classic` | accent → deep navy gradient | double hairline frame, top rule |
-| `module` | accent gradient, glow at top right | vertical accent spine, arc, centre rule |
-| `field-notes` | ink-green gradient | dashed frame, masking tape, dot grid |
-| `blueprint` | gridded deep blue | double frame, title-block rule |
-| `terminal` | near-black with scanlines | monospace frame, prompt line |
-| `lab-report` | white → pale blue grid | crop marks, "Specimen sheet" |
-| `workbook` | cream/white with an accent edge | spine bar, punched holes, ruled lines |
-| `manuscript` | parchment | twin frames, diamond corner marks |
-| `newspaper` | newsprint | masthead rules, column rule, "Vol. I" |
-| `comic` | cream with an accent halftone | heavy ink border, burst |
-| `botanical` | pale green wash | leaf sprig, soft corner arc |
+| theme         | surface                            | ornament                                |
+| ------------- | ---------------------------------- | --------------------------------------- |
+| `classic`     | accent → deep navy gradient        | double hairline frame, top rule         |
+| `module`      | accent gradient, glow at top right | vertical accent spine, arc, centre rule |
+| `field-notes` | ink-green gradient                 | dashed frame, masking tape, dot grid    |
+| `blueprint`   | gridded deep blue                  | double frame, title-block rule          |
+| `terminal`    | near-black with scanlines          | monospace frame, prompt line            |
+| `lab-report`  | white → pale blue grid             | crop marks, "Specimen sheet"            |
+| `workbook`    | cream/white with an accent edge    | spine bar, punched holes, ruled lines   |
+| `manuscript`  | parchment                          | twin frames, diamond corner marks       |
+| `newspaper`   | newsprint                          | masthead rules, column rule, "Vol. I"   |
+| `comic`       | cream with an accent halftone      | heavy ink border, burst                 |
+| `botanical`   | pale green wash                    | leaf sprig, soft corner arc             |
 
 All covers are CSS and inline SVG: vector, offline, and identical to what prints.
+
 - Breaks: Flow / new page per module / new page per lesson.
 - Footer: count / "Page n of m" / plain / none.
 - Typeface: Modern sans (`var(--font-sans)`, Segoe UI, Arial) or Classic serif (Georgia, Cambria, Palatino, Times).

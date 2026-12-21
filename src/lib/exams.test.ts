@@ -4,9 +4,13 @@ import { EXAM_THEMES } from "./exam-print";
 import {
   buildExamFromDeck,
   buildSampleExam,
+  createExam,
+  examAttemptCountsForPaper,
   examAttemptMatchesStored,
+  examPaperFingerprint,
   examStats,
   normalizeExam,
+  normalizeExamAttempt,
   partitionPersistableExamQuestions,
   validateExamJson,
   SAMPLE_EXAM_JSON,
@@ -65,6 +69,126 @@ describe("examAttemptMatchesStored — self-mark review revision check (round 4)
     const remarked = structuredClone(submitted);
     remarked.items[0].selfMarked = true;
     expect(examAttemptMatchesStored(submitted, remarked)).toBe(false);
+  });
+});
+
+describe("examPaperFingerprint — attempts bound to the graded paper (round 5)", () => {
+  const paper = () =>
+    createExam({
+      id: "exam-1",
+      title: "Bio",
+      passingScore: 60,
+      sections: [{ id: "s1", title: "A", questions: [q({ points: 2 })] }],
+    });
+  it("ignores cosmetic and study-only edits", () => {
+    const edited = paper();
+    edited.title = "Biology (renamed)";
+    edited.theme = "field-notes";
+    edited.sections[0].questions[0].explanation = "Because.";
+    edited.sections[0].questions[0].concept = "Cells";
+    expect(examPaperFingerprint(edited)).toBe(examPaperFingerprint(paper()));
+  });
+  it("changes when what was asked, what is correct, or the marks change", () => {
+    const base = examPaperFingerprint(paper());
+    const reworded = paper();
+    reworded.sections[0].questions[0].question = "Different Q?";
+    const rekeyed = paper();
+    rekeyed.sections[0].questions[0].answer = "B";
+    const remarked = paper();
+    remarked.sections[0].questions[0].points = 5;
+    const repassed = paper();
+    repassed.passingScore = 50;
+    for (const variant of [reworded, rekeyed, remarked, repassed]) {
+      expect(examPaperFingerprint(variant)).not.toBe(base);
+    }
+  });
+  it("matches a raw snapshot copy of the same paper (Keep both merges raw)", () => {
+    const raw = JSON.parse(JSON.stringify(paper())) as ReturnType<typeof paper>;
+    raw.sections[0].questions[0].explanation = "Raw-only annotation";
+    expect(examPaperFingerprint(raw)).toBe(examPaperFingerprint(paper()));
+    // Defaults normalizeExam fills must not split raw from normalised.
+    const sparse = {
+      sections: [
+        {
+          stimulus: "",
+          questions: [{ id: "q1", type: "multiple-choice", question: "Q?", answer: "A" }],
+        },
+      ],
+    };
+    const filled = createExam({
+      passingScore: 60,
+      sections: [{ id: "s1", title: "A", questions: [q({ points: 1 })] }],
+    });
+    expect(examPaperFingerprint(sparse)).toBe(examPaperFingerprint(filled));
+  });
+  it("includes the odd-one-out model justification, which grading reads (PR #95)", () => {
+    const odd = (explanation: string) =>
+      createExam({
+        passingScore: 60,
+        sections: [
+          {
+            id: "s1",
+            title: "A",
+            questions: [q({ type: "odd-one-out", answer: "banana", explanation, points: 1 })],
+          },
+        ],
+      });
+    expect(examPaperFingerprint(odd("apple"))).not.toBe(examPaperFingerprint(odd("banana")));
+    // Explanation stays cosmetic for types grading does not read it for.
+    const mc = paper();
+    mc.sections[0].questions[0].explanation = "Because.";
+    expect(examPaperFingerprint(mc)).toBe(examPaperFingerprint(paper()));
+  });
+  it("canonicalises raw fields the way normalizeExam does (PR #95)", () => {
+    const raw = {
+      passingScore: 60,
+      sections: [
+        {
+          id: "s1",
+          title: "A",
+          questions: [
+            { id: "q1", type: "true-false", question: "Sky is blue.", answer: true },
+            {
+              id: "q2",
+              type: "multi-part",
+              question: "Parts",
+              parts: [{ label: "a", question: "2+2", answer: "4" }],
+            },
+            { id: "q3", type: "essay", question: "Discuss." },
+          ],
+        },
+      ],
+    };
+    const normalised = normalizeExam(raw);
+    expect(normalised).not.toBeNull();
+    expect(examPaperFingerprint(raw)).toBe(examPaperFingerprint(normalised!));
+  });
+  it("counts stamped attempts only for their revision; unstamped keep counting", () => {
+    const exam = paper();
+    const attempt: ExamAttempt = {
+      id: "exa-1",
+      examId: exam.id,
+      paperFingerprint: examPaperFingerprint(exam),
+      startedAt: 100,
+      submittedAt: 200,
+      durationMs: 100,
+      items: [],
+      score: 2,
+      total: 2,
+      percentage: 100,
+      passed: true,
+    };
+    expect(examAttemptCountsForPaper(attempt, exam)).toBe(true);
+    const revised = paper();
+    revised.sections[0].questions[0].points = 5;
+    expect(examAttemptCountsForPaper(attempt, revised)).toBe(false);
+    const legacy = { ...attempt, paperFingerprint: undefined };
+    expect(examAttemptCountsForPaper(legacy, revised)).toBe(true);
+    // Normalisation preserves the stamp and drops a malformed one.
+    expect(normalizeExamAttempt(attempt)?.paperFingerprint).toBe(attempt.paperFingerprint);
+    expect(
+      normalizeExamAttempt({ ...attempt, paperFingerprint: 42 })?.paperFingerprint,
+    ).toBeUndefined();
   });
 });
 
