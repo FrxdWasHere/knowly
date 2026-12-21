@@ -32,7 +32,7 @@ export const Route = createFileRoute("/_authenticated/exams/$examId")({
 
 function ExamPage() {
   const { examId } = Route.useParams();
-  const { state, updateExam, recordExamAttempt } = useKnowly();
+  const { state, updateExam, recordExamAttempt, updateExamAttempt } = useKnowly();
   const exam = state.exams.find((e) => e.id === examId);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [selfMarks, setSelfMarks] = useState<Record<string, number>>({});
@@ -118,71 +118,116 @@ function ExamPage() {
     startedAt.current = Date.now();
   }
 
-  // Self-mark adjustments after submit re-grade the sitting live.
+  // Self-mark adjustments after submit re-grade the sitting live AND persist
+  // to the stored attempt, so score/best-% include rubric marks.
   const liveItems = submitted ? grade() : undefined;
   const liveScore = liveItems?.reduce((s, i) => s + i.earned, 0);
+  const livePercentage =
+    submitted && submitted.total ? ((liveScore ?? 0) / submitted.total) * 100 : 0;
+  function handleSelfMark(id: string, fraction: number) {
+    const next = { ...selfMarks, [id]: fraction };
+    setSelfMarks(next);
+    if (!submitted || !exam) return;
+    const items = questions.map((q) => {
+      const possible = q.points ?? 1;
+      const f = gradeQuestionFraction(q, answers[q.id] ?? "", next[q.id]);
+      return {
+        questionId: q.id,
+        given: answers[q.id] ?? "",
+        earned: Math.round(f * possible * 10) / 10,
+        possible,
+        correct: f >= 0.999,
+        selfMarked: next[q.id] !== undefined,
+      };
+    });
+    const score = items.reduce((s, i) => s + i.earned, 0);
+    const percentage = submitted.total ? (score / submitted.total) * 100 : 0;
+    const updated: ExamAttempt = {
+      ...submitted,
+      items,
+      score,
+      percentage,
+      passed: percentage >= exam.passingScore,
+    };
+    setSubmitted(updated);
+    updateExamAttempt(updated);
+  }
 
   return (
     <AppPage>
-      <PageHeader
-        eyebrow={exam.subject}
-        title={exam.title}
-        description={
-          submitted
-            ? `${liveScore} / ${submitted.total} (${Math.round((liveScore! / submitted.total) * 100)}%) — ${submitted.passed ? "passed" : "below the pass mark"}. Review the key below, self-mark long answers, or retake.`
-            : `${answered} of ${questions.length} answered${secondsLeft !== null ? ` · ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")} left` : ""}`
-        }
-      />
-      <div className="mb-4 flex flex-wrap items-end gap-2 print:hidden">
-        <Button asChild variant="ghost" className="min-h-11">
-          <Link to="/exams">
-            <ArrowLeft className="size-4" /> Exams
-          </Link>
-        </Button>
-        <div>
-          <Label htmlFor="exam-theme">Doc theme</Label>
-          <Select
-            value={exam.theme ?? "classic"}
-            onValueChange={(v) => updateExam(exam.id, { theme: v as ExamTheme })}
-          >
-            <SelectTrigger id="exam-theme" className="min-h-11 w-52">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {EXAM_THEMES.map((t) => (
-                <SelectItem key={t.id} value={t.id}>
-                  {t.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      <div className="print:hidden">
+        <PageHeader
+          eyebrow={exam.subject}
+          title={exam.title}
+          description={
+            submitted
+              ? `${liveScore} / ${submitted.total} (${Math.round(livePercentage)}%) — ${livePercentage >= exam.passingScore ? "passed" : "below the pass mark"}. Review the key below, self-mark long answers, or retake.`
+              : `${answered} of ${questions.length} answered${secondsLeft !== null ? ` · ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")} left` : ""}`
+          }
+        />
+        <div className="mb-4 flex flex-wrap items-end gap-2 print:hidden">
+          <Button asChild variant="ghost" className="min-h-11">
+            <Link to="/exams">
+              <ArrowLeft className="size-4" /> Exams
+            </Link>
+          </Button>
+          <div>
+            <Label htmlFor="exam-theme">Doc theme</Label>
+            <Select
+              value={exam.theme ?? "classic"}
+              onValueChange={(v) => updateExam(exam.id, { theme: v as ExamTheme })}
+            >
+              <SelectTrigger id="exam-theme" className="min-h-11 w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {EXAM_THEMES.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    {t.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Button asChild variant="outline" className="min-h-11">
+            <Link to="/print" search={{ type: "proper-exam", id: exam.id }}>
+              <Printer className="size-4" /> Print
+            </Link>
+          </Button>
+          {submitted ? (
+            <Button onClick={retake} className="min-h-11">
+              <RotateCcw className="size-4" /> Retake
+            </Button>
+          ) : (
+            <Button onClick={submit} className="min-h-11">
+              <Send className="size-4" /> Submit paper
+            </Button>
+          )}
         </div>
-        <Button asChild variant="outline" className="min-h-11">
-          <Link to="/print" search={{ type: "proper-exam", id: exam.id }}>
-            <Printer className="size-4" /> Print
-          </Link>
-        </Button>
-        {submitted ? (
-          <Button onClick={retake} className="min-h-11">
-            <RotateCcw className="size-4" /> Retake
-          </Button>
-        ) : (
-          <Button onClick={submit} className="min-h-11">
-            <Send className="size-4" /> Submit paper
-          </Button>
-        )}
       </div>
-      <ExamPaper
-        exam={exam}
-        answers={answers}
-        onAnswer={(id, v) => setAnswers((a) => ({ ...a, [id]: v }))}
-        submitted={!!submitted}
-        items={liveItems}
-        selfMarks={selfMarks}
-        onSelfMark={(id, f) => setSelfMarks((m) => ({ ...m, [id]: f }))}
-        studentName={state.settings.displayName || undefined}
-        seed={seed}
-      />
+      <div className="print:hidden">
+        <ExamPaper
+          exam={exam}
+          answers={answers}
+          onAnswer={(id, v) => setAnswers((a) => ({ ...a, [id]: v }))}
+          submitted={!!submitted}
+          items={liveItems}
+          selfMarks={selfMarks}
+          onSelfMark={handleSelfMark}
+          studentName={state.settings.displayName || undefined}
+          seed={seed}
+        />
+      </div>
+      {/* Ctrl+P from the sitting page prints light paper, never dark chrome. */}
+      <div className="hidden print:block">
+        <ExamPaper
+          exam={exam}
+          answers={{}}
+          mode="paper"
+          studentName={state.settings.displayName || undefined}
+          seed={`print-${exam.id}`}
+        />
+      </div>
     </AppPage>
   );
 }

@@ -85,7 +85,11 @@ function ExamsPage() {
           <button
             onClick={() => setTag("")}
             aria-pressed={tag === ""}
-            className="min-h-11 rounded-full border px-3 text-sm"
+            className={
+              tag === ""
+                ? "min-h-11 rounded-full border border-current bg-foreground px-3 text-sm font-semibold text-background"
+                : "min-h-11 rounded-full border px-3 text-sm"
+            }
           >
             All tags
           </button>
@@ -94,7 +98,11 @@ function ExamsPage() {
               key={t}
               onClick={() => setTag(tag === t ? "" : t)}
               aria-pressed={tag === t}
-              className="min-h-11 rounded-full border px-3 text-sm"
+              className={
+                tag === t
+                  ? "min-h-11 rounded-full border border-current bg-foreground px-3 text-sm font-semibold text-background"
+                  : "min-h-11 rounded-full border px-3 text-sm"
+              }
             >
               {t}
             </button>
@@ -145,9 +153,10 @@ function ExamsPage() {
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="min-h-11"
+                    className="min-h-11 min-w-11"
                     aria-label={`Delete ${exam.title}`}
                     onClick={() => {
+                      if (!window.confirm(`Delete “${exam.title}” and its attempts?`)) return;
                       deleteExam(exam.id);
                       toast.success("Exam deleted");
                     }}

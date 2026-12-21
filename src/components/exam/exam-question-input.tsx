@@ -153,7 +153,7 @@ export function ExamQuestionInput({
                   onChange(next.join(" | "));
                 }}
                 aria-label={`Answer for part ${part.label}`}
-                className="mt-1 min-h-11 w-full border-b border-current/40 bg-transparent px-1 py-2 outline-none focus:border-current"
+                className="mt-1 min-h-11 w-full border-b border-current/40 bg-transparent px-1 py-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current focus:border-current"
               />
             )}
           </div>
@@ -182,7 +182,7 @@ export function ExamQuestionInput({
     return (
       <div>
         <StimulusBlock question={question} />
-        <div className="space-y-1" role="radiogroup" aria-label="Answer choices">
+        <div className="space-y-1" role="radiogroup" aria-label={question.question}>
           {options.map((option, i) => (
             <label
               key={option}
@@ -219,9 +219,9 @@ export function ExamQuestionInput({
           value={value}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
-          aria-label="Your answer"
+          aria-label={`Your answer: ${question.question}`}
           rows={6}
-          className="w-full bg-transparent px-1 py-2 leading-8 outline-none [background-image:repeating-linear-gradient(transparent,transparent_31px,currentColor_32px)] [background-size:100%_32px] opacity-100"
+          className="w-full bg-transparent px-1 py-2 leading-8 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current [background-image:repeating-linear-gradient(transparent,transparent_31px,currentColor_32px)] [background-size:100%_32px] opacity-100"
           style={{ backgroundBlendMode: "normal" }}
         />
       ) : (
@@ -230,9 +230,9 @@ export function ExamQuestionInput({
             value={value}
             disabled={disabled}
             onChange={(e) => onChange(e.target.value)}
-            aria-label="Your answer"
+            aria-label={`Your answer: ${question.question}`}
             inputMode={question.numeric ? "decimal" : undefined}
-            className="min-h-11 w-full max-w-md border-b border-current/40 bg-transparent px-1 py-2 outline-none focus:border-current"
+            className="min-h-11 w-full max-w-md border-b border-current/40 bg-transparent px-1 py-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current focus:border-current"
           />
           {question.numeric?.unit && <span className="opacity-70">{question.numeric.unit}</span>}
         </div>

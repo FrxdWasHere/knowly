@@ -2,7 +2,8 @@ import { createId } from "./id";
 import { isSafeColor } from "./safe-url";
 import { shuffleArray } from "./answers";
 import type { Course, Deck, Module, Question, QuestionType } from "./types";
-import type { ExamTheme } from "./exam-print";
+import { EXAM_THEMES, type ExamTheme } from "./exam-print";
+import { questionSchema, validateQuestionList } from "./schema";
 
 /**
  * Proper Exams: a first-class content type (21 Dec 2026). An exam is a
@@ -123,24 +124,37 @@ export function createExam(partial: Partial<Exam> = {}): Exam {
 
 const asText = (v: unknown) => (typeof v === "string" ? v : "");
 
+/**
+ * Repair one persisted/imported question through the shared question schema:
+ * type allowlist, field allowlist (unknown keys stripped, never smuggled into
+ * synced state), and the same size caps as deck import. Anything malformed
+ * (e.g. stimulusTable.columns as a string) is dropped, never cast through to
+ * a renderer that would crash on it.
+ */
 function normalizeQuestion(raw: unknown): Question | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const q = raw as Partial<Question>;
-  if (typeof q.type !== "string" || !asText(q.question).trim()) return null;
+  const parsed = questionSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const q = parsed.data;
   return {
-    ...(q as Question),
-    id: typeof q.id === "string" && q.id ? q.id : createId("q"),
-    answer: typeof q.answer === "string" ? q.answer : String(q.answer ?? ""),
-    difficulty: q.difficulty === "easy" || q.difficulty === "hard" ? q.difficulty : "medium",
-    points: typeof q.points === "number" && q.points > 0 ? q.points : 1,
-  };
+    ...q,
+    id: q.id || createId("q"),
+    answer: q.answer ?? "",
+    points: q.points ?? 1,
+    parts: q.parts?.map((part, pi) => ({
+      ...part,
+      id: part.id ?? `${q.id ?? "q"}-part-${pi + 1}`,
+    })),
+  } as Question;
 }
 
 function normalizeSection(raw: unknown, index: number): ExamSection | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const s = raw as Partial<ExamSection>;
   const questions = Array.isArray(s.questions)
-    ? s.questions.map(normalizeQuestion).filter((q): q is Question => q !== null)
+    ? s.questions
+        .slice(0, 500)
+        .map(normalizeQuestion)
+        .filter((q): q is Question => q !== null)
     : [];
   return {
     id: typeof s.id === "string" && s.id ? s.id : createId("exs"),
@@ -158,7 +172,10 @@ export function normalizeExam(raw: unknown): Exam | null {
     const e = raw as Partial<Exam> & { questions?: unknown };
     const now = Date.now();
     let sections = Array.isArray(e.sections)
-      ? e.sections.map(normalizeSection).filter((s): s is ExamSection => s !== null)
+      ? e.sections
+          .slice(0, 50)
+          .map(normalizeSection)
+          .filter((s): s is ExamSection => s !== null)
       : [];
     // Flat question list (Prompt Forge shorthand) becomes one section.
     if (!sections.length && Array.isArray(e.questions)) {
@@ -167,19 +184,26 @@ export function normalizeExam(raw: unknown): Exam | null {
     }
     return {
       id: typeof e.id === "string" && e.id ? e.id : createId("exam"),
-      title: asText(e.title).trim() || "Untitled exam",
-      subject: asText(e.subject).trim() || "General",
-      description: asText(e.description) || undefined,
+      title: (asText(e.title).trim() || "Untitled exam").slice(0, 500),
+      subject: (asText(e.subject).trim() || "General").slice(0, 200),
+      description: asText(e.description).slice(0, 10000) || undefined,
       color: isSafeColor(e.color) ? (e.color as string) : EXAM_COLORS[0],
-      tags: Array.isArray(e.tags) ? e.tags.filter((t): t is string => typeof t === "string") : [],
-      instructions: asText(e.instructions),
+      tags: Array.isArray(e.tags)
+        ? e.tags.filter((t): t is string => typeof t === "string").slice(0, 100)
+        : [],
+      instructions: asText(e.instructions).slice(0, 20000),
       timeLimitMinutes:
-        typeof e.timeLimitMinutes === "number" && e.timeLimitMinutes > 0
-          ? e.timeLimitMinutes
+        typeof e.timeLimitMinutes === "number" &&
+        Number.isFinite(e.timeLimitMinutes) &&
+        e.timeLimitMinutes > 0
+          ? Math.min(e.timeLimitMinutes, 100000)
           : undefined,
       passingScore:
-        typeof e.passingScore === "number" ? Math.min(100, Math.max(0, e.passingScore)) : 60,
-      theme: typeof e.theme === "string" ? (e.theme as ExamTheme) : "classic",
+        typeof e.passingScore === "number" && Number.isFinite(e.passingScore)
+          ? Math.min(100, Math.max(0, e.passingScore))
+          : 60,
+      // Allowlist: an unknown theme string would crash documentThemeStyle.
+      theme: EXAM_THEMES.some((t) => t.id === e.theme) ? (e.theme as ExamTheme) : "classic",
       sections,
       source: e.source && typeof e.source === "object" ? (e.source as ExamSource) : undefined,
       favorite: e.favorite === true,
@@ -202,7 +226,17 @@ export function normalizeExamAttempt(raw: unknown): ExamAttempt | null {
     startedAt: typeof a.startedAt === "number" ? a.startedAt : Date.now(),
     submittedAt: typeof a.submittedAt === "number" ? a.submittedAt : Date.now(),
     durationMs: typeof a.durationMs === "number" ? a.durationMs : 0,
-    items: a.items as ExamAttemptItem[],
+    items: (a.items as unknown[])
+      .slice(0, 5000)
+      .filter(
+        (i): i is ExamAttemptItem =>
+          !!i &&
+          typeof i === "object" &&
+          typeof (i as ExamAttemptItem).questionId === "string" &&
+          Number.isFinite((i as ExamAttemptItem).earned) &&
+          Number.isFinite((i as ExamAttemptItem).possible),
+      )
+      .map((i) => ({ ...i, given: typeof i.given === "string" ? i.given : "" })),
     score: typeof a.score === "number" ? a.score : 0,
     total: typeof a.total === "number" ? a.total : 0,
     percentage: typeof a.percentage === "number" ? a.percentage : 0,
@@ -246,20 +280,39 @@ export function validateExamJson(raw: string): ExamValidationResult {
   if (!questions.length) {
     return { ok: false, errors: ["That exam has no questions — nothing to import."], warnings };
   }
+  if (questions.length > 2000) {
+    return { ok: false, errors: ["That exam has too many questions (max 2000)."], warnings };
+  }
+  // Same trust boundary as deck import: every question must pass the shared
+  // schema + per-type rules (computation needs numeric, grid needs correct
+  // cells, assertion-reason answer must be a fixed verdict, ...).
+  const checked = validateQuestionList(questions);
+  errors.push(...checked.errors);
+  warnings.push(...checked.warnings.slice(0, 8));
+  if (errors.length) return { ok: false, errors, warnings };
+  // Swap in the canonical built questions, regenerating duplicate ids so one
+  // answer can never fill two items.
+  const builtByIndex = checked.questions;
+  const seenIds = new Set<string>();
+  let cursor = 0;
+  for (const section of exam.sections) {
+    section.questions = section.questions.map(() => {
+      const built = { ...builtByIndex[cursor++] };
+      if (seenIds.has(built.id)) built.id = createId("q");
+      seenIds.add(built.id);
+      built.points = built.points ?? 1;
+      return built;
+    });
+  }
   const seen = new Set<string>();
-  for (const q of questions) {
+  for (const q of examQuestions(exam)) {
     const key = q.question.trim().toLowerCase();
     if (seen.has(key)) warnings.push(`Duplicate question text: “${q.question.slice(0, 60)}…”`);
     seen.add(key);
-    if (
-      (q.type === "multiple-choice" || q.type === "multiple-select") &&
-      (!q.options || q.options.length < 2)
-    )
-      errors.push(`“${q.question.slice(0, 60)}…” needs at least 2 options.`);
-    if (q.type === "multiple-choice" && q.options && !q.options.includes(q.answer))
-      errors.push(`“${q.question.slice(0, 60)}…” — the answer isn't one of its options.`);
   }
-  if (errors.length) return { ok: false, errors, warnings };
+  // Fresh id on import: a shared file must never silently overwrite an
+  // existing exam (or inherit its attempt history) via a preserved id.
+  exam.id = createId("exam");
   return { ok: true, errors, warnings, exam };
 }
 
@@ -423,7 +476,7 @@ export function buildSampleExam(now = Date.now()): Exam {
         questions: [
           {
             id: "exam-sample-q3",
-            type: "short-answer",
+            type: "computation",
             question: "A train travels 180 km in 2.5 hours. Calculate its average speed in km/h.",
             answer: "72",
             numeric: { value: 72, tolerance: 0.5, unit: "km/h" },
@@ -445,6 +498,33 @@ export function buildSampleExam(now = Date.now()): Exam {
             difficulty: "easy",
             concept: "Units",
             points: 3,
+          },
+          {
+            id: "exam-sample-q5",
+            type: "ranking",
+            question: "Rank these by size, smallest first.",
+            answer: "Atom | Molecule | Cell | Organ",
+            items: ["Atom", "Molecule", "Cell", "Organ"],
+            explanation: "Atoms form molecules, molecules form cells, cells form organs.",
+            difficulty: "easy",
+            concept: "Scale",
+            points: 2,
+          },
+          {
+            id: "exam-sample-q6",
+            type: "essay",
+            question:
+              "Explain why mitochondria are often called the powerhouse of the cell. (Self-marked against the rubric.)",
+            answer:
+              "Model answer: mitochondria release energy from glucose by aerobic respiration, producing ATP.",
+            rubric: [
+              { criterion: "Names aerobic respiration", points: 2 },
+              { criterion: "Links respiration to ATP production", points: 2 },
+              { criterion: "Clear, structured explanation", points: 1 },
+            ],
+            difficulty: "medium",
+            concept: "Cells",
+            points: 5,
           },
         ],
       },

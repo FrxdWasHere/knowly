@@ -21,8 +21,30 @@ export function similarity(a: string, b: string) {
   return hits / Math.max(at.size, bt.size);
 }
 
+/** Strict numeric parse: "72 km/h" and "1,200" parse; "1e3" is 1000, "" is NaN (never 0). */
+export function parseNumericAnswer(given: string): number {
+  const match = given.replace(/,/g, "").match(/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/);
+  return match ? Number(match[0]) : NaN;
+}
+
 export function checkAnswer(question: Question, given: string): boolean {
-  if (isInteractive(question.type)) return checkInteractive(question, given);
+  // Tolerant graders first: these types are also "interactive" for rendering,
+  // but binary grading must use tolerance/similarity, not exact serialised
+  // string match (computation "72.0" must equal 72 everywhere, not just exams).
+  if (
+    question.type === "computation" ||
+    question.type === "sentence-correction" ||
+    question.type === "table-interpretation" ||
+    question.type === "chart-reading" ||
+    question.type === "error-spotting" ||
+    question.type === "assertion-reason" ||
+    question.type === "short-response" ||
+    question.type === "essay"
+  ) {
+    // fall through to the switch below
+  } else if (isInteractive(question.type)) {
+    return checkInteractive(question, given);
+  }
   const g = normalize(given);
   const a = normalize(question.answer);
   if (!g) return false;
@@ -41,10 +63,14 @@ export function checkAnswer(question: Question, given: string): boolean {
     case "assertion-reason":
       return g === a;
     case "sentence-correction":
+    case "short-response":
       return g === a || similarity(given, question.answer) >= 0.8;
+    case "essay":
+      // Self-marked against a rubric; never auto-passed by typed text.
+      return false;
     case "computation": {
       if (!question.numeric) return g === a;
-      const value = Number(given.replace(/[^0-9.\-]/g, ""));
+      const value = parseNumericAnswer(given);
       return (
         Number.isFinite(value) &&
         Math.abs(value - question.numeric.value) <= (question.numeric.tolerance ?? 0)
@@ -230,9 +256,10 @@ export function gradeQuestionFraction(
         got = given.split(" | ").filter(Boolean);
       }
       const normSet = new Set(correct.map((c) => c.trim().toLowerCase()));
-      const hits = got.filter((g) => normSet.has(g.trim().toLowerCase())).length;
-      const wrong = got.length - hits;
-      return Math.max(0, (hits - wrong) / correct.length);
+      const unique = [...new Set(got.map((g) => g.trim().toLowerCase()))];
+      const hits = unique.filter((g) => normSet.has(g)).length;
+      const wrong = unique.length - hits;
+      return Math.min(1, Math.max(0, (hits - wrong) / correct.length));
     }
     case "odd-one-out": {
       const [choice, justification] = given.split(" | ");
@@ -287,7 +314,7 @@ export function gradeQuestionFraction(
     return possible ? earned / possible : 0;
   }
   if (question.numeric) {
-    const value = Number(given.replace(/[^0-9.\-]/g, ""));
+    const value = parseNumericAnswer(given);
     if (!Number.isFinite(value)) return 0;
     const tolerance = question.numeric.tolerance ?? 0;
     return Math.abs(value - question.numeric.value) <= tolerance ? 1 : 0;
@@ -320,11 +347,12 @@ export function gradeQuestionFraction(
       } catch {
         got = [];
       }
-      const hits = got.filter((g) =>
-        expected.some((e) => e.trim().toLowerCase() === g.trim().toLowerCase()),
+      const unique = [...new Set(got.map((g) => g.trim().toLowerCase()))];
+      const hits = unique.filter((g) =>
+        expected.some((e) => e.trim().toLowerCase() === g),
       ).length;
-      const wrong = got.length - hits;
-      return Math.max(0, (hits - wrong) / expected.length);
+      const wrong = unique.length - hits;
+      return Math.min(1, Math.max(0, (hits - wrong) / expected.length));
     }
     got = given.split(" | ");
     const hits = expected.filter(

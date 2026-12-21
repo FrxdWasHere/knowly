@@ -85,7 +85,16 @@ export function seededShuffle<T>(items: readonly T[], seed: string): T[] {
 }
 
 /** Question types whose `options` may be shuffled for display. */
-const SHUFFLEABLE_TYPES: Question["type"][] = ["multiple-choice", "multiple-select"];
+const SHUFFLEABLE_TYPES: Question["type"][] = [
+  "multiple-choice",
+  "multiple-select",
+  "table-interpretation",
+  "chart-reading",
+  "error-spotting",
+  "odd-one-out",
+  "two-tier",
+  "confidence-mc",
+];
 
 /**
  * Shuffle one display list, guaranteeing the result differs from the stored
@@ -118,7 +127,47 @@ export function shuffleQuestionDisplay(question: Question, seed?: string): Quest
   switch (question.type) {
     case "multiple-choice":
     case "multiple-select":
+    case "table-interpretation":
+    case "chart-reading":
+    case "error-spotting":
+    case "odd-one-out":
+    case "confidence-mc":
       return shuffleQuestionChoices(question, seed);
+    case "two-tier": {
+      const tier1 = shuffleQuestionChoices(question, seed);
+      if (!question.tier2 || question.tier2.options.length < 2) return tier1;
+      return {
+        ...tier1,
+        tier2: {
+          ...question.tier2,
+          options: shuffleDisplayList(
+            question.tier2.options,
+            seed === undefined ? undefined : `${id}-tier2`,
+          ),
+        },
+      };
+    }
+    case "passage-set":
+    case "case-set":
+    case "source-analysis":
+    case "multi-part": {
+      if (!question.parts?.some((part) => (part.options?.length ?? 0) >= 2)) return question;
+      return {
+        ...question,
+        parts: question.parts.map((part, pi) =>
+          part.options && part.options.length >= 2
+            ? {
+                ...part,
+                options: shuffleDisplayList(
+                  part.options,
+                  seed === undefined ? undefined : `${id}-part-${pi}`,
+                ),
+              }
+            : part,
+        ),
+      };
+    }
+    case "ranking":
     case "ordering": {
       const items = question.items ?? [];
       if (items.length < 2) return question;

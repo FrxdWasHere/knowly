@@ -293,6 +293,9 @@ function withFallback<T>(value: T[], fallback: readonly T[]): T[] {
   return value.length > 0 ? value : [...fallback];
 }
 
+// Every declared question type (registry in lib/question-types.ts). This
+// whitelist gates persisted-blob repair, so it must list all 29 types or
+// exam-grade deck questions would be dropped on reload/restore.
 const QUESTION_TYPES = [
   "flashcard",
   "multiple-choice",
@@ -303,6 +306,26 @@ const QUESTION_TYPES = [
   "ordering",
   "matching",
   "word-bank",
+  "passage-set",
+  "cloze-passage",
+  "table-interpretation",
+  "chart-reading",
+  "multi-part",
+  "computation",
+  "error-spotting",
+  "sentence-correction",
+  "assertion-reason",
+  "case-set",
+  "source-analysis",
+  "diagram-labelling",
+  "odd-one-out",
+  "ranking",
+  "two-tier",
+  "confidence-mc",
+  "grid-selection",
+  "short-response",
+  "essay",
+  "practical-task",
 ] as const;
 const DIFFICULTIES = ["easy", "medium", "hard"] as const;
 
@@ -1691,6 +1714,7 @@ interface Ctx {
   updateExam: (id: string, patch: Partial<Exam>) => void;
   deleteExam: (id: string) => void;
   recordExamAttempt: (attempt: ExamAttempt) => void;
+  updateExamAttempt: (attempt: ExamAttempt) => void;
   resetAll: () => void;
   exportState: () => string;
   /**
@@ -2764,6 +2788,17 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     },
     [setState],
   );
+  // Self-marking after submit re-grades the same attempt in place, so the
+  // stored score/best-% include rubric marks instead of freezing at submit.
+  const updateExamAttempt = useCallback(
+    (attempt: ExamAttempt) => {
+      setState((s) => ({
+        ...s,
+        examAttempts: s.examAttempts.map((a) => (a.id === attempt.id ? attempt : a)),
+      }));
+    },
+    [setState],
+  );
 
   const deleteCourse = useCallback(
     (id: string) => {
@@ -3378,6 +3413,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       updateExam,
       deleteExam,
       recordExamAttempt,
+      updateExamAttempt,
       resetAll: () => {
         // The wipe confirmation says settings are deleted, so the
         // theme really goes: the account value returns to the default

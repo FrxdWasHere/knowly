@@ -62,40 +62,50 @@ export const questionSchema = z.object({
   hint: z.string().optional(),
   tags: z.array(z.string().max(200)).max(100).optional(),
   items: z.array(z.string().max(5000)).max(100).optional(),
-  pairs: z.array(z.object({ left: z.string(), right: z.string() })).optional(),
+  pairs: z
+    .array(z.object({ left: z.string().max(5000), right: z.string().max(5000) }))
+    .max(100)
+    .optional(),
   blanks: z.array(z.string().max(5000)).max(100).optional(),
   wordBank: z.array(z.string().max(5000)).max(200).optional(),
   stimulus: z.string().max(50000).optional(),
   stimulusTable: z
-    .object({ columns: z.array(z.string()), rows: z.array(z.array(z.string())) })
+    .object({
+      columns: z.array(z.string().max(500)).max(20),
+      rows: z.array(z.array(z.string().max(2000)).max(20)).max(100),
+    })
     .optional(),
   stimulusChart: z
     .object({
       chartType: z.enum(["bar", "line", "pie"]),
-      labels: z.array(z.string()),
-      values: z.array(z.number()),
-      unit: z.string().optional(),
+      labels: z.array(z.string().max(500)).max(50),
+      values: z.array(z.number().finite()).max(50),
+      unit: z.string().max(100).optional(),
     })
     .optional(),
   numeric: z
     .object({
-      value: z.number(),
-      tolerance: z.number().min(0).optional(),
-      unit: z.string().optional(),
+      value: z.number().finite(),
+      tolerance: z.number().finite().min(0).optional(),
+      unit: z.string().max(100).optional(),
     })
     .optional(),
-  rubric: z.array(z.object({ criterion: z.string(), points: z.number().positive() })).optional(),
+  rubric: z
+    .array(z.object({ criterion: z.string().max(2000), points: z.number().positive().max(1000) }))
+    .max(50)
+    .optional(),
   parts: z
     .array(
       z.object({
-        id: z.string().optional(),
-        label: z.string(),
-        question: z.string(),
-        answer: z.string(),
-        options: z.array(z.string()).optional(),
-        points: z.number().positive().optional(),
+        id: z.string().max(200).optional(),
+        label: z.string().max(50),
+        question: z.string().max(20000),
+        answer: z.string().max(20000),
+        options: z.array(z.string().max(5000)).max(50).optional(),
+        points: z.number().positive().max(1000).optional(),
       }),
     )
+    .max(50)
     .optional(),
   points: z.number().positive().max(1000).optional(),
   assertion: z.string().max(20000).optional(),
@@ -103,14 +113,21 @@ export const questionSchema = z.object({
   diagram: z.string().max(20000).optional(),
   grid: z
     .object({
-      rows: z.array(z.string()).min(1),
-      columns: z.array(z.string()).min(1),
-      correct: z.array(z.string()).min(1),
+      rows: z.array(z.string().max(500)).min(1).max(50),
+      columns: z.array(z.string().max(500)).min(1).max(50),
+      correct: z.array(z.string().max(1000)).min(1).max(2500),
     })
     .optional(),
-  checklist: z.array(z.object({ step: z.string(), points: z.number().positive() })).optional(),
+  checklist: z
+    .array(z.object({ step: z.string().max(2000), points: z.number().positive().max(1000) }))
+    .max(100)
+    .optional(),
   tier2: z
-    .object({ question: z.string(), options: z.array(z.string()).min(2), answer: z.string() })
+    .object({
+      question: z.string().max(20000),
+      options: z.array(z.string().max(5000)).min(2).max(50),
+      answer: z.string().max(5000),
+    })
     .optional(),
   tutor: z
     .object({
@@ -124,6 +141,15 @@ export const questionSchema = z.object({
 });
 
 type RawQuestion = z.infer<typeof questionSchema>;
+
+/** The fixed verdicts an assertion-reason answer must use (input + print offer exactly these). */
+export const ASSERTION_REASON_VERDICTS = [
+  "Both true, and the reason correctly explains the assertion",
+  "Both true, but the reason does not explain the assertion",
+  "Assertion true, reason false",
+  "Assertion false, reason true",
+  "Both false",
+] as const;
 
 /** Turns a validated raw payload into a Question, collecting per-type problems. */
 function buildQuestion(
@@ -361,6 +387,10 @@ function buildQuestion(
     case "assertion-reason": {
       if (!q.assertion?.trim() || !q.reason?.trim())
         errors.push(`questions[${i}]: assertion-reason needs both assertion and reason.`);
+      if (!ASSERTION_REASON_VERDICTS.includes(answer as (typeof ASSERTION_REASON_VERDICTS)[number]))
+        errors.push(
+          `questions[${i}]: assertion-reason answer must be exactly one of: ${ASSERTION_REASON_VERDICTS.join(" / ")}.`,
+        );
       break;
     }
     case "diagram-labelling": {
@@ -465,6 +495,31 @@ function buildQuestion(
   };
   built.answer = canonicalAnswer(built);
   return built;
+}
+
+/**
+ * Validates a raw question list through the same schema + per-type rules as
+ * deck import. Exam import uses this so untrusted exam JSON meets the same
+ * trust boundary as decks (allowlisted fields, caps, canonical answers).
+ */
+export function validateQuestionList(rawQuestions: unknown[]): {
+  questions: Question[];
+  errors: string[];
+  warnings: string[];
+} {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const questions: Question[] = [];
+  rawQuestions.forEach((raw, i) => {
+    const parsed = questionSchema.safeParse(raw);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues)
+        errors.push(`questions[${i}].${issue.path.join(".")}: ${issue.message}`);
+      return;
+    }
+    questions.push(buildQuestion(parsed.data, i, errors, warnings, parsed.data.id || uid()));
+  });
+  return { questions, errors, warnings };
 }
 
 export const deckSchema = z.object({

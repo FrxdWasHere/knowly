@@ -177,3 +177,79 @@ describe("new types validate in decks too (across the app)", () => {
     expect(result.deck?.questions).toHaveLength(3);
   });
 });
+
+describe("gauntlet blocker regressions", () => {
+  it("exam import rejects malformed nested fields and unknown themes safely", () => {
+    const bad = validateExamJson(
+      JSON.stringify({
+        title: "Bad",
+        theme: "not-a-theme",
+        sections: [
+          {
+            title: "A",
+            questions: [
+              {
+                type: "table-interpretation",
+                question: "Read the table",
+                answer: "x",
+                options: ["x", "y"],
+                stimulusTable: { columns: "nope", rows: [] },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(bad.ok).toBe(false);
+    const normalized = normalizeExam({ title: "T", theme: "nope", sections: [] });
+    expect(normalized?.theme).toBe("classic");
+  });
+  it("exam import enforces per-type rules and assigns a fresh id", () => {
+    const result = validateExamJson(
+      JSON.stringify({
+        id: "exam-existing",
+        title: "T",
+        sections: [
+          {
+            title: "A",
+            questions: [{ type: "computation", question: "2+2?", answer: "4" }],
+          },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(false);
+    const ok = validateExamJson(SAMPLE_EXAM_JSON);
+    expect(ok.ok).toBe(true);
+    expect(ok.exam?.id).not.toBe("exam-existing");
+  });
+  it("unknown fields are stripped, not smuggled into stored exams", () => {
+    const exam = normalizeExam({
+      title: "T",
+      potatoMode: true,
+      sections: [
+        {
+          title: "A",
+          questions: [
+            {
+              type: "multiple-choice",
+              question: "Q?",
+              answer: "A",
+              options: ["A", "B"],
+              potatoMode: true,
+            },
+          ],
+        },
+      ],
+    });
+    expect(JSON.stringify(exam)).not.toContain("potatoMode");
+  });
+  it("fraction grading never exceeds 1 with duplicate selections", () => {
+    const grid = q({
+      type: "grid-selection",
+      grid: { rows: ["Whale"], columns: ["Mammal", "Fish"], correct: ["Whale × Mammal"] },
+    });
+    expect(gradeQuestionFraction(grid, JSON.stringify(["Whale × Mammal", "Whale × Mammal"]))).toBe(
+      1,
+    );
+  });
+});

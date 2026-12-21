@@ -210,7 +210,7 @@ export function checkInteractive(q: Question, given: string): boolean {
       correct.every((option) => selectedSet.has(option))
     );
   }
-  if (q.type === "matching") {
+  if (q.type === "matching" || q.type === "diagram-labelling") {
     const toMap = (s: string) =>
       new Map(
         s

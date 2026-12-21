@@ -16,6 +16,7 @@ export const ASSERTION_REASON_OPTIONS = [
   "Both true, but the reason does not explain the assertion",
   "Assertion true, reason false",
   "Assertion false, reason true",
+  "Both false",
 ];
 
 function Stimulus({ question }: { question: Question }) {
@@ -90,6 +91,7 @@ function Stimulus({ question }: { question: Question }) {
 
 function ChoiceList({
   name,
+  label,
   options,
   value,
   onChange,
@@ -98,6 +100,7 @@ function ChoiceList({
   answer,
 }: {
   name: string;
+  label?: string;
   options: string[];
   value: string;
   onChange: (v: string) => void;
@@ -106,7 +109,7 @@ function ChoiceList({
   answer?: string;
 }) {
   return (
-    <div className="space-y-1" role="radiogroup" aria-label="Answer choices">
+    <div className="space-y-1" role="radiogroup" aria-label={label ?? "Answer choices"}>
       {options.map((option, i) => (
         <label
           key={option}
@@ -173,6 +176,7 @@ export function ExamGradeInput({
               {part.options?.length ? (
                 <ChoiceList
                   name={`${question.id}-${part.id}`}
+                  label={part.question}
                   options={part.options}
                   value={parts[i] ?? ""}
                   disabled={disabled}
@@ -194,7 +198,7 @@ export function ExamGradeInput({
                     next[i] = e.target.value;
                     onChange(next.join(" | "));
                   }}
-                  className="mt-1 min-h-11 w-full border-b border-current/40 bg-transparent px-1 py-2 outline-none focus:border-current"
+                  className="mt-1 min-h-11 w-full border-b border-current/40 bg-transparent px-1 py-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current focus:border-current"
                 />
               )}
             </div>
@@ -219,7 +223,7 @@ export function ExamGradeInput({
                     next[i] = e.target.value;
                     onChange(next.join(" | "));
                   }}
-                  className="mx-1 min-h-11 w-28 border-b border-current/50 bg-transparent px-1 text-center outline-none focus:border-current"
+                  className="mx-1 min-h-11 w-28 border-b border-current/50 bg-transparent px-1 text-center outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current focus:border-current"
                 />
               )}
             </span>
@@ -235,6 +239,7 @@ export function ExamGradeInput({
           <Stimulus question={question} />
           <ChoiceList
             name={question.id}
+            label={question.question}
             options={
               question.type === "error-spotting" ? (question.options ?? []) : shuffledOptions
             }
@@ -260,6 +265,7 @@ export function ExamGradeInput({
           <div className="mt-3">
             <ChoiceList
               name={question.id}
+              label={question.question}
               options={ASSERTION_REASON_OPTIONS}
               value={value}
               onChange={onChange}
@@ -279,9 +285,9 @@ export function ExamGradeInput({
               value={value}
               disabled={disabled}
               inputMode="decimal"
-              aria-label="Numeric answer"
+              aria-label={`Numeric answer: ${question.question}`}
               onChange={(e) => onChange(e.target.value)}
-              className="min-h-11 w-full max-w-xs border-b border-current/40 bg-transparent px-1 py-2 outline-none focus:border-current"
+              className="min-h-11 w-full max-w-xs border-b border-current/40 bg-transparent px-1 py-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current focus:border-current"
             />
             {question.numeric?.unit && <span className="opacity-70">{question.numeric.unit}</span>}
           </div>
@@ -298,9 +304,9 @@ export function ExamGradeInput({
             value={value}
             disabled={disabled}
             rows={rows}
-            aria-label="Your answer"
+            aria-label={`Your answer: ${question.question}`}
             onChange={(e) => onChange(e.target.value)}
-            className="w-full border-b border-current/30 bg-transparent px-1 py-2 leading-8 outline-none focus:border-current"
+            className="w-full border-b border-current/30 bg-transparent px-1 py-2 leading-8 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current focus:border-current"
           />
           {question.rubric && (
             <div className="mt-2 text-sm opacity-80">
@@ -370,6 +376,7 @@ export function ExamGradeInput({
           <Stimulus question={question} />
           <ChoiceList
             name={question.id}
+            label={question.question}
             options={shuffledOptions}
             value={parts[0] ?? ""}
             disabled={disabled}
@@ -384,7 +391,7 @@ export function ExamGradeInput({
               disabled={disabled}
               rows={2}
               onChange={(e) => onChange(`${parts[0] ?? ""} | ${e.target.value}`)}
-              className="mt-1 w-full border-b border-current/30 bg-transparent px-1 py-2 leading-7 outline-none focus:border-current"
+              className="mt-1 w-full border-b border-current/30 bg-transparent px-1 py-2 leading-7 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current focus:border-current"
             />
           </label>
         </div>
@@ -445,6 +452,7 @@ export function ExamGradeInput({
           <Stimulus question={question} />
           <ChoiceList
             name={`${question.id}-tier1`}
+            label={question.question}
             options={shuffledOptions}
             value={parts[0] ?? ""}
             disabled={disabled}
@@ -459,6 +467,7 @@ export function ExamGradeInput({
               </p>
               <ChoiceList
                 name={`${question.id}-tier2`}
+                label={question.tier2.question}
                 options={question.tier2.options}
                 value={parts[1] ?? ""}
                 disabled={disabled}
@@ -476,6 +485,7 @@ export function ExamGradeInput({
           <Stimulus question={question} />
           <ChoiceList
             name={question.id}
+            label={question.question}
             options={shuffledOptions}
             value={parts[0] ?? ""}
             disabled={disabled}

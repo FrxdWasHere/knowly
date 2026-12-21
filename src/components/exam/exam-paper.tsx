@@ -59,7 +59,8 @@ export function ExamPaper({
       data-exam-theme={theme}
       aria-label={`${exam.title} exam paper`}
     >
-      <header className="border-b-2 border-current pb-4 text-center">
+      {/* div, not header: global print CSS hides <header> (app chrome) */}
+      <div className="border-b-2 border-current pb-4 text-center">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] opacity-70">
           {exam.subject}
         </p>
@@ -86,7 +87,7 @@ export function ExamPaper({
         {exam.timeLimitMinutes && (
           <p className="mt-2 text-sm opacity-80">Time allowed: {exam.timeLimitMinutes} minutes</p>
         )}
-      </header>
+      </div>
 
       {exam.instructions && (
         <section aria-label="Instructions" className="mt-5 text-[15px] leading-7">
@@ -112,7 +113,14 @@ export function ExamPaper({
               const item = itemById.get(q.id);
               const points = q.points ?? 1;
               return (
-                <li key={q.id} className="break-inside-avoid">
+                <li
+                  key={q.id}
+                  className={
+                    q.type === "essay" || q.parts?.length || q.stimulus
+                      ? "break-inside-auto"
+                      : "break-inside-avoid"
+                  }
+                >
                   <div className="flex items-start justify-between gap-4">
                     <p className="text-[15px] font-medium leading-7">
                       <span className="font-bold">{number}.</span> <MathText text={q.question} />
@@ -121,7 +129,9 @@ export function ExamPaper({
                   </div>
                   <div className="mt-2 pl-6">
                     {mode === "paper" && !showAnswerKey ? (
-                      <PrintAnswerSpace question={shuffleQuestionDisplay(q, seed ?? `print-${exam.id}`)} />
+                      <PrintAnswerSpace
+                        question={shuffleQuestionDisplay(q, seed ?? `print-${exam.id}`)}
+                      />
                     ) : (
                       <ExamQuestionInput
                         question={q}
@@ -152,23 +162,28 @@ export function ExamPaper({
                             <MathText text={q.explanation} />
                           </p>
                         )}
-                        {(q.rubric?.length || q.type === "flashcard") && onSelfMark && (
-                          <label className="mt-2 flex items-center gap-2">
-                            Self-mark:
-                            <input
-                              type="range"
-                              min={0}
-                              max={100}
-                              value={Math.round((selfMarks?.[q.id] ?? 0) * 100)}
-                              onChange={(e) => onSelfMark(q.id, Number(e.target.value) / 100)}
-                              aria-label={`Self-mark for question ${number}`}
-                              className="min-h-11"
-                            />
-                            <span className="tabular-nums">
-                              {Math.round((selfMarks?.[q.id] ?? 0) * points * 10) / 10} / {points}
-                            </span>
-                          </label>
-                        )}
+                        {(q.rubric?.length ||
+                          q.type === "flashcard" ||
+                          q.type === "essay" ||
+                          q.type === "short-response" ||
+                          q.type === "odd-one-out") &&
+                          onSelfMark && (
+                            <label className="mt-2 flex items-center gap-2">
+                              Self-mark:
+                              <input
+                                type="range"
+                                min={0}
+                                max={100}
+                                value={Math.round((selfMarks?.[q.id] ?? 0) * 100)}
+                                onChange={(e) => onSelfMark(q.id, Number(e.target.value) / 100)}
+                                aria-label={`Self-mark for question ${number}`}
+                                className="min-h-11"
+                              />
+                              <span className="tabular-nums">
+                                {Math.round((selfMarks?.[q.id] ?? 0) * points * 10) / 10} / {points}
+                              </span>
+                            </label>
+                          )}
                       </div>
                     )}
                   </div>
@@ -312,6 +327,7 @@ function PrintAnswerSpaceInner({
           "Both true, but the reason does not explain the assertion",
           "Assertion true, reason false",
           "Assertion false, reason true",
+          "Both false",
         ].map((option, i) => (
           <p key={option}>
             <span className="mr-2 inline-block size-3.5 rounded-full border border-current align-middle" />
@@ -424,6 +440,49 @@ function PrintAnswerSpaceInner({
             <MathText text={item} />
           </p>
         ))}
+      </div>
+    );
+  }
+  if (question.type === "matching") {
+    // Display copy already shuffled both sides (shuffleQuestionDisplay).
+    return (
+      <div className="grid gap-6 text-[15px] leading-7 sm:grid-cols-2">
+        <div className="space-y-2">
+          {(question.pairs ?? []).map((pair, i) => (
+            <p key={pair.left}>
+              <span className="font-semibold">{i + 1}.</span> <MathText text={pair.left} />{" "}
+              <span className="inline-block w-16 border-b border-current/50 align-baseline" />
+            </p>
+          ))}
+        </div>
+        <div className="space-y-2">
+          {(question.pairs ?? []).map((pair, i) => (
+            <p key={pair.right}>
+              <span className="font-semibold">{String.fromCharCode(65 + i)}.</span>{" "}
+              <MathText text={pair.right} />
+            </p>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (question.type === "word-bank") {
+    const pool = question.wordBank?.length ? question.wordBank : (question.blanks ?? []);
+    return (
+      <div className="space-y-3 text-[15px] leading-8">
+        <p className="border border-current/30 px-3 py-2">
+          <span className="font-semibold">Word bank:</span> {pool.join(" · ")}
+        </p>
+        <p>
+          {question.question.split("___").map((segment, i, all) => (
+            <span key={i}>
+              <MathText text={segment} />
+              {i < all.length - 1 && (
+                <span className="mx-1 inline-block w-28 border-b border-current/60 align-baseline" />
+              )}
+            </span>
+          ))}
+        </p>
       </div>
     );
   }
