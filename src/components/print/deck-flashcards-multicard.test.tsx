@@ -918,7 +918,7 @@ describe("matching shuffle — lefts AND rights, front/back/DOCX agreeing", () =
     for (const pair of question.pairs!) {
       const letter = matchingRightLetter(pair.right, display);
       const line = new RegExp(
-        `<span>${pair.left}</span>\\s+→\\s+<span[^>]*>${letter}\\.</span>\\s+<span>${pair.right}</span>`,
+        `<span[^>]*>${pair.left}</span>\\s+→\\s+<span[^>]*>${letter}\\.</span>\\s+<span[^>]*>${pair.right}</span>`,
       );
       const pos = back.search(line);
       expect(pos).toBeGreaterThan(-1);

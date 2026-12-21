@@ -290,7 +290,9 @@ describe("fronts — the question side", () => {
     // Rendered in the shuffled order, not the stored order. The option text
     // sits in its own MathText span, so match that — a bare indexOf would
     // hit the same digit inside the KaTeX question.
-    const positions = options.map((option) => markup.indexOf(`class="min-w-0">${option}</span>`));
+    const positions = options.map((option) =>
+      markup.indexOf(`class="whitespace-pre-line min-w-0">${option}</span>`),
+    );
     positions.forEach((position) => expect(position).toBeGreaterThan(-1));
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
     expect(options).not.toEqual(["3", "4", "5", "6"]);
@@ -385,15 +387,15 @@ describe("backs — the answer side", () => {
     const markup = renderSide(allTypesDeck(), 8, "back");
     // The sheet header still shows the raw question (with its blanks); the
     // answer body below it must have every blank filled, in bold.
-    expect(markup).toContain("<strong><span>Jupiter</span></strong>");
-    expect(markup).toContain("<strong><span>Mars</span></strong>");
+    expect(markup).toContain('<strong><span class="whitespace-pre-line">Jupiter</span></strong>');
+    expect(markup).toContain('<strong><span class="whitespace-pre-line">Mars</span></strong>');
     expect(answerPart(markup)).not.toContain("___");
     expect(markup).toContain("largest planet");
   });
 
   it("fill-blank back puts the answer in place of the blank", () => {
     const markup = renderSide(allTypesDeck(), 4, "back");
-    expect(markup).toContain("<strong><span>Paris</span></strong>");
+    expect(markup).toContain('<strong><span class="whitespace-pre-line">Paris</span></strong>');
     expect(answerPart(markup)).not.toContain("___");
     expect(markup).toContain("capital of France is");
   });
@@ -413,8 +415,10 @@ describe("backs — the answer side", () => {
       }),
     ]);
     const markup = renderSide(deck, 0, "back");
-    expect(markup).toContain("<strong><span>mitochondria</span></strong>");
-    expect(markup).toContain("<strong><span>cell</span></strong>");
+    expect(markup).toContain(
+      '<strong><span class="whitespace-pre-line">mitochondria</span></strong>',
+    );
+    expect(markup).toContain('<strong><span class="whitespace-pre-line">cell</span></strong>');
     expect(answerPart(markup)).not.toContain("___");
   });
 
