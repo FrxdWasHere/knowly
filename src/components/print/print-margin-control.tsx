@@ -35,9 +35,11 @@ const SIDES = [
 export function MarginControl({
   value,
   onChange,
+  id = "print-margin-mm",
 }: {
   value: PrintMarginsMm;
   onChange: (margins: PrintMarginsMm) => void;
+  id?: string;
 }) {
   const uniform = marginsAreUniform(value);
   const activePreset = uniform === null ? "custom" : printMarginPresetId(uniform);
@@ -103,12 +105,12 @@ export function MarginControl({
         </button>
       </div>
       <div className="mt-2 flex items-center gap-2">
-        <Label htmlFor="print-margin-mm" className="text-xs">
+        <Label htmlFor={id} className="text-xs">
           Custom margin
         </Label>
         <Input
           ref={inputRef}
-          id="print-margin-mm"
+          id={id}
           type="number"
           min={PRINT_MARGIN_SIDE_MIN_MM}
           max={PRINT_MARGIN_SIDE_MAX_MM}

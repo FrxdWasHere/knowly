@@ -62,6 +62,7 @@ import {
   type FlashcardSubset,
 } from "@/components/print/deck-flashcards";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
+import { PrintBasePanel, usePrintBaseSync } from "@/components/print/print-base-panel";
 import { MarginControl } from "@/components/print/print-margin-control";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
@@ -496,6 +497,16 @@ export function DeckFlashcardsStudio({
   const [initialLoad] = useState(loadOptionsSync);
   const [options, setOptions] = useState<DeckFlashcardsOptions>(initialLoad.options);
   const [optionsHydrated, setOptionsHydrated] = useState(initialLoad.foundLocalRecord);
+  const patchBaseRaw = usePrintBaseSync(options, setOptions, {
+    paper: false,
+    orientation: false,
+    customPaper: false,
+    margins: false,
+  });
+  const patchBase = (partial: Parameters<typeof patchBaseRaw>[0]) => {
+    patchBaseRaw(partial);
+    if (partial.theme) updateSettings({ documentTheme: partial.theme });
+  };
   const optionsEditedRef = useRef(false);
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
   const [docxWorking, setDocxWorking] = useState(false);
@@ -1112,6 +1123,7 @@ export function DeckFlashcardsStudio({
           <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] print:block">
             <div className="space-y-6 self-start print-hide lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 lg:pb-1">
               {sidebarTop}
+              <PrintBasePanel value={options} onPatch={patchBase} idPrefix="flashcard" capabilities={{ paper: false, orientation: false, customPaper: false, margins: false }} />
               <div className="panel space-y-5 p-6">
                 {/* Phase 6 studio chrome: docked controls rail header.
                     Screen only (the rail is print-hide); print output
