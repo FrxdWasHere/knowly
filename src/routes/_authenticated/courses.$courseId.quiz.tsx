@@ -82,6 +82,19 @@ function CourseQuizPage() {
   const timeLimitSeconds = selected?.timeLimitMinutes
     ? Math.max(1, Math.round(selected.timeLimitMinutes * 60))
     : null;
+  // The current question may be absent (empty filtered pool, or the pool
+  // shrank under the cursor on reload) — every hook must still run in the
+  // same order, so this memo lives above the conditional returns below.
+  const current = questions[index] as Question | undefined;
+  // One shuffled display copy per question per attempt: multiple-choice
+  // options render from this, and multiple-select gets the same order via
+  // InteractiveQuestion. Grading is by option text (checkAnswer in
+  // submit), so the display copy grades identically.
+  const displayQuestion = useMemo(
+    () => (current ? shuffleQuestionChoices(current) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [current?.id, index, attempt],
+  );
 
   useEffect(() => {
     if (!course || !questions.length || !timeLimitSeconds || result) {
@@ -150,22 +163,14 @@ function CourseQuizPage() {
   }
 
   const total = questions.length;
-  const current = questions[index];
-  // One shuffled display copy per question per attempt: multiple-choice
-  // options render from this, and multiple-select gets the same order via
-  // InteractiveQuestion. Grading is by option text (checkAnswer in
-  // submit), so the display copy grades identically.
-  const displayQuestion = useMemo(
-    () => shuffleQuestionChoices(current),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [current.id, index, attempt],
-  );
-  const interactive = isInteractive(current.type);
-  const canSubmit = interactive
-    ? isInteractiveComplete(current, value)
-    : ["flashcard"].includes(current.type)
-      ? true
-      : value.trim().length > 0;
+  const interactive = current ? isInteractive(current.type) : false;
+  const canSubmit = !current
+    ? false
+    : interactive
+      ? isInteractiveComplete(current, value)
+      : ["flashcard"].includes(current.type)
+        ? true
+        : value.trim().length > 0;
 
   const finishAssessment = (
     finalAnswers: { question: Question; given: string; correct: boolean }[],
@@ -258,6 +263,7 @@ function CourseQuizPage() {
   };
 
   const submit = (forced?: boolean) => {
+    if (!current) return;
     const correct = forced ?? checkAnswer(current, value);
     const nextAnswers = [...answers, { question: current, given: value, correct }];
     if (index + 1 < total) {
@@ -270,7 +276,7 @@ function CourseQuizPage() {
   };
 
   autoFinishRef.current = () => {
-    const currentCorrect = canSubmit ? checkAnswer(current, value) : false;
+    const currentCorrect = current && canSubmit ? checkAnswer(current, value) : false;
     const remaining = questions.slice(index).map((question, offset) => ({
       question,
       given: offset === 0 ? value : "",
@@ -355,6 +361,29 @@ function CourseQuizPage() {
               </Link>
             </Button>
           </div>
+        </div>
+      </AppPage>
+    );
+  }
+
+  if (!current || !displayQuestion) {
+    // The pool shrank under the cursor (e.g. questions changed on reload):
+    // say so instead of rendering a question that is no longer there.
+    return (
+      <AppPage>
+        <PageHeader
+          title={selected?.title || "Course quiz"}
+          description="This assessment changed while you were taking it, and the current question is no longer available."
+          action={
+            <Button asChild variant="outline">
+              <Link to="/courses/$courseId" params={{ courseId: course.id }}>
+                <ArrowLeft className="size-4" /> Back to course
+              </Link>
+            </Button>
+          }
+        />
+        <div className="empty-state p-10! text-sm">
+          Head back to the course and start the assessment again.
         </div>
       </AppPage>
     );

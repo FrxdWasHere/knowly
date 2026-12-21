@@ -15,9 +15,8 @@
  *    formula; it only re-derives totals from stored answers for display.
  */
 import { seededShuffle } from "@/lib/question-display";
-import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import { XP_PER_ANSWER, XP_PER_CORRECT } from "@/lib/gamification";
-import type { Question } from "@/lib/types";
+import type { Question, QuestionType } from "@/lib/types";
 import { rankRoomPlayers, type RoomPlayerState } from "@/lib/social/room-logic";
 import type { LiveRoomPlayer } from "@/lib/social/types";
 
@@ -38,25 +37,58 @@ export function liveRoomJoinUrl(origin: string, code: string): string {
 }
 
 /**
- * Derive the room's question list from the shared snapshot's questions.
+ * The only types a live room may ask: the pre-Proper-Exams raceable set.
  *
- * Flashcards are excluded: they are self-graded ("Got it / Missed it"),
- * which cannot be raced fairly, so a room can never ask one. The
- * self-marked rubric types (essay / short-response / practical-task)
- * are excluded for the same reason: live scoring is binary, and an
- * essay routed through checkAnswer scores zero for everyone. The
- * remaining questions are deterministically shuffled with the room seed
- * and the first `count` are taken — every client with the same snapshot
- * and seed derives the identical list.
+ * Cross-version agreement (CodeRabbit PR #94 round 2, A2): the room
+ * records a snapshot token, a seed and a count — not the sequence — so
+ * every participant derives the sequence locally from the snapshot.
+ * A v9 client drops the twenty exam-grade types when building its
+ * viewer deck (unknown types fail its schema); a v10 client keeps the
+ * auto-graded ones. If those entered the pool, mixed-version players
+ * would derive different questions for the same round index, and
+ * answers are submitted by index, so the mismatch is undetectable.
+ * Restricting the pool to types every supported client retains makes
+ * all versions derive the identical sequence: v10 filters here (and
+ * the host strips the snapshot itself, see live-snapshot.ts), v9 has
+ * already dropped the rest. Flashcards (self-graded) and the
+ * self-marked rubric types stay out for the original reason too:
+ * live scoring is binary. Revisit only when the room records a fixed
+ * sequence or enforces a minimum client version.
+ */
+export const LIVE_ROOM_QUESTION_TYPES: readonly QuestionType[] = [
+  "multiple-choice",
+  "multiple-select",
+  "true-false",
+  "fill-blank",
+  "short-answer",
+  "ordering",
+  "matching",
+  "word-bank",
+];
+
+export function isLiveRoomQuestionType(type: QuestionType): boolean {
+  return LIVE_ROOM_QUESTION_TYPES.includes(type);
+}
+
+/** Questions every client version agrees a room may ask, in snapshot order. */
+export function liveRoomEligibleQuestions(questions: readonly Question[]): Question[] {
+  return questions.filter((q) => isLiveRoomQuestionType(q.type));
+}
+
+/**
+ * Derive the room's question list from the shared snapshot's questions.
+ * The eligible pool (above) is deterministically shuffled with the room
+ * seed and the first `count` are taken — every client with the same
+ * snapshot and seed derives the identical list. The host runs this same
+ * function to fix `question_count`, so the count can never exceed the
+ * pool any participant derives.
  */
 export function selectRoomQuestions(
   questions: readonly Question[],
   seed: string,
   count: number,
 ): { questions: Question[]; excludedFlashcardCount: number } {
-  const playable = questions.filter(
-    (q) => q.type !== "flashcard" && !isSelfMarkedQuestionType(q.type),
-  );
+  const playable = liveRoomEligibleQuestions(questions);
   const shuffled = seededShuffle(playable, seed);
   return {
     questions: shuffled.slice(0, Math.max(0, count)),

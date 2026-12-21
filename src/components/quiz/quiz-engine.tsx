@@ -135,6 +135,31 @@ type QuizFeedback = {
   given?: string;
 };
 
+/**
+ * Drops self-marked (rubric) questions from a saved session being resumed
+ * into this binary-scored engine, remapping pool, cursor and saved answers
+ * together: filtering the pool alone would leave `currentIndex` pointing
+ * past the end (saved [A, essay, B] at index 2 → pool [A, B], index 2) and
+ * keep an essay's answer in the binary tally. The cursor lands on the
+ * first eligible question at or after the saved position. With no
+ * exclusions the session is returned unchanged.
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper, exported for its regression test
+export function remapSavedQuizSession(session: SavedQuizSession): SavedQuizSession {
+  const pool = session.pool.filter((q) => !isSelfMarkedQuestionType(q.type));
+  if (pool.length === session.pool.length) return session;
+  const cursor = Number.isFinite(session.currentIndex)
+    ? Math.min(Math.max(0, session.currentIndex), session.pool.length)
+    : 0;
+  return {
+    ...session,
+    pool,
+    answers: session.answers.filter((a) => !isSelfMarkedQuestionType(a.type)),
+    currentIndex: session.pool.slice(0, cursor).filter((q) => !isSelfMarkedQuestionType(q.type))
+      .length,
+  };
+}
+
 export function QuizEngine({
   exam = false,
   initialDeckId,
@@ -320,9 +345,12 @@ export function QuizEngine({
   };
 
   const resume = (session: SavedQuizSession) => {
-    setConfig(session.config);
-    setResumeSession(session);
-    setPool(binaryPool(session.pool));
+    // Pool, cursor and saved answers are remapped together so dropping
+    // self-marked questions cannot strand the cursor out of range.
+    const remapped = remapSavedQuizSession(session);
+    setConfig(remapped.config);
+    setResumeSession(remapped);
+    setPool(remapped.pool);
     setPhase("running");
   };
 

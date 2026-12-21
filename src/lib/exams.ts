@@ -155,6 +155,31 @@ function normalizeQuestion(raw: unknown): Question | null {
   } as Question;
 }
 
+/**
+ * Split candidate questions by the persisted-paper rules — the exact
+ * `normalizeQuestion` repair `normalizeExam` applies on reload/restore.
+ * A restored deck can hold questions the deck reader accepted but the
+ * exam schema rejects (e.g. a prompt over the 20,000-char cap); copying
+ * those into a paper meant the paper silently lost them on reload,
+ * under the same exam ID, after it may already have been sat
+ * (CodeRabbit PR #94 round 2, A1). Builders therefore keep only the
+ * normalised form, so the paper sat is byte-for-byte the paper that
+ * reloads, and callers can tell the learner what was left out.
+ */
+export function partitionPersistableExamQuestions(questions: readonly Question[]): {
+  usable: Question[];
+  excluded: Question[];
+} {
+  const usable: Question[] = [];
+  const excluded: Question[] = [];
+  for (const question of questions) {
+    const normalized = normalizeQuestion(question);
+    if (normalized) usable.push(normalized);
+    else excluded.push(question);
+  }
+  return { usable, excluded };
+}
+
 function normalizeSection(raw: unknown, index: number): ExamSection | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const s = raw as Partial<ExamSection>;
@@ -418,11 +443,15 @@ export interface DeckExamOptions {
  * at sitting/print time, never baked into the stored exam.
  */
 export function buildExamFromDeck(deck: Deck, options: DeckExamOptions): Exam {
-  let pool = deck.questions.filter(
+  const filtered = deck.questions.filter(
     (q) =>
       (!options.types?.length || options.types.includes(q.type)) &&
       (!options.difficulties?.length || options.difficulties.includes(q.difficulty)),
   );
+  // Persisted-paper rules before the first sitting (A1): questions the
+  // exam reader would drop on reload never enter the paper. The dialog
+  // surfaces the same partition's `excluded` list to the learner.
+  let pool = partitionPersistableExamQuestions(filtered).usable;
   if (options.shuffle !== false) pool = shuffleArray(pool);
   const picked = pool
     .slice(0, Math.min(MAX_EXAM_QUESTIONS, Math.max(1, options.count)))
@@ -432,10 +461,11 @@ export function buildExamFromDeck(deck: Deck, options: DeckExamOptions): Exam {
       points: q.points ?? 1,
     }));
   return createExam({
-    title: options.title?.trim() || `${deck.title} — Exam`,
-    subject: deck.subject,
-    description: deck.description,
-    tags: [...deck.tags],
+    // Same caps normalizeExam applies, so the header cannot change on reload.
+    title: (options.title?.trim() || `${deck.title} — Exam`).slice(0, 500),
+    subject: deck.subject.slice(0, 200),
+    description: deck.description?.slice(0, 10000),
+    tags: [...deck.tags].slice(0, 100),
     timeLimitMinutes: options.timeLimitMinutes,
     sections: [{ id: createId("exs"), title: "Section A", questions: picked }],
     source: { kind: "deck", id: deck.id, title: deck.title },
@@ -454,7 +484,7 @@ export function courseExamQuestions(course: Course): Question[] {
 }
 
 export function buildExamFromCourse(course: Course, count = 30): Exam {
-  const picked = shuffleArray(courseExamQuestions(course))
+  const picked = shuffleArray(partitionPersistableExamQuestions(courseExamQuestions(course)).usable)
     .slice(0, Math.min(MAX_EXAM_QUESTIONS, Math.max(0, count)))
     .map((q) => ({ ...q, id: createId("q"), points: q.points ?? 1 }));
   return createExam({
@@ -467,7 +497,7 @@ export function buildExamFromCourse(course: Course, count = 30): Exam {
 }
 
 export function buildExamFromModule(mod: Module, count = 30): Exam {
-  const picked = shuffleArray(mod.questions)
+  const picked = shuffleArray(partitionPersistableExamQuestions(mod.questions).usable)
     .slice(0, Math.min(MAX_EXAM_QUESTIONS, Math.max(0, count)))
     .map((q) => ({ ...q, id: createId("q"), points: q.points ?? 1 }));
   return createExam({

@@ -6,6 +6,7 @@ import {
   buildSampleExam,
   examStats,
   normalizeExam,
+  partitionPersistableExamQuestions,
   validateExamJson,
   SAMPLE_EXAM_JSON,
 } from "./exams";
@@ -392,5 +393,37 @@ describe("CodeRabbit PR #94 regressions", () => {
       },
     ]);
     expect(errors.join(" ")).toContain("aren't in the grid");
+  });
+});
+
+describe("CodeRabbit PR #94 round 2 (A1)", () => {
+  it("deck-to-exam excludes questions the persisted-paper reader would drop", () => {
+    // A restored deck can hold a prompt past the exam schema's cap; the
+    // builder must leave it out up front instead of the paper changing
+    // under the same ID on reload.
+    const overLong = q({ id: "long", question: "x".repeat(20001) });
+    const fine = q({ id: "fine", question: "Fine?", options: ["A", "B"] });
+    const partition = partitionPersistableExamQuestions([overLong, fine]);
+    expect(partition.excluded.map((entry) => entry.id)).toEqual(["long"]);
+    expect(partition.usable).toHaveLength(1);
+
+    const deck: Deck = {
+      id: "d1",
+      title: "Restored",
+      subject: "General",
+      color: "#000",
+      tags: [],
+      createdAt: 0,
+      favorite: false,
+      masteredIds: [],
+      bookmarks: [],
+      notes: {},
+      questions: [overLong, fine],
+    };
+    const built = buildExamFromDeck(deck, { count: 2, shuffle: false });
+    expect(built.sections[0].questions.map((entry) => entry.question)).toEqual(["Fine?"]);
+    // The paper sat is the paper that reloads.
+    const reloaded = normalizeExam(JSON.parse(JSON.stringify(built)));
+    expect(reloaded?.sections[0].questions).toEqual(built.sections[0].questions);
   });
 });

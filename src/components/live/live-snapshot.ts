@@ -33,7 +33,7 @@ import { createId } from "@/lib/id";
 import { buildDeckShareSnapshot, createViewerDeckCopy } from "@/lib/share-content";
 import { readSharedResource, saveShareLink } from "@/lib/share-links";
 import type { Deck, Question } from "@/lib/types";
-import { selectRoomQuestions } from "./live-room-logic";
+import { liveRoomEligibleQuestions, selectRoomQuestions } from "./live-room-logic";
 
 /**
  * Store a deck snapshot for a new room and return its id (a share-link
@@ -41,7 +41,17 @@ import { selectRoomQuestions } from "./live-room-logic";
  * save it; callers show the message and do not create the room.
  */
 export async function createRoomSnapshot(deck: Deck, ownerId: string): Promise<string> {
-  const snapshot = buildDeckShareSnapshot(deck);
+  // Strip the snapshot itself to the live-room eligible pool (A2): the
+  // sequence is derived locally from snapshot + seed + count, and older
+  // clients drop exam-grade types when reading it. If the snapshot only
+  // ever contains types every version retains, all participants derive
+  // the identical sequence. The learning path goes too — it references
+  // question ids that may have been stripped, and a room never uses it.
+  const snapshot = buildDeckShareSnapshot({
+    ...deck,
+    questions: liveRoomEligibleQuestions(deck.questions),
+    learningPath: undefined,
+  });
   const settings = await saveShareLink({
     ownerId,
     resourceType: "deck",
@@ -94,7 +104,7 @@ export async function loadRoomQuestions(
       return {
         ok: false,
         error:
-          "This room's deck has no questions that can be raced (flashcards and self-marked rubric questions can't be raced).",
+          "This room's deck has no questions that can be raced (flashcards, self-marked rubric questions and exam-grade types can't be raced).",
       };
     }
     return {

@@ -289,7 +289,7 @@ function PrintStimulus({ question }: { question: Exam["sections"][number]["quest
             <tr>
               {question.stimulusTable.columns.map((c, i) => (
                 <th key={i} className="border border-current/30 px-2 py-1 text-left font-semibold">
-                  {c}
+                  <MathText text={c} />
                 </th>
               ))}
             </tr>
@@ -299,7 +299,7 @@ function PrintStimulus({ question }: { question: Exam["sections"][number]["quest
               <tr key={i}>
                 {row.map((cell, j) => (
                   <td key={j} className="border border-current/30 px-2 py-1">
-                    {cell}
+                    <MathText text={cell} />
                   </td>
                 ))}
               </tr>
@@ -311,14 +311,21 @@ function PrintStimulus({ question }: { question: Exam["sections"][number]["quest
         <div className="space-y-1">
           {chart.labels.map((label, i) => (
             <div key={i} className="flex items-center gap-2 text-sm">
-              <span className="w-24 shrink-0 truncate">{label}</span>
+              <span className="w-24 shrink-0 truncate">
+                <MathText text={label} />
+              </span>
               <span
                 className="h-4 bg-current/50"
                 style={{ width: `${Math.max(2, (chart.values[i] / max) * 60)}%` }}
               />
               <span className="tabular-nums">
                 {chart.values[i]}
-                {chart.unit ? ` ${chart.unit}` : ""}
+                {chart.unit ? (
+                  <>
+                    {" "}
+                    <MathText text={chart.unit} />
+                  </>
+                ) : null}
               </span>
             </div>
           ))}
@@ -438,7 +445,7 @@ function PrintAnswerSpaceInner({
             <th className="border border-current/30 px-2 py-1" />
             {question.grid.columns.map((col) => (
               <th key={col} className="border border-current/30 px-2 py-1 font-semibold">
-                {col}
+                <MathText text={col} />
               </th>
             ))}
           </tr>
@@ -446,7 +453,9 @@ function PrintAnswerSpaceInner({
         <tbody>
           {question.grid.rows.map((row) => (
             <tr key={row}>
-              <th className="border border-current/30 px-2 py-1 text-left font-semibold">{row}</th>
+              <th className="border border-current/30 px-2 py-1 text-left font-semibold">
+                <MathText text={row} />
+              </th>
               {question.grid!.columns.map((col) => (
                 <td key={col} className="border border-current/30 px-4 py-2 text-center">
                   ☐
@@ -474,7 +483,9 @@ function PrintAnswerSpaceInner({
       <div className="space-y-3 text-[15px] leading-7">
         {(question.pairs ?? []).map((pair) => (
           <p key={pair.left}>
-            <span className="font-semibold">{pair.left}</span>{" "}
+            <span className="font-semibold">
+              <MathText text={pair.left} />
+            </span>{" "}
             <span className="inline-block w-48 border-b border-current/50 align-baseline" />
           </p>
         ))}
@@ -521,7 +532,13 @@ function PrintAnswerSpaceInner({
     return (
       <div className="space-y-3 text-[15px] leading-8">
         <p className="border border-current/30 px-3 py-2">
-          <span className="font-semibold">Word bank:</span> {pool.join(" · ")}
+          <span className="font-semibold">Word bank:</span>{" "}
+          {pool.map((w, i) => (
+            <span key={`${w}-${i}`}>
+              {i > 0 && " · "}
+              <MathText text={w} />
+            </span>
+          ))}
         </p>
         <p>
           {question.question.split("___").map((segment, i, all) => (
@@ -533,6 +550,51 @@ function PrintAnswerSpaceInner({
             </span>
           ))}
         </p>
+      </div>
+    );
+  }
+  if (question.type === "confidence-mc" || question.type === "odd-one-out") {
+    // Print must keep the second half of the task (CodeRabbit PR #94
+    // round 2, m1/m2): confidence levels for confidence-mc, the justify
+    // prompt + ruled space for odd-one-out. Mirrors print/exam-paper.tsx;
+    // no answers — the key stays separate.
+    return (
+      <div>
+        <div className="space-y-1.5">
+          {(question.options ?? []).map((option, i) => (
+            <p key={`${option}-${i}`} className="text-[15px] leading-7">
+              <span className="mr-2 inline-block size-3.5 rounded-full border border-current align-middle" />
+              <span className="font-semibold">{String.fromCharCode(65 + i)}.</span>{" "}
+              <MathText text={option} />
+            </p>
+          ))}
+        </div>
+        {question.type === "confidence-mc" ? (
+          <div className="mt-3 text-[15px] leading-7">
+            <p className="font-medium">How confident are you?</p>
+            <p className="mt-1">
+              {["Guessing", "Fairly sure", "Certain"].map((level) => (
+                <span key={level} className="mr-5">
+                  <span className="mr-1.5 inline-block size-3.5 rounded-full border border-current align-middle" />
+                  {level}
+                </span>
+              ))}
+            </p>
+            <p className="mt-1 text-sm opacity-70">
+              Confidence weights the mark: certain and right earns most; certain and wrong earns
+              least.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-3">
+            <p className="text-[15px] font-medium leading-7">Justify your choice:</p>
+            <div aria-hidden className="space-y-7 pt-2">
+              <div className="border-b border-current/40" />
+              <div className="border-b border-current/40" />
+              <div className="border-b border-current/40" />
+            </div>
+          </div>
+        )}
       </div>
     );
   }

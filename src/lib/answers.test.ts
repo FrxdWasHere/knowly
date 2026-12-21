@@ -16,6 +16,7 @@ import {
   encodeCompoundAnswer,
   encodePairAnswer,
 } from "./compound-answer";
+import { serializeMatching, serializeOrdering, serializeWordBank } from "./interactive";
 import type { Question } from "./types";
 
 const make = (over: Partial<Question>): Question => ({
@@ -328,5 +329,64 @@ describe("compound answer encoding (finding 7)", () => {
     });
     expect(gradeQuestionFraction(matching, "B => 2 | A => 1")).toBe(1);
     expect(checkAnswer(matching, "B => 2 | A => 1")).toBe(true);
+  });
+});
+
+describe("legacy widget serialisation (CodeRabbit PR #94 round 2)", () => {
+  // A correct item that is literally \|x\|: the pre-codec widgets emitted
+  // it as a raw join and the codec graders decoded it to |x|, failing
+  // binary grading and halving partial credit.
+  const tricky = String.raw`\|x\|`;
+
+  it("gives full word-bank credit for the actual widget serialisation", () => {
+    const q = make({
+      type: "word-bank",
+      question: "___ and ___",
+      blanks: [tricky, "B"],
+      wordBank: [tricky, "B", "C"],
+    });
+    expect(gradeQuestionFraction(q, serializeWordBank([tricky, "B"]))).toBe(1);
+    expect(checkAnswer(q, serializeWordBank([tricky, "B"]))).toBe(true);
+    // Legacy saved response: raw join, backslashes unescaped.
+    expect(gradeQuestionFraction(q, String.raw`\|x\| | B`)).toBe(1);
+    expect(checkAnswer(q, String.raw`\|x\| | B`)).toBe(true);
+    // Legacy partial credit: first blank right, second wrong.
+    expect(gradeQuestionFraction(q, String.raw`\|x\| | C`)).toBe(0.5);
+    expect(gradeQuestionFraction(q, serializeWordBank([tricky, "C"]))).toBe(0.5);
+  });
+
+  it("does not pass the distinct |x| distractor as the backslash-pipe blank", () => {
+    const q = make({
+      type: "word-bank",
+      question: "___ and ___",
+      blanks: [tricky, "B"],
+      wordBank: [tricky, "B", "|x|"],
+    });
+    // The pool contains |x|, so the codec reading of its encoding wins
+    // over the legacy raw reading of the same string.
+    expect(gradeQuestionFraction(q, serializeWordBank(["|x|", "B"]))).toBe(0.5);
+    expect(checkAnswer(q, serializeWordBank(["|x|", "B"]))).toBe(false);
+  });
+
+  it("gives matching credit for widget and legacy serialisations", () => {
+    const pairs = [
+      { left: tricky, right: "1" },
+      { left: "B", right: "2" },
+    ];
+    const q = make({ type: "matching", pairs });
+    expect(gradeQuestionFraction(q, serializeMatching(pairs))).toBe(1);
+    expect(gradeQuestionFraction(q, serializeMatching([pairs[0]]))).toBe(0.5);
+    expect(gradeQuestionFraction(q, String.raw`\|x\| => 1 | B => 2`)).toBe(1);
+    expect(gradeQuestionFraction(q, String.raw`\|x\| => 1`)).toBe(0.5);
+    expect(checkAnswer(q, String.raw`\|x\| => 1 | B => 2`)).toBe(true);
+  });
+
+  it("gives ordering credit for widget and legacy serialisations", () => {
+    const items = [tricky, "B", "C"];
+    const q = make({ type: "ordering", items });
+    expect(gradeQuestionFraction(q, serializeOrdering(items))).toBe(1);
+    expect(gradeQuestionFraction(q, String.raw`\|x\| | B | C`)).toBe(1);
+    expect(gradeQuestionFraction(q, String.raw`\|x\| | C | B`)).toBeCloseTo(1 / 3);
+    expect(checkAnswer(q, serializeOrdering(items))).toBe(true);
   });
 });

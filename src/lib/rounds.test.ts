@@ -236,6 +236,27 @@ describe("part progression", () => {
     expect(next.id).toBe(bPart.id);
   });
 
+  it("self-marked cards do not block clearance, mastery or due counts", () => {
+    const a = question({ concept: "Cells" });
+    const essay = question({ concept: "Cells", type: "essay" });
+    const b = question({ concept: "Genetics" });
+    // The only Cells card rounds can serve is mastered; the essay is not
+    // in masteredIds and has no SRS card, yet the part must clear and
+    // nextPart must move on to Genetics.
+    const parts = fragmentDeck(deck([a, essay, b], { masteredIds: [a.id] }));
+    const cells = parts.find((p) => p.title === "Cells")!;
+    expect(cells.questions.map((q) => q.id)).toEqual([a.id]);
+    expect(cells.masteryPct).toBe(100);
+    expect(cells.due).toBe(1); // a is never-reviewed; the essay adds nothing
+    expect(partCleared(cells)).toBe(true);
+    expect(nextPart(parts).title).toBe("Genetics");
+  });
+
+  it("an essay-only deck fragments to no parts", () => {
+    const essays = [question({ type: "essay" }), question({ type: "short-response" })];
+    expect(fragmentDeck(deck(essays))).toEqual([]);
+  });
+
   it("falls back to the first part when everything is cleared", () => {
     const cards = [question()];
     const parts = fragmentDeck(deck(cards, { masteredIds: [cards[0].id] }));

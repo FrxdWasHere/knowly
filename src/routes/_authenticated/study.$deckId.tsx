@@ -144,9 +144,14 @@ function RoundsSession() {
           id: selectedActivity?.id ?? selectedStage.id,
           title: selectedActivity?.title ?? selectedStage.title,
           questions: pathQuestions,
-          mastered: pathQuestions.filter((question) => deck?.masteredIds.includes(question.id))
-            .length,
+          // Same eligible set as the rounds: self-marked cards are never
+          // served, so they count toward neither mastered nor due.
+          mastered: pathQuestions.filter(
+            (question) =>
+              !isSelfMarkedQuestionType(question.type) && deck?.masteredIds.includes(question.id),
+          ).length,
           due: pathQuestions.filter((question) => {
+            if (isSelfMarkedQuestionType(question.type)) return false;
             const card = deck?.srs?.[question.id];
             return !card || card.due <= Date.now();
           }).length,
@@ -598,7 +603,30 @@ function RoundsSession() {
     );
   }
 
-  if (!part) return null;
+  if (!part) {
+    // The deck has cards but no part to study: every card is self-marked
+    // (marked against its rubric in a proper exam, never binary-graded in
+    // rounds) or paused. Say which, instead of a blank screen or a plan
+    // whose Start button does nothing.
+    const selfMarkedOnly = deck.questions.every((q) => isSelfMarkedQuestionType(q.type));
+    return (
+      <div className="empty-state mx-auto max-w-xl p-12!">
+        <p className="font-medium">
+          {selfMarkedOnly ? "Nothing here for study rounds" : "Every card in this deck is paused"}
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {selfMarkedOnly
+            ? "Every card in this deck is self-marked (short response, essay or practical task). Those are marked against their rubric in a proper exam, not binary-graded in study rounds."
+            : "Unpause some cards from the deck page and they will be ready to study here."}
+        </p>
+        <Button className="mt-4" asChild>
+          <Link to="/decks/$deckId" params={{ deckId: deck.id }}>
+            Back to the deck
+          </Link>
+        </Button>
+      </div>
+    );
+  }
 
   const shell = (children: React.ReactNode) => (
     <div className="mx-auto max-w-3xl">
@@ -736,6 +764,15 @@ function RoundsSession() {
       );
     }
 
+    // A part can exist with nothing rounds may serve (a learning-path
+    // activity of only self-marked or paused cards): every mode draws
+    // from the same eligible pool, so one check covers Start and the
+    // mode buttons — disabled with an explanation, never dead clicks.
+    const roundsAvailable = buildRounds(deck, part.questions).length > 0;
+    const selfMarkedCount = (selectedActivity ? part.questions : deck.questions).filter((q) =>
+      isSelfMarkedQuestionType(q.type),
+    ).length;
+
     return shell(
       <div>
         <PageHeader
@@ -750,7 +787,12 @@ function RoundsSession() {
           action={
             <div className="flex flex-wrap items-center gap-2">
               <PopoutButton />
-              <Button size="lg" className="min-h-[44px]" onClick={() => startRound("normal")}>
+              <Button
+                size="lg"
+                className="min-h-[44px]"
+                disabled={!roundsAvailable}
+                onClick={() => startRound("normal")}
+              >
                 <Play /> {selectedActivity ? "Start activity" : "Start round"}
               </Button>
             </div>
@@ -783,12 +825,23 @@ function RoundsSession() {
           </div>
         )}
 
-        {part.questions.some((q) => isSelfMarkedQuestionType(q.type)) && (
+        {selfMarkedCount > 0 && (
           <p className="panel mb-4 p-4 text-sm leading-6 text-muted-foreground">
-            {part.questions.filter((q) => isSelfMarkedQuestionType(q.type)).length} self-marked
-            card(s) in this part (short response, essay or practical task) sit out study rounds —
-            they are marked against their rubric in a proper exam, not binary-graded here.
+            {selfMarkedCount} self-marked card(s) in this {selectedActivity ? "activity" : "deck"}{" "}
+            (short response, essay or practical task) sit out study rounds — they are marked against
+            their rubric in a proper exam, not binary-graded here.
           </p>
+        )}
+
+        {!roundsAvailable && (
+          <div className="empty-state mb-6 p-8! text-sm">
+            <p className="font-medium">No cards here for study rounds</p>
+            <p className="mt-1 text-muted-foreground">
+              Every card in this {selectedActivity ? "activity" : "part"} is self-marked or paused,
+              so there is nothing a round can serve. Self-marked cards belong in a proper exam;
+              paused cards can be unpaused from the deck page.
+            </p>
+          </div>
         )}
 
         {!selectedActivity && (
@@ -796,6 +849,7 @@ function RoundsSession() {
             <Button
               variant="outline"
               className="h-auto min-h-[44px] justify-start gap-3 rounded-2xl! px-5 py-4 text-left"
+              disabled={!roundsAvailable}
               onClick={() => startRound("normal")}
             >
               <Play className="size-4 text-primary" />
@@ -807,6 +861,7 @@ function RoundsSession() {
             <Button
               variant="outline"
               className="h-auto min-h-[44px] justify-start gap-3 rounded-2xl! px-5 py-4 text-left"
+              disabled={!roundsAvailable}
               onClick={() => startRound("hard")}
             >
               <Flame className="size-4 text-primary" />
@@ -818,6 +873,7 @@ function RoundsSession() {
             <Button
               variant="outline"
               className="h-auto min-h-[44px] justify-start gap-3 rounded-2xl! px-5 py-4 text-left"
+              disabled={!roundsAvailable}
               onClick={() => startRound("speed")}
             >
               <Timer className="size-4 text-primary" />

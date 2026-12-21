@@ -5,10 +5,10 @@ import { ExamGradeInput } from "./exam-grade-input";
 import { MathText } from "@/components/math/math-text";
 import { shuffleArray } from "@/lib/answers";
 import {
-  ITEM_SEP,
-  PAIR_SEP,
+  parseMatching,
   parseMultipleSelect,
   parseOrdering,
+  parseWordBank,
   serializeMatching,
   serializeMultipleSelect,
   serializeOrdering,
@@ -310,16 +310,10 @@ function MatchingQuestion({ question, value, onChange, disabled, revealed }: Int
   const [bank, setBank] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
 
-  const assigned = useMemo(() => {
-    const map = new Map<string, string>();
-    value
-      .split(ITEM_SEP)
-      .map((chunk) => chunk.split(PAIR_SEP))
-      .forEach((parts) => {
-        if (parts.length === 2) map.set(parts[0], parts[1]);
-      });
-    return map;
-  }, [value]);
+  const assigned = useMemo(
+    () => new Map(parseMatching(value, pairs).map((p) => [p.left, p.right])),
+    [pairs, value],
+  );
 
   useEffect(() => {
     const storedLefts = pairs.map((p) => p.left);
@@ -450,9 +444,9 @@ function WordBankQuestion({ question, value, onChange, disabled, revealed }: Int
   const [picked, setPicked] = useState<string | null>(null);
 
   const filled = useMemo(() => {
-    const parts = value ? value.split(ITEM_SEP) : [];
+    const parts = value ? parseWordBank(value, wordBankPool(question)) : [];
     return blanks.map((_, i) => parts[i] ?? "");
-  }, [blanks, value]);
+  }, [blanks, question, value]);
 
   useEffect(() => {
     setPool(shuffleArray(wordBankPool(question)));
@@ -575,9 +569,9 @@ export function isInteractiveComplete(question: Question, value: string): boolea
   if (!value.trim()) return false;
   if (question.type === "multiple-select") return parseMultipleSelect(value).length > 0;
   if (question.type === "matching")
-    return value.split(ITEM_SEP).length === (question.pairs?.length ?? 0);
+    return parseMatching(value, question.pairs).length === (question.pairs?.length ?? 0);
   if (question.type === "word-bank") {
-    const parts = value.split(ITEM_SEP);
+    const parts = parseWordBank(value, wordBankPool(question));
     return (
       parts.length === (question.blanks?.length ?? 0) && parts.every((p) => p.trim().length > 0)
     );

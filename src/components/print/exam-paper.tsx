@@ -156,7 +156,7 @@ function QuestionBody({
                     key={i}
                     className="border border-foreground/40 px-2 py-1 text-left font-semibold print:border-black/40"
                   >
-                    {c}
+                    <MathText text={c} />
                   </th>
                 ))}
               </tr>
@@ -169,7 +169,7 @@ function QuestionBody({
                       key={j}
                       className="border border-foreground/40 px-2 py-1 print:border-black/40"
                     >
-                      {cell}
+                      <MathText text={cell} />
                     </td>
                   ))}
                 </tr>
@@ -181,14 +181,21 @@ function QuestionBody({
           <div className="space-y-1">
             {chart.labels.map((label, i) => (
               <div key={i} className="flex items-center gap-2 text-[0.9em]">
-                <span className="w-24 shrink-0 truncate">{label}</span>
+                <span className="w-24 shrink-0 truncate">
+                  <MathText text={label} />
+                </span>
                 <span
                   className="h-3.5 bg-foreground/50 print:bg-black/50"
                   style={{ width: `${Math.max(2, (chart.values[i] / max) * 55)}%` }}
                 />
                 <span className="tabular-nums">
                   {chart.values[i]}
-                  {chart.unit ? ` ${chart.unit}` : ""}
+                  {chart.unit ? (
+                    <>
+                      {" "}
+                      <MathText text={chart.unit} />
+                    </>
+                  ) : null}
                 </span>
               </div>
             ))}
@@ -391,7 +398,11 @@ function QuestionBody({
           {stimulus()}
           <p className="mt-3">
             <Blank width="w-40" />
-            {q.numeric?.unit && <span className="ml-2">{q.numeric.unit}</span>}
+            {q.numeric?.unit && (
+              <span className="ml-2">
+                <MathText text={q.numeric.unit} />
+              </span>
+            )}
           </p>
         </>
       );
@@ -411,7 +422,7 @@ function QuestionBody({
             <ul className="mt-2 list-disc pl-5 text-[0.85em] opacity-80">
               {q.rubric.map((r, i) => (
                 <li key={i}>
-                  {r.criterion} [{r.points}]
+                  <MathText text={r.criterion} /> [{r.points}]
                 </li>
               ))}
             </ul>
@@ -431,12 +442,20 @@ function QuestionBody({
           {!!labels.length && (
             <p className="border border-foreground/50 px-3 py-2 print:border-black/50">
               <span className="font-semibold">Labels: </span>
-              {labels.join(" · ")}
+              {labels.map((label, i) => (
+                <span key={`${label}-${i}`}>
+                  {i > 0 && " · "}
+                  <MathText text={label} />
+                </span>
+              ))}
             </p>
           )}
           {(q.pairs ?? []).map((pair, i) => (
             <p key={`${pair.left}-${i}`}>
-              <span className="font-semibold">{pair.left}</span> <Blank width="w-48" />
+              <span className="font-semibold">
+                <MathText text={pair.left} />
+              </span>{" "}
+              <Blank width="w-48" />
             </p>
           ))}
         </div>
@@ -492,7 +511,7 @@ function QuestionBody({
                       key={col}
                       className="border border-foreground/40 px-2 py-1 font-semibold print:border-black/40"
                     >
-                      {col}
+                      <MathText text={col} />
                     </th>
                   ))}
                 </tr>
@@ -501,7 +520,7 @@ function QuestionBody({
                 {q.grid.rows.map((row) => (
                   <tr key={row}>
                     <th className="border border-foreground/40 px-2 py-1 text-left font-semibold print:border-black/40">
-                      {row}
+                      <MathText text={row} />
                     </th>
                     {q.grid!.columns.map((col) => (
                       <td

@@ -30,6 +30,7 @@ import { downloadOrShare } from "@/lib/download-or-share";
 import * as storage from "@/lib/storage";
 import type { AppState } from "@/lib/types";
 import {
+  assertRemoteSnapshotCompatible,
   buildSyncConflict,
   resolveSyncConflict,
   type SyncConflict,
@@ -544,12 +545,25 @@ export async function applySnapshotWithRecoveryBackup(
 
 /** Nested questions across decks/modules/papers in a snapshot. */
 export function countSnapshotQuestions(snapshot: CloudSnapshot): number {
-  const countIn = (containers: readonly { questions?: unknown }[] | undefined) =>
-    (containers ?? []).reduce(
-      (total, container) =>
-        total + (Array.isArray(container.questions) ? container.questions.length : 0),
-      0,
-    );
+  // The baseline snapshot is the raw cloud copy retained by markSynced,
+  // so it can carry malformed containers the import already repaired
+  // away locally (e.g. `decks: [null, validDeck]`). Count only valid
+  // containers in array collections — dereferencing a null container
+  // here would throw before the repaired library can be pushed.
+  const countIn = (containers: unknown): number =>
+    Array.isArray(containers)
+      ? containers.reduce<number>(
+          (total, container) =>
+            total +
+            (container &&
+            typeof container === "object" &&
+            !Array.isArray(container) &&
+            Array.isArray((container as { questions?: unknown }).questions)
+              ? ((container as { questions: unknown[] }).questions.length as number)
+              : 0),
+          0,
+        )
+      : 0;
   return countIn(snapshot.decks) + countIn(snapshot.modules) + countIn(snapshot.papers);
 }
 
@@ -617,6 +631,12 @@ export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
         deps.setStatus("synced");
         return;
       }
+      // A remote copy from a newer Knowly must not be merged into,
+      // replaced by, or downloaded over this device's older format:
+      // reject before the conflict dialog (or the no-handler download)
+      // can resolve it. The compare-and-swap timestamp check on the
+      // resolution upload stays as the concurrency guard.
+      assertRemoteSnapshotCompatible(latest.state);
       // Item 142: the user's own newer work is no longer discarded
       // silently. When a conflict handler is wired in, the user picks:
       // keep mine, take theirs, or keep both (their decks imported as

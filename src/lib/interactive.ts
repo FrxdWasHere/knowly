@@ -1,4 +1,4 @@
-import { decodeCompoundAnswer, decodePairAnswer } from "./compound-answer";
+import { decodeCompoundAnswer, decodePairAnswer, encodeCompoundAnswer } from "./compound-answer";
 import type { Question, QuestionType } from "./types";
 
 /** Separators used to serialise multi-item answers into the flat `answer` string. */
@@ -47,26 +47,107 @@ export const isInteractive = (t: QuestionType) => INTERACTIVE_TYPES.includes(t);
  */
 export const hasStructuredAnswer = (t: QuestionType) => isInteractive(t) || t === "multiple-choice";
 
-export const serializeOrdering = (items: string[]) => items.join(ITEM_SEP);
+const norm = (s: string) => s.toLowerCase().trim().replace(/\s+/g, " ");
+
+/**
+ * Serialisers for the legacy interactive widgets. These used to be raw
+ * `ITEM_SEP` joins while the graders decoded with the compound-answer
+ * codec, so a correct item containing e.g. `\|x\|` was emitted verbatim
+ * and then decoded to `|x|` (CodeRabbit PR #94 round 2). Emit through the
+ * codec so backslashes, separators and empty items round-trip; ordinary
+ * items encode to themselves, so plain answers are unchanged.
+ */
+export const serializeOrdering = (items: string[]) => encodeCompoundAnswer(items);
+
+/**
+ * Decode a compound response, preserving legacy saved responses where that
+ * is unambiguous. A pre-codec response is a raw join, so `\|x\| | B` meant
+ * the parts `\|x\|` and `B`; the same string is also the codec encoding of
+ * `|x|` and `B`. The question's known value pool breaks the tie: the codec
+ * reading wins whenever every part is a value the widget could have
+ * emitted (the current serialiser), and the raw reading is used only when
+ * the codec reading contains values outside the pool while the raw reading
+ * fits it exactly — then it can only be a legacy response. Without a pool
+ * (free-text parts) the codec reading is authoritative.
+ */
+export function parseCompoundResponse(value: string, validParts?: readonly string[]): string[] {
+  const decoded = decodeCompoundAnswer(value);
+  if (!validParts?.length) return decoded;
+  const valid = new Set(validParts.map(norm));
+  const fits = (parts: string[]) => parts.every((part) => !part.trim() || valid.has(norm(part)));
+  if (fits(decoded)) return decoded;
+  const legacy = value.split(ITEM_SEP);
+  return fits(legacy) ? legacy : decoded;
+}
 
 /**
  * Parse a serialised ordering response back into row order, or null when it
  * is not a full ordering of `items` (#30). The ordering widget derives its
  * rows from the parent's `value` through this, so clearing the response
- * reshuffles instead of re-emitting the stale order.
+ * reshuffles instead of re-emitting the stale order. Legacy raw-join
+ * responses still parse (see parseCompoundResponse).
  */
 export function parseOrdering(value: string, items: string[]): string[] | null {
   if (!value) return null;
-  const parts = value.split(ITEM_SEP);
+  const parts = parseCompoundResponse(value, items);
   if (parts.length !== items.length) return null;
   const sorted = (list: string[]) => JSON.stringify([...list].sort());
   return sorted(parts) === sorted(items) ? parts : null;
 }
 
-export const serializeMatching = (pairs: { left: string; right: string }[]) =>
-  pairs.map((p) => `${p.left}${PAIR_SEP}${p.right}`).join(ITEM_SEP);
+/**
+ * Escape one side of a matching pair. Mirrors the compound-answer codec
+ * (backslash, pipe, and the pair separator inside a side), plus one case
+ * the codec misses: a left side ending in ` =>` would otherwise put a
+ * phantom ` => ` ahead of the real separator when joined. The decoder
+ * already unescapes `\>` anywhere, so this stays codec-compatible.
+ */
+const escapePairSide = (side: string, isLeft: boolean): string => {
+  const escaped = side.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/ => /g, " =\\> ");
+  return isLeft && escaped.endsWith(" =>") ? `${escaped.slice(0, -1)}\\>` : escaped;
+};
 
-export const serializeWordBank = (blanks: string[]) => blanks.join(ITEM_SEP);
+export const serializeMatching = (pairs: { left: string; right: string }[]) =>
+  pairs
+    .map((p) => `${escapePairSide(p.left, true)}${PAIR_SEP}${escapePairSide(p.right, false)}`)
+    .join(ITEM_SEP);
+
+/**
+ * Decode a matching response, with the same legacy rule as
+ * parseCompoundResponse: the codec reading wins when every side is a known
+ * left/right value; a raw pre-codec join is used only when the codec
+ * reading falls outside the known pairs and the raw reading fits them.
+ */
+export function parsePairResponse(
+  value: string,
+  validPairs?: readonly { left: string; right: string }[],
+): { left: string; right: string }[] {
+  const decoded = decodePairAnswer(value);
+  if (!validPairs?.length) return decoded;
+  const lefts = new Set(validPairs.map((pair) => norm(pair.left)));
+  const rights = new Set(validPairs.map((pair) => norm(pair.right)));
+  const fits = (pairs: { left: string; right: string }[]) =>
+    pairs.every((pair) => lefts.has(norm(pair.left)) && rights.has(norm(pair.right)));
+  if (fits(decoded)) return decoded;
+  // The pre-codec reader split each chunk on every PAIR_SEP and kept only
+  // chunks with exactly two sides; preserve that reading for legacy values.
+  const legacy = value
+    .split(ITEM_SEP)
+    .map((chunk) => chunk.split(PAIR_SEP))
+    .filter((parts) => parts.length === 2)
+    .map(([left, right]) => ({ left, right }));
+  return fits(legacy) ? legacy : decoded;
+}
+
+/** Matching widget reader: assigned pairs from a serialised response. */
+export const parseMatching = (value: string, pairs?: readonly { left: string; right: string }[]) =>
+  parsePairResponse(value, pairs);
+
+export const serializeWordBank = (blanks: string[]) => encodeCompoundAnswer(blanks);
+
+/** Word-bank widget reader: filled blanks ("" = unfilled) from a response. */
+export const parseWordBank = (value: string, pool?: readonly string[]): string[] =>
+  value ? parseCompoundResponse(value, pool) : [];
 export const serializeMultipleSelect = (options: string[]) => JSON.stringify(options);
 
 export function parseMultipleSelect(value: string): string[] {
@@ -106,7 +187,7 @@ export function canonicalAnswer(q: Question): string {
     case "multi-part":
     case "case-set":
     case "source-analysis":
-      return q.parts?.length ? q.parts.map((part) => part.answer).join(ITEM_SEP) : q.answer;
+      return q.parts?.length ? encodeCompoundAnswer(q.parts.map((part) => part.answer)) : q.answer;
     default:
       return q.answer;
   }
@@ -118,20 +199,23 @@ export function displayAnswer(q: Question): string {
     case "multiple-select":
       return (q.correctOptions ?? parseMultipleSelect(q.answer)).join(", ");
     case "ordering":
-      return (q.items ?? canonicalAnswer(q).split(ITEM_SEP))
+      return (q.items ?? decodeCompoundAnswer(canonicalAnswer(q)))
         .map((it, i) => `${i + 1}. ${it}`)
         .join("  ");
     case "matching":
+    case "diagram-labelling":
       return (
-        (q.pairs ?? []).map((p) => `${p.left} → ${p.right}`).join("   ·   ") || canonicalAnswer(q)
+        (q.pairs?.length ? q.pairs : decodePairAnswer(canonicalAnswer(q)))
+          .map((p) => `${p.left} → ${p.right}`)
+          .join("   ·   ") || canonicalAnswer(q)
       );
     case "word-bank":
     case "cloze-passage":
-      return (q.blanks ?? canonicalAnswer(q).split(ITEM_SEP)).join(", ");
-    case "diagram-labelling":
-      return (q.pairs ?? []).map((p) => `${p.left} → ${p.right}`).join("   ·   ") || q.answer;
+      return (q.blanks ?? decodeCompoundAnswer(canonicalAnswer(q))).join(", ");
     case "ranking":
-      return (q.items ?? []).map((it, i) => `${i + 1}. ${it}`).join("  ");
+      return (q.items ?? decodeCompoundAnswer(canonicalAnswer(q)))
+        .map((it, i) => `${i + 1}. ${it}`)
+        .join("  ");
     case "grid-selection":
       return (q.grid?.correct ?? []).join(", ");
     case "passage-set":
@@ -163,8 +247,6 @@ export function wordBankPool(q: Question): string[] {
   const extra = (q.wordBank ?? []).filter((w) => !blanks.includes(w));
   return [...blanks, ...extra];
 }
-
-const norm = (s: string) => s.toLowerCase().trim().replace(/\s+/g, " ");
 
 /** Compares a serialised learner response against the expected answer. */
 export function checkInteractive(q: Question, given: string): boolean {
@@ -215,20 +297,28 @@ export function checkInteractive(q: Question, given: string): boolean {
     const toMap = (pairs: { left: string; right: string }[]) =>
       new Map(pairs.map((pair) => [norm(pair.left), norm(pair.right)] as const));
     const exp = toMap(q.pairs?.length ? q.pairs : decodePairAnswer(expected));
-    const got = toMap(decodePairAnswer(given));
+    // Legacy raw-join responses (pre-codec matching widget) still grade
+    // when the codec reading cannot be a selection from these pairs.
+    const got = toMap(parsePairResponse(given, q.pairs));
     if (exp.size === 0 || exp.size !== got.size) return false;
     for (const [l, r] of exp) if (got.get(l) !== r) return false;
     return true;
   }
   const expectedParts =
     q.type === "ordering" || q.type === "ranking"
-      ? (q.items ?? expected.split(ITEM_SEP))
+      ? (q.items ?? decodeCompoundAnswer(expected))
       : q.type === "word-bank" || q.type === "cloze-passage"
-        ? (q.blanks ?? expected.split(ITEM_SEP))
+        ? (q.blanks ?? decodeCompoundAnswer(expected))
         : q.parts?.length
           ? q.parts.map((part) => part.answer)
-          : expected.split(ITEM_SEP);
+          : decodeCompoundAnswer(expected);
   const a = expectedParts.map(norm);
-  const b = decodeCompoundAnswer(given).map(norm);
+  // Only the legacy selection widgets (ordering, word-bank) can carry a
+  // pre-codec raw-join response, and only their known pools can tell it
+  // apart from a codec response. Free-text types (cloze, parts) and the
+  // exam-grade types have always emitted codec responses, so decode only.
+  const pool =
+    q.type === "ordering" ? expectedParts : q.type === "word-bank" ? wordBankPool(q) : undefined;
+  const b = parseCompoundResponse(given, pool?.length ? pool : undefined).map(norm);
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }

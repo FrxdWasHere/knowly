@@ -6,7 +6,9 @@ import {
   displayAnswer,
   hasStructuredAnswer,
   isInteractive,
+  parseMatching,
   parseOrdering,
+  parseWordBank,
   serializeMultipleSelect,
   serializeMatching,
   serializeOrdering,
@@ -143,5 +145,108 @@ describe("word bank", () => {
   it("checks the blank sequence", () => {
     expect(checkInteractive(q, "hypotonic | hypertonic")).toBe(true);
     expect(checkInteractive(q, "hypertonic | hypotonic")).toBe(false);
+  });
+});
+
+describe("codec serialisation of legacy widgets (CodeRabbit PR #94 round 2)", () => {
+  // The reported case: an item that is literally \|x\|. The raw join used
+  // to emit it verbatim and the codec decoder then read it back as |x|.
+  const tricky = String.raw`\|x\|`;
+
+  it("encodes backslashes so the widget response round-trips", () => {
+    expect(serializeWordBank([tricky, "B"])).toBe(String.raw`\\\|x\\\| | B`);
+    expect(parseWordBank(serializeWordBank([tricky, "B"]), [tricky, "B"])).toEqual([tricky, "B"]);
+    expect(parseWordBank("", [tricky, "B"])).toEqual([]);
+    expect(parseWordBank(serializeWordBank(["", "B"]), ["B"])).toEqual(["", "B"]);
+  });
+
+  it("round-trips separators, backslashes and empty items in ordering", () => {
+    const items = [tricky, "a | b", "c => d", "", String.raw`back\slash`, "|x|"];
+    expect(parseOrdering(serializeOrdering(items), items)).toEqual(items);
+    const q = make({ type: "ordering", items: [tricky, "B"] });
+    expect(checkInteractive(q, serializeOrdering([tricky, "B"]))).toBe(true);
+    expect(checkInteractive(q, serializeOrdering(["B", tricky]))).toBe(false);
+  });
+
+  it("round-trips matching sides containing separators and backslashes", () => {
+    const pairs = [
+      { left: tricky, right: "1 | 2" },
+      { left: "a =>", right: "" },
+      { left: "p => q", right: "r => s" },
+    ];
+    expect(parseMatching(serializeMatching(pairs), pairs)).toEqual(pairs);
+    const q = make({ type: "matching", pairs });
+    expect(checkInteractive(q, serializeMatching([...pairs].reverse()))).toBe(true);
+    expect(
+      checkInteractive(
+        q,
+        serializeMatching(pairs.map((pair) => ({ ...pair, right: `${pair.right}!` }))),
+      ),
+    ).toBe(false);
+  });
+
+  it("grades a correct word-bank widget response containing backslashes", () => {
+    const q = make({
+      type: "word-bank",
+      question: "___ and ___",
+      blanks: [tricky, "B"],
+      wordBank: [tricky, "B", "|x|"],
+    });
+    expect(checkInteractive(q, serializeWordBank([tricky, "B"]))).toBe(true);
+    // Selecting the distinct distractor |x| must not pass as \|x\|: its
+    // codec encoding is the old raw string, but the pool contains |x|, so
+    // the codec reading wins over the legacy one.
+    expect(checkInteractive(q, serializeWordBank(["|x|", "B"]))).toBe(false);
+  });
+
+  it("still grades legacy raw-join responses when the pool makes them unambiguous", () => {
+    const wordBank = make({
+      type: "word-bank",
+      question: "___ and ___",
+      blanks: [tricky, "B"],
+      wordBank: [tricky, "B", "C"],
+    });
+    // Pre-codec widget emission: the raw join, backslashes unescaped.
+    expect(checkInteractive(wordBank, String.raw`\|x\| | B`)).toBe(true);
+    expect(parseWordBank(String.raw`\|x\| | B`, [tricky, "B", "C"])).toEqual([tricky, "B"]);
+
+    const ordering = make({ type: "ordering", items: [tricky, "B"] });
+    expect(checkInteractive(ordering, String.raw`\|x\| | B`)).toBe(true);
+    expect(parseOrdering(String.raw`B | \|x\|`, [tricky, "B"])).toEqual(["B", tricky]);
+
+    const matching = make({
+      type: "matching",
+      pairs: [
+        { left: tricky, right: "1" },
+        { left: "B", right: "2" },
+      ],
+    });
+    expect(checkInteractive(matching, String.raw`\|x\| => 1 | B => 2`)).toBe(true);
+    expect(parseMatching(String.raw`\|x\| => 1`, matching.pairs)).toEqual([
+      { left: tricky, right: "1" },
+    ]);
+    // A new response assigning the wrong right side still fails.
+    expect(
+      checkInteractive(
+        matching,
+        serializeMatching([
+          { left: tricky, right: "2" },
+          { left: "B", right: "1" },
+        ]),
+      ),
+    ).toBe(false);
+  });
+
+  it("canonicalises and displays encoded answers without escape leakage", () => {
+    const ordering = make({ type: "ordering", items: [tricky, "a | b"] });
+    expect(canonicalAnswer(ordering)).toBe(serializeOrdering([tricky, "a | b"]));
+    expect(displayAnswer(ordering)).toContain(tricky);
+
+    const pairs = [{ left: tricky, right: "1" }];
+    const matching = make({ type: "matching", answer: serializeMatching(pairs) });
+    expect(displayAnswer(matching)).toBe(`${tricky} → 1`);
+
+    const wordBank = make({ type: "word-bank", answer: serializeWordBank([tricky, "B"]) });
+    expect(displayAnswer(wordBank)).toBe(`${tricky}, B`);
   });
 });

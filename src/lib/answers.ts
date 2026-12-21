@@ -1,5 +1,11 @@
 import { decodeCompoundAnswer, decodePairAnswer } from "./compound-answer";
-import { checkInteractive, isInteractive } from "./interactive";
+import {
+  checkInteractive,
+  isInteractive,
+  parseCompoundResponse,
+  parsePairResponse,
+  wordBankPool,
+} from "./interactive";
 import { QUESTION_TYPE_DEFS } from "./question-types";
 import type { Question } from "./types";
 
@@ -434,13 +440,20 @@ export function gradeQuestionFraction(
       const wrong = unique.length - hits;
       return Math.min(1, Math.max(0, (hits - wrong) / expected.length));
     }
-    got = decodeCompoundAnswer(given);
+    // Legacy raw-join responses from the pre-codec widgets still earn
+    // partial credit when the codec reading cannot be a selection from
+    // the question's pool (see parseCompoundResponse in interactive.ts);
+    // new widget responses are codec-encoded and decode as themselves.
+    got = parseCompoundResponse(
+      given,
+      question.type === "ordering" ? question.items : wordBankPool(question),
+    );
     if (question.type === "matching") {
       // Partial credit by mapping identity, not position: answering only
       // "B => 2" earns its pair even though it sits in slot 1. (Ordering
       // and word-bank below stay positional — there, position IS meaning.)
       const chosen = new Map(
-        decodePairAnswer(given).map(
+        parsePairResponse(given, question.pairs).map(
           (pair) => [pair.left.trim().toLowerCase(), pair.right.trim().toLowerCase()] as const,
         ),
       );

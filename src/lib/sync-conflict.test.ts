@@ -73,6 +73,61 @@ describe("mergeConflictSnapshots", () => {
     expect(merged.examAttempts?.map((a) => a.id)).toEqual(["a1", "a2"]);
   });
 
+  it("restores and remaps preserved exam questions for copied decks", () => {
+    const mine = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      __knowlyPreservedExamQuestions: [
+        { container: "deck", containerId: "d1", question: { id: "q-mine", type: "essay" } },
+      ],
+    } as unknown as CloudSnapshot;
+    const theirs = {
+      decks: [
+        { id: "d1", title: "Biology", questions: [{ id: "q-legacy" }] },
+        // An old client pruned this remote-only deck's exam-grade
+        // questions; they survive only in the preserved field.
+        { id: "d2", title: "Chemistry", questions: [] },
+      ],
+      courses: [],
+      history: [],
+      __knowlyPreservedExamQuestions: [
+        { container: "deck", containerId: "d2", question: { id: "q-essay", type: "essay" } },
+        { container: "deck", containerId: "d1", question: { id: "q-shared", type: "essay" } },
+        // Deleted container / unmerged collection: stays dropped.
+        { container: "deck", containerId: "d-deleted", question: { id: "q-gone", type: "essay" } },
+        { container: "module", containerId: "m1", question: { id: "q-mod", type: "essay" } },
+      ],
+    } as unknown as CloudSnapshot;
+    const merged = mergeConflictSnapshots(mine, theirs);
+    const copied = merged.decks?.find((deck) => deck.title.startsWith("Chemistry"));
+    expect(copied?.questions.map((q) => q.id)).toEqual(["q-essay"]);
+    // The shared deck gains the preserved question it was missing.
+    expect(merged.decks?.[0].questions.map((q) => q.id)).toContain("q-shared");
+    const preserved = (
+      merged as unknown as {
+        __knowlyPreservedExamQuestions: { containerId: string; question: { id: string } }[];
+      }
+    ).__knowlyPreservedExamQuestions;
+    // Copied deck's entry is remapped to the new id so a later old-client
+    // prune can still be restored; mine's and the shared deck's entries
+    // are kept; deleted/unmerged containers are not resurrected.
+    expect(preserved).toContainEqual({
+      container: "deck",
+      containerId: copied?.id,
+      question: { id: "q-essay", type: "essay" },
+    });
+    expect(preserved.map((entry) => entry.question.id).sort()).toEqual([
+      "q-essay",
+      "q-mine",
+      "q-shared",
+    ]);
+  });
+
+  it("refuses to merge a remote snapshot from a newer state version", () => {
+    const mine = { ...snapshot([{ id: "d1", title: "Biology" }]), version: 10 };
+    const theirs = { ...snapshot([{ id: "d2", title: "Chemistry" }]), version: 11 };
+    expect(() => mergeConflictSnapshots(mine, theirs)).toThrow(/newer version of Knowly/);
+  });
+
   it("copies nothing when their decks are all already mine", () => {
     const mine = snapshot([{ id: "d1", title: "Biology" }]);
     const merged = mergeConflictSnapshots(mine, snapshot([{ id: "d1", title: "Biology" }]));

@@ -130,18 +130,22 @@ export function groupQuestionsBySubtopic<T extends DeckQuestion>(
 
 /**
  * Splits a deck into parts of at most `size` cards, grouping by sub-topic
- * first so a part is one coherent idea. Every question appears in exactly
- * one part. A deck smaller than `size` yields a single part.
+ * first so a part is one coherent idea. Every eligible question appears in
+ * exactly one part. A deck smaller than `size` yields a single part.
  */
 export function fragmentDeck(
   deck: Deck,
   { size = PART_SIZE, now = Date.now() }: { size?: number; now?: number } = {},
 ): DeckPart[] {
   // Paused cards are not studied: they belong to no part and count as
-  // neither mastered nor due.
+  // neither mastered nor due. Self-marked types are excluded the same way:
+  // rounds never serve them (buildRounds), so counting them in a part's
+  // mastery denominator, due count or clearance would leave the part
+  // permanently unfinished. Parts, mastery, due and nextPart all use the
+  // same eligible set the rounds do.
   const grouped = new Map<string, Question[]>();
   for (const question of deck.questions) {
-    if (!isCardActive(deck, question.id)) continue;
+    if (!isCardActive(deck, question.id) || isSelfMarkedQuestionType(question.type)) continue;
     const key = subTopicOf(question, deck.subject);
     const bucket = grouped.get(key);
     if (bucket) bucket.push(question);
@@ -245,9 +249,15 @@ export function buildRounds(
   return rounds;
 }
 
-/** A part is "cleared" once every card in it has been answered correctly before. */
+/**
+ * A part is "cleared" once every eligible card in it has been answered
+ * correctly before. Self-marked cards never block clearance — rounds do
+ * not serve them, so they could never be mastered here. (fragmentDeck
+ * already excludes them; this also covers hand-built parts.)
+ */
 export function partCleared(part: DeckPart) {
-  return part.questions.length > 0 && part.mastered >= part.questions.length;
+  const eligible = part.questions.filter((q) => !isSelfMarkedQuestionType(q.type));
+  return eligible.length > 0 && part.mastered >= eligible.length;
 }
 
 /** Which part the learner should pick up next: the least-mastered unfinished one. */

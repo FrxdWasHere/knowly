@@ -12,7 +12,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { buildExamFromDeck, MAX_EXAM_QUESTIONS } from "@/lib/exams";
+import {
+  buildExamFromDeck,
+  MAX_EXAM_QUESTIONS,
+  partitionPersistableExamQuestions,
+} from "@/lib/exams";
 import { QUESTION_TYPE_DEFS } from "@/lib/question-types";
 import type { Deck, Difficulty, QuestionType } from "@/lib/types";
 import { useKnowly } from "@/store/knowly";
@@ -39,15 +43,20 @@ export function DeckExamDialog({
   const [difficulties, setDifficulties] = useState<Difficulty[]>([]);
   const [shuffle, setShuffle] = useState(true);
 
-  const available = useMemo(
-    () =>
-      deck.questions.filter(
-        (q) =>
-          (!types.length || types.includes(q.type)) &&
-          (!difficulties.length || difficulties.includes(q.difficulty)),
-      ).length,
-    [deck.questions, types, difficulties],
-  );
+  // Persisted-paper rules up front (CodeRabbit PR #94 round 2, A1): a
+  // restored deck can hold questions the exam reader would drop on
+  // reload (e.g. an over-long prompt). They never enter the paper, the
+  // count below only promises questions that will still be there after
+  // saving, and the excluded ones are named to the learner.
+  const { available, excluded } = useMemo(() => {
+    const filtered = deck.questions.filter(
+      (q) =>
+        (!types.length || types.includes(q.type)) &&
+        (!difficulties.length || difficulties.includes(q.difficulty)),
+    );
+    const partition = partitionPersistableExamQuestions(filtered);
+    return { available: partition.usable.length, excluded: partition.excluded };
+  }, [deck.questions, types, difficulties]);
   const presentTypes = QUESTION_TYPE_DEFS.filter((d) =>
     deck.questions.some((q) => q.type === d.id),
   );
@@ -174,6 +183,24 @@ export function DeckExamDialog({
               ))}
             </div>
           </fieldset>
+          {excluded.length > 0 && (
+            <div role="note" className="text-sm">
+              <p>
+                {excluded.length} matching question{excluded.length === 1 ? "" : "s"} can&apos;t be
+                carried into an exam paper — {excluded.length === 1 ? "it" : "they"} wouldn&apos;t
+                survive saving and reloading, so {excluded.length === 1 ? "it" : "they"} will be
+                left out:
+              </p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5 opacity-80">
+                {excluded.slice(0, 5).map((q) => (
+                  <li key={q.id}>
+                    {q.question.length > 80 ? `${q.question.slice(0, 80)}…` : q.question}
+                  </li>
+                ))}
+                {excluded.length > 5 && <li>and {excluded.length - 5} more</li>}
+              </ul>
+            </div>
+          )}
           <label className="flex min-h-11 items-center gap-2 text-sm">
             <input
               type="checkbox"

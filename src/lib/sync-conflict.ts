@@ -13,6 +13,61 @@
  * snapshot a choice resolves to.
  */
 import type { CloudSnapshot } from "@/lib/cloud-app-state";
+import { STATE_VERSION } from "@/lib/defaults";
+
+/**
+ * Refuses a remote snapshot written by a newer Knowly (state version
+ * past what this build understands). `normalizeState` already refuses
+ * such a blob, but the conflict path works on the raw remote snapshot:
+ * without this check "Keep both" merges it into this device's older
+ * format and uploads the downgrade, and "Keep mine" replaces it
+ * outright — the version guard never sees the newer state. The
+ * timestamp compare-and-swap only stops concurrent replacement; it
+ * says nothing about format. Mirrors `migrate` in store/knowly.tsx,
+ * including its treatment of a missing/non-numeric version as a
+ * pre-versioning save.
+ */
+export function assertRemoteSnapshotCompatible(snapshot: CloudSnapshot): void {
+  const version = snapshot.version;
+  if (typeof version === "number" && version > STATE_VERSION) {
+    throw new Error(
+      `This cloud copy was saved by a newer version of Knowly (state version ${version}; ` +
+        `this build understands up to ${STATE_VERSION}). Update Knowly to open it — ` +
+        `nothing was changed.`,
+    );
+  }
+}
+
+/**
+ * Preserved exam-grade questions (see PRESERVED_QUESTIONS_KEY in
+ * store/knowly.tsx — the literal must match). An old client that
+ * pruned a deck's exam-grade questions leaves them only under this
+ * key, keyed by the original container id.
+ */
+const PRESERVED_QUESTIONS_KEY = "__knowlyPreservedExamQuestions";
+
+interface PreservedQuestionEntry {
+  container: string;
+  containerId: string;
+  question: { id: string } & Record<string, unknown>;
+}
+
+function preservedEntries(snapshot: CloudSnapshot): PreservedQuestionEntry[] {
+  const raw = (snapshot as Record<string, unknown>)[PRESERVED_QUESTIONS_KEY];
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((entry): entry is PreservedQuestionEntry => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+    const { container, containerId, question } = entry as Partial<PreservedQuestionEntry>;
+    return (
+      typeof container === "string" &&
+      typeof containerId === "string" &&
+      !!question &&
+      typeof question === "object" &&
+      !Array.isArray(question) &&
+      typeof question.id === "string"
+    );
+  });
+}
 
 export type SyncConflictChoice = "mine" | "theirs" | "both";
 
@@ -100,6 +155,8 @@ export function buildSyncConflict(
  * so plainly.
  */
 export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapshot): CloudSnapshot {
+  // Never merge (and thereby downgrade) a newer-format remote copy.
+  assertRemoteSnapshotCompatible(theirs);
   const myDeckIds = new Set((mine.decks ?? []).map((deck) => deck.id));
   const copiedDecks = (theirs.decks ?? [])
     .filter((deck) => !myDeckIds.has(deck.id))
@@ -108,6 +165,71 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
       id: `conflict-${Date.now().toString(36)}-${index}-${deck.id}`,
       title: `${deck.title} (from other device)`,
     }));
+  // Preserved exam-grade questions: a remote deck an old client pruned
+  // carries its exam-grade questions only in theirs' preserved field,
+  // keyed by the original deck id. Copying the (empty) deck under a
+  // new id while retaining only mine's field would lose them before
+  // upload, and restoration needs the container id to match — so
+  // restore them into the copied deck here AND carry their entries
+  // across remapped to the new id (a later old-client prune of the
+  // merged copy must still be restorable). A deck both sides hold
+  // keeps this device's copy, but a preserved question missing from
+  // it is restored the same way. Entries for containers that do not
+  // survive the merge (deleted decks, their unmerged modules/papers)
+  // stay dropped, matching restorePreservedQuestions.
+  const copiedIdByOriginalId = new Map(
+    (theirs.decks ?? [])
+      .filter((deck) => !myDeckIds.has(deck.id))
+      .map((deck, index) => [deck.id, copiedDecks[index].id] as const),
+  );
+  const restoredByDeckId = new Map<string, PreservedQuestionEntry["question"][]>();
+  const remappedTheirsEntries: PreservedQuestionEntry[] = [];
+  for (const entry of preservedEntries(theirs)) {
+    if (entry.container !== "deck") continue;
+    const targetId =
+      copiedIdByOriginalId.get(entry.containerId) ??
+      (myDeckIds.has(entry.containerId) ? entry.containerId : null);
+    if (!targetId) continue;
+    remappedTheirsEntries.push({ ...entry, containerId: targetId });
+    const restored = restoredByDeckId.get(targetId) ?? [];
+    if (!restored.some((question) => question.id === entry.question.id)) {
+      restored.push(entry.question);
+    }
+    restoredByDeckId.set(targetId, restored);
+  }
+  const mergedDecks = [...(mine.decks ?? []), ...copiedDecks].map((deck) => {
+    const restored = (restoredByDeckId.get(deck.id) ?? []).filter(
+      (question) => !(deck.questions ?? []).some((existing) => existing.id === question.id),
+    );
+    return restored.length > 0
+      ? {
+          ...deck,
+          // Raw preserved questions; the import that applies the merged
+          // snapshot re-validates each through normalizeQuestion.
+          questions: [
+            ...(deck.questions ?? []),
+            ...(restored as unknown as NonNullable<typeof deck.questions>),
+          ],
+        }
+      : deck;
+  });
+  // Mine's preserved entries survive only for containers still in the
+  // merged library; theirs join remapped, deduplicated by question.
+  const mergedContainerIds = {
+    deck: new Set(mergedDecks.map((deck) => deck.id)),
+    module: new Set((mine.modules ?? []).map((module) => module.id)),
+    paper: new Set((mine.papers ?? []).map((paper) => paper.id)),
+  } as const;
+  const mergedPreserved: PreservedQuestionEntry[] = [];
+  const seenPreserved = new Set<string>();
+  for (const entry of [...preservedEntries(mine), ...remappedTheirsEntries]) {
+    const containers = mergedContainerIds[entry.container as keyof typeof mergedContainerIds];
+    if (!containers?.has(entry.containerId)) continue;
+    const key = `${entry.container}:${entry.containerId}:${entry.question.id}`;
+    if (seenPreserved.has(key)) continue;
+    seenPreserved.add(key);
+    mergedPreserved.push(entry);
+  }
   const myExamIds = new Set((mine.exams ?? []).map((exam) => exam.id));
   const copiedExams = (theirs.exams ?? []).filter((exam) => !myExamIds.has(exam.id));
   const mergedExams = [...(mine.exams ?? []), ...copiedExams];
@@ -116,12 +238,18 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
   const copiedAttempts = (theirs.examAttempts ?? []).filter(
     (attempt) => !myAttemptIds.has(attempt.id) && mergedExamIds.has(attempt.examId),
   );
-  return {
+  const merged: CloudSnapshot = {
     ...mine,
-    decks: [...(mine.decks ?? []), ...copiedDecks],
+    decks: mergedDecks,
     exams: mergedExams,
     examAttempts: [...(mine.examAttempts ?? []), ...copiedAttempts],
   };
+  if (mergedPreserved.length > 0) {
+    (merged as Record<string, unknown>)[PRESERVED_QUESTIONS_KEY] = mergedPreserved;
+  } else {
+    delete (merged as Record<string, unknown>)[PRESERVED_QUESTIONS_KEY];
+  }
+  return merged;
 }
 
 /** The snapshot a choice resolves to: mine, theirs, or the merged copy. */
