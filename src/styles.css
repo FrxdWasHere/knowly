@@ -1561,6 +1561,35 @@
     break-inside: avoid;
     page-break-inside: avoid;
   }
+  /* Proper Exam Print: @page is margin 0 (studio injects size only);
+     the sheet's own padding is the chosen per-side margin, cloned
+     onto every page so page 2+ keeps its top/bottom margin and the
+     light paper bleeds to every edge. Wide content is contained
+     inside the content box instead of clipping at the sheet edge. */
+  .proper-exam-sheet {
+    width: 100% !important;
+    max-width: none !important;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .proper-exam-sheet :is(img, svg, video, canvas) {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+  .proper-exam-sheet table {
+    max-width: 100% !important;
+  }
+  .proper-exam-sheet :is(pre, code) {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+  }
+  .proper-exam-sheet .katex-display {
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    max-width: 100% !important;
+  }
   .course-paper section {
     break-inside: auto;
   }
@@ -3645,7 +3674,11 @@
 .paper-skin .print-page h1,
 .paper-skin .print-page h2,
 .paper-skin .print-page h3,
-.paper-skin .print-page h4 {
+.paper-skin .print-page h4,
+.paper-skin .measure-pane h1,
+.paper-skin .measure-pane h2,
+.paper-skin .measure-pane h3,
+.paper-skin .measure-pane h4 {
   color: var(--document-ink);
   font-family: var(--document-heading-font);
 }
@@ -3684,7 +3717,8 @@
   background: color-mix(in srgb, var(--document-accent) 7%, var(--document-surface));
 }
 .document-markdown pre,
-.paper-skin .print-page pre {
+.paper-skin .print-page pre,
+.paper-skin .measure-pane pre {
   border: 1px solid color-mix(in srgb, var(--document-accent) 24%, transparent);
 }
 .document-markdown table {
@@ -3868,7 +3902,8 @@
   box-shadow: var(--document-shadow, none);
 }
 .document-markdown[data-document-theme="classic"] th,
-.paper-skin[data-document-theme="classic"] .print-page .paper-markdown[data-document-theme="classic"] th {
+.paper-skin[data-document-theme="classic"] .print-page .paper-markdown[data-document-theme="classic"] th,
+.paper-skin[data-document-theme="classic"] .measure-pane .paper-markdown[data-document-theme="classic"] th {
   background: var(--document-ink);
   color: var(--document-page);
   font-family: var(--document-mono-font);
@@ -3904,7 +3939,11 @@
   color: var(--document-ink);
   font-family: var(--document-body-font);
 }
-.paper-skin[data-document-theme] .print-page .paper-markdown {
+/* The hidden measure pane must wear the same typography as the sheet
+   or measured unit heights undercount rendered heights and the
+   paginator overfills sheets, clipping the tail. */
+.paper-skin[data-document-theme] .print-page .paper-markdown,
+.paper-skin[data-document-theme] .measure-pane .paper-markdown {
   color: var(--document-ink);
   font-family: var(--document-body-font);
   /* Density slider: the theme leading scales with --paper-gap (see the

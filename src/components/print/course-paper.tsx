@@ -620,6 +620,86 @@ function markdownChunks(text: string): string[] {
 }
 
 /**
+ * Split markdown into page-breakable units. Blank-line chunks alone are
+ * not enough: one long table / code fence / list / paragraph is a
+ * single unit taller than a sheet, and the sheet's overflow:hidden
+ * then clips the rest SILENTLY. Mirror module-paper's chunking (tables
+ * keep their header on every chunk, code fences re-open, list items
+ * are individual units) and additionally chop very long prose at
+ * sentence/space boundaries, so every unit can fit on one sheet.
+ */
+export function splitCourseMarkdown(text: string): string[] {
+  const out: string[] = [];
+  for (const chunk of markdownChunks(text)) {
+    const lines = chunk.split("\n");
+    const first = lines[0]?.trim() ?? "";
+    // Table: header + separator + body rows, 10 body rows per unit.
+    if (
+      first.startsWith("|") &&
+      lines.length > 2 &&
+      /^\s*\|?[\s:|-]*-{2,}[\s:|-]*\|?\s*$/.test(lines[1] ?? "")
+    ) {
+      const header = lines.slice(0, 2);
+      const body = lines.slice(2);
+      if (body.length <= 16) out.push(chunk);
+      else
+        for (let i = 0; i < body.length; i += 10)
+          out.push([...header, ...body.slice(i, i + 10)].join("\n"));
+      continue;
+    }
+    // Code fence: 38 lines per unit, fence re-opened/closed per chunk.
+    if (first.startsWith("```")) {
+      const hasCloser = lines.length > 2 && lines[lines.length - 1].trim().startsWith("```");
+      const body = lines.slice(1, hasCloser ? -1 : undefined);
+      if (body.length <= 38) out.push(chunk);
+      else
+        for (let i = 0; i < body.length; i += 38)
+          out.push([lines[0], ...body.slice(i, i + 38), "```"].join("\n"));
+      continue;
+    }
+    // List: each top-level item its own unit (continuations stay with
+    // their item); ordered numbering is preserved by the source text.
+    if (/^\s*([-*+]|\d+[.)])\s/.test(first) && lines.length > 1) {
+      let current: string[] = [];
+      for (const line of lines) {
+        if (/^([-*+]|\d+[.)])\s/.test(line) && current.length) {
+          out.push(current.join("\n"));
+          current = [line];
+        } else current.push(line);
+      }
+      if (current.length) out.push(current.join("\n"));
+      continue;
+    }
+    // Long prose: chop at sentence boundaries (then spaces) so no
+    // single paragraph unit can exceed a sheet.
+    if (chunk.length > 1600 && !first.startsWith("#")) {
+      let rest = chunk;
+      while (rest.length > 1600) {
+        const window = rest.slice(0, 1600);
+        const cut = Math.max(window.lastIndexOf(". "), window.lastIndexOf(" "));
+        const at = cut > 400 ? cut + 1 : 1600;
+        out.push(rest.slice(0, at).trim());
+        rest = rest.slice(at).trim();
+      }
+      if (rest) out.push(rest);
+      continue;
+    }
+    out.push(chunk);
+  }
+  return out.filter(Boolean);
+}
+
+/** Units whose measured height alone exceeds one sheet's content box:
+ *  these would be clipped by the sheet, so they must never be silent. */
+export function oversizedCourseUnits(
+  units: PaperUnit[],
+  heights: number[],
+  contentHeight: number,
+): PaperUnit[] {
+  return units.filter((_, i) => (heights[i] ?? 0) > contentHeight);
+}
+
+/**
  * `color-mix(in srgb, <color> <pct>%, transparent)` precomputed to `rgba()`
  * for Chromium 109. Call sites pass the resolved hex accent (`accentHex`,
  * threaded from the paper root); a `var()` colour falls back to the raw
@@ -732,9 +812,8 @@ function buildUnits(
         row: { label: "Answer key", strong: true, tocKey: "answer-key" },
       });
     }
-    if (course.objectives.length > 0) {
-      push({ kind: "course-objectives", items: course.objectives });
-    }
+    for (let i = 0; i < course.objectives.length; i += 8)
+      push({ kind: "course-objectives", items: course.objectives.slice(i, i + 8) });
   }
 
   /* ---------------------------- helpers ---------------------------- */
@@ -819,10 +898,15 @@ function buildUnits(
       `module:${module.id}`,
     );
     // module percent is rendered from progress inside ModuleHeader via module data; recompute there
-    if (module.summary) push({ kind: "markdown", text: module.summary });
-    if (module.objectives.length > 0) {
-      push({ kind: "objectives", title: "Module objectives", items: module.objectives });
-    }
+    if (module.summary)
+      for (const chunk of splitCourseMarkdown(module.summary))
+        push({ kind: "markdown", text: chunk });
+    for (let i = 0; i < module.objectives.length; i += 8)
+      push({
+        kind: "objectives",
+        title: i === 0 ? "Module objectives" : "Module objectives (continued)",
+        items: module.objectives.slice(i, i + 8),
+      });
 
     module.lessons.forEach((lesson, lessonIndex) => {
       push(
@@ -834,13 +918,25 @@ function buildUnits(
       for (const block of lesson.blocks) {
         if (block.type === "checkpoint") continue;
         if (block.type === "markdown") {
-          for (const chunk of markdownChunks(block.markdown ?? "")) {
+          for (const chunk of splitCourseMarkdown(block.markdown ?? "")) {
             push({ kind: "markdown", text: chunk, suggestedHighlights: block.highlightedText });
           }
         } else if (block.type === "image") {
           push({ kind: "image", block });
         } else if (block.type === "callout" || block.type === "example") {
-          push({ kind: "callout", block });
+          const chunks = splitCourseMarkdown(block.markdown ?? "");
+          if (chunks.length <= 1) push({ kind: "callout", block });
+          else
+            chunks.forEach((chunk, i) =>
+              push({
+                kind: "callout",
+                block: {
+                  ...block,
+                  markdown: chunk,
+                  title: i === 0 ? block.title : `${block.title || "Note"} (continued)`,
+                },
+              }),
+            );
         } else if (block.type === "divider") {
           push({ kind: "divider" });
         } else if (block.type === "activity") {
@@ -868,7 +964,8 @@ function buildUnits(
 
       const lessonState = lessonProgress(progress, lesson.id);
       if (lessonState.notes && options.includeNotes)
-        push({ kind: "notes", text: lessonState.notes });
+        for (const chunk of splitCourseMarkdown(lessonState.notes))
+          push({ kind: "notes", text: chunk });
       pushQuestionSet("Check your understanding", lesson.questions);
       // The lesson's practice decks: its linked decks plus any deck an
       // activity square points at, so their questions reach the practice
@@ -1067,6 +1164,7 @@ export function CoursePaper({
   const [layout, setLayout] = useState<{
     pages: PaperUnit[][];
     toc: Record<string, number>;
+    oversized: number;
   } | null>(null);
   const [stageWidth, setStageWidth] = useState<number | null>(null);
 
@@ -1098,7 +1196,7 @@ export function CoursePaper({
         setLayout((prev) =>
           prev && prev.pages.length === 0 && Object.keys(prev.toc).length === 0
             ? prev
-            : { pages: [], toc: {} },
+            : { pages: [], toc: {}, oversized: 0 },
         );
         return;
       }
@@ -1143,8 +1241,11 @@ export function CoursePaper({
       });
       // No-op guard, copied from module-paper: an identical pagination
       // must not re-render every page (#116).
-      const next = { pages, toc };
-      setLayout((prev) => (sameCourseLayout(prev, next) ? prev : next));
+      const oversized = oversizedCourseUnits(units, heights, contentHeight).length;
+      const next = { pages, toc, oversized };
+      setLayout((prev) =>
+        prev && prev.oversized === oversized && sameCourseLayout(prev, next) ? prev : next,
+      );
     };
     // Debounce (#116): the density slider fires this effect on every
     // tick. Wait for a frame plus a short pause so a drag measures once,
@@ -1310,6 +1411,18 @@ export function CoursePaper({
           />
         ))}
       </div>
+
+      {(layout?.oversized ?? 0) > 0 && (
+        <p
+          role="alert"
+          className="mb-4 border-2 border-black bg-white p-3 text-sm font-semibold text-black print:hidden"
+        >
+          {layout!.oversized} block{layout!.oversized === 1 ? " is" : "s are"} taller than one
+          sheet and will be cut off when printed. Shorten or split{" "}
+          {layout!.oversized === 1 ? "it" : "them"} (a very long question, caption or answer),
+          or pick a larger paper / smaller margins.
+        </p>
+      )}
 
       {/* paper stage */}
       <div ref={stageRef} className="paper-flow flex w-full flex-col items-center gap-7">
@@ -1657,6 +1770,12 @@ function UnitSlot({
         // constrains tables/cells instead.)
         minWidth: 0,
         overflowWrap: "break-word",
+        // flow-root contains children's margins so the measured height
+        // is the real one (module-paper's UnitSpace does the same).
+        // Without it, markdown child margins collapse out of the slot:
+        // the paginator sums slot heights that exclude those margins,
+        // overfills the sheet, and overflow:hidden clips the tail.
+        display: "flow-root",
       }}
     >
       <UnitView

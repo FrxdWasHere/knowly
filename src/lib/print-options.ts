@@ -262,8 +262,9 @@ export function getPaperDims(
   orientation: PaperOrientation,
   customPaper?: CustomPaperSize,
 ) {
-  // "custom" with no usable size is A4 — that is also what the Word
-  // export gets, since it calls this without a custom size.
+  // "custom" with no usable size is A4. Callers that let the user pick
+  // a custom sheet must pass it (the Word export does, via
+  // docxPageGeometry) or the pick is silently ignored.
   const dims =
     paper === "custom"
       ? customPaperDimsPx(customPaper ?? CUSTOM_PAPER_DEFAULT)

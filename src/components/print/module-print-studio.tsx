@@ -259,6 +259,8 @@ export function ModulePrintStudio({
         {
           paper: options.paper,
           orientation: options.orientation,
+          customPaper: options.customPaper,
+          margins: options.margins,
           fontScale: options.fontScale,
           fontSizePt: options.fontSizePt,
           typeface: options.typeface,

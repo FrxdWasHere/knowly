@@ -54,10 +54,16 @@ export function ProperExamPrintStudio({
   const stats = examStats(exam);
   const dims = getPaperDims(base.paper, base.orientation, base.customPaper);
   const marginsPx = printMarginsToPx(base.margins);
+  // Single geometry owner (same model as course/module/exam-builder):
+  // @page carries ONLY the sheet size with margin 0, and the sheet
+  // element below carries the per-side margins as padding, cloned onto
+  // every printed page (styles.css .proper-exam-sheet). Previously
+  // @page carried the margins while the preview wrapper padded AND the
+  // article padded again (px-10/py-8), so preview, print and the
+  // chosen margins were three different geometries.
   const pageCss = useMemo(
-    () =>
-      `@media print { @page { size: ${dims.width}px ${dims.height}px; margin: ${base.margins.top}mm ${base.margins.right}mm ${base.margins.bottom}mm ${base.margins.left}mm; } }`,
-    [dims.width, dims.height, base.margins],
+    () => `@media print { @page { size: ${dims.width}px ${dims.height}px; margin: 0; } }`,
+    [dims.width, dims.height],
   );
 
   return (
@@ -106,7 +112,7 @@ export function ProperExamPrintStudio({
       <div className="preview-stage dot-grid-soft rounded-[28px] border border-border bg-surface-2/50 p-4 sm:p-8 print:border-0 print:bg-white print:p-0">
         <style>{pageCss}</style>
         <div
-          className="mx-auto bg-white print:max-w-none print:!p-0"
+          className="proper-exam-sheet mx-auto bg-white print:max-w-none"
           style={{
             maxWidth: dims.width,
             padding: `${marginsPx.top}px ${marginsPx.right}px ${marginsPx.bottom}px ${marginsPx.left}px`,
