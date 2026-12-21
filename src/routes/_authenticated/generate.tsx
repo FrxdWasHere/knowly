@@ -4,6 +4,9 @@ import { Copy, Download, Eraser, Save, Wand2, Trash2, ExternalLink } from "lucid
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PromptStudioNav } from "@/components/prompt-studio-nav";
+import { ForgeBaseFields } from "@/components/forge-base-fields";
+import { useForgeBase, useForgeSource } from "@/lib/use-forge-base";
+
 import { PageHeader } from "@/components/app-shell";
 import { AutoChoice } from "@/components/auto-choice";
 import { LengthDetailControl } from "@/components/length-detail-control";
@@ -74,6 +77,8 @@ export const Route = createFileRoute("/_authenticated/generate")({
 function GeneratePage() {
   const { state, saveTemplate, deleteTemplate } = useKnowly();
   const smartMode = useSmartMode();
+  const { base, setBase } = useForgeBase();
+  const forgeSource = useForgeSource(base);
   const [mode, setMode] = useState<"new" | "append">("new");
   const [targetId, setTargetId] = useState(state.decks[0]?.id ?? "");
   const [material, setMaterial] = useState("");
@@ -108,10 +113,13 @@ function GeneratePage() {
   const target = state.decks.find((d) => d.id === targetId);
   const effectiveMaterial = useMemo(
     () =>
-      [material.trim(), smartMode.config.enabled ? smartMode.material.trim() : ""]
+      [
+        material.trim() || forgeSource?.text.trim() || "",
+        smartMode.config.enabled ? smartMode.material.trim() : "",
+      ]
         .filter(Boolean)
         .join("\n\n"),
-    [material, smartMode.config.enabled, smartMode.material],
+    [material, forgeSource, smartMode.config.enabled, smartMode.material],
   );
   const suggestedCards = deckSizeTarget(countAuto, count, effectiveMaterial);
 
@@ -124,6 +132,36 @@ function GeneratePage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, targetId]);
+
+  const forgeBaseInput = useMemo(
+    () => ({
+      base: {
+        ...base,
+        title: base.title || title,
+        subject: base.subject || subject,
+        distribution: dist,
+        distributionAuto: distAuto,
+        types,
+        typesAuto,
+        lengthSliderValue,
+      },
+      source: material.trim() ? null : forgeSource,
+      sourceEmbeddedElsewhere: true,
+      showShapeSettings: true,
+    }),
+    [
+      base,
+      title,
+      subject,
+      dist,
+      distAuto,
+      types,
+      typesAuto,
+      lengthSliderValue,
+      forgeSource,
+      material,
+    ],
+  );
 
   const prompt = useMemo(() => {
     const learningPath = {
@@ -166,6 +204,7 @@ function GeneratePage() {
         typesAuto,
         distributionAuto: distAuto,
         lengthSliderValue,
+        base: forgeBaseInput,
       });
     }
 
@@ -186,6 +225,7 @@ function GeneratePage() {
       typesAuto,
       distributionAuto: distAuto,
       lengthSliderValue,
+      base: forgeBaseInput,
       learningPath: {
         ...learningPath,
         lengthPreset: smartMode.config.enabled ? smartMode.config.lengthPreset : undefined,
@@ -214,6 +254,7 @@ function GeneratePage() {
           learningPath,
           extra,
           level: state.settings.gradeLevel,
+          base: forgeBaseInput,
         })
       : buildPrompt(promptOptions);
   }, [
@@ -240,6 +281,7 @@ function GeneratePage() {
     state.settings.studyReason,
     smartMode.config,
     smartMode.suggestions,
+    forgeBaseInput,
   ]);
 
   const toggleType = (t: QuestionType) =>
@@ -305,6 +347,9 @@ function GeneratePage() {
 
       <div className="mb-6">
         <PromptStudioNav active="deck" />
+      </div>
+      <div className="mb-6">
+        <ForgeBaseFields base={base} setBase={setBase} source={forgeSource} />
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-6">
