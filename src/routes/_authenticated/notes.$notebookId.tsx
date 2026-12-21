@@ -156,8 +156,15 @@ export const Route = createFileRoute("/_authenticated/notes/$notebookId")({
   head: () => ({
     meta: [{ title: "Notebook Editor — Handwriting, Pages & Study Tools | Knowly" }],
   }),
-  component: NotebookEditorPage,
+  component: NotebookRoute,
 });
+
+// Keyed by notebook id: pages/current page/selection from the previous
+// notebook must never render (or autosave) under the next one.
+function NotebookRoute() {
+  const { notebookId } = Route.useParams();
+  return <NotebookEditorPage key={notebookId} />;
+}
 
 const TOOLS: { id: NoteTool; label: string; icon: typeof PenLine }[] = [
   { id: "pen", label: "Pen", icon: PenLine },

@@ -81,6 +81,9 @@ export function DeckArena({ deckId }: { deckId: string }) {
   const startedAt = useRef(Date.now());
   const questionStart = useRef(Date.now());
   const banked = useRef(false);
+  // Synchronous double-fire guard: `revealed` is state, so two resolve()
+  // calls in the same tick both passed it and graded/paid twice.
+  const resolvedQuestionRef = useRef<string | null>(null);
   const floatId = useRef(0);
 
   const question = queue[index];
@@ -133,13 +136,15 @@ export function DeckArena({ deckId }: { deckId: string }) {
     setConcepts({});
     setSeconds(ROUND_SECONDS);
     banked.current = false;
+    resolvedQuestionRef.current = null;
     startedAt.current = Date.now();
     questionStart.current = Date.now();
   };
 
   const resolve = useCallback(
     (isCorrect: boolean, timedOut = false) => {
-      if (!question || revealed) return;
+      if (!question || revealed || resolvedQuestionRef.current === question.id) return;
+      resolvedQuestionRef.current = question.id;
       const multiplier = 1 + Math.min(combo, 5) * 0.25;
       const delta = isCorrect
         ? Math.round((BASE_XP[question.difficulty] ?? 10) * multiplier)
@@ -192,6 +197,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
       return;
     }
     setIndex((i) => i + 1);
+    resolvedQuestionRef.current = null;
     setInput("");
     setRevealed(false);
     setFlashRevealed(false);

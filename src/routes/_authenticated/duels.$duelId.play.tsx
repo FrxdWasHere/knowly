@@ -25,12 +25,18 @@ export const Route = createFileRoute("/_authenticated/duels/$duelId/play")({
       { property: "og:title", content: "Play duel — Knowly" },
     ],
   }),
-  component: () => (
-    <AppPage>
-      <DuelPlayPage />
-    </AppPage>
-  ),
+  component: DuelPlayRoute,
 });
+
+// Keyed by duel id so the previous duel never renders under the next.
+function DuelPlayRoute() {
+  const { duelId } = Route.useParams();
+  return (
+    <AppPage>
+      <DuelPlayPage key={duelId} />
+    </AppPage>
+  );
+}
 
 type LoadState =
   | { status: "loading" }

@@ -61,8 +61,13 @@ import type { CourseLesson, Deck } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/courses/$courseId/")({
   head: () => ({ meta: [{ title: "Course — Lessons, Progress & Assessments | Knowly" }] }),
-  component: CourseOverviewPage,
+  component: CourseOverviewRoute,
 });
+
+function CourseOverviewRoute() {
+  const { courseId } = Route.useParams();
+  return <CourseOverviewPage key={courseId} />;
+}
 
 function CourseOverviewPage() {
   const { courseId } = Route.useParams();
