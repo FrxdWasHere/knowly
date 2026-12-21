@@ -2076,7 +2076,14 @@ export function mergeQuestionsIntoPath(
   // same-concept restoration cubic in the number of questions.
   // References are appended first; each touched activity's estimate
   // is refreshed once, from the index, after the loop.
-  const questionById = new Map(deck.questions.map((question) => [question.id, question] as const));
+  // First match wins, as every other question lookup in the app
+  // resolves duplicate ids (PR #95): a plain Map construction would
+  // keep the last duplicate and change estimates for imported decks
+  // that carry the same id twice.
+  const questionById = new Map<string, Question>();
+  for (const question of deck.questions) {
+    if (!questionById.has(question.id)) questionById.set(question.id, question);
+  }
   const refIdsByActivity = new Map<LearningActivity, Set<string>>();
   const touchedActivities = new Set<LearningActivity>();
 

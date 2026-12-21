@@ -14,7 +14,7 @@
  */
 import type { CloudSnapshot } from "@/lib/cloud-app-state";
 import { STATE_VERSION } from "@/lib/defaults";
-import { examPaperFingerprint } from "@/lib/exams";
+import { examPaperFingerprint, isExamPaperFingerprint } from "@/lib/exams";
 
 /**
  * Refuses a remote snapshot written by a newer Knowly (state version
@@ -67,6 +67,30 @@ function preservedEntries(snapshot: CloudSnapshot): PreservedQuestionEntry[] {
       !Array.isArray(question) &&
       typeof question.id === "string"
     );
+  });
+}
+
+/**
+ * Preserved attempt paper stamps (see
+ * PRESERVED_ATTEMPT_FINGERPRINTS_KEY in store/knowly.tsx — the
+ * literal must match). A pre-stamp client drops `paperFingerprint`
+ * when it normalises attempts but carries this unknown top-level
+ * field through its save, so the stamp survives the round trip.
+ */
+const PRESERVED_ATTEMPT_FINGERPRINTS_KEY = "__knowlyPreservedAttemptPaperFingerprints";
+
+interface PreservedAttemptFingerprintEntry {
+  attemptId: string;
+  paperFingerprint: string;
+}
+
+function preservedAttemptFingerprints(snapshot: CloudSnapshot): PreservedAttemptFingerprintEntry[] {
+  const raw = (snapshot as Record<string, unknown>)[PRESERVED_ATTEMPT_FINGERPRINTS_KEY];
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((entry): entry is PreservedAttemptFingerprintEntry => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+    const { attemptId, paperFingerprint } = entry as Partial<PreservedAttemptFingerprintEntry>;
+    return typeof attemptId === "string" && !!attemptId && isExamPaperFingerprint(paperFingerprint);
   });
 }
 
@@ -173,11 +197,16 @@ export function buildSyncConflict(
  * library. An exam held by both sides under one id keeps this
  * device's copy, matching the deck rule — unless the two copies are
  * different papers (grading-relevant fingerprint differs, round 5)
- * and their copy carries attempts this device does not hold: those
- * attempts were marked against their paper, not this device's, so
- * their exam is copied across under a fresh id (like their decks)
- * and the unseen attempts are remapped to it, instead of counting
- * toward this device's paper's best score.
+ * and their copy carries unseen attempts that do not belong to this
+ * device's revision: each unseen attempt is placed by its own paper
+ * stamp (PR #95), so one sat on this device's revision before their
+ * paper was edited stays here, while attempts stamped for their
+ * revision (or unstamped legacy attempts) move to a fresh-id copy
+ * of their exam instead of counting toward this device's paper.
+ * An attempt both sides hold under different exam ids — the residue
+ * of an earlier Keep both transfer this device never saw — is
+ * reconciled to the assignment whose paper matches its stamp, so a
+ * later Keep both cannot undo the transfer.
  *
  * Their courses, history and settings are still NOT merged — decks
  * and exams are the units that can be safely copied; merging progress
@@ -309,24 +338,65 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
     mine.examAttempts,
   );
   const myAttemptIds = new Set(myAttempts.map((attempt) => attempt.id));
-  const theirUnseenAttempts = validEntries<NonNullable<CloudSnapshot["examAttempts"]>[number]>(
+  const theirAttempts = validEntries<NonNullable<CloudSnapshot["examAttempts"]>[number]>(
     theirs.examAttempts,
-  ).filter((attempt) => !myAttemptIds.has(attempt.id));
-  // Same id, different paper (round 5): their unseen attempts belong
-  // to their revision. Copy that revision across under a fresh id —
-  // only when it actually carries unseen attempts, so a merely
-  // retitled/rethemed copy never duplicates the exam — and remap
-  // those attempts to the copy. Same-paper copies merge attempts
-  // onto this device's exam as before.
+  );
+  const theirUnseenAttempts = theirAttempts.filter((attempt) => !myAttemptIds.has(attempt.id));
+  // A stamp an older client stripped from the attempt itself may
+  // still ride in the preserved field; placement decisions use the
+  // effective stamp either way.
+  const preservedStampByAttemptId = new Map<string, string>();
+  // Their entries first: for an unseen attempt the remote snapshot is
+  // the authority on its stamp; a stale local entry for an attempt
+  // this device no longer holds must not outrank it.
+  for (const entry of [
+    ...preservedAttemptFingerprints(theirs),
+    ...preservedAttemptFingerprints(mine),
+  ]) {
+    if (!preservedStampByAttemptId.has(entry.attemptId)) {
+      preservedStampByAttemptId.set(entry.attemptId, entry.paperFingerprint);
+    }
+  }
+  const effectiveStamp = (
+    attempt: NonNullable<CloudSnapshot["examAttempts"]>[number],
+  ): string | undefined =>
+    isExamPaperFingerprint(attempt.paperFingerprint)
+      ? attempt.paperFingerprint
+      : preservedStampByAttemptId.get(attempt.id);
+  const withEffectiveStamp = (
+    attempt: NonNullable<CloudSnapshot["examAttempts"]>[number],
+  ): NonNullable<CloudSnapshot["examAttempts"]>[number] => {
+    const stamp = effectiveStamp(attempt);
+    return stamp && attempt.paperFingerprint !== stamp
+      ? { ...attempt, paperFingerprint: stamp }
+      : attempt;
+  };
+  // Same id, different paper (round 5, refined PR #95): copy their
+  // revision across under a fresh id only when an unseen attempt
+  // actually belongs somewhere other than this device's revision —
+  // stamped for their paper, a third revision, or unstamped legacy.
+  // An unseen attempt stamped for THIS device's revision (sat before
+  // their paper was edited) stays on the retained exam and needs no
+  // copy; a merely retitled/rethemed copy never duplicates either.
   const divergentCopyIdByExamId = new Map<string, string>();
+  const divergentLocalFingerprintByExamId = new Map<string, string>();
   const divergentCopies: typeof theirExams = [];
+  const unseenExamIds = new Set(theirUnseenAttempts.map((attempt) => attempt.examId));
   for (const exam of theirExams) {
     const local = myExamById.get(exam.id);
     if (!local || divergentCopyIdByExamId.has(exam.id)) continue;
-    if (!theirUnseenAttempts.some((attempt) => attempt.examId === exam.id)) continue;
-    if (examPaperFingerprint(local) === examPaperFingerprint(exam)) continue;
+    // Cheap existence check before fingerprinting either paper:
+    // a shared exam with no unseen attempts needs no copy decision.
+    if (!unseenExamIds.has(exam.id)) continue;
+    const localFingerprint = examPaperFingerprint(local);
+    if (localFingerprint === examPaperFingerprint(exam)) continue;
+    const needsCopy = theirUnseenAttempts.some(
+      (attempt) => attempt.examId === exam.id && effectiveStamp(attempt) !== localFingerprint,
+    );
+    if (!needsCopy) continue;
     const copyId = `conflict-${Date.now().toString(36)}-exam-${divergentCopies.length}-${exam.id}`;
     divergentCopyIdByExamId.set(exam.id, copyId);
+    divergentLocalFingerprintByExamId.set(exam.id, localFingerprint);
     divergentCopies.push({
       ...exam,
       id: copyId,
@@ -336,18 +406,88 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
   const copiedExams = theirExams.filter((exam) => !myExamById.has(exam.id));
   const mergedExams = [...myExams, ...copiedExams, ...divergentCopies];
   const mergedExamIds = new Set(mergedExams.map((exam) => exam.id));
+  const mergedExamById = new Map<string, (typeof mergedExams)[number]>();
+  for (const exam of mergedExams) {
+    if (!mergedExamById.has(exam.id)) mergedExamById.set(exam.id, exam);
+  }
   const copiedAttempts = theirUnseenAttempts
     .map((attempt) => {
+      const stamped = withEffectiveStamp(attempt);
       const copyId = divergentCopyIdByExamId.get(attempt.examId);
-      return copyId ? { ...attempt, examId: copyId } : attempt;
+      // Place by the attempt's own stamp: one that matches the
+      // retained local paper stays; the rest belong to the copy.
+      if (
+        !copyId ||
+        effectiveStamp(attempt) === divergentLocalFingerprintByExamId.get(attempt.examId)
+      ) {
+        return stamped;
+      }
+      return { ...stamped, examId: copyId };
     })
     .filter((attempt) => mergedExamIds.has(attempt.examId));
+  // Attempts both sides hold: a matching id is not proof the local
+  // assignment already reflects an earlier Keep both transfer. If
+  // the cloud copy points at a paper matching the attempt's stamp
+  // and this device's copy points at one that does not (or at an
+  // exam the merged library no longer holds), adopt the cloud
+  // assignment — keeping this device's attempt content, which may
+  // carry newer self-mark edits. A stamp only the cloud copy still
+  // holds is restored the same way.
+  const theirAttemptById = new Map<string, (typeof theirAttempts)[number]>();
+  for (const attempt of theirAttempts) {
+    if (!theirAttemptById.has(attempt.id)) theirAttemptById.set(attempt.id, attempt);
+  }
+  const reconciledMyAttempts = myAttempts.map((attempt) => {
+    const counterpart = theirAttemptById.get(attempt.id);
+    // An on-attempt stamp from either side outranks any preserved
+    // entry; the preserved field is only the fallback for a stamp
+    // an older client stripped from both copies.
+    const stamp =
+      (isExamPaperFingerprint(attempt.paperFingerprint) ? attempt.paperFingerprint : undefined) ??
+      (counterpart && isExamPaperFingerprint(counterpart.paperFingerprint)
+        ? counterpart.paperFingerprint
+        : undefined) ??
+      preservedStampByAttemptId.get(attempt.id);
+    let next =
+      stamp && attempt.paperFingerprint !== stamp
+        ? { ...attempt, paperFingerprint: stamp }
+        : attempt;
+    if (counterpart && counterpart.examId !== attempt.examId) {
+      const myTarget = mergedExamById.get(attempt.examId);
+      const theirTarget = mergedExamById.get(counterpart.examId);
+      const adoptCloudAssignment =
+        !!theirTarget &&
+        (stamp
+          ? examPaperFingerprint(theirTarget) === stamp &&
+            (!myTarget || examPaperFingerprint(myTarget) !== stamp)
+          : !myTarget);
+      if (adoptCloudAssignment) next = { ...next, examId: counterpart.examId };
+    }
+    return next;
+  });
+  const mergedAttempts = [...reconciledMyAttempts, ...copiedAttempts];
+  // Carry the preserved stamps for every attempt that survives the
+  // merge (synthesising any the raw snapshots lacked), so a later
+  // pre-stamp client cannot strip what this merge just placed.
+  const mergedPreservedStamps: PreservedAttemptFingerprintEntry[] = [];
+  const seenPreservedStamps = new Set<string>();
+  for (const attempt of mergedAttempts) {
+    const stamp = effectiveStamp(attempt);
+    if (!stamp || seenPreservedStamps.has(attempt.id)) continue;
+    seenPreservedStamps.add(attempt.id);
+    mergedPreservedStamps.push({ attemptId: attempt.id, paperFingerprint: stamp });
+  }
   const merged: CloudSnapshot = {
     ...mine,
     decks: mergedDecks,
     exams: mergedExams,
-    examAttempts: [...myAttempts, ...copiedAttempts],
+    examAttempts: mergedAttempts,
   };
+  if (mergedPreservedStamps.length > 0) {
+    (merged as Record<string, unknown>)[PRESERVED_ATTEMPT_FINGERPRINTS_KEY] = mergedPreservedStamps;
+  } else {
+    delete (merged as Record<string, unknown>)[PRESERVED_ATTEMPT_FINGERPRINTS_KEY];
+  }
   if (mergedPreserved.length > 0) {
     (merged as Record<string, unknown>)[PRESERVED_QUESTIONS_KEY] = mergedPreserved;
   } else {

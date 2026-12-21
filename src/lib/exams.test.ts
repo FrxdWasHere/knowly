@@ -121,6 +121,48 @@ describe("examPaperFingerprint — attempts bound to the graded paper (round 5)"
     });
     expect(examPaperFingerprint(sparse)).toBe(examPaperFingerprint(filled));
   });
+  it("includes the odd-one-out model justification, which grading reads (PR #95)", () => {
+    const odd = (explanation: string) =>
+      createExam({
+        passingScore: 60,
+        sections: [
+          {
+            id: "s1",
+            title: "A",
+            questions: [q({ type: "odd-one-out", answer: "banana", explanation, points: 1 })],
+          },
+        ],
+      });
+    expect(examPaperFingerprint(odd("apple"))).not.toBe(examPaperFingerprint(odd("banana")));
+    // Explanation stays cosmetic for types grading does not read it for.
+    const mc = paper();
+    mc.sections[0].questions[0].explanation = "Because.";
+    expect(examPaperFingerprint(mc)).toBe(examPaperFingerprint(paper()));
+  });
+  it("canonicalises raw fields the way normalizeExam does (PR #95)", () => {
+    const raw = {
+      passingScore: 60,
+      sections: [
+        {
+          id: "s1",
+          title: "A",
+          questions: [
+            { id: "q1", type: "true-false", question: "Sky is blue.", answer: true },
+            {
+              id: "q2",
+              type: "multi-part",
+              question: "Parts",
+              parts: [{ label: "a", question: "2+2", answer: "4" }],
+            },
+            { id: "q3", type: "essay", question: "Discuss." },
+          ],
+        },
+      ],
+    };
+    const normalised = normalizeExam(raw);
+    expect(normalised).not.toBeNull();
+    expect(examPaperFingerprint(raw)).toBe(examPaperFingerprint(normalised!));
+  });
   it("counts stamped attempts only for their revision; unstamped keep counting", () => {
     const exam = paper();
     const attempt: ExamAttempt = {

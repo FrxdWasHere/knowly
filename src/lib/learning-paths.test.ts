@@ -243,6 +243,45 @@ describe("bug bash 2", () => {
     );
   });
 
+  it("mergeQuestionsIntoPath keeps first-match semantics for duplicate ids (PR #95)", () => {
+    const deck = makeDeck();
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    // Same id twice with different types: every other lookup in the app
+    // resolves the first, so the estimate must too (flashcard 25s, not
+    // essay 900s).
+    const duplicates: Question[] = [
+      {
+        id: "dup-1",
+        type: "flashcard",
+        question: "New cell flashcard",
+        answer: "New answer.",
+        difficulty: "medium",
+        concept: "Cell structure",
+      },
+      {
+        id: "dup-1",
+        type: "essay",
+        question: "New cell essay",
+        answer: "New answer.",
+        difficulty: "medium",
+        concept: "Cell structure",
+      },
+    ];
+    const mergedDeck: Deck = { ...deck, questions: [...deck.questions, ...duplicates] };
+    const merged = mergeQuestionsIntoPath(path, mergedDeck, duplicates);
+    const activity = merged.stages
+      .flatMap((stage) => stage.activities)
+      .find((candidate) => candidate.questions.some((ref) => ref.questionId === "dup-1"))!;
+    expect(activity.questions.filter((ref) => ref.questionId === "dup-1")).toHaveLength(1);
+    const existingMinutes = activity.questions
+      .filter((ref) => ref.questionId !== "dup-1")
+      .reduce((total, ref) => {
+        const question = deck.questions.find((candidate) => candidate.id === ref.questionId);
+        return total + (question?.type === "short-answer" ? 70 : 25);
+      }, 0);
+    expect(activity.estimatedMinutes).toBe(Math.max(2, Math.ceil((existingMinutes + 25) / 60)));
+  });
+
   it("parseLearningPath drops non-finite timestamps before history merging (round 5)", () => {
     const deck = makeDeck();
     // An imported 1e400 parses to Infinity: as the first duplicate it
