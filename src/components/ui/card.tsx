@@ -12,7 +12,7 @@ const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElemen
       ref={ref}
       padding={0}
       className={cn(
-        "rounded-2xl border border-border bg-surface text-foreground shadow-sheet",
+        "rounded-xl border border-border bg-surface text-foreground shadow-sheet",
         className,
       )}
       {...props}
@@ -27,7 +27,7 @@ const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDiv
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn("flex flex-col gap-1.5 p-5 pb-0 sm:p-6 sm:pb-0", className)}
+      className={cn("flex flex-col gap-1.5 p-4 pb-0 sm:p-5 sm:pb-0", className)}
       {...props}
     />
   ),
@@ -68,7 +68,7 @@ const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDiv
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn("flex flex-wrap items-center gap-2 p-5 pt-0 sm:p-6 sm:pt-0", className)}
+      className={cn("flex flex-wrap items-center gap-2 p-4 pt-0 sm:p-5 sm:pt-0", className)}
       {...props}
     />
   ),

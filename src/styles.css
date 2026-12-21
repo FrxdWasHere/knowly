@@ -60,9 +60,9 @@
   /* Bound Edition radius scale: generous sheet corners, calm controls.
    * --radius itself is the user's Corner radius setting (default 1rem),
    * so the whole scale still moves with that one preference. */
-  --radius-sm: calc(var(--radius) - 10px);
-  --radius-md: calc(var(--radius) - 6px);
-  --radius-lg: calc(var(--radius) - 2px);
+  --radius-sm: max(0px, calc(var(--radius) - 10px));
+  --radius-md: max(0px, calc(var(--radius) - 6px));
+  --radius-lg: max(0px, calc(var(--radius) - 2px));
   --radius-xl: calc(var(--radius) + 2px);
   --radius-2xl: calc(var(--radius) + 6px);
   --radius-3xl: calc(var(--radius) + 10px);
@@ -366,7 +366,7 @@
 }
 
 .colorblind {
-  --success: oklch(0.76 0.1 210);
+  --success: oklch(0.52 0.1 210);
   --destructive: oklch(0.5 0.19 270);
 }
 
@@ -1546,16 +1546,16 @@
     color: #000 !important;
   }
 
-  /* 6.0 print geometry: single margin owner (@page), content owns rhythm. */
-  .exam-paper, .course-paper, .paper-skin { orphans: 3; widows: 3; }
+  /* 6.0 print geometry: flowing exam papers only; pre-paginated sheets own their breaks. */
+  .exam-paper, .paper-skin { orphans: 3; widows: 3; }
   .exam-paper h1, .exam-paper h2, .exam-paper h3,
-  .course-paper h1, .course-paper h2, .course-paper h3 { break-after: avoid; page-break-after: avoid; }
-  .exam-paper table, .course-paper table { break-inside: auto; }
-  .exam-paper thead, .course-paper thead { display: table-header-group; }
-  .exam-paper tfoot, .course-paper tfoot { display: table-footer-group; }
-  .exam-paper tr, .course-paper tr { break-inside: avoid; }
-  .exam-paper img, .course-paper img { max-width: 100% !important; height: auto; break-inside: avoid; }
-  .exam-paper figure, .course-paper figure { break-inside: avoid; }
+  
+  .exam-paper table { break-inside: auto; }
+  .exam-paper thead { display: table-header-group; }
+  .exam-paper tfoot { display: table-footer-group; }
+  .exam-paper tr { break-inside: avoid; }
+  .exam-paper img { max-width: 100% !important; height: auto !important; break-inside: avoid; }
+  .exam-paper figure { break-inside: avoid; }
 
   .exam-question {
     break-inside: avoid;
