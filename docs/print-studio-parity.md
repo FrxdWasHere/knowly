@@ -1,0 +1,59 @@
+# Print Studio parity
+
+Every print subdivision asks the same base layer first, then its own
+type-unique options — the same pattern as Prompt Forge parity.
+
+## Subdivisions
+
+Deck Print, Exam Print (Proper Exams), Module Print, Course Print,
+Cheat Sheet Print, Flashcard Print. Notebook printing lives in the
+notebook editor (canvas pages), not the Print Studio hub, and DOCX
+export rides each studio's own export button using that studio's
+options — both inherit the base fields already set in the studio.
+
+## Base layer (shared, persisted)
+
+Saved under `knowly.print-base.v1` (`src/lib/print-base.ts`), rendered
+by `PrintBasePanel`, synced by `usePrintBaseSync`: a change in one
+subdivision applies when another mounts, so switching tabs never
+resets the paper setup.
+
+| Base field                                  | Deck         | Exam | Module | Course | Cheat        | Flashcard            |
+| ------------------------------------------- | ------------ | ---- | ------ | ------ | ------------ | -------------------- |
+| Doc theme (35, Classic Paper & Ink default) | ✓            | ✓    | ✓      | ✓      | ✓            | ✓                    |
+| Palette                                     | ✓            | ✓    | ✓      | ✓      | ✓            | ✓                    |
+| Print style (full design / print friendly)  | ✓            | ✓    | ✓      | ✓      | ✓            | ✓                    |
+| Paper size + custom                         | ✓            | ✓    | ✓      | ✓      | ✓            | card/sheet geometry* |
+| Orientation                                 | ✓            | ✓    | ✓      | ✓      | ✓            | card geometry*       |
+| Margins (per side)                          | ✓            | ✓    | ✓      | ✓      | ✓            | ✓                    |
+| Font size (pt)                              | ✓            | ✓    | ✓      | ✓      | ✓            | ✓                    |
+| Density (spacing %)                         | type-unique† | ✓    | ✓      | ✓      | type-unique† | —                    |
+| Page footer                                 | —            | —    | ✓      | ✓      | —            | —                    |
+| Running header                              | —            | —    | ✓      | ✓      | —            | —                    |
+| Answer key                                  | ✓            | ✓    | ✓      | ✓      | —            | backs‡               |
+
+\* Flashcard paper/orientation are card geometry (A7–A4 cards, N-up
+sheets, duplex), so they stay type-unique rather than inheriting an
+A4 document setup that would resize every card.
+† Deck Print density is compact/roomy and Cheat Sheet density is
+compact/roomy + auto-scale; both keep their native control.
+‡ Flashcards print fronts/backs; there is no separate key.
+
+Source selection is already parity-shaped: every subdivision picks
+its source first (deck/course/module/exam/cheat sheet picker in the
+rail; Deck Print also accepts pasted JSON).
+
+## Type-unique layer (unchanged, below the base panel)
+
+- **Deck Print:** source decks/JSON, question count/types/difficulty,
+  shuffle, bulk papers, title/subject/name lines, columns, answer lines.
+- **Exam Print:** sections/marks from the exam, answer shuffle seed.
+- **Module/Course:** cover, hero layout, TOC, breaks, notes, columns.
+- **Cheat Sheet:** columns, compact/auto-scale fit.
+- **Flashcard:** N-up, card size, sides, cut guides, duplex flip, DPI.
+
+## Print safety
+
+Papers stay light in every app mode; print-friendly strips ink-heavy
+fills; Exam Print sets `@page` size from the base paper and pads with
+the base margins.

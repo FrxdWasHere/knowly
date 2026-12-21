@@ -26,6 +26,7 @@ import { MarginControl } from "@/components/print/print-margin-control";
 import { MultiPaperConfig } from "@/components/print/multi-paper-config";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
+import { PrintBasePanel, usePrintBaseSync } from "@/components/print/print-base-panel";
 // One studio renders at a time; lazy-load each so the print route does
 // not ship all four papers + markdown/KaTeX up front.
 const CoursePrintStudio = lazy(() =>
@@ -631,6 +632,7 @@ function PrintExamPage() {
   }));
 
   const set = (patch: Partial<ExamOptions>) => setOptions((o) => ({ ...o, ...patch }));
+  const patchBase = usePrintBaseSync(options, setOptions, { includeAnswerKey: true }, !fromPaper);
 
   // The builder keeps nothing in localStorage except these paper choices:
   // a reload restores the paper size, margins and point size, while titles
@@ -1125,6 +1127,13 @@ function PrintExamPage() {
               </div>
             )}
           </section>
+
+          <PrintBasePanel
+            value={options}
+            onPatch={patchBase}
+            idPrefix="deck-print"
+            capabilities={{ includeAnswerKey: true }}
+          />
 
           <section className="panel space-y-4 p-6">
             <h2 className="font-display text-lg font-semibold tracking-[-0.01em]">

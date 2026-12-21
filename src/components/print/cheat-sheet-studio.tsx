@@ -30,6 +30,7 @@ import { CustomPaperControl } from "@/components/print/custom-paper-control";
 import { FontSizeDropdown } from "@/components/print/font-size-dropdown";
 import { MarginControl } from "@/components/print/print-margin-control";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
+import { PrintBasePanel, usePrintBaseSync } from "@/components/print/print-base-panel";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu, type PrintStyle } from "@/components/print/print-style-menu";
 import { Button } from "@/components/ui/button";
@@ -142,6 +143,7 @@ export function CheatSheetPrintStudio({
   // about the paper, margins and sizes actually chosen. Null until the
   // sheet's first measurement lands.
   const [measuredFit, setMeasuredFit] = useState<CheatSheetMeasuredFit | null>(null);
+  const patchBase = usePrintBaseSync(printOptions, setPrintOptions, {});
 
   const handlePrint = () => {
     const previousTitle = document.title;
@@ -255,6 +257,7 @@ export function CheatSheetPrintStudio({
       <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         <div className="space-y-6 self-start print-hide lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 lg:pb-1">
           {sidebarTop}
+          <PrintBasePanel value={printOptions} onPatch={patchBase} idPrefix="cheat-sheet" />
           <div className="panel space-y-5 p-6">
             {/* Phase 6 studio chrome: docked controls rail header.
                     Screen only (the rail is print-hide); print output

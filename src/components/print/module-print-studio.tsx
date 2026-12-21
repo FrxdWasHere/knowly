@@ -45,6 +45,7 @@ import { CustomPaperControl } from "@/components/print/custom-paper-control";
 import { FontSizeDropdown } from "@/components/print/font-size-dropdown";
 import { MarginControl } from "@/components/print/print-margin-control";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
+import { PrintBasePanel, usePrintBaseSync } from "@/components/print/print-base-panel";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
 import { Button } from "@/components/ui/button";
@@ -230,6 +231,16 @@ export function ModulePrintStudio({
 
   const patch = (changes: Partial<ModulePrintOptions>) =>
     setOptions((current) => ({ ...current, ...changes }));
+  const patchBaseRaw = usePrintBaseSync(options, setOptions, {
+    spacing: true,
+    footerStyle: true,
+    runningHeader: true,
+    includeAnswerKey: true,
+  });
+  const patchBase = (partial: Parameters<typeof patchBaseRaw>[0]) => {
+    patchBaseRaw(partial);
+    if (partial.theme) updateSettings({ documentTheme: partial.theme });
+  };
   const handleExportDocx = async () => {
     const controller = new AbortController();
     exportAbortRef.current = controller;
@@ -336,6 +347,17 @@ export function ModulePrintStudio({
         <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
           <div className="space-y-6 self-start print-hide lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 lg:pb-1">
             {sidebarTop}
+            <PrintBasePanel
+              value={options}
+              onPatch={patchBase}
+              idPrefix="module"
+              capabilities={{
+                spacing: true,
+                footerStyle: true,
+                runningHeader: true,
+                includeAnswerKey: true,
+              }}
+            />
             <div className="panel space-y-5 p-6">
               {/* Phase 6 studio chrome: docked controls rail header.
                     Screen only (the rail is print-hide); print output
