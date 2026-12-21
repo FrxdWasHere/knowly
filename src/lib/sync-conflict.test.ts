@@ -222,6 +222,107 @@ describe("mergeConflictSnapshots", () => {
     expect(merged.examAttempts?.map((a) => [a.id, a.examId])).toEqual([["a1", "conflict-exam-e1"]]);
   });
 
+  it("does not undo a transfer when the local paper also matches, or the attempt is unstamped (PR #95 architecture residue)", () => {
+    const exam = (id: string, answer: string, title = "Bio") => ({
+      id,
+      title,
+      passingScore: 60,
+      sections: [
+        {
+          id: "s1",
+          title: "A",
+          questions: [{ id: "q1", type: "multiple-choice", question: "Q?", answer, points: 1 }],
+        },
+      ],
+    });
+    const paperA = exam("e1", "A");
+    const paperB = exam("e1", "B");
+    const copyB = exam("conflict-m0abc123-exam-0-e1", "B", "Bio (from other device)");
+    const stampB = examPaperFingerprint(paperB);
+    // This device still holds the exact paper the attempt was sat on
+    // under the original id, so its fingerprint matches the stamp
+    // too. The cloud assignment is still the earlier Keep both
+    // transfer: keeping the local assignment would move the score
+    // off the copy that transfer created.
+    const mineStamped = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [paperB] as never,
+      examAttempts: [{ id: "a1", examId: "e1", paperFingerprint: stampB }] as never,
+    };
+    const theirsStamped = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [paperA, copyB] as never,
+      examAttempts: [
+        { id: "a1", examId: "conflict-m0abc123-exam-0-e1", paperFingerprint: stampB },
+      ] as never,
+    };
+    expect(
+      mergeConflictSnapshots(mineStamped, theirsStamped).examAttempts?.map((a) => [a.id, a.examId]),
+    ).toEqual([["a1", "conflict-m0abc123-exam-0-e1"]]);
+
+    // A legacy unstamped attempt was transferred to the copy by the
+    // first Keep both (unseen legacy attempts follow the remote
+    // revision). A repeat merge from a device still holding it under
+    // the original id must not move it back.
+    const mineLegacy = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [paperA] as never,
+      examAttempts: [{ id: "a1", examId: "e1" }] as never,
+    };
+    const theirsLegacy = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [paperA, copyB] as never,
+      examAttempts: [{ id: "a1", examId: "conflict-m0abc123-exam-0-e1" }] as never,
+    };
+    expect(
+      mergeConflictSnapshots(mineLegacy, theirsLegacy).examAttempts?.map((a) => [a.id, a.examId]),
+    ).toEqual([["a1", "conflict-m0abc123-exam-0-e1"]]);
+
+    // Guard: an unstamped shared attempt whose cloud assignment is
+    // an ordinary exam (no Keep both transfer evidence) keeps this
+    // device's assignment.
+    const theirsOrdinary = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [paperA, exam("e2", "B", "Other")] as never,
+      examAttempts: [{ id: "a1", examId: "e2" }] as never,
+    };
+    expect(
+      mergeConflictSnapshots(mineLegacy, theirsOrdinary).examAttempts?.map((a) => [a.id, a.examId]),
+    ).toEqual([["a1", "e1"]]);
+
+    // Guard: a minted-shape copy whose paper was edited after the
+    // transfer no longer matches the stamp, so it does not pull a
+    // stamped attempt off the local paper that does.
+    const editedCopy = exam("conflict-m0abc123-exam-0-e1", "C", "Bio (from other device)");
+    const theirsEditedCopy = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [paperA, editedCopy] as never,
+      examAttempts: [
+        { id: "a1", examId: "conflict-m0abc123-exam-0-e1", paperFingerprint: stampB },
+      ] as never,
+    };
+    expect(
+      mergeConflictSnapshots(mineStamped, theirsEditedCopy).examAttempts?.map((a) => [
+        a.id,
+        a.examId,
+      ]),
+    ).toEqual([["a1", "e1"]]);
+
+    // Guard: a minted destination the merged library does not hold
+    // (the copy was deleted) does not orphan an unstamped attempt.
+    const theirsDeletedCopy = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [paperA] as never,
+      examAttempts: [{ id: "a1", examId: "conflict-m0abc123-exam-0-e1" }] as never,
+    };
+    expect(
+      mergeConflictSnapshots(mineLegacy, theirsDeletedCopy).examAttempts?.map((a) => [
+        a.id,
+        a.examId,
+      ]),
+    ).toEqual([["a1", "e1"]]);
+  });
+
   it("leaves an attempt stamped for a third revision on its original exam id (PR #95 round 2)", () => {
     const exam = (answer: string) => ({
       id: "e1",

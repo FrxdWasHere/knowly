@@ -94,6 +94,25 @@ function preservedAttemptFingerprints(snapshot: CloudSnapshot): PreservedAttempt
   });
 }
 
+/**
+ * The exact derived-id shape the divergent-paper copy below mints
+ * (`conflict-<base36>-exam-<n>-<examId>`), so a copy of a
+ * suffix-related exam id does not match and a user-made exam is
+ * practically never mistaken for a Keep both copy.
+ */
+function isMintedExamCopyId(copyId: string, originalExamId: string): boolean {
+  // Cheap guards before constructing the regex: almost no candidate
+  // id carries the prefix, and a malformed snapshot with an absurdly
+  // long exam id must degrade to "not a copy" instead of throwing
+  // "Regular expression too large" out of the merge.
+  if (typeof copyId !== "string" || typeof originalExamId !== "string") return false;
+  if (!copyId.startsWith("conflict-") || !copyId.endsWith(`-${originalExamId}`)) return false;
+  if (originalExamId.length > 4096) return false;
+  return new RegExp(
+    `^conflict-[0-9a-z]+-exam-\\d+-${originalExamId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+  ).test(copyId);
+}
+
 export type SyncConflictChoice = "mine" | "theirs" | "both";
 
 export interface SyncConflictSide {
@@ -474,12 +493,10 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
     // paper is not a Keep both copy, and restricting candidates this
     // way also keeps fingerprinting bounded instead of scanning the
     // whole library on every divergent merge.
-    const mintedCopyId = new RegExp(
-      `^conflict-[0-9a-z]+-exam-\\d+-${exam.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
-    );
     const existingCopy = [...survivingExamById.values()].find(
       (candidate) =>
-        mintedCopyId.test(candidate.id) && examPaperFingerprint(candidate) === remoteFingerprint,
+        isMintedExamCopyId(candidate.id, exam.id) &&
+        examPaperFingerprint(candidate) === remoteFingerprint,
     );
     if (existingCopy) {
       divergentCopyIdByExamId.set(exam.id, existingCopy.id);
@@ -534,7 +551,17 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
   // exam the merged library no longer holds), adopt the cloud
   // assignment — keeping this device's attempt content, which may
   // carry newer self-mark edits. A stamp only the cloud copy still
-  // holds is restored the same way.
+  // holds is restored the same way. The cloud assignment is also
+  // adopted when it is the minted Keep both copy of the exam this
+  // device still points at, even if the local paper matches the
+  // stamp too (this device holds the exact paper sat, under the
+  // original id) or the attempt is legacy-unstamped (transferred
+  // as an unseen legacy attempt by the first merge): in both cases
+  // keeping the local assignment would undo a transfer that
+  // already succeeded and move the score off the copy. An ordinary
+  // exam as the cloud assignment carries no such transfer
+  // evidence, so an unstamped attempt keeps its local assignment
+  // there.
   const reconciledMyAttempts = myAttempts.map((attempt) => {
     const counterpart = theirAttemptById.get(attempt.id);
     const stamp = counterpart
@@ -556,12 +583,13 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
       if (destination !== attempt.examId) {
         const myTarget = mergedExamById.get(attempt.examId);
         const theirTarget = mergedExamById.get(destination);
+        const destinationIsTransferCopy = isMintedExamCopyId(destination, attempt.examId);
         const adoptCloudAssignment =
           !!theirTarget &&
           (stamp
             ? examPaperFingerprint(theirTarget) === stamp &&
-              (!myTarget || examPaperFingerprint(myTarget) !== stamp)
-            : !myTarget);
+              (!myTarget || examPaperFingerprint(myTarget) !== stamp || destinationIsTransferCopy)
+            : !myTarget || destinationIsTransferCopy);
         if (adoptCloudAssignment) next = { ...next, examId: destination };
       }
     }
