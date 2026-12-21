@@ -1,6 +1,6 @@
 [package]
 name = "Knowly"
-version = "5.3.0"
+version = "6.0.0"
 description = "Knowly — a local-first study workspace: flashcards, courses, notebooks, and friends-only social study."
 authors = ["Frederic Liam De Guzman"]
 license = "CC-BY-NC-SA-4.0"

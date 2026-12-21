@@ -59,7 +59,7 @@ describe("sidebar stays docked to the left", () => {
 
   it("keeps the collapsed, expanded and course widths", () => {
     expect(SOURCE).toContain(
-      'courseMode ? "w-72 lg:w-[320px]" : collapsed ? "w-[84px]" : "md:w-60 lg:w-[272px]"',
+      'courseMode ? "w-64 lg:w-[288px]" : collapsed ? "w-[72px]" : "md:w-56 lg:w-[248px]"',
     );
   });
 
