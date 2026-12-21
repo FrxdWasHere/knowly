@@ -50,7 +50,7 @@ export const SAMPLE_NOTE =
 
 /** The full question object: every field, including the optional ones. */
 export const QUESTION_SCHEMA_TEXT = `{
-  "type": "flashcard" | "multiple-choice" | "multiple-select" | "true-false" | "fill-blank" | "short-answer" | "ordering" | "matching" | "word-bank",  // required
+  "type": "flashcard" | "multiple-choice" | "multiple-select" | "true-false" | "fill-blank" | "short-answer" | "ordering" | "matching" | "word-bank" | "passage-set" | "cloze-passage" | "table-interpretation" | "chart-reading" | "multi-part" | "computation" | "error-spotting" | "sentence-correction" | "assertion-reason" | "case-set" | "source-analysis" | "diagram-labelling" | "odd-one-out" | "ranking" | "two-tier" | "confidence-mc" | "grid-selection" | "short-response" | "essay" | "practical-task",  // required
   "question": string,                             // required — the prompt the learner sees
   "answer": string,                               // required for flashcard, multiple-choice, true-false, fill-blank and short-answer
   "options": string[],                            // required for multiple-choice and multiple-select — 2-6 options
@@ -71,7 +71,19 @@ export const QUESTION_SCHEMA_TEXT = `{
     "example": string,                             // required — one concrete example or analogy
     "whyWrong": [{ "option": string, "why": string }] // required for multiple-choice, multiple-select and true-false — one entry per incorrect option
   },
-  "tags": string[]                                // required — free-form labels
+  "tags": string[],                               // required — free-form labels
+  "points": number,                               // optional — marks on an exam paper, default 1
+  "stimulus": string,                             // optional — passage/source/scenario shown above the question
+  "stimulusTable": { "columns": string[], "rows": string[][] }, // optional — data table above the question
+  "stimulusChart": { "chartType": "bar" | "line" | "pie", "labels": string[], "values": number[], "unit": string }, // optional
+  "numeric": { "value": number, "tolerance": number, "unit": string }, // optional — computation answer with tolerance
+  "rubric": [{ "criterion": string, "points": number }], // optional — self-mark criteria for long answers
+  "parts": [{ "label": string, "question": string, "answer": string, "options": string[], "points": number }], // required for passage-set/case-set/source-analysis/multi-part (2+ parts; stimulus required for set types)
+  "assertion": string, "reason": string,          // required for assertion-reason; answer is one of the four standard verdicts
+  "diagram": string,                              // diagram-labelling: describe the diagram in words; labels go in "pairs"
+  "grid": { "rows": string[], "columns": string[], "correct": string[] }, // grid-selection: correct cells as "Row × Column"
+  "checklist": [{ "step": string, "points": number }], // practical-task: observable steps
+  "tier2": { "question": string, "options": string[], "answer": string } // two-tier: the reason tier
 }`;
 
 /**

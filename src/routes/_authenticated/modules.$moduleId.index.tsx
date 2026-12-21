@@ -26,6 +26,7 @@ import {
   Clock3,
   Download,
   Flag,
+  FileText,
   LayoutGrid,
   Lightbulb,
   List,
@@ -42,6 +43,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { requestCheatSheetPrompt } from "@/lib/cheat-sheet-prefill";
+import { requestExamPrompt } from "@/lib/exam-prefill";
 import {
   Select,
   SelectContent,
@@ -493,6 +495,16 @@ function ModuleEditor() {
             }}
           >
             <LayoutGrid className="size-4" /> <span className="hidden sm:inline">Cheat sheet</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              requestExamPrompt({ sourceType: "module", sourceId: module.id });
+              navigate({ to: "/exams/forge" });
+            }}
+          >
+            <FileText className="size-4" /> <span className="hidden sm:inline">Exam</span>
           </Button>
           <DocumentThemePicker
             value={documentTheme}

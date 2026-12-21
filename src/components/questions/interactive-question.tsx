@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, GripVertical, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ExamGradeInput } from "./exam-grade-input";
 import { MathText } from "@/components/math/math-text";
 import { shuffleArray } from "@/lib/answers";
 import {
@@ -564,7 +565,8 @@ export function InteractiveQuestion(props: InteractiveProps) {
     case "word-bank":
       return <WordBankQuestion {...props} />;
     default:
-      return null;
+      // Exam-grade structured types share one renderer across the app.
+      return <ExamGradeInput {...props} />;
   }
 }
 

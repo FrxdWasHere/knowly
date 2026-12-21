@@ -104,6 +104,26 @@ const SECONDS_BY_TYPE: Record<QuestionType, number> = {
   ordering: 55,
   matching: 55,
   "word-bank": 55,
+  "passage-set": 240,
+  "cloze-passage": 150,
+  "table-interpretation": 90,
+  "chart-reading": 90,
+  "multi-part": 240,
+  computation: 120,
+  "error-spotting": 60,
+  "sentence-correction": 90,
+  "assertion-reason": 90,
+  "case-set": 300,
+  "source-analysis": 300,
+  "diagram-labelling": 120,
+  "odd-one-out": 90,
+  ranking: 90,
+  "two-tier": 90,
+  "confidence-mc": 50,
+  "grid-selection": 90,
+  "short-response": 180,
+  essay: 900,
+  "practical-task": 600,
 };
 
 const PURPOSE_META: Record<
@@ -2074,8 +2094,7 @@ export function repairLearningPath(
   const fixed = before.issues.filter(
     (issue) =>
       !after.issues.some(
-        (remaining) =>
-          remaining.kind === issue.kind && remaining.questionId === issue.questionId,
+        (remaining) => remaining.kind === issue.kind && remaining.questionId === issue.questionId,
       ),
   );
   return { path: repaired, fixed, remaining: after.issues };

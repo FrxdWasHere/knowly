@@ -1,0 +1,461 @@
+import { useMemo } from "react";
+import type { Exam, ExamAttemptItem } from "@/lib/exams";
+import { examTotalPoints } from "@/lib/exams";
+import { documentThemeStyle } from "@/lib/document-themes";
+import { EXAM_THEMES } from "@/lib/exam-print";
+import { displayAnswer } from "@/lib/interactive";
+import { shuffleQuestionDisplay } from "@/lib/question-display";
+import { MathText } from "@/components/math/math-text";
+import { ExamQuestionInput } from "./exam-question-input";
+import { cn } from "@/lib/utils";
+
+/**
+ * The simulated paper: exam-paper layout, but clickable. On screen it wears
+ * the exam's doc theme (all EXAM_THEMES; dark app = box matches background
+ * exactly, per Fred's dark-mode rule via documentThemeStyle). In print mode
+ * it is always light paper, whatever the app mode.
+ */
+export function ExamPaper({
+  exam,
+  answers,
+  onAnswer,
+  submitted,
+  items,
+  selfMarks,
+  onSelfMark,
+  mode = "screen",
+  showAnswerKey = false,
+  studentName,
+  seed,
+}: {
+  exam: Exam;
+  answers: Record<string, string>;
+  onAnswer?: (questionId: string, value: string) => void;
+  submitted?: boolean;
+  items?: ExamAttemptItem[];
+  selfMarks?: Record<string, number>;
+  onSelfMark?: (questionId: string, fraction: number) => void;
+  mode?: "screen" | "paper";
+  showAnswerKey?: boolean;
+  studentName?: string;
+  seed?: string;
+}) {
+  const theme = exam.theme ?? "classic";
+  const style = useMemo(
+    () => documentThemeStyle(theme, mode === "paper" ? "paper" : "screen"),
+    [theme, mode],
+  );
+  const total = examTotalPoints(exam);
+  const itemById = new Map((items ?? []).map((i) => [i.questionId, i]));
+  let number = 0;
+
+  return (
+    <article
+      className={cn(
+        "exam-sheet mx-auto w-full max-w-[820px] px-5 py-8 sm:px-10",
+        mode === "paper" && "bg-white text-black print:max-w-none print:px-0",
+      )}
+      style={mode === "paper" ? style : style}
+      data-exam-theme={theme}
+      aria-label={`${exam.title} exam paper`}
+    >
+      <header className="border-b-2 border-current pb-4 text-center">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] opacity-70">
+          {exam.subject}
+        </p>
+        <h1 className="mt-1 text-2xl font-bold leading-tight">{exam.title}</h1>
+        <div className="mt-4 grid gap-2 text-left text-sm sm:grid-cols-3">
+          <p>
+            Name:{" "}
+            <span className="inline-block min-w-32 border-b border-current/50">
+              {studentName ?? " "}
+            </span>
+          </p>
+          <p>
+            Date: <span className="inline-block min-w-24 border-b border-current/50"> </span>
+          </p>
+          <p className="sm:text-right">
+            Score:{" "}
+            <span className="inline-block min-w-16 border-b border-current/50 text-center">
+              {submitted && items
+                ? `${items.reduce((s, i) => s + i.earned, 0)} / ${total}`
+                : `  / ${total}`}
+            </span>
+          </p>
+        </div>
+        {exam.timeLimitMinutes && (
+          <p className="mt-2 text-sm opacity-80">Time allowed: {exam.timeLimitMinutes} minutes</p>
+        )}
+      </header>
+
+      {exam.instructions && (
+        <section aria-label="Instructions" className="mt-5 text-[15px] leading-7">
+          <h2 className="font-bold">Instructions</h2>
+          <p className="whitespace-pre-line">{exam.instructions}</p>
+        </section>
+      )}
+
+      {exam.sections.map((section) => (
+        <section key={section.id} aria-label={section.title} className="mt-8">
+          <h2 className="border-b border-current/40 pb-1 text-lg font-bold">{section.title}</h2>
+          {section.instructions && (
+            <p className="mt-2 text-[15px] italic leading-7 opacity-90">{section.instructions}</p>
+          )}
+          {section.stimulus && (
+            <div className="mt-3 border-l-2 border-current/30 pl-3 text-[15px] leading-7">
+              <MathText text={section.stimulus} />
+            </div>
+          )}
+          <ol className="mt-4 space-y-7">
+            {section.questions.map((q) => {
+              number += 1;
+              const item = itemById.get(q.id);
+              const points = q.points ?? 1;
+              return (
+                <li key={q.id} className="break-inside-avoid">
+                  <div className="flex items-start justify-between gap-4">
+                    <p className="text-[15px] font-medium leading-7">
+                      <span className="font-bold">{number}.</span> <MathText text={q.question} />
+                    </p>
+                    <span className="shrink-0 text-sm tabular-nums opacity-70">[{points}]</span>
+                  </div>
+                  <div className="mt-2 pl-6">
+                    {mode === "paper" && !showAnswerKey ? (
+                      <PrintAnswerSpace question={shuffleQuestionDisplay(q, seed ?? `print-${exam.id}`)} />
+                    ) : (
+                      <ExamQuestionInput
+                        question={q}
+                        value={answers[q.id] ?? ""}
+                        onChange={(v) => onAnswer?.(q.id, v)}
+                        disabled={submitted || mode === "paper"}
+                        revealed={submitted}
+                        seed={seed}
+                      />
+                    )}
+                    {submitted && item && (
+                      <div
+                        className={cn(
+                          "mt-3 border-l-2 pl-3 text-sm leading-6",
+                          item.correct ? "border-emerald-600" : "border-red-600",
+                        )}
+                        role="status"
+                      >
+                        <p className="font-semibold">
+                          {item.earned} / {item.possible} marks
+                          {item.selfMarked ? " (self-marked)" : ""}
+                        </p>
+                        <p>
+                          Answer: <MathText text={displayAnswer(q)} />
+                        </p>
+                        {q.explanation && (
+                          <p className="opacity-85">
+                            <MathText text={q.explanation} />
+                          </p>
+                        )}
+                        {(q.rubric?.length || q.type === "flashcard") && onSelfMark && (
+                          <label className="mt-2 flex items-center gap-2">
+                            Self-mark:
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={Math.round((selfMarks?.[q.id] ?? 0) * 100)}
+                              onChange={(e) => onSelfMark(q.id, Number(e.target.value) / 100)}
+                              aria-label={`Self-mark for question ${number}`}
+                              className="min-h-11"
+                            />
+                            <span className="tabular-nums">
+                              {Math.round((selfMarks?.[q.id] ?? 0) * points * 10) / 10} / {points}
+                            </span>
+                          </label>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ))}
+
+      <footer className="mt-10 border-t border-current/40 pt-3 text-center text-sm opacity-70">
+        — End of paper — Total: {total} marks
+      </footer>
+
+      {showAnswerKey && (
+        <section aria-label="Answer key" className="exam-answer-key mt-10 break-before-page">
+          <h2 className="text-lg font-bold">Answer key</h2>
+          <ol className="mt-3 space-y-2 text-[15px] leading-7">
+            {exam.sections
+              .flatMap((s) => s.questions)
+              .map((q, i) => (
+                <li key={q.id}>
+                  <span className="font-bold">{i + 1}.</span> <MathText text={displayAnswer(q)} />
+                  {q.explanation && (
+                    <span className="opacity-80">
+                      {" "}
+                      — <MathText text={q.explanation} />
+                    </span>
+                  )}
+                </li>
+              ))}
+          </ol>
+        </section>
+      )}
+    </article>
+  );
+}
+
+function PrintAnswerSpace({
+  question,
+}: {
+  question: Exam["sections"][number]["questions"][number];
+}) {
+  if (question.stimulus || question.stimulusTable || question.stimulusChart || question.diagram) {
+    return (
+      <div>
+        <PrintStimulus question={question} />
+        <PrintAnswerSpaceInner
+          question={{
+            ...question,
+            stimulus: undefined,
+            stimulusTable: undefined,
+            stimulusChart: undefined,
+            diagram: undefined,
+          }}
+        />
+      </div>
+    );
+  }
+  return <PrintAnswerSpaceInner question={question} />;
+}
+
+function PrintStimulus({ question }: { question: Exam["sections"][number]["questions"][number] }) {
+  const chart = question.stimulusChart;
+  const max = chart ? Math.max(...chart.values, 1) : 1;
+  return (
+    <div className="mb-3 space-y-3">
+      {question.diagram && (
+        <div className="border border-current/30 p-3 text-[15px] leading-7">
+          <MathText text={question.diagram} />
+        </div>
+      )}
+      {question.stimulus && question.type !== "cloze-passage" && (
+        <div className="border-l-2 border-current/30 pl-3 text-[15px] leading-7">
+          <MathText text={question.stimulus} />
+        </div>
+      )}
+      {question.stimulusTable && (
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr>
+              {question.stimulusTable.columns.map((c, i) => (
+                <th key={i} className="border border-current/30 px-2 py-1 text-left font-semibold">
+                  {c}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {question.stimulusTable.rows.map((row, i) => (
+              <tr key={i}>
+                {row.map((cell, j) => (
+                  <td key={j} className="border border-current/30 px-2 py-1">
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {chart && (
+        <div className="space-y-1">
+          {chart.labels.map((label, i) => (
+            <div key={i} className="flex items-center gap-2 text-sm">
+              <span className="w-24 shrink-0 truncate">{label}</span>
+              <span
+                className="h-4 bg-current/50"
+                style={{ width: `${Math.max(2, (chart.values[i] / max) * 60)}%` }}
+              />
+              <span className="tabular-nums">
+                {chart.values[i]}
+                {chart.unit ? ` ${chart.unit}` : ""}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PrintAnswerSpaceInner({
+  question,
+}: {
+  question: Exam["sections"][number]["questions"][number];
+}) {
+  if (question.type === "assertion-reason") {
+    return (
+      <div className="space-y-2 text-[15px] leading-7">
+        <p>
+          <span className="font-semibold">Assertion (A):</span>{" "}
+          <MathText text={question.assertion ?? ""} />
+        </p>
+        <p>
+          <span className="font-semibold">Reason (R):</span>{" "}
+          <MathText text={question.reason ?? ""} />
+        </p>
+        {[
+          "Both true, and the reason correctly explains the assertion",
+          "Both true, but the reason does not explain the assertion",
+          "Assertion true, reason false",
+          "Assertion false, reason true",
+        ].map((option, i) => (
+          <p key={option}>
+            <span className="mr-2 inline-block size-3.5 rounded-full border border-current align-middle" />
+            <span className="font-semibold">{String.fromCharCode(65 + i)}.</span> {option}
+          </p>
+        ))}
+      </div>
+    );
+  }
+  if (question.parts?.length) {
+    return (
+      <div className="space-y-4">
+        {question.parts.map((part) => (
+          <div key={part.id}>
+            <p className="text-[15px] leading-7">
+              <span className="font-semibold">({part.label})</span>{" "}
+              <MathText text={part.question} />{" "}
+              <span className="opacity-60">[{part.points ?? 1}]</span>
+            </p>
+            {part.options?.length ? (
+              part.options.map((option, i) => (
+                <p key={option} className="pl-6 text-[15px] leading-7">
+                  <span className="mr-2 inline-block size-3.5 rounded-full border border-current align-middle" />
+                  <span className="font-semibold">{String.fromCharCode(65 + i)}.</span>{" "}
+                  <MathText text={option} />
+                </p>
+              ))
+            ) : (
+              <div aria-hidden className="space-y-7 pt-2 pl-6">
+                <div className="border-b border-current/40" />
+                <div className="border-b border-current/40" />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (question.type === "cloze-passage") {
+    return (
+      <p className="text-[15px] leading-9">
+        {(question.stimulus ?? question.question).split("___").map((segment, i, all) => (
+          <span key={i}>
+            <MathText text={segment} />
+            {i < all.length - 1 && (
+              <span className="mx-1 inline-block w-28 border-b border-current/60 align-baseline" />
+            )}
+          </span>
+        ))}
+      </p>
+    );
+  }
+  if (question.type === "grid-selection" && question.grid) {
+    return (
+      <table className="border-collapse text-sm">
+        <thead>
+          <tr>
+            <th className="border border-current/30 px-2 py-1" />
+            {question.grid.columns.map((col) => (
+              <th key={col} className="border border-current/30 px-2 py-1 font-semibold">
+                {col}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {question.grid.rows.map((row) => (
+            <tr key={row}>
+              <th className="border border-current/30 px-2 py-1 text-left font-semibold">{row}</th>
+              {question.grid!.columns.map((col) => (
+                <td key={col} className="border border-current/30 px-4 py-2 text-center">
+                  ☐
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  }
+  if (question.type === "practical-task") {
+    return (
+      <div className="space-y-2 text-[15px] leading-7">
+        {(question.checklist ?? []).map((item, i) => (
+          <p key={i}>
+            ☐ <MathText text={item.step} /> <span className="opacity-60">[{item.points}]</span>
+          </p>
+        ))}
+      </div>
+    );
+  }
+  if (question.type === "diagram-labelling") {
+    return (
+      <div className="space-y-3 text-[15px] leading-7">
+        {(question.pairs ?? []).map((pair) => (
+          <p key={pair.left}>
+            <span className="font-semibold">{pair.left}</span>{" "}
+            <span className="inline-block w-48 border-b border-current/50 align-baseline" />
+          </p>
+        ))}
+      </div>
+    );
+  }
+  if (question.type === "ranking" || question.type === "ordering") {
+    return (
+      <div className="space-y-2 text-[15px] leading-7">
+        {(question.items ?? []).map((item) => (
+          <p key={item}>
+            <span className="mr-2 inline-block w-10 border-b border-current/50 align-baseline" />
+            <MathText text={item} />
+          </p>
+        ))}
+      </div>
+    );
+  }
+  if (question.options?.length || question.type === "true-false") {
+    const options = question.type === "true-false" ? ["true", "false"] : question.options!;
+    return (
+      <div className="space-y-1.5">
+        {options.map((option, i) => (
+          <p key={option} className="text-[15px] leading-7">
+            <span className="mr-2 inline-block size-3.5 rounded-full border border-current align-middle" />
+            <span className="font-semibold">{String.fromCharCode(65 + i)}.</span>{" "}
+            <MathText text={option} />
+          </p>
+        ))}
+      </div>
+    );
+  }
+  const lines =
+    question.type === "essay"
+      ? 14
+      : question.rubric?.length ||
+          question.type === "flashcard" ||
+          question.type === "short-response"
+        ? 6
+        : 2;
+  return (
+    <div aria-hidden className="space-y-7 pt-2">
+      {Array.from({ length: lines }).map((_, i) => (
+        <div key={i} className="border-b border-current/40" />
+      ))}
+    </div>
+  );
+}
+
+export const EXAM_THEME_IDS = EXAM_THEMES.map((t) => t.id);

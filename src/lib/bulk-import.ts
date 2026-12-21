@@ -14,6 +14,7 @@
  * "ready" and imported twice.
  */
 import { cheatSheetStats, validateCheatSheetJson, type CheatSheet } from "@/lib/cheat-sheets";
+import { examStats, validateExamJson, type Exam } from "@/lib/exams";
 import { validateCourseJson } from "@/lib/course-schema";
 import { createId } from "@/lib/id";
 import { detectImportKind, type ImportKind } from "@/lib/import-detect";
@@ -32,6 +33,7 @@ export type BulkPayload =
   | { kind: "course"; course: Course }
   | { kind: "module"; module: Module }
   | { kind: "cheat-sheet"; sheet: CheatSheet }
+  | { kind: "exam"; exam: Exam }
   | { kind: "notebook"; raw: string };
 
 export type BulkEntryStatus = "ready" | "invalid" | "importing" | "imported" | "failed" | "skipped";
@@ -61,6 +63,7 @@ export interface BulkImporters {
   addCourse: (course: Course) => void;
   addModule: (module: Module) => void;
   addCheatSheet: (sheet: CheatSheet) => void;
+  addExam: (exam: Exam) => void;
   /** Returns the imported notebook, or null when it could not be read. */
   importNotebook: (raw: string) => Promise<unknown>;
 }
@@ -216,7 +219,7 @@ export function classifyBulkFile(
   entry.kind = kind;
   if (!kind) {
     entry.errors = [
-      "We couldn't tell what this file is — it doesn't match a deck, course, module, cheat sheet or notebook.",
+      "We couldn't tell what this file is — it doesn't match a deck, course, module, cheat sheet, exam or notebook.",
     ];
     return entry;
   }
@@ -301,6 +304,21 @@ export function classifyBulkFile(
       entry.title = sheet.title;
       entry.detail = `${plural(stats.sections, "section")} · ${plural(stats.filledPoints, "key point")}`;
       entry.payload = { kind: "cheat-sheet", sheet };
+    }
+    return entry;
+  }
+
+  if (kind === "exam") {
+    const result = validateExamJson(raw);
+    entry.errors = result.errors;
+    entry.warnings = result.warnings;
+    if (result.ok && result.exam) {
+      const exam = { ...result.exam, id: createId("exam") };
+      const stats = examStats(exam);
+      entry.status = "ready";
+      entry.title = exam.title;
+      entry.detail = `${plural(stats.sections, "section")} · ${plural(stats.questions, "question")} · ${stats.points} marks`;
+      entry.payload = { kind: "exam", exam };
     }
     return entry;
   }
@@ -478,6 +496,7 @@ export async function runBulkImport(
       } else if (payload.kind === "course") importers.addCourse(payload.course);
       else if (payload.kind === "module") importers.addModule(payload.module);
       else if (payload.kind === "cheat-sheet") importers.addCheatSheet(payload.sheet);
+      else if (payload.kind === "exam") importers.addExam(payload.exam);
       else {
         const notebook = await importers.importNotebook(payload.raw);
         if (!notebook) throw new Error("That notebook couldn't be read.");

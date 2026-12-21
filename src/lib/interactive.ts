@@ -11,6 +11,28 @@ export const INTERACTIVE_TYPES: QuestionType[] = [
   "ordering",
   "matching",
   "word-bank",
+  // Exam-grade structured types (21 Dec 2026): serialised answers, rendered
+  // by the shared question input everywhere.
+  "passage-set",
+  "cloze-passage",
+  "multi-part",
+  "case-set",
+  "source-analysis",
+  "diagram-labelling",
+  "ranking",
+  "two-tier",
+  "confidence-mc",
+  "grid-selection",
+  "odd-one-out",
+  "practical-task",
+  "table-interpretation",
+  "chart-reading",
+  "computation",
+  "error-spotting",
+  "sentence-correction",
+  "assertion-reason",
+  "short-response",
+  "essay",
 ];
 
 export const isInteractive = (t: QuestionType) => INTERACTIVE_TYPES.includes(t);
@@ -71,7 +93,19 @@ export function canonicalAnswer(q: Question): string {
     case "matching":
       return q.pairs?.length ? serializeMatching(q.pairs) : q.answer;
     case "word-bank":
+    case "cloze-passage":
       return q.blanks?.length ? serializeWordBank(q.blanks) : q.answer;
+    case "diagram-labelling":
+      return q.pairs?.length ? serializeMatching(q.pairs) : q.answer;
+    case "ranking":
+      return q.items?.length ? serializeOrdering(q.items) : q.answer;
+    case "grid-selection":
+      return q.grid?.correct?.length ? JSON.stringify(q.grid.correct) : q.answer;
+    case "passage-set":
+    case "multi-part":
+    case "case-set":
+    case "source-analysis":
+      return q.parts?.length ? q.parts.map((part) => part.answer).join(ITEM_SEP) : q.answer;
     default:
       return q.answer;
   }
@@ -91,7 +125,32 @@ export function displayAnswer(q: Question): string {
         (q.pairs ?? []).map((p) => `${p.left} → ${p.right}`).join("   ·   ") || canonicalAnswer(q)
       );
     case "word-bank":
+    case "cloze-passage":
       return (q.blanks ?? canonicalAnswer(q).split(ITEM_SEP)).join(", ");
+    case "diagram-labelling":
+      return (q.pairs ?? []).map((p) => `${p.left} → ${p.right}`).join("   ·   ") || q.answer;
+    case "ranking":
+      return (q.items ?? []).map((it, i) => `${i + 1}. ${it}`).join("  ");
+    case "grid-selection":
+      return (q.grid?.correct ?? []).join(", ");
+    case "passage-set":
+    case "multi-part":
+    case "case-set":
+    case "source-analysis":
+      return (q.parts ?? []).map((part) => `(${part.label}) ${part.answer}`).join("   ·   ");
+    case "two-tier":
+      return q.tier2 ? `${q.answer} — because: ${q.tier2.answer}` : q.answer;
+    case "computation":
+      return q.numeric
+        ? `${q.numeric.value}${q.numeric.unit ? ` ${q.numeric.unit}` : ""}${q.numeric.tolerance ? ` (±${q.numeric.tolerance})` : ""}`
+        : q.answer;
+    case "short-response":
+    case "essay":
+      return q.rubric?.length
+        ? q.rubric.map((r) => `${r.criterion} [${r.points}]`).join("   ·   ")
+        : q.answer;
+    case "practical-task":
+      return (q.checklist ?? []).map((c) => `${c.step} [${c.points}]`).join("   ·   ");
     default:
       return q.answer;
   }
@@ -109,6 +168,35 @@ const norm = (s: string) => s.toLowerCase().trim().replace(/\s+/g, " ");
 /** Compares a serialised learner response against the expected answer. */
 export function checkInteractive(q: Question, given: string): boolean {
   if (!given.trim()) return false;
+  // Exam-grade types: binary credit only for a fully correct response;
+  // partial credit lives in gradeQuestionFraction (answers.ts).
+  if (q.type === "grid-selection") {
+    try {
+      const got = (JSON.parse(given) as string[]).map(norm).sort();
+      const expected = (q.grid?.correct ?? []).map(norm).sort();
+      return JSON.stringify(got) === JSON.stringify(expected);
+    } catch {
+      return false;
+    }
+  }
+  if (q.type === "practical-task") {
+    try {
+      const checked = JSON.parse(given) as number[];
+      return (q.checklist ?? []).every((_, i) => checked.includes(i));
+    } catch {
+      return false;
+    }
+  }
+  if (q.type === "confidence-mc" || q.type === "odd-one-out") {
+    return norm(given.split(ITEM_SEP)[0] ?? "") === norm(q.answer);
+  }
+  if (q.type === "two-tier") {
+    const [first, second] = given.split(ITEM_SEP);
+    return (
+      norm(first ?? "") === norm(q.answer) &&
+      (!q.tier2 || norm(second ?? "") === norm(q.tier2.answer))
+    );
+  }
   const expected = canonicalAnswer(q);
   if (q.type === "multiple-select") {
     const correct = (q.correctOptions ?? parseMultipleSelect(expected)).map(norm);

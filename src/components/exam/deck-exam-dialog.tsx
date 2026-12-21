@@ -1,0 +1,170 @@
+import { useMemo, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { buildExamFromDeck } from "@/lib/exams";
+import { QUESTION_TYPE_DEFS } from "@/lib/question-types";
+import type { Deck, Difficulty, QuestionType } from "@/lib/types";
+import { useKnowly } from "@/store/knowly";
+
+/**
+ * Deck behaviour differs (Fred, 21 Dec): the questions are already there, so
+ * pick N, filter by question types / difficulties, and those become a proper
+ * exam paper.
+ */
+export function DeckExamDialog({
+  deck,
+  open,
+  onOpenChange,
+}: {
+  deck: Deck;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { addExam } = useKnowly();
+  const navigate = useNavigate();
+  const [count, setCount] = useState(Math.min(20, deck.questions.length));
+  const [minutes, setMinutes] = useState(30);
+  const [types, setTypes] = useState<QuestionType[]>([]);
+  const [difficulties, setDifficulties] = useState<Difficulty[]>([]);
+  const [shuffle, setShuffle] = useState(true);
+
+  const available = useMemo(
+    () =>
+      deck.questions.filter(
+        (q) =>
+          (!types.length || types.includes(q.type)) &&
+          (!difficulties.length || difficulties.includes(q.difficulty)),
+      ).length,
+    [deck.questions, types, difficulties],
+  );
+  const presentTypes = QUESTION_TYPE_DEFS.filter((d) =>
+    deck.questions.some((q) => q.type === d.id),
+  );
+
+  const create = () => {
+    const exam = buildExamFromDeck(deck, {
+      count: Math.min(count, available),
+      types: types.length ? types : undefined,
+      difficulties: difficulties.length ? difficulties : undefined,
+      shuffle,
+      timeLimitMinutes: minutes || undefined,
+    });
+    addExam(exam);
+    onOpenChange(false);
+    toast.success("Exam created", {
+      description: `${exam.sections[0].questions.length} questions from ${deck.title}.`,
+    });
+    navigate({ to: "/exams/$examId", params: { examId: exam.id } });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Make an exam from this deck</DialogTitle>
+          <DialogDescription>
+            Pick how many questions and which kinds — they become a proper exam paper you can sit
+            and print.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="deck-exam-count">Questions (of {available})</Label>
+              <Input
+                id="deck-exam-count"
+                type="number"
+                min={1}
+                max={available}
+                value={count}
+                onChange={(e) => setCount(Number(e.target.value))}
+                className="min-h-11"
+              />
+            </div>
+            <div>
+              <Label htmlFor="deck-exam-minutes">Minutes (0 = untimed)</Label>
+              <Input
+                id="deck-exam-minutes"
+                type="number"
+                min={0}
+                max={600}
+                value={minutes}
+                onChange={(e) => setMinutes(Number(e.target.value))}
+                className="min-h-11"
+              />
+            </div>
+          </div>
+          <fieldset>
+            <legend className="text-sm font-medium">Question types</legend>
+            <p className="text-xs opacity-70">None ticked = every type in the deck.</p>
+            <div className="mt-1 grid grid-cols-2">
+              {presentTypes.map((d) => (
+                <label key={d.id} className="flex min-h-11 items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={types.includes(d.id)}
+                    onChange={(e) =>
+                      setTypes((t) =>
+                        e.target.checked ? [...t, d.id] : t.filter((x) => x !== d.id),
+                      )
+                    }
+                    className="size-4"
+                  />
+                  {d.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend className="text-sm font-medium">Difficulty</legend>
+            <div className="mt-1 flex gap-4">
+              {(["easy", "medium", "hard"] as Difficulty[]).map((d) => (
+                <label key={d} className="flex min-h-11 items-center gap-2 text-sm capitalize">
+                  <input
+                    type="checkbox"
+                    checked={difficulties.includes(d)}
+                    onChange={(e) =>
+                      setDifficulties((t) =>
+                        e.target.checked ? [...t, d] : t.filter((x) => x !== d),
+                      )
+                    }
+                    className="size-4"
+                  />
+                  {d}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={shuffle}
+              onChange={(e) => setShuffle(e.target.checked)}
+              className="size-4"
+            />
+            Shuffle which questions are picked (answers always shuffle)
+          </label>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" className="min-h-11" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button className="min-h-11" disabled={available === 0 || count < 1} onClick={create}>
+            Create exam
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

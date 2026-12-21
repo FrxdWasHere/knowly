@@ -15,6 +15,7 @@ import {
   Tag,
   Check,
   Globe,
+  FileText,
   Layers,
   Wrench,
   ShieldCheck,
@@ -23,6 +24,7 @@ import {
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { DeckExamDialog } from "@/components/exam/deck-exam-dialog";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -108,6 +110,7 @@ function DeckDetail() {
   const deck = state.decks.find((d) => d.id === deckId);
   const [labelPickerOpen, setLabelPickerOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [examOpen, setExamOpen] = useState(false);
   // Public library (5.2): null = not published, undefined = not checked yet.
   const [published, setPublished] = useState<PublishedDeck | null | undefined>(undefined);
   const [publishBusy, setPublishBusy] = useState(false);
@@ -316,6 +319,9 @@ function DeckDetail() {
                 <BrainCircuit /> Quiz
               </Link>
             </Button>
+            <Button variant="secondary" onClick={() => setExamOpen(true)}>
+              <FileText /> Exam
+            </Button>
             <Button variant="outline" asChild>
               <Link to="/decks/$deckId/flashcards" params={{ deckId: deck.id }}>
                 <Layers /> Flashcards
@@ -325,6 +331,7 @@ function DeckDetail() {
         }
       />
 
+      <DeckExamDialog deck={deck} open={examOpen} onOpenChange={setExamOpen} />
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}

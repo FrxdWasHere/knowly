@@ -109,6 +109,8 @@ import { LABEL_COLORS, type BinderLabel } from "@/lib/labels";
 import type { PaperRecord } from "@/lib/papers";
 import type { CheatSheet } from "@/lib/cheat-sheets";
 import { normalizeCheatSheet } from "@/lib/cheat-sheets";
+import type { Exam, ExamAttempt } from "@/lib/exams";
+import { normalizeExam, normalizeExamAttempt } from "@/lib/exams";
 
 const STORAGE_KEY = "studyforge.state.v1";
 /**
@@ -1028,6 +1030,8 @@ function migrate(parsed: Partial<AppState>): AppState {
     courses: asArray(state.courses),
     modules: asArray(state.modules),
     cheatSheets: asArray(state.cheatSheets),
+    exams: asArray(state.exams),
+    examAttempts: asArray(state.examAttempts),
     timetable: asArray(state.timetable),
     labels: asArray(state.labels),
     papers: asArray(state.papers),
@@ -1106,6 +1110,13 @@ export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeRe
     .map((raw) => normalizeCheatSheet(raw))
     .filter((sheet): sheet is CheatSheet => sheet !== null);
   countDropped("cheatSheets", asArray(state.cheatSheets).length, cheatSheets.length);
+  const exams = asArray(state.exams)
+    .map((raw) => normalizeExam(raw))
+    .filter((exam): exam is Exam => exam !== null);
+  countDropped("exams", asArray(state.exams).length, exams.length);
+  const examAttempts = asArray(state.examAttempts)
+    .map((raw) => normalizeExamAttempt(raw))
+    .filter((a): a is ExamAttempt => a !== null);
   const timetable = asArray(state.timetable)
     .map((slot) => normalizeTimetableSlot(slot))
     .filter((slot): slot is TimetableSlot => slot !== null);
@@ -1164,6 +1175,8 @@ export function normalizeStateWithReport(parsed: Partial<AppState>): NormalizeRe
       modules,
       moduleProgress: asRecord(state.moduleProgress),
       cheatSheets,
+      exams,
+      examAttempts,
       timetable,
       labels,
       papers,
@@ -1673,6 +1686,11 @@ interface Ctx {
   addCheatSheet: (sheet: CheatSheet) => void;
   updateCheatSheet: (id: string, patch: Partial<CheatSheet>) => void;
   deleteCheatSheet: (id: string) => void;
+  /** Proper Exams — simulated-paper exams */
+  addExam: (exam: Exam) => void;
+  updateExam: (id: string, patch: Partial<Exam>) => void;
+  deleteExam: (id: string) => void;
+  recordExamAttempt: (attempt: ExamAttempt) => void;
   resetAll: () => void;
   exportState: () => string;
   /**
@@ -2715,6 +2733,38 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     [setState],
   );
 
+  const addExam = useCallback(
+    (exam: Exam) => {
+      setState((s) => ({ ...s, exams: [exam, ...s.exams.filter((e) => e.id !== exam.id)] }));
+    },
+    [setState],
+  );
+  const updateExam = useCallback(
+    (id: string, patch: Partial<Exam>) => {
+      setState((s) => ({
+        ...s,
+        exams: s.exams.map((e) => (e.id === id ? { ...e, ...patch, updatedAt: Date.now() } : e)),
+      }));
+    },
+    [setState],
+  );
+  const deleteExam = useCallback(
+    (id: string) => {
+      setState((s) => ({
+        ...s,
+        exams: s.exams.filter((e) => e.id !== id),
+        examAttempts: s.examAttempts.filter((a) => a.examId !== id),
+      }));
+    },
+    [setState],
+  );
+  const recordExamAttempt = useCallback(
+    (attempt: ExamAttempt) => {
+      setState((s) => ({ ...s, examAttempts: [...s.examAttempts, attempt] }));
+    },
+    [setState],
+  );
+
   const deleteCourse = useCallback(
     (id: string) => {
       setState((s) => {
@@ -3324,6 +3374,10 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       addCheatSheet,
       updateCheatSheet,
       deleteCheatSheet,
+      addExam,
+      updateExam,
+      deleteExam,
+      recordExamAttempt,
       resetAll: () => {
         // The wipe confirmation says settings are deleted, so the
         // theme really goes: the account value returns to the default
@@ -3465,6 +3519,10 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       addCheatSheet,
       updateCheatSheet,
       deleteCheatSheet,
+      addExam,
+      updateExam,
+      deleteExam,
+      recordExamAttempt,
     ],
   );
 

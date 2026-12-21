@@ -8,6 +8,7 @@ import type {
 import { CUSTOM_PAPER_DEFAULT, PRINT_MARGIN_HALF_INCH_MM } from "./print-options";
 import { shuffleArray } from "./answers";
 import { displayAnswer } from "./interactive";
+import { QUESTION_TYPE_IDS } from "./question-types";
 
 export interface ExamOptions {
   title: string;
@@ -608,17 +609,7 @@ export interface QuestionEdit {
 export const DEFAULT_INSTRUCTIONS =
   "Answer all questions. Write clearly in the space provided. No notes or devices allowed unless stated otherwise.";
 
-export const ALL_TYPES: QuestionType[] = [
-  "flashcard",
-  "multiple-choice",
-  "multiple-select",
-  "true-false",
-  "fill-blank",
-  "short-answer",
-  "ordering",
-  "matching",
-  "word-bank",
-];
+export const ALL_TYPES: QuestionType[] = QUESTION_TYPE_IDS;
 
 export const ALL_DIFFICULTIES: Difficulty[] = ["easy", "medium", "hard"];
 
@@ -700,5 +691,6 @@ export function printableAnswer(q: Question): string {
   if (q.type === "word-bank" && q.blanks?.length) {
     return q.blanks.join(", ");
   }
-  return q.answer;
+  // Exam-grade types: displayAnswer knows every structured shape.
+  return displayAnswer(q);
 }

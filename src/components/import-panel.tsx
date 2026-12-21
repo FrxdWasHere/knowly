@@ -35,6 +35,7 @@ import {
   type BulkImportSummary,
 } from "@/lib/bulk-import";
 import { cheatSheetStats, validateCheatSheetJson } from "@/lib/cheat-sheets";
+import { examStats, validateExamJson } from "@/lib/exams";
 import { validateCourseJson } from "@/lib/course-schema";
 import { detectImportKind, type ImportKind } from "@/lib/import-detect";
 import { closeImportPanel, useImportPanel } from "@/lib/import-panel";
@@ -50,6 +51,7 @@ const KIND_LABELS: Record<ImportKind, string> = {
   course: "Course",
   module: "Module",
   "cheat-sheet": "Cheat Sheet",
+  exam: "Exam",
   notebook: "Notebook",
   backup: "Full backup",
 };
@@ -61,6 +63,7 @@ const KIND_OPTIONS = [
   { id: "course", label: "Course" },
   { id: "module", label: "Module" },
   { id: "cheat-sheet", label: "Cheat Sheet" },
+  { id: "exam", label: "Exam" },
   { id: "notebook", label: "Notebook" },
   { id: "backup", label: "Backup" },
 ] as const;
@@ -132,8 +135,16 @@ function ProblemList({ errors, warnings }: { errors: string[]; warnings: string[
 
 export function ImportPanel() {
   const request = useImportPanel();
-  const { state, addDeck, addQuestions, addCourse, addModule, addCheatSheet, importState } =
-    useKnowly();
+  const {
+    state,
+    addDeck,
+    addQuestions,
+    addCourse,
+    addModule,
+    addCheatSheet,
+    addExam,
+    importState,
+  } = useKnowly();
   const navigate = useNavigate();
 
   const [raw, setRaw] = useState("");
@@ -246,6 +257,10 @@ export function ImportPanel() {
     () => (kind === "cheat-sheet" && raw.trim() ? validateCheatSheetJson(raw) : null),
     [kind, raw],
   );
+  const examResult = useMemo(
+    () => (kind === "exam" && raw.trim() ? validateExamJson(raw) : null),
+    [kind, raw],
+  );
 
   const backupResult = useMemo(() => {
     if (kind !== "backup" || !parsed.ok) return null;
@@ -330,6 +345,7 @@ export function ImportPanel() {
         courseResult?.errors ??
         moduleResult?.errors ??
         cheatSheetResult?.errors ??
+        examResult?.errors ??
         backupResult?.errors ??
         notebookResult?.errors ??
         EMPTY_ERRORS);
@@ -340,6 +356,7 @@ export function ImportPanel() {
     courseResult?.warnings ??
     moduleResult?.warnings ??
     cheatSheetResult?.warnings ??
+    examResult?.warnings ??
     backupResult?.warnings ??
     notebookResult?.warnings ??
     EMPTY_WARNINGS;
@@ -349,6 +366,7 @@ export function ImportPanel() {
   const course = courseResult?.course;
   const module = moduleResult?.module;
   const sheet = cheatSheetResult?.sheet;
+  const exam = examResult?.exam;
 
   const previewQuestions = deck?.questions ?? questions ?? [];
   const typeCounts = previewQuestions.reduce<Record<string, number>>((acc, question) => {
@@ -365,6 +383,7 @@ export function ImportPanel() {
       (kind === "course" && courseResult?.ok && course) ||
       (kind === "module" && moduleResult?.ok && module) ||
       (kind === "cheat-sheet" && cheatSheetResult?.ok && sheet) ||
+      (kind === "exam" && examResult?.ok && exam) ||
       (kind === "backup" && backupResult?.ok) ||
       (kind === "notebook" && notebookResult?.ok),
     );
@@ -384,9 +403,11 @@ export function ImportPanel() {
               ? "Import module"
               : kind === "cheat-sheet"
                 ? "Import cheat sheet"
-                : kind === "deck"
-                  ? "Import deck"
-                  : "Import";
+                : kind === "exam"
+                  ? "Import exam"
+                  : kind === "deck"
+                    ? "Import deck"
+                    : "Import";
 
   const loadFile = async (file: File) => {
     // SEC-17: byte cap before reading/parsing an untrusted file.
@@ -560,6 +581,7 @@ export function ImportPanel() {
           addCourse,
           addModule,
           addCheatSheet,
+          addExam,
           importNotebook: (rawText) => importNotebookBundle(rawText),
         },
         {
@@ -689,6 +711,17 @@ export function ImportPanel() {
         });
         closeImportPanel();
         navigate({ to: "/cheat-sheets/$cheatSheetId", params: { cheatSheetId: sheet.id } });
+        return;
+      }
+
+      if (kind === "exam" && exam) {
+        addExam(exam);
+        const stats = examStats(exam);
+        toast.success(`Imported “${exam.title}”`, {
+          description: `${stats.sections} sections · ${stats.questions} questions · ${stats.points} marks.`,
+        });
+        closeImportPanel();
+        navigate({ to: "/exams/$examId", params: { examId: exam.id } });
         return;
       }
 

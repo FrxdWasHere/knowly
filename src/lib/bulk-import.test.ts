@@ -30,6 +30,7 @@ function importers(overrides: Partial<BulkImporters> = {}): BulkImporters {
     addCourse: vi.fn(),
     addModule: vi.fn(),
     addCheatSheet: vi.fn(),
+    addExam: vi.fn(),
     importNotebook: vi.fn(async () => ({ id: "nb1" })),
     ...overrides,
   };

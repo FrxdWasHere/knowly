@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+import { gradeQuestionFraction } from "./answers";
+import { EXAM_THEMES } from "./exam-print";
+import {
+  buildExamFromDeck,
+  buildSampleExam,
+  examStats,
+  normalizeExam,
+  validateExamJson,
+  SAMPLE_EXAM_JSON,
+} from "./exams";
+import { QUESTION_TYPE_DEFS } from "./question-types";
+import { validateDeckJson } from "./schema";
+import type { Deck, Question } from "./types";
+
+const q = (partial: Partial<Question>): Question => ({
+  id: "q1",
+  type: "multiple-choice",
+  question: "Q?",
+  answer: "A",
+  difficulty: "medium",
+  ...partial,
+});
+
+describe("question type registry", () => {
+  it("has the original nine plus all twenty exam-grade types", () => {
+    expect(QUESTION_TYPE_DEFS).toHaveLength(29);
+    expect(QUESTION_TYPE_DEFS.filter((d) => d.examGrade)).toHaveLength(20);
+  });
+  it("labels self-marked types as not auto-graded", () => {
+    for (const id of ["short-response", "essay", "practical-task"] as const) {
+      expect(QUESTION_TYPE_DEFS.find((d) => d.id === id)?.autoGraded).toBe(false);
+    }
+  });
+});
+
+describe("exam-grade grading", () => {
+  it("computation respects tolerance", () => {
+    const question = q({
+      type: "computation",
+      numeric: { value: 72, tolerance: 0.5, unit: "km/h" },
+    });
+    expect(gradeQuestionFraction(question, "72.4")).toBe(1);
+    expect(gradeQuestionFraction(question, "80")).toBe(0);
+  });
+  it("cloze gives partial credit per blank", () => {
+    const question = q({ type: "cloze-passage", blanks: ["sun", "water"] });
+    expect(gradeQuestionFraction(question, "sun | fire")).toBe(0.5);
+  });
+  it("multi-part gives partial credit", () => {
+    const question = q({
+      type: "multi-part",
+      parts: [
+        { id: "a", label: "a", question: "2+2", answer: "4", points: 1 },
+        { id: "b", label: "b", question: "3+3", answer: "6", points: 3 },
+      ],
+    });
+    expect(gradeQuestionFraction(question, "4 | 7")).toBe(0.25);
+  });
+  it("ranking partial credit is pair-based", () => {
+    const question = q({ type: "ranking", items: ["a", "b", "c"] });
+    expect(gradeQuestionFraction(question, "a | b | c")).toBe(1);
+    expect(gradeQuestionFraction(question, "c | b | a")).toBe(0);
+    expect(gradeQuestionFraction(question, "b | a | c")).toBeCloseTo(2 / 3);
+  });
+  it("two-tier halves", () => {
+    const question = q({
+      type: "two-tier",
+      answer: "Yes",
+      tier2: { question: "Why?", options: ["Because X", "Because Y"], answer: "Because X" },
+    });
+    expect(gradeQuestionFraction(question, "Yes | Because Y")).toBe(0.5);
+  });
+  it("confidence weights the mark", () => {
+    const question = q({ type: "confidence-mc", answer: "Mars", options: ["Mars", "Venus"] });
+    expect(gradeQuestionFraction(question, "Mars | 3")).toBeCloseTo(1);
+    expect(gradeQuestionFraction(question, "Mars | 1")).toBeLessThan(1);
+    expect(gradeQuestionFraction(question, "Venus | 3")).toBe(0);
+  });
+  it("grid selection penalises wrong cells", () => {
+    const question = q({
+      type: "grid-selection",
+      grid: { rows: ["R1"], columns: ["C1", "C2"], correct: ["R1 × C1"] },
+    });
+    expect(gradeQuestionFraction(question, JSON.stringify(["R1 × C1"]))).toBe(1);
+    expect(gradeQuestionFraction(question, JSON.stringify(["R1 × C1", "R1 × C2"]))).toBe(0);
+  });
+  it("essay never auto-passes without self-mark", () => {
+    const question = q({ type: "essay", rubric: [{ criterion: "Argument", points: 5 }] });
+    expect(gradeQuestionFraction(question, "A long essay…")).toBe(0);
+    expect(gradeQuestionFraction(question, "A long essay…", 0.8)).toBe(0.8);
+  });
+  it("practical checklist fractions by points", () => {
+    const question = q({
+      type: "practical-task",
+      checklist: [
+        { step: "Set up", points: 1 },
+        { step: "Measure", points: 3 },
+      ],
+    });
+    expect(gradeQuestionFraction(question, JSON.stringify([1]))).toBe(0.75);
+  });
+});
+
+describe("exam validation and building", () => {
+  it("sample exam JSON validates", () => {
+    const result = validateExamJson(SAMPLE_EXAM_JSON);
+    expect(result.ok).toBe(true);
+    expect(result.exam && examStats(result.exam).questions).toBeGreaterThan(0);
+  });
+  it("old saves without exams normalize to empty via normalizeExam tolerance", () => {
+    expect(normalizeExam(null)).toBeNull();
+    expect(normalizeExam({ title: "X", sections: [] })?.sections).toEqual([]);
+  });
+  it("builds an exam from a deck with N and type filter", () => {
+    const deck: Deck = {
+      id: "d1",
+      title: "Bio",
+      subject: "Biology",
+      color: "#000",
+      tags: [],
+      createdAt: 0,
+      favorite: false,
+      masteredIds: [],
+      bookmarks: [],
+      notes: {},
+      questions: [
+        q({ id: "1", type: "multiple-choice", options: ["A", "B"] }),
+        q({ id: "2", type: "true-false", answer: "true" }),
+        q({ id: "3", type: "multiple-choice", options: ["A", "B"] }),
+      ],
+    };
+    const exam = buildExamFromDeck(deck, { count: 1, types: ["multiple-choice"] });
+    expect(examStats(exam).questions).toBe(1);
+    expect(exam.sections[0].questions[0].type).toBe("multiple-choice");
+    expect(exam.source?.kind).toBe("deck");
+  });
+  it("sample exam is sit-able offline", () => {
+    const exam = buildSampleExam(0);
+    expect(examStats(exam).questions).toBeGreaterThan(2);
+  });
+  it("every doc theme is available to exams", () => {
+    expect(EXAM_THEMES.length).toBeGreaterThanOrEqual(35);
+  });
+});
+
+describe("new types validate in decks too (across the app)", () => {
+  it("accepts a deck containing exam-grade types", () => {
+    const result = validateDeckJson(
+      JSON.stringify({
+        title: "Mixed",
+        subject: "Science",
+        questions: [
+          {
+            type: "computation",
+            question: "Speed?",
+            numeric: { value: 72, tolerance: 1, unit: "km/h" },
+            difficulty: "medium",
+          },
+          {
+            type: "grid-selection",
+            question: "Tick the mammals",
+            grid: { rows: ["Whale"], columns: ["Mammal"], correct: ["Whale × Mammal"] },
+            difficulty: "easy",
+          },
+          {
+            type: "essay",
+            question: "Discuss.",
+            answer: "Model answer",
+            rubric: [{ criterion: "Argument", points: 5 }],
+            difficulty: "hard",
+          },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(true);
+    expect(result.deck?.questions).toHaveLength(3);
+  });
+});

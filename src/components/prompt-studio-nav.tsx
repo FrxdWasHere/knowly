@@ -8,6 +8,12 @@ const MODES = [
   { id: "course", label: "Course", description: "Modules and lessons", to: "/courses/forge" },
   { id: "module", label: "Module", description: "One focused lesson", to: "/modules/prompter" },
   {
+    id: "exam",
+    label: "Exam",
+    description: "Proper exam paper",
+    to: "/exams/forge",
+  },
+  {
     id: "cheat-sheet",
     label: "Cheat Sheet",
     description: "Dense one-page revision card",
@@ -20,7 +26,7 @@ export function PromptStudioNav({ active }: { active: (typeof MODES)[number]["id
   return (
     <section className="panel p-5 sm:p-6" aria-label="Prompt Studio output type">
       <p className="eyebrow px-1">What are you making?</p>
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
         {MODES.map((mode) => (
           <ClickableCard
             key={mode.id}

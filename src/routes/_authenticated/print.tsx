@@ -44,6 +44,11 @@ const CheatSheetPrintStudio = lazy(() =>
     default: m.CheatSheetPrintStudio,
   })),
 );
+const ProperExamPrintStudio = lazy(() =>
+  import("@/components/print/proper-exam-studio").then((m) => ({
+    default: m.ProperExamPrintStudio,
+  })),
+);
 import { ShareButton } from "@/components/share/share-button";
 import { SendToChatButton } from "@/components/share/send-to-chat-dialog";
 import { Button } from "@/components/ui/button";
@@ -62,6 +67,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { createId } from "@/lib/id";
 import { decksForCourse } from "@/lib/courses";
 import { cheatSheetStats, type CheatSheet } from "@/lib/cheat-sheets";
+import { examStats, type Exam } from "@/lib/exams";
 import {
   ALL_DIFFICULTIES,
   ALL_TYPES,
@@ -133,11 +139,24 @@ export const Route = createFileRoute("/_authenticated/print")({
   ),
 });
 
-export const PRINT_TYPES = ["exam", "module", "course", "cheat-sheet", "flashcard"] as const;
+export const PRINT_TYPES = [
+  "exam",
+  "proper-exam",
+  "module",
+  "course",
+  "cheat-sheet",
+  "flashcard",
+] as const;
 export type PrintType = (typeof PRINT_TYPES)[number];
 
 const PRINT_TABS: { id: PrintType; label: string; icon: LucideIcon; hint: string }[] = [
-  { id: "exam", label: "Exam Print", icon: FileText, hint: "Paper exam + answer key" },
+  { id: "exam", label: "Deck Print", icon: Layers, hint: "A deck as a paper exam + answer key" },
+  {
+    id: "proper-exam",
+    label: "Exam Print",
+    icon: FileText,
+    hint: "Proper exams as printable papers + answer key",
+  },
   { id: "module", label: "Module Print", icon: BookOpen, hint: "One module as a study sheet" },
   {
     id: "course",
@@ -401,6 +420,19 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
         color: course.color,
       }));
     }
+    if (type === "proper-exam") {
+      return state.exams.map((exam) => {
+        const stats = examStats(exam);
+        return {
+          id: exam.id,
+          title: exam.title,
+          meta: `${exam.subject} · ${stats.sections} section${stats.sections === 1 ? "" : "s"} · ${stats.questions} question${stats.questions === 1 ? "" : "s"} · ${stats.points} marks`,
+          color: exam.color,
+          disabled: stats.questions === 0,
+          disabledNote: "No questions yet",
+        };
+      });
+    }
     if (type === "cheat-sheet") {
       return state.cheatSheets.map((sheet) => {
         const stats = cheatSheetStats(sheet);
@@ -420,7 +452,7 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
       disabled: deck.questions.length === 0,
       disabledNote: "No questions yet",
     }));
-  }, [type, state.modules, state.courses, state.cheatSheets, state.decks]);
+  }, [type, state.modules, state.courses, state.cheatSheets, state.decks, state.exams]);
 
   // First content preselected, like the exam tab's first deck: no ?id=
   // opens the first item's studio at once.
@@ -437,6 +469,8 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
     type === "flashcard" ? state.decks.find((d) => d.id === effectivePickedId) : undefined;
   const pickedSheet: CheatSheet | undefined =
     type === "cheat-sheet" ? state.cheatSheets.find((s) => s.id === effectivePickedId) : undefined;
+  const pickedExam: Exam | undefined =
+    type === "proper-exam" ? state.exams.find((e) => e.id === effectivePickedId) : undefined;
 
   const singular =
     type === "module"
@@ -445,7 +479,9 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
         ? "course"
         : type === "cheat-sheet"
           ? "cheat sheet"
-          : "deck";
+          : type === "proper-exam"
+            ? "exam"
+            : "deck";
   const searchPlaceholder = `Search ${type === "flashcard" ? "decks" : type === "cheat-sheet" ? "cheat sheets" : `${type}s`}…`;
 
   const emptyText =
@@ -455,7 +491,9 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
         ? "No courses yet."
         : type === "cheat-sheet"
           ? "No cheat sheets yet — make one from the Cheat Sheets page."
-          : "No decks yet — make one or bring one in first, or paste questions on the Exam Print tab.";
+          : type === "proper-exam"
+            ? "No exams yet — make one in Prompt Forge or from a deck, course or module."
+            : "No decks yet — make one or bring one in first, or paste questions on the Deck Print tab.";
 
   const select = (id: string) => {
     void navigate({ to: "/print", search: printHubItemSearch(type, id) });
@@ -522,6 +560,9 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
             )}
             {type === "cheat-sheet" && pickedSheet && (
               <CheatSheetPrintStudio sheet={pickedSheet} sidebarTop={picker(tab.hint)} />
+            )}
+            {type === "proper-exam" && pickedExam && (
+              <ProperExamPrintStudio exam={pickedExam} sidebarTop={picker(tab.hint)} />
             )}
           </Suspense>
         </>
