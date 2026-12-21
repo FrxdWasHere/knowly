@@ -8,3 +8,6 @@ bun.lock
 routeTree.gen.ts
 src/astryx-themes.ts
 src/lib/sample-profile.ts
+public/sample-profile.json
+public/sample-social.json
+public/sample-notebooks.json
