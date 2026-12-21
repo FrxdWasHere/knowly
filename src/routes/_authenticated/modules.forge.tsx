@@ -16,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useKnowly } from "@/store/knowly";
+import { useKnowlyActions } from "@/store/knowly";
 import { stemFlagsForSubject } from "@/lib/defaults";
 import type { Module } from "@/lib/types";
 
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/_authenticated/modules/forge")({
 });
 
 function ModuleForge() {
-  const { addModule } = useKnowly();
+  const { addModule } = useKnowlyActions();
   const navigate = useNavigate();
   const [title, setTitle] = useState("");
   const [subject, setSubject] = useState("");

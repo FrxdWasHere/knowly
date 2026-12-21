@@ -29,7 +29,7 @@ import { checkAnswer } from "@/lib/answers";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import { createId } from "@/lib/id";
 import { logActivityEvent } from "@/lib/social/activity";
-import { useKnowly } from "@/store/knowly";
+import { useKnowlyActions } from "@/store/knowly";
 import {
   advanceRoomQuestion,
   broadcastQuestion,
@@ -80,7 +80,7 @@ export function LiveRoom({
   const [room, setRoom] = useState<LiveRoom>(initialRoom);
   const [players, setPlayers] = useState<LiveRoomPlayer[]>([]);
   const [presentUserIds, setPresentUserIds] = useState<ReadonlySet<string>>(new Set());
-  const { recordSession } = useKnowly();
+  const { recordSession } = useKnowlyActions();
 
   // Verified badges for the roster. Profiles are visible for self + friends
   // only (RLS), so a stranger in the room simply shows no badge.

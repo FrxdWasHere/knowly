@@ -13,6 +13,22 @@
  * passed in.
  */
 
+/**
+ * Whether the idle runtime-cache fill should run (Wave D): install
+ * precaches only the shell, so the remaining chunks fill in at idle
+ * for offline completeness — unless the user asked the browser to
+ * save data or is on a 2g-class connection, where downloading the
+ * whole app unprompted is exactly what they opted out of. Those
+ * chunks still runtime-cache on first real use.
+ */
+export function shouldFillRuntimeCache(
+  connection: { saveData?: boolean; effectiveType?: string } | undefined,
+): boolean {
+  if (!connection) return true;
+  if (connection.saveData) return false;
+  return connection.effectiveType !== "slow-2g" && connection.effectiveType !== "2g";
+}
+
 export type ServiceWorkerUpdateHandlers = {
   /** A new worker is installed and ready — prompt the user to reload. */
   onUpdateReady: () => void;

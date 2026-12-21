@@ -5,7 +5,7 @@
  * serviceWorker global, so it is tested here with fakes — no browser.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { watchServiceWorkerUpdates } from "./service-worker-update";
+import { shouldFillRuntimeCache, watchServiceWorkerUpdates } from "./service-worker-update";
 
 type Listener = (...args: never[]) => void;
 
@@ -149,5 +149,19 @@ describe("watchServiceWorkerUpdates (#114)", () => {
     worker.setState("installed");
 
     expect(onUpdateReady).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("shouldFillRuntimeCache (Wave D)", () => {
+  it("fills by default and on fast connections", () => {
+    expect(shouldFillRuntimeCache(undefined)).toBe(true);
+    expect(shouldFillRuntimeCache({ effectiveType: "4g" })).toBe(true);
+    expect(shouldFillRuntimeCache({ effectiveType: "3g" })).toBe(true);
+  });
+
+  it("never fills on data-saver or 2g", () => {
+    expect(shouldFillRuntimeCache({ saveData: true, effectiveType: "4g" })).toBe(false);
+    expect(shouldFillRuntimeCache({ effectiveType: "2g" })).toBe(false);
+    expect(shouldFillRuntimeCache({ effectiveType: "slow-2g" })).toBe(false);
   });
 });

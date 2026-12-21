@@ -1,6 +1,6 @@
 import { Moon, Sun } from "lucide-react";
 import { useAppliedDark } from "@/hooks/use-applied-dark";
-import { useKnowly } from "@/store/knowly";
+import { useKnowlyActions } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 
 /**
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
  * sign-out, and the signed-in app on this device follows it too.
  */
 export function ThemeToggle({ className }: { className?: string }) {
-  const { updateSettings } = useKnowly();
+  const { updateSettings } = useKnowlyActions();
   const isDark = useAppliedDark();
   return (
     <button

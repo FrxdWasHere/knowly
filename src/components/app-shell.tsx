@@ -30,7 +30,7 @@ import {
   Download,
   Swords,
 } from "lucide-react";
-import { useKnowly } from "@/store/knowly";
+import { useKnowly, useKnowlySelector } from "@/store/knowly";
 import { isDeveloperModeUnlocked } from "@/lib/developer-mode";
 import { useAuth } from "@/store/auth-context";
 import { levelFromXp } from "@/lib/gamification";
@@ -1131,8 +1131,8 @@ function CourseSidebar({
   pathname: string;
   search: string;
 }) {
-  const { state } = useKnowly();
-  const progress = state.courseProgress[course.id];
+  const courseProgress = useKnowlySelector((s) => s.courseProgress);
+  const progress = courseProgress[course.id];
   const stats = courseStats(course, progress);
   const next = nextLesson(course, progress);
 
@@ -1224,8 +1224,8 @@ export function CourseOutline({
   pathname: string;
   search: string;
 }) {
-  const { state } = useKnowly();
-  const progress = state.courseProgress[course.id];
+  const courseProgress = useKnowlySelector((s) => s.courseProgress);
+  const progress = courseProgress[course.id];
   const activeLessonId = pathname.match(/\/lessons\/([^/]+)/)?.[1];
   const activeAssessment = new URLSearchParams(search).get("assessment") ?? undefined;
   const overviewActive =
@@ -1434,9 +1434,9 @@ function CourseMobileBar({
   pathname: string;
   search: string;
 }) {
-  const { state } = useKnowly();
+  const courseProgress = useKnowlySelector((s) => s.courseProgress);
   const [open, setOpen] = useState(false);
-  const stats = courseStats(course, state.courseProgress[course.id]);
+  const stats = courseStats(course, courseProgress[course.id]);
 
   useEffect(() => {
     setOpen(false);

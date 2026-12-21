@@ -151,6 +151,49 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
+// Idle fill (Wave D): install precaches only the shell + demo data.
+// The page asks for this once it is idle (and not on a data-saver /
+// 2g connection) so route/print/worker chunks still land in the
+// runtime cache for offline use — just not on the install path.
+// Fault-tolerant like install: a failed asset is skipped, never fatal.
+let runtimeFillStarted = false;
+self.addEventListener("message", (event) => {
+  if (!event.data || event.data.type !== "knowly-fill-runtime-cache") return;
+  if (runtimeFillStarted) return;
+  runtimeFillStarted = true;
+  event.waitUntil(
+    (async () => {
+      try {
+        const manifestResponse = await fetch(PRECACHE_URL, { cache: "no-store" });
+        if (!manifestResponse.ok) return;
+        const manifest = await manifestResponse.json();
+        if (!Array.isArray(manifest.runtime)) return;
+        const staticCache = await caches.open(STATIC_CACHE);
+        const missing = [];
+        for (const url of manifest.runtime) {
+          if (typeof url !== "string") continue;
+          if (!(await staticCache.match(url))) missing.push(url);
+        }
+        for (let index = 0; index < missing.length; index += 4) {
+          await Promise.all(
+            missing.slice(index, index + 4).map(async (url) => {
+              try {
+                const response = await fetch(url);
+                if (response.ok) await staticCache.put(url, response);
+              } catch {
+                // Offline mid-fill or a stale asset: runtime caching
+                // on first use still covers it later.
+              }
+            }),
+          );
+        }
+      } catch {
+        // Best-effort only; never surface as an app error.
+      }
+    })(),
+  );
+});
+
 self.addEventListener("push", (event) => {
   const data = (() => {
     try {

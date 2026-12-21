@@ -7,6 +7,7 @@ import { MathText } from "@/components/math/math-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useKnowly } from "@/store/knowly";
+import { hasMoreItems, nextWindowCount, windowedItems } from "@/lib/list-window";
 import { TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer } from "@/lib/interactive";
 import { cn } from "@/lib/utils";
@@ -53,6 +54,10 @@ function TagExplorerPage() {
   const [kind, setKind] = useState<"all" | "tag" | "concept">("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  // Bounded rendering (Wave D): demo data rendered 1,679 label buttons
+  // here. Cap the window, expand on demand; search/kind changes reset.
+  const [labelExpansions, setLabelExpansions] = useState(0);
+  const [cardExpansions, setCardExpansions] = useState(0);
 
   const entries = useMemo<Entry[]>(() => {
     const map = new Map<string, Entry>();
@@ -160,7 +165,10 @@ function TagExplorerPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setLabelExpansions(0);
+            }}
             type="search"
             aria-label="Search tags"
             placeholder="Search tags and concepts"
@@ -173,7 +181,10 @@ function TagExplorerPage() {
               key={k}
               size="sm"
               variant={kind === k ? "default" : "outline"}
-              onClick={() => setKind(k)}
+              onClick={() => {
+                setKind(k);
+                setLabelExpansions(0);
+              }}
             >
               {k === "all" ? "All" : k === "tag" ? "Tags" : "Concepts"}
             </Button>
@@ -182,7 +193,7 @@ function TagExplorerPage() {
       </section>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-        <section className="panel p-5 sm:p-6 lg:sticky lg:top-24">
+        <section className="panel p-4 sm:p-5 lg:sticky lg:top-24">
           <p className="eyebrow mb-2">Browse</p>
           <h2 className="font-display text-lg font-semibold tracking-tight">Labels</h2>
           {filtered.length === 0 ? (
@@ -190,47 +201,63 @@ function TagExplorerPage() {
               Nothing matches. Add tags or concepts to your cards and they will show up here.
             </p>
           ) : (
-            <ul className="mt-5 space-y-2">
-              {filtered.map((e) => (
-                <li key={e.key}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelected(e.key);
-                      setOpen(null);
-                    }}
-                    className={cn(
-                      "press flex min-h-11 w-full items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition-colors",
-                      selected === e.key
-                        ? "border-primary/40 bg-primary/10"
-                        : "border-border bg-surface hover:border-primary/40 hover:bg-surface-2",
-                    )}
-                  >
-                    {e.kind === "tag" ? (
-                      <Hash className="size-3.5 shrink-0 text-muted-foreground" />
-                    ) : (
-                      <Lightbulb className="size-3.5 shrink-0 text-muted-foreground" />
-                    )}
-                    <span className="min-w-0 flex-1 truncate text-sm">{e.label}</span>
-                    {e.accuracy !== null && (
-                      <span
-                        className={cn(
-                          "font-mono text-[11px]",
-                          e.accuracy < 80 ? "text-destructive" : "text-muted-foreground",
-                        )}
-                      >
-                        {e.accuracy}%
-                      </span>
-                    )}
-                    <span className="chip shrink-0 tabular-nums">{e.cards.length}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <>
+              <p className="mt-4 text-xs text-muted-foreground" role="status">
+                Showing {windowedItems(filtered, labelExpansions).length} of {filtered.length}{" "}
+                labels
+              </p>
+              <ul className="mt-3 space-y-2">
+                {windowedItems(filtered, labelExpansions).map((e) => (
+                  <li key={e.key}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelected(e.key);
+                        setOpen(null);
+                        setCardExpansions(0);
+                      }}
+                      className={cn(
+                        "press flex min-h-11 w-full items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition-colors",
+                        selected === e.key
+                          ? "border-primary/40 bg-primary/10"
+                          : "border-border bg-surface hover:border-primary/40 hover:bg-surface-2",
+                      )}
+                    >
+                      {e.kind === "tag" ? (
+                        <Hash className="size-3.5 shrink-0 text-muted-foreground" />
+                      ) : (
+                        <Lightbulb className="size-3.5 shrink-0 text-muted-foreground" />
+                      )}
+                      <span className="min-w-0 flex-1 truncate text-sm">{e.label}</span>
+                      {e.accuracy !== null && (
+                        <span
+                          className={cn(
+                            "font-mono text-[11px]",
+                            e.accuracy < 80 ? "text-destructive" : "text-muted-foreground",
+                          )}
+                        >
+                          {e.accuracy}%
+                        </span>
+                      )}
+                      <span className="chip shrink-0 tabular-nums">{e.cards.length}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {hasMoreItems(filtered.length, labelExpansions) && (
+                <Button
+                  variant="outline"
+                  className="mt-4 w-full"
+                  onClick={() => setLabelExpansions((n) => n + 1)}
+                >
+                  Show {nextWindowCount(filtered.length, labelExpansions)} more labels
+                </Button>
+              )}
+            </>
           )}
         </section>
 
-        <section className="panel p-5 sm:p-6">
+        <section className="panel p-4 sm:p-5">
           {!active ? (
             <div className="empty-state border-0 py-10">
               <span className="icon-tile size-12 bg-primary/10 text-primary">
@@ -267,8 +294,12 @@ function TagExplorerPage() {
                 ))}
               </div>
 
-              <ul className="mt-5 space-y-2">
-                {active.cards.map(({ deck, question }) => {
+              <p className="mt-4 text-xs text-muted-foreground" role="status">
+                Showing {windowedItems(active.cards, cardExpansions).length} of{" "}
+                {active.cards.length} cards
+              </p>
+              <ul className="mt-3 space-y-2">
+                {windowedItems(active.cards, cardExpansions).map(({ deck, question }) => {
                   const id = `${deck.id}-${question.id}`;
                   const expanded = open === id;
                   return (
@@ -330,6 +361,18 @@ function TagExplorerPage() {
                   );
                 })}
               </ul>
+              {(hasMoreItems(active.cards.length, cardExpansions) || cardExpansions > 0) && (
+                <Button
+                  variant="outline"
+                  className="mt-4 w-full"
+                  disabled={!hasMoreItems(active.cards.length, cardExpansions)}
+                  onClick={() => setCardExpansions((n) => n + 1)}
+                >
+                  {hasMoreItems(active.cards.length, cardExpansions)
+                    ? `Show ${nextWindowCount(active.cards.length, cardExpansions)} more cards`
+                    : `All ${active.cards.length} cards shown`}
+                </Button>
+              )}
             </>
           )}
         </section>

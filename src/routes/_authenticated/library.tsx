@@ -18,7 +18,7 @@ import {
   type PublicProfileSummary,
 } from "@/lib/social";
 import { LIBRARY_PAGE_SIZE } from "@/lib/social/library-logic";
-import { useKnowly } from "@/store/knowly";
+import { useKnowlyActions } from "@/store/knowly";
 import { useAuth } from "@/store/auth-context";
 import { FacetChips, FancyEmpty, SearchChip } from "./library-study-ui";
 
@@ -49,7 +49,7 @@ type ProfileMap = Map<string, PublicProfileSummary>;
 
 function PublicLibraryPage() {
   const { user } = useAuth();
-  const { addDeck } = useKnowly();
+  const { addDeck } = useKnowlyActions();
   const navigate = useNavigate();
   const configured = isSocialConfigured();
   const myId = user?.id ?? null;

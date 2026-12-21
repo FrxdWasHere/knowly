@@ -19,7 +19,7 @@ import {
 } from "@/lib/exams";
 import { QUESTION_TYPE_DEFS } from "@/lib/question-types";
 import type { Deck, Difficulty, QuestionType } from "@/lib/types";
-import { useKnowly } from "@/store/knowly";
+import { useKnowlyActions } from "@/store/knowly";
 
 /**
  * Deck behaviour differs (Fred, 21 Dec): the questions are already there, so
@@ -35,7 +35,7 @@ export function DeckExamDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { addExam } = useKnowly();
+  const { addExam } = useKnowlyActions();
   const navigate = useNavigate();
   const [count, setCount] = useState(Math.min(20, deck.questions.length));
   const [minutes, setMinutes] = useState(30);

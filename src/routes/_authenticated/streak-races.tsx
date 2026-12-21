@@ -166,7 +166,7 @@ function StreakRacesPage() {
         description="Both of you study every day for 7, 14 or 30 days. First to miss a day loses; both miss the same day and it's a draw. Studying is counted automatically after any session."
       />
 
-      <section className="panel mb-10 space-y-5 p-6 sm:p-7">
+      <section className="panel mb-6 space-y-5 p-5 sm:p-6">
         <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-tight">
           <Flame className="size-4 text-primary" /> Start a race
         </h2>
@@ -174,7 +174,7 @@ function StreakRacesPage() {
       </section>
 
       {incoming.length > 0 && (
-        <section className="mb-10">
+        <section className="mb-6">
           <h2 className="eyebrow mb-4">Challenges for you</h2>
           <div className="grid gap-4 lg:grid-cols-2">
             {incoming.map((r) => (
@@ -191,7 +191,7 @@ function StreakRacesPage() {
       )}
 
       {waiting.length > 0 && (
-        <section className="mb-10">
+        <section className="mb-6">
           <h2 className="eyebrow mb-4">Waiting for acceptance</h2>
           <div className="grid gap-4 lg:grid-cols-2">
             {waiting.map((r) => (
@@ -207,7 +207,7 @@ function StreakRacesPage() {
         </section>
       )}
 
-      <section className="mb-10">
+      <section className="mb-6">
         <h2 className="eyebrow mb-4">Active races</h2>
         {active.length === 0 ? (
           <p className="empty-state text-sm leading-6">No active races right now.</p>
@@ -227,7 +227,7 @@ function StreakRacesPage() {
       </section>
 
       {done.length > 0 && (
-        <section className="mb-10">
+        <section className="mb-6">
           <h2 className="eyebrow mb-4">Finished</h2>
           <div className="grid gap-4 lg:grid-cols-2">
             {done.map((r) => (

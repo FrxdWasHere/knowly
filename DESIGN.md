@@ -6,6 +6,11 @@ neo-brutalist / sticker language. It is the contract later surface phases
 build against: if a surface needs a treatment that is not here, add it here
 first, then use it.
 
+Refreshed for 6.0 (22 Dec 2026, PR #99 + Wave D): compact density tokens,
+the dark-mode box rule, and light papers are now part of the contract
+below. Where this document and `src/styles.css` disagree, the stylesheet
+is the implementation and this file is the bug — fix this file.
+
 ## The idea
 
 Knowly as a **beautifully bound study book that behaves like premium SaaS**:
@@ -39,9 +44,11 @@ chrome, and the styling of every primitive.
    active tick, progress fill, focus. Grape is the secondary voice. Block
    tints appear as quiet washes (≤10% mixes) or small tiles, never as
    full-bleed loud fills behind text.
-5. **Generous, rhythmic spacing.** 8pt rhythm with big page gutters
-   (density-aware: 20/28/40px comfortable), 24px card interiors, section
-   gaps of 32–40px. When in doubt, add air before adding a box.
+5. **Compact, rhythmic spacing (6.0).** One density rhythm from tokens
+   (`--space-*`, `--card-pad`, `--section-gap`): 16px card interiors,
+   20–24px section gaps, page gutters 16/20/24px at lg on the default
+   density. Air still beats a box, but pages no longer spend a third of
+   the viewport on chrome before content starts.
 6. **Hierarchy by type and space.** Display titles are large and tight
    (−0.03em); section labels are mono eyebrows; body copy is calm
    15px/1.7 muted. Size and space separate; boxes are the last resort.
@@ -88,17 +95,21 @@ success/destructive. Both keep working because they only move tokens.
 - **Body/UI:** DM Sans — 15px body, 14px dense UI, 13px meta. Semibold is
   the emphasis weight; bold is reserved for figures and the wordmark.
 - **Mono:** JetBrains Mono — eyebrows, kbd chips, tabular meta. Eyebrows are
-  11px, uppercase, 0.16em tracking, muted (`eyebrow` utility).
+  12px sentence case, near-zero tracking, muted (`eyebrow` utility) —
+  hierarchy from placement and colour, not shouting small caps.
 
-Page title: 36–48px display bold. Section title: 20–24px. Card title:
-18px display semibold. Description: 15px/28px muted, max ~65ch.
+Page title: 28px, 32px from `sm` (`--text-page-title`), display bold.
+Section title: 18px (`--text-section`). Card title: 16px display
+semibold (`--text-card-title`). Body 14px (`--text-body`), meta 12px
+(`--text-meta`). Description: 15px/24px muted, max ~65ch.
 
 ## Shape, elevation, spacing
 
 - **Radii** derive from `--radius` (the user's Corner radius setting,
-  default 1rem): `rounded-sm` −6px, `md` −4px, `lg` = radius (fields),
-  `xl` +6px, `2xl` +10px (cards/sheets), `3xl` +16px, `4xl` +24px.
-  Buttons, badges, chips, switches, and segmented controls are full pills.
+  default 1rem) on a monotonic scale (6.0): `rounded-sm` −10px,
+  `md` −6px, `lg` −2px (fields), `xl` +2px (cards), `2xl` +6px
+  (sheets/panels), `3xl` +10px, `4xl` +14px, floored at 0. Buttons,
+  badges, chips, switches, and segmented controls are full pills.
   Dialogs/sheets are 28px. Never mix a square corner into a sheet.
 - **Elevation:** `shadow-sheet` (resting card/rail/header) <
   `shadow-lift` (hover, menus) < `shadow-float` (popovers, toasts, mobile
@@ -109,15 +120,17 @@ Page title: 36–48px display bold. Section title: 20–24px. Card title:
 - **Controls:** one ladder (`--control-h-sm/h/lg` = 38/44/52px,
   `--control-px-*`, `--control-fs-*`) shared by buttons, inputs, selects.
   Settings → Button size and small screens move the whole ladder.
-- **Page gutter:** density-aware shell padding (compact 16/20/24,
-  comfortable 20/28/40, spacious 24/36/56). Content caps at 1440px;
-  full-bleed routes (chat) and the dashboard opt out, as before.
+- **Page gutter:** density-aware shell padding; the 6.0 default rhythm
+  is p-4 / sm:p-5 / lg:p-6 (spacious p-5 / sm:p-7 / lg:p-10). Content
+  caps at 1440px; full-bleed routes (chat) and the dashboard opt out,
+  as before.
 
 ## Shell anatomy
 
 - **Sidebar rail:** docked flush to the left viewport edge, full height,
-  hairline right border, no inset/radius/shadow; 272px wide (320px in
-  course mode, 84px collapsed icon rail). Content offsets by rail width. Brand block at top, quiet nav rows, XP card and
+  hairline right border, no inset/radius/shadow; 248px wide at lg
+  (288px in course mode, 72px collapsed icon rail). Content offsets by
+  rail width. Brand block at top, quiet nav rows, XP card and
   collapse control in a hairline-divided footer.
 - **Nav rows:** 16px-radius rows; icon in a tile that only tints
   (`bg-primary/10`, coral glyph) when active. Active row = inset fill +
@@ -135,9 +148,11 @@ Page title: 36–48px display bold. Section title: 20–24px. Card title:
   display title, slim progress, module rows with number tiles, lesson rows
   with completion glyphs, Continue/Print actions in the footer. On mobile
   it collapses to a floating contents bar.
-- **PageHeader:** coral rule, optional `eyebrow`, 36–48px title, calm
-  description, actions on the baseline, hairline close. This is the page
-  chrome every route inherits; surfaces should not invent their own.
+- **PageHeader:** coral rule, optional `eyebrow`, 28/32px title, calm
+  description, actions wrap below the title when space is limited
+  (action groups never collapse the title column), hairline close.
+  This is the page chrome every route inherits; surfaces should not
+  invent their own.
 
 ## Primitives (`src/components/ui/*`)
 
@@ -148,8 +163,8 @@ the dress is new.
   1px hover lift; `outline` white sheet with hairline; `secondary` inset
   fill; `ghost` quiet text that fills on hover; `link` coral underline.
   Loading spinner + `aria-busy` behaviour unchanged.
-- **Card:** 26px sheet, hairline, `shadow-sheet`, 24px interiors, display
-  title. **Badge:** quiet pill, solid only for accent/destructive states.
+- **Card:** `rounded-xl` sheet, hairline, `shadow-sheet`, 16px
+  interiors (20px from `sm`), display title. **Badge:** quiet pill, solid only for accent/destructive states.
 - **Input / Textarea / Select:** 16px-radius fields, hairline-strong
   boundary, coral border + soft 4px coral halo on focus, 16px text on
   phones (no iOS zoom). Select menu is a floating sheet; the focused item
@@ -197,8 +212,53 @@ Migration checklist for a surface: replace `border-[2px]/[3px]` with
 `border`, delete hard-offset `shadow-[Npx_Npx_0_0_var(--shadow-ink)]` in
 favour of the elevation scale, replace lemon active fills with inset fill
 
-- coral tick/figure, swap `font-bold` UI text for semibold, grow padding
-  to the 24px interior rhythm, and let `PageHeader` own the top of the page.
+- coral tick/figure, swap `font-bold` UI text for semibold, set padding
+  to the density-token rhythm, and let `PageHeader` own the top of the page.
+
+## Density tokens (6.0)
+
+Defined in `:root` in `src/styles.css`; shared utilities consume them
+(`bento-cell` padding is `--card-pad`, `empty-state` and `bento-grid`
+use `--space-*`), and new surfaces should too instead of inventing
+one-off spacing:
+
+| Token               | Value   | Role                                |
+| ------------------- | ------- | ----------------------------------- |
+| `--space-1` … `-10` | 4–40px  | The one spacing scale               |
+| `--gutter`          | 16px    | Page gutter base                    |
+| `--section-gap`     | 20px    | Gap between page sections           |
+| `--card-pad`        | 16px    | Card/panel interior                 |
+| `--card-gap`        | 12px    | Gap inside card stacks              |
+| `--row-min-h`       | 44px    | Minimum interactive row height      |
+| `--text-meta/body`  | 12/14px | Meta and body type                  |
+| `--text-card-title` | 16px    | Card titles                         |
+| `--text-section`    | 18px    | Section titles                      |
+| `--text-page-title` | 32px    | Page titles (28px on small screens) |
+
+Deliberate exceptions stay roomy: study/review/quiz focus surfaces,
+the focus timer, onboarding, and course/module reading (uncrowded by
+Fred's ruling) do not compress to the default rhythm.
+
+## Dark mode: the box rule
+
+Fred's rule (16 Dec 2026), app-wide: **whenever anything sits inside a
+box, the box either does not exist or matches the background colour
+exactly** — it must never stick out as a grey rectangle. In `.dark`,
+`--surface`, `--surface-2`, card/popover/sidebar tokens are the
+background value itself, and panel/bento/chip borders and shadows are
+removed; separation comes from spacing and hairlines. `--surface-hover`
+keeps one step because hover is a state, not a static box. Deliberately
+left: table/grid hairlines (structure), input borders (field
+affordance), the empty-state dashed edge, skeleton bars, and overlay
+shadows (floating layers).
+
+## Papers stay light
+
+All papers and prints — cheat sheets, exam/module/course/flashcard
+previews, notebook paper — render as light paper regardless of app
+mode (`.paper-skin` / `.cheat-sheet` / `.light-sheet` pin the light
+tokens); only the chrome around them follows the mode. A dark-mode
+user still gets a white sheet they can print.
 
 ## Motion
 

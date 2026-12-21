@@ -240,7 +240,7 @@ function DuelsPage() {
       )}
 
       {showForm && (
-        <section className="panel mb-10 space-y-5 p-6 sm:p-7">
+        <section className="panel mb-6 space-y-5 p-5 sm:p-6">
           <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-tight">
             <Swords className="size-4 text-primary" /> Challenge a friend
           </h2>
@@ -256,7 +256,7 @@ function DuelsPage() {
       )}
 
       {inbox.length > 0 && (
-        <section className="mb-10">
+        <section className="mb-6">
           <h2 className="eyebrow mb-4">
             Inbox — {inbox.length} challenge{inbox.length === 1 ? "" : "s"} waiting for you
           </h2>
@@ -269,7 +269,7 @@ function DuelsPage() {
       )}
 
       {myTurn.length > 0 && (
-        <section className="mb-10">
+        <section className="mb-6">
           <h2 className="eyebrow mb-4">Your turn</h2>
           <div className="grid gap-4 lg:grid-cols-2">
             {myTurn
@@ -281,7 +281,7 @@ function DuelsPage() {
         </section>
       )}
 
-      <section className="mb-10">
+      <section className="mb-6">
         <h2 className="eyebrow mb-4">{rival ? "Duels against this friend" : "All duels"}</h2>
         {shown.length === 0 ? (
           <p className="empty-state text-sm leading-6">
@@ -297,7 +297,7 @@ function DuelsPage() {
         )}
       </section>
 
-      <section className="mb-10">
+      <section className="mb-6">
         <h2 className="eyebrow mb-4">This month&apos;s rivalry board</h2>
         <RivalrySeasonBoard
           duels={duels}
@@ -307,7 +307,7 @@ function DuelsPage() {
         />
       </section>
 
-      <section className="mb-10">
+      <section className="mb-6">
         <h2 className="eyebrow mb-4">Rivalries</h2>
         <RivalryList duels={duels} myId={myId} profiles={profiles} />
       </section>
