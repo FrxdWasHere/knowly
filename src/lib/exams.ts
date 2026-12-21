@@ -71,6 +71,13 @@ export interface ExamAttemptItem {
 export interface ExamAttempt {
   id: string;
   examId: string;
+  /**
+   * Fingerprint of the grading-relevant paper this attempt was marked
+   * against (see examPaperFingerprint). Absent on attempts recorded
+   * before PR #94 round 5 — those cannot be distinguished by paper
+   * revision and keep counting toward best score, as they always did.
+   */
+  paperFingerprint?: string;
   startedAt: number;
   submittedAt: number;
   durationMs: number;
@@ -105,6 +112,189 @@ export function examStats(exam: Exam) {
     questions: examQuestions(exam).length,
     points: examTotalPoints(exam),
   };
+}
+
+/**
+ * Grading-relevant paper fingerprint (CodeRabbit PR #94, round 5).
+ *
+ * An attempt was bound only to an exam ID, so a different paper under
+ * the same ID — Keep both mixing a remote attempt into this device's
+ * definition, or a restore swapping the paper under an open review —
+ * silently inherited marks earned against other questions/totals.
+ * Attempts now carry this fingerprint of exactly what grading reads:
+ * the passing score, each section's stimulus, and each question's
+ * prompt/answer/options/points and exam-grade payloads. Cosmetic and
+ * study-only fields (title, theme, concept, difficulty, hint, tags,
+ * tutor notes) are excluded, so retitling or annotating a paper
+ * never orphans its attempts; changing what was asked, what counts
+ * as correct, or what it is worth does. `explanation` is excluded
+ * except for `odd-one-out`, where it is the model justification
+ * grading compares against (PR #95) — there it is a grading input.
+ *
+ * Accepts a raw snapshot exam as well as a normalised one (Keep both
+ * merges raw cloud copies): each question is canonicalised through
+ * the same schema + defaults `normalizeExam` applies (answer
+ * conversion, omitted answer/points, generated part ids, malformed
+ * questions dropped), so a raw copy and its normalised form
+ * fingerprint identically and extra keys cannot change the result.
+ * The one deliberate divergence: a question with no id fingerprints
+ * as id-less rather than with the random id normalisation would
+ * mint, so raw-vs-raw comparisons stay stable.
+ */
+const PAPER_QUESTION_FIELDS = [
+  "id",
+  "type",
+  "question",
+  "answer",
+  "options",
+  "correctOptions",
+  "items",
+  "pairs",
+  "blanks",
+  "wordBank",
+  "stimulus",
+  "stimulusTable",
+  "stimulusChart",
+  "numeric",
+  "rubric",
+  "parts",
+  "points",
+  "assertion",
+  "reason",
+  "diagram",
+  "grid",
+  "checklist",
+  "tier2",
+] as const;
+
+/**
+ * Whether a value is a paper fingerprint this build could have
+ * minted (two cyrb53 hashes, 32 hex chars). Stamps arriving in raw
+ * snapshots/backups are only trusted in this shape, so a crafted or
+ * corrupt blob cannot park an unbounded string on an attempt and
+ * have it duplicated into the preserved field on every save.
+ */
+export function isExamPaperFingerprint(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
+}
+
+/**
+ * Fingerprints memoised by exam object identity: canonicalising a
+ * cap-size paper (2,000 questions through the schema) costs tens of
+ * milliseconds, and callers re-fingerprint the same objects — the
+ * library best-score memo over every exam, sync merge over every
+ * shared attempt's targets. Exam objects are immutable state (edits
+ * mint new objects), so identity is a sound key; a WeakMap lets
+ * replaced papers be collected with their entries.
+ */
+const fingerprintCache = new WeakMap<object, string>();
+
+export function examPaperFingerprint(
+  exam: { passingScore?: unknown; sections?: unknown } & { questions?: unknown },
+): string {
+  const cached = fingerprintCache.get(exam);
+  if (cached !== undefined) return cached;
+  const fingerprint = computeExamPaperFingerprint(exam);
+  fingerprintCache.set(exam, fingerprint);
+  return fingerprint;
+}
+
+function computeExamPaperFingerprint(
+  exam: { passingScore?: unknown; sections?: unknown } & { questions?: unknown },
+): string {
+  // Canonicalise the defaults normalizeExam fills, so a raw snapshot
+  // copy and its normalised form fingerprint identically: passingScore
+  // defaults/clamps, empty stimulus reads as absent, and each question
+  // goes through the shared schema (answer conversion, unknown keys
+  // stripped, malformed questions dropped exactly as normalisation
+  // drops them) plus normalizeQuestion's answer/points/part-id
+  // defaults. Nested payload key order (numeric, rubric, grid…) must
+  // not matter either.
+  const stable = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(stable);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>)
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([key, entry]) => [key, stable(entry)]),
+      );
+    }
+    return value ?? null;
+  };
+  const canonicalQuestion = (questionValue: unknown): unknown[] | null => {
+    const parsed = questionSchema.safeParse(questionValue);
+    if (!parsed.success) return null;
+    const q = parsed.data;
+    const canonical: Record<string, unknown> = {
+      ...q,
+      id: q.id ? q.id : null,
+      answer: q.answer ?? "",
+      points: q.points ?? 1,
+      parts: q.parts?.map((part, pi) => ({
+        ...part,
+        id: part.id ?? `${q.id || "q"}-part-${pi + 1}`,
+      })),
+    };
+    const tuple = PAPER_QUESTION_FIELDS.map((field) => stable(canonical[field] ?? null));
+    // Odd-one-out's model justification is a grading input; append it
+    // only for that type so every other paper keeps the fingerprint
+    // value it had before this field was included (PR #95 hire).
+    if (q.type === "odd-one-out") tuple.push(stable(q.explanation ?? null));
+    return tuple;
+  };
+  const rawSections = Array.isArray(exam.sections) ? exam.sections : [];
+  let sections = rawSections
+    .filter(
+      (sectionValue): sectionValue is Record<string, unknown> =>
+        !!sectionValue && typeof sectionValue === "object" && !Array.isArray(sectionValue),
+    )
+    .map((section) => ({
+      stimulus: typeof section.stimulus === "string" && section.stimulus ? section.stimulus : null,
+      questions: (Array.isArray(section.questions) ? section.questions : [])
+        .map(canonicalQuestion)
+        .filter((question) => question !== null),
+    }));
+  // Flat question list (Prompt Forge shorthand), as normalizeExam reads it.
+  if (!sections.length && Array.isArray(exam.questions)) {
+    const questions = exam.questions.map(canonicalQuestion).filter((question) => question !== null);
+    if (questions.length) sections = [{ stimulus: null, questions }];
+  }
+  const canonical = JSON.stringify([
+    typeof exam.passingScore === "number" && Number.isFinite(exam.passingScore)
+      ? Math.min(100, Math.max(0, exam.passingScore))
+      : 60,
+    sections.map((section) => [section.stimulus, section.questions]),
+  ]);
+  // Two independent cyrb53 hashes: a fingerprint only needs to tell
+  // paper revisions apart, and storing the canonical paper itself on
+  // every attempt would duplicate up to 2,000 questions per sitting.
+  const hash = (seed: number): string => {
+    let h1 = 0xdeadbeef ^ seed;
+    let h2 = 0x41c6ce57 ^ seed;
+    for (let i = 0; i < canonical.length; i++) {
+      const ch = canonical.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+  };
+  return `${hash(0)}${hash(0x9e3779b9)}`;
+}
+
+/**
+ * Whether an attempt counts toward this paper's best score: stamped
+ * attempts only when they were marked against this exact revision;
+ * unstamped (pre-round-5) attempts keep counting, since nothing can
+ * prove which revision they sat.
+ */
+export function examAttemptCountsForPaper(
+  attempt: ExamAttempt,
+  exam: Exam,
+  fingerprint: string = examPaperFingerprint(exam),
+): boolean {
+  return attempt.paperFingerprint === undefined || attempt.paperFingerprint === fingerprint;
 }
 
 export function createExam(partial: Partial<Exam> = {}): Exam {
@@ -252,6 +442,7 @@ export function normalizeExamAttempt(raw: unknown): ExamAttempt | null {
   return {
     id: typeof a.id === "string" && a.id ? a.id : createId("exa"),
     examId: a.examId,
+    paperFingerprint: isExamPaperFingerprint(a.paperFingerprint) ? a.paperFingerprint : undefined,
     startedAt: typeof a.startedAt === "number" ? a.startedAt : Date.now(),
     submittedAt: typeof a.submittedAt === "number" ? a.submittedAt : Date.now(),
     durationMs: typeof a.durationMs === "number" ? a.durationMs : 0,
@@ -292,6 +483,7 @@ export function examAttemptMatchesStored(
   if (
     stored.id !== submitted.id ||
     stored.examId !== submitted.examId ||
+    stored.paperFingerprint !== submitted.paperFingerprint ||
     stored.startedAt !== submitted.startedAt ||
     stored.submittedAt !== submitted.submittedAt ||
     stored.durationMs !== submitted.durationMs ||

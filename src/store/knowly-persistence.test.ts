@@ -1264,6 +1264,54 @@ describe("normalizeState — Proper Exams (PR #94 A1/A4, finding 28)", () => {
     expect(restoredPath.stages.some((s) => s.progress.status === "completed")).toBe(false);
   });
 
+  it("restores attempt paper stamps an older client stripped (PR #95)", () => {
+    const state = normalizeState({
+      exams: [
+        {
+          id: "e1",
+          title: "Bio",
+          subject: "Biology",
+          color: "#c1282e",
+          tags: [],
+          instructions: "",
+          passingScore: 60,
+          sections: [{ id: "s1", title: "A", questions: [] }],
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      examAttempts: [
+        {
+          id: "a1",
+          examId: "e1",
+          paperFingerprint: "0123456789abcdef0123456789abcdef",
+          startedAt: 1,
+          submittedAt: 2,
+          durationMs: 1,
+          items: [],
+          score: 1,
+          total: 1,
+          percentage: 100,
+          passed: true,
+        },
+      ],
+    } as never);
+    expect(state.examAttempts[0].paperFingerprint).toBe("0123456789abcdef0123456789abcdef");
+    const serialised = withPreservedExamQuestions(state) as unknown as Record<string, unknown>;
+    expect(serialised.__knowlyPreservedAttemptPaperFingerprints).toEqual([
+      { attemptId: "a1", paperFingerprint: "0123456789abcdef0123456789abcdef" },
+    ]);
+    // Simulate the pre-stamp client: its attempt normaliser drops the
+    // stamp, the unknown preserved field rides through its save.
+    const stripped = JSON.parse(JSON.stringify(serialised)) as Record<string, unknown>;
+    delete (stripped.examAttempts as Record<string, unknown>[])[0].paperFingerprint;
+    const restored = normalizeState(stripped as never);
+    expect(restored.examAttempts[0].paperFingerprint).toBe("0123456789abcdef0123456789abcdef");
+    expect(
+      (restored as unknown as Record<string, unknown>).__knowlyPreservedAttemptPaperFingerprints,
+    ).toBeUndefined();
+  });
+
   it("does not resurrect preserved questions into a deleted deck (A1)", () => {
     const state = normalizeState({
       decks: [goodDeck({ questions: [essayQuestion] })],

@@ -213,6 +213,198 @@ describe("bug bash 2", () => {
     // Two 70s questions must add minutes; Math.max would leave it flat.
     expect(after?.estimatedMinutes).toBeGreaterThan(before);
   });
+
+  it("mergeQuestionsIntoPath batches same-concept inserts without mutating the input (round 5)", () => {
+    const deck = makeDeck();
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    const newQuestions: Question[] = Array.from({ length: 300 }, (_, i) => ({
+      id: `bulk-${i}`,
+      type: "short-answer",
+      question: `Bulk cell question ${i}`,
+      answer: "Bulk answer.",
+      difficulty: "medium",
+      concept: "Cell structure",
+    }));
+    const mergedDeck: Deck = { ...deck, questions: [...deck.questions, ...newQuestions] };
+    const inputRefCount = path.stages.flatMap((s) =>
+      s.activities.flatMap((a) => a.questions),
+    ).length;
+
+    const merged = mergeQuestionsIntoPath(path, mergedDeck, newQuestions);
+    const mergedIds = new Set(
+      merged.stages.flatMap((s) =>
+        s.activities.flatMap((a) => a.questions.map((r) => r.questionId)),
+      ),
+    );
+    for (const question of newQuestions) expect(mergedIds.has(question.id)).toBe(true);
+    // The caller's path keeps its original references and concepts.
+    expect(path.stages.flatMap((s) => s.activities.flatMap((a) => a.questions))).toHaveLength(
+      inputRefCount,
+    );
+  });
+
+  it("mergeQuestionsIntoPath keeps first-match semantics for duplicate ids (PR #95)", () => {
+    const deck = makeDeck();
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    // Same id twice with different types: every other lookup in the app
+    // resolves the first, so the estimate must too (flashcard 25s, not
+    // essay 900s).
+    const duplicates: Question[] = [
+      {
+        id: "dup-1",
+        type: "flashcard",
+        question: "New cell flashcard",
+        answer: "New answer.",
+        difficulty: "medium",
+        concept: "Cell structure",
+      },
+      {
+        id: "dup-1",
+        type: "essay",
+        question: "New cell essay",
+        answer: "New answer.",
+        difficulty: "medium",
+        concept: "Cell structure",
+      },
+    ];
+    const mergedDeck: Deck = { ...deck, questions: [...deck.questions, ...duplicates] };
+    const merged = mergeQuestionsIntoPath(path, mergedDeck, duplicates);
+    const activity = merged.stages
+      .flatMap((stage) => stage.activities)
+      .find((candidate) => candidate.questions.some((ref) => ref.questionId === "dup-1"))!;
+    expect(activity.questions.filter((ref) => ref.questionId === "dup-1")).toHaveLength(1);
+    const existingMinutes = activity.questions
+      .filter((ref) => ref.questionId !== "dup-1")
+      .reduce((total, ref) => {
+        const question = deck.questions.find((candidate) => candidate.id === ref.questionId);
+        return total + (question?.type === "short-answer" ? 70 : 25);
+      }, 0);
+    expect(activity.estimatedMinutes).toBe(Math.max(2, Math.ceil((existingMinutes + 25) / 60)));
+  });
+
+  it("mergeQuestionsIntoPath refreshes the path-level estimate (PR #95 round 2)", () => {
+    const deck = makeDeck();
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    const newQuestions: Question[] = ["q5", "q6"].map((id) => ({
+      id,
+      type: "short-answer",
+      question: `Question ${id}?`,
+      answer: "Answer.",
+      difficulty: "medium",
+      concept: "Cell structure",
+    }));
+    const mergedDeck: Deck = { ...deck, questions: [...deck.questions, ...newQuestions] };
+    const merged = mergeQuestionsIntoPath(path, mergedDeck, newQuestions);
+    // The displayed path total must follow its stages, not keep the
+    // pre-merge value while activities and stages grew.
+    expect(merged.estimatedMinutes).toBe(
+      merged.stages.reduce((total, stage) => total + stage.estimatedMinutes, 0),
+    );
+    expect(merged.estimatedMinutes).toBeGreaterThan(path.estimatedMinutes);
+  });
+
+  it("mergeQuestionsIntoPath repairs non-finite activity estimates (PR #95 round 3)", () => {
+    const deck = makeDeck();
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    // An imported 1e400 activity estimate parses to Infinity while the
+    // path total stays finite. Adding a question to another activity
+    // must not let the stage/path reductions turn the displayed total
+    // into Infinity. An absurd finite estimate (1e308) is repaired
+    // the same way, before it can overflow a sum.
+    const corrupted: LearningPath = {
+      ...path,
+      stages: path.stages.map((stage, stageIndex) => ({
+        ...stage,
+        activities: stage.activities.map((activity, activityIndex) =>
+          stageIndex === path.stages.length - 1 && activityIndex === 0
+            ? { ...activity, estimatedMinutes: Infinity }
+            : stageIndex === path.stages.length - 1 && activityIndex === 1
+              ? { ...activity, estimatedMinutes: 1e308 }
+              : activity,
+        ),
+      })),
+    };
+    const newQuestions: Question[] = [
+      {
+        id: "q5",
+        type: "short-answer",
+        question: "Question q5?",
+        answer: "Answer.",
+        difficulty: "medium",
+        concept: "Cell structure",
+      },
+    ];
+    const mergedDeck: Deck = { ...deck, questions: [...deck.questions, ...newQuestions] };
+    const merged = mergeQuestionsIntoPath(corrupted, mergedDeck, newQuestions);
+    for (const stage of merged.stages) {
+      expect(Number.isFinite(stage.estimatedMinutes)).toBe(true);
+      for (const activity of stage.activities) {
+        expect(Number.isFinite(activity.estimatedMinutes)).toBe(true);
+      }
+    }
+    expect(Number.isFinite(merged.estimatedMinutes)).toBe(true);
+    expect(merged.estimatedMinutes).toBeLessThan(10_000);
+    expect(merged.estimatedMinutes).toBe(
+      merged.stages.reduce((total, stage) => total + stage.estimatedMinutes, 0),
+    );
+  });
+
+  it("parseLearningPath drops non-finite timestamps before history merging (round 5)", () => {
+    const deck = makeDeck();
+    // An imported 1e400 parses to Infinity: as the first duplicate it
+    // must not outrank the later valid answered copy, and the
+    // repaired path must pass the finite-timestamp well-formedness
+    // check instead of being re-repaired on every load.
+    const raw = {
+      id: "path-1",
+      deckId: deck.id,
+      title: "Cells",
+      source: "imported",
+      createdAt: 1,
+      updatedAt: 2,
+      stages: [
+        {
+          id: "stage-1",
+          title: "Stage 1",
+          purpose: "concept-exposure",
+          activities: [
+            {
+              id: "act-1",
+              type: "concept-introduction",
+              title: "Intro",
+              questions: [
+                {
+                  questionId: "q1",
+                  mastered: true,
+                  attempts: 1,
+                  correctAttempts: 1,
+                  lastAnsweredAt: Number.POSITIVE_INFINITY,
+                },
+                {
+                  questionId: "q1",
+                  mastered: false,
+                  attempts: 2,
+                  correctAttempts: 1,
+                  lastAnsweredAt: 5000,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const parsed = parseLearningPath(raw, deck);
+    const refs = parsed.stages.flatMap((s) =>
+      s.activities.flatMap((a) => a.questions.filter((r) => r.questionId === "q1")),
+    );
+    expect(refs.length).toBeGreaterThan(0);
+    for (const ref of refs) {
+      expect(ref.lastAnsweredAt).toBe(5000);
+      expect(ref.attempts).toBe(2);
+      expect(ref.mastered).toBe(false);
+    }
+    expect(isWellFormedLearningPath(parsed)).toBe(true);
+  });
 });
 
 describe("malformed saved learning paths (#6)", () => {
