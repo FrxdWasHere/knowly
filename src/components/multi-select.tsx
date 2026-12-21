@@ -150,3 +150,38 @@ export function SelectionCheckbox({
     </button>
   );
 }
+
+/**
+ * Full-card click layer while selecting: tapping anywhere on the card
+ * toggles it (shift-click range via the click event), so selection does
+ * not require hitting the checkbox exactly. Sits below the checkbox
+ * (z-20) and above card content; the selected ring itself comes from
+ * selectionCardClass on the card.
+ */
+export function SelectionOverlay({
+  selection,
+  id,
+  label,
+}: {
+  selection: MultiSelect;
+  id: string;
+  label: string;
+}) {
+  if (!selection.selecting) return null;
+  const checked = selection.isSelected(id);
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={`Select ${label}`}
+      data-selection-overlay
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        selection.toggle(id, event);
+      }}
+      className="absolute inset-0 z-10 cursor-pointer rounded-[inherit]"
+    />
+  );
+}
