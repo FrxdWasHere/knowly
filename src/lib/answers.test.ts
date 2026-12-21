@@ -389,4 +389,36 @@ describe("legacy widget serialisation (CodeRabbit PR #94 round 2)", () => {
     expect(gradeQuestionFraction(q, String.raw`\|x\| | C | B`)).toBeCloseTo(1 / 3);
     expect(checkAnswer(q, serializeOrdering(items))).toBe(true);
   });
+
+  it("does not over-credit a legacy ordering whose codec reading duplicates an item", () => {
+    // Items [\|x\|, |x|, C]: the legacy raw join of the wrong order
+    // [C, \|x\|, |x|] codec-decodes to [C, |x|, |x|] — every part in
+    // the pool, with |x| sitting in its correct slot. Membership-only
+    // parsing kept that reading and awarded 1/3 for an order with no
+    // item in place; the structural permutation check (as in binary
+    // grading) reads it as the legacy order it is.
+    const items = [tricky, "|x|", "C"];
+    const q = make({ type: "ordering", items });
+    expect(gradeQuestionFraction(q, String.raw`C | \|x\| | |x|`)).toBe(0);
+    expect(checkAnswer(q, String.raw`C | \|x\| | |x|`)).toBe(false);
+    // The correct legacy order still earns full credit, and a legacy
+    // order with one item in place earns exactly that item.
+    expect(gradeQuestionFraction(q, String.raw`\|x\| | |x| | C`)).toBe(1);
+    expect(gradeQuestionFraction(q, String.raw`|x| | \|x\| | C`)).toBeCloseTo(1 / 3);
+    // Codec responses are unaffected.
+    expect(gradeQuestionFraction(q, serializeOrdering([items[2], items[0], items[1]]))).toBe(0);
+  });
+
+  it("does not over-credit a legacy matching whose codec reading collapses left sides", () => {
+    const pairs = [
+      { left: tricky, right: "1" },
+      { left: "|x|", right: "2" },
+    ];
+    const q = make({ type: "matching", pairs });
+    // Wrong assignment in legacy raw-join form: codec reading would
+    // collapse both lefts to |x|; parsePairResponse's distinct-left
+    // structure already guards this path.
+    expect(gradeQuestionFraction(q, String.raw`\|x\| => 2 | |x| => 1`)).toBe(0);
+    expect(gradeQuestionFraction(q, String.raw`\|x\| => 1 | |x| => 2`)).toBe(1);
+  });
 });

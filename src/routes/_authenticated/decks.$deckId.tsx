@@ -43,12 +43,14 @@ import { cardStage, deckSrs, formatDue, formatInterval, STAGE_META } from "@/lib
 import { fragmentDeck, partCleared } from "@/lib/rounds";
 import {
   activityLabel,
+  activityRoundEligibility,
   auditLearningPath,
   isStageUnlocked,
   pathStats,
   purposeLabel,
   repairLearningPath,
   roundEligibleQuestionIds,
+  stageRoundEligibility,
 } from "@/lib/learning-paths";
 import { openImportPanel } from "@/lib/import-panel";
 import { deckExportFilename } from "@/lib/deck-export";
@@ -152,9 +154,8 @@ function DeckDetail() {
   const srs = deckSrs(deck);
   const parts = fragmentDeck(deck);
   const learningPath = deck.learningPath;
-  const learningPathStats = learningPath
-    ? pathStats(learningPath, roundEligibleQuestionIds(deck))
-    : undefined;
+  const eligibleQuestionIds = roundEligibleQuestionIds(deck);
+  const learningPathStats = learningPath ? pathStats(learningPath, eligibleQuestionIds) : undefined;
   // Feature 123 — path health: a stale path (uncovered questions, dangling
   // or duplicate refs, wrong time estimates) gets a badge and a one-tap
   // repair that rebuilds the plan without losing progress.
@@ -497,7 +498,11 @@ function DeckDetail() {
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <span className="chip">{learningPath.conceptsCovered.length} concepts</span>
             <span className="chip">{learningPath.estimatedMinutes} min estimated</span>
-            <span className="chip">{learningPathStats.masteryPct}% questions mastered</span>
+            <span className="chip">
+              {learningPathStats.totalQuestions === 0 && learningPathStats.vacuousStages > 0
+                ? "No round-eligible cards"
+                : `${learningPathStats.masteryPct}% questions mastered`}
+            </span>
           </div>
 
           {pathAudit && !pathAudit.healthy && (
@@ -540,24 +545,33 @@ function DeckDetail() {
           <ol className="mt-6 space-y-3 stagger">
             {learningPath.stages.map((stage, index) => {
               const unlocked = isStageUnlocked(learningPath, stage.id);
+              // Vacuous completion unlocks progression but earns no
+              // mastery: no check, no "completed" badge, no done
+              // activities — say what is actually true instead.
+              const stageEligibility = stageRoundEligibility(stage, eligibleQuestionIds);
+              const earnedComplete =
+                stage.progress.status === "completed" && !stageEligibility.vacuous;
+              const earnedActivities = stage.activities.filter(
+                (activity) =>
+                  activity.completed &&
+                  !activityRoundEligibility(activity, eligibleQuestionIds).vacuous,
+              ).length;
               const body = (
                 <>
                   <span className="lesson-node grid size-11 shrink-0 place-items-center bg-primary/10 text-sm font-semibold text-primary">
-                    {stage.progress.status === "completed" ? (
-                      <Check className="size-4" />
-                    ) : (
-                      index + 1
-                    )}
+                    {earnedComplete ? <Check className="size-4" /> : index + 1}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-2 text-sm font-semibold">
                       {stage.title}
                       <Badge variant="outline">{purposeLabel(stage.purpose)}</Badge>
                       <Badge
-                        variant={stage.progress.status === "completed" ? "default" : "secondary"}
-                        className="capitalize"
+                        variant={earnedComplete ? "default" : "secondary"}
+                        className={stageEligibility.vacuous ? undefined : "capitalize"}
                       >
-                        {stage.progress.status.replace("-", " ")}
+                        {stageEligibility.vacuous
+                          ? "No round-eligible cards"
+                          : stage.progress.status.replace("-", " ")}
                       </Badge>
                     </span>
                     <span className="mt-1 block text-xs text-muted-foreground">
@@ -569,17 +583,29 @@ function DeckDetail() {
                       className="mt-3"
                     />
                     <span className="mt-1 block text-[11px] text-muted-foreground">
-                      {stage.activities.filter((activity) => activity.completed).length}/
-                      {stage.activities.length} activities complete · {stage.masteryPct}% mastery ·{" "}
-                      {stage.estimatedMinutes} min
+                      {earnedActivities}/{stage.activities.length} activities complete ·{" "}
+                      {stageEligibility.vacuous
+                        ? "nothing here a round can serve"
+                        : `${stage.masteryPct}% mastery`}{" "}
+                      · {stage.estimatedMinutes} min
                     </span>
                     <span className="mt-2 flex flex-wrap gap-1">
-                      {stage.activities.map((activity) => (
-                        <Badge key={activity.id} variant="outline" className="text-[10px]">
-                          {activityLabel(activity.type)}
-                          {activity.completed ? " · done" : ""}
-                        </Badge>
-                      ))}
+                      {stage.activities.map((activity) => {
+                        const activityEligibility = activityRoundEligibility(
+                          activity,
+                          eligibleQuestionIds,
+                        );
+                        return (
+                          <Badge key={activity.id} variant="outline" className="text-[10px]">
+                            {activityLabel(activity.type)}
+                            {activityEligibility.vacuous
+                              ? " · no round-eligible cards"
+                              : activity.completed
+                                ? " · done"
+                                : ""}
+                          </Badge>
+                        );
+                      })}
                     </span>
                   </span>
                 </>
@@ -749,7 +775,7 @@ function DeckDetail() {
                     )}
                   </span>
                   <span className="mt-1 block text-[11px] text-muted-foreground">
-                    {part.questions.length} cards · {part.roundCount} round
+                    {part.eligibleCount} round-eligible cards · {part.roundCount} round
                     {part.roundCount === 1 ? "" : "s"} · {part.due} due · {part.masteryPct}%
                     mastered
                   </span>

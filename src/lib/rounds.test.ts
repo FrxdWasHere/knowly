@@ -246,6 +246,8 @@ describe("part progression", () => {
     const parts = fragmentDeck(deck([a, essay, b], { masteredIds: [a.id] }));
     const cells = parts.find((p) => p.title === "Cells")!;
     expect(cells.questions.map((q) => q.id)).toEqual([a.id]);
+    expect(cells.eligibleCount).toBe(1);
+    expect(cells.roundCount).toBe(1);
     expect(cells.masteryPct).toBe(100);
     expect(cells.due).toBe(1); // a is never-reviewed; the essay adds nothing
     expect(partCleared(cells)).toBe(true);

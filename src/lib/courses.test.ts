@@ -442,6 +442,13 @@ describe("validAssessmentAnswers (PR #94 round 3)", () => {
     expect(valid.filter((answer) => answer.correct).length).toBeLessThanOrEqual(1);
   });
 
+  it("an empty pool tallies nothing, and empty answers stay empty", () => {
+    const answers = [{ question: question("q1"), given: "a", correct: true }];
+    expect(validAssessmentAnswers(answers, [])).toEqual([]);
+    expect(validAssessmentAnswers([], [question("q1")])).toEqual([]);
+    expect(validAssessmentAnswers([], [])).toEqual([]);
+  });
+
   it("keeps normal attempts untouched and dedupes repeats", () => {
     const answers = [
       { question: question("q1"), given: "a", correct: true },

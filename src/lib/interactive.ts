@@ -92,7 +92,7 @@ export function parseCompoundResponse(
 }
 
 /** True when `parts` is a full permutation of `items` (multiset-equal). */
-const isPermutationOf = (parts: string[], items: readonly string[], normalise = false) => {
+export const isPermutationOf = (parts: string[], items: readonly string[], normalise = false) => {
   if (parts.length !== items.length) return false;
   const key = (list: readonly string[]) =>
     JSON.stringify([...list].map((part) => (normalise ? norm(part) : part)).sort());

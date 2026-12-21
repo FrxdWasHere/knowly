@@ -44,7 +44,13 @@ import { firstAttemptPerQuestion, xpForAnswer } from "@/lib/gamification";
 import { gradeFromOutcome, capRetryGrade } from "@/lib/srs";
 import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import { isInsideDialog } from "@/lib/keyboard-ownership";
-import { isStageUnlocked, purposeLabel } from "@/lib/learning-paths";
+import {
+  activityRoundEligibility,
+  isStageUnlocked,
+  purposeLabel,
+  roundEligibleQuestionIds,
+  stageRoundEligibility,
+} from "@/lib/learning-paths";
 import {
   bossHealth,
   buildRounds,
@@ -138,32 +144,37 @@ function RoundsSession() {
       .map((reference) => deck.questions.find((question) => question.id === reference.questionId))
       .filter((question): question is Question => Boolean(question));
   }, [deck, selectedActivity, selectedStage]);
+  // The exact set rounds can serve: active and not self-marked.
+  // Header counts, mastered/due and roundCount all describe this set,
+  // never total references — an activity of three essays has zero
+  // rounds, and nine paused cards plus one active card is one round,
+  // not two.
+  const eligibleQuestionIds = useMemo(
+    () => (deck ? roundEligibleQuestionIds(deck) : new Set<string>()),
+    [deck],
+  );
   const pathPart =
     selectedStage && pathQuestions.length
-      ? {
-          id: selectedActivity?.id ?? selectedStage.id,
-          title: selectedActivity?.title ?? selectedStage.title,
-          questions: pathQuestions,
-          // Same eligible set as the rounds: self-marked cards are never
-          // served, so they count toward neither mastered nor due.
-          mastered: pathQuestions.filter(
-            (question) =>
-              !isSelfMarkedQuestionType(question.type) && deck?.masteredIds.includes(question.id),
-          ).length,
-          due: pathQuestions.filter((question) => {
-            if (isSelfMarkedQuestionType(question.type)) return false;
-            const card = deck?.srs?.[question.id];
-            return !card || card.due <= Date.now();
-          }).length,
-          masteryPct: selectedActivity?.masteryPct ?? selectedStage.masteryPct,
-          roundCount: Math.max(
-            1,
-            Math.ceil(
-              pathQuestions.filter((question) => !isSelfMarkedQuestionType(question.type)).length /
-                ROUND_SIZE,
-            ),
-          ),
-        }
+      ? (() => {
+          const eligibleQuestions = pathQuestions.filter((question) =>
+            eligibleQuestionIds.has(question.id),
+          );
+          return {
+            id: selectedActivity?.id ?? selectedStage.id,
+            title: selectedActivity?.title ?? selectedStage.title,
+            questions: pathQuestions,
+            eligibleCount: eligibleQuestions.length,
+            mastered: eligibleQuestions.filter((question) =>
+              deck?.masteredIds.includes(question.id),
+            ).length,
+            due: eligibleQuestions.filter((question) => {
+              const card = deck?.srs?.[question.id];
+              return !card || card.due <= Date.now();
+            }).length,
+            masteryPct: selectedActivity?.masteryPct ?? selectedStage.masteryPct,
+            roundCount: Math.ceil(eligibleQuestions.length / ROUND_SIZE),
+          };
+        })()
       : undefined;
   const part = pathPart ?? legacyPart;
 
@@ -700,11 +711,16 @@ function RoundsSession() {
 
   if (phase === "plan") {
     if (selectedStage && !selectedActivity) {
+      const stageEligibility = stageRoundEligibility(selectedStage, eligibleQuestionIds);
       return shell(
         <div>
           <PageHeader
             title={selectedStage.title}
-            description={`${purposeLabel(selectedStage.purpose)} · ${selectedStage.masteryPct}% mastered · ${selectedStage.estimatedMinutes} min`}
+            description={`${purposeLabel(selectedStage.purpose)} · ${
+              stageEligibility.vacuous
+                ? "no round-eligible cards"
+                : `${selectedStage.masteryPct}% mastered`
+            } · ${selectedStage.estimatedMinutes} min`}
             action={<PopoutButton />}
           />
           {selectedStage.description && (
@@ -743,6 +759,10 @@ function RoundsSession() {
                     deck.questions.find((candidate) => candidate.id === reference.questionId),
                   )
                   .filter((question): question is Question => Boolean(question));
+                const eligibility = activityRoundEligibility(activity, eligibleQuestionIds);
+                // Vacuous completion is an unlock mechanism, not earned
+                // mastery: no check, no "Complete" badge for it.
+                const earnedComplete = activity.completed && !eligibility.vacuous;
                 return (
                   <li key={activity.id}>
                     <Link
@@ -756,17 +776,22 @@ function RoundsSession() {
                       className="press flex min-h-[44px] items-center gap-3 rounded-2xl border border-border bg-surface-2/40 p-4 transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                     >
                       <span className="icon-tile size-9 rounded-full! bg-primary/10 text-xs font-bold text-primary">
-                        {activity.completed ? <Check className="size-4" /> : index + 1}
+                        {earnedComplete ? <Check className="size-4" /> : index + 1}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-medium">{activity.title}</span>
                         <span className="mt-1 block text-xs text-muted-foreground">
-                          {activity.objective ?? activity.description} · {questions.length}{" "}
-                          questions · {activity.estimatedMinutes} min
+                          {activity.objective ?? activity.description} · {eligibility.eligibleRefs}{" "}
+                          round-eligible of {questions.length} questions ·{" "}
+                          {activity.estimatedMinutes} min
                         </span>
                       </span>
-                      <Badge variant={activity.completed ? "default" : "outline"}>
-                        {activity.completed ? "Complete" : `${activity.masteryPct}%`}
+                      <Badge variant={earnedComplete ? "default" : "outline"}>
+                        {eligibility.vacuous
+                          ? "No round-eligible cards"
+                          : earnedComplete
+                            ? "Complete"
+                            : `${activity.masteryPct}%`}
                       </Badge>
                       <ArrowRight className="size-4 text-muted-foreground" />
                     </Link>
@@ -794,8 +819,8 @@ function RoundsSession() {
           title={part.title}
           description={
             selectedStage && selectedActivity
-              ? `${selectedStage.title} · ${selectedActivity.objective ?? selectedActivity.description ?? "Learning activity"}`
-              : `${part.questions.length} cards in this part · ${part.roundCount} round${
+              ? `${selectedStage.title} · ${selectedActivity.objective ?? selectedActivity.description ?? "Learning activity"} · ${part.eligibleCount} round-eligible card${part.eligibleCount === 1 ? "" : "s"} · ${part.roundCount} round${part.roundCount === 1 ? "" : "s"}${part.eligibleCount ? ` · ${part.masteryPct}% mastered` : ""}`
+              : `${part.eligibleCount} round-eligible cards in this part · ${part.roundCount} round${
                   part.roundCount === 1 ? "" : "s"
                 } · ${part.masteryPct}% mastered`
           }

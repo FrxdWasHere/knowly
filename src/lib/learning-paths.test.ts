@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Deck, LearningPath, Question } from "./types";
 import {
+  activityRoundEligibility,
   applyLearningPathAnswer,
   auditLearningPath,
   buildLearningPath,
@@ -13,6 +14,7 @@ import {
   recomputeLearningPathProgress,
   repairLearningPath,
   roundEligibleQuestionIds,
+  stageRoundEligibility,
 } from "./learning-paths";
 
 function makeDeck(): Deck {
@@ -255,6 +257,77 @@ describe("malformed saved learning paths (#6)", () => {
         ),
       }),
     ).toBe(false);
+    // Well-formed containers, malformed contents: these used to pass
+    // the check and then crash recompute inside deck normalisation,
+    // dropping the whole deck.
+    const withFirstActivityQuestions = (questions: unknown) => ({
+      ...good,
+      stages: good.stages.map((s, i) =>
+        i === 0 ? { ...s, activities: [{ ...s.activities[0], questions }] } : s,
+      ),
+    });
+    expect(isWellFormedLearningPath(withFirstActivityQuestions([null]))).toBe(false);
+    expect(isWellFormedLearningPath(withFirstActivityQuestions(["q1"]))).toBe(false);
+    expect(isWellFormedLearningPath(withFirstActivityQuestions([{ mastered: true }]))).toBe(false);
+    expect(
+      isWellFormedLearningPath(
+        withFirstActivityQuestions([{ questionId: "q1", mastered: "yes", attempts: 0 }]),
+      ),
+    ).toBe(false);
+    expect(
+      isWellFormedLearningPath({
+        ...good,
+        stages: good.stages.map((s, i) =>
+          i === 0
+            ? {
+                ...s,
+                progress: { ...s.progress, questionsRequiringReinforcement: undefined },
+              }
+            : s,
+        ),
+      }),
+    ).toBe(false);
+    expect(
+      isWellFormedLearningPath({
+        ...good,
+        stages: good.stages.map((s, i) =>
+          i === 0
+            ? { ...s, progress: { ...s.progress, questionsRequiringReinforcement: [42] } }
+            : s,
+        ),
+      }),
+    ).toBe(false);
+    expect(isWellFormedLearningPath({ ...good, conceptsCovered: [42] })).toBe(false);
+    expect(isWellFormedLearningPath({ ...good, reinforcementQuestionIds: [null] })).toBe(false);
+  });
+
+  it("a malformed-but-container-shaped path repairs instead of throwing or dropping the deck", () => {
+    const deck = makeDeck();
+    const good = buildLearningPath(deck);
+    const malformed = {
+      ...good,
+      stages: good.stages.map((s, i) =>
+        i === 0
+          ? {
+              ...s,
+              progress: { ...s.progress, questionsRequiringReinforcement: undefined },
+              activities: [{ ...s.activities[0], questions: [null, "q1"] }],
+            }
+          : s,
+      ),
+    } as unknown as LearningPath;
+    expect(isWellFormedLearningPath(malformed)).toBe(false);
+    // Even called directly, recompute degrades instead of throwing.
+    expect(() => recomputeLearningPathProgress(malformed, deck)).not.toThrow();
+    // The load path: rejected as well-formed, repaired through the
+    // guarded parser, deck's cards all back on a well-formed path.
+    const repaired = parseLearningPath(malformed, deck);
+    expect(isWellFormedLearningPath(repaired)).toBe(true);
+    const ids = repaired.stages.flatMap((s) =>
+      s.activities.flatMap((a) => a.questions.map((r) => r.questionId)),
+    );
+    expect([...new Set(ids)].sort()).toEqual(["q1", "q2", "q3", "q4"]);
+    expect(repaired.reinforcementQuestionIds).not.toContain(undefined);
   });
 
   it("pathStats degrades to empty stats instead of throwing on a misshapen path", () => {
@@ -739,5 +812,74 @@ describe("self-marked cards in learning-path mastery (PR #94 round 3)", () => {
     expect(path.stages[0].activities[0].completed).toBe(true);
     expect(path.stages[0].progress.status).toBe("completed");
     expect(isStageUnlocked(path, "stage-2")).toBe(true);
+    // But vacuous completion earns nothing: mastery reads 0% at
+    // activity, stage and overall level (never 100% stages next to a
+    // 0% overall chip), and no completedAt is stamped.
+    expect(path.stages[0].activities[0].masteryPct).toBe(0);
+    expect(path.stages[0].activities[0].completedAt).toBeUndefined();
+    expect(path.stages[0].masteryPct).toBe(0);
+    expect(path.stages[0].progress.completedAt).toBeUndefined();
+    const eligible = roundEligibleQuestionIds(deck);
+    expect(stageRoundEligibility(path.stages[0], eligible)).toEqual({
+      totalRefs: 2,
+      eligibleRefs: 0,
+      vacuous: true,
+    });
+    expect(activityRoundEligibility(path.stages[0].activities[0], eligible).vacuous).toBe(true);
+    const stats = pathStats(path, eligible);
+    expect(stats.vacuousStages).toBe(1);
+    expect(stats.masteryPct).toBe(0);
+  });
+
+  it("all-paused and dangling-reference stages unlock without earned completion", () => {
+    const deck = makeDeck();
+    const built = buildLearningPath(deck, { stageCount: 2 });
+    // Every card paused: rounds serve nothing, yet later stages must
+    // not stay locked behind an unpause, and nothing reads mastered.
+    const pausedDeck: Deck = { ...deck, suspended: deck.questions.map((q) => q.id) };
+    const paused = recomputeLearningPathProgress(built, pausedDeck);
+    expect(paused.stages.every((s) => s.progress.status === "completed")).toBe(true);
+    expect(paused.stages.every((s) => s.masteryPct === 0)).toBe(true);
+    expect(paused.stages.every((s) => s.progress.completedAt === undefined)).toBe(true);
+    expect(paused.completedAt).toBeUndefined();
+    expect(paused.totalMasteryPct).toBe(0);
+    expect(isStageUnlocked(paused, paused.stages[1].id)).toBe(true);
+    const pausedStats = pathStats(paused, roundEligibleQuestionIds(pausedDeck));
+    expect(pausedStats.totalQuestions).toBe(0);
+    expect(pausedStats.masteryPct).toBe(0);
+    expect(pausedStats.vacuousStages).toBe(paused.stages.length);
+
+    // References to deleted cards: same unlock, same honesty — a
+    // dangling ref must never trap progression or fake mastery.
+    const dangling = structuredClone(built);
+    dangling.stages.forEach((stage) =>
+      stage.activities.forEach((activity) =>
+        activity.questions.forEach((ref, i) => {
+          ref.questionId = `deleted-${stage.id}-${activity.id}-${i}`;
+          ref.mastered = true;
+        }),
+      ),
+    );
+    const recomputed = recomputeLearningPathProgress(dangling, deck);
+    expect(recomputed.stages.every((s) => s.progress.status === "completed")).toBe(true);
+    expect(recomputed.stages.every((s) => s.masteryPct === 0)).toBe(true);
+    expect(recomputed.completedAt).toBeUndefined();
+    expect(pathStats(recomputed, roundEligibleQuestionIds(deck)).masteryPct).toBe(0);
+  });
+
+  it("roundEligibleQuestionIds excludes paused and every self-marked type", () => {
+    const deck: Deck = {
+      ...makeDeck(),
+      suspended: ["paused-sa"],
+      questions: [
+        { id: "active-sa", type: "short-answer", question: "?", answer: "a", difficulty: "easy" },
+        { id: "paused-sa", type: "short-answer", question: "?", answer: "a", difficulty: "easy" },
+        { id: "sr", type: "short-response", question: "?", answer: "", difficulty: "easy" },
+        { id: "essay", type: "essay", question: "?", answer: "", difficulty: "easy" },
+        { id: "practical", type: "practical-task", question: "?", answer: "", difficulty: "easy" },
+        { id: "card", type: "flashcard", question: "?", answer: "a", difficulty: "easy" },
+      ],
+    };
+    expect([...roundEligibleQuestionIds(deck)].sort()).toEqual(["active-sa", "card"]);
   });
 });

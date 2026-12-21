@@ -135,7 +135,11 @@ export function QuizReport({
           : a.correct
             ? `CORRECT${a.overridden ? " (marked as right)" : ""}`
             : "WRONG";
-        const given = a.given ? displayResponse(a.type, a.given) : a.given;
+        // Pass the question like ReviewRow does: its pools disambiguate
+        // legacy raw-join responses, which the codec reading alone
+        // mis-decodes (e.g. an ordering item literally \|x\|).
+        const question = questions.find((candidate) => candidate.id === a.questionId);
+        const given = a.given ? displayResponse(a.type, a.given, question) : a.given;
         return `  ${i + 1}. [${status}] ${TYPE_LABELS[a.type]} · ${a.difficulty}${a.concept ? ` · ${a.concept}` : ""} · ${(a.timeMs / 1000).toFixed(1)}s${given ? ` · answered "${given}"` : ""}`;
       }),
     ].filter((l) => l !== "");

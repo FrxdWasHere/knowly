@@ -63,7 +63,9 @@ export interface DeckPart {
   /** cards in the part that are new or due for review */
   due: number;
   masteryPct: number;
-  /** how many rounds the part is studied in */
+  /** questions in the part a round can serve (active, not self-marked) */
+  eligibleCount: number;
+  /** how many rounds the part is studied in; 0 when nothing is eligible */
   roundCount: number;
 }
 
@@ -169,7 +171,9 @@ export function fragmentDeck(
         mastered,
         due,
         masteryPct: chunk.length ? Math.round((mastered / chunk.length) * 100) : 0,
-        roundCount: Math.max(1, Math.ceil(chunk.length / ROUND_SIZE)),
+        // Chunks hold eligible cards only (see grouping above).
+        eligibleCount: chunk.length,
+        roundCount: Math.ceil(chunk.length / ROUND_SIZE),
       });
     });
   }

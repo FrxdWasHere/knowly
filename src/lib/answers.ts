@@ -2,6 +2,7 @@ import { decodeCompoundAnswer, decodePairAnswer } from "./compound-answer";
 import {
   checkInteractive,
   isInteractive,
+  isPermutationOf,
   parseCompoundResponse,
   parsePairResponse,
   wordBankPool,
@@ -460,10 +461,19 @@ export function gradeQuestionFraction(
     // the question's pool (see parseCompoundResponse in interactive.ts);
     // new widget responses are codec-encoded and decode as themselves.
     // (Matching above reads parsePairResponse instead, so this is only
-    // computed for ordering/word-bank.)
+    // computed for ordering/word-bank.) Ordering also needs the
+    // structural permutation check binary grading uses: with items
+    // [\|x\|, |x|, C] a legacy wrong order's codec reading duplicates
+    // |x| — every part is in the pool, so membership alone kept the
+    // codec reading and over-credited a position the learner missed.
+    // Word-bank has no such structure (blanks repeat, distractors sit
+    // unused), so it stays membership-only.
     got = parseCompoundResponse(
       given,
       question.type === "ordering" ? question.items : wordBankPool(question),
+      question.type === "ordering" && question.items?.length
+        ? (candidate) => isPermutationOf(candidate, question.items ?? [], true)
+        : undefined,
     );
     const hits = expected.filter(
       (e, i) => (got[i] ?? "").trim().toLowerCase() === e.trim().toLowerCase(),

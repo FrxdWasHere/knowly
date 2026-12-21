@@ -637,6 +637,27 @@ describe("normalizeState — malformed saved learning path (#6)", () => {
     expect(kept?.stages[0].progress.totalQuestionsAnswered).toBe(1);
   });
 
+  it("keeps the deck when a container-shaped path has null refs / no reinforcement list", () => {
+    // Regression: this shape used to pass isWellFormedLearningPath,
+    // throw inside recompute during normalisation, and the whole
+    // deck was dropped (and then persisted/synced away).
+    const broken = buildLearningPath(goodDeck() as unknown as Deck);
+    const stage = broken.stages[0] as unknown as Record<string, unknown>;
+    const progress = { ...(broken.stages[0].progress as unknown as Record<string, unknown>) };
+    delete progress.questionsRequiringReinforcement;
+    stage.progress = progress;
+    (broken.stages[0].activities[0] as unknown as Record<string, unknown>).questions = [null, "q1"];
+    expect(isWellFormedLearningPath(broken)).toBe(false);
+    let next;
+    expect(() => {
+      next = normalizeState({ decks: [goodDeck({ learningPath: broken })] } as never);
+    }).not.toThrow();
+    expect(next!.decks).toHaveLength(1);
+    expect(next!.decks[0].questions).toHaveLength(1);
+    expect(isWellFormedLearningPath(next!.decks[0].learningPath)).toBe(true);
+    expect(pathStats(next!.decks[0].learningPath!).totalQuestions).toBe(1);
+  });
+
   it("never throws on a battery of malformed learning paths", () => {
     const shapes: unknown[] = [
       { stages: null },

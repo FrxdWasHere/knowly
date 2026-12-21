@@ -303,8 +303,28 @@ describe("structural interpretation + response display (PR #94 round 3)", () => 
     expect(displayResponse("word-bank", serializeWordBank([path, "B"]), wordBank)).toBe(
       `${path}, B`,
     );
-    // Without the question (report copy text) the codec reading decodes.
+    // Without the question the codec reading decodes. Callers that
+    // have the question pass it (quiz report copy text now does, like
+    // the review rows), so legacy raw joins display as answered.
     expect(displayResponse("word-bank", serializeWordBank([path, "B"]))).toBe(`${path}, B`);
+    expect(displayResponse("ordering", serializeOrdering([path, "B"]))).toBe(`1. ${path}  2. B`);
+    expect(displayResponse("matching", serializeMatching(pairs))).toBe(`${path} → 1`);
+    // Legacy raw join of an item literally \|x\|: with the question
+    // it displays verbatim; without it, the codec reading (|x|) is
+    // all that can be known.
+    const trickyOrdering = make({ type: "ordering", items: [tricky, "|x|"] });
+    expect(displayResponse("ordering", String.raw`\|x\| | |x|`, trickyOrdering)).toBe(
+      `1. ${tricky}  2. |x|`,
+    );
+    expect(displayResponse("ordering", String.raw`\|x\| | |x|`)).toBe("1. |x|  2. |x|");
+    const trickyPairs = [
+      { left: tricky, right: "1" },
+      { left: "|x|", right: "2" },
+    ];
+    const trickyMatching = make({ type: "matching", pairs: trickyPairs });
+    expect(displayResponse("matching", String.raw`\|x\| => 1 | |x| => 2`, trickyMatching)).toBe(
+      `${tricky} → 1   ·   |x| → 2`,
+    );
     // Other types and multiple-select keep their existing presentation.
     expect(displayResponse("short-answer", path)).toBe(path);
     expect(displayResponse("multiple-select", serializeMultipleSelect(["A", "C"]))).toBe("A, C");

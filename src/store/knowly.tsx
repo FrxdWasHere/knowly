@@ -629,9 +629,16 @@ function ensureDeckLearningPath(deck: Deck): Deck {
     // A well-formed stored path can still carry pre-eligibility
     // denominators (self-marked refs counted toward mastery, capping
     // a stage below its unlock bar). Re-derive progress over
-    // round-eligible refs; unchanged paths return as-is.
-    const learningPath = recomputeLearningPathProgress(deck.learningPath, deck);
-    return learningPath === deck.learningPath ? deck : { ...deck, learningPath };
+    // round-eligible refs; unchanged paths return as-is. The recompute
+    // stays inside a guard: a throw here must fall through to the
+    // guarded repair below, never escape into normalizeDeck's catch
+    // and drop the whole deck.
+    try {
+      const learningPath = recomputeLearningPathProgress(deck.learningPath, deck);
+      return learningPath === deck.learningPath ? deck : { ...deck, learningPath };
+    } catch (err) {
+      console.warn("[Storage] Could not recompute learning path for deck", deck.id, err);
+    }
   }
   try {
     const previousSource =
