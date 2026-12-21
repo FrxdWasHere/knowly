@@ -4,7 +4,7 @@
 
 [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0-C1282E)](LICENSE)
 [![Live site](https://img.shields.io/badge/live-sols--knowly.vercel.app-1B1610)](https://sols-knowly.vercel.app)
-[![Version](https://img.shields.io/badge/version-5.3.0-8A4ADA)](package.json)
+[![Version](https://img.shields.io/badge/version-6.0.0-8A4ADA)](package.json)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-C1282E)](CONTRIBUTING.md)
 
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)

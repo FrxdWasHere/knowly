@@ -255,6 +255,10 @@ function LoginPage() {
       state.decks.length > 0 ||
       state.courses.length > 0 ||
       state.modules.length > 0 ||
+      state.cheatSheets.length > 0 ||
+      state.exams.length > 0 ||
+      state.examAttempts.length > 0 ||
+      state.templates.length > 0 ||
       state.history.length > 0 ||
       state.results.length > 0 ||
       state.savedQuizSessions.length > 0 ||

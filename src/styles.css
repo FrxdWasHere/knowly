@@ -60,13 +60,13 @@
   /* Bound Edition radius scale: generous sheet corners, calm controls.
    * --radius itself is the user's Corner radius setting (default 1rem),
    * so the whole scale still moves with that one preference. */
-  --radius-sm: calc(var(--radius) - 6px);
-  --radius-md: calc(var(--radius) - 4px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 6px);
-  --radius-2xl: calc(var(--radius) + 2px);
-  --radius-3xl: calc(var(--radius) + 6px);
-  --radius-4xl: calc(var(--radius) + 10px);
+  --radius-sm: max(0px, calc(var(--radius) - 10px));
+  --radius-md: max(0px, calc(var(--radius) - 6px));
+  --radius-lg: max(0px, calc(var(--radius) - 2px));
+  --radius-xl: calc(var(--radius) + 2px);
+  --radius-2xl: calc(var(--radius) + 6px);
+  --radius-3xl: calc(var(--radius) + 10px);
+  --radius-4xl: calc(var(--radius) + 14px);
   /* Elevation utilities: shadow-sheet / shadow-lift / shadow-float /
    * shadow-overlay. Values live in --elevation-* below so light and
    * dark can carry different shadow weight under one name. */
@@ -140,6 +140,12 @@
 :root {
   color-scheme: light;
   --radius: 1rem; /* matches the Settings corner-radius default */
+  /* Compact density tokens (6.0 overhaul): one spacing/type rhythm. */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px;
+  --gutter: 16px; --section-gap: 20px; --card-pad: 16px; --card-gap: 12px;
+  --row-min-h: 44px; --text-meta: 12px; --text-body: 14px;
+  --text-card-title: 16px; --text-section: 18px; --text-page-title: 32px;
   --font-display-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-sans-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
@@ -360,7 +366,7 @@
 }
 
 .colorblind {
-  --success: oklch(0.76 0.1 210);
+  --success: oklch(0.52 0.1 210);
   --destructive: oklch(0.5 0.19 270);
 }
 
@@ -693,7 +699,7 @@
   gap: 0.75rem;
   border: 1.5px dashed var(--color-border);
   border-radius: calc(var(--radius) + 2px);
-  padding: 2.5rem 1.5rem;
+  padding: 1.5rem 1rem;
   text-align: center;
   color: var(--muted-foreground);
 }
@@ -732,7 +738,7 @@
   border: 1px solid var(--color-border);
   border-radius: calc(var(--radius) + 2px);
   box-shadow: var(--shadow-panel);
-  padding: 1.5rem;
+  padding: 1rem;
 }
 
 /* Subject marquee (Magic UI pattern, reimplemented in plain CSS):
@@ -1539,6 +1545,18 @@
   .exam-theme-terminal .exam-footer {
     color: #000 !important;
   }
+
+  /* 6.0 print geometry: flowing exam papers only; pre-paginated sheets own their breaks. */
+  .exam-paper, .paper-skin { orphans: 3; widows: 3; }
+  .exam-paper h1, .exam-paper h2, .exam-paper h3,
+  
+  .exam-paper table { break-inside: auto; }
+  .exam-paper thead { display: table-header-group; }
+  .exam-paper tfoot { display: table-footer-group; }
+  .exam-paper tr { break-inside: avoid; }
+  .exam-paper img { max-width: 100% !important; height: auto !important; break-inside: avoid; }
+  .exam-paper figure { break-inside: avoid; }
+
   .exam-question {
     break-inside: avoid;
     page-break-inside: avoid;

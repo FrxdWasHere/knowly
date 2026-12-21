@@ -114,7 +114,7 @@ function ReportPage() {
 
   return (
     <div>
-      <div className="no-print">
+      <div className="print-hide">
         <PageHeader
           eyebrow="Progress"
           title="Progress Report"

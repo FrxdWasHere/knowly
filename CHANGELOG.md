@@ -1,6 +1,14 @@
 # Changelog
 
-All notable changes to Knowly are documented here. The app is fully offline — no accounts, no syncing, no network calls.
+All notable changes to Knowly are documented here. Knowly is local-first with optional account sync.
+
+## 6.0.0 — 2026-12-21 — The Overhaul Release
+
+- Proper Exams: simulated clickable paper, printable in every doc theme, 20 new question types across the app (29 total).
+- Classic — Paper & Ink is the default document theme across all doc outputs.
+- Compact UI density: unified spacing/type tokens, smaller page headers, narrower sidebar, tighter cards and stats panels.
+- Print geometry: single margin owner, orphan/widow control, repeated table headers, image/figure break control.
+- Report-a-bug and credits moved to a compact footer row, out of the workspace.
 
 ## 3.4.0 — 2026-11-02 — The Rounds Release
 

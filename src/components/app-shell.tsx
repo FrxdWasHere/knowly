@@ -507,10 +507,10 @@ export function AppShell({
   const density = state.settings.density;
   const pad =
     density === "compact"
-      ? "p-4 sm:p-5 lg:p-6"
+      ? "p-3 sm:p-4 lg:p-5"
       : density === "spacious"
-        ? "p-5 sm:p-9 lg:p-14"
-        : "p-4 sm:p-7 lg:p-10";
+        ? "p-5 sm:p-7 lg:p-10"
+        : "p-4 sm:p-5 lg:p-6";
   const wallpaper = useWallpaperUrl(state.settings.wallpaper);
   /** Mobile "More" popover: controlled, so it can close on an outside tap,
    *  Escape, or navigation. The old bare details element only closed when a
@@ -653,7 +653,7 @@ export function AppShell({
       <aside
         className={cn(
           "sticky left-0 top-0 z-10 hidden h-dvh shrink-0 self-start flex-col overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-(--motion-standard) md:flex",
-          courseMode ? "w-72 lg:w-[320px]" : collapsed ? "w-[84px]" : "md:w-60 lg:w-[272px]",
+          courseMode ? "w-64 lg:w-[288px]" : collapsed ? "w-[72px]" : "md:w-56 lg:w-[248px]",
         )}
       >
         {activeCourse ? (
@@ -1094,8 +1094,8 @@ export function AppShell({
           {children}
         </main>
         {!fullBleed && (
-          <footer className="print-hide px-4 pb-[calc(var(--mobile-nav-clearance)+2rem)] pt-8 text-center md:px-8 md:pb-8">
-            <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 border-t border-border pt-8">
+          <footer className="print-hide px-4 pb-[calc(var(--mobile-nav-clearance)+2rem)] pt-3 md:px-6 md:pb-4">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs">
               <BugReportForm />
               <CopyrightNotice />
             </div>
@@ -1509,15 +1509,15 @@ export function PageHeader({
   eyebrow?: ReactNode;
 }) {
   return (
-    <div className="anim-fade-up mb-6 flex flex-col gap-4 border-b border-border pb-6 sm:mb-10 sm:gap-5 sm:pb-8 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
+    <div className="anim-fade-up mb-5 flex flex-col gap-3 border-b border-border pb-4 sm:mb-6 sm:gap-4 sm:pb-5 lg:flex-row lg:items-end lg:justify-between lg:gap-6">
       <div className="min-w-0 flex-1">
-        <span aria-hidden className="mb-5 block h-1 w-10 rounded-full bg-primary" />
-        {eyebrow && <p className="eyebrow mb-3">{eyebrow}</p>}
-        <h1 className="break-words font-display text-4xl font-bold leading-[1.04] tracking-[-0.03em] sm:text-5xl">
+        <span aria-hidden className="mb-3 block h-1 w-10 rounded-full bg-primary" />
+        {eyebrow && <p className="eyebrow mb-2">{eyebrow}</p>}
+        <h1 className="break-words font-display text-[28px] font-bold leading-[1.08] tracking-[-0.02em] sm:text-[32px]">
           {title}
         </h1>
         {description && (
-          <p className="mt-4 max-w-2xl text-[15px] leading-7 text-muted-foreground">
+          <p className="mt-2 max-w-2xl text-[15px] leading-6 text-muted-foreground">
             {description}
           </p>
         )}
