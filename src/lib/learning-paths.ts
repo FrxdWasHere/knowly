@@ -2177,6 +2177,10 @@ export function mergeQuestionsIntoPath(
     ...path,
     stages: stages.map((stage, index) => ({ ...stage, index })),
     conceptsCovered: unique(stages.flatMap((stage) => stage.concepts)),
+    // Path total follows its stages (leftovers stage included);
+    // spreading the old path would keep the pre-merge estimate
+    // while activities and stages grew (PR #95 round 2).
+    estimatedMinutes: stages.reduce((total, stage) => total + stage.estimatedMinutes, 0),
     updatedAt: now,
   };
 

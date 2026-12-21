@@ -282,6 +282,27 @@ describe("bug bash 2", () => {
     expect(activity.estimatedMinutes).toBe(Math.max(2, Math.ceil((existingMinutes + 25) / 60)));
   });
 
+  it("mergeQuestionsIntoPath refreshes the path-level estimate (PR #95 round 2)", () => {
+    const deck = makeDeck();
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    const newQuestions: Question[] = ["q5", "q6"].map((id) => ({
+      id,
+      type: "short-answer",
+      question: `Question ${id}?`,
+      answer: "Answer.",
+      difficulty: "medium",
+      concept: "Cell structure",
+    }));
+    const mergedDeck: Deck = { ...deck, questions: [...deck.questions, ...newQuestions] };
+    const merged = mergeQuestionsIntoPath(path, mergedDeck, newQuestions);
+    // The displayed path total must follow its stages, not keep the
+    // pre-merge value while activities and stages grew.
+    expect(merged.estimatedMinutes).toBe(
+      merged.stages.reduce((total, stage) => total + stage.estimatedMinutes, 0),
+    );
+    expect(merged.estimatedMinutes).toBeGreaterThan(path.estimatedMinutes);
+  });
+
   it("parseLearningPath drops non-finite timestamps before history merging (round 5)", () => {
     const deck = makeDeck();
     // An imported 1e400 parses to Infinity: as the first duplicate it
