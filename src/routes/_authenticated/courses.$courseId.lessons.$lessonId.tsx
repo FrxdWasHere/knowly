@@ -39,6 +39,7 @@ import {
 import { checkAnswer, questionFeedbackExplanation, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
+import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import {
   READ_COMPLETE_THRESHOLD,
   SHORT_CONTENT_DWELL_MS,
@@ -1030,6 +1031,12 @@ function Checkpoint({
   const [value, setValue] = useState("");
   const [result, setResult] = useState<boolean | null>(null);
   const [revealed, setRevealed] = useState(false);
+  // Self-marked types (short-response/essay/practical-task) are never
+  // binary-graded at a checkpoint: submitting reveals the rubric/checklist
+  // and records nothing — no SRS grade, no question stats (quiz-engine
+  // treatment, CodeRabbit PR #94).
+  const selfMarked = isSelfMarkedQuestionType(question.type);
+  const [reviewed, setReviewed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   // Only the first submit per lesson visit is recorded (#26). "Try again"
@@ -1052,6 +1059,11 @@ function Checkpoint({
     result === null ? undefined : questionFeedbackExplanation(question, value, result);
 
   const submit = (given: string, forced?: boolean) => {
+    if (selfMarked) {
+      setValue(given);
+      setReviewed(true);
+      return;
+    }
     const correct = forced ?? checkAnswer(question, given);
     setResult(correct);
     if (!recordedRef.current) {
@@ -1179,15 +1191,41 @@ function Checkpoint({
             question={displayQuestion}
             value={value}
             onChange={setValue}
-            disabled={result !== null}
-            revealed={result !== null}
+            disabled={result !== null || reviewed}
+            revealed={result !== null || reviewed}
           />
+          {!reviewed && (
+            <Button
+              className="mt-3"
+              onClick={() => submit(value)}
+              disabled={!isInteractiveComplete(displayQuestion, value) || result !== null}
+            >
+              {selfMarked ? "Reveal rubric" : "Check"}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {reviewed && (
+        <div className="mt-4 rounded-2xl border border-border bg-surface-2/40 p-4 text-sm leading-6">
+          <p className="font-display text-base font-semibold">Self-marked — not graded here</p>
+          <p className="mt-1 text-muted-foreground">
+            Mark your response against the rubric:{" "}
+            <span className="font-medium text-foreground">
+              <MathText text={displayAnswer(question)} />
+            </span>
+          </p>
           <Button
-            className="mt-3"
-            onClick={() => submit(value)}
-            disabled={!isInteractiveComplete(displayQuestion, value) || result !== null}
+            size="sm"
+            variant="ghost"
+            className="mt-2"
+            onClick={() => {
+              setReviewed(false);
+              setValue("");
+              setAttempt((a) => a + 1);
+            }}
           >
-            Check
+            <RotateCcw className="size-3.5" /> Try again
           </Button>
         </div>
       )}

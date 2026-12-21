@@ -181,3 +181,44 @@ describe("runCloudPush conflict data-integrity guards (CodeRabbit, PR #78)", () 
     expect(deps.markSynced).not.toHaveBeenCalled();
   });
 });
+
+describe("runCloudPush newer remote state version (CodeRabbit round 2)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each(["mine", "theirs", "both"] as const)(
+    "rejects a version-11 remote before the '%s' resolution can replace it",
+    async (choice) => {
+      const { deps, onConflict } = buildHarness(choice);
+      vi.mocked(deps.loadCloudAppState).mockResolvedValue({
+        state: { ...theirsSnapshot, version: 11 } as CloudSnapshot,
+        updatedAt: "t2",
+      });
+      await runCloudPush(deps);
+      // No dialog, no merge/apply, and only the original losing push —
+      // the resolution never uploads a version-10 state over version 11.
+      expect(onConflict).not.toHaveBeenCalled();
+      expect(deps.replaceCloudAppState).toHaveBeenCalledTimes(1);
+      expect(deps.applySnapshot).not.toHaveBeenCalled();
+      expect(deps.markSynced).not.toHaveBeenCalled();
+      expect(deps.setStatus).toHaveBeenCalledWith("error");
+      expect(deps.setError).toHaveBeenCalledWith(
+        expect.stringContaining("newer version of Knowly"),
+      );
+    },
+  );
+
+  it("rejects a version-11 remote on the no-handler download path too", async () => {
+    const { deps } = buildHarness("theirs");
+    delete deps.onConflict;
+    vi.mocked(deps.loadCloudAppState).mockResolvedValue({
+      state: { ...theirsSnapshot, version: 11 } as CloudSnapshot,
+      updatedAt: "t2",
+    });
+    await runCloudPush(deps);
+    expect(deps.applySnapshot).not.toHaveBeenCalled();
+    expect(deps.markSynced).not.toHaveBeenCalled();
+    expect(deps.setStatus).toHaveBeenCalledWith("error");
+  });
+});

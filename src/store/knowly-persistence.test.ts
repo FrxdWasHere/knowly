@@ -8,6 +8,8 @@ import {
   loadCorruptState,
   discardCorruptState,
   formatDroppedCounts,
+  withPreservedExamQuestions,
+  PRESERVED_QUESTIONS_KEY,
   STORAGE_CORRUPT_KEY,
   STORAGE_CORRUPT_META_KEY,
 } from "./knowly";
@@ -332,7 +334,15 @@ describe("normalizeState — saved quiz sessions (#3)", () => {
     savedAt: Date.now(),
     deckIds: ["deck-1"],
     deckTitles: ["Biology"],
-    pool: [{ id: "q1", type: "flashcard" as const, question: "What is a cell?", answer: "The basic unit of life", difficulty: "easy" as const }],
+    pool: [
+      {
+        id: "q1",
+        type: "flashcard" as const,
+        question: "What is a cell?",
+        answer: "The basic unit of life",
+        difficulty: "easy" as const,
+      },
+    ],
     config: { questionCount: 30, types: ["flashcard" as const], difficulties: ["easy" as const] },
     answers: [],
     currentIndex: 0,
@@ -627,6 +637,27 @@ describe("normalizeState — malformed saved learning path (#6)", () => {
     expect(kept?.stages[0].progress.totalQuestionsAnswered).toBe(1);
   });
 
+  it("keeps the deck when a container-shaped path has null refs / no reinforcement list", () => {
+    // Regression: this shape used to pass isWellFormedLearningPath,
+    // throw inside recompute during normalisation, and the whole
+    // deck was dropped (and then persisted/synced away).
+    const broken = buildLearningPath(goodDeck() as unknown as Deck);
+    const stage = broken.stages[0] as unknown as Record<string, unknown>;
+    const progress = { ...(broken.stages[0].progress as unknown as Record<string, unknown>) };
+    delete progress.questionsRequiringReinforcement;
+    stage.progress = progress;
+    (broken.stages[0].activities[0] as unknown as Record<string, unknown>).questions = [null, "q1"];
+    expect(isWellFormedLearningPath(broken)).toBe(false);
+    let next;
+    expect(() => {
+      next = normalizeState({ decks: [goodDeck({ learningPath: broken })] } as never);
+    }).not.toThrow();
+    expect(next!.decks).toHaveLength(1);
+    expect(next!.decks[0].questions).toHaveLength(1);
+    expect(isWellFormedLearningPath(next!.decks[0].learningPath)).toBe(true);
+    expect(pathStats(next!.decks[0].learningPath!).totalQuestions).toBe(1);
+  });
+
   it("never throws on a battery of malformed learning paths", () => {
     const shapes: unknown[] = [
       { stages: null },
@@ -832,7 +863,25 @@ describe("normalizeState — per-item validation of every collection (#87)", () 
   it("drops a malformed module, timetable slot, label, paper and journal entry", () => {
     const { state, dropped } = normalizeStateWithReport({
       modules: [
-        { id: "m1", title: "M", subject: "S", color: "", emoji: "", tags: [], isSTEM: false, needsEquations: false, needsGraphs: false, objectives: [], blocks: [], questions: [], linkedDeckIds: [], estimatedMinutes: 10, difficulty: 2, createdAt: 1, updatedAt: 1 },
+        {
+          id: "m1",
+          title: "M",
+          subject: "S",
+          color: "",
+          emoji: "",
+          tags: [],
+          isSTEM: false,
+          needsEquations: false,
+          needsGraphs: false,
+          objectives: [],
+          blocks: [],
+          questions: [],
+          linkedDeckIds: [],
+          estimatedMinutes: 10,
+          difficulty: 2,
+          createdAt: 1,
+          updatedAt: 1,
+        },
         "not-a-module",
         { title: "No id at all" },
         { id: "m2" },
@@ -847,8 +896,24 @@ describe("normalizeState — per-item validation of every collection (#87)", () 
         { id: "p2", title: 42 },
       ],
       journal: [
-        { id: "j1", createdAt: 1, updatedAt: 1, title: "", body: "Studied.", mood: "great", tags: [] },
-        { id: "j2", createdAt: 1, updatedAt: 1, title: "", body: "Weird mood.", mood: "ecstatic", tags: [] },
+        {
+          id: "j1",
+          createdAt: 1,
+          updatedAt: 1,
+          title: "",
+          body: "Studied.",
+          mood: "great",
+          tags: [],
+        },
+        {
+          id: "j2",
+          createdAt: 1,
+          updatedAt: 1,
+          title: "",
+          body: "Weird mood.",
+          mood: "ecstatic",
+          tags: [],
+        },
         { id: "j3" },
       ],
     } as never);
@@ -1049,5 +1114,164 @@ describe("corrupt library recovery (#84)", () => {
     } finally {
       delete (globalThis as Record<string, unknown>).window;
     }
+  });
+});
+
+describe("normalizeState — Proper Exams (PR #94 A1/A4, finding 28)", () => {
+  const essayQuestion = {
+    id: "q-essay",
+    type: "essay",
+    question: "Discuss membrane transport.",
+    answer: "Model answer",
+    difficulty: "hard",
+    rubric: [{ criterion: "Accuracy", points: 5 }],
+  };
+
+  it("refuses a blob from a newer state version instead of pruning it", () => {
+    expect(() => normalizeState({ version: STATE_VERSION + 1 } as never)).toThrow(
+      /newer version of Knowly/,
+    );
+  });
+
+  it("migrates a v9 save to v10 with empty exam collections", () => {
+    const next = normalizeState({ version: 9 } as never);
+    expect(next.version).toBe(STATE_VERSION);
+    expect(next.exams).toEqual([]);
+    expect(next.examAttempts).toEqual([]);
+  });
+
+  it("drops malformed structured fields but keeps the question (finding 28)", () => {
+    const deck = goodDeck({
+      questions: [
+        {
+          id: "q-multi",
+          type: "multi-part",
+          question: "Two parts",
+          answer: "a | b",
+          difficulty: "medium",
+          parts: {},
+          rubric: [{ criterion: "x", points: "five" }],
+          numeric: { value: "72" },
+          stimulusTable: { columns: "nope", rows: [] },
+          stimulusChart: { chartType: "bar", labels: ["a"], values: ["1"] },
+          grid: { rows: [], columns: [], correct: "A1" },
+          checklist: "nope",
+          tier2: { question: "why?" },
+          points: "3",
+        },
+      ],
+    });
+    const next = normalizeState({ decks: [deck] } as never);
+    const q = next.decks[0].questions[0];
+    expect(q.id).toBe("q-multi");
+    expect(q.parts).toBeUndefined();
+    expect(q.rubric).toBeUndefined();
+    expect(q.numeric).toBeUndefined();
+    expect(q.stimulusTable).toBeUndefined();
+    expect(q.stimulusChart).toBeUndefined();
+    expect(q.grid).toBeUndefined();
+    expect(q.checklist).toBeUndefined();
+    expect(q.tier2).toBeUndefined();
+    expect(q.points).toBeUndefined();
+  });
+
+  it("keeps well-formed structured fields through repair", () => {
+    const deck = goodDeck({ questions: [essayQuestion] });
+    const next = normalizeState({ decks: [deck] } as never);
+    expect(next.decks[0].questions[0].rubric).toEqual([{ criterion: "Accuracy", points: 5 }]);
+  });
+
+  it("strips self-marked types from a persisted quiz config (A4)", () => {
+    const next = normalizeState({
+      settings: {
+        defaultQuizConfig: { types: ["multiple-choice", "essay", "short-response"] },
+      },
+    } as never);
+    expect(next.settings.defaultQuizConfig.types).toEqual(["multiple-choice"]);
+  });
+
+  it("restores exam-grade questions an older client pruned (A1)", () => {
+    const state = normalizeState({
+      decks: [goodDeck({ questions: [essayQuestion] })],
+    } as never);
+    const serialised = withPreservedExamQuestions(state) as unknown as Record<string, unknown>;
+    expect(serialised[PRESERVED_QUESTIONS_KEY]).toHaveLength(1);
+    // Simulate the old client: it drops the essay as malformed, keeps
+    // the unknown preserved field, and saves the pruned library.
+    const pruned = JSON.parse(JSON.stringify(serialised)) as Record<string, unknown>;
+    (pruned.decks as { questions: unknown[] }[])[0].questions = [];
+    const restored = normalizeState(pruned as never);
+    expect(restored.decks[0].questions.map((q) => q.id)).toEqual(["q-essay"]);
+    // The preserved field never lives in the in-memory state.
+    expect(
+      (restored as unknown as Record<string, unknown>)[PRESERVED_QUESTIONS_KEY],
+    ).toBeUndefined();
+  });
+
+  it("recomputes path progress after restoring a pruned question (round 4)", () => {
+    // Stage holds a mastered legacy card and an unmastered computation
+    // question. The old client prunes the computation question, so
+    // deck normalisation alone would mark the stage complete over the
+    // legacy card; restoration must recompute, leaving the restored
+    // unanswered question in an incomplete stage.
+    const computation = {
+      id: "q-comp",
+      type: "computation",
+      question: "Speed?",
+      answer: "72",
+      difficulty: "medium",
+      numeric: { value: 72, tolerance: 0.5, unit: "km/h" },
+    };
+    const full = normalizeState({
+      decks: [
+        goodDeck({
+          questions: [
+            {
+              id: "q1",
+              type: "flashcard",
+              question: "What is a cell?",
+              answer: "The basic unit of life",
+              difficulty: "easy",
+            },
+            computation,
+          ],
+        }),
+      ],
+    } as never);
+    const path = buildLearningPath(full.decks[0]);
+    for (const stage of path.stages) {
+      for (const activity of stage.activities) {
+        for (const ref of activity.questions) {
+          if (ref.questionId === "q1") {
+            ref.mastered = true;
+            ref.attempts = 1;
+            ref.correctAttempts = 1;
+          }
+        }
+      }
+    }
+    const serialised = withPreservedExamQuestions({
+      ...full,
+      decks: [{ ...full.decks[0], learningPath: path }],
+    }) as unknown as Record<string, unknown>;
+    const pruned = JSON.parse(JSON.stringify(serialised)) as Record<string, unknown>;
+    const prunedDeck = (pruned.decks as { questions: { id: string }[] }[])[0];
+    prunedDeck.questions = prunedDeck.questions.filter((q) => q.id !== "q-comp");
+    const restored = normalizeState(pruned as never);
+    expect(restored.decks[0].questions.map((q) => q.id)).toContain("q-comp");
+    const restoredPath = restored.decks[0].learningPath!;
+    expect(restoredPath.totalMasteryPct).toBeLessThan(100);
+    expect(restoredPath.stages.some((s) => s.progress.status === "completed")).toBe(false);
+  });
+
+  it("does not resurrect preserved questions into a deleted deck (A1)", () => {
+    const state = normalizeState({
+      decks: [goodDeck({ questions: [essayQuestion] })],
+    } as never);
+    const serialised = withPreservedExamQuestions(state) as unknown as Record<string, unknown>;
+    const pruned = JSON.parse(JSON.stringify(serialised)) as Record<string, unknown>;
+    pruned.decks = [];
+    const restored = normalizeState(pruned as never);
+    expect(restored.decks).toEqual([]);
   });
 });

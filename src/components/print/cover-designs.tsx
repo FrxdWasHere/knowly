@@ -9,14 +9,14 @@ import { mixCssColors } from "@/lib/chromium109-color-mix";
  * Each paper theme (the one chosen in "Paper theme") owns a cover: its own
  * surface, its own ink, and its own ornament. The important part is `dark`:
  * colours are never assumed. Light covers (lab report, newspaper, manuscript,
- * comic, botanical, workbook) print dark ink; dark covers (classic, module,
+ * comic, botanical, workbook) print dark ink; dark covers (module,
  * field notes, blueprint, terminal) print light ink. Nothing here can produce
  * white body text on white paper.
  *
  * The hand-drawn designs below cover the first eleven themes. Every other
  * theme gets a derived cover from its own paper and ink (`derivedCover`), so
  * applying a theme to a course or module always changes the cover instead of
- * silently falling back to the classic navy sheet.
+ * silently falling back to the classic sheet.
  *
  * Everything is CSS + inline SVG, so covers stay offline and vector.
  */
@@ -34,6 +34,8 @@ export interface CoverDesign {
   line: string;
   /** translucent chip / tile fill that works on this surface */
   fill: string;
+  /** the chosen cover colour, for visible accent details (stripe, chips) */
+  accent: string;
 }
 
 /**
@@ -73,7 +75,7 @@ export function coverDesign(
   // ink-saving and the title rule (which reads --cover-ink) stays correct.
   // This is the "print-friendly cover reset" the stylesheets describe.
   if (friendly) {
-    return { dark: false, surface: "#ffffff", ...lightInk };
+    return { dark: false, surface: "#ffffff", ...lightInk, accent };
   }
   switch (themeId) {
     /* ---- dark covers ------------------------------------------------- */
@@ -85,6 +87,7 @@ export function coverDesign(
         muted: "rgba(255, 255, 255, 0.74)",
         line: "rgba(255, 255, 255, 0.26)",
         fill: "rgba(255, 255, 255, 0.14)",
+        accent,
       };
     case "field-notes":
       return {
@@ -94,6 +97,7 @@ export function coverDesign(
         muted: "rgba(246, 241, 226, 0.72)",
         line: "rgba(246, 241, 226, 0.38)",
         fill: "rgba(246, 241, 226, 0.1)",
+        accent,
       };
     case "blueprint":
       return {
@@ -107,6 +111,7 @@ export function coverDesign(
         muted: "rgba(234, 244, 255, 0.7)",
         line: "rgba(234, 244, 255, 0.34)",
         fill: "rgba(234, 244, 255, 0.12)",
+        accent,
       };
     case "terminal":
       return {
@@ -119,6 +124,7 @@ export function coverDesign(
         muted: "rgba(201, 255, 223, 0.66)",
         line: "rgba(201, 255, 223, 0.3)",
         fill: "rgba(201, 255, 223, 0.1)",
+        accent,
       };
 
     /* ---- light covers ------------------------------------------------ */
@@ -131,12 +137,14 @@ export function coverDesign(
           mix(accent, 8, "#eef4f9"),
         ].join(", "),
         ...lightInk,
+        accent,
       };
     case "workbook":
       return {
         dark: false,
         surface: [coverRules("rgba(27,36,48,0.08)"), "#fffdf6"].join(", "),
         ...lightInk,
+        accent,
       };
     case "manuscript":
       return {
@@ -146,6 +154,7 @@ export function coverDesign(
         muted: "#6b5836",
         line: "rgba(107, 88, 54, 0.45)",
         fill: "rgba(107, 88, 54, 0.09)",
+        accent,
       };
     case "newspaper":
       return {
@@ -155,6 +164,7 @@ export function coverDesign(
         muted: "#4b4b4b",
         line: "rgba(20, 20, 20, 0.34)",
         fill: "rgba(20, 20, 20, 0.05)",
+        accent,
       };
     case "comic":
       return {
@@ -167,6 +177,7 @@ export function coverDesign(
         muted: "#4a443c",
         line: "rgba(18, 16, 13, 0.5)",
         fill: "rgba(18, 16, 13, 0.06)",
+        accent,
       };
     case "botanical":
       return {
@@ -176,17 +187,23 @@ export function coverDesign(
         muted: "#5a6b54",
         line: "rgba(58, 74, 52, 0.34)",
         fill: "rgba(58, 74, 52, 0.07)",
+        accent,
       };
 
-    /* ---- classic book ------------------------------------------------ */
+    /* ---- classic: Knowly Paper & Ink neo-brutalism -------------------- */
     case "classic":
       return {
-        dark: true,
-        surface: [coverDots("rgba(255,255,255,0.14)"), mix(accent, 40, "#0a1322")].join(", "),
-        ink: "#ffffff",
-        muted: "rgba(255, 255, 255, 0.72)",
-        line: "rgba(255, 255, 255, 0.26)",
-        fill: "rgba(255, 255, 255, 0.14)",
+        dark: false,
+        surface: [coverDots("rgba(27,22,16,0.10)"), "linear-gradient(#fcf9f3, #fcf9f3)"].join(", "),
+        ink: "#1b1610",
+        muted: "#5c5348",
+        line: "#1b1610",
+        // The Cover colour control still chooses the hue (round 4):
+        // paper and ink stay Paper & Ink, but the chip fill and the
+        // ornament stripe's first block carry the chosen accent, so
+        // changing the control visibly changes the classic cover.
+        fill: mix(accent, 14, "#fcf9f3"),
+        accent,
       };
 
     /* ---- every other theme: its own paper decides -------------------- */
@@ -212,6 +229,7 @@ function derivedCover(themeId: string | undefined, accent: string): CoverDesign 
       muted: "rgba(247, 247, 245, 0.72)",
       line: "rgba(247, 247, 245, 0.3)",
       fill: "rgba(247, 247, 245, 0.12)",
+      accent,
     };
   }
 
@@ -219,6 +237,7 @@ function derivedCover(themeId: string | undefined, accent: string): CoverDesign 
     dark: false,
     surface: [coverDots("rgba(27,36,48,0.07)"), soft].join(", "),
     ...lightInk,
+    accent,
   };
 }
 
@@ -231,6 +250,7 @@ export function coverVars(design: CoverDesign): CSSProperties {
     "--cover-muted": design.muted,
     "--cover-line": design.line,
     "--cover-fill": design.fill,
+    "--cover-accent": design.accent,
   } as CSSProperties;
 }
 
@@ -253,11 +273,14 @@ export function CoverOrnament({
   padX,
   accent,
   design,
+  compact = false,
 }: {
   theme: string | undefined;
   padX: number;
   accent: string;
   design: CoverDesign;
+  /** compact in-flow hero: ornaments must clear the header row */
+  compact?: boolean;
 }) {
   const inset = Math.round(padX * 0.55);
   const corners = (
@@ -274,11 +297,31 @@ export function CoverOrnament({
     classic: (
       <>
         {corners}
+        {/* Full cover: stripe sits in the empty head area. Compact
+            hero: the header starts ~26px down and the title line box
+            near 50px, so the full-cover offset (inset + 30 ≈ 48px)
+            painted across the title's first line (round 4) — the
+            compact stripe moves above the header row instead. The
+            first block carries the chosen cover colour. */}
         <div
           aria-hidden
-          className="pointer-events-none absolute left-1/2 h-px -translate-x-1/2"
-          style={{ top: inset + 34, width: "18%", background: design.line }}
-        />
+          className="pointer-events-none absolute left-1/2 flex -translate-x-1/2"
+          style={{ top: compact ? 8 : inset + 30 }}
+        >
+          <span
+            style={{
+              width: compact ? 40 : 56,
+              height: compact ? 6 : 10,
+              background: design.accent,
+            }}
+          />
+          <span
+            style={{ width: compact ? 40 : 56, height: compact ? 6 : 10, background: "#8a4ada" }}
+          />
+          <span
+            style={{ width: compact ? 40 : 56, height: compact ? 6 : 10, background: "#1b1610" }}
+          />
+        </div>
       </>
     ),
 

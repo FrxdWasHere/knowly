@@ -1,4 +1,11 @@
-import type { AppState, Progress, QuizConfig, Settings, TimetableSlot } from "./types";
+import type {
+  AppState,
+  Progress,
+  QuestionType,
+  QuizConfig,
+  Settings,
+  TimetableSlot,
+} from "./types";
 import type { BinderLabel } from "./labels";
 import type { PaperRecord } from "./papers";
 import { DEFAULT_CUSTOM_THEME } from "./themes";
@@ -50,6 +57,27 @@ export function oceanDeckColor(color: string) {
   return DECK_COLORS[index];
 }
 
+/**
+ * Types graded only by the learner against a rubric/checklist
+ * (`autoGraded: false` in lib/question-types.ts, beside flashcard).
+ * Binary workflows — ordinary quiz scoring, Arena, Live Room, duels —
+ * must never route these through `checkAnswer`: an essay always
+ * "fails" it, a short response would be auto-graded by text
+ * similarity despite being self-marked, and a practical task's
+ * checklist serialisation never equals its answer string. They stay
+ * fully usable where self-marking exists (Proper Exams, study);
+ * binary pools exclude them (CodeRabbit PR #94, A4).
+ */
+export const SELF_MARKED_QUESTION_TYPES: readonly QuestionType[] = [
+  "short-response",
+  "essay",
+  "practical-task",
+];
+
+export function isSelfMarkedQuestionType(type: QuestionType): boolean {
+  return SELF_MARKED_QUESTION_TYPES.includes(type);
+}
+
 export const DEFAULT_QUIZ_CONFIG: QuizConfig = {
   deckIds: [],
   questionCount: 10,
@@ -63,6 +91,26 @@ export const DEFAULT_QUIZ_CONFIG: QuizConfig = {
     "ordering",
     "matching",
     "word-bank",
+    "passage-set",
+    "cloze-passage",
+    "table-interpretation",
+    "chart-reading",
+    "multi-part",
+    "computation",
+    "error-spotting",
+    "sentence-correction",
+    "assertion-reason",
+    "case-set",
+    "source-analysis",
+    "diagram-labelling",
+    "odd-one-out",
+    "ranking",
+    "two-tier",
+    "confidence-mc",
+    "grid-selection",
+    // short-response / essay / practical-task are deliberately absent:
+    // self-marked types never enter the binary quiz pool (see
+    // SELF_MARKED_QUESTION_TYPES above).
   ],
   difficulties: ["easy", "medium", "hard"],
   shuffle: true,
@@ -169,7 +217,7 @@ export const DEFAULT_PROGRESS: Progress = {
  * in a way that older saves need repair; add a matching entry to the migration
  * table in `src/store/knowly.tsx`.
  */
-export const STATE_VERSION = 9;
+export const STATE_VERSION = 10;
 
 export const DEFAULT_STATE: AppState = {
   version: STATE_VERSION,
@@ -180,6 +228,8 @@ export const DEFAULT_STATE: AppState = {
   modules: [],
   moduleProgress: {},
   cheatSheets: [],
+  exams: [],
+  examAttempts: [],
   settings: DEFAULT_SETTINGS,
   progress: DEFAULT_PROGRESS,
   history: [],

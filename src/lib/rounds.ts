@@ -1,4 +1,5 @@
 import { shuffleArray } from "./answers";
+import { isSelfMarkedQuestionType } from "./defaults";
 import { isCardActive } from "./srs";
 import type { Deck, Difficulty, Question } from "./types";
 
@@ -62,7 +63,9 @@ export interface DeckPart {
   /** cards in the part that are new or due for review */
   due: number;
   masteryPct: number;
-  /** how many rounds the part is studied in */
+  /** questions in the part a round can serve (active, not self-marked) */
+  eligibleCount: number;
+  /** how many rounds the part is studied in; 0 when nothing is eligible */
   roundCount: number;
 }
 
@@ -129,18 +132,22 @@ export function groupQuestionsBySubtopic<T extends DeckQuestion>(
 
 /**
  * Splits a deck into parts of at most `size` cards, grouping by sub-topic
- * first so a part is one coherent idea. Every question appears in exactly
- * one part. A deck smaller than `size` yields a single part.
+ * first so a part is one coherent idea. Every eligible question appears in
+ * exactly one part. A deck smaller than `size` yields a single part.
  */
 export function fragmentDeck(
   deck: Deck,
   { size = PART_SIZE, now = Date.now() }: { size?: number; now?: number } = {},
 ): DeckPart[] {
   // Paused cards are not studied: they belong to no part and count as
-  // neither mastered nor due.
+  // neither mastered nor due. Self-marked types are excluded the same way:
+  // rounds never serve them (buildRounds), so counting them in a part's
+  // mastery denominator, due count or clearance would leave the part
+  // permanently unfinished. Parts, mastery, due and nextPart all use the
+  // same eligible set the rounds do.
   const grouped = new Map<string, Question[]>();
   for (const question of deck.questions) {
-    if (!isCardActive(deck, question.id)) continue;
+    if (!isCardActive(deck, question.id) || isSelfMarkedQuestionType(question.type)) continue;
     const key = subTopicOf(question, deck.subject);
     const bucket = grouped.get(key);
     if (bucket) bucket.push(question);
@@ -164,7 +171,9 @@ export function fragmentDeck(
         mastered,
         due,
         masteryPct: chunk.length ? Math.round((mastered / chunk.length) * 100) : 0,
-        roundCount: Math.max(1, Math.ceil(chunk.length / ROUND_SIZE)),
+        // Chunks hold eligible cards only (see grouping above).
+        eligibleCount: chunk.length,
+        roundCount: Math.ceil(chunk.length / ROUND_SIZE),
       });
     });
   }
@@ -196,7 +205,8 @@ export function questionWeight(deck: Deck, question: Question) {
 
 /** The `count` cards in `pool` most likely to trip the learner up. */
 export function hardestQuestions(deck: Deck, count: number, pool?: Question[]) {
-  const questions = pool ?? deck.questions;
+  // Boss rounds are binary-scored: self-marked types never enter the pool.
+  const questions = (pool ?? deck.questions).filter((q) => !isSelfMarkedQuestionType(q.type));
   return [...questions]
     .sort((a, b) => questionWeight(deck, b) - questionWeight(deck, a) || a.id.localeCompare(b.id))
     .slice(0, Math.max(0, count));
@@ -215,8 +225,14 @@ export function buildRounds(
 ): Question[][] {
   // Paused cards never reach a round, in any mode — the pool is filtered
   // before the mode picks from it, so a hard or boss round cannot resurrect
-  // one either.
-  const active = questions.filter((q) => isCardActive(deck, q.id));
+  // one either. Self-marked types (short-response/essay/practical-task) are
+  // excluded the same way: study rounds are binary-scored (hearts, SRS, XP),
+  // and checkAnswer would auto-fail an essay / similarity-grade a short
+  // response. They belong in Proper Exams, where self-marking exists
+  // (CodeRabbit PR #94 — same treatment as the quiz engine).
+  const active = questions.filter(
+    (q) => isCardActive(deck, q.id) && !isSelfMarkedQuestionType(q.type),
+  );
   let pool: Question[];
   switch (mode) {
     case "hard": {
@@ -237,9 +253,15 @@ export function buildRounds(
   return rounds;
 }
 
-/** A part is "cleared" once every card in it has been answered correctly before. */
+/**
+ * A part is "cleared" once every eligible card in it has been answered
+ * correctly before. Self-marked cards never block clearance — rounds do
+ * not serve them, so they could never be mastered here. (fragmentDeck
+ * already excludes them; this also covers hand-built parts.)
+ */
 export function partCleared(part: DeckPart) {
-  return part.questions.length > 0 && part.mastered >= part.questions.length;
+  const eligible = part.questions.filter((q) => !isSelfMarkedQuestionType(q.type));
+  return eligible.length > 0 && part.mastered >= eligible.length;
 }
 
 /** Which part the learner should pick up next: the least-mastered unfinished one. */

@@ -6,13 +6,68 @@
  * work was discarded without being shown, with only a hidden recovery
  * backup as a trace. Now the conflict is a choice: keep mine, take
  * theirs, or keep both (their decks imported as "(from other device)"
- * copies alongside mine).
+ * copies alongside mine, with their exams and attempts preserved).
  *
  * Pure functions only: the provider owns the UI state and the Supabase
  * calls, and calls these to describe each side and to build the
  * snapshot a choice resolves to.
  */
 import type { CloudSnapshot } from "@/lib/cloud-app-state";
+import { STATE_VERSION } from "@/lib/defaults";
+
+/**
+ * Refuses a remote snapshot written by a newer Knowly (state version
+ * past what this build understands). `normalizeState` already refuses
+ * such a blob, but the conflict path works on the raw remote snapshot:
+ * without this check "Keep both" merges it into this device's older
+ * format and uploads the downgrade, and "Keep mine" replaces it
+ * outright — the version guard never sees the newer state. The
+ * timestamp compare-and-swap only stops concurrent replacement; it
+ * says nothing about format. Mirrors `migrate` in store/knowly.tsx,
+ * including its treatment of a missing/non-numeric version as a
+ * pre-versioning save.
+ */
+export function assertRemoteSnapshotCompatible(snapshot: CloudSnapshot): void {
+  const version = snapshot.version;
+  if (typeof version === "number" && version > STATE_VERSION) {
+    throw new Error(
+      `This cloud copy was saved by a newer version of Knowly (state version ${version}; ` +
+        `this build understands up to ${STATE_VERSION}). Update Knowly to open it — ` +
+        `nothing was changed.`,
+    );
+  }
+}
+
+/**
+ * Preserved exam-grade questions (see PRESERVED_QUESTIONS_KEY in
+ * store/knowly.tsx — the literal must match). An old client that
+ * pruned a deck's exam-grade questions leaves them only under this
+ * key, keyed by the original container id.
+ */
+const PRESERVED_QUESTIONS_KEY = "__knowlyPreservedExamQuestions";
+
+interface PreservedQuestionEntry {
+  container: string;
+  containerId: string;
+  question: { id: string } & Record<string, unknown>;
+}
+
+function preservedEntries(snapshot: CloudSnapshot): PreservedQuestionEntry[] {
+  const raw = (snapshot as Record<string, unknown>)[PRESERVED_QUESTIONS_KEY];
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((entry): entry is PreservedQuestionEntry => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+    const { container, containerId, question } = entry as Partial<PreservedQuestionEntry>;
+    return (
+      typeof container === "string" &&
+      typeof containerId === "string" &&
+      !!question &&
+      typeof question === "object" &&
+      !Array.isArray(question) &&
+      typeof question.id === "string"
+    );
+  });
+}
 
 export type SyncConflictChoice = "mine" | "theirs" | "both";
 
@@ -22,6 +77,7 @@ export interface SyncConflictSide {
   updatedAt: string | null;
   deckCount: number;
   courseCount: number;
+  examCount: number;
   sessionCount: number;
   /** Approximate byte size of the snapshot JSON. */
   sizeBytes: number;
@@ -34,10 +90,33 @@ export interface SyncConflict {
   theirsSnapshot: CloudSnapshot;
 }
 
+/**
+ * The remote snapshot is raw cloud data: collections can be non-arrays
+ * and entries null/non-objects (e.g. `decks: [null, validDeck]`, the
+ * shape countSnapshotQuestions in store/cloud-sync.tsx already guards
+ * against). Filter to record entries with a string id before anything
+ * dereferences them, so a malformed remote copy degrades to "those
+ * entries are dropped" instead of throwing mid-resolution.
+ */
+function validEntries<T extends { id: string }>(value: unknown): T[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (entry): entry is T =>
+      !!entry &&
+      typeof entry === "object" &&
+      !Array.isArray(entry) &&
+      typeof (entry as { id?: unknown }).id === "string",
+  );
+}
+
 function countCards(snapshot: CloudSnapshot): number {
-  const decks = snapshot.decks ?? [];
-  return decks.reduce(
-    (total, deck) => total + (Array.isArray(deck.questions) ? deck.questions.length : 0),
+  if (!Array.isArray(snapshot.decks)) return 0;
+  return snapshot.decks.reduce(
+    (total, deck) =>
+      total +
+      (deck && typeof deck === "object" && Array.isArray(deck.questions)
+        ? deck.questions.length
+        : 0),
     0,
   );
 }
@@ -58,6 +137,7 @@ export function describeSyncConflictSide(
     updatedAt,
     deckCount: snapshot.decks?.length ?? 0,
     courseCount: snapshot.courses?.length ?? 0,
+    examCount: snapshot.exams?.length ?? 0,
     sessionCount: snapshot.history?.length ?? 0,
     sizeBytes,
   };
@@ -81,24 +161,166 @@ export function buildSyncConflict(
  * "Keep both": my library stays the base; their decks are imported as
  * copies with new ids and " (from other device)" titles, so nothing is
  * lost and nothing silently overwrites. Decks that already exist on
- * this device by id are skipped (they are the same deck). Their
- * courses, history and settings are NOT merged — decks are the unit
- * that can be safely copied; merging progress from two devices would
- * silently double-count it.
+ * this device by id are skipped (they are the same deck).
+ *
+ * Their Proper Exams are preserved the same way (CodeRabbit PR #94,
+ * A2 — previously a remote-only exam and its attempts silently
+ * vanished under a dialog that said nothing was lost): an exam whose
+ * id this device does not hold is copied across as-is (its id is
+ * free, so its attempts keep pointing at it), and every attempt this
+ * device does not hold is kept when its exam exists in the merged
+ * library. An exam held by both sides under one id keeps this
+ * device's copy, matching the deck rule.
+ *
+ * Their courses, history and settings are still NOT merged — decks
+ * and exams are the units that can be safely copied; merging progress
+ * from two devices would silently double-count it. The dialog says
+ * so plainly.
  */
 export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapshot): CloudSnapshot {
-  const myDeckIds = new Set((mine.decks ?? []).map((deck) => deck.id));
-  const copiedDecks = (theirs.decks ?? [])
+  // Never merge (and thereby downgrade) a newer-format remote copy.
+  assertRemoteSnapshotCompatible(theirs);
+  const myDecks = validEntries<NonNullable<CloudSnapshot["decks"]>[number]>(mine.decks);
+  const theirDecks = validEntries<NonNullable<CloudSnapshot["decks"]>[number]>(theirs.decks);
+  const myDeckIds = new Set(myDecks.map((deck) => deck.id));
+  const copiedDecks = theirDecks
     .filter((deck) => !myDeckIds.has(deck.id))
     .map((deck, index) => ({
       ...deck,
       id: `conflict-${Date.now().toString(36)}-${index}-${deck.id}`,
-      title: `${deck.title} (from other device)`,
+      title: `${typeof deck.title === "string" ? deck.title : "Untitled deck"} (from other device)`,
     }));
-  return {
+  // Preserved exam-grade questions: a remote deck an old client pruned
+  // carries its exam-grade questions only in theirs' preserved field,
+  // keyed by the original deck id. Copying the (empty) deck under a
+  // new id while retaining only mine's field would lose them before
+  // upload, and restoration needs the container id to match — so
+  // restore them into the copied deck here AND carry their entries
+  // across remapped to the new id (a later old-client prune of the
+  // merged copy must still be restorable). A deck both sides hold
+  // keeps this device's copy, but a preserved question missing from
+  // it is restored the same way — only when the question is also
+  // missing from THEIR copy of that deck, which is the signature of
+  // legacy pruning. Every version-10 serialisation writes a preserved
+  // entry for each exam-grade question in the live library, so an
+  // entry whose question still sits in their deck is that routine
+  // copy, not recovery evidence: restoring (or even carrying) it
+  // would append a question this device intentionally does not have
+  // — e.g. a library restored to an older copy — to the deck the
+  // merge promised to keep as this device's. Entries for containers
+  // that do not survive the merge (deleted decks, their unmerged
+  // modules/papers) stay dropped, matching restorePreservedQuestions.
+  // The shared-deck restore additionally requires THEIR copy of the
+  // deck to survive in the remote snapshot (CodeRabbit round 4): a
+  // v9 device that deleted the whole deck can still carry its opaque
+  // preservation entry, and without a surviving remote container
+  // that entry is not evidence of pruning — restoring it would mutate
+  // this device's retained deck with a question from a deck the
+  // remote library no longer holds.
+  const copiedIdByOriginalId = new Map(
+    theirDecks
+      .filter((deck) => !myDeckIds.has(deck.id))
+      .map((deck, index) => [deck.id, copiedDecks[index].id] as const),
+  );
+  const theirQuestionIdsByDeckId = new Map(
+    theirDecks.map((deck) => [
+      deck.id,
+      new Set(
+        (Array.isArray(deck.questions) ? deck.questions : [])
+          .map((question) => question?.id)
+          .filter((id): id is string => typeof id === "string"),
+      ),
+    ]),
+  );
+  const restoredByDeckId = new Map<string, PreservedQuestionEntry["question"][]>();
+  const remappedTheirsEntries: PreservedQuestionEntry[] = [];
+  for (const entry of preservedEntries(theirs)) {
+    if (entry.container !== "deck") continue;
+    const copiedId = copiedIdByOriginalId.get(entry.containerId);
+    // Shared deck: only a deck that still exists in THEIR snapshot can
+    // evidence legacy pruning. If their library no longer holds the
+    // deck at all (deleted on the old client, preservation entry
+    // carried through), the entry must not mutate my retained copy.
+    const sharedId =
+      myDeckIds.has(entry.containerId) && theirQuestionIdsByDeckId.has(entry.containerId)
+        ? entry.containerId
+        : null;
+    const targetId = copiedId ?? sharedId;
+    if (!targetId) continue;
+    // Shared deck, question still present in their copy: routine
+    // serialisation duplicate, not legacy pruning (see above). Skip
+    // both the restore and the carried entry — carrying it alone
+    // would let the import's restore append it anyway.
+    if (!copiedId && theirQuestionIdsByDeckId.get(entry.containerId)?.has(entry.question.id)) {
+      continue;
+    }
+    remappedTheirsEntries.push({ ...entry, containerId: targetId });
+    const restored = restoredByDeckId.get(targetId) ?? [];
+    if (!restored.some((question) => question.id === entry.question.id)) {
+      restored.push(entry.question);
+    }
+    restoredByDeckId.set(targetId, restored);
+  }
+  const mergedDecks = [...myDecks, ...copiedDecks].map((deck) => {
+    const existingQuestions = Array.isArray(deck.questions) ? deck.questions : [];
+    const restored = (restoredByDeckId.get(deck.id) ?? []).filter(
+      (question) => !existingQuestions.some((existing) => existing?.id === question.id),
+    );
+    return restored.length > 0
+      ? {
+          ...deck,
+          // Raw preserved questions; the import that applies the merged
+          // snapshot re-validates each through normalizeQuestion.
+          questions: [
+            ...existingQuestions,
+            ...(restored as unknown as NonNullable<typeof deck.questions>),
+          ],
+        }
+      : deck;
+  });
+  // Mine's preserved entries survive only for containers still in the
+  // merged library; theirs join remapped, deduplicated by question.
+  const mergedContainerIds = {
+    deck: new Set(mergedDecks.map((deck) => deck.id)),
+    module: new Set(validEntries<{ id: string }>(mine.modules).map((module) => module.id)),
+    paper: new Set(validEntries<{ id: string }>(mine.papers).map((paper) => paper.id)),
+  } as const;
+  const mergedPreserved: PreservedQuestionEntry[] = [];
+  const seenPreserved = new Set<string>();
+  for (const entry of [...preservedEntries(mine), ...remappedTheirsEntries]) {
+    const containers = mergedContainerIds[entry.container as keyof typeof mergedContainerIds];
+    if (!containers?.has(entry.containerId)) continue;
+    const key = `${entry.container}:${entry.containerId}:${entry.question.id}`;
+    if (seenPreserved.has(key)) continue;
+    seenPreserved.add(key);
+    mergedPreserved.push(entry);
+  }
+  const myExams = validEntries<NonNullable<CloudSnapshot["exams"]>[number]>(mine.exams);
+  const myExamIds = new Set(myExams.map((exam) => exam.id));
+  const copiedExams = validEntries<NonNullable<CloudSnapshot["exams"]>[number]>(
+    theirs.exams,
+  ).filter((exam) => !myExamIds.has(exam.id));
+  const mergedExams = [...myExams, ...copiedExams];
+  const mergedExamIds = new Set(mergedExams.map((exam) => exam.id));
+  const myAttempts = validEntries<NonNullable<CloudSnapshot["examAttempts"]>[number]>(
+    mine.examAttempts,
+  );
+  const myAttemptIds = new Set(myAttempts.map((attempt) => attempt.id));
+  const copiedAttempts = validEntries<NonNullable<CloudSnapshot["examAttempts"]>[number]>(
+    theirs.examAttempts,
+  ).filter((attempt) => !myAttemptIds.has(attempt.id) && mergedExamIds.has(attempt.examId));
+  const merged: CloudSnapshot = {
     ...mine,
-    decks: [...(mine.decks ?? []), ...copiedDecks],
+    decks: mergedDecks,
+    exams: mergedExams,
+    examAttempts: [...myAttempts, ...copiedAttempts],
   };
+  if (mergedPreserved.length > 0) {
+    (merged as Record<string, unknown>)[PRESERVED_QUESTIONS_KEY] = mergedPreserved;
+  } else {
+    delete (merged as Record<string, unknown>)[PRESERVED_QUESTIONS_KEY];
+  }
+  return merged;
 }
 
 /** The snapshot a choice resolves to: mine, theirs, or the merged copy. */
@@ -106,6 +328,10 @@ export function resolveSyncConflict(
   choice: SyncConflictChoice,
   conflict: SyncConflict,
 ): CloudSnapshot {
+  // Defense in depth (the caller already asserts): every choice touches
+  // the remote copy — "mine" replaces it, "theirs" adopts it, "both"
+  // merges it — so none may proceed against a newer-format snapshot.
+  assertRemoteSnapshotCompatible(conflict.theirsSnapshot);
   switch (choice) {
     case "mine":
       return conflict.mineSnapshot;

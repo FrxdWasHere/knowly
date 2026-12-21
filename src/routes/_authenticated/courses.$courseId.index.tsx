@@ -11,6 +11,7 @@ import {
   FileQuestion,
   GraduationCap,
   Layers,
+  FileText,
   LayoutGrid,
   Library,
   List,
@@ -51,6 +52,7 @@ import {
 } from "@/lib/courses";
 import { createId } from "@/lib/id";
 import { requestCheatSheetPrompt } from "@/lib/cheat-sheet-prefill";
+import { requestExamPrompt } from "@/lib/exam-prefill";
 import { buildCourseShareSnapshot } from "@/lib/share-content";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
@@ -221,6 +223,16 @@ function CourseOverviewPage() {
                   }}
                 >
                   <LayoutGrid className="size-3.5" /> Cheat sheet
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    requestExamPrompt({ sourceType: "course", sourceId: course.id });
+                    navigate({ to: "/exams/forge" });
+                  }}
+                >
+                  <FileText className="size-3.5" /> Exam
                 </Button>
                 <Button asChild variant="ghost" size="sm">
                   <Link to="/courses/$courseId/edit" params={{ courseId: course.id }}>

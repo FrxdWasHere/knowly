@@ -711,7 +711,12 @@ describe("font — every theme prints flashcards in the default font", () => {
         />,
       );
       expect(markup).toContain("--document-body-font:var(--font-sans-family)");
-      expect(markup).toContain("--document-heading-font:var(--font-sans-family)");
+      // Classic headings keep Space Grotesk (Paper & Ink); others pin DM Sans.
+      expect(markup).toContain(
+        theme === "classic"
+          ? "--document-heading-font:var(--font-display-family)"
+          : "--document-heading-font:var(--font-sans-family)",
+      );
     }
   });
 });

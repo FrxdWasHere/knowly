@@ -170,6 +170,24 @@ describe("buildRounds", () => {
     expect(buildRounds(deck([]), cards, "speed")).toHaveLength(Math.ceil(18 / ROUND_SIZE));
   });
 
+  it("self-marked types never enter a binary round, in any mode", () => {
+    const cards = [
+      question(),
+      question({ type: "short-response" }),
+      question({ type: "essay", difficulty: "hard" }),
+      question({ type: "practical-task", difficulty: "hard" }),
+    ];
+    const target = deck(cards);
+    for (const mode of ["normal", "hard", "speed", "boss"] as const) {
+      const flat = buildRounds(target, cards, mode).flat();
+      expect(flat.map((q) => q.type)).toEqual(["short-answer"]);
+    }
+    expect(hardestQuestions(target, 6, cards).map((q) => q.type)).toEqual(["short-answer"]);
+    // A part of only self-marked cards yields no rounds, not a binary one.
+    const essays = [question({ type: "essay" })];
+    expect(buildRounds(deck(essays), essays)).toEqual([]);
+  });
+
   it("a boss round caps at the boss size", () => {
     const cards = Array.from({ length: 30 }, () => question());
     const rounds = buildRounds(deck(cards), cards, "boss");
@@ -216,6 +234,29 @@ describe("part progression", () => {
     const next = nextPart(parts);
     const bPart = parts.find((p) => p.title.startsWith("B"))!;
     expect(next.id).toBe(bPart.id);
+  });
+
+  it("self-marked cards do not block clearance, mastery or due counts", () => {
+    const a = question({ concept: "Cells" });
+    const essay = question({ concept: "Cells", type: "essay" });
+    const b = question({ concept: "Genetics" });
+    // The only Cells card rounds can serve is mastered; the essay is not
+    // in masteredIds and has no SRS card, yet the part must clear and
+    // nextPart must move on to Genetics.
+    const parts = fragmentDeck(deck([a, essay, b], { masteredIds: [a.id] }));
+    const cells = parts.find((p) => p.title === "Cells")!;
+    expect(cells.questions.map((q) => q.id)).toEqual([a.id]);
+    expect(cells.eligibleCount).toBe(1);
+    expect(cells.roundCount).toBe(1);
+    expect(cells.masteryPct).toBe(100);
+    expect(cells.due).toBe(1); // a is never-reviewed; the essay adds nothing
+    expect(partCleared(cells)).toBe(true);
+    expect(nextPart(parts).title).toBe("Genetics");
+  });
+
+  it("an essay-only deck fragments to no parts", () => {
+    const essays = [question({ type: "essay" }), question({ type: "short-response" })];
+    expect(fragmentDeck(deck(essays))).toEqual([]);
   });
 
   it("falls back to the first part when everything is cleared", () => {

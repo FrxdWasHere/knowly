@@ -12,11 +12,11 @@ import {
   PRINT_MARGIN_HALF_INCH_MM,
   resolvePrintMargins,
 } from "@/lib/print-options";
-import { DEFAULT_DOCUMENT_FONT, documentThemeStyle } from "@/lib/document-themes";
+import { DEFAULT_DOCUMENT_FONT, documentHeadingFont, documentThemeStyle } from "@/lib/document-themes";
 import { X } from "lucide-react";
 import { useMemo } from "react";
 import type { Question } from "@/lib/types";
-import { seededShuffle, shuffleQuestionDisplay } from "@/lib/question-display";
+import { seededShuffle, shuffleDisplayList, shuffleQuestionDisplay } from "@/lib/question-display";
 import { MathText } from "@/components/math/math-text";
 import { cn } from "@/lib/utils";
 
@@ -125,81 +125,204 @@ function QuestionBody({
   editing: boolean;
   onEditOption?: (index: number, value: string) => void;
 }) {
+  // Deck Print admits every type (exam-print ALL_TYPES = QUESTION_TYPE_IDS),
+  // so every exam-grade type needs structured print rendering here
+  // (finding 29) — not just the original nine falling through to lines.
+  // `q` is the display copy: options / items / pairs / pool / tier-2 /
+  // part options arrive display-shuffled; canonical fields (answer, blanks,
+  // pairs mapping) are only read for structure, never printed as the key.
+  const stimulus = (includeText = true) => {
+    const chart = q.stimulusChart;
+    const max = chart ? Math.max(...chart.values, 1) : 1;
+    if (!q.diagram && !(includeText && q.stimulus) && !q.stimulusTable && !chart) return null;
+    return (
+      <div className="mt-2 space-y-3">
+        {q.diagram && (
+          <div className="border border-foreground/40 p-3 print:border-black/40">
+            <MathText text={q.diagram} />
+          </div>
+        )}
+        {includeText && q.stimulus && (
+          <div className="border-l-2 border-foreground/40 pl-3 print:border-black/40">
+            <MathText text={q.stimulus} />
+          </div>
+        )}
+        {q.stimulusTable && (
+          <table className="w-full border-collapse text-[0.9em]">
+            <thead>
+              <tr>
+                {q.stimulusTable.columns.map((c, i) => (
+                  <th
+                    key={i}
+                    className="border border-foreground/40 px-2 py-1 text-left font-semibold print:border-black/40"
+                  >
+                    <MathText text={c} />
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {q.stimulusTable.rows.map((row, i) => (
+                <tr key={i}>
+                  {row.map((cell, j) => (
+                    <td
+                      key={j}
+                      className="border border-foreground/40 px-2 py-1 print:border-black/40"
+                    >
+                      <MathText text={cell} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {chart && (
+          <div className="space-y-1">
+            {chart.labels.map((label, i) => (
+              <div key={i} className="flex items-center gap-2 text-[0.9em]">
+                <span className="w-24 shrink-0 truncate">
+                  <MathText text={label} />
+                </span>
+                <span
+                  className="h-3.5 bg-foreground/50 print:bg-black/50"
+                  style={{ width: `${Math.max(2, (chart.values[i] / max) * 55)}%` }}
+                />
+                <span className="tabular-nums">
+                  {chart.values[i]}
+                  {chart.unit ? (
+                    <>
+                      {" "}
+                      <MathText text={chart.unit} />
+                    </>
+                  ) : null}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+  const optionList = (list: string[]) => (
+    <ol className="mt-2 space-y-1.5">
+      {list.map((opt, i) => (
+        <li key={`${opt}-${i}`} className="flex gap-2">
+          <span
+            aria-hidden
+            className="mt-0.5 inline-block size-3.5 shrink-0 rounded-full border border-foreground/60 print:border-black/60"
+          />
+          <span>
+            <span className="font-semibold">{examOptionLabel(i, options.optionCase)}.</span>{" "}
+            <MathText text={opt} />
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+  const partsBody = () => (
+    <div className="mt-2 space-y-4">
+      {(q.parts ?? []).map((part) => (
+        <div key={part.id}>
+          <p>
+            <span className="font-semibold">({part.label})</span> <MathText text={part.question} />{" "}
+            <span className="opacity-60">[{part.points ?? 1}]</span>
+          </p>
+          {part.options?.length ? optionList(part.options) : <Lines count={2} />}
+        </div>
+      ))}
+    </div>
+  );
+
   switch (q.type) {
     case "multiple-choice":
     case "multiple-select":
       return (
-        <ol className="mt-2 space-y-1.5">
-          {(q.options ?? []).map((opt, i) => (
-            <li key={`${opt}-${i}`} className="flex gap-2">
-              {q.type === "multiple-select" ? (
-                <span
-                  aria-hidden
-                  className="mt-0.5 inline-block size-3 shrink-0 border border-foreground/60"
+        <>
+          {stimulus()}
+          <ol className="mt-2 space-y-1.5">
+            {(q.options ?? []).map((opt, i) => (
+              <li key={`${opt}-${i}`} className="flex gap-2">
+                {q.type === "multiple-select" ? (
+                  <span
+                    aria-hidden
+                    className="mt-0.5 inline-block size-3 shrink-0 border border-foreground/60"
+                  />
+                ) : (
+                  <span className="font-semibold">{examOptionLabel(i, options.optionCase)}.</span>
+                )}
+                <Editable
+                  value={opt}
+                  enabled={editing}
+                  onCommit={onEditOption ? (v) => onEditOption(i, v) : undefined}
+                  placeholder={`Option ${examOptionLabel(i, options.optionCase)}`}
+                  math
                 />
-              ) : (
-                <span className="font-semibold">{examOptionLabel(i, options.optionCase)}.</span>
-              )}
-              <Editable
-                value={opt}
-                enabled={editing}
-                onCommit={onEditOption ? (v) => onEditOption(i, v) : undefined}
-                placeholder={`Option ${examOptionLabel(i, options.optionCase)}`}
-                math
-              />
-            </li>
-          ))}
-        </ol>
+              </li>
+            ))}
+          </ol>
+        </>
       );
     case "true-false":
       return (
-        <p className="mt-2 tracking-wide">
-          <span className="mr-6">◯ True</span>
-          <span>◯ False</span>
-        </p>
+        <>
+          {stimulus()}
+          <p className="mt-2 tracking-wide">
+            <span className="mr-6">◯ True</span>
+            <span>◯ False</span>
+          </p>
+        </>
       );
     case "ordering":
+    case "ranking":
       return (
-        <ol className="mt-2 space-y-1.5">
-          {(q.items ?? []).map((item, i) => (
-            <li key={`${item}-${i}`} className="flex gap-2">
-              <Blank width="w-8" />
-              <span>
-                <MathText text={item} />
-              </span>
-            </li>
-          ))}
-        </ol>
-      );
-    case "matching": {
-      const pairs = q.pairs ?? [];
-      const rights = pairs.map((p) => p.right);
-      return (
-        <div className="mt-2 grid grid-cols-1 gap-6 print:grid-cols-2">
-          <ol className="space-y-1.5">
-            {pairs.map((p, i) => (
-              <li key={`${p.left}-${i}`} className="flex gap-2">
+        <>
+          {stimulus()}
+          <ol className="mt-2 space-y-1.5">
+            {(q.items ?? []).map((item, i) => (
+              <li key={`${item}-${i}`} className="flex gap-2">
                 <Blank width="w-8" />
                 <span>
-                  {i + 1}. <MathText text={p.left} />
+                  <MathText text={item} />
                 </span>
               </li>
             ))}
           </ol>
-          <ol className="space-y-1.5">
-            {rights.map((r, i) => (
-              <li key={`${r}-${i}`}>
-                <span className="font-semibold">{examOptionLabel(i, options.optionCase)}.</span>{" "}
-                <MathText text={r} />
-              </li>
-            ))}
-          </ol>
-        </div>
+        </>
+      );
+    case "matching": {
+      const pairs = q.pairs ?? [];
+      const rights = pairs.map((pair) => pair.right);
+      return (
+        <>
+          {stimulus()}
+          <div className="mt-2 grid grid-cols-1 gap-6 print:grid-cols-2">
+            <ol className="space-y-1.5">
+              {pairs.map((pair, i) => (
+                <li key={`${pair.left}-${i}`} className="flex gap-2">
+                  <Blank width="w-8" />
+                  <span>
+                    {i + 1}. <MathText text={pair.left} />
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <ol className="space-y-1.5">
+              {rights.map((r, i) => (
+                <li key={`${r}-${i}`}>
+                  <span className="font-semibold">{examOptionLabel(i, options.optionCase)}.</span>{" "}
+                  <MathText text={r} />
+                </li>
+              ))}
+            </ol>
+          </div>
+        </>
       );
     }
     case "word-bank":
       return (
         <div className="mt-2">
+          {stimulus()}
           {!!q.wordBank?.length && (
             <p className="border border-foreground/50 px-3 py-2 text-[11px] leading-relaxed print:border-black/50">
               <span className="font-semibold">Word bank: </span>
@@ -214,11 +337,227 @@ function QuestionBody({
           <Lines count={Math.max(1, q.blanks?.length ?? 1)} />
         </div>
       );
+    case "passage-set":
+    case "case-set":
+    case "source-analysis":
+    case "multi-part":
+      return (
+        <>
+          {stimulus()}
+          {partsBody()}
+        </>
+      );
+    case "cloze-passage": {
+      const passage = q.stimulus ?? q.question;
+      return (
+        <div className="mt-2">
+          {stimulus(false)}
+          <p className="leading-9">
+            {passage.split("___").map((segment, i, all) => (
+              <span key={i}>
+                <MathText text={segment} />
+                {i < all.length - 1 && <Blank width="w-28" />}
+              </span>
+            ))}
+          </p>
+        </div>
+      );
+    }
+    case "table-interpretation":
+    case "chart-reading":
+    case "error-spotting":
+      return (
+        <>
+          {stimulus()}
+          {optionList(q.options ?? [])}
+        </>
+      );
+    case "assertion-reason":
+      return (
+        <div className="mt-2 space-y-2">
+          {stimulus()}
+          <p>
+            <span className="font-semibold">Assertion (A):</span>{" "}
+            <MathText text={q.assertion ?? ""} />
+          </p>
+          <p>
+            <span className="font-semibold">Reason (R):</span> <MathText text={q.reason ?? ""} />
+          </p>
+          {optionList([
+            "Both true, and the reason correctly explains the assertion",
+            "Both true, but the reason does not explain the assertion",
+            "Assertion true, reason false",
+            "Assertion false, reason true",
+            "Both false",
+          ])}
+        </div>
+      );
+    case "computation":
+      return (
+        <>
+          {stimulus()}
+          <p className="mt-3">
+            <Blank width="w-40" />
+            {q.numeric?.unit && (
+              <span className="ml-2">
+                <MathText text={q.numeric.unit} />
+              </span>
+            )}
+          </p>
+        </>
+      );
+    case "sentence-correction":
+    case "short-response":
+    case "essay":
+      return (
+        <>
+          {stimulus()}
+          <Lines
+            count={Math.max(
+              options.answerLines,
+              q.type === "essay" ? 10 : q.type === "short-response" ? 4 : 2,
+            )}
+          />
+          {!!q.rubric?.length && (
+            <ul className="mt-2 list-disc pl-5 text-[0.85em] opacity-80">
+              {q.rubric.map((r, i) => (
+                <li key={i}>
+                  <MathText text={r.criterion} /> [{r.points}]
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      );
+    case "diagram-labelling": {
+      // Label bank shuffled (seeded, non-identity) so it never lines up
+      // with the left-hand rows in canonical order.
+      const labels = shuffleDisplayList(
+        (q.pairs ?? []).map((pair) => pair.right),
+        `${q.id}-labels`,
+      );
+      return (
+        <div className="mt-2 space-y-3">
+          {stimulus()}
+          {!!labels.length && (
+            <p className="border border-foreground/50 px-3 py-2 print:border-black/50">
+              <span className="font-semibold">Labels: </span>
+              {labels.map((label, i) => (
+                <span key={`${label}-${i}`}>
+                  {i > 0 && " · "}
+                  <MathText text={label} />
+                </span>
+              ))}
+            </p>
+          )}
+          {(q.pairs ?? []).map((pair, i) => (
+            <p key={`${pair.left}-${i}`}>
+              <span className="font-semibold">
+                <MathText text={pair.left} />
+              </span>{" "}
+              <Blank width="w-48" />
+            </p>
+          ))}
+        </div>
+      );
+    }
+    case "odd-one-out":
+      return (
+        <>
+          {stimulus()}
+          {optionList(q.options ?? [])}
+          <p className="mt-3 font-medium">Justify your choice:</p>
+          <Lines count={2} />
+        </>
+      );
+    case "two-tier":
+      return (
+        <div className="mt-2 space-y-4">
+          {stimulus()}
+          {optionList(q.options ?? [])}
+          {q.tier2 && (
+            <div>
+              <p className="font-medium">
+                <MathText text={q.tier2.question} />
+              </p>
+              {optionList(q.tier2.options)}
+            </div>
+          )}
+        </div>
+      );
+    case "confidence-mc":
+      return (
+        <>
+          {stimulus()}
+          {optionList(q.options ?? [])}
+          <p className="mt-3 tracking-wide">
+            Confidence: <span className="mr-4">◯ Guessing</span>
+            <span className="mr-4">◯ Fairly sure</span>
+            <span>◯ Certain</span>
+          </p>
+        </>
+      );
+    case "grid-selection":
+      return (
+        <>
+          {stimulus()}
+          {q.grid && (
+            <table className="mt-2 border-collapse text-[0.9em]">
+              <thead>
+                <tr>
+                  <th className="border border-foreground/40 px-2 py-1 print:border-black/40" />
+                  {q.grid.columns.map((col) => (
+                    <th
+                      key={col}
+                      className="border border-foreground/40 px-2 py-1 font-semibold print:border-black/40"
+                    >
+                      <MathText text={col} />
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {q.grid.rows.map((row) => (
+                  <tr key={row}>
+                    <th className="border border-foreground/40 px-2 py-1 text-left font-semibold print:border-black/40">
+                      <MathText text={row} />
+                    </th>
+                    {q.grid!.columns.map((col) => (
+                      <td
+                        key={col}
+                        className="border border-foreground/40 px-4 py-2 text-center print:border-black/40"
+                      >
+                        ☐
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      );
+    case "practical-task":
+      return (
+        <div className="mt-2 space-y-2">
+          {stimulus()}
+          {(q.checklist ?? []).map((item, i) => (
+            <p key={i}>
+              ☐ <MathText text={item.step} /> <span className="opacity-60">[{item.points}]</span>
+            </p>
+          ))}
+        </div>
+      );
     case "fill-blank":
     case "short-answer":
     case "flashcard":
     default:
-      return <Lines count={options.answerLines} />;
+      return (
+        <>
+          {stimulus()}
+          {q.parts?.length ? partsBody() : <Lines count={options.answerLines} />}
+        </>
+      );
   }
 }
 
@@ -245,11 +584,7 @@ export function ExamPaper({
     options.orientation ?? "portrait",
     options.customPaper,
   );
-  const margins = resolvePrintMargins(
-    options.margins,
-    undefined,
-    PRINT_MARGIN_HALF_INCH_MM,
-  );
+  const margins = resolvePrintMargins(options.margins, undefined, PRINT_MARGIN_HALF_INCH_MM);
   const totalMarks = questions.length * Math.max(0, options.pointsPerQuestion);
   const gap = options.spacing === "compact" ? "space-y-4" : "space-y-7";
   // A chosen point size wins; otherwise the historic small/normal/large
@@ -270,6 +605,7 @@ export function ExamPaper({
   const skin = paperThemeVars(options.theme, options.palette);
   const theme = skin.theme;
   const themed = options.theme !== "classic";
+  const classic = skin.theme.id === "classic";
   const themeStyle = {
     // One font: the paper always renders in the default Knowly font,
     // whatever theme is picked — the theme still owns colours, accents
@@ -280,7 +616,11 @@ export function ExamPaper({
     fontFamily: DEFAULT_DOCUMENT_FONT,
     ...documentThemeStyle(skin.theme.id, "paper", skin.accent),
     "--document-body-font": DEFAULT_DOCUMENT_FONT,
-    "--document-heading-font": DEFAULT_DOCUMENT_FONT,
+    "--document-heading-font": documentHeadingFont(skin.theme.id), // classic keeps Space Grotesk (Paper & Ink)
+    // Raw palette accent: borders/blocks only. Accent TEXT (masthead,
+    // Total, question numbers) reads --document-accent, which
+    // documentThemeStyle deepens to AA on the paper surfaces — the
+    // raw mustard accent measured 3.78:1 as small text (round 4).
     "--exam-accent": skin.accent,
     "--exam-soft": skin.soft,
     "--exam-border": skin.border,
@@ -306,10 +646,12 @@ export function ExamPaper({
       questions.map((q) => {
         const display = shuffleQuestionDisplay(q, q.id);
         const perm =
-          display === q ||
-          (q.type !== "multiple-choice" && q.type !== "multiple-select")
+          display === q || (q.type !== "multiple-choice" && q.type !== "multiple-select")
             ? null
-            : seededShuffle((q.options ?? []).map((_, i) => i), q.id);
+            : seededShuffle(
+                (q.options ?? []).map((_, i) => i),
+                q.id,
+              );
         return { original: q, display, perm };
       }),
     [questions],
@@ -332,8 +674,8 @@ export function ExamPaper({
         <div
           className={cn(
             "exam-masthead mb-5 flex items-center justify-between gap-3 border-b-2 pb-2 text-[0.68em] font-bold uppercase tracking-[0.2em]",
-            themed
-              ? "border-[var(--exam-accent)] text-[var(--exam-accent)]"
+            themed || classic
+              ? "border-[var(--exam-accent)] text-[var(--document-accent)]"
               : "border-slate-300 text-slate-500",
           )}
         >
@@ -344,7 +686,7 @@ export function ExamPaper({
       <div
         className={cn(
           "exam-heading border-b-2 pb-4",
-          themed ? "border-[var(--exam-accent)]" : "border-slate-300",
+          themed || classic ? "border-[var(--exam-accent)]" : "border-slate-300",
         )}
       >
         <div
@@ -379,7 +721,7 @@ export function ExamPaper({
               <p
                 className={cn(
                   "font-semibold",
-                  themed ? "text-[var(--exam-accent)]" : "text-slate-700",
+                  themed || classic ? "text-[var(--document-accent)]" : "text-slate-700",
                 )}
               >
                 Total: ____ / {totalMarks} marks
@@ -453,7 +795,7 @@ export function ExamPaper({
               <span
                 className={cn(
                   "exam-question-number shrink-0 font-bold",
-                  themed && "text-[var(--exam-accent)]",
+                  themed && "text-[var(--document-accent)]",
                 )}
               >
                 {examQuestionLabel(i, options.numberStyle)}
@@ -506,7 +848,7 @@ export function ExamPaper({
       </ol>
 
       {options.footerText?.trim() && (
-        <footer className="exam-footer mt-10 flex items-center justify-between gap-3 border-t border-slate-200 pt-3 text-[0.72em] text-slate-500">
+        <footer className="exam-footer mt-10 flex items-center justify-between gap-3 border-t pt-3 text-[0.72em]" style={{ borderColor: "var(--document-ink-25)", color: "var(--document-muted)", fontFamily: "var(--document-mono-font)" }}>
           <span>{options.footerText}</span>
           <span>{options.title || "Practice Exam"}</span>
         </footer>

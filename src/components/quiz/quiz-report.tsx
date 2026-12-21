@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatDuration, TYPE_LABELS } from "@/lib/answers";
 import { MathText } from "@/components/math/math-text";
 import { gradeFor } from "@/lib/gamification";
-import { displayAnswer, parseMultipleSelect } from "@/lib/interactive";
+import { displayAnswer, displayResponse } from "@/lib/interactive";
 import { cn } from "@/lib/utils";
 import type { AnswerRecord, QuizResult } from "@/lib/types";
 import { useKnowly } from "@/store/knowly";
@@ -135,10 +135,11 @@ export function QuizReport({
           : a.correct
             ? `CORRECT${a.overridden ? " (marked as right)" : ""}`
             : "WRONG";
-        const given =
-          a.given && a.type === "multiple-select"
-            ? parseMultipleSelect(a.given).join(", ")
-            : a.given;
+        // Pass the question like ReviewRow does: its pools disambiguate
+        // legacy raw-join responses, which the codec reading alone
+        // mis-decodes (e.g. an ordering item literally \|x\|).
+        const question = questions.find((candidate) => candidate.id === a.questionId);
+        const given = a.given ? displayResponse(a.type, a.given, question) : a.given;
         return `  ${i + 1}. [${status}] ${TYPE_LABELS[a.type]} · ${a.difficulty}${a.concept ? ` · ${a.concept}` : ""} · ${(a.timeMs / 1000).toFixed(1)}s${given ? ` · answered "${given}"` : ""}`;
       }),
     ].filter((l) => l !== "");
@@ -474,8 +475,7 @@ function ReviewRow({
   const q = state.decks
     .find((d) => d.id === a.deckId)
     ?.questions.find((x) => x.id === a.questionId);
-  const given =
-    a.given && a.type === "multiple-select" ? parseMultipleSelect(a.given).join(", ") : a.given;
+  const given = a.given ? displayResponse(a.type, a.given, q) : a.given;
   return (
     <li
       className={cn(

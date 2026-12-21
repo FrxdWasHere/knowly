@@ -15,9 +15,10 @@ import { MathText } from "@/components/math/math-text";
 import { checkAnswer, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
-import { allCourseQuestions, allLessons } from "@/lib/courses";
+import { allCourseQuestions, allLessons, validAssessmentAnswers } from "@/lib/courses";
 import { xpForAnswer } from "@/lib/gamification";
 import { gradeFromOutcome } from "@/lib/srs";
+import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import { createId } from "@/lib/id";
 import { useKnowly } from "@/store/knowly";
 import type { CourseAssessmentResult, Question } from "@/lib/types";
@@ -57,8 +58,13 @@ function CourseQuizPage() {
   const selected = assessment ? assessmentList.find((item) => item.id === assessment) : undefined;
   const questions = useMemo(() => {
     if (!course) return [];
-    if (selected) return selected.questions;
-    return allCourseQuestions(course);
+    const pool = selected ? selected.questions : allCourseQuestions(course);
+    // Self-marked types (short-response/essay/practical-task) never enter
+    // this binary-scored quiz: checkAnswer would auto-fail an essay and
+    // similarity-grade a short response, moving score, SRS and XP on a
+    // rubric item. They belong in a proper exam, where self-marking exists
+    // (quiz-engine treatment, CodeRabbit PR #94).
+    return pool.filter((q) => !isSelfMarkedQuestionType(q.type));
   }, [course, selected]);
 
   const [index, setIndex] = useState(0);
@@ -76,6 +82,19 @@ function CourseQuizPage() {
   const timeLimitSeconds = selected?.timeLimitMinutes
     ? Math.max(1, Math.round(selected.timeLimitMinutes * 60))
     : null;
+  // The current question may be absent (empty filtered pool, or the pool
+  // shrank under the cursor on reload) — every hook must still run in the
+  // same order, so this memo lives above the conditional returns below.
+  const current = questions[index] as Question | undefined;
+  // One shuffled display copy per question per attempt: multiple-choice
+  // options render from this, and multiple-select gets the same order via
+  // InteractiveQuestion. Grading is by option text (checkAnswer in
+  // submit), so the display copy grades identically.
+  const displayQuestion = useMemo(
+    () => (current ? shuffleQuestionChoices(current) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [current?.id, index, attempt],
+  );
 
   useEffect(() => {
     if (!course || !questions.length || !timeLimitSeconds || result) {
@@ -124,7 +143,7 @@ function CourseQuizPage() {
       <AppPage>
         <PageHeader
           title={selected?.title || "Course quiz"}
-          description="No questions are available in this assessment yet."
+          description="No auto-graded questions are available in this assessment yet. Self-marked questions (short response, essay, practical task) are marked in a proper exam instead."
           action={
             <>
               <Button asChild variant="outline">
@@ -144,27 +163,23 @@ function CourseQuizPage() {
   }
 
   const total = questions.length;
-  const current = questions[index];
-  // One shuffled display copy per question per attempt: multiple-choice
-  // options render from this, and multiple-select gets the same order via
-  // InteractiveQuestion. Grading is by option text (checkAnswer in
-  // submit), so the display copy grades identically.
-  const displayQuestion = useMemo(
-    () => shuffleQuestionChoices(current),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [current.id, index, attempt],
-  );
-  const interactive = isInteractive(current.type);
-  const canSubmit = interactive
-    ? isInteractiveComplete(current, value)
-    : ["flashcard"].includes(current.type)
-      ? true
-      : value.trim().length > 0;
+  const interactive = current ? isInteractive(current.type) : false;
+  const canSubmit = !current
+    ? false
+    : interactive
+      ? isInteractiveComplete(current, value)
+      : ["flashcard"].includes(current.type)
+        ? true
+        : value.trim().length > 0;
 
   const finishAssessment = (
-    finalAnswers: { question: Question; given: string; correct: boolean }[],
+    submittedAnswers: { question: Question; given: string; correct: boolean }[],
     timedOut = false,
   ) => {
+    // Tally only answers to questions still in the current pool: a
+    // same-id pool shrink mid-attempt (e.g. a cloud-sync state
+    // replacement) must not record score > total / percentage > 100.
+    const finalAnswers = validAssessmentAnswers(submittedAnswers, questions);
     const score = finalAnswers.filter((answer) => answer.correct).length;
     const percentage = Math.round((score / total) * 100);
     const passingScore = selected?.passingScore ?? 80;
@@ -252,6 +267,7 @@ function CourseQuizPage() {
   };
 
   const submit = (forced?: boolean) => {
+    if (!current) return;
     const correct = forced ?? checkAnswer(current, value);
     const nextAnswers = [...answers, { question: current, given: value, correct }];
     if (index + 1 < total) {
@@ -264,7 +280,7 @@ function CourseQuizPage() {
   };
 
   autoFinishRef.current = () => {
-    const currentCorrect = canSubmit ? checkAnswer(current, value) : false;
+    const currentCorrect = current && canSubmit ? checkAnswer(current, value) : false;
     const remaining = questions.slice(index).map((question, offset) => ({
       question,
       given: offset === 0 ? value : "",
@@ -349,6 +365,29 @@ function CourseQuizPage() {
               </Link>
             </Button>
           </div>
+        </div>
+      </AppPage>
+    );
+  }
+
+  if (!current || !displayQuestion) {
+    // The pool shrank under the cursor (e.g. questions changed on reload):
+    // say so instead of rendering a question that is no longer there.
+    return (
+      <AppPage>
+        <PageHeader
+          title={selected?.title || "Course quiz"}
+          description="This assessment changed while you were taking it, and the current question is no longer available."
+          action={
+            <Button asChild variant="outline">
+              <Link to="/courses/$courseId" params={{ courseId: course.id }}>
+                <ArrowLeft className="size-4" /> Back to course
+              </Link>
+            </Button>
+          }
+        />
+        <div className="empty-state p-10! text-sm">
+          Head back to the course and start the assessment again.
         </div>
       </AppPage>
     );

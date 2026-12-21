@@ -39,9 +39,10 @@ import { QuestionRationales } from "@/components/questions/question-rationales";
 import { QuestionTutorPanel } from "@/components/questions/question-tutor-panel";
 import { MathKeypad, MathText } from "@/components/math/math-text";
 import { useKnowly } from "@/store/knowly";
+import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import { useCoarsePointer } from "@/hooks/use-mobile";
 import { checkAnswer, questionFeedbackExplanation, shuffleArray, TYPE_LABELS } from "@/lib/answers";
-import { displayAnswer, isInteractive, parseMultipleSelect } from "@/lib/interactive";
+import { displayAnswer, displayResponse, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import {
   xpForAnswer,
@@ -133,6 +134,59 @@ type QuizFeedback = {
   skipped: boolean;
   given?: string;
 };
+
+/**
+ * Drops self-marked (rubric) questions from a saved session being resumed
+ * into this binary-scored engine, remapping pool, cursor and saved answers
+ * together: filtering the pool alone would leave `currentIndex` pointing
+ * past the end (saved [A, essay, B] at index 2 → pool [A, B], index 2) and
+ * keep an essay's answer in the binary tally. The cursor lands on the
+ * first eligible question at or after the saved position — which, when
+ * only self-marked questions trailed the answered ones (saved [A, essay]
+ * at index 1), is one past the last eligible question: that session is
+ * complete (see `savedQuizSessionComplete`), not stranded. With no
+ * exclusions the session is returned unchanged.
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper, exported for its regression test
+export function remapSavedQuizSession(session: SavedQuizSession): SavedQuizSession {
+  const pool = session.pool.filter((q) => !isSelfMarkedQuestionType(q.type));
+  if (pool.length === session.pool.length) return session;
+  const cursor = Number.isFinite(session.currentIndex)
+    ? Math.min(Math.max(0, session.currentIndex), session.pool.length)
+    : 0;
+  return {
+    ...session,
+    pool,
+    answers: session.answers.filter((a) => !isSelfMarkedQuestionType(a.type)),
+    currentIndex: session.pool.slice(0, cursor).filter((q) => !isSelfMarkedQuestionType(q.type))
+      .length,
+  };
+}
+
+/**
+ * A remapped saved session whose cursor sits past the last eligible
+ * question: every question this engine can score was already answered
+ * before saving (the rest were self-marked and dropped), so resuming
+ * finishes the quiz with the saved tally instead of dead-ending on the
+ * empty-pool message. An all-self-marked pool is not complete — there
+ * is no binary tally to record.
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper, exported for its regression test
+export function savedQuizSessionComplete(session: SavedQuizSession): boolean {
+  return session.pool.length > 0 && session.currentIndex >= session.pool.length;
+}
+
+/**
+ * Whether the total-time limit may finish the attempt. An empty pool —
+ * a saved all-self-marked quiz remapped to nothing — has no binary
+ * tally to record, so its timer must never finish it into an empty 0%
+ * result that deletes the saved quiz (CodeRabbit PR #94 round 3).
+ * Nonempty pools keep timeout completion.
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper, exported for its regression test
+export function totalTimeoutMayFinish(poolLength: number): boolean {
+  return poolLength > 0;
+}
 
 export function QuizEngine({
   exam = false,
@@ -247,7 +301,13 @@ export function QuizEngine({
         : base;
   });
 
-  const [pool, setPool] = useState<Question[]>(duel?.questions ?? mock?.questions ?? []);
+  // Self-marked (rubric) types never enter this binary-scored engine,
+  // whatever pool a duel/mock/resume hands it (CodeRabbit PR #94, A4).
+  const binaryPool = (questions: Question[]) =>
+    questions.filter((q) => !isSelfMarkedQuestionType(q.type));
+  const [pool, setPool] = useState<Question[]>(() =>
+    binaryPool(duel?.questions ?? mock?.questions ?? []),
+  );
   const [result, setResult] = useState<QuizResult | null>(null);
   const [resumeSession, setResumeSession] = useState<SavedQuizSession | null>(null);
   // Feature 125 — retry-incorrect context: the original result the retry
@@ -293,7 +353,7 @@ export function QuizEngine({
     return selected.flatMap((d) =>
       d.questions
         .filter((q) => isCardActive(d, q.id))
-        .filter((q) => config.types.includes(q.type))
+        .filter((q) => config.types.includes(q.type) && !isSelfMarkedQuestionType(q.type))
         .filter((q) => config.difficulties.includes(q.difficulty))
         .filter((q) => !config.bookmarkedOnly || d.bookmarks.includes(q.id))
         .map((q) => ({ ...q, deckId: d.id })),
@@ -301,7 +361,7 @@ export function QuizEngine({
   }, [config.bookmarkedOnly, config.deckIds, config.difficulties, config.types, decks]);
 
   const start = (questions?: Question[]) => {
-    const base = questions ?? availableQuestions;
+    const base = binaryPool(questions ?? availableQuestions);
     const ordered = config.pauseAfterSubtopic
       ? groupQuestionsBySubtopic(base, deckSubjects, config.shuffle)
       : config.shuffle
@@ -313,9 +373,12 @@ export function QuizEngine({
   };
 
   const resume = (session: SavedQuizSession) => {
-    setConfig(session.config);
-    setResumeSession(session);
-    setPool(session.pool);
+    // Pool, cursor and saved answers are remapped together so dropping
+    // self-marked questions cannot strand the cursor out of range.
+    const remapped = remapSavedQuizSession(session);
+    setConfig(remapped.config);
+    setResumeSession(remapped);
+    setPool(remapped.pool);
     setPhase("running");
   };
 
@@ -784,27 +847,29 @@ export function QuizEngine({
               Question types
             </h2>
             <div className="flex flex-wrap gap-2">
-              {questionTypes.map((t) => (
-                <button
-                  key={t}
-                  aria-pressed={config.types.includes(t)}
-                  onClick={() =>
-                    toggle(
-                      "types",
-                      config.types.includes(t)
-                        ? config.types.filter((x) => x !== t)
-                        : [...config.types, t as QuestionType],
-                    )
-                  }
-                  className={cn(
-                    "press min-h-[44px] rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium transition-paper hover:border-primary/50 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                    config.types.includes(t) &&
-                      "border-primary/60 bg-primary/10 font-semibold text-primary shadow-sheet",
-                  )}
-                >
-                  {TYPE_LABELS[t]}
-                </button>
-              ))}
+              {questionTypes
+                .filter((t) => !isSelfMarkedQuestionType(t as QuestionType))
+                .map((t) => (
+                  <button
+                    key={t}
+                    aria-pressed={config.types.includes(t)}
+                    onClick={() =>
+                      toggle(
+                        "types",
+                        config.types.includes(t)
+                          ? config.types.filter((x) => x !== t)
+                          : [...config.types, t as QuestionType],
+                      )
+                    }
+                    className={cn(
+                      "press min-h-[44px] rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium transition-paper hover:border-primary/50 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                      config.types.includes(t) &&
+                        "border-primary/60 bg-primary/10 font-semibold text-primary shadow-sheet",
+                    )}
+                  >
+                    {TYPE_LABELS[t]}
+                  </button>
+                ))}
             </div>
           </div>
 
@@ -1158,11 +1223,11 @@ function QuizFeedbackPanel({
                 <p className="text-muted-foreground">
                   Your answer:{" "}
                   <MathText
-                    text={
-                      feedback.question.type === "multiple-select"
-                        ? parseMultipleSelect(feedback.given).join(", ")
-                        : feedback.given
-                    }
+                    text={displayResponse(
+                      feedback.question.type,
+                      feedback.given,
+                      feedback.question,
+                    )}
                   />
                 </p>
               )}
@@ -1375,12 +1440,18 @@ function QuizRun({
       committedIndex.current = index;
       // Flashcards are self-graded ("Got it / Missed it") and never routed
       // through checkAnswer, which must never auto-pass them.
+      // Self-marked rubric types are excluded from every pool above;
+      // if one still arrives (a stale saved session), it is recorded
+      // ungraded — no heart, no SRS lapse, no XP — never as a wrong
+      // answer checkAnswer was guaranteed to produce.
+      const ungraded = isSelfMarkedQuestionType(question.type);
+      const effectiveSkipped = skipped || ungraded;
       const correct =
-        !skipped &&
+        !effectiveSkipped &&
         (question.type === "flashcard"
           ? selfGradedCorrect === true
           : given !== null && checkAnswer(question, given));
-      const nextHearts = !exam && !correct ? Math.max(0, hearts - 1) : hearts;
+      const nextHearts = !exam && !correct && !ungraded ? Math.max(0, hearts - 1) : hearts;
       const record: AnswerRecord = {
         questionId: question.id,
         deckId: (question as Question & { deckId?: string }).deckId ?? "",
@@ -1388,7 +1459,7 @@ function QuizRun({
         difficulty: question.difficulty,
         concept: question.concept,
         correct,
-        skipped,
+        skipped: effectiveSkipped,
         timeMs: Date.now() - questionStart.current,
         given: given ?? undefined,
       };
@@ -1396,7 +1467,7 @@ function QuizRun({
       // a quiz/exam stops being due. Skips leave the card untouched.
       // Speed only counts as "easy" for recall types without a hint (#28).
       const grade = gradeFromOutcome(
-        skipped ? "skip" : correct ? "correct" : "incorrect",
+        effectiveSkipped ? "skip" : correct ? "correct" : "incorrect",
         record.timeMs,
         { type: question.type, hintUsed: eliminated.length > 0 || showHintText },
       );
@@ -1420,19 +1491,19 @@ function QuizRun({
         }
       }
       const gained = config.xpEnabled ? xpForAnswer(record, combo) : 0;
-      const nextCombo = correct ? combo + 1 : 0;
+      const nextCombo = ungraded ? combo : correct ? combo + 1 : 0;
       const nextAnswers = [...answers, record];
       const questionFeedback: QuizFeedback = {
         question,
         correct,
-        skipped,
+        skipped: effectiveSkipped,
         given: given ?? undefined,
       };
       setAnswers(nextAnswers);
       setCombo(nextCombo);
       setBestCombo((b) => Math.max(b, nextCombo));
       setXp((x) => x + gained);
-      if (!exam && !correct) setHearts(nextHearts);
+      if (!exam && !correct && !ungraded) setHearts(nextHearts);
 
       const advance = () => {
         if (config.feedbackOnNextQuestion) setPreviousFeedback(questionFeedback);
@@ -1490,7 +1561,7 @@ function QuizRun({
 
       if (config.feedbackOnNextQuestion) {
         advance();
-      } else if (config.instantFeedback && !skipped) {
+      } else if (config.instantFeedback && !effectiveSkipped) {
         setFeedback(questionFeedback);
         if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
         advanceTimer.current = window.setTimeout(advance, 1400);
@@ -1572,8 +1643,28 @@ function QuizRun({
     if (questionElapsed / 1000 >= perQuestionSeconds) commit(null, true);
   }, [commit, perQuestionSeconds, feedback, outOfHearts, questionElapsed]);
 
+  // Resumed a session whose eligible questions were all answered before
+  // saving (only self-marked ones trailed them and dropped out on
+  // remap): finish with the saved tally rather than showing the
+  // empty-pool message for a quiz that is already done.
+  const resumedComplete = initialSession ? savedQuizSessionComplete(initialSession) : false;
+  const resumedFinishRef = useRef(false);
   useEffect(() => {
-    if (!totalMinutes) return;
+    if (!resumedComplete || !initialSession || resumedFinishRef.current) return;
+    resumedFinishRef.current = true;
+    onFinish(
+      initialSession.answers,
+      initialSession.totalElapsedMs,
+      initialSession.bestCombo,
+      initialSession.xp,
+      0,
+    );
+  }, [initialSession, onFinish, resumedComplete]);
+
+  useEffect(() => {
+    // A completed resume already finished above; do not record it twice.
+    // An empty remapped pool is never finished by the timer either.
+    if (!totalMinutes || resumedComplete || !totalTimeoutMayFinish(pool.length)) return;
     if (elapsed / 60000 >= totalMinutes) {
       // Timeout completes the attempt over the whole pool: the unanswered
       // remainder counts as incorrect, so a 2-of-30-answered timeout
@@ -1587,7 +1678,7 @@ function QuizRun({
         totalHintsRef.current,
       );
     }
-  }, [answers, bestCombo, totalMinutes, elapsed, onFinish, pool, xp]);
+  }, [answers, bestCombo, totalMinutes, elapsed, onFinish, pool, resumedComplete, xp]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1668,9 +1759,23 @@ function QuizRun({
   };
 
   if (!question) {
+    // A completed resume finishes via the effect above; this only covers
+    // the paint before it fires. An empty pool from a saved session means
+    // every saved question was self-marked — say so, not "filters".
+    if (resumedComplete) {
+      return (
+        <div className="empty-state mx-auto max-w-xl p-12!">
+          <p>All done — finishing your quiz…</p>
+        </div>
+      );
+    }
     return (
       <div className="empty-state mx-auto max-w-xl p-12!">
-        <p>No questions matched your filters.</p>
+        <p>
+          {initialSession
+            ? "This saved quiz only had self-marked questions (short response, essay or practical task), which are marked against their rubric in a proper exam — there is nothing for this quiz to score."
+            : "No questions matched your filters."}
+        </p>
         <Button className="mt-4" onClick={onQuit}>
           Back to setup
         </Button>

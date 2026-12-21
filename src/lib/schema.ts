@@ -23,6 +23,26 @@ export const questionTypes = [
   "ordering",
   "matching",
   "word-bank",
+  "passage-set",
+  "cloze-passage",
+  "table-interpretation",
+  "chart-reading",
+  "multi-part",
+  "computation",
+  "error-spotting",
+  "sentence-correction",
+  "assertion-reason",
+  "case-set",
+  "source-analysis",
+  "diagram-labelling",
+  "odd-one-out",
+  "ranking",
+  "two-tier",
+  "confidence-mc",
+  "grid-selection",
+  "short-response",
+  "essay",
+  "practical-task",
 ] as const;
 
 export const questionSchema = z.object({
@@ -42,9 +62,73 @@ export const questionSchema = z.object({
   hint: z.string().optional(),
   tags: z.array(z.string().max(200)).max(100).optional(),
   items: z.array(z.string().max(5000)).max(100).optional(),
-  pairs: z.array(z.object({ left: z.string(), right: z.string() })).optional(),
+  pairs: z
+    .array(z.object({ left: z.string().max(5000), right: z.string().max(5000) }))
+    .max(100)
+    .optional(),
   blanks: z.array(z.string().max(5000)).max(100).optional(),
   wordBank: z.array(z.string().max(5000)).max(200).optional(),
+  stimulus: z.string().max(50000).optional(),
+  stimulusTable: z
+    .object({
+      columns: z.array(z.string().max(500)).max(20),
+      rows: z.array(z.array(z.string().max(2000)).max(20)).max(100),
+    })
+    .optional(),
+  stimulusChart: z
+    .object({
+      chartType: z.enum(["bar", "line", "pie"]),
+      labels: z.array(z.string().max(500)).max(50),
+      values: z.array(z.number().finite()).max(50),
+      unit: z.string().max(100).optional(),
+    })
+    .optional(),
+  numeric: z
+    .object({
+      value: z.number().finite(),
+      tolerance: z.number().finite().min(0).optional(),
+      unit: z.string().max(100).optional(),
+    })
+    .optional(),
+  rubric: z
+    .array(z.object({ criterion: z.string().max(2000), points: z.number().positive().max(1000) }))
+    .max(50)
+    .optional(),
+  parts: z
+    .array(
+      z.object({
+        id: z.string().max(200).optional(),
+        label: z.string().max(50),
+        question: z.string().max(20000),
+        answer: z.string().max(20000),
+        options: z.array(z.string().max(5000)).max(50).optional(),
+        points: z.number().positive().max(1000).optional(),
+      }),
+    )
+    .max(50)
+    .optional(),
+  points: z.number().positive().max(1000).optional(),
+  assertion: z.string().max(20000).optional(),
+  reason: z.string().max(20000).optional(),
+  diagram: z.string().max(20000).optional(),
+  grid: z
+    .object({
+      rows: z.array(z.string().max(500)).min(1).max(50),
+      columns: z.array(z.string().max(500)).min(1).max(50),
+      correct: z.array(z.string().max(1000)).min(1).max(2500),
+    })
+    .optional(),
+  checklist: z
+    .array(z.object({ step: z.string().max(2000), points: z.number().positive().max(1000) }))
+    .max(100)
+    .optional(),
+  tier2: z
+    .object({
+      question: z.string().max(20000),
+      options: z.array(z.string().max(5000)).min(2).max(50),
+      answer: z.string().max(5000),
+    })
+    .optional(),
   tutor: z
     .object({
       simple: z.string().optional(),
@@ -57,6 +141,15 @@ export const questionSchema = z.object({
 });
 
 type RawQuestion = z.infer<typeof questionSchema>;
+
+/** The fixed verdicts an assertion-reason answer must use (input + print offer exactly these). */
+export const ASSERTION_REASON_VERDICTS = [
+  "Both true, and the reason correctly explains the assertion",
+  "Both true, but the reason does not explain the assertion",
+  "Assertion true, reason false",
+  "Assertion false, reason true",
+  "Both false",
+] as const;
 
 /** Turns a validated raw payload into a Question, collecting per-type problems. */
 function buildQuestion(
@@ -245,6 +338,145 @@ function buildQuestion(
       }
       break;
     }
+    case "passage-set":
+    case "case-set":
+    case "source-analysis":
+    case "multi-part": {
+      if (!q.parts || q.parts.length < 2)
+        errors.push(`questions[${i}]: ${q.type} questions need at least 2 parts.`);
+      if (
+        (q.type === "passage-set" || q.type === "source-analysis" || q.type === "case-set") &&
+        !q.stimulus?.trim()
+      )
+        errors.push(`questions[${i}]: ${q.type} questions need a stimulus (passage/source/case).`);
+      (q.parts ?? []).forEach((part, pi) => {
+        if (!part.answer.trim())
+          errors.push(
+            `questions[${i}]: part ${part.label || pi + 1} is missing its correct answer.`,
+          );
+        else if (part.options?.length && !part.options.includes(part.answer))
+          errors.push(
+            `questions[${i}]: part ${part.label || pi + 1}'s correct answer isn't one of its options.`,
+          );
+      });
+      answer = (q.parts ?? []).map((part) => part.answer).join(" | ");
+      break;
+    }
+    case "cloze-passage": {
+      const slots = countBlanks(q.stimulus ?? q.question);
+      if (!q.blanks?.length || slots !== q.blanks.length)
+        errors.push(
+          `questions[${i}]: cloze-passage needs one blank answer per ___ (${slots} blanks, ${q.blanks?.length ?? 0} answers).`,
+        );
+      else answer = serializeWordBank(q.blanks);
+      break;
+    }
+    case "table-interpretation":
+    case "chart-reading":
+    case "error-spotting":
+    case "odd-one-out":
+    case "confidence-mc": {
+      if (!q.options || q.options.length < 2)
+        errors.push(`questions[${i}]: ${q.type} questions need at least 2 options.`);
+      else if (!q.options.includes(answer))
+        errors.push(`questions[${i}]: the correct answer isn't one of the options you listed.`);
+      if (q.type === "table-interpretation" && !q.stimulusTable)
+        errors.push(`questions[${i}]: table-interpretation needs a stimulusTable.`);
+      if (q.type === "chart-reading" && !q.stimulusChart)
+        errors.push(`questions[${i}]: chart-reading needs a stimulusChart.`);
+      break;
+    }
+    case "computation": {
+      if (!q.numeric)
+        errors.push(
+          `questions[${i}]: computation questions need numeric {value, tolerance, unit}.`,
+        );
+      else answer = String(q.numeric.value);
+      break;
+    }
+    case "assertion-reason": {
+      if (!q.assertion?.trim() || !q.reason?.trim())
+        errors.push(`questions[${i}]: assertion-reason needs both assertion and reason.`);
+      if (!ASSERTION_REASON_VERDICTS.includes(answer as (typeof ASSERTION_REASON_VERDICTS)[number]))
+        errors.push(
+          `questions[${i}]: assertion-reason answer must be exactly one of: ${ASSERTION_REASON_VERDICTS.join(" / ")}.`,
+        );
+      break;
+    }
+    case "diagram-labelling": {
+      if (!q.pairs || q.pairs.length < 2)
+        errors.push(`questions[${i}]: diagram-labelling needs at least 2 label pairs.`);
+      else if (q.pairs.some((p) => !p.left.trim() || !p.right.trim()))
+        errors.push(
+          `questions[${i}]: every diagram label needs both the prompt side and the label filled in.`,
+        );
+      else if (new Set(q.pairs.map((p) => p.left.trim().toLowerCase())).size !== q.pairs.length)
+        errors.push(
+          `questions[${i}]: diagram-labelling pairs must have unique prompt sides — responses are keyed by them.`,
+        );
+      else if (new Set(q.pairs.map((p) => p.right.trim().toLowerCase())).size !== q.pairs.length)
+        errors.push(`questions[${i}]: diagram-labelling pairs must have unique labels.`);
+      else answer = serializeMatching(q.pairs);
+      break;
+    }
+    case "ranking": {
+      if (!q.items || q.items.length < 3)
+        errors.push(`questions[${i}]: ranking needs at least 3 items in correct order.`);
+      else if (q.items.some((item) => !item.trim()))
+        errors.push(`questions[${i}]: ranking items cannot be blank.`);
+      else if (new Set(q.items.map((item) => item.trim().toLowerCase())).size !== q.items.length)
+        errors.push(
+          `questions[${i}]: ranking items must be unique — a repeated item can never earn full marks.`,
+        );
+      else answer = serializeOrdering(q.items);
+      break;
+    }
+    case "two-tier": {
+      if (!q.options || q.options.length < 2 || !q.options.includes(answer))
+        errors.push(`questions[${i}]: two-tier tier 1 needs options containing the answer.`);
+      if (!q.tier2 || !q.tier2.options.includes(q.tier2.answer))
+        errors.push(`questions[${i}]: two-tier needs tier2 with its answer among its options.`);
+      break;
+    }
+    case "grid-selection": {
+      if (!q.grid?.rows.length || !q.grid.columns.length || !q.grid.correct.length)
+        errors.push(`questions[${i}]: grid-selection needs grid rows, columns and correct cells.`);
+      else if (
+        [...q.grid.rows, ...q.grid.columns].some((label) => !label.trim()) ||
+        new Set(q.grid.rows.map((r) => r.trim().toLowerCase())).size !== q.grid.rows.length ||
+        new Set(q.grid.columns.map((c) => c.trim().toLowerCase())).size !== q.grid.columns.length
+      )
+        errors.push(`questions[${i}]: grid rows and columns must be non-blank and unique.`);
+      else if (new Set(q.grid.correct).size !== q.grid.correct.length)
+        errors.push(`questions[${i}]: grid correct cells must not contain duplicates.`);
+      else {
+        // Correct cells are "Row × Column" strings the grid UI generates
+        // verbatim; one outside rows × columns can never be ticked.
+        const cells = new Set(
+          q.grid.rows.flatMap((row) => q.grid!.columns.map((col) => `${row} × ${col}`)),
+        );
+        const outside = q.grid.correct.filter((cell) => !cells.has(cell));
+        if (outside.length)
+          errors.push(
+            `questions[${i}]: grid correct cell(s) ${outside.map((c) => `"${c}"`).join(", ")} aren't in the grid — use "Row × Column" with a listed row and column.`,
+          );
+        else answer = JSON.stringify(q.grid.correct);
+      }
+      break;
+    }
+    case "short-response":
+    case "essay": {
+      if (!q.rubric?.length)
+        warnings.push(`questions[${i}]: ${q.type} should carry a rubric for self-marking.`);
+      break;
+    }
+    case "practical-task": {
+      if (!q.checklist?.length)
+        errors.push(`questions[${i}]: practical-task needs a checklist of observable steps.`);
+      break;
+    }
+    case "sentence-correction":
+      break;
     default:
       break;
   }
@@ -254,7 +486,16 @@ function buildQuestion(
     q.type !== "multiple-select" &&
     q.type !== "ordering" &&
     q.type !== "matching" &&
-    q.type !== "word-bank"
+    q.type !== "word-bank" &&
+    q.type !== "passage-set" &&
+    q.type !== "case-set" &&
+    q.type !== "source-analysis" &&
+    q.type !== "multi-part" &&
+    q.type !== "cloze-passage" &&
+    q.type !== "diagram-labelling" &&
+    q.type !== "ranking" &&
+    q.type !== "grid-selection" &&
+    q.type !== "practical-task"
   ) {
     errors.push(`questions[${i}]: this ${q.type} question is missing its correct answer.`);
   }
@@ -284,9 +525,47 @@ function buildQuestion(
     pairs: q.pairs,
     blanks: q.blanks,
     wordBank: q.wordBank,
+    stimulus: q.stimulus,
+    stimulusTable: q.stimulusTable,
+    stimulusChart: q.stimulusChart,
+    numeric: q.numeric,
+    rubric: q.rubric,
+    parts: q.parts?.map((part, pi) => ({ ...part, id: part.id ?? `${id}-part-${pi + 1}` })),
+    points: q.points,
+    assertion: q.assertion,
+    reason: q.reason,
+    diagram: q.diagram,
+    grid: q.grid,
+    checklist: q.checklist,
+    tier2: q.tier2,
   };
   built.answer = canonicalAnswer(built);
   return built;
+}
+
+/**
+ * Validates a raw question list through the same schema + per-type rules as
+ * deck import. Exam import uses this so untrusted exam JSON meets the same
+ * trust boundary as decks (allowlisted fields, caps, canonical answers).
+ */
+export function validateQuestionList(rawQuestions: unknown[]): {
+  questions: Question[];
+  errors: string[];
+  warnings: string[];
+} {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const questions: Question[] = [];
+  rawQuestions.forEach((raw, i) => {
+    const parsed = questionSchema.safeParse(raw);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues)
+        errors.push(`questions[${i}].${issue.path.join(".")}: ${issue.message}`);
+      return;
+    }
+    questions.push(buildQuestion(parsed.data, i, errors, warnings, parsed.data.id || uid()));
+  });
+  return { questions, errors, warnings };
 }
 
 export const deckSchema = z.object({
@@ -759,7 +1038,10 @@ export const FIELD_DOCS: { field: string; type: string; required: boolean; note:
 
 export const questionPackSchema = z.object({
   deckTitle: z.string().optional(),
-  questions: z.array(questionSchema).min(1, "A question pack needs at least one question").max(10000),
+  questions: z
+    .array(questionSchema)
+    .min(1, "A question pack needs at least one question")
+    .max(10000),
 });
 
 export interface QuestionsValidationResult {

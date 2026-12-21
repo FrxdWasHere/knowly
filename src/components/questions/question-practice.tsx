@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MathText } from "@/components/math/math-text";
 import { checkAnswer } from "@/lib/answers";
+import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,12 @@ export function QuestionPractice({
 }) {
   const [response, setResponse] = useState("");
   const [result, setResult] = useState<boolean | null>(null);
+  // Self-marked types (short-response/essay/practical-task) are never
+  // binary-graded here: submitting reveals the rubric/checklist for the
+  // learner to mark against, and onAnswered is not called, so no SRS/XP/
+  // checkpoint record moves (quiz-engine treatment, CodeRabbit PR #94).
+  const selfMarked = isSelfMarkedQuestionType(question.type);
+  const [reviewed, setReviewed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // One shuffled display copy per question per attempt: multiple-choice
   // options render from this, and multiple-select gets the same order via
@@ -35,7 +42,12 @@ export function QuestionPractice({
   );
 
   const submit = (answer = response) => {
-    if (result !== null || !answer.trim()) return;
+    if (result !== null || reviewed || !answer.trim()) return;
+    if (selfMarked) {
+      setResponse(answer);
+      setReviewed(true);
+      return;
+    }
     const correct = checkAnswer(displayQuestion, answer);
     setResponse(answer);
     setResult(correct);
@@ -51,6 +63,7 @@ export function QuestionPractice({
   const retry = () => {
     setResponse("");
     setResult(null);
+    setReviewed(false);
     setAttempt((a) => a + 1);
   };
   const answerReady = isInteractive(displayQuestion.type)
@@ -133,8 +146,8 @@ export function QuestionPractice({
           question={displayQuestion}
           value={response}
           onChange={setResponse}
-          disabled={result !== null}
-          revealed={result !== null}
+          disabled={result !== null || reviewed}
+          revealed={result !== null || reviewed}
         />
       ) : (
         <div className="flex flex-wrap gap-2">
@@ -156,10 +169,30 @@ export function QuestionPractice({
         </div>
       )}
 
-      {isInteractive(question.type) && result === null && (
+      {isInteractive(question.type) && result === null && !reviewed && (
         <Button disabled={!answerReady} onClick={() => submit()}>
-          Check answer
+          {selfMarked ? "Reveal rubric" : "Check answer"}
         </Button>
+      )}
+
+      {reviewed && (
+        <div
+          role="status"
+          className="space-y-2 rounded-2xl border border-border bg-surface-2/40 p-4 text-sm leading-6 sm:p-5"
+        >
+          <p className="font-semibold">Self-marked — not graded here</p>
+          <p className="text-muted-foreground">
+            Mark your response against the rubric: <MathText text={displayAnswer(question)} />
+          </p>
+          {question.explanation && (
+            <p className="border-t border-border pt-2 text-muted-foreground">
+              {question.explanation}
+            </p>
+          )}
+          <Button type="button" size="sm" variant="outline" onClick={retry}>
+            <RotateCcw className="size-4" /> Try again
+          </Button>
+        </div>
       )}
 
       {result !== null && (

@@ -145,7 +145,7 @@ describe("fix #4 — multiple-select is answerable in lessons and course quizzes
 
   it("course quizzes use the shared interactive helper, not a local list", () => {
     const source = readSource("../routes/_authenticated/courses.$courseId.quiz.tsx");
-    expect(source).toContain("const interactive = isInteractive(current.type);");
+    expect(source).toContain("const interactive = current ? isInteractive(current.type) : false;");
     expect(source).not.toContain('["ordering", "matching", "word-bank"].includes(');
     // canSubmit already gates on isInteractiveComplete for interactive
     // types, so multiple-select now gets a real completeness check too.

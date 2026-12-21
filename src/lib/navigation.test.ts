@@ -24,6 +24,7 @@ const ALL_DESTINATIONS = [
   "/decks",
   "/modules",
   "/courses",
+  "/exams",
   "/library",
   "/notes",
   "/cheat-sheets",
@@ -33,6 +34,7 @@ const ALL_DESTINATIONS = [
   "/quiz",
   "/exam",
   "/print",
+  "/print?type=proper-exam",
   "/print?type=module",
   "/print?type=course",
   "/print?type=cheat-sheet",
@@ -63,8 +65,8 @@ const ALL_DESTINATIONS = [
 ];
 
 describe("sidebar navigation structure", () => {
-  it("Library holds decks, modules, courses, and the public library", () => {
-    expect(tos("Library")).toEqual(["/decks", "/modules", "/courses", "/library"]);
+  it("Library holds decks, modules, courses, exams, and the public library", () => {
+    expect(tos("Library")).toEqual(["/decks", "/modules", "/courses", "/exams", "/library"]);
   });
 
   it("every destination appears in exactly one section, none lost or orphaned", () => {
@@ -91,12 +93,7 @@ describe("sidebar navigation structure", () => {
     // Friends and the social profile live under Home, not their own section.
     // Chat is social too, so it lives under Home as well — and since
     // 5.2.3 it is also where study rooms live (no separate entry).
-    expect(tos("Home")).toEqual([
-      "/dashboard",
-      "/friends",
-      "/social-profile",
-      "/chat",
-    ]);
+    expect(tos("Home")).toEqual(["/dashboard", "/friends", "/social-profile", "/chat"]);
   });
 
   it("sidebar sections cover exactly the default-order sections", () => {
@@ -105,9 +102,10 @@ describe("sidebar navigation structure", () => {
     );
   });
 
-  it("the Print group holds the five print studios in Fred's order", () => {
+  it("the Print group holds the six print studios in Fred's order", () => {
     expect(tos("Print")).toEqual([
       "/print",
+      "/print?type=proper-exam",
       "/print?type=module",
       "/print?type=course",
       "/print?type=cheat-sheet",
@@ -122,6 +120,7 @@ describe("sidebar navigation structure", () => {
 
   it("the Print entries read in Title Case", () => {
     expect(group("Print").items.map((item) => item.label)).toEqual([
+      "Deck Print",
       "Exam Print",
       "Module Print",
       "Course Print",
@@ -130,22 +129,23 @@ describe("sidebar navigation structure", () => {
     ]);
   });
 
-  it("the sidebar highlights the print type in the URL, not always Exam Print", () => {
+  it("the sidebar highlights the print type in the URL, not always Deck Print", () => {
     const printItems = group("Print").items;
     const activeLabels = (pathname: string, search = "") =>
       printItems
         .filter((item) => isNavItemActive(item, pathname, search, printItems))
         .map((item) => item.label);
-    // Bare /print is the exam builder.
-    expect(activeLabels("/print")).toEqual(["Exam Print"]);
+    // Bare /print is the deck print builder (renamed from Exam Print, 21 Dec 2026).
+    expect(activeLabels("/print")).toEqual(["Deck Print"]);
+    expect(activeLabels("/print", "?type=proper-exam")).toEqual(["Exam Print"]);
     // Each type param highlights its own entry — and only that entry.
     expect(activeLabels("/print", "?type=module")).toEqual(["Module Print"]);
     expect(activeLabels("/print", "?type=course")).toEqual(["Course Print"]);
     expect(activeLabels("/print", "?type=cheat-sheet")).toEqual(["Cheat Sheet Print"]);
     expect(activeLabels("/print", "?type=flashcard")).toEqual(["Flashcard Print"]);
-    // An unknown type, or the reprint lock, falls back to Exam Print.
-    expect(activeLabels("/print", "?type=bogus")).toEqual(["Exam Print"]);
-    expect(activeLabels("/print", "?deckId=abc123")).toEqual(["Exam Print"]);
+    // An unknown type, or the reprint lock, falls back to Deck Print.
+    expect(activeLabels("/print", "?type=bogus")).toEqual(["Deck Print"]);
+    expect(activeLabels("/print", "?deckId=abc123")).toEqual(["Deck Print"]);
     // Other pages never highlight a print entry.
     expect(activeLabels("/decks")).toEqual([]);
     expect(activeLabels("/decks", "?type=module")).toEqual([]);

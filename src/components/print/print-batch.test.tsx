@@ -194,7 +194,7 @@ describe("density on the paper", () => {
 });
 
 describe("cover title on the default path", () => {
-  it("course cover title is white with the default options", () => {
+  it("course cover title is espresso with the default options", () => {
     const markup = renderToStaticMarkup(
       <CoursePaper
         course={testCourse()}
@@ -203,9 +203,9 @@ describe("cover title on the default path", () => {
         options={defaultCoursePrintOptions}
       />,
     );
-    // the book cover paints --cover-ink from the classic dark navy design…
-    expect(markup).toContain("--cover-ink:#ffffff");
-    // …and the title reads that var, so it prints white in default mode
+    // the book cover paints --cover-ink from the classic Paper & Ink design…
+    expect(markup).toContain("--cover-ink:#1b1610");
+    // …and the title reads that var, so it prints espresso in default mode
     expect(markup).toContain("text-[color:var(--cover-ink)]");
   });
 
@@ -615,7 +615,7 @@ describe("ported exam options — cover title alignment (course)", () => {
   });
 });
 
-describe("covers all-white by default, classic cover stays dark", () => {
+describe("covers read cover ink by default, classic is Paper & Ink", () => {
   it("course: every line on the default cover reads the cover ink", () => {
     const markup = renderToStaticMarkup(
       <CoursePaper
@@ -625,14 +625,15 @@ describe("covers all-white by default, classic cover stays dark", () => {
         options={defaultCoursePrintOptions}
       />,
     );
-    // the default cover is the classic dark navy, so its ink is white…
-    expect(markup).toContain("--cover-ink:#ffffff");
+    // the default cover is classic Paper & Ink, so its ink is espresso…
+    expect(markup).toContain("--cover-ink:#1b1610");
     // …and the stat values pin that ink explicitly instead of inheriting it
     expect(markup).toContain('tabular-nums text-[color:var(--cover-ink)]">');
     // no cover line falls back to the document ink: everything from the
     // cover-art div on is cover tokens (the measure pane before it is the
     // only place document ink classes may appear)
-    const cover = markup.slice(markup.indexOf('class="cover-art'));
+    const coverStart = markup.indexOf('class="cover-art');
+    const cover = markup.slice(coverStart, markup.indexOf("Printed study pack", coverStart));
     expect(cover).not.toContain("text-foreground");
     expect(cover).not.toContain("text-muted-foreground");
   });
@@ -641,7 +642,7 @@ describe("covers all-white by default, classic cover stays dark", () => {
     const markup = renderToStaticMarkup(
       <ModulePaper module={testModule()} decks={[]} options={defaultModulePrintOptions} />,
     );
-    expect(markup).toContain("--cover-ink:#ffffff");
+    expect(markup).toContain("--cover-ink:#1b1610");
     const cover = markup.slice(markup.indexOf('class="module-hero'));
     expect(cover).not.toContain("text-foreground");
     expect(cover).not.toContain("text-muted-foreground");
@@ -661,6 +662,32 @@ describe("covers all-white by default, classic cover stays dark", () => {
     // …and the title + contents strip read the dark document ink
     expect(markup).toContain('class="text-[2.7em] font-bold leading-[1.06] tracking-tight"');
     expect(markup).toContain("leading-snug text-foreground");
+  });
+});
+
+describe("exam accent text — contrast-adjusted token (round 4)", () => {
+  it("classic + mustard: masthead/Total text reads --document-accent, not the raw accent", () => {
+    const markup = renderToStaticMarkup(
+      <ExamPaper
+        questions={[plainQuestion]}
+        options={{
+          ...defaultExamOptions(),
+          theme: "classic",
+          palette: "mustard",
+          headerText: "Knowly",
+          showPoints: true,
+        }}
+      />,
+    );
+    // Raw mustard stays available for borders…
+    expect(markup).toContain("--exam-accent:#a9760a");
+    // …but no text site reads it (3.78:1 on classic paper); the
+    // document accent is deepened to AA by documentThemeStyle.
+    expect(markup).not.toContain("text-[var(--exam-accent)]");
+    expect(markup).toContain("text-[var(--document-accent)]");
+    const documentAccent = markup.match(/--document-accent:([^;]+);/)?.[1];
+    expect(documentAccent).toBeDefined();
+    expect(documentAccent).not.toBe("#a9760a");
   });
 });
 

@@ -49,6 +49,7 @@ import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-
 import { readableAccent } from "@/lib/print-colors";
 import {
   DEFAULT_DOCUMENT_FONT,
+  documentHeadingFont,
   documentThemeStyle,
   getDocumentThemeDesign,
 } from "@/lib/document-themes";
@@ -1260,7 +1261,7 @@ export function CoursePaper({
           /* One font: pin the theme's body/heading fonts to the default, so
              picking a theme never changes the typeface. */
           "--document-body-font": DEFAULT_DOCUMENT_FONT,
-          "--document-heading-font": DEFAULT_DOCUMENT_FONT,
+          "--document-heading-font": documentHeadingFont(skin.theme.id), // classic keeps Space Grotesk (Paper & Ink)
           /* Density slider: line and paragraph gaps below scale off this
              var, so the measure pane and the visible flow always agree. */
           "--paper-gap": spacingFactor,
@@ -2453,7 +2454,7 @@ function CompactHero({
       className="cover-art relative flex flex-col gap-4 overflow-hidden rounded-xl"
       style={{ ...coverVars(design), maxHeight: height, padding: "26px 30px" }}
     >
-      <CoverOrnament theme={theme} padX={30} accent="var(--exam-accent)" design={design} />
+      <CoverOrnament theme={theme} padX={30} accent="var(--exam-accent)" design={design} compact />
       <div className="relative flex items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-11 shrink-0 place-items-center rounded-lg border border-[color:var(--cover-line)] bg-[color:var(--cover-fill)] text-[1.4em]">

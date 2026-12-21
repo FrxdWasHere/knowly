@@ -15,6 +15,7 @@ import {
   computeRoomResults,
   formatLiveDuration,
   hasAnsweredQuestion,
+  liveRoomEligibleQuestions,
   liveRoomJoinUrl,
   liveRoomSessionKey,
   liveRoomXp,
@@ -73,6 +74,18 @@ describe("selectRoomQuestions", () => {
     expect(result.questions.map((q) => q.id).sort()).toEqual(["q-1", "q-2"]);
     expect(result.questions.every((q) => q.type !== "flashcard")).toBe(true);
     expect(result.excludedFlashcardCount).toBe(2);
+  });
+
+  it("excludes self-marked rubric types from the race (PR #94 A4)", () => {
+    const deck = [
+      question("q-1"),
+      question("essay-1", "essay"),
+      question("sr-1", "short-response"),
+      question("pt-1", "practical-task"),
+    ];
+    const result = selectRoomQuestions(deck, "seed", 10);
+    expect(result.questions.map((q) => q.id)).toEqual(["q-1"]);
+    expect(result.excludedFlashcardCount).toBe(3);
   });
 
   it("returns an empty list when the deck has only flashcards", () => {
@@ -237,8 +250,40 @@ describe("liveRoomXp (Item 65)", () => {
   });
   it("keys the once-per-room award guard by room and player", () => {
     expect(liveRoomXpAwardKey("room-1", "user-a")).toBe("knowly:live-room-xp:room-1:user-a");
-    expect(liveRoomXpAwardKey("room-1", "user-b")).not.toBe(
-      liveRoomXpAwardKey("room-1", "user-a"),
+    expect(liveRoomXpAwardKey("room-1", "user-b")).not.toBe(liveRoomXpAwardKey("room-1", "user-a"));
+  });
+});
+
+describe("CodeRabbit PR #94 round 2 (A2)", () => {
+  it("excludes exam-grade types so mixed client versions derive one sequence", () => {
+    const deck = [
+      question("q-1"),
+      question("conf-1", "confidence-mc"),
+      question("q-2", "true-false"),
+      question("rank-1", "ranking"),
+      question("odd-1", "odd-one-out"),
+      question("q-3", "matching"),
+      question("comp-1", "computation"),
+      question("fc-1", "flashcard"),
+    ];
+    const result = selectRoomQuestions(deck, "seed-mixed", 10);
+    expect(result.questions.map((entry) => entry.id).sort()).toEqual(["q-1", "q-2", "q-3"]);
+    expect(result.excludedFlashcardCount).toBe(5);
+    // A v9 participant's viewer deck retains only the pre-exam types
+    // (flashcards included, then excluded by its own selection); its
+    // pool is the same list in the same order, so the seeded sequence
+    // — and every round index — agrees with v10's.
+    const v9Pool = deck.filter(
+      (entry) =>
+        entry.type !== "flashcard" &&
+        ["multiple-choice", "true-false", "matching"].includes(entry.type),
+    );
+    expect(liveRoomEligibleQuestions(deck).map((entry) => entry.id)).toEqual(
+      v9Pool.map((entry) => entry.id),
+    );
+    const v9Sequence = selectRoomQuestions(v9Pool, "seed-mixed", 10);
+    expect(v9Sequence.questions.map((entry) => entry.id)).toEqual(
+      result.questions.map((entry) => entry.id),
     );
   });
 });

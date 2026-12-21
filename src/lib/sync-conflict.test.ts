@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildSyncConflict,
+  conflictSideCardCount,
   describeSyncConflictSide,
   mergeConflictSnapshots,
   resolveSyncConflict,
@@ -23,6 +24,7 @@ describe("describeSyncConflictSide", () => {
       "2026-12-07T00:00:00Z",
     );
     expect(side.deckCount).toBe(1);
+    expect(side.examCount).toBe(0);
     expect(side.courseCount).toBe(1);
     expect(side.sessionCount).toBe(3);
     expect(side.sizeBytes).toBeGreaterThan(0);
@@ -45,6 +47,188 @@ describe("mergeConflictSnapshots", () => {
     expect(copied?.id).not.toBe("d2");
     // Their courses/history are NOT merged — only decks copy safely.
     expect(merged.courses).toEqual(mine.courses);
+  });
+
+  it("preserves remote-only exams and their attempts (PR #94 A2)", () => {
+    const mine = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [{ id: "e1", title: "Mine" }] as never,
+      examAttempts: [{ id: "a1", examId: "e1" }] as never,
+    };
+    const theirs = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [
+        { id: "e1", title: "Theirs (same id)" },
+        { id: "e2", title: "Remote only" },
+      ] as never,
+      examAttempts: [
+        { id: "a1", examId: "e1" },
+        { id: "a2", examId: "e2" },
+        { id: "a3", examId: "e-missing" },
+      ] as never,
+    };
+    const merged = mergeConflictSnapshots(mine, theirs);
+    expect(merged.exams?.map((e) => e.id)).toEqual(["e1", "e2"]);
+    expect(merged.exams?.[0].title).toBe("Mine");
+    // a2 kept (its exam came across); a3 dropped (no such exam).
+    expect(merged.examAttempts?.map((a) => a.id)).toEqual(["a1", "a2"]);
+  });
+
+  it("restores and remaps preserved exam questions for copied decks", () => {
+    const mine = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      __knowlyPreservedExamQuestions: [
+        { container: "deck", containerId: "d1", question: { id: "q-mine", type: "essay" } },
+      ],
+    } as unknown as CloudSnapshot;
+    const theirs = {
+      decks: [
+        { id: "d1", title: "Biology", questions: [{ id: "q-legacy" }] },
+        // An old client pruned this remote-only deck's exam-grade
+        // questions; they survive only in the preserved field.
+        { id: "d2", title: "Chemistry", questions: [] },
+      ],
+      courses: [],
+      history: [],
+      __knowlyPreservedExamQuestions: [
+        { container: "deck", containerId: "d2", question: { id: "q-essay", type: "essay" } },
+        { container: "deck", containerId: "d1", question: { id: "q-shared", type: "essay" } },
+        // Deleted container / unmerged collection: stays dropped.
+        { container: "deck", containerId: "d-deleted", question: { id: "q-gone", type: "essay" } },
+        { container: "module", containerId: "m1", question: { id: "q-mod", type: "essay" } },
+      ],
+    } as unknown as CloudSnapshot;
+    const merged = mergeConflictSnapshots(mine, theirs);
+    const copied = merged.decks?.find((deck) => deck.title.startsWith("Chemistry"));
+    expect(copied?.questions.map((q) => q.id)).toEqual(["q-essay"]);
+    // The shared deck gains the preserved question it was missing.
+    expect(merged.decks?.[0].questions.map((q) => q.id)).toContain("q-shared");
+    const preserved = (
+      merged as unknown as {
+        __knowlyPreservedExamQuestions: { containerId: string; question: { id: string } }[];
+      }
+    ).__knowlyPreservedExamQuestions;
+    // Copied deck's entry is remapped to the new id so a later old-client
+    // prune can still be restored; mine's and the shared deck's entries
+    // are kept; deleted/unmerged containers are not resurrected.
+    expect(preserved).toContainEqual({
+      container: "deck",
+      containerId: copied?.id,
+      question: { id: "q-essay", type: "essay" },
+    });
+    expect(preserved.map((entry) => entry.question.id).sort()).toEqual([
+      "q-essay",
+      "q-mine",
+      "q-shared",
+    ]);
+  });
+
+  it("does not restore a preserved question still present in their shared deck (round 3)", () => {
+    // Every version-10 serialisation writes a preserved entry for each
+    // exam-grade question in the live library. Their shared deck still
+    // contains q-essay, so its entry is that routine copy — not legacy
+    // pruning — and keep-both must keep this device's copy of the deck
+    // (which intentionally omits q-essay, e.g. restored to an older
+    // library) instead of appending the question back.
+    const mine = {
+      decks: [{ id: "d1", title: "Biology", questions: [{ id: "q-legacy" }] }],
+      courses: [],
+      history: [],
+    } as unknown as CloudSnapshot;
+    const theirs = {
+      decks: [
+        {
+          id: "d1",
+          title: "Biology",
+          questions: [{ id: "q-legacy" }, { id: "q-essay", type: "essay" }],
+        },
+        // Remote-only deck an old client pruned: recovery still applies.
+        { id: "d2", title: "Chemistry", questions: [] },
+      ],
+      courses: [],
+      history: [],
+      __knowlyPreservedExamQuestions: [
+        { container: "deck", containerId: "d1", question: { id: "q-essay", type: "essay" } },
+        { container: "deck", containerId: "d2", question: { id: "q-pruned", type: "essay" } },
+      ],
+    } as unknown as CloudSnapshot;
+    const merged = mergeConflictSnapshots(mine, theirs);
+    expect(merged.decks?.[0].questions.map((q) => q.id)).toEqual(["q-legacy"]);
+    const copied = merged.decks?.find((deck) => deck.title.startsWith("Chemistry"));
+    expect(copied?.questions.map((q) => q.id)).toEqual(["q-pruned"]);
+    // The shared deck's routine entry is not carried either: carrying
+    // it would let the import's restore append q-essay anyway.
+    const preserved = (
+      merged as unknown as {
+        __knowlyPreservedExamQuestions: { containerId: string; question: { id: string } }[];
+      }
+    ).__knowlyPreservedExamQuestions;
+    expect(preserved.map((entry) => entry.question.id)).toEqual(["q-pruned"]);
+    expect(preserved[0].containerId).toBe(copied?.id);
+  });
+
+  it("does not restore from a preservation entry whose deck is gone remotely (round 4)", () => {
+    // A v9 device deleted the whole deck; its save still carries the
+    // opaque preservation entry. Their snapshot has no d1 at all, so
+    // the entry is not pruning evidence and keep-both must leave this
+    // device's retained d1 exactly as it is — neither restored into
+    // nor carried (carrying would let the import's restore append it).
+    const mine = {
+      decks: [{ id: "d1", title: "Biology", questions: [{ id: "q-legacy" }] }],
+      courses: [],
+      history: [],
+    } as unknown as CloudSnapshot;
+    const theirs = {
+      decks: [{ id: "d2", title: "Chemistry", questions: [] }],
+      courses: [],
+      history: [],
+      __knowlyPreservedExamQuestions: [
+        { container: "deck", containerId: "d1", question: { id: "q-essay", type: "essay" } },
+        { container: "deck", containerId: "d2", question: { id: "q-pruned", type: "essay" } },
+      ],
+    } as unknown as CloudSnapshot;
+    const merged = mergeConflictSnapshots(mine, theirs);
+    expect(merged.decks?.[0].questions.map((q) => q.id)).toEqual(["q-legacy"]);
+    const copied = merged.decks?.find((deck) => deck.title.startsWith("Chemistry"));
+    expect(copied?.questions.map((q) => q.id)).toEqual(["q-pruned"]);
+    const preserved = (
+      merged as unknown as {
+        __knowlyPreservedExamQuestions: { containerId: string; question: { id: string } }[];
+      }
+    ).__knowlyPreservedExamQuestions;
+    expect(preserved.map((entry) => entry.question.id)).toEqual(["q-pruned"]);
+  });
+
+  it("refuses to merge a remote snapshot from a newer state version", () => {
+    const mine = { ...snapshot([{ id: "d1", title: "Biology" }]), version: 10 };
+    const theirs = { ...snapshot([{ id: "d2", title: "Chemistry" }]), version: 11 };
+    expect(() => mergeConflictSnapshots(mine, theirs)).toThrow(/newer version of Knowly/);
+  });
+
+  it("filters malformed remote containers instead of throwing (decks: [null, valid])", () => {
+    const mine = snapshot([{ id: "d1", title: "Biology" }]);
+    const theirs = {
+      decks: [
+        null,
+        { id: "d2", title: "Chemistry", questions: [{}, {}, {}] },
+        { id: "d3", title: "Broken", questions: "not-an-array" },
+        "junk",
+      ],
+      exams: [null, { id: "e9", title: "Remote exam" }],
+      examAttempts: [null, { id: "a9", examId: "e9" }],
+    } as never as CloudSnapshot;
+    const merged = mergeConflictSnapshots(mine, theirs);
+    expect(merged.decks?.map((deck) => deck.title)).toEqual([
+      "Biology",
+      "Chemistry (from other device)",
+      "Broken (from other device)",
+    ]);
+    expect(merged.exams?.map((exam) => exam.id)).toEqual(["e9"]);
+    expect(merged.examAttempts?.map((attempt) => attempt.id)).toEqual(["a9"]);
+    // Card counting over the same malformed shape: only the valid
+    // deck's array questions count.
+    const side = describeSyncConflictSide("Other device", theirs, null);
+    expect(conflictSideCardCount(side, theirs)).toBe(3);
   });
 
   it("copies nothing when their decks are all already mine", () => {

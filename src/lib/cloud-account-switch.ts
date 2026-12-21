@@ -65,6 +65,7 @@ export interface LocalLibraryContents {
   courses?: unknown;
   modules?: unknown;
   cheatSheets?: unknown;
+  exams?: unknown;
   history?: unknown;
   results?: unknown;
   templates?: unknown;
@@ -112,6 +113,7 @@ export function isEffectivelyEmptyLibrary(
     !hasItems(contents.courses) &&
     !hasItems(contents.modules) &&
     !hasItems(contents.cheatSheets) &&
+    !hasItems(contents.exams) &&
     !hasItems(contents.history) &&
     !hasItems(contents.results) &&
     !hasItems(contents.templates) &&
@@ -145,6 +147,7 @@ export function countLibraryItems(contents: LocalLibraryContents | null | undefi
     countItems(contents.courses) +
     countItems(contents.modules) +
     countItems(contents.cheatSheets) +
+    countItems(contents.exams) +
     countItems(contents.history) +
     countItems(contents.results) +
     countItems(contents.templates) +

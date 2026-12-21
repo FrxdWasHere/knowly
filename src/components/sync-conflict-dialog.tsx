@@ -44,6 +44,10 @@ function SideCard({ side }: { side: SyncConflictSide }) {
           <dd className="font-medium tabular-nums">{side.courseCount}</dd>
         </div>
         <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Exams</dt>
+          <dd className="font-medium tabular-nums">{side.examCount}</dd>
+        </div>
+        <div className="flex justify-between gap-2">
           <dt className="text-muted-foreground">Study sessions</dt>
           <dd className="font-medium tabular-nums">{side.sessionCount}</dd>
         </div>
@@ -77,7 +81,8 @@ export function SyncConflictDialog({
           </DialogTitle>
           <DialogDescription>
             This device and another device both edited your library. A recovery backup of this
-            device&apos;s copy was saved first, so nothing is lost whichever you pick.
+            device&apos;s copy was saved first. Keep both preserves both sides&apos; decks and
+            exams; the other choices replace one side with the other.
           </DialogDescription>
         </DialogHeader>
         {conflict && (
@@ -97,7 +102,8 @@ export function SyncConflictDialog({
         </div>
         <p className="text-xs leading-5 text-muted-foreground">
           Keep both uploads this device&apos;s library with the other device&apos;s decks added as
-          &ldquo;(from other device)&rdquo; copies.
+          &ldquo;(from other device)&rdquo; copies, plus any exams and exam attempts only the other
+          device has. The other device&apos;s courses, history and settings are not merged.
         </p>
       </DialogContent>
     </Dialog>

@@ -34,7 +34,7 @@ vi.mock("@/lib/storage", () => ({
   keys: vi.fn(),
 }));
 
-import { runCloudPush, type CloudPushDeps } from "./cloud-sync";
+import { countSnapshotQuestions, runCloudPush, type CloudPushDeps } from "./cloud-sync";
 import type { CloudAppState, CloudSnapshot } from "@/lib/cloud-app-state";
 
 const localSnapshot = { decks: [] } as unknown as CloudSnapshot;
@@ -281,5 +281,44 @@ describe("runCloudPush empty-library guard (fix #1)", () => {
 
     expect(deps.replaceCloudAppState).not.toHaveBeenCalled();
     expect(deps.setNotice).not.toHaveBeenCalled();
+  });
+});
+
+describe("countSnapshotQuestions with malformed containers (CodeRabbit round 2)", () => {
+  it("counts only valid containers in array collections", () => {
+    const malformed = {
+      decks: [null, { questions: [{}, {}] }, "deck", { questions: "nope" }, undefined],
+      modules: [null, { questions: [{}] }],
+      papers: [{ questions: [{}, {}, {}] }, null, 42],
+    } as unknown as CloudSnapshot;
+    expect(countSnapshotQuestions(malformed)).toBe(6);
+    const nonArray = {
+      decks: { questions: [{}] },
+      modules: null,
+      papers: "papers",
+    } as unknown as CloudSnapshot;
+    expect(countSnapshotQuestions(nonArray)).toBe(0);
+  });
+
+  it("still pushes the repaired library when the baseline snapshot is malformed", async () => {
+    // Baseline retained from a cloud snapshot with null containers; the
+    // repaired local library must upload instead of dying in the
+    // shrink-check question counter.
+    const baseline = {
+      decks: [null, { id: "deck-1", questions: Array.from({ length: 10 }, () => ({})) }],
+      modules: [null],
+      papers: [null],
+    };
+    const repaired = {
+      decks: [{ id: "deck-1", questions: [{}] }],
+    } as unknown as CloudSnapshot;
+    const { deps } = buildHarness({
+      captureSnapshot: vi.fn(async () => repaired),
+      getLastUploadedSerialized: vi.fn(() => JSON.stringify(baseline)),
+    });
+    await runCloudPush(deps);
+    expect(deps.replaceCloudAppState).toHaveBeenCalledWith("user-1", repaired, "t1");
+    expect(deps.markSynced).toHaveBeenCalledWith("user-1", "t2", repaired);
+    expect(deps.setError).not.toHaveBeenCalledWith(expect.any(String));
   });
 });

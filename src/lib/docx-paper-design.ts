@@ -314,6 +314,16 @@ function coverInk(theme: ExamTheme, accent: string): DocxCoverInk {
         "rgba(58, 74, 52, 0.07)",
       );
     case "classic":
+      // Paper & Ink: warm paper cover, espresso ink (mirrors
+      // cover-designs, including the chosen cover colour tinting the
+      // chip fill — CodeRabbit round 4).
+      return light(
+        "#fcf9f3",
+        "#1b1610",
+        "rgba(27, 22, 16, 0.68)",
+        "#1b1610",
+        mixHex("#fcf9f3", accent, 0.14),
+      );
     default:
       return dark("#091120", "#ffffff");
   }
@@ -350,8 +360,8 @@ export function resolveDocxDesign(input: {
     accent: bare(accent),
     soft: friendly ? bare(WHITE) : bare(soft),
     border: friendly ? bare(RULE) : bare(border),
-    ink: bare(friendly ? FRIENDLY_INK : INK),
-    muted: bare(friendly ? FRIENDLY_MUTED : MUTED),
+    ink: bare(friendly ? FRIENDLY_INK : theme.id === "classic" ? "#1b1610" : INK),
+    muted: bare(friendly ? FRIENDLY_MUTED : theme.id === "classic" ? "#68635d" : MUTED),
     rule: bare(RULE),
     bodyFont: firstFont(interior.bodyFont),
     headingFont: firstFont(interior.headingFont),
@@ -494,6 +504,15 @@ export function pageWashSvg(design: DocxPaperDesign, dims: PaperDims): string {
 
   switch (design.theme) {
     case "classic":
+      // Dot-grid on warm paper (mirrors .exam-theme-classic / paper wash).
+      defs.push(
+        `<pattern id="wash" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#1b1610" fill-opacity="0.09"/></pattern>`,
+      );
+      layers.push(
+        `<rect width="${w}" height="${h}" fill="#fcf9f3"/>`,
+        `<rect width="${w}" height="${h}" fill="url(#wash)"/>`,
+      );
+      break;
     case "newspaper":
       defs.push(
         linearGradient(
@@ -501,7 +520,7 @@ export function pageWashSvg(design: DocxPaperDesign, dims: PaperDims): string {
           180,
           [
             { color: soft, at: 0 },
-            { color: WHITE, at: (design.theme === "classic" ? 175 : 210) / h },
+            { color: WHITE, at: 210 / h },
             { color: WHITE, at: 1 },
           ],
           w,
@@ -1796,6 +1815,15 @@ export function coverArtSvg(design: DocxPaperDesign, dims: PaperDims): string {
       );
       break;
     case "classic":
+      // Paper & Ink cover: warm paper + dot-grid, flat blocks in ornament.
+      defs.push(
+        `<pattern id="bg-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1.5" fill="#1b1610" fill-opacity="0.10"/></pattern>`,
+      );
+      layers.push(
+        `<rect width="${w}" height="${h}" fill="#fcf9f3"/>`,
+        `<rect width="${w}" height="${h}" fill="url(#bg-dots)"/>`,
+      );
+      break;
     default:
       addLinear("bg", 158, [
         { color: accent, at: 0 },
@@ -1825,14 +1853,9 @@ export function coverArtSvg(design: DocxPaperDesign, dims: PaperDims): string {
     case "classic":
       ornament.push(
         frame(inset, inset, w - inset * 2, h - inset * 2, line),
-        frame(
-          inset + 7,
-          inset + 7,
-          w - (inset + 7) * 2,
-          h - (inset + 7) * 2,
-          "rgba(255,255,255,0.12)",
-        ),
-        `<rect x="${w / 2 - w * 0.09}" y="${inset + 34}" width="${w * 0.18}" height="1" fill="${line}"/>`,
+        `<rect x="${w / 2 - 84}" y="${inset + 30}" width="56" height="10" fill="${accent}"/>`,
+        `<rect x="${w / 2 - 28}" y="${inset + 30}" width="56" height="10" fill="#8a4ada"/>`,
+        `<rect x="${w / 2 + 28}" y="${inset + 30}" width="56" height="10" fill="#1b1610"/>`,
       );
       break;
     case "module":

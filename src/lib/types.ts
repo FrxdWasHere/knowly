@@ -9,7 +9,29 @@ export type QuestionType =
   | "short-answer"
   | "ordering"
   | "matching"
-  | "word-bank";
+  | "word-bank"
+  // Exam-grade types approved by Fred 21 Dec 2026 ("approve lahat") — all
+  // twenty work across the app, never exam-only.
+  | "passage-set"
+  | "cloze-passage"
+  | "table-interpretation"
+  | "chart-reading"
+  | "multi-part"
+  | "computation"
+  | "error-spotting"
+  | "sentence-correction"
+  | "assertion-reason"
+  | "case-set"
+  | "source-analysis"
+  | "diagram-labelling"
+  | "odd-one-out"
+  | "ranking"
+  | "two-tier"
+  | "confidence-mc"
+  | "grid-selection"
+  | "short-response"
+  | "essay"
+  | "practical-task";
 
 export type Difficulty = "easy" | "medium" | "hard";
 
@@ -60,6 +82,49 @@ export interface Question {
   blanks?: string[];
   /** word-bank: the full pool of selectable words (answers + distractors) */
   wordBank?: string[];
+  /**
+   * Extensible exam-grade payloads (Proper Exams, 21 Dec 2026). Every new
+   * question type Fred approves is expressed through these shared fields so
+   * it works in decks, courses, modules, quizzes and exams alike — never as
+   * an exam-only orphan shape.
+   */
+  /** passage / source / scenario text shown above the question */
+  stimulus?: string;
+  /** data table shown above the question (data-interpretation style) */
+  stimulusTable?: { columns: string[]; rows: string[][] };
+  /** chart data drawn by the app (bar/line/pie), no image needed */
+  stimulusChart?: {
+    chartType: "bar" | "line" | "pie";
+    labels: string[];
+    values: number[];
+    unit?: string;
+  };
+  /** numeric answer with tolerance and optional unit (computation style) */
+  numeric?: { value: number; tolerance?: number; unit?: string };
+  /** rubric criteria for self-marked long answers; points sum to the item total */
+  rubric?: { criterion: string; points: number }[];
+  /** structured sub-parts, each graded on its own (multi-part style) */
+  parts?: {
+    id: string;
+    label: string;
+    question: string;
+    answer: string;
+    options?: string[];
+    points?: number;
+  }[];
+  /** points this item is worth on an exam paper (default 1) */
+  points?: number;
+  /** assertion-reason: the two statements judged together */
+  assertion?: string;
+  reason?: string;
+  /** diagram-labelling: text description of the diagram; labels live in pairs */
+  diagram?: string;
+  /** grid-selection: tick every correct cell */
+  grid?: { rows: string[]; columns: string[]; correct: string[] };
+  /** practical-task: observable steps, self-checked against the checklist */
+  checklist?: { step: string; points: number }[];
+  /** two-tier: second tier asks for the reason behind the first answer */
+  tier2?: { question: string; options: string[]; answer: string };
 }
 
 /** Shared length/detail presets used by every generation surface. */
@@ -820,4 +885,8 @@ export interface AppState {
   papers: import("./papers").PaperRecord[];
   /** persistent text annotations for Module and Course reading */
   readingHighlights: ReadingHighlight[];
+  /** Proper Exams: simulated-paper exams (see lib/exams.ts) */
+  exams: import("./exams").Exam[];
+  /** submitted Proper Exam sittings, newest last */
+  examAttempts: import("./exams").ExamAttempt[];
 }

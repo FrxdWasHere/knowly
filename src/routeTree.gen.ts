@@ -71,6 +71,9 @@ import { Route as AuthenticatedCoursesImportRouteImport } from './routes/_authen
 import { Route as AuthenticatedDecksIndexRouteImport } from './routes/_authenticated/decks.index'
 import { Route as AuthenticatedDecksDeckIdRouteImport } from './routes/_authenticated/decks.$deckId'
 import { Route as AuthenticatedDuelsDuelIdRouteImport } from './routes/_authenticated/duels.$duelId'
+import { Route as AuthenticatedExamsIndexRouteImport } from './routes/_authenticated/exams.index'
+import { Route as AuthenticatedExamsExamIdRouteImport } from './routes/_authenticated/exams.$examId'
+import { Route as AuthenticatedExamsForgeRouteImport } from './routes/_authenticated/exams.forge'
 import { Route as AuthenticatedLiveCodeRouteImport } from './routes/_authenticated/live.$code'
 import { Route as AuthenticatedModulesIndexRouteImport } from './routes/_authenticated/modules.index'
 import { Route as AuthenticatedModulesModuleIdRouteImport } from './routes/_authenticated/modules.$moduleId'
@@ -416,6 +419,22 @@ const AuthenticatedDuelsDuelIdRoute =
     path: '/$duelId',
     getParentRoute: () => AuthenticatedDuelsRoute,
   } as any)
+const AuthenticatedExamsIndexRoute = AuthenticatedExamsIndexRouteImport.update({
+  id: '/exams/',
+  path: '/exams/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedExamsExamIdRoute =
+  AuthenticatedExamsExamIdRouteImport.update({
+    id: '/exams/$examId',
+    path: '/exams/$examId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedExamsForgeRoute = AuthenticatedExamsForgeRouteImport.update({
+  id: '/exams/forge',
+  path: '/exams/forge',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedLiveCodeRoute = AuthenticatedLiveCodeRouteImport.update({
   id: '/$code',
   path: '/$code',
@@ -600,6 +619,8 @@ export interface FileRoutesByFullPath {
   '/courses/import': typeof AuthenticatedCoursesImportRoute
   '/decks/$deckId': typeof AuthenticatedDecksDeckIdRouteWithChildren
   '/duels/$duelId': typeof AuthenticatedDuelsDuelIdRouteWithChildren
+  '/exams/$examId': typeof AuthenticatedExamsExamIdRoute
+  '/exams/forge': typeof AuthenticatedExamsForgeRoute
   '/live/$code': typeof AuthenticatedLiveCodeRoute
   '/modules/$moduleId': typeof AuthenticatedModulesModuleIdRouteWithChildren
   '/modules/forge': typeof AuthenticatedModulesForgeRoute
@@ -612,6 +633,7 @@ export interface FileRoutesByFullPath {
   '/cheat-sheets/': typeof AuthenticatedCheatSheetsIndexRoute
   '/courses/': typeof AuthenticatedCoursesIndexRoute
   '/decks/': typeof AuthenticatedDecksIndexRoute
+  '/exams/': typeof AuthenticatedExamsIndexRoute
   '/modules/': typeof AuthenticatedModulesIndexRoute
   '/notes/': typeof AuthenticatedNotesIndexRoute
   '/question-bank/': typeof AuthenticatedQuestionBankIndexRoute
@@ -682,6 +704,8 @@ export interface FileRoutesByTo {
   '/courses/import': typeof AuthenticatedCoursesImportRoute
   '/decks/$deckId': typeof AuthenticatedDecksDeckIdRouteWithChildren
   '/duels/$duelId': typeof AuthenticatedDuelsDuelIdRouteWithChildren
+  '/exams/$examId': typeof AuthenticatedExamsExamIdRoute
+  '/exams/forge': typeof AuthenticatedExamsForgeRoute
   '/live/$code': typeof AuthenticatedLiveCodeRoute
   '/modules/forge': typeof AuthenticatedModulesForgeRoute
   '/modules/import': typeof AuthenticatedModulesImportRoute
@@ -693,6 +717,7 @@ export interface FileRoutesByTo {
   '/cheat-sheets': typeof AuthenticatedCheatSheetsIndexRoute
   '/courses': typeof AuthenticatedCoursesIndexRoute
   '/decks': typeof AuthenticatedDecksIndexRoute
+  '/exams': typeof AuthenticatedExamsIndexRoute
   '/modules': typeof AuthenticatedModulesIndexRoute
   '/notes': typeof AuthenticatedNotesIndexRoute
   '/question-bank': typeof AuthenticatedQuestionBankIndexRoute
@@ -767,6 +792,8 @@ export interface FileRoutesById {
   '/_authenticated/courses/import': typeof AuthenticatedCoursesImportRoute
   '/_authenticated/decks/$deckId': typeof AuthenticatedDecksDeckIdRouteWithChildren
   '/_authenticated/duels/$duelId': typeof AuthenticatedDuelsDuelIdRouteWithChildren
+  '/_authenticated/exams/$examId': typeof AuthenticatedExamsExamIdRoute
+  '/_authenticated/exams/forge': typeof AuthenticatedExamsForgeRoute
   '/_authenticated/live/$code': typeof AuthenticatedLiveCodeRoute
   '/_authenticated/modules/$moduleId': typeof AuthenticatedModulesModuleIdRouteWithChildren
   '/_authenticated/modules/forge': typeof AuthenticatedModulesForgeRoute
@@ -779,6 +806,7 @@ export interface FileRoutesById {
   '/_authenticated/cheat-sheets/': typeof AuthenticatedCheatSheetsIndexRoute
   '/_authenticated/courses/': typeof AuthenticatedCoursesIndexRoute
   '/_authenticated/decks/': typeof AuthenticatedDecksIndexRoute
+  '/_authenticated/exams/': typeof AuthenticatedExamsIndexRoute
   '/_authenticated/modules/': typeof AuthenticatedModulesIndexRoute
   '/_authenticated/notes/': typeof AuthenticatedNotesIndexRoute
   '/_authenticated/question-bank/': typeof AuthenticatedQuestionBankIndexRoute
@@ -853,6 +881,8 @@ export interface FileRouteTypes {
     | '/courses/import'
     | '/decks/$deckId'
     | '/duels/$duelId'
+    | '/exams/$examId'
+    | '/exams/forge'
     | '/live/$code'
     | '/modules/$moduleId'
     | '/modules/forge'
@@ -865,6 +895,7 @@ export interface FileRouteTypes {
     | '/cheat-sheets/'
     | '/courses/'
     | '/decks/'
+    | '/exams/'
     | '/modules/'
     | '/notes/'
     | '/question-bank/'
@@ -935,6 +966,8 @@ export interface FileRouteTypes {
     | '/courses/import'
     | '/decks/$deckId'
     | '/duels/$duelId'
+    | '/exams/$examId'
+    | '/exams/forge'
     | '/live/$code'
     | '/modules/forge'
     | '/modules/import'
@@ -946,6 +979,7 @@ export interface FileRouteTypes {
     | '/cheat-sheets'
     | '/courses'
     | '/decks'
+    | '/exams'
     | '/modules'
     | '/notes'
     | '/question-bank'
@@ -1019,6 +1053,8 @@ export interface FileRouteTypes {
     | '/_authenticated/courses/import'
     | '/_authenticated/decks/$deckId'
     | '/_authenticated/duels/$duelId'
+    | '/_authenticated/exams/$examId'
+    | '/_authenticated/exams/forge'
     | '/_authenticated/live/$code'
     | '/_authenticated/modules/$moduleId'
     | '/_authenticated/modules/forge'
@@ -1031,6 +1067,7 @@ export interface FileRouteTypes {
     | '/_authenticated/cheat-sheets/'
     | '/_authenticated/courses/'
     | '/_authenticated/decks/'
+    | '/_authenticated/exams/'
     | '/_authenticated/modules/'
     | '/_authenticated/notes/'
     | '/_authenticated/question-bank/'
@@ -1494,6 +1531,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDuelsDuelIdRouteImport
       parentRoute: typeof AuthenticatedDuelsRoute
     }
+    '/_authenticated/exams/': {
+      id: '/_authenticated/exams/'
+      path: '/exams'
+      fullPath: '/exams/'
+      preLoaderRoute: typeof AuthenticatedExamsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/exams/$examId': {
+      id: '/_authenticated/exams/$examId'
+      path: '/exams/$examId'
+      fullPath: '/exams/$examId'
+      preLoaderRoute: typeof AuthenticatedExamsExamIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/exams/forge': {
+      id: '/_authenticated/exams/forge'
+      path: '/exams/forge'
+      fullPath: '/exams/forge'
+      preLoaderRoute: typeof AuthenticatedExamsForgeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/live/$code': {
       id: '/_authenticated/live/$code'
       path: '/$code'
@@ -1819,6 +1877,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCoursesForgeRoute: typeof AuthenticatedCoursesForgeRoute
   AuthenticatedCoursesImportRoute: typeof AuthenticatedCoursesImportRoute
   AuthenticatedDecksDeckIdRoute: typeof AuthenticatedDecksDeckIdRouteWithChildren
+  AuthenticatedExamsExamIdRoute: typeof AuthenticatedExamsExamIdRoute
+  AuthenticatedExamsForgeRoute: typeof AuthenticatedExamsForgeRoute
   AuthenticatedModulesModuleIdRoute: typeof AuthenticatedModulesModuleIdRouteWithChildren
   AuthenticatedModulesForgeRoute: typeof AuthenticatedModulesForgeRoute
   AuthenticatedModulesImportRoute: typeof AuthenticatedModulesImportRoute
@@ -1828,6 +1888,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCheatSheetsIndexRoute: typeof AuthenticatedCheatSheetsIndexRoute
   AuthenticatedCoursesIndexRoute: typeof AuthenticatedCoursesIndexRoute
   AuthenticatedDecksIndexRoute: typeof AuthenticatedDecksIndexRoute
+  AuthenticatedExamsIndexRoute: typeof AuthenticatedExamsIndexRoute
   AuthenticatedModulesIndexRoute: typeof AuthenticatedModulesIndexRoute
   AuthenticatedNotesIndexRoute: typeof AuthenticatedNotesIndexRoute
 }
@@ -1883,6 +1944,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCoursesForgeRoute: AuthenticatedCoursesForgeRoute,
   AuthenticatedCoursesImportRoute: AuthenticatedCoursesImportRoute,
   AuthenticatedDecksDeckIdRoute: AuthenticatedDecksDeckIdRouteWithChildren,
+  AuthenticatedExamsExamIdRoute: AuthenticatedExamsExamIdRoute,
+  AuthenticatedExamsForgeRoute: AuthenticatedExamsForgeRoute,
   AuthenticatedModulesModuleIdRoute:
     AuthenticatedModulesModuleIdRouteWithChildren,
   AuthenticatedModulesForgeRoute: AuthenticatedModulesForgeRoute,
@@ -1893,6 +1956,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCheatSheetsIndexRoute: AuthenticatedCheatSheetsIndexRoute,
   AuthenticatedCoursesIndexRoute: AuthenticatedCoursesIndexRoute,
   AuthenticatedDecksIndexRoute: AuthenticatedDecksIndexRoute,
+  AuthenticatedExamsIndexRoute: AuthenticatedExamsIndexRoute,
   AuthenticatedModulesIndexRoute: AuthenticatedModulesIndexRoute,
   AuthenticatedNotesIndexRoute: AuthenticatedNotesIndexRoute,
 }

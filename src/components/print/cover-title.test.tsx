@@ -9,7 +9,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { coverDesign, coverVars } from "./cover-designs";
+import { CoverOrnament, coverDesign, coverVars } from "./cover-designs";
+import { renderToStaticMarkup } from "react-dom/server";
 import { printStylesheet } from "./course-paper";
 import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { defaultModulePrintOptions, modulePrintStylesheet } from "./module-paper";
@@ -17,13 +18,46 @@ import { defaultModulePrintOptions, modulePrintStylesheet } from "./module-paper
 const A4 = { width: 794, height: 1123 };
 
 describe("coverDesign — the design's own ink decides the title colour", () => {
-  it("dark covers carry light ink", () => {
-    const classic = coverDesign("classic", "#3b5bdb");
-    expect(classic.dark).toBe(true);
-    expect(classic.ink).toBe("#ffffff");
+  it("dark covers carry light ink; classic is Paper & Ink light", () => {
+    const classic = coverDesign("classic", "#c1282e");
+    expect(classic.dark).toBe(false);
+    expect(classic.ink).toBe("#1b1610");
+    expect(classic.surface).toContain("#fcf9f3");
     const terminal = coverDesign("terminal", "#3b5bdb");
     expect(terminal.dark).toBe(true);
     expect(terminal.ink).toBe("#c9ffdf");
+  });
+
+  it("classic cover colour changes the accent detail, not paper or ink (round 4)", () => {
+    const coral = coverDesign("classic", "#c1282e");
+    const blue = coverDesign("classic", "#1d4ed8");
+    // Paper & Ink identity is fixed…
+    expect(blue.surface).toContain("#fcf9f3");
+    expect(blue.ink).toBe("#1b1610");
+    // …but the chosen cover colour reaches the design: stripe block
+    // and chip fill both change with it.
+    expect(coral.accent).toBe("#c1282e");
+    expect(blue.accent).toBe("#1d4ed8");
+    expect(blue.fill).not.toBe(coral.fill);
+    const ornament = renderToStaticMarkup(
+      <CoverOrnament theme="classic" padX={64} accent="#1d4ed8" design={blue} />,
+    );
+    expect(ornament).toContain("background:#1d4ed8");
+  });
+
+  it("compact classic stripe clears the hero header (round 4)", () => {
+    const design = coverDesign("classic", "#c1282e");
+    const compact = renderToStaticMarkup(
+      <CoverOrnament theme="classic" padX={32} accent="#c1282e" design={design} compact />,
+    );
+    // Above the ~26px header padding, not at inset + 30 = 48px where
+    // the title's first line sits.
+    expect(compact).toContain("top:8px");
+    expect(compact).not.toContain("top:48px");
+    const full = renderToStaticMarkup(
+      <CoverOrnament theme="classic" padX={64} accent="#c1282e" design={design} />,
+    );
+    expect(full).toContain("top:65px");
   });
 
   it("light covers carry dark ink", () => {
@@ -44,37 +78,35 @@ describe("coverDesign — the design's own ink decides the title colour", () => 
     }
   });
 
-  it("friendly mode is opt-in: design mode keeps the dark cover", () => {
-    expect(coverDesign("classic", "#3b5bdb").dark).toBe(true);
-    expect(coverDesign("classic", "#3b5bdb", false).dark).toBe(true);
+  it("friendly mode is opt-in: design mode keeps the themed cover", () => {
+    expect(coverDesign("terminal", "#3b5bdb").dark).toBe(true);
+    expect(coverDesign("terminal", "#3b5bdb", false).dark).toBe(true);
+    expect(coverDesign("classic", "#c1282e").surface).toContain("#fcf9f3");
   });
 
   it("coverVars paints the title with the design's ink", () => {
-    const dark = coverDesign("classic", "#3b5bdb");
+    const dark = coverDesign("classic", "#c1282e");
     expect(coverVars(dark).color).toBe(dark.ink);
-    expect((coverVars(dark) as Record<string, unknown>)["--cover-ink"]).toBe("#ffffff");
+    expect((coverVars(dark) as Record<string, unknown>)["--cover-ink"]).toBe("#1b1610");
     const light = coverDesign("lab-report", "#3b5bdb");
     expect(coverVars(light).color).toBe(light.ink);
     expect((coverVars(light) as Record<string, unknown>)["--cover-ink"]).toBe("#1b2430");
   });
 });
 
-describe("default print options — the default cover title is white", () => {
+describe("default print options — the default cover is Paper & Ink", () => {
   it("course defaults use the classic book cover in design mode", () => {
     expect(defaultCoursePrintOptions.theme).toBe("classic");
     expect(defaultCoursePrintOptions.coverStyle).toBe("book");
     expect(defaultCoursePrintOptions.printStyle).toBe("design");
-    // the default cover is the classic dark navy, so its title is white by
-    // design — a dark title on a real print comes from saved options
-    // (coverStyle "classic" is a white title page with a dark title) or a
-    // theme that never reaches the cover, not from the default path.
-    expect(coverDesign(defaultCoursePrintOptions.theme, "#3b5bdb").ink).toBe("#ffffff");
+    // the default cover is classic Paper & Ink: warm paper, espresso title.
+    expect(coverDesign(defaultCoursePrintOptions.theme, "#c1282e").ink).toBe("#1b1610");
   });
 
   it("module defaults use the classic theme in design mode", () => {
     expect(defaultModulePrintOptions.theme).toBe("classic");
     expect(defaultModulePrintOptions.printStyle).toBe("design");
-    expect(coverDesign(defaultModulePrintOptions.theme, "#3b5bdb").ink).toBe("#ffffff");
+    expect(coverDesign(defaultModulePrintOptions.theme, "#c1282e").ink).toBe("#1b1610");
   });
 });
 

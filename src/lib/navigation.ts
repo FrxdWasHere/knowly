@@ -93,7 +93,7 @@ function matchesSearch(matcher: string, search: string): boolean {
  * `search` matcher additionally need their query params present. A bare
  * item loses to a sibling whose matcher claims the URL, so /print?type=module
  * highlights "Module Print" while bare /print, an unknown type, or
- * /print?deckId=… (the reprint lock) still highlight "Exam Print".
+ * /print?deckId=… (the reprint lock) still highlight "Deck Print".
  * `siblings` is the item's group — only needed for that bare-item case.
  */
 export function isNavItemActive(
@@ -104,7 +104,11 @@ export function isNavItemActive(
 ): boolean {
   if (item.active !== undefined) return item.active;
   const itemPath = item.to.split("?")[0];
-  const pathMatches = item.exact ? pathname === itemPath : pathname.startsWith(itemPath);
+  // Segment match, not raw prefix: "/exam" must not claim "/exams/…" (both
+  // highlighted), while "/exams" still claims "/exams/<id>".
+  const segmentMatches = (path: string) =>
+    pathname === path || pathname.startsWith(path.endsWith("/") ? path : `${path}/`);
+  const pathMatches = item.exact ? pathname === itemPath : segmentMatches(itemPath);
   if (!pathMatches) return false;
   if (item.search) return matchesSearch(item.search, search);
   return !siblings.some(
@@ -112,7 +116,7 @@ export function isNavItemActive(
       sibling !== item &&
       sibling.search &&
       matchesSearch(sibling.search, search) &&
-      pathname.startsWith(sibling.to.split("?")[0]),
+      segmentMatches(sibling.to.split("?")[0]),
   );
 }
 
@@ -260,6 +264,13 @@ export const NAV_GROUPS: NavGroup[] = [
         hint: "Structured lessons, checkpoints, and exams",
       },
       {
+        to: "/exams",
+        label: "Exams",
+        icon: FileText,
+        exact: false,
+        hint: "Proper exams — simulated papers you sit and print",
+      },
+      {
         to: "/library",
         label: "Public Library",
         icon: Globe,
@@ -383,10 +394,18 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         to: "/print",
+        label: "Deck Print",
+        icon: Layers,
+        exact: false,
+        hint: "A deck as a paper exam + answer key, ready to print",
+      },
+      {
+        to: "/print?type=proper-exam",
         label: "Exam Print",
         icon: FileText,
         exact: false,
-        hint: "Paper exam + answer key, ready to print",
+        search: "type=proper-exam",
+        hint: "Proper exams as printable papers + answer key",
       },
       {
         to: "/print?type=module",

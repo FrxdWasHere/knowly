@@ -102,7 +102,9 @@ function LiveHub() {
       const requested = questionCount === "all" ? Number.MAX_SAFE_INTEGER : Number(questionCount);
       const selected = selectRoomQuestions(selectedDeck.questions, createId(), requested);
       if (selected.questions.length === 0) {
-        setError("That deck has no questions that can be raced (flashcards can't be raced).");
+        setError(
+          "That deck has no questions that can be raced (flashcards and exam-only types can't be raced).",
+        );
         return;
       }
       let snapshotId: string;
@@ -213,7 +215,7 @@ function LiveHub() {
             </SelectContent>
           </Select>
           <p className="mt-2 text-xs text-muted-foreground">
-            Flashcards are skipped — they&apos;re self-graded, so they can&apos;t be raced.
+            Flashcards and exam-only types are skipped — they can&apos;t be raced fairly.
           </p>
           <Button
             className="mt-7 w-full"

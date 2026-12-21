@@ -30,6 +30,7 @@ import {
   isInteractiveComplete,
 } from "@/components/questions/interactive-question";
 import { useKnowly } from "@/store/knowly";
+import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import { gradeFromOutcome, isCardActive } from "@/lib/srs";
 import { MathText, MathKeypad } from "@/components/math/math-text";
 import { useCoarsePointer } from "@/hooks/use-mobile";
@@ -106,9 +107,14 @@ export function DeckArena({ deckId }: { deckId: string }) {
 
   const start = () => {
     if (!deck) return;
-    // Paused cards never enter the arena. An all-paused deck stays on the
-    // intro screen instead of starting a round with an empty queue.
-    const active = deck.questions.filter((q) => isCardActive(deck, q.id));
+    // Paused cards never enter the arena, and neither do self-marked
+    // rubric types: Arena is binary XP/lives/SRS, and an essay routed
+    // through checkAnswer is a guaranteed penalty + lapse. An
+    // all-paused (or all-rubric) deck stays on the intro screen
+    // instead of starting a round with an empty queue.
+    const active = deck.questions.filter(
+      (q) => isCardActive(deck, q.id) && !isSelfMarkedQuestionType(q.type),
+    );
     if (!active.length) return;
     setQueue(shuffleArray(active));
     setPhase("playing");
@@ -265,7 +271,7 @@ export function DeckArena({ deckId }: { deckId: string }) {
           <Stat
             icon={Trophy}
             label="Questions"
-            value={`${deck.questions.filter((q) => isCardActive(deck, q.id)).length}`}
+            value={`${deck.questions.filter((q) => isCardActive(deck, q.id) && !isSelfMarkedQuestionType(q.type)).length}`}
           />
         </div>
         <div className="flex flex-wrap gap-2 border-t border-border p-6 sm:px-8">
@@ -273,7 +279,11 @@ export function DeckArena({ deckId }: { deckId: string }) {
             size="lg"
             className="press"
             onClick={start}
-            disabled={!deck.questions.some((q) => isCardActive(deck, q.id))}
+            disabled={
+              !deck.questions.some(
+                (q) => isCardActive(deck, q.id) && !isSelfMarkedQuestionType(q.type),
+              )
+            }
           >
             <Swords /> Enter the arena
           </Button>

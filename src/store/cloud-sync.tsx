@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/store/auth-context";
-import { useKnowly, withoutDeviceLocalSettings } from "@/store/knowly";
+import { useKnowly, withPreservedExamQuestions, withoutDeviceLocalSettings } from "@/store/knowly";
 import { DEFAULT_STATE } from "@/lib/defaults";
 import {
   decideInitialCloudLoad,
@@ -30,6 +30,7 @@ import { downloadOrShare } from "@/lib/download-or-share";
 import * as storage from "@/lib/storage";
 import type { AppState } from "@/lib/types";
 import {
+  assertRemoteSnapshotCompatible,
   buildSyncConflict,
   resolveSyncConflict,
   type SyncConflict,
@@ -286,7 +287,10 @@ async function captureSnapshot(state: AppState): Promise<CloudSnapshot> {
   // from every existing restore point's data before this snapshot is
   // uploaded or stashed, preserving all other restore-point data.
   const snapshot = {
-    ...withoutDeviceLocalSettings(state),
+    // Preserved copy of exam-grade questions, so an older client that
+    // adopts this snapshot and pushes it back cannot prune them
+    // (see PRESERVED_QUESTIONS_KEY in store/knowly.tsx).
+    ...withPreservedExamQuestions(withoutDeviceLocalSettings(state)),
     ...content,
     restorePoints: content.restorePoints.map((point) =>
       point.data?.settings && "potatoMode" in point.data.settings
@@ -539,6 +543,30 @@ export async function applySnapshotWithRecoveryBackup(
   return "applied";
 }
 
+/** Nested questions across decks/modules/papers in a snapshot. */
+export function countSnapshotQuestions(snapshot: CloudSnapshot): number {
+  // The baseline snapshot is the raw cloud copy retained by markSynced,
+  // so it can carry malformed containers the import already repaired
+  // away locally (e.g. `decks: [null, validDeck]`). Count only valid
+  // containers in array collections — dereferencing a null container
+  // here would throw before the repaired library can be pushed.
+  const countIn = (containers: unknown): number =>
+    Array.isArray(containers)
+      ? containers.reduce<number>(
+          (total, container) =>
+            total +
+            (container &&
+            typeof container === "object" &&
+            !Array.isArray(container) &&
+            Array.isArray((container as { questions?: unknown }).questions)
+              ? ((container as { questions: unknown[] }).questions.length as number)
+              : 0),
+          0,
+        )
+      : 0;
+  return countIn(snapshot.decks) + countIn(snapshot.modules) + countIn(snapshot.papers);
+}
+
 export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
   const { userId } = deps;
   try {
@@ -580,7 +608,15 @@ export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
     // last-uploaded snapshot, not the new local one.
     if (lastUploadedSnapshot && !isEffectivelyEmptyLibrary(lastUploadedSnapshot)) {
       const beforeCount = countLibraryItems(lastUploadedSnapshot);
-      if (beforeCount > 0 && countLibraryItems(snapshot) < beforeCount / 2) {
+      // Questions count too, not just top-level items: a writer that
+      // pruned nested questions (e.g. types it could not read) leaves
+      // deck counts untouched while gutting the library, and that
+      // push must back the cloud copy up first just the same.
+      const beforeQuestions = countSnapshotQuestions(lastUploadedSnapshot);
+      const shrinksItems = beforeCount > 0 && countLibraryItems(snapshot) < beforeCount / 2;
+      const shrinksQuestions =
+        beforeQuestions > 0 && countSnapshotQuestions(snapshot) < beforeQuestions / 2;
+      if (shrinksItems || shrinksQuestions) {
         await deps.saveRecoveryBackup(userId, lastUploadedSnapshot);
         if (!deps.isStillCurrent()) return;
       }
@@ -595,6 +631,12 @@ export async function runCloudPush(deps: CloudPushDeps): Promise<void> {
         deps.setStatus("synced");
         return;
       }
+      // A remote copy from a newer Knowly must not be merged into,
+      // replaced by, or downloaded over this device's older format:
+      // reject before the conflict dialog (or the no-handler download)
+      // can resolve it. The compare-and-swap timestamp check on the
+      // resolution upload stays as the concurrency guard.
+      assertRemoteSnapshotCompatible(latest.state);
       // Item 142: the user's own newer work is no longer discarded
       // silently. When a conflict handler is wired in, the user picks:
       // keep mine, take theirs, or keep both (their decks imported as

@@ -42,8 +42,15 @@ import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices, hintEliminableOptions } from "@/lib/question-display";
 import { firstAttemptPerQuestion, xpForAnswer } from "@/lib/gamification";
 import { gradeFromOutcome, capRetryGrade } from "@/lib/srs";
+import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import { isInsideDialog } from "@/lib/keyboard-ownership";
-import { isStageUnlocked, purposeLabel } from "@/lib/learning-paths";
+import {
+  activityRoundEligibility,
+  isStageUnlocked,
+  purposeLabel,
+  roundEligibleQuestionIds,
+  stageRoundEligibility,
+} from "@/lib/learning-paths";
 import {
   bossHealth,
   buildRounds,
@@ -137,21 +144,37 @@ function RoundsSession() {
       .map((reference) => deck.questions.find((question) => question.id === reference.questionId))
       .filter((question): question is Question => Boolean(question));
   }, [deck, selectedActivity, selectedStage]);
+  // The exact set rounds can serve: active and not self-marked.
+  // Header counts, mastered/due and roundCount all describe this set,
+  // never total references — an activity of three essays has zero
+  // rounds, and nine paused cards plus one active card is one round,
+  // not two.
+  const eligibleQuestionIds = useMemo(
+    () => (deck ? roundEligibleQuestionIds(deck) : new Set<string>()),
+    [deck],
+  );
   const pathPart =
     selectedStage && pathQuestions.length
-      ? {
-          id: selectedActivity?.id ?? selectedStage.id,
-          title: selectedActivity?.title ?? selectedStage.title,
-          questions: pathQuestions,
-          mastered: pathQuestions.filter((question) => deck?.masteredIds.includes(question.id))
-            .length,
-          due: pathQuestions.filter((question) => {
-            const card = deck?.srs?.[question.id];
-            return !card || card.due <= Date.now();
-          }).length,
-          masteryPct: selectedActivity?.masteryPct ?? selectedStage.masteryPct,
-          roundCount: Math.max(1, Math.ceil(pathQuestions.length / ROUND_SIZE)),
-        }
+      ? (() => {
+          const eligibleQuestions = pathQuestions.filter((question) =>
+            eligibleQuestionIds.has(question.id),
+          );
+          return {
+            id: selectedActivity?.id ?? selectedStage.id,
+            title: selectedActivity?.title ?? selectedStage.title,
+            questions: pathQuestions,
+            eligibleCount: eligibleQuestions.length,
+            mastered: eligibleQuestions.filter((question) =>
+              deck?.masteredIds.includes(question.id),
+            ).length,
+            due: eligibleQuestions.filter((question) => {
+              const card = deck?.srs?.[question.id];
+              return !card || card.due <= Date.now();
+            }).length,
+            masteryPct: selectedActivity?.masteryPct ?? selectedStage.masteryPct,
+            roundCount: Math.ceil(eligibleQuestions.length / ROUND_SIZE),
+          };
+        })()
       : undefined;
   const part = pathPart ?? legacyPart;
 
@@ -174,7 +197,7 @@ function RoundsSession() {
 
   const [input, setInput] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<null | { correct: boolean }>(null);
+  const [feedback, setFeedback] = useState<null | { correct: boolean; ungraded?: boolean }>(null);
   const [revealed, setRevealed] = useState(false);
   const [explainOpen, setExplainOpen] = useState(false);
   const [eliminated, setEliminated] = useState<string[]>([]);
@@ -295,9 +318,15 @@ function RoundsSession() {
   );
 
   const commit = useCallback(
-    (outcome: "correct" | "incorrect" | "skip", given?: string) => {
+    (rawOutcome: "correct" | "incorrect" | "skip", given?: string) => {
       if (!question || !deck || answering.current) return;
       answering.current = true;
+      // Self-marked types are excluded from rounds (buildRounds); if one
+      // still arrives it is recorded ungraded — skip outcome, so no heart,
+      // no SRS grade, no XP, no path progress — never as the wrong answer
+      // binary grading was guaranteed to produce (quiz-engine treatment).
+      const ungraded = isSelfMarkedQuestionType(question.type);
+      const outcome = ungraded ? "skip" : rawOutcome;
       const record: AnswerRecord = {
         questionId: question.id,
         deckId: deck.id,
@@ -339,7 +368,7 @@ function RoundsSession() {
         );
       }
 
-      const nextCombo = outcome === "correct" ? combo + 1 : 0;
+      const nextCombo = ungraded ? combo : outcome === "correct" ? combo + 1 : 0;
       const gained =
         isRetry || outcome === "skip"
           ? 0
@@ -350,7 +379,7 @@ function RoundsSession() {
       setCombo(nextCombo);
       setBestCombo((b) => Math.max(b, nextCombo));
       setXp((x) => x + gained);
-      setFeedback({ correct: outcome === "correct" });
+      setFeedback({ correct: outcome === "correct", ungraded });
 
       if (outcome === "incorrect") {
         setHearts((h) => Math.max(0, h - 1));
@@ -591,7 +620,39 @@ function RoundsSession() {
     );
   }
 
-  if (!part) return null;
+  if (!part) {
+    // The deck has cards but no part to study: every card is self-marked
+    // (marked against its rubric in a proper exam, never binary-graded in
+    // rounds) or paused. Say which, instead of a blank screen or a plan
+    // whose Start button does nothing.
+    const selfMarkedCount = deck.questions.filter((q) => isSelfMarkedQuestionType(q.type)).length;
+    const selfMarkedOnly = selfMarkedCount === deck.questions.length;
+    // Mixed deck: the self-marked cards are not paused, they sit rounds
+    // out — "every card is paused" would be wrong. Same wording as the
+    // roundsAvailable explanation below.
+    const mixed = selfMarkedCount > 0 && !selfMarkedOnly;
+    return (
+      <div className="empty-state mx-auto max-w-xl p-12!">
+        <h1 className="font-medium">
+          {selfMarkedOnly || mixed
+            ? "Nothing here for study rounds"
+            : "Every card in this deck is paused"}
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {selfMarkedOnly
+            ? "Every card in this deck is self-marked (short response, essay or practical task). Those are marked against their rubric in a proper exam, not binary-graded in study rounds."
+            : mixed
+              ? "Every card in this deck is self-marked or paused, so there is nothing a round can serve. Self-marked cards belong in a proper exam; paused cards can be unpaused from the deck page."
+              : "Unpause some cards from the deck page and they will be ready to study here."}
+        </p>
+        <Button className="mt-4" asChild>
+          <Link to="/decks/$deckId" params={{ deckId: deck.id }}>
+            Back to the deck
+          </Link>
+        </Button>
+      </div>
+    );
+  }
 
   const shell = (children: React.ReactNode) => (
     <div className="mx-auto max-w-3xl">
@@ -650,11 +711,16 @@ function RoundsSession() {
 
   if (phase === "plan") {
     if (selectedStage && !selectedActivity) {
+      const stageEligibility = stageRoundEligibility(selectedStage, eligibleQuestionIds);
       return shell(
         <div>
           <PageHeader
             title={selectedStage.title}
-            description={`${purposeLabel(selectedStage.purpose)} · ${selectedStage.masteryPct}% mastered · ${selectedStage.estimatedMinutes} min`}
+            description={`${purposeLabel(selectedStage.purpose)} · ${
+              stageEligibility.vacuous
+                ? "no round-eligible cards"
+                : `${selectedStage.masteryPct}% mastered`
+            } · ${selectedStage.estimatedMinutes} min`}
             action={<PopoutButton />}
           />
           {selectedStage.description && (
@@ -693,6 +759,10 @@ function RoundsSession() {
                     deck.questions.find((candidate) => candidate.id === reference.questionId),
                   )
                   .filter((question): question is Question => Boolean(question));
+                const eligibility = activityRoundEligibility(activity, eligibleQuestionIds);
+                // Vacuous completion is an unlock mechanism, not earned
+                // mastery: no check, no "Complete" badge for it.
+                const earnedComplete = activity.completed && !eligibility.vacuous;
                 return (
                   <li key={activity.id}>
                     <Link
@@ -706,17 +776,22 @@ function RoundsSession() {
                       className="press flex min-h-[44px] items-center gap-3 rounded-2xl border border-border bg-surface-2/40 p-4 transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                     >
                       <span className="icon-tile size-9 rounded-full! bg-primary/10 text-xs font-bold text-primary">
-                        {activity.completed ? <Check className="size-4" /> : index + 1}
+                        {earnedComplete ? <Check className="size-4" /> : index + 1}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-medium">{activity.title}</span>
                         <span className="mt-1 block text-xs text-muted-foreground">
-                          {activity.objective ?? activity.description} · {questions.length}{" "}
-                          questions · {activity.estimatedMinutes} min
+                          {activity.objective ?? activity.description} · {eligibility.eligibleRefs}{" "}
+                          round-eligible of {questions.length} questions ·{" "}
+                          {activity.estimatedMinutes} min
                         </span>
                       </span>
-                      <Badge variant={activity.completed ? "default" : "outline"}>
-                        {activity.completed ? "Complete" : `${activity.masteryPct}%`}
+                      <Badge variant={earnedComplete ? "default" : "outline"}>
+                        {eligibility.vacuous
+                          ? "No round-eligible cards"
+                          : earnedComplete
+                            ? "Complete"
+                            : `${activity.masteryPct}%`}
                       </Badge>
                       <ArrowRight className="size-4 text-muted-foreground" />
                     </Link>
@@ -729,21 +804,36 @@ function RoundsSession() {
       );
     }
 
+    // A part can exist with nothing rounds may serve (a learning-path
+    // activity of only self-marked or paused cards): every mode draws
+    // from the same eligible pool, so one check covers Start and the
+    // mode buttons — disabled with an explanation, never dead clicks.
+    const roundsAvailable = buildRounds(deck, part.questions).length > 0;
+    const selfMarkedCount = (selectedActivity ? part.questions : deck.questions).filter((q) =>
+      isSelfMarkedQuestionType(q.type),
+    ).length;
+
     return shell(
       <div>
         <PageHeader
           title={part.title}
           description={
             selectedStage && selectedActivity
-              ? `${selectedStage.title} · ${selectedActivity.objective ?? selectedActivity.description ?? "Learning activity"}`
-              : `${part.questions.length} cards in this part · ${part.roundCount} round${
+              ? `${selectedStage.title} · ${selectedActivity.objective ?? selectedActivity.description ?? "Learning activity"} · ${part.eligibleCount} round-eligible card${part.eligibleCount === 1 ? "" : "s"} · ${part.roundCount} round${part.roundCount === 1 ? "" : "s"}${part.eligibleCount ? ` · ${part.masteryPct}% mastered` : ""}`
+              : `${part.eligibleCount} round-eligible cards in this part · ${part.roundCount} round${
                   part.roundCount === 1 ? "" : "s"
                 } · ${part.masteryPct}% mastered`
           }
           action={
             <div className="flex flex-wrap items-center gap-2">
               <PopoutButton />
-              <Button size="lg" className="min-h-[44px]" onClick={() => startRound("normal")}>
+              <Button
+                size="lg"
+                className="min-h-[44px]"
+                disabled={!roundsAvailable}
+                aria-describedby={roundsAvailable ? undefined : "study-rounds-unavailable"}
+                onClick={() => startRound("normal")}
+              >
                 <Play /> {selectedActivity ? "Start activity" : "Start round"}
               </Button>
             </div>
@@ -776,11 +866,32 @@ function RoundsSession() {
           </div>
         )}
 
+        {selfMarkedCount > 0 && (
+          <p className="panel mb-4 p-4 text-sm leading-6 text-muted-foreground">
+            {selfMarkedCount} self-marked card(s) in this {selectedActivity ? "activity" : "deck"}{" "}
+            (short response, essay or practical task) sit out study rounds — they are marked against
+            their rubric in a proper exam, not binary-graded here.
+          </p>
+        )}
+
+        {!roundsAvailable && (
+          <div id="study-rounds-unavailable" className="empty-state mb-6 p-8! text-sm">
+            <p className="font-medium">No cards here for study rounds</p>
+            <p className="mt-1 text-muted-foreground">
+              Every card in this {selectedActivity ? "activity" : "part"} is self-marked or paused,
+              so there is nothing a round can serve. Self-marked cards belong in a proper exam;
+              paused cards can be unpaused from the deck page.
+            </p>
+          </div>
+        )}
+
         {!selectedActivity && (
           <div className="mb-6 grid gap-3 sm:grid-cols-3">
             <Button
               variant="outline"
               className="h-auto min-h-[44px] justify-start gap-3 rounded-2xl! px-5 py-4 text-left"
+              disabled={!roundsAvailable}
+              aria-describedby={roundsAvailable ? undefined : "study-rounds-unavailable"}
               onClick={() => startRound("normal")}
             >
               <Play className="size-4 text-primary" />
@@ -792,6 +903,8 @@ function RoundsSession() {
             <Button
               variant="outline"
               className="h-auto min-h-[44px] justify-start gap-3 rounded-2xl! px-5 py-4 text-left"
+              disabled={!roundsAvailable}
+              aria-describedby={roundsAvailable ? undefined : "study-rounds-unavailable"}
               onClick={() => startRound("hard")}
             >
               <Flame className="size-4 text-primary" />
@@ -803,6 +916,8 @@ function RoundsSession() {
             <Button
               variant="outline"
               className="h-auto min-h-[44px] justify-start gap-3 rounded-2xl! px-5 py-4 text-left"
+              disabled={!roundsAvailable}
+              aria-describedby={roundsAvailable ? undefined : "study-rounds-unavailable"}
               onClick={() => startRound("speed")}
             >
               <Timer className="size-4 text-primary" />
@@ -1408,10 +1523,22 @@ function RoundsSession() {
 
           {feedback && (
             <Banner
-              status={feedback.correct ? "success" : "error"}
-              title={feedback.correct ? "Correct" : "Not quite"}
+              status={feedback.ungraded ? "warning" : feedback.correct ? "success" : "error"}
+              title={
+                feedback.ungraded
+                  ? "Self-marked — not graded here"
+                  : feedback.correct
+                    ? "Correct"
+                    : "Not quite"
+              }
               description={
-                !feedback.correct ? (
+                feedback.ungraded ? (
+                  <span className="text-sm">
+                    This type is marked against its rubric in a proper exam, so it costs no heart,
+                    SRS grade or XP here. <span className="text-muted-foreground">Rubric: </span>
+                    <MathText text={displayAnswer(question)} />
+                  </span>
+                ) : !feedback.correct ? (
                   <span className="text-sm">
                     <span className="text-muted-foreground">Answer: </span>
                     <MathText text={displayAnswer(question)} />

@@ -19,6 +19,7 @@ import {
   type LengthBudget,
 } from "./length-detail";
 import { isCardActive } from "./srs";
+import { isSelfMarkedQuestionType } from "./defaults";
 
 /* ------------------------------------------------------------------ *
  * Learning Paths
@@ -63,6 +64,33 @@ const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   hard: "hard",
 };
 
+/**
+ * The questions a study round can actually serve from this deck: active
+ * (not paused) and not self-marked (short-response / essay /
+ * practical-task are rubric-marked in a proper exam, never
+ * binary-graded in rounds). Learning-path mastery denominators use
+ * exactly this set (CodeRabbit PR #94 round 3): a stage holding one
+ * short-answer card and two essays serves only the short-answer card,
+ * so counting all three refs capped the stage at 33% and locked the
+ * next stage forever. References themselves are kept — eligibility
+ * is a denominator rule, not a deletion — so a card whose type is
+ * edited, or a future self-marking flow, rejoins the denominator
+ * without its recorded progress having been thrown away.
+ */
+export function roundEligibleQuestionIds(deck: Deck): Set<string> {
+  return new Set(
+    (deck.questions ?? [])
+      .filter(
+        (question) =>
+          question &&
+          typeof question.id === "string" &&
+          isCardActive(deck, question.id) &&
+          !isSelfMarkedQuestionType(question.type),
+      )
+      .map((question) => question.id),
+  );
+}
+
 const STAGE_PURPOSES: StagePurpose[] = [
   "concept-exposure",
   "comprehension",
@@ -104,6 +132,26 @@ const SECONDS_BY_TYPE: Record<QuestionType, number> = {
   ordering: 55,
   matching: 55,
   "word-bank": 55,
+  "passage-set": 240,
+  "cloze-passage": 150,
+  "table-interpretation": 90,
+  "chart-reading": 90,
+  "multi-part": 240,
+  computation: 120,
+  "error-spotting": 60,
+  "sentence-correction": 90,
+  "assertion-reason": 90,
+  "case-set": 300,
+  "source-analysis": 300,
+  "diagram-labelling": 120,
+  "odd-one-out": 90,
+  ranking: 90,
+  "two-tier": 90,
+  "confidence-mc": 50,
+  "grid-selection": 90,
+  "short-response": 180,
+  essay: 900,
+  "practical-task": 600,
 };
 
 const PURPOSE_META: Record<
@@ -837,23 +885,31 @@ export function buildLearningPath(
   const conceptsCovered = unique(stages.flatMap((stage) => stage.concepts));
   const title = options.title?.trim() || activeDeck.title;
 
-  return {
-    id: uid("path"),
-    deckId: activeDeck.id,
-    title,
-    description: `A ${budget.label.toLowerCase()} learning path through ${conceptsCovered.length || 1} concept${
-      conceptsCovered.length === 1 ? "" : "s"
-    } in “${activeDeck.title}”.`,
-    source: options.source ?? "auto",
-    lengthPreset: budget.preset,
-    stages,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-    totalMasteryPct: 0,
-    conceptsCovered,
-    estimatedMinutes: stages.reduce((total, stage) => total + stage.estimatedMinutes, 0),
-    reinforcementQuestionIds: [],
-  };
+  // Self-marked cards keep their references (they are part of the
+  // material, and a type edit can make them round-eligible again),
+  // but mastery is derived over eligible refs only from the start —
+  // an essay-only stage is vacuously complete, not a locked door.
+  return recomputePath(
+    {
+      id: uid("path"),
+      deckId: activeDeck.id,
+      title,
+      description: `A ${budget.label.toLowerCase()} learning path through ${conceptsCovered.length || 1} concept${
+        conceptsCovered.length === 1 ? "" : "s"
+      } in “${activeDeck.title}”.`,
+      source: options.source ?? "auto",
+      lengthPreset: budget.preset,
+      stages,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      totalMasteryPct: 0,
+      conceptsCovered,
+      estimatedMinutes: stages.reduce((total, stage) => total + stage.estimatedMinutes, 0),
+      reinforcementQuestionIds: [],
+    },
+    Date.now(),
+    roundEligibleQuestionIds(deck),
+  );
 }
 
 /** Maps hand-written blueprints onto stage seeds without losing coverage. */
@@ -907,12 +963,70 @@ export interface LearningPathStats {
   totalStages: number;
   completedStages: number;
   startedStages: number;
+  /**
+   * Stages that are complete only vacuously: they hold references, but
+   * none a study round can serve (self-marked, paused or dangling), so
+   * completion is an unlock mechanism, not earned mastery. Only
+   * countable when the caller supplies the eligible set; 0 otherwise.
+   */
+  vacuousStages: number;
   totalQuestions: number;
   masteredQuestions: number;
   masteryPct: number;
   nextStage?: LearningStage;
   currentStage?: LearningStage;
   reinforcementCount: number;
+}
+
+/** How much of a stage/activity a study round can actually serve. */
+export interface RoundEligibility {
+  /** references held, eligible or not */
+  totalRefs: number;
+  /** unique referenced questions in the eligible set */
+  eligibleRefs: number;
+  /**
+   * Holds references but none eligible: progression treats it as
+   * complete so it cannot lock what follows, but no mastery was
+   * earned — display must say so instead of showing a check/100%.
+   */
+  vacuous: boolean;
+}
+
+function refsRoundEligibility(
+  refs: readonly ActivityQuestionReference[],
+  eligibleQuestionIds: ReadonlySet<string>,
+): RoundEligibility {
+  const safeRefs = (Array.isArray(refs) ? refs : []).filter(
+    (ref) => !!ref && typeof ref === "object" && typeof ref.questionId === "string",
+  );
+  const eligibleRefs = unique(
+    safeRefs.filter((ref) => eligibleQuestionIds.has(ref.questionId)).map((ref) => ref.questionId),
+  ).length;
+  return {
+    totalRefs: safeRefs.length,
+    eligibleRefs,
+    vacuous: safeRefs.length > 0 && eligibleRefs === 0,
+  };
+}
+
+export function activityRoundEligibility(
+  activity: LearningActivity,
+  eligibleQuestionIds: ReadonlySet<string>,
+): RoundEligibility {
+  return refsRoundEligibility(activity?.questions ?? [], eligibleQuestionIds);
+}
+
+export function stageRoundEligibility(
+  stage: LearningStage,
+  eligibleQuestionIds: ReadonlySet<string>,
+): RoundEligibility {
+  const activities = Array.isArray(stage?.activities) ? stage.activities : [];
+  return refsRoundEligibility(
+    activities.flatMap((activity) =>
+      Array.isArray(activity?.questions) ? activity.questions : [],
+    ),
+    eligibleQuestionIds,
+  );
 }
 
 function uniqueQuestionIds(path: LearningPath): string[] {
@@ -925,13 +1039,18 @@ function uniqueQuestionIds(path: LearningPath): string[] {
   return unique(
     stages.flatMap((stage) =>
       (Array.isArray(stage?.activities) ? stage.activities : []).flatMap((activity) =>
-        (Array.isArray(activity?.questions) ? activity.questions : []).map((ref) => ref.questionId),
+        (Array.isArray(activity?.questions) ? activity.questions : [])
+          .map((ref) => ref?.questionId)
+          .filter((id): id is string => typeof id === "string"),
       ),
     ),
   );
 }
 
-export function pathStats(path: LearningPath): LearningPathStats {
+export function pathStats(
+  path: LearningPath,
+  eligibleQuestionIds?: ReadonlySet<string>,
+): LearningPathStats {
   // Same defence as uniqueQuestionIds: a misshapen stored path must degrade
   // to empty stats, never blank the deck page or dashboard.
   const stages = Array.isArray((path as LearningPath | null)?.stages)
@@ -942,21 +1061,47 @@ export function pathStats(path: LearningPath): LearningPathStats {
   const startedStages = stages.filter(
     (stage) => stage?.progress && stage.progress.status !== "not-started",
   ).length;
-  const ids = uniqueQuestionIds(path);
+  // With an eligible set, totals describe the questions rounds can
+  // serve; self-marked/paused refs stay on the path but out of the
+  // denominator (see roundEligibleQuestionIds).
+  const ids = uniqueQuestionIds(path).filter(
+    (id) => !eligibleQuestionIds || eligibleQuestionIds.has(id),
+  );
   const mastered = new Set<string>();
   stages.forEach((stage) =>
     (Array.isArray(stage?.activities) ? stage.activities : []).forEach((activity) =>
       (Array.isArray(activity?.questions) ? activity.questions : []).forEach((ref) => {
-        if (ref?.mastered) mastered.add(ref.questionId);
+        if (
+          ref?.mastered &&
+          typeof ref.questionId === "string" &&
+          (!eligibleQuestionIds || eligibleQuestionIds.has(ref.questionId))
+        ) {
+          mastered.add(ref.questionId);
+        }
       }),
     ),
   );
+  // Mastery semantics, coherent at every level: mastery is earned over
+  // round-eligible questions only. A stage/activity/path with no
+  // eligible questions has mastered nothing, so it reads 0% — never a
+  // vacuous 100% next to an overall 0%. Vacuous completion (below)
+  // exists only so such a stage cannot lock progression; it stamps
+  // no mastery and no completedAt.
   const masteryPct = ids.length ? Math.round((mastered.size / ids.length) * 100) : 0;
+  const vacuousStages = eligibleQuestionIds
+    ? stages.filter(
+        (stage) =>
+          !!stage &&
+          typeof stage === "object" &&
+          stageRoundEligibility(stage, eligibleQuestionIds).vacuous,
+      ).length
+    : 0;
 
   return {
     totalStages,
     completedStages,
     startedStages,
+    vacuousStages,
     totalQuestions: ids.length,
     masteredQuestions: mastered.size,
     masteryPct,
@@ -971,33 +1116,105 @@ export function pathStats(path: LearningPath): LearningPathStats {
 }
 
 /**
- * True when a stored path has the exact shape the builders produce: a
- * non-empty `stages` array, every stage with a non-empty `activities` array
- * and a `progress` record with a valid status, every activity with a
- * `questions` array, and array `conceptsCovered` /
- * `reinforcementQuestionIds`. Anything else is repaired on load
- * (see `ensureDeckLearningPath` in the store) instead of trusted.
+ * True when a stored path has the exact shape the builders produce.
+ * Every field load-time normalisation or rendering dereferences is
+ * checked — stage/activity identity and labels, progress counters and
+ * its reinforcement list, and every question reference as an object
+ * with a string `questionId` and numeric attempt counters. A path
+ * that merely has the right top-level containers but e.g.
+ * `questions: [null]`, string references, or a missing
+ * `questionsRequiringReinforcement` is NOT well-formed: trusting it
+ * made recompute throw inside deck normalisation and the whole deck
+ * was dropped. Anything rejected here is repaired on load through
+ * the guarded `parseLearningPath` instead (see
+ * `ensureDeckLearningPath` in the store).
  */
 export function isWellFormedLearningPath(path: unknown): path is LearningPath {
-  if (!path || typeof path !== "object") return false;
-  const candidate = path as Partial<LearningPath>;
-  if (!Array.isArray(candidate.stages) || !candidate.stages.length) return false;
-  if (!Array.isArray(candidate.conceptsCovered)) return false;
-  if (!Array.isArray(candidate.reinforcementQuestionIds)) return false;
-  return candidate.stages.every((stage) => {
-    if (!stage || typeof stage !== "object") return false;
-    if (!Array.isArray(stage.activities) || !stage.activities.length) return false;
-    if (!stage.progress || typeof stage.progress !== "object") return false;
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    !!value && typeof value === "object" && !Array.isArray(value);
+  const isStringArray = (value: unknown): value is string[] =>
+    Array.isArray(value) && value.every((item) => typeof item === "string");
+  const isFinite = (value: unknown): value is number =>
+    typeof value === "number" && Number.isFinite(value);
+  const optionalFinite = (value: unknown) => value === undefined || isFinite(value);
+  const optionalString = (value: unknown) => value === undefined || typeof value === "string";
+
+  if (!isRecord(path)) return false;
+  if (typeof path.id !== "string" || typeof path.deckId !== "string") return false;
+  if (typeof path.title !== "string" || !optionalString(path.description)) return false;
+  if (
+    path.source !== "auto" &&
+    path.source !== "smart" &&
+    path.source !== "manual" &&
+    path.source !== "imported"
+  ) {
+    return false;
+  }
+  if (!isFinite(path.createdAt) || !isFinite(path.updatedAt)) return false;
+  if (!optionalFinite(path.completedAt)) return false;
+  if (!isFinite(path.totalMasteryPct) || !isFinite(path.estimatedMinutes)) return false;
+  if (!isStringArray(path.conceptsCovered)) return false;
+  if (!isStringArray(path.reinforcementQuestionIds)) return false;
+  if (!Array.isArray(path.stages) || !path.stages.length) return false;
+
+  return path.stages.every((stage) => {
+    if (!isRecord(stage)) return false;
+    if (typeof stage.id !== "string" || typeof stage.title !== "string") return false;
+    if (!isFinite(stage.index) || !optionalString(stage.description)) return false;
+    if (!STAGE_PURPOSES.includes(stage.purpose as StagePurpose)) return false;
+    if (!isStringArray(stage.objectives) || !isStringArray(stage.concepts)) return false;
+    if (stage.prerequisiteConcepts !== undefined && !isStringArray(stage.prerequisiteConcepts)) {
+      return false;
+    }
     if (
-      stage.progress.status !== "not-started" &&
-      stage.progress.status !== "in-progress" &&
-      stage.progress.status !== "completed"
+      stage.difficultyTarget !== "easy" &&
+      stage.difficultyTarget !== "medium" &&
+      stage.difficultyTarget !== "hard"
     ) {
       return false;
     }
-    return stage.activities.every(
-      (activity) => !!activity && typeof activity === "object" && Array.isArray(activity.questions),
-    );
+    if (!isFinite(stage.masteryPct) || !isFinite(stage.estimatedMinutes)) return false;
+    if (!isRecord(stage.progress)) return false;
+    const progress = stage.progress;
+    if (
+      progress.status !== "not-started" &&
+      progress.status !== "in-progress" &&
+      progress.status !== "completed"
+    ) {
+      return false;
+    }
+    if (!isFinite(progress.totalQuestionsAnswered) || !isFinite(progress.correctAnswers)) {
+      return false;
+    }
+    if (!isStringArray(progress.questionsRequiringReinforcement)) return false;
+    if (!optionalFinite(progress.completedAt) || !optionalFinite(progress.startedAt)) {
+      return false;
+    }
+    if (!Array.isArray(stage.activities) || !stage.activities.length) return false;
+    return stage.activities.every((activity) => {
+      if (!isRecord(activity)) return false;
+      if (typeof activity.id !== "string" || typeof activity.title !== "string") return false;
+      if (!ACTIVITY_TYPES.includes(activity.type as ActivityType)) return false;
+      if (!optionalString(activity.description) || !optionalString(activity.objective)) {
+        return false;
+      }
+      if (!isFinite(activity.estimatedMinutes) || !isFinite(activity.masteryPct)) return false;
+      if (typeof activity.completed !== "boolean" || !optionalFinite(activity.completedAt)) {
+        return false;
+      }
+      if (!Array.isArray(activity.questions)) return false;
+      return activity.questions.every(
+        (ref) =>
+          isRecord(ref) &&
+          typeof ref.questionId === "string" &&
+          ref.questionId.length > 0 &&
+          typeof ref.mastered === "boolean" &&
+          isFinite(ref.attempts) &&
+          isFinite(ref.correctAttempts) &&
+          (ref.isReinforcement === undefined || typeof ref.isReinforcement === "boolean") &&
+          optionalFinite(ref.lastAnsweredAt),
+      );
+    });
   });
 }
 
@@ -1012,35 +1229,74 @@ export function isStageUnlocked(path: LearningPath, stageId: string): boolean {
   return previous.progress.status === "completed" || previous.masteryPct >= 60;
 }
 
-function recomputeActivity(activity: LearningActivity): LearningActivity {
-  const total = activity.questions.length;
-  const mastered = activity.questions.filter((ref) => ref.mastered).length;
+function recomputeActivity(
+  activity: LearningActivity,
+  eligibleQuestionIds?: ReadonlySet<string>,
+): LearningActivity {
+  // Guard every dereference: a malformed stored ref (null, a bare
+  // string, a missing questionId) must degrade, never throw — this
+  // runs inside deck-load normalisation, where a throw drops the deck.
+  const refs = (Array.isArray(activity?.questions) ? activity.questions : []).filter(
+    (ref) => !!ref && typeof ref === "object" && typeof ref.questionId === "string",
+  );
+  const eligibleRefs = eligibleQuestionIds
+    ? refs.filter((ref) => eligibleQuestionIds.has(ref.questionId))
+    : refs;
+  const total = eligibleRefs.length;
+  const mastered = eligibleRefs.filter((ref) => ref.mastered).length;
+  // An activity whose refs are all ineligible (only essays, all
+  // paused, or references to deleted cards) has nothing a round can
+  // serve or master. It counts as complete for progression only —
+  // otherwise a self-marked-only stage locks everything after it, a
+  // deleted card traps the path forever, and pausing every card in a
+  // stage holds later stages hostage to an unpause. But completion
+  // here is not earned: mastery stays 0% (aligning activity, stage
+  // and overall percentages) and no completedAt is stamped. A
+  // genuinely empty activity is not even vacuously complete.
+  const vacuous = total === 0 && refs.length > 0 && !!eligibleQuestionIds;
   const masteryPct = total ? Math.round((mastered / total) * 100) : 0;
   // Completed is derived from current mastery, not sticky: an activity whose
   // mastery drops back below the bar un-completes (bug bash 2 #18).
-  const completed = total > 0 && masteryPct >= 70;
+  const earned = total > 0 && masteryPct >= 70;
+  const completed = vacuous || earned;
   return {
     ...activity,
+    questions: refs.length === activity.questions?.length ? activity.questions : refs,
     masteryPct,
     completed,
-    completedAt: completed ? (activity.completedAt ?? Date.now()) : undefined,
+    completedAt: earned ? (activity.completedAt ?? Date.now()) : undefined,
   };
 }
 
-function recomputeStage(stage: LearningStage, now: number): LearningStage {
-  const activities = stage.activities.map(recomputeActivity);
+function recomputeStage(
+  stage: LearningStage,
+  now: number,
+  eligibleQuestionIds?: ReadonlySet<string>,
+): LearningStage {
+  const activities = (Array.isArray(stage?.activities) ? stage.activities : []).map((activity) =>
+    recomputeActivity(activity, eligibleQuestionIds),
+  );
   const refs = activities.flatMap((activity) => activity.questions);
-  const uniqueIds = unique(refs.map((ref) => ref.questionId));
-  const masteredIds = unique(refs.filter((ref) => ref.mastered).map((ref) => ref.questionId));
+  const eligibleRefs = eligibleQuestionIds
+    ? refs.filter((ref) => eligibleQuestionIds.has(ref.questionId))
+    : refs;
+  const uniqueIds = unique(eligibleRefs.map((ref) => ref.questionId));
+  const masteredIds = unique(
+    eligibleRefs.filter((ref) => ref.mastered).map((ref) => ref.questionId),
+  );
+  // Same vacuous rule as activities: complete for unlocking only,
+  // 0% mastery, no completedAt stamp (see recomputeActivity).
+  const vacuous = uniqueIds.length === 0 && refs.length > 0 && !!eligibleQuestionIds;
   const masteryPct = uniqueIds.length
     ? Math.round((masteredIds.length / uniqueIds.length) * 100)
     : 0;
   // Completed is derived from current mastery, not sticky: a stage whose
   // mastery drops back below the bar un-completes (bug bash 2 #18).
+  const earned = uniqueIds.length > 0 && masteryPct >= 80;
   const status =
-    uniqueIds.length > 0 && masteryPct >= 80
+    vacuous || earned
       ? "completed"
-      : stage.progress.status === "in-progress" || refs.some((ref) => ref.attempts > 0)
+      : stage.progress?.status === "in-progress" || refs.some((ref) => ref.attempts > 0)
         ? "in-progress"
         : "not-started";
 
@@ -1051,37 +1307,102 @@ function recomputeStage(stage: LearningStage, now: number): LearningStage {
     progress: {
       ...stage.progress,
       status,
-      completedAt: status === "completed" ? (stage.progress.completedAt ?? now) : undefined,
+      completedAt: earned ? (stage.progress.completedAt ?? now) : undefined,
       startedAt:
-        stage.progress.startedAt ?? (refs.some((ref) => ref.attempts > 0) ? now : undefined),
+        stage.progress?.startedAt ?? (refs.some((ref) => ref.attempts > 0) ? now : undefined),
+      questionsRequiringReinforcement: Array.isArray(
+        stage.progress?.questionsRequiringReinforcement,
+      )
+        ? stage.progress.questionsRequiringReinforcement.filter(
+            (id): id is string => typeof id === "string",
+          )
+        : [],
     },
     estimatedMinutes:
       stage.estimatedMinutes ||
-      activities.reduce((total, activity) => total + activity.estimatedMinutes, 0),
+      activities.reduce(
+        (total, activity) =>
+          total +
+          (typeof activity.estimatedMinutes === "number" &&
+          Number.isFinite(activity.estimatedMinutes)
+            ? activity.estimatedMinutes
+            : 0),
+        0,
+      ),
   };
 }
 
-function recomputePath(path: LearningPath, now = Date.now()): LearningPath {
-  const stages = path.stages.map((stage) => recomputeStage(stage, now));
-  const stats = pathStats({ ...path, stages });
-  const reinforcement = unique(
-    stages.flatMap((stage) => stage.progress.questionsRequiringReinforcement),
+function recomputePath(
+  path: LearningPath,
+  now = Date.now(),
+  eligibleQuestionIds?: ReadonlySet<string>,
+): LearningPath {
+  const stages = (Array.isArray(path?.stages) ? path.stages : []).map((stage) =>
+    recomputeStage(stage, now, eligibleQuestionIds),
   );
+  const stats = pathStats({ ...path, stages }, eligibleQuestionIds);
+  const reinforcement = unique(
+    stages.flatMap((stage) =>
+      Array.isArray(stage.progress?.questionsRequiringReinforcement)
+        ? stage.progress.questionsRequiringReinforcement.filter(
+            (id): id is string => typeof id === "string",
+          )
+        : [],
+    ),
+  );
+  // Path completedAt is an earned-completion stamp: every stage must
+  // have completed over eligible questions. A path whose stages are
+  // complete only vacuously (nothing round-eligible) has unlocked
+  // progression, not finished learning, so it carries no stamp.
+  const earnedComplete =
+    stages.length > 0 &&
+    stages.every(
+      (stage) =>
+        stage.progress.status === "completed" &&
+        (!eligibleQuestionIds || !stageRoundEligibility(stage, eligibleQuestionIds).vacuous) &&
+        stage.activities.some((activity) => activity.questions.length > 0),
+    );
 
   return {
     ...path,
     stages,
     totalMasteryPct: stats.masteryPct,
-    completedAt:
-      stages.length > 0 && stages.every((stage) => stage.progress.status === "completed")
-        ? (path.completedAt ?? now)
-        : path.completedAt,
+    completedAt: earnedComplete ? (path.completedAt ?? now) : undefined,
     updatedAt: now,
     reinforcementQuestionIds: reinforcement,
   };
 }
 
-export function markStageStarted(path: LearningPath, stageId: string): LearningPath {
+/**
+ * Re-derives a stored path's mastery/completion from round-eligible
+ * refs only, keeping every reference (see roundEligibleQuestionIds).
+ * This is the normalisation step for paths persisted before
+ * eligibility applied to denominators: their stored percentages
+ * counted self-marked cards rounds never serve. Returns the path
+ * unchanged (same reference) when nothing derived differs, so calling
+ * it on every load does not churn `updatedAt` or sync state.
+ */
+export function recomputeLearningPathProgress(path: LearningPath, deck: Deck): LearningPath {
+  const recomputed = recomputePath(path, Date.now(), roundEligibleQuestionIds(deck));
+  const signature = (candidate: LearningPath) =>
+    JSON.stringify([
+      candidate.totalMasteryPct,
+      candidate.completedAt ?? null,
+      candidate.stages.map((stage) => [
+        stage.masteryPct,
+        stage.progress.status,
+        stage.progress.completedAt ?? null,
+        stage.activities.map((activity) => [
+          activity.masteryPct,
+          activity.completed,
+          activity.completedAt ?? null,
+        ]),
+      ]),
+    ]);
+  return signature(recomputed) === signature(path) ? path : recomputed;
+}
+
+export function markStageStarted(path: LearningPath, stageId: string, deck?: Deck): LearningPath {
   const now = Date.now();
   return recomputePath(
     {
@@ -1097,10 +1418,11 @@ export function markStageStarted(path: LearningPath, stageId: string): LearningP
       updatedAt: now,
     },
     now,
+    deck ? roundEligibleQuestionIds(deck) : undefined,
   );
 }
 
-export function markStageCompleted(path: LearningPath, stageId: string): LearningPath {
+export function markStageCompleted(path: LearningPath, stageId: string, deck?: Deck): LearningPath {
   const now = Date.now();
   return recomputePath(
     {
@@ -1129,12 +1451,15 @@ export function markStageCompleted(path: LearningPath, stageId: string): Learnin
       updatedAt: now,
     },
     now,
+    deck ? roundEligibleQuestionIds(deck) : undefined,
   );
 }
 
 export interface AnswerContext {
   stageId?: string;
   activityId?: string;
+  /** The owning deck, so mastery denominators count eligible refs only. */
+  deck?: Deck;
 }
 
 /**
@@ -1330,7 +1655,11 @@ export function applyLearningPathAnswer(
     updatedAt: now,
   };
 
-  return recomputePath(updated, now);
+  return recomputePath(
+    updated,
+    now,
+    context.deck ? roundEligibleQuestionIds(context.deck) : undefined,
+  );
 }
 
 /* ------------------------------------------------------------------ *
@@ -1391,6 +1720,44 @@ function resolveQuestionRefs(value: unknown, deck: Deck): Question[] {
   return picked;
 }
 
+/**
+ * Latest-evidence merge for repeated references to one question (the
+ * builder emits an original plus reinforcement copies). An unattempted
+ * reference never overwrites answered evidence — including when the
+ * answered copy carries no timestamp, where a plain max-timestamp
+ * compare ties at "never" and the later empty copy would reset
+ * attempts and mastery during repair (CodeRabbit round 4). Between
+ * two answered copies the later `lastAnsweredAt` wins; equal or
+ * missing timestamps fall to more attempts, then to the later copy in
+ * path order (a reinforcement copy after a miss). Summing attempts or
+ * OR-ing `mastered` would resurrect mastery a later miss cleared.
+ */
+function preferHistoryRef(
+  existing: ActivityQuestionReference | undefined,
+  candidate: ActivityQuestionReference,
+): ActivityQuestionReference {
+  if (!existing) return candidate;
+  const keep = (chosen: ActivityQuestionReference) => ({
+    ...chosen,
+    isReinforcement: existing.isReinforcement || candidate.isReinforcement,
+  });
+  const answered = (ref: ActivityQuestionReference) =>
+    ref.attempts > 0 ||
+    ref.correctAttempts > 0 ||
+    ref.mastered ||
+    (typeof ref.lastAnsweredAt === "number" && Number.isFinite(ref.lastAnsweredAt));
+  if (!answered(candidate)) return keep(existing);
+  if (!answered(existing)) return keep(candidate);
+  const candidateTime = candidate.lastAnsweredAt ?? -Infinity;
+  const existingTime = existing.lastAnsweredAt ?? -Infinity;
+  if (candidateTime !== existingTime)
+    return keep(candidateTime > existingTime ? candidate : existing);
+  if (candidate.attempts !== existing.attempts) {
+    return keep(candidate.attempts > existing.attempts ? candidate : existing);
+  }
+  return keep(candidate);
+}
+
 function refsFromQuestions(
   questions: Question[],
   existing: Map<string, ActivityQuestionReference>,
@@ -1446,14 +1813,21 @@ export function parseLearningPath(
           const ref = refValue as Record<string, unknown>;
           const id = coerceString(ref.questionId) ?? coerceString(ref.id);
           if (!id) return;
-          existingRefs.set(id, {
-            questionId: id,
-            isReinforcement: Boolean(ref.isReinforcement),
-            mastered: Boolean(ref.mastered),
-            attempts: typeof ref.attempts === "number" ? ref.attempts : 0,
-            correctAttempts: typeof ref.correctAttempts === "number" ? ref.correctAttempts : 0,
-            lastAnsweredAt: typeof ref.lastAnsweredAt === "number" ? ref.lastAnsweredAt : undefined,
-          });
+          // Repeated references consolidate by latest answered
+          // evidence: a later unattempted copy must not reset the
+          // history an earlier copy recorded (round 4).
+          existingRefs.set(
+            id,
+            preferHistoryRef(existingRefs.get(id), {
+              questionId: id,
+              isReinforcement: Boolean(ref.isReinforcement),
+              mastered: Boolean(ref.mastered),
+              attempts: typeof ref.attempts === "number" ? ref.attempts : 0,
+              correctAttempts: typeof ref.correctAttempts === "number" ? ref.correctAttempts : 0,
+              lastAnsweredAt:
+                typeof ref.lastAnsweredAt === "number" ? ref.lastAnsweredAt : undefined,
+            }),
+          );
         });
       });
     });
@@ -1646,7 +2020,7 @@ export function parseLearningPath(
       : [],
   };
 
-  return recomputePath(path);
+  return recomputePath(path, Date.now(), roundEligibleQuestionIds(deck));
 }
 
 /* ------------------------------------------------------------------ *
@@ -1751,7 +2125,7 @@ export function mergeQuestionsIntoPath(
     updatedAt: now,
   };
 
-  return recomputePath(merged, now);
+  return recomputePath(merged, now, roundEligibleQuestionIds(deck));
 }
 
 /** Re-plans the path while carrying across every answer already recorded. */
@@ -1767,21 +2141,9 @@ export function rebuildLearningPath(
   previous.stages.forEach((stage) =>
     stage.activities.forEach((activity) =>
       activity.questions.forEach((ref) => {
-        const existing = history.get(ref.questionId);
-        if (!existing) {
-          history.set(ref.questionId, { ...ref });
-          return;
-        }
-        // Latest evidence wins (#22). A card can appear twice — its
-        // original plus a reinforcement copy queued after a miss — and
-        // summing attempts or OR-ing `mastered` across the two refs
-        // resurrects mastery a later miss had cleared and inflates the
-        // count. Keep the single most recent ref (max lastAnsweredAt;
-        // an unanswered copy never outranks an answered one, and ties
-        // fall to the later copy in path order).
-        const refTime = ref.lastAnsweredAt ?? -Infinity;
-        const existingTime = existing.lastAnsweredAt ?? -Infinity;
-        if (refTime >= existingTime) history.set(ref.questionId, { ...ref });
+        // Latest evidence wins (#22, preferHistoryRef): an unanswered
+        // copy never outranks an answered one, even with no timestamp.
+        history.set(ref.questionId, preferHistoryRef(history.get(ref.questionId), { ...ref }));
       }),
     ),
   );
@@ -1805,15 +2167,19 @@ export function rebuildLearningPath(
     })),
   }));
 
-  return recomputePath({
-    ...next,
-    stages,
-    reinforcementQuestionIds: previous.reinforcementQuestionIds.filter((id) =>
-      deck.questions.some((question) => question.id === id),
-    ),
-    createdAt: previous.createdAt,
-    source: options.source ?? previous.source,
-  });
+  return recomputePath(
+    {
+      ...next,
+      stages,
+      reinforcementQuestionIds: previous.reinforcementQuestionIds.filter((id) =>
+        deck.questions.some((question) => question.id === id),
+      ),
+      createdAt: previous.createdAt,
+      source: options.source ?? previous.source,
+    },
+    Date.now(),
+    roundEligibleQuestionIds(deck),
+  );
 }
 
 /* ------------------------------------------------------------------ *
@@ -1883,7 +2249,11 @@ export function auditLearningPath(path: LearningPath | undefined, deck: Deck): P
   if (!path || typeof path !== "object") {
     return { issues, healthy: true, uncovered: 0, dangling: 0, staleMinutes: 0, duplicates: 0 };
   }
-  const active = deck.questions.filter((question) => isCardActive(deck, question.id));
+  // Coverage is owed to round-eligible questions; a self-marked card
+  // missing from the path is not an issue (rounds never serve it, and
+  // its refs, when present, are kept for material visibility).
+  const eligible = roundEligibleQuestionIds(deck);
+  const active = deck.questions.filter((question) => eligible.has(question.id));
   const byId = pathRefLocations(path);
   const deckIds = new Set(deck.questions.map((question) => question.id));
   const paused = new Set(deck.suspended ?? []);
@@ -1955,7 +2325,7 @@ export function auditLearningPath(path: LearningPath | undefined, deck: Deck): P
       if (!activity || typeof activity !== "object") continue;
       const refs = Array.isArray(activity.questions) ? activity.questions : [];
       const resolved = refs
-        .map((ref) => deck.questions.find((q) => q.id === ref.questionId))
+        .map((ref) => deck.questions.find((q) => q.id === ref?.questionId))
         .filter((q): q is Question => Boolean(q));
       const expected = questionMinutes(resolved);
       stageExpected += expected;
@@ -1988,25 +2358,18 @@ export function auditLearningPath(path: LearningPath | undefined, deck: Deck): P
 }
 
 /**
- * Latest-evidence merge for one question's history: when a card appears in
- * several refs (original plus reinforcement copy), keep the single most
- * recent ref (max `lastAnsweredAt`, ties broken by more attempts) instead
- * of summing attempts and OR-ing mastery — the item-22 shape, applied
- * here so a repair never resurrects mastery a later miss had cleared.
+ * Latest-evidence merge for one question's history (preferHistoryRef):
+ * when a card appears in several refs (original plus reinforcement
+ * copy), keep the single most recent answered ref instead of summing
+ * attempts and OR-ing mastery — the item-22 shape, applied here so a
+ * repair never resurrects mastery a later miss had cleared and never
+ * lets an unattempted copy erase answered evidence.
  */
 function latestEvidenceRefs(path: LearningPath): Map<string, ActivityQuestionReference> {
   const byId = new Map<string, ActivityQuestionReference>();
   for (const locations of pathRefLocations(path).values()) {
     for (const { ref } of locations) {
-      const existing = byId.get(ref.questionId);
-      if (
-        !existing ||
-        (ref.lastAnsweredAt ?? 0) > (existing.lastAnsweredAt ?? 0) ||
-        ((ref.lastAnsweredAt ?? 0) === (existing.lastAnsweredAt ?? 0) &&
-          ref.attempts > existing.attempts)
-      ) {
-        byId.set(ref.questionId, { ...ref });
-      }
+      byId.set(ref.questionId, preferHistoryRef(byId.get(ref.questionId), { ...ref }));
     }
   }
   return byId;
@@ -2061,21 +2424,24 @@ export function repairLearningPath(
     })),
   }));
 
-  const repaired = recomputePath({
-    ...next,
-    stages,
-    reinforcementQuestionIds: path.reinforcementQuestionIds.filter((id) =>
-      deck.questions.some((question) => question.id === id),
-    ),
-    createdAt: path.createdAt,
-    source: options.source ?? path.source,
-  });
+  const repaired = recomputePath(
+    {
+      ...next,
+      stages,
+      reinforcementQuestionIds: path.reinforcementQuestionIds.filter((id) =>
+        deck.questions.some((question) => question.id === id),
+      ),
+      createdAt: path.createdAt,
+      source: options.source ?? path.source,
+    },
+    Date.now(),
+    roundEligibleQuestionIds(deck),
+  );
   const after = auditLearningPath(repaired, deck);
   const fixed = before.issues.filter(
     (issue) =>
       !after.issues.some(
-        (remaining) =>
-          remaining.kind === issue.kind && remaining.questionId === issue.questionId,
+        (remaining) => remaining.kind === issue.kind && remaining.questionId === issue.questionId,
       ),
   );
   return { path: repaired, fixed, remaining: after.issues };

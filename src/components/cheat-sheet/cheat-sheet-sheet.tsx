@@ -3,6 +3,7 @@ import { MathText } from "@/components/math/math-text";
 import {
   DEFAULT_DOCUMENT_FONT,
   documentInkAlphaVars,
+  documentHeadingFont,
   documentThemeStyle,
   getDocumentThemeDesign,
   mixSrgbHex,
@@ -355,19 +356,22 @@ export function cheatSheetPaperColors(
   printStyle: PrintStyle,
 ): CheatSheetPaperColors {
   const design = getDocumentThemeDesign(theme);
-  const { accent } = paperThemeVars(theme, palette, sheetColor);
+  const { accent: rawAccent } = paperThemeVars(theme, palette, sheetColor);
   const friendly = printStyle === "friendly";
+  // Same derived, AA-checked muted/accent as every other doc output —
+  // design.paperMuted is one grey-blue for all themes.
+  const derived = documentThemeStyle(theme, "paper", rawAccent) as Record<string, string>;
   return {
     page: friendly ? "#ffffff" : design.paperPage,
     surface: friendly ? "#ffffff" : design.paperSurface,
     ink: design.paperInk,
-    muted: friendly ? "#5b6472" : design.paperMuted,
+    muted: friendly ? "#5b6472" : derived["--document-muted"]!,
     border: friendly
       ? "#d1d5db"
       : // Was color-mix(in srgb, paperInk 20%, paperPage): the same mix
         // precomputed, so --border is plain hex on Chromium 109 too.
         mixSrgbHex(design.paperInk, design.paperPage, 0.8),
-    accent,
+    accent: derived["--document-accent"]!,
     pattern: friendly ? "none" : design.pagePattern,
   };
 }
@@ -390,7 +394,7 @@ export function cheatSheetRootStyle(
        (DM Sans) — the theme still supplies colours, accents and ornaments,
        but picking a theme never changes the typeface. */
     "--document-body-font": DEFAULT_DOCUMENT_FONT,
-    "--document-heading-font": DEFAULT_DOCUMENT_FONT,
+    "--document-heading-font": documentHeadingFont(theme), // classic keeps Space Grotesk (Paper & Ink)
     backgroundImage: colors.pattern,
     backgroundColor: colors.page,
     color: colors.ink,

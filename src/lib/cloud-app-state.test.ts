@@ -403,3 +403,25 @@ describe("staged generation discard (only when known uncommitted)", () => {
     expect(supabaseState.chunkDeletes).toEqual([]);
   });
 });
+
+describe("remote state version guard (CodeRabbit round 2)", () => {
+  it("refuses to decode a snapshot from a newer state version", async () => {
+    const encoded = await encodeSnapshot({
+      version: 11,
+      decks: [],
+    } as unknown as CloudSnapshot);
+    await expect(decodeSnapshot(encoded.manifest, encoded.chunks)).rejects.toThrow(
+      /newer version of Knowly/,
+    );
+  });
+
+  it("still decodes a current-version snapshot", async () => {
+    const encoded = await encodeSnapshot({
+      version: 10,
+      decks: [],
+    } as unknown as CloudSnapshot);
+    await expect(decodeSnapshot(encoded.manifest, encoded.chunks)).resolves.toMatchObject({
+      version: 10,
+    });
+  });
+});

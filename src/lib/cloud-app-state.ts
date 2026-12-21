@@ -3,6 +3,7 @@ import type { Json } from "@/integrations/supabase/types";
 import type { AppState } from "@/lib/types";
 import type { NotesBackup } from "@/lib/notes/db";
 import type { CloudLocalContent } from "@/lib/cloud-local-content";
+import { STATE_VERSION } from "@/lib/defaults";
 
 /**
  * One account snapshot. Everything Knowly owns travels together: decks,
@@ -300,6 +301,20 @@ export async function decodeSnapshot(
 function asSnapshot(payload: unknown): CloudSnapshot {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw new Error("The cloud backup has an invalid format.");
+  }
+  // A snapshot from a newer Knowly is refused at the cloud boundary,
+  // before any caller can merge it into, replace it with, or download
+  // it over this device's older format (the conflict path works on
+  // the raw snapshot, so normalizeState's version refusal never sees
+  // it there). A missing/non-numeric version is a pre-versioning
+  // save, exactly as `migrate` in store/knowly.tsx treats it.
+  const version = (payload as CloudSnapshot).version;
+  if (typeof version === "number" && version > STATE_VERSION) {
+    throw new Error(
+      `This cloud copy was saved by a newer version of Knowly (state version ${version}; ` +
+        `this build understands up to ${STATE_VERSION}). Update Knowly to open it — ` +
+        `nothing was changed.`,
+    );
   }
   return payload as CloudSnapshot;
 }

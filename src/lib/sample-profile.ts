@@ -21,6 +21,7 @@ import type { PaperRecord, PaperSitting } from "./papers";
 import type { BinderLabel } from "./labels";
 import type { TimetableSlot } from "./timetable";
 import type { CheatSheet } from "./cheat-sheets";
+import { buildSampleExam } from "./exams";
 import type { NotebookBundle } from "./notes/types";
 import { buildSampleSocial } from "./sample-social";
 import { buildSampleNotebooks } from "./sample-notebooks";
@@ -120852,6 +120853,8 @@ quizResult(
     papers,
     readingHighlights,
     cheatSheets,
+    exams: [buildSampleExam(now)],
+    examAttempts: [],
   };
 }
 

@@ -5,13 +5,7 @@
  * payload to the right validator without the user picking a page first.
  */
 export type ImportKind =
-  | "deck"
-  | "questions"
-  | "course"
-  | "module"
-  | "cheat-sheet"
-  | "notebook"
-  | "backup";
+  "deck" | "questions" | "course" | "module" | "cheat-sheet" | "exam" | "notebook" | "backup";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -54,11 +48,21 @@ export function detectImportKind(data: unknown): ImportKind | null {
     isRecord(sheet) &&
     "title" in sheet &&
     Array.isArray(sheet.sections) &&
-    sheet.sections.every(
-      (section) => isRecord(section) && Array.isArray(section.points),
-    )
+    sheet.sections.every((section) => isRecord(section) && Array.isArray(section.points))
   ) {
     return "cheat-sheet";
+  }
+
+  // Proper exams: titled sections whose items are questions (not points).
+  const exam = isRecord(data.exam) ? data.exam : data;
+  if (
+    isRecord(exam) &&
+    "title" in exam &&
+    Array.isArray(exam.sections) &&
+    exam.sections.length > 0 &&
+    exam.sections.every((section) => isRecord(section) && Array.isArray(section.questions))
+  ) {
+    return "exam";
   }
 
   const deck = isRecord(data.deck) ? data.deck : data;
