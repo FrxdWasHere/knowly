@@ -42,7 +42,7 @@ import { useKnowly } from "@/store/knowly";
 import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import { useCoarsePointer } from "@/hooks/use-mobile";
 import { checkAnswer, questionFeedbackExplanation, shuffleArray, TYPE_LABELS } from "@/lib/answers";
-import { displayAnswer, isInteractive, parseMultipleSelect } from "@/lib/interactive";
+import { displayAnswer, displayResponse, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import {
   xpForAnswer,
@@ -174,6 +174,18 @@ export function remapSavedQuizSession(session: SavedQuizSession): SavedQuizSessi
 // eslint-disable-next-line react-refresh/only-export-components -- pure helper, exported for its regression test
 export function savedQuizSessionComplete(session: SavedQuizSession): boolean {
   return session.pool.length > 0 && session.currentIndex >= session.pool.length;
+}
+
+/**
+ * Whether the total-time limit may finish the attempt. An empty pool —
+ * a saved all-self-marked quiz remapped to nothing — has no binary
+ * tally to record, so its timer must never finish it into an empty 0%
+ * result that deletes the saved quiz (CodeRabbit PR #94 round 3).
+ * Nonempty pools keep timeout completion.
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper, exported for its regression test
+export function totalTimeoutMayFinish(poolLength: number): boolean {
+  return poolLength > 0;
 }
 
 export function QuizEngine({
@@ -1211,11 +1223,11 @@ function QuizFeedbackPanel({
                 <p className="text-muted-foreground">
                   Your answer:{" "}
                   <MathText
-                    text={
-                      feedback.question.type === "multiple-select"
-                        ? parseMultipleSelect(feedback.given).join(", ")
-                        : feedback.given
-                    }
+                    text={displayResponse(
+                      feedback.question.type,
+                      feedback.given,
+                      feedback.question,
+                    )}
                   />
                 </p>
               )}
@@ -1651,7 +1663,8 @@ function QuizRun({
 
   useEffect(() => {
     // A completed resume already finished above; do not record it twice.
-    if (!totalMinutes || resumedComplete) return;
+    // An empty remapped pool is never finished by the timer either.
+    if (!totalMinutes || resumedComplete || !totalTimeoutMayFinish(pool.length)) return;
     if (elapsed / 60000 >= totalMinutes) {
       // Timeout completes the attempt over the whole pool: the unanswered
       // remainder counts as incorrect, so a 2-of-30-answered timeout

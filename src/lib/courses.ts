@@ -56,6 +56,29 @@ export function allCourseQuestions(course: Course): Question[] {
   return questions;
 }
 
+/**
+ * The answers a finishing course quiz may tally against its current
+ * pool: first answer per question, only for questions still in the
+ * pool. The pool is derived from live state, so a cloud-sync state
+ * replacement (or any same-id assessment edit) can shrink it
+ * mid-attempt while earlier answers and the cursor survive; tallying
+ * those stale answers against the smaller total recorded score >
+ * total and percentages above 100 (CodeRabbit PR #94 round 3).
+ * Normal attempts are unaffected: every answer is in-pool and unique.
+ */
+export function validAssessmentAnswers<T extends { question: Question }>(
+  answers: readonly T[],
+  pool: readonly Question[],
+): T[] {
+  const poolIds = new Set(pool.map((question) => question.id));
+  const seen = new Set<string>();
+  return answers.filter((answer) => {
+    if (!poolIds.has(answer.question.id) || seen.has(answer.question.id)) return false;
+    seen.add(answer.question.id);
+    return true;
+  });
+}
+
 /** One answered course-quiz question, as the quiz route records it. */
 export interface CourseQuizAnswer {
   question: Question;

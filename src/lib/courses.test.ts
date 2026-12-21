@@ -16,6 +16,7 @@ import {
   linkedDeckIdsForCourse,
   nextLesson,
   readFractionForScroll,
+  validAssessmentAnswers,
 } from "./courses";
 import type { Course, CourseLesson, Deck, Question } from "./types";
 
@@ -424,5 +425,31 @@ describe("activity decks (#130)", () => {
       "deck-activity",
       "deck-b",
     ]);
+  });
+});
+
+describe("validAssessmentAnswers (PR #94 round 3)", () => {
+  it("drops stale answers after a same-id pool shrink so score cannot exceed total", () => {
+    // Two correct answers recorded, then the pool shrinks to one
+    // question (e.g. cloud-sync state replacement mid-attempt): the
+    // tally must be 1/1, never score=2 total=1 percentage=200.
+    const answers = [
+      { question: question("q1"), given: "a", correct: true },
+      { question: question("q2"), given: "b", correct: true },
+    ];
+    const valid = validAssessmentAnswers(answers, [question("q1")]);
+    expect(valid.map((answer) => answer.question.id)).toEqual(["q1"]);
+    expect(valid.filter((answer) => answer.correct).length).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps normal attempts untouched and dedupes repeats", () => {
+    const answers = [
+      { question: question("q1"), given: "a", correct: true },
+      { question: question("q2"), given: "b", correct: false },
+      { question: question("q1"), given: "a again", correct: true },
+    ];
+    expect(validAssessmentAnswers(answers, [question("q1"), question("q2")])).toEqual(
+      answers.slice(0, 2),
+    );
   });
 });

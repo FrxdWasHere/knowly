@@ -10,7 +10,9 @@ import {
   parseLearningPath,
   pathStats,
   rebuildLearningPath,
+  recomputeLearningPathProgress,
   repairLearningPath,
+  roundEligibleQuestionIds,
 } from "./learning-paths";
 
 function makeDeck(): Deck {
@@ -354,21 +356,26 @@ describe("paused cards in learning paths (#8)", () => {
 
 describe("rebuildLearningPath (#22)", () => {
   const refsOf = (path: LearningPath, questionId: string) =>
-    path.stages.flatMap((s) => s.activities.flatMap((a) => a.questions)).filter((r) => r.questionId === questionId);
+    path.stages
+      .flatMap((s) => s.activities.flatMap((a) => a.questions))
+      .filter((r) => r.questionId === questionId);
 
   /** A previous path where q1 appears twice: its original plus a reinforcement copy. */
   const previousWithDuplicate = (original: object, copy: object): LearningPath => {
     const previous = buildLearningPath(makeDeck(), { stageCount: 2 });
     const first = refsOf(previous, "q1")[0];
     Object.assign(first, original);
-    previous.stages.at(-1)!.activities.at(-1)!.questions.push({
-      questionId: "q1",
-      isReinforcement: true,
-      mastered: false,
-      attempts: 0,
-      correctAttempts: 0,
-      ...copy,
-    });
+    previous.stages
+      .at(-1)!
+      .activities.at(-1)!
+      .questions.push({
+        questionId: "q1",
+        isReinforcement: true,
+        mastered: false,
+        attempts: 0,
+        correctAttempts: 0,
+        ...copy,
+      });
     return previous;
   };
 
@@ -561,5 +568,176 @@ describe("auditLearningPath + repairLearningPath (#123)", () => {
       expect(ref.mastered).toBe(false);
       expect(ref.attempts).toBe(2);
     }
+  });
+});
+
+describe("self-marked cards in learning-path mastery (PR #94 round 3)", () => {
+  const mixedDeck = (): Deck => ({
+    ...makeDeck(),
+    questions: [
+      {
+        id: "sa",
+        type: "short-answer",
+        question: "Define osmosis",
+        answer: "Water movement",
+        difficulty: "easy",
+        concept: "Cells",
+      },
+      {
+        id: "essay-1",
+        type: "essay",
+        question: "Discuss osmosis",
+        answer: "",
+        difficulty: "hard",
+        concept: "Cells",
+      },
+      {
+        id: "essay-2",
+        type: "essay",
+        question: "Evaluate osmosis evidence",
+        answer: "",
+        difficulty: "hard",
+        concept: "Cells",
+      },
+      {
+        id: "sa-2",
+        type: "short-answer",
+        question: "Define diffusion",
+        answer: "Particle movement",
+        difficulty: "easy",
+        concept: "Cells",
+      },
+    ],
+  });
+
+  const storedPath = (saMastered: boolean) => ({
+    id: "path",
+    stages: [
+      {
+        id: "stage-1",
+        title: "Stage 1",
+        masteryPct: saMastered ? 33 : 0,
+        progress: {
+          status: "in-progress",
+          totalQuestionsAnswered: saMastered ? 1 : 0,
+          correctAnswers: saMastered ? 1 : 0,
+          questionsRequiringReinforcement: [],
+        },
+        activities: [
+          {
+            id: "act-1",
+            type: "practice-quiz",
+            title: "Practice",
+            masteryPct: saMastered ? 33 : 0,
+            completed: false,
+            questions: [
+              {
+                questionId: "sa",
+                mastered: saMastered,
+                attempts: saMastered ? 1 : 0,
+                correctAttempts: saMastered ? 1 : 0,
+              },
+              { questionId: "essay-1", mastered: false, attempts: 0, correctAttempts: 0 },
+              { questionId: "essay-2", mastered: false, attempts: 0, correctAttempts: 0 },
+            ],
+          },
+        ],
+      },
+      {
+        id: "stage-2",
+        title: "Stage 2",
+        masteryPct: 0,
+        progress: {
+          status: "not-started",
+          totalQuestionsAnswered: 0,
+          correctAnswers: 0,
+          questionsRequiringReinforcement: [],
+        },
+        activities: [
+          {
+            id: "act-2",
+            type: "practice-quiz",
+            title: "Practice 2",
+            masteryPct: 0,
+            completed: false,
+            questions: [{ questionId: "sa-2", mastered: false, attempts: 0, correctAttempts: 0 }],
+          },
+        ],
+      },
+    ],
+  });
+
+  it("a stage of 1 short-answer + 2 essays completes when the eligible card is mastered", () => {
+    const deck = mixedDeck();
+    expect([...roundEligibleQuestionIds(deck)].sort()).toEqual(["sa", "sa-2"]);
+    const path = parseLearningPath(storedPath(true), deck);
+    // Not 33%: the essays rounds never serve are out of the denominator,
+    // so the activity and stage complete and the next stage unlocks.
+    expect(path.stages[0].activities[0].masteryPct).toBe(100);
+    expect(path.stages[0].activities[0].completed).toBe(true);
+    expect(path.stages[0].masteryPct).toBe(100);
+    expect(path.stages[0].progress.status).toBe("completed");
+    expect(isStageUnlocked(path, "stage-2")).toBe(true);
+    // References are kept, not deleted: eligibility is a denominator
+    // rule, so recorded material survives a type edit or future
+    // self-marking flow.
+    expect(path.stages[0].activities[0].questions.map((ref) => ref.questionId)).toEqual([
+      "sa",
+      "essay-1",
+      "essay-2",
+    ]);
+    const stats = pathStats(path, roundEligibleQuestionIds(deck));
+    expect(stats.totalQuestions).toBe(2);
+    expect(stats.masteredQuestions).toBe(1);
+    expect(stats.masteryPct).toBe(50);
+  });
+
+  it("answering the only eligible card completes the stage (applyLearningPathAnswer)", () => {
+    const deck = mixedDeck();
+    const path = parseLearningPath(storedPath(false), deck);
+    expect(path.stages[0].progress.status).not.toBe("completed");
+    const after = applyLearningPathAnswer(path, "sa", true, {
+      stageId: "stage-1",
+      activityId: "act-1",
+      deck,
+    });
+    expect(after.stages[0].masteryPct).toBe(100);
+    expect(after.stages[0].progress.status).toBe("completed");
+    expect(isStageUnlocked(after, "stage-2")).toBe(true);
+  });
+
+  it("normalises a stored path's stale denominators without churn", () => {
+    const deck = mixedDeck();
+    const parsed = parseLearningPath(storedPath(true), deck);
+    // Simulate the pre-fix persisted shape: 33% everywhere, in-progress.
+    const stale = structuredClone(parsed);
+    stale.stages[0].masteryPct = 33;
+    stale.stages[0].progress.status = "in-progress";
+    stale.stages[0].activities[0].masteryPct = 33;
+    stale.stages[0].activities[0].completed = false;
+    stale.totalMasteryPct = 25;
+    const fixed = recomputeLearningPathProgress(stale, deck);
+    expect(fixed.stages[0].masteryPct).toBe(100);
+    expect(fixed.stages[0].progress.status).toBe("completed");
+    expect(fixed.totalMasteryPct).toBe(50);
+    expect(fixed.stages[0].activities[0].questions).toHaveLength(3);
+    // Idempotent: a second pass returns the same reference, so load-time
+    // normalisation does not churn updatedAt/sync.
+    expect(recomputeLearningPathProgress(fixed, deck)).toBe(fixed);
+  });
+
+  it("an essay-only stage is vacuously complete, not a locked door", () => {
+    const deck = mixedDeck();
+    const raw = storedPath(false);
+    raw.stages[0].activities[0].questions = [
+      { questionId: "essay-1", mastered: false, attempts: 0, correctAttempts: 0 },
+      { questionId: "essay-2", mastered: false, attempts: 0, correctAttempts: 0 },
+    ];
+    // sa is uncovered, so parse appends it to the last activity; move it
+    // out of stage 1's way by checking stage 1 only.
+    const path = parseLearningPath(raw, deck);
+    expect(path.stages[0].activities[0].completed).toBe(true);
+    expect(path.stages[0].progress.status).toBe("completed");
+    expect(isStageUnlocked(path, "stage-2")).toBe(true);
   });
 });

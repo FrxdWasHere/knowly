@@ -123,6 +123,50 @@ describe("mergeConflictSnapshots", () => {
     ]);
   });
 
+  it("does not restore a preserved question still present in their shared deck (round 3)", () => {
+    // Every version-10 serialisation writes a preserved entry for each
+    // exam-grade question in the live library. Their shared deck still
+    // contains q-essay, so its entry is that routine copy — not legacy
+    // pruning — and keep-both must keep this device's copy of the deck
+    // (which intentionally omits q-essay, e.g. restored to an older
+    // library) instead of appending the question back.
+    const mine = {
+      decks: [{ id: "d1", title: "Biology", questions: [{ id: "q-legacy" }] }],
+      courses: [],
+      history: [],
+    } as unknown as CloudSnapshot;
+    const theirs = {
+      decks: [
+        {
+          id: "d1",
+          title: "Biology",
+          questions: [{ id: "q-legacy" }, { id: "q-essay", type: "essay" }],
+        },
+        // Remote-only deck an old client pruned: recovery still applies.
+        { id: "d2", title: "Chemistry", questions: [] },
+      ],
+      courses: [],
+      history: [],
+      __knowlyPreservedExamQuestions: [
+        { container: "deck", containerId: "d1", question: { id: "q-essay", type: "essay" } },
+        { container: "deck", containerId: "d2", question: { id: "q-pruned", type: "essay" } },
+      ],
+    } as unknown as CloudSnapshot;
+    const merged = mergeConflictSnapshots(mine, theirs);
+    expect(merged.decks?.[0].questions.map((q) => q.id)).toEqual(["q-legacy"]);
+    const copied = merged.decks?.find((deck) => deck.title.startsWith("Chemistry"));
+    expect(copied?.questions.map((q) => q.id)).toEqual(["q-pruned"]);
+    // The shared deck's routine entry is not carried either: carrying
+    // it would let the import's restore append q-essay anyway.
+    const preserved = (
+      merged as unknown as {
+        __knowlyPreservedExamQuestions: { containerId: string; question: { id: string } }[];
+      }
+    ).__knowlyPreservedExamQuestions;
+    expect(preserved.map((entry) => entry.question.id)).toEqual(["q-pruned"]);
+    expect(preserved[0].containerId).toBe(copied?.id);
+  });
+
   it("refuses to merge a remote snapshot from a newer state version", () => {
     const mine = { ...snapshot([{ id: "d1", title: "Biology" }]), version: 10 };
     const theirs = { ...snapshot([{ id: "d2", title: "Chemistry" }]), version: 11 };

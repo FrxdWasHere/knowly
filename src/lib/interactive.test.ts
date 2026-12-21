@@ -4,6 +4,7 @@ import {
   checkInteractive,
   countBlanks,
   displayAnswer,
+  displayResponse,
   hasStructuredAnswer,
   isInteractive,
   parseMatching,
@@ -248,5 +249,64 @@ describe("codec serialisation of legacy widgets (CodeRabbit PR #94 round 2)", ()
 
     const wordBank = make({ type: "word-bank", answer: serializeWordBank([tricky, "B"]) });
     expect(displayAnswer(wordBank)).toBe(`${tricky}, B`);
+  });
+});
+
+describe("structural interpretation + response display (PR #94 round 3)", () => {
+  const tricky = String.raw`\|x\|`;
+
+  it("ordering: legacy raw join wins when decoding is not a permutation", () => {
+    // Items [\|x\|, |x|]: the legacy emission "\|x\| | |x|" decodes to
+    // [|x|, |x|] — every part in the pool, but not a permutation the
+    // widget could emit. The raw reading is the full permutation.
+    const items = [tricky, "|x|"];
+    expect(parseOrdering(String.raw`\|x\| | |x|`, items)).toEqual([tricky, "|x|"]);
+    expect(parseOrdering(String.raw`|x| | \|x\|`, items)).toEqual(["|x|", tricky]);
+    const q = make({ type: "ordering", items });
+    // Correct legacy order grades correct; valid-but-wrong stays wrong.
+    expect(checkInteractive(q, String.raw`\|x\| | |x|`)).toBe(true);
+    expect(checkInteractive(q, String.raw`|x| | \|x\|`)).toBe(false);
+    // The current codec emission of the same order still grades correct.
+    expect(checkInteractive(q, serializeOrdering(items))).toBe(true);
+    expect(checkInteractive(q, serializeOrdering([...items].reverse()))).toBe(false);
+  });
+
+  it("matching: legacy raw join wins when decoding collapses left sides", () => {
+    const pairs = [
+      { left: tricky, right: "1" },
+      { left: "|x|", right: "2" },
+    ];
+    const legacy = String.raw`\|x\| => 1 | |x| => 2`;
+    expect(parseMatching(legacy, pairs)).toEqual(pairs);
+    const q = make({ type: "matching", pairs });
+    expect(checkInteractive(q, legacy)).toBe(true);
+    // Valid structure, wrong assignment: still wrong.
+    expect(checkInteractive(q, String.raw`\|x\| => 2 | |x| => 1`)).toBe(false);
+    expect(checkInteractive(q, serializeMatching(pairs))).toBe(true);
+  });
+
+  it("displayResponse decodes widget responses for presentation", () => {
+    const path = String.raw`C:\temp`;
+    const ordering = make({ type: "ordering", items: [path, "B"] });
+    expect(displayResponse("ordering", serializeOrdering([path, "B"]), ordering)).toBe(
+      `1. ${path}  2. B`,
+    );
+    const pairs = [{ left: path, right: "1" }];
+    const matching = make({ type: "matching", pairs });
+    expect(displayResponse("matching", serializeMatching(pairs), matching)).toBe(`${path} → 1`);
+    const wordBank = make({
+      type: "word-bank",
+      question: "___ and ___",
+      blanks: [path, "B"],
+      wordBank: [path, "B"],
+    });
+    expect(displayResponse("word-bank", serializeWordBank([path, "B"]), wordBank)).toBe(
+      `${path}, B`,
+    );
+    // Without the question (report copy text) the codec reading decodes.
+    expect(displayResponse("word-bank", serializeWordBank([path, "B"]))).toBe(`${path}, B`);
+    // Other types and multiple-select keep their existing presentation.
+    expect(displayResponse("short-answer", path)).toBe(path);
+    expect(displayResponse("multiple-select", serializeMultipleSelect(["A", "C"]))).toBe("A, C");
   });
 });

@@ -15,7 +15,7 @@ import { MathText } from "@/components/math/math-text";
 import { checkAnswer, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
 import { shuffleQuestionChoices } from "@/lib/question-display";
-import { allCourseQuestions, allLessons } from "@/lib/courses";
+import { allCourseQuestions, allLessons, validAssessmentAnswers } from "@/lib/courses";
 import { xpForAnswer } from "@/lib/gamification";
 import { gradeFromOutcome } from "@/lib/srs";
 import { isSelfMarkedQuestionType } from "@/lib/defaults";
@@ -173,9 +173,13 @@ function CourseQuizPage() {
         : value.trim().length > 0;
 
   const finishAssessment = (
-    finalAnswers: { question: Question; given: string; correct: boolean }[],
+    submittedAnswers: { question: Question; given: string; correct: boolean }[],
     timedOut = false,
   ) => {
+    // Tally only answers to questions still in the current pool: a
+    // same-id pool shrink mid-attempt (e.g. a cloud-sync state
+    // replacement) must not record score > total / percentage > 100.
+    const finalAnswers = validAssessmentAnswers(submittedAnswers, questions);
     const score = finalAnswers.filter((answer) => answer.correct).length;
     const percentage = Math.round((score / total) * 100);
     const passingScore = selected?.passingScore ?? 80;

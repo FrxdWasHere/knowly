@@ -70,15 +70,34 @@ export const serializeOrdering = (items: string[]) => encodeCompoundAnswer(items
  * fits it exactly — then it can only be a legacy response. Without a pool
  * (free-text parts) the codec reading is authoritative.
  */
-export function parseCompoundResponse(value: string, validParts?: readonly string[]): string[] {
+export function parseCompoundResponse(
+  value: string,
+  validParts?: readonly string[],
+  isStructurallyValid?: (parts: string[]) => boolean,
+): string[] {
   const decoded = decodeCompoundAnswer(value);
   if (!validParts?.length) return decoded;
   const valid = new Set(validParts.map(norm));
   const fits = (parts: string[]) => parts.every((part) => !part.trim() || valid.has(norm(part)));
-  if (fits(decoded)) return decoded;
+  // Membership alone is not enough when the widget has structure: with
+  // items [\|x\|, |x|] a legacy raw join decodes to [|x|, |x|] — every
+  // part is in the pool, yet it is not a permutation the widget could
+  // have emitted, while the raw reading is. A structural check (never
+  // answer correctness) breaks that tie toward the raw reading.
+  const acceptable = (parts: string[]) =>
+    fits(parts) && (!isStructurallyValid || isStructurallyValid(parts));
+  if (acceptable(decoded)) return decoded;
   const legacy = value.split(ITEM_SEP);
-  return fits(legacy) ? legacy : decoded;
+  return acceptable(legacy) ? legacy : decoded;
 }
+
+/** True when `parts` is a full permutation of `items` (multiset-equal). */
+const isPermutationOf = (parts: string[], items: readonly string[], normalise = false) => {
+  if (parts.length !== items.length) return false;
+  const key = (list: readonly string[]) =>
+    JSON.stringify([...list].map((part) => (normalise ? norm(part) : part)).sort());
+  return key(parts) === key(items);
+};
 
 /**
  * Parse a serialised ordering response back into row order, or null when it
@@ -89,10 +108,10 @@ export function parseCompoundResponse(value: string, validParts?: readonly strin
  */
 export function parseOrdering(value: string, items: string[]): string[] | null {
   if (!value) return null;
-  const parts = parseCompoundResponse(value, items);
-  if (parts.length !== items.length) return null;
-  const sorted = (list: string[]) => JSON.stringify([...list].sort());
-  return sorted(parts) === sorted(items) ? parts : null;
+  const parts = parseCompoundResponse(value, items, (candidate) =>
+    isPermutationOf(candidate, items),
+  );
+  return isPermutationOf(parts, items) ? parts : null;
 }
 
 /**
@@ -128,7 +147,13 @@ export function parsePairResponse(
   const rights = new Set(validPairs.map((pair) => norm(pair.right)));
   const fits = (pairs: { left: string; right: string }[]) =>
     pairs.every((pair) => lefts.has(norm(pair.left)) && rights.has(norm(pair.right)));
-  if (fits(decoded)) return decoded;
+  // Structure, not just membership: the widget assigns each left side at
+  // most once, so a decoded reading that collapses two left sides into
+  // one (lefts [\|x\|, |x|] decoding to two |x| rows) cannot be what
+  // was emitted, while the raw legacy reading keeps them distinct.
+  const acceptable = (pairs: { left: string; right: string }[]) =>
+    fits(pairs) && new Set(pairs.map((pair) => norm(pair.left))).size === pairs.length;
+  if (acceptable(decoded)) return decoded;
   // The pre-codec reader split each chunk on every PAIR_SEP and kept only
   // chunks with exactly two sides; preserve that reading for legacy values.
   const legacy = value
@@ -136,7 +161,7 @@ export function parsePairResponse(
     .map((chunk) => chunk.split(PAIR_SEP))
     .filter((parts) => parts.length === 2)
     .map(([left, right]) => ({ left, right }));
-  return fits(legacy) ? legacy : decoded;
+  return acceptable(legacy) ? legacy : decoded;
 }
 
 /** Matching widget reader: assigned pairs from a serialised response. */
@@ -241,6 +266,44 @@ export function displayAnswer(q: Question): string {
   }
 }
 
+/**
+ * Human friendly form of a learner's stored response, for feedback
+ * panels and reports. The legacy widget serialisers escape through the
+ * compound-answer codec, so displaying the stored string verbatim leaks
+ * escapes (`C:\temp` shown as `C:\\temp`). Decode ordering / matching /
+ * word-bank (and multiple-select's JSON) for presentation only —
+ * storage and grading keep the encoded value. Other types are shown
+ * as given. `question` supplies the known pools that disambiguate
+ * legacy raw-join responses; without it the codec reading is used.
+ */
+export function displayResponse(type: QuestionType, given: string, question?: Question): string {
+  switch (type) {
+    case "multiple-select":
+      return parseMultipleSelect(given).join(", ");
+    case "ordering": {
+      const items = question?.items;
+      const parts = parseCompoundResponse(
+        given,
+        items?.length ? items : undefined,
+        items?.length ? (candidate) => isPermutationOf(candidate, items) : undefined,
+      );
+      return parts.map((part, i) => `${i + 1}. ${part}`).join("  ");
+    }
+    case "matching": {
+      const pairs = parsePairResponse(given, question?.pairs);
+      return pairs.length
+        ? pairs.map((pair) => `${pair.left} → ${pair.right}`).join("   ·   ")
+        : given;
+    }
+    case "word-bank": {
+      const pool = question ? wordBankPool(question) : [];
+      return parseCompoundResponse(given, pool.length ? pool : undefined).join(", ");
+    }
+    default:
+      return given;
+  }
+}
+
 /** Full pool of draggable words for a word-bank question (answers + distractors). */
 export function wordBankPool(q: Question): string[] {
   const blanks = q.blanks ?? [];
@@ -319,6 +382,14 @@ export function checkInteractive(q: Question, given: string): boolean {
   // exam-grade types have always emitted codec responses, so decode only.
   const pool =
     q.type === "ordering" ? expectedParts : q.type === "word-bank" ? wordBankPool(q) : undefined;
-  const b = parseCompoundResponse(given, pool?.length ? pool : undefined).map(norm);
+  const b = parseCompoundResponse(
+    given,
+    pool?.length ? pool : undefined,
+    // Ordering structure only (a full permutation), never correctness:
+    // a valid but wrong legacy order must stay wrong.
+    q.type === "ordering"
+      ? (candidate) => isPermutationOf(candidate, expectedParts, true)
+      : undefined,
+  ).map(norm);
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }

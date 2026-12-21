@@ -199,22 +199,46 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
   // across remapped to the new id (a later old-client prune of the
   // merged copy must still be restorable). A deck both sides hold
   // keeps this device's copy, but a preserved question missing from
-  // it is restored the same way. Entries for containers that do not
-  // survive the merge (deleted decks, their unmerged modules/papers)
-  // stay dropped, matching restorePreservedQuestions.
+  // it is restored the same way — only when the question is also
+  // missing from THEIR copy of that deck, which is the signature of
+  // legacy pruning. Every version-10 serialisation writes a preserved
+  // entry for each exam-grade question in the live library, so an
+  // entry whose question still sits in their deck is that routine
+  // copy, not recovery evidence: restoring (or even carrying) it
+  // would append a question this device intentionally does not have
+  // — e.g. a library restored to an older copy — to the deck the
+  // merge promised to keep as this device's. Entries for containers
+  // that do not survive the merge (deleted decks, their unmerged
+  // modules/papers) stay dropped, matching restorePreservedQuestions.
   const copiedIdByOriginalId = new Map(
     theirDecks
       .filter((deck) => !myDeckIds.has(deck.id))
       .map((deck, index) => [deck.id, copiedDecks[index].id] as const),
   );
+  const theirQuestionIdsByDeckId = new Map(
+    theirDecks.map((deck) => [
+      deck.id,
+      new Set(
+        (Array.isArray(deck.questions) ? deck.questions : [])
+          .map((question) => question?.id)
+          .filter((id): id is string => typeof id === "string"),
+      ),
+    ]),
+  );
   const restoredByDeckId = new Map<string, PreservedQuestionEntry["question"][]>();
   const remappedTheirsEntries: PreservedQuestionEntry[] = [];
   for (const entry of preservedEntries(theirs)) {
     if (entry.container !== "deck") continue;
-    const targetId =
-      copiedIdByOriginalId.get(entry.containerId) ??
-      (myDeckIds.has(entry.containerId) ? entry.containerId : null);
+    const copiedId = copiedIdByOriginalId.get(entry.containerId);
+    const targetId = copiedId ?? (myDeckIds.has(entry.containerId) ? entry.containerId : null);
     if (!targetId) continue;
+    // Shared deck, question still present in their copy: routine
+    // serialisation duplicate, not legacy pruning (see above). Skip
+    // both the restore and the carried entry — carrying it alone
+    // would let the import's restore append it anyway.
+    if (!copiedId && theirQuestionIdsByDeckId.get(entry.containerId)?.has(entry.question.id)) {
+      continue;
+    }
     remappedTheirsEntries.push({ ...entry, containerId: targetId });
     const restored = restoredByDeckId.get(targetId) ?? [];
     if (!restored.some((question) => question.id === entry.question.id)) {

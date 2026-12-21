@@ -48,6 +48,7 @@ import {
   pathStats,
   purposeLabel,
   repairLearningPath,
+  roundEligibleQuestionIds,
 } from "@/lib/learning-paths";
 import { openImportPanel } from "@/lib/import-panel";
 import { deckExportFilename } from "@/lib/deck-export";
@@ -151,7 +152,9 @@ function DeckDetail() {
   const srs = deckSrs(deck);
   const parts = fragmentDeck(deck);
   const learningPath = deck.learningPath;
-  const learningPathStats = learningPath ? pathStats(learningPath) : undefined;
+  const learningPathStats = learningPath
+    ? pathStats(learningPath, roundEligibleQuestionIds(deck))
+    : undefined;
   // Feature 123 — path health: a stale path (uncovered questions, dangling
   // or duplicate refs, wrong time estimates) gets a badge and a one-tap
   // repair that rebuilds the plan without losing progress.

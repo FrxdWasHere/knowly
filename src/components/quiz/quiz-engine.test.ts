@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { remapSavedQuizSession, savedQuizSessionComplete } from "./quiz-engine";
+import {
+  remapSavedQuizSession,
+  savedQuizSessionComplete,
+  totalTimeoutMayFinish,
+} from "./quiz-engine";
 import type { AnswerRecord, Question, QuizConfig, SavedQuizSession } from "@/lib/types";
 
 const question = (id: string, type: Question["type"] = "short-answer"): Question => ({
@@ -103,5 +107,24 @@ describe("remapSavedQuizSession", () => {
       currentIndex: 1,
     });
     expect(remapSavedQuizSession(saved)).toBe(saved);
+  });
+});
+
+describe("totalTimeoutMayFinish (PR #94 round 3)", () => {
+  it("never finishes an empty remapped pool on timeout", () => {
+    // A saved all-self-marked quiz remaps to an empty pool with
+    // resumedComplete false; its total timer must not record an
+    // empty 0% result and delete the saved quiz.
+    const remapped = remapSavedQuizSession(
+      session({ pool: [question("essay", "essay")], answers: [], currentIndex: 0 }),
+    );
+    expect(remapped.pool).toEqual([]);
+    expect(savedQuizSessionComplete(remapped)).toBe(false);
+    expect(totalTimeoutMayFinish(remapped.pool.length)).toBe(false);
+  });
+
+  it("keeps timeout completion for nonempty pools", () => {
+    expect(totalTimeoutMayFinish(1)).toBe(true);
+    expect(totalTimeoutMayFinish(30)).toBe(true);
   });
 });

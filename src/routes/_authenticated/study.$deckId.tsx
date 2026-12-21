@@ -156,7 +156,13 @@ function RoundsSession() {
             return !card || card.due <= Date.now();
           }).length,
           masteryPct: selectedActivity?.masteryPct ?? selectedStage.masteryPct,
-          roundCount: Math.max(1, Math.ceil(pathQuestions.length / ROUND_SIZE)),
+          roundCount: Math.max(
+            1,
+            Math.ceil(
+              pathQuestions.filter((question) => !isSelfMarkedQuestionType(question.type)).length /
+                ROUND_SIZE,
+            ),
+          ),
         }
       : undefined;
   const part = pathPart ?? legacyPart;

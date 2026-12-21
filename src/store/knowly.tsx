@@ -70,6 +70,7 @@ import {
   mergeQuestionsIntoPath,
   parseLearningPath,
   rebuildLearningPath,
+  recomputeLearningPathProgress,
   type BuildLearningPathOptions,
 } from "@/lib/learning-paths";
 import * as storage from "@/lib/storage";
@@ -624,7 +625,14 @@ function normalizeProgress(input: unknown): Progress {
  */
 function ensureDeckLearningPath(deck: Deck): Deck {
   if (!deck.questions?.length) return deck;
-  if (deck.learningPath && isWellFormedLearningPath(deck.learningPath)) return deck;
+  if (deck.learningPath && isWellFormedLearningPath(deck.learningPath)) {
+    // A well-formed stored path can still carry pre-eligibility
+    // denominators (self-marked refs counted toward mastery, capping
+    // a stage below its unlock bar). Re-derive progress over
+    // round-eligible refs; unchanged paths return as-is.
+    const learningPath = recomputeLearningPathProgress(deck.learningPath, deck);
+    return learningPath === deck.learningPath ? deck : { ...deck, learningPath };
+  }
   try {
     const previousSource =
       deck.learningPath && typeof deck.learningPath === "object"
@@ -2841,7 +2849,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         ...s,
         decks: s.decks.map((d) =>
           d.id === deckId && d.learningPath
-            ? { ...d, learningPath: markStageCompletedPath(d.learningPath, stageId) }
+            ? { ...d, learningPath: markStageCompletedPath(d.learningPath, stageId, d) }
             : d,
         ),
       }));
@@ -2858,7 +2866,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         ...s,
         decks: s.decks.map((d) =>
           d.id === deckId && d.learningPath
-            ? { ...d, learningPath: markStageStartedPath(d.learningPath, stageId) }
+            ? { ...d, learningPath: markStageStartedPath(d.learningPath, stageId, d) }
             : d,
         ),
       }));
@@ -2886,6 +2894,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
                 learningPath: applyLearningPathAnswer(d.learningPath, questionId, correct, {
                   stageId,
                   activityId,
+                  deck: d,
                 }),
               }
             : d,
