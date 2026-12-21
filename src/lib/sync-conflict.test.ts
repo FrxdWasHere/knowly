@@ -74,6 +74,60 @@ describe("mergeConflictSnapshots", () => {
     expect(merged.examAttempts?.map((a) => a.id)).toEqual(["a1", "a2"]);
   });
 
+  it("copies a divergent same-id paper across with its unseen attempts (round 5)", () => {
+    const exam = (answer: string, title = "Bio") => ({
+      id: "e1",
+      title,
+      passingScore: 60,
+      sections: [
+        {
+          id: "s1",
+          title: "A",
+          questions: [{ id: "q1", type: "multiple-choice", question: "Q?", answer, points: 1 }],
+        },
+      ],
+    });
+    const mine = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [exam("A")] as never,
+      examAttempts: [{ id: "a1", examId: "e1", percentage: 50 }] as never,
+    };
+    const theirs = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      // Same id, different answer key: their unseen attempt was marked
+      // against their paper and must not count toward mine.
+      exams: [exam("B")] as never,
+      examAttempts: [
+        { id: "a1", examId: "e1", percentage: 50 },
+        { id: "a2", examId: "e1", percentage: 100 },
+      ] as never,
+    };
+    const merged = mergeConflictSnapshots(mine, theirs);
+    expect(merged.exams).toHaveLength(2);
+    const copy = merged.exams?.find((e) => e.id !== "e1");
+    expect(copy?.title).toBe("Bio (from other device)");
+    expect(merged.examAttempts?.map((a) => [a.id, a.examId])).toEqual([
+      ["a1", "e1"],
+      ["a2", copy?.id],
+    ]);
+
+    // Same paper, merely retitled: no duplicate exam, attempts merge.
+    const retitled = {
+      ...theirs,
+      exams: [exam("A", "Biology final")] as never,
+    };
+    const mergedSame = mergeConflictSnapshots(mine, retitled);
+    expect(mergedSame.exams?.map((e) => e.id)).toEqual(["e1"]);
+    expect(mergedSame.examAttempts?.map((a) => [a.id, a.examId])).toEqual([
+      ["a1", "e1"],
+      ["a2", "e1"],
+    ]);
+
+    // Divergent paper but no unseen attempts: nothing to protect, no copy.
+    const noUnseen = { ...theirs, examAttempts: [{ id: "a1", examId: "e1" }] as never };
+    expect(mergeConflictSnapshots(mine, noUnseen).exams?.map((e) => e.id)).toEqual(["e1"]);
+  });
+
   it("restores and remaps preserved exam questions for copied decks", () => {
     const mine = {
       ...snapshot([{ id: "d1", title: "Biology" }]),

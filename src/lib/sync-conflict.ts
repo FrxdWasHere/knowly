@@ -14,6 +14,7 @@
  */
 import type { CloudSnapshot } from "@/lib/cloud-app-state";
 import { STATE_VERSION } from "@/lib/defaults";
+import { examPaperFingerprint } from "@/lib/exams";
 
 /**
  * Refuses a remote snapshot written by a newer Knowly (state version
@@ -170,7 +171,13 @@ export function buildSyncConflict(
  * free, so its attempts keep pointing at it), and every attempt this
  * device does not hold is kept when its exam exists in the merged
  * library. An exam held by both sides under one id keeps this
- * device's copy, matching the deck rule.
+ * device's copy, matching the deck rule — unless the two copies are
+ * different papers (grading-relevant fingerprint differs, round 5)
+ * and their copy carries attempts this device does not hold: those
+ * attempts were marked against their paper, not this device's, so
+ * their exam is copied across under a fresh id (like their decks)
+ * and the unseen attempts are remapped to it, instead of counting
+ * toward this device's paper's best score.
  *
  * Their courses, history and settings are still NOT merged — decks
  * and exams are the units that can be safely copied; merging progress
@@ -296,19 +303,45 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
     mergedPreserved.push(entry);
   }
   const myExams = validEntries<NonNullable<CloudSnapshot["exams"]>[number]>(mine.exams);
-  const myExamIds = new Set(myExams.map((exam) => exam.id));
-  const copiedExams = validEntries<NonNullable<CloudSnapshot["exams"]>[number]>(
-    theirs.exams,
-  ).filter((exam) => !myExamIds.has(exam.id));
-  const mergedExams = [...myExams, ...copiedExams];
-  const mergedExamIds = new Set(mergedExams.map((exam) => exam.id));
+  const myExamById = new Map(myExams.map((exam) => [exam.id, exam] as const));
+  const theirExams = validEntries<NonNullable<CloudSnapshot["exams"]>[number]>(theirs.exams);
   const myAttempts = validEntries<NonNullable<CloudSnapshot["examAttempts"]>[number]>(
     mine.examAttempts,
   );
   const myAttemptIds = new Set(myAttempts.map((attempt) => attempt.id));
-  const copiedAttempts = validEntries<NonNullable<CloudSnapshot["examAttempts"]>[number]>(
+  const theirUnseenAttempts = validEntries<NonNullable<CloudSnapshot["examAttempts"]>[number]>(
     theirs.examAttempts,
-  ).filter((attempt) => !myAttemptIds.has(attempt.id) && mergedExamIds.has(attempt.examId));
+  ).filter((attempt) => !myAttemptIds.has(attempt.id));
+  // Same id, different paper (round 5): their unseen attempts belong
+  // to their revision. Copy that revision across under a fresh id —
+  // only when it actually carries unseen attempts, so a merely
+  // retitled/rethemed copy never duplicates the exam — and remap
+  // those attempts to the copy. Same-paper copies merge attempts
+  // onto this device's exam as before.
+  const divergentCopyIdByExamId = new Map<string, string>();
+  const divergentCopies: typeof theirExams = [];
+  for (const exam of theirExams) {
+    const local = myExamById.get(exam.id);
+    if (!local || divergentCopyIdByExamId.has(exam.id)) continue;
+    if (!theirUnseenAttempts.some((attempt) => attempt.examId === exam.id)) continue;
+    if (examPaperFingerprint(local) === examPaperFingerprint(exam)) continue;
+    const copyId = `conflict-${Date.now().toString(36)}-exam-${divergentCopies.length}-${exam.id}`;
+    divergentCopyIdByExamId.set(exam.id, copyId);
+    divergentCopies.push({
+      ...exam,
+      id: copyId,
+      title: `${typeof exam.title === "string" ? exam.title : "Untitled exam"} (from other device)`,
+    });
+  }
+  const copiedExams = theirExams.filter((exam) => !myExamById.has(exam.id));
+  const mergedExams = [...myExams, ...copiedExams, ...divergentCopies];
+  const mergedExamIds = new Set(mergedExams.map((exam) => exam.id));
+  const copiedAttempts = theirUnseenAttempts
+    .map((attempt) => {
+      const copyId = divergentCopyIdByExamId.get(attempt.examId);
+      return copyId ? { ...attempt, examId: copyId } : attempt;
+    })
+    .filter((attempt) => mergedExamIds.has(attempt.examId));
   const merged: CloudSnapshot = {
     ...mine,
     decks: mergedDecks,

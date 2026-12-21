@@ -213,6 +213,92 @@ describe("bug bash 2", () => {
     // Two 70s questions must add minutes; Math.max would leave it flat.
     expect(after?.estimatedMinutes).toBeGreaterThan(before);
   });
+
+  it("mergeQuestionsIntoPath batches same-concept inserts without mutating the input (round 5)", () => {
+    const deck = makeDeck();
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    const newQuestions: Question[] = Array.from({ length: 300 }, (_, i) => ({
+      id: `bulk-${i}`,
+      type: "short-answer",
+      question: `Bulk cell question ${i}`,
+      answer: "Bulk answer.",
+      difficulty: "medium",
+      concept: "Cell structure",
+    }));
+    const mergedDeck: Deck = { ...deck, questions: [...deck.questions, ...newQuestions] };
+    const inputRefCount = path.stages.flatMap((s) =>
+      s.activities.flatMap((a) => a.questions),
+    ).length;
+
+    const merged = mergeQuestionsIntoPath(path, mergedDeck, newQuestions);
+    const mergedIds = new Set(
+      merged.stages.flatMap((s) =>
+        s.activities.flatMap((a) => a.questions.map((r) => r.questionId)),
+      ),
+    );
+    for (const question of newQuestions) expect(mergedIds.has(question.id)).toBe(true);
+    // The caller's path keeps its original references and concepts.
+    expect(path.stages.flatMap((s) => s.activities.flatMap((a) => a.questions))).toHaveLength(
+      inputRefCount,
+    );
+  });
+
+  it("parseLearningPath drops non-finite timestamps before history merging (round 5)", () => {
+    const deck = makeDeck();
+    // An imported 1e400 parses to Infinity: as the first duplicate it
+    // must not outrank the later valid answered copy, and the
+    // repaired path must pass the finite-timestamp well-formedness
+    // check instead of being re-repaired on every load.
+    const raw = {
+      id: "path-1",
+      deckId: deck.id,
+      title: "Cells",
+      source: "imported",
+      createdAt: 1,
+      updatedAt: 2,
+      stages: [
+        {
+          id: "stage-1",
+          title: "Stage 1",
+          purpose: "concept-exposure",
+          activities: [
+            {
+              id: "act-1",
+              type: "concept-introduction",
+              title: "Intro",
+              questions: [
+                {
+                  questionId: "q1",
+                  mastered: true,
+                  attempts: 1,
+                  correctAttempts: 1,
+                  lastAnsweredAt: Number.POSITIVE_INFINITY,
+                },
+                {
+                  questionId: "q1",
+                  mastered: false,
+                  attempts: 2,
+                  correctAttempts: 1,
+                  lastAnsweredAt: 5000,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const parsed = parseLearningPath(raw, deck);
+    const refs = parsed.stages.flatMap((s) =>
+      s.activities.flatMap((a) => a.questions.filter((r) => r.questionId === "q1")),
+    );
+    expect(refs.length).toBeGreaterThan(0);
+    for (const ref of refs) {
+      expect(ref.lastAnsweredAt).toBe(5000);
+      expect(ref.attempts).toBe(2);
+      expect(ref.mastered).toBe(false);
+    }
+    expect(isWellFormedLearningPath(parsed)).toBe(true);
+  });
 });
 
 describe("malformed saved learning paths (#6)", () => {

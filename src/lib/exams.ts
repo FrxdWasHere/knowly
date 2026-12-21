@@ -71,6 +71,13 @@ export interface ExamAttemptItem {
 export interface ExamAttempt {
   id: string;
   examId: string;
+  /**
+   * Fingerprint of the grading-relevant paper this attempt was marked
+   * against (see examPaperFingerprint). Absent on attempts recorded
+   * before PR #94 round 5 — those cannot be distinguished by paper
+   * revision and keep counting toward best score, as they always did.
+   */
+  paperFingerprint?: string;
   startedAt: number;
   submittedAt: number;
   durationMs: number;
@@ -105,6 +112,126 @@ export function examStats(exam: Exam) {
     questions: examQuestions(exam).length,
     points: examTotalPoints(exam),
   };
+}
+
+/**
+ * Grading-relevant paper fingerprint (CodeRabbit PR #94, round 5).
+ *
+ * An attempt was bound only to an exam ID, so a different paper under
+ * the same ID — Keep both mixing a remote attempt into this device's
+ * definition, or a restore swapping the paper under an open review —
+ * silently inherited marks earned against other questions/totals.
+ * Attempts now carry this fingerprint of exactly what grading reads:
+ * the passing score, each section's stimulus, and each question's
+ * prompt/answer/options/points and exam-grade payloads. Cosmetic and
+ * study-only fields (title, theme, explanation, concept, difficulty,
+ * hint, tags, tutor notes) are excluded, so retitling or annotating
+ * a paper never orphans its attempts; changing what was asked, what
+ * counts as correct, or what it is worth does.
+ *
+ * Accepts a raw snapshot exam as well as a normalised one (Keep both
+ * merges raw cloud copies): fields are read defensively and only the
+ * allowlisted ones contribute, so extra keys in a raw copy cannot
+ * change the fingerprint.
+ */
+const PAPER_QUESTION_FIELDS = [
+  "id",
+  "type",
+  "question",
+  "answer",
+  "options",
+  "correctOptions",
+  "items",
+  "pairs",
+  "blanks",
+  "wordBank",
+  "stimulus",
+  "stimulusTable",
+  "stimulusChart",
+  "numeric",
+  "rubric",
+  "parts",
+  "points",
+  "assertion",
+  "reason",
+  "diagram",
+  "grid",
+  "checklist",
+  "tier2",
+] as const;
+
+export function examPaperFingerprint(exam: { passingScore?: unknown; sections?: unknown }): string {
+  const sections = Array.isArray(exam.sections) ? exam.sections : [];
+  // Canonicalise the defaults normalizeExam fills (hire finding), so a
+  // raw snapshot copy and its normalised form fingerprint identically:
+  // passingScore defaults/clamps, empty stimulus reads as absent, an
+  // omitted points reads as 1, and nested payload key order (numeric,
+  // rubric, grid…) must not matter.
+  const stable = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(stable);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>)
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([key, entry]) => [key, stable(entry)]),
+      );
+    }
+    return value ?? null;
+  };
+  const canonical = JSON.stringify([
+    typeof exam.passingScore === "number" && Number.isFinite(exam.passingScore)
+      ? Math.min(100, Math.max(0, exam.passingScore))
+      : 60,
+    sections.map((sectionValue) => {
+      const section =
+        sectionValue && typeof sectionValue === "object" && !Array.isArray(sectionValue)
+          ? (sectionValue as Record<string, unknown>)
+          : {};
+      const questions = Array.isArray(section.questions) ? section.questions : [];
+      return [
+        typeof section.stimulus === "string" && section.stimulus ? section.stimulus : null,
+        questions.map((questionValue) => {
+          const question =
+            questionValue && typeof questionValue === "object" && !Array.isArray(questionValue)
+              ? (questionValue as Record<string, unknown>)
+              : {};
+          return PAPER_QUESTION_FIELDS.map((field) =>
+            field === "points" ? (question.points ?? 1) : stable(question[field] ?? null),
+          );
+        }),
+      ];
+    }),
+  ]);
+  // Two independent cyrb53 hashes: a fingerprint only needs to tell
+  // paper revisions apart, and storing the canonical paper itself on
+  // every attempt would duplicate up to 2,000 questions per sitting.
+  const hash = (seed: number): string => {
+    let h1 = 0xdeadbeef ^ seed;
+    let h2 = 0x41c6ce57 ^ seed;
+    for (let i = 0; i < canonical.length; i++) {
+      const ch = canonical.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+  };
+  return `${hash(0)}${hash(0x9e3779b9)}`;
+}
+
+/**
+ * Whether an attempt counts toward this paper's best score: stamped
+ * attempts only when they were marked against this exact revision;
+ * unstamped (pre-round-5) attempts keep counting, since nothing can
+ * prove which revision they sat.
+ */
+export function examAttemptCountsForPaper(
+  attempt: ExamAttempt,
+  exam: Exam,
+  fingerprint: string = examPaperFingerprint(exam),
+): boolean {
+  return attempt.paperFingerprint === undefined || attempt.paperFingerprint === fingerprint;
 }
 
 export function createExam(partial: Partial<Exam> = {}): Exam {
@@ -252,6 +379,8 @@ export function normalizeExamAttempt(raw: unknown): ExamAttempt | null {
   return {
     id: typeof a.id === "string" && a.id ? a.id : createId("exa"),
     examId: a.examId,
+    paperFingerprint:
+      typeof a.paperFingerprint === "string" && a.paperFingerprint ? a.paperFingerprint : undefined,
     startedAt: typeof a.startedAt === "number" ? a.startedAt : Date.now(),
     submittedAt: typeof a.submittedAt === "number" ? a.submittedAt : Date.now(),
     durationMs: typeof a.durationMs === "number" ? a.durationMs : 0,
@@ -292,6 +421,7 @@ export function examAttemptMatchesStored(
   if (
     stored.id !== submitted.id ||
     stored.examId !== submitted.examId ||
+    stored.paperFingerprint !== submitted.paperFingerprint ||
     stored.startedAt !== submitted.startedAt ||
     stored.submittedAt !== submitted.submittedAt ||
     stored.durationMs !== submitted.durationMs ||

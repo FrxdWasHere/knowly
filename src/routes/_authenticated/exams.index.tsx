@@ -6,7 +6,13 @@ import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { buildSampleExam, examStats, type Exam } from "@/lib/exams";
+import {
+  buildSampleExam,
+  examAttemptCountsForPaper,
+  examPaperFingerprint,
+  examStats,
+  type Exam,
+} from "@/lib/exams";
 import { useKnowly } from "@/store/knowly";
 
 export const Route = createFileRoute("/_authenticated/exams/")({
@@ -43,10 +49,27 @@ function ExamsPage() {
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }, [state.exams, q, effectiveTag]);
 
-  const best = (exam: Exam) => {
-    const attempts = state.examAttempts.filter((a) => a.examId === exam.id);
-    return attempts.length ? Math.max(...attempts.map((a) => a.percentage)) : null;
-  };
+  // Best score per exam, memoised on the library (performance hire):
+  // fingerprinting a paper is O(paper), so doing it per attempt per
+  // card per render — including every search keystroke — is jank on
+  // old hardware. Only attempts marked against this paper revision
+  // count (round 5); unstamped pre-round-5 attempts keep counting.
+  const bestByExamId = useMemo(() => {
+    const best = new Map<string, number>();
+    for (const exam of state.exams) {
+      const fingerprint = examPaperFingerprint(exam);
+      for (const attempt of state.examAttempts) {
+        if (attempt.examId !== exam.id) continue;
+        if (!examAttemptCountsForPaper(attempt, exam, fingerprint)) continue;
+        const current = best.get(exam.id);
+        if (current === undefined || attempt.percentage > current) {
+          best.set(exam.id, attempt.percentage);
+        }
+      }
+    }
+    return best;
+  }, [state.exams, state.examAttempts]);
+  const best = (exam: Exam) => bestByExamId.get(exam.id) ?? null;
 
   return (
     <AppPage>

@@ -18,6 +18,7 @@ import { gradeQuestionFraction } from "@/lib/answers";
 import { EXAM_THEMES, type ExamTheme } from "@/lib/exam-print";
 import {
   examAttemptMatchesStored,
+  examPaperFingerprint,
   examQuestions,
   examTotalPoints,
   type ExamAttempt,
@@ -69,7 +70,21 @@ function ExamPage() {
   const storedAttempt = submitted
     ? state.examAttempts.find((a) => a.id === submitted.id)
     : undefined;
-  const reviewStale = !!submitted && !examAttemptMatchesStored(submitted, storedAttempt);
+  // The paper itself must also still be the revision that was graded
+  // (round 5): a restore can swap the definition under the same exam
+  // id while leaving the attempt untouched, and the next rubric edit
+  // would regrade against the adopted questions while dividing by the
+  // original total.
+  const currentPaperFingerprint = useMemo(
+    () => (exam && submitted?.paperFingerprint ? examPaperFingerprint(exam) : null),
+    [exam, submitted?.paperFingerprint],
+  );
+  const paperChanged =
+    !!submitted?.paperFingerprint &&
+    currentPaperFingerprint !== null &&
+    currentPaperFingerprint !== submitted.paperFingerprint;
+  const reviewStale =
+    !!submitted && (!examAttemptMatchesStored(submitted, storedAttempt) || paperChanged);
   useEffect(() => {
     if (!reviewStale) return;
     setSubmitted(null);
@@ -156,6 +171,7 @@ function ExamPage() {
     const attempt: ExamAttempt = {
       id: createId("exa"),
       examId: exam.id,
+      paperFingerprint: examPaperFingerprint(exam),
       startedAt: startedAt.current,
       submittedAt: Date.now(),
       durationMs: Date.now() - startedAt.current,
@@ -244,9 +260,9 @@ function ExamPage() {
           >
             <p className="font-semibold">Library changed — review closed.</p>
             <p className="mt-1">
-              This attempt is no longer in your library as submitted, so rubric marks can't be saved
-              to it. Your answers are still here and the clock has restarted; submit again when
-              ready to record a new attempt.
+              The exam or this attempt changed in your library since you submitted, so rubric marks
+              can't be saved to it. Your answers are still here and the clock has restarted; check
+              them against the paper, then submit again when ready to record a new attempt.
             </p>
           </div>
         )}
