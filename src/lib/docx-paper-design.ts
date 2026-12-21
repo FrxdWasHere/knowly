@@ -358,8 +358,8 @@ export function resolveDocxDesign(input: {
     accent: bare(accent),
     soft: friendly ? bare(WHITE) : bare(soft),
     border: friendly ? bare(RULE) : bare(border),
-    ink: bare(friendly ? FRIENDLY_INK : INK),
-    muted: bare(friendly ? FRIENDLY_MUTED : MUTED),
+    ink: bare(friendly ? FRIENDLY_INK : theme.id === "classic" ? "#1b1610" : INK),
+    muted: bare(friendly ? FRIENDLY_MUTED : theme.id === "classic" ? "#68635d" : MUTED),
     rule: bare(RULE),
     bodyFont: firstFont(interior.bodyFont),
     headingFont: firstFont(interior.headingFont),
@@ -1828,7 +1828,19 @@ export function coverArtSvg(design: DocxPaperDesign, dims: PaperDims): string {
         { color: mixHex(accent, "#0a1322", 0.6), at: 0.6 },
         { color: "#091120", at: 1 },
       ]);
-      layers.push(`<rect width="${w}" height="${h}" fill="url(#bg)"/>`);
+      addRadial(
+        "glow",
+        [w * 0.9, 0],
+        [w * 0.74, h * 0.55],
+        [
+          { color: mixHex(accent, WHITE, 0.55), at: 0, alpha: 0.85 },
+          { color: mixHex(accent, WHITE, 0.55), at: 1, alpha: 0 },
+        ],
+      );
+      layers.push(
+        `<rect width="${w}" height="${h}" fill="url(#bg)"/>`,
+        `<rect width="${w}" height="${h}" fill="url(#glow)"/>`,
+      );
       break;
   }
 

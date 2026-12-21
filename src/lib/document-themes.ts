@@ -1191,10 +1191,7 @@ export function documentThemeStyle(
       ? // Derived from the theme's own ink (was one grey-blue #596273 for
         // all 35 themes, clashing with warm/green/brown papers), then
         // deepened until AA on the paper surfaces.
-        readableOnSurfaces(mixSrgbHex(selected.paperInk, selected.paperPage, 0.34), [
-          selected.paperPage,
-          selected.paperSurface,
-        ])
+        readableOnSurfaces(mixSrgbHex(selected.paperInk, selected.paperPage, 0.34), surfaces)
       : readableOnSurfaces(mixSrgbHex(rawInk, page, 0.24), surfaces);
   // Accent is text AND a flat block behind page-coloured labels (exam
   // masthead/number chips), so it must clear AA against the page in

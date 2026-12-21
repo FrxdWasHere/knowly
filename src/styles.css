@@ -1636,7 +1636,8 @@
   justify-content: center;
   border: 2px solid #1b1610;
   border-radius: 0;
-  background: var(--exam-accent);
+  /* Adjusted accent, not raw palette: mustard palette white-on-raw was 3.98:1. */
+  background: var(--document-accent, var(--exam-accent));
   color: #ffffff;
   font-family: var(--font-mono-family);
   font-size: 0.88em;
@@ -3849,7 +3850,7 @@
   box-shadow: var(--document-shadow, none);
 }
 .document-markdown[data-document-theme="classic"] th,
-.paper-markdown[data-document-theme="classic"] th {
+.paper-skin[data-document-theme="classic"] .print-page .paper-markdown[data-document-theme="classic"] th {
   background: var(--document-ink);
   color: var(--document-page);
   font-family: var(--document-mono-font);
@@ -3928,7 +3929,27 @@
   background: transparent !important;
 }
 .print-friendly .exam-masthead {
-  color: var(--exam-accent) !important;
+  color: var(--document-accent, var(--exam-accent)) !important;
+  border-bottom-width: 1px !important;
+}
+.print-friendly.exam-paper {
+  border-top-width: 1px !important;
+}
+.print-friendly.paper-skin .paper-markdown blockquote,
+.print-friendly.paper-skin .paper-markdown pre,
+.print-friendly.paper-skin .document-markdown blockquote,
+.print-friendly.paper-skin .document-markdown pre {
+  box-shadow: none !important;
+}
+.print-friendly .paper-markdown[data-document-theme="classic"] th,
+.print-friendly .document-markdown[data-document-theme="classic"] th {
+  background: transparent !important;
+  color: #111111 !important;
+}
+@media (forced-colors: active) {
+  .exam-sheet :where(h2) {
+    border: 1px solid CanvasText;
+  }
 }
 .print-friendly .exam-heading h2 {
   text-shadow: none !important;

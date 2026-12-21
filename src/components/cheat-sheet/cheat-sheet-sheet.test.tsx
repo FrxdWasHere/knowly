@@ -93,10 +93,11 @@ describe("CheatSheetSheet — creative default layout", () => {
   it("a picked palette wins over the sheet colour for the card accent", () => {
     const sheet = filledSheet(); // sheet colour #6d8cff
     const themed = renderToStaticMarkup(<CheatSheetSheet sheet={sheet} palette="theme" />);
-    expect(themed).toContain("#6d8cff");
+    // Sheet colour, deepened to AA for paper text/blocks (#6d8cff -> #475ca7).
+    expect(themed).toContain("#475ca7");
     const burgundy = renderToStaticMarkup(<CheatSheetSheet sheet={sheet} palette="burgundy" />);
     expect(burgundy).toContain("#8c1d2f");
-    expect(burgundy).not.toContain("#6d8cff");
+    expect(burgundy).not.toContain("#475ca7");
   });
 
   it("keeps the grid and the unbroken-section print rules", () => {
