@@ -107,7 +107,14 @@ export function DeckExamDialog({
                 value={count}
                 onChange={(e) => setCount(Number(e.target.value))}
                 aria-invalid={!countValid}
-                aria-describedby={countValid ? undefined : "deck-exam-count-error"}
+                aria-describedby={
+                  [
+                    countValid ? null : "deck-exam-count-error",
+                    excluded.length > 0 ? "deck-exam-excluded-note" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
                 className="min-h-11"
               />
               {countValid && available > MAX_EXAM_QUESTIONS && (
@@ -184,7 +191,10 @@ export function DeckExamDialog({
             </div>
           </fieldset>
           {excluded.length > 0 && (
-            <div role="note" className="text-sm">
+            // Live region: changing the type/difficulty filters changes
+            // which questions are excluded, and that must be announced,
+            // not just rendered.
+            <div id="deck-exam-excluded-note" role="note" aria-live="polite" className="text-sm">
               <p>
                 {excluded.length} matching question{excluded.length === 1 ? "" : "s"} can&apos;t be
                 carried into an exam paper — {excluded.length === 1 ? "it" : "they"} wouldn&apos;t

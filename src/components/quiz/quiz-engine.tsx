@@ -141,7 +141,10 @@ type QuizFeedback = {
  * together: filtering the pool alone would leave `currentIndex` pointing
  * past the end (saved [A, essay, B] at index 2 → pool [A, B], index 2) and
  * keep an essay's answer in the binary tally. The cursor lands on the
- * first eligible question at or after the saved position. With no
+ * first eligible question at or after the saved position — which, when
+ * only self-marked questions trailed the answered ones (saved [A, essay]
+ * at index 1), is one past the last eligible question: that session is
+ * complete (see `savedQuizSessionComplete`), not stranded. With no
  * exclusions the session is returned unchanged.
  */
 // eslint-disable-next-line react-refresh/only-export-components -- pure helper, exported for its regression test
@@ -158,6 +161,19 @@ export function remapSavedQuizSession(session: SavedQuizSession): SavedQuizSessi
     currentIndex: session.pool.slice(0, cursor).filter((q) => !isSelfMarkedQuestionType(q.type))
       .length,
   };
+}
+
+/**
+ * A remapped saved session whose cursor sits past the last eligible
+ * question: every question this engine can score was already answered
+ * before saving (the rest were self-marked and dropped), so resuming
+ * finishes the quiz with the saved tally instead of dead-ending on the
+ * empty-pool message. An all-self-marked pool is not complete — there
+ * is no binary tally to record.
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper, exported for its regression test
+export function savedQuizSessionComplete(session: SavedQuizSession): boolean {
+  return session.pool.length > 0 && session.currentIndex >= session.pool.length;
 }
 
 export function QuizEngine({
@@ -1615,8 +1631,27 @@ function QuizRun({
     if (questionElapsed / 1000 >= perQuestionSeconds) commit(null, true);
   }, [commit, perQuestionSeconds, feedback, outOfHearts, questionElapsed]);
 
+  // Resumed a session whose eligible questions were all answered before
+  // saving (only self-marked ones trailed them and dropped out on
+  // remap): finish with the saved tally rather than showing the
+  // empty-pool message for a quiz that is already done.
+  const resumedComplete = initialSession ? savedQuizSessionComplete(initialSession) : false;
+  const resumedFinishRef = useRef(false);
   useEffect(() => {
-    if (!totalMinutes) return;
+    if (!resumedComplete || !initialSession || resumedFinishRef.current) return;
+    resumedFinishRef.current = true;
+    onFinish(
+      initialSession.answers,
+      initialSession.totalElapsedMs,
+      initialSession.bestCombo,
+      initialSession.xp,
+      0,
+    );
+  }, [initialSession, onFinish, resumedComplete]);
+
+  useEffect(() => {
+    // A completed resume already finished above; do not record it twice.
+    if (!totalMinutes || resumedComplete) return;
     if (elapsed / 60000 >= totalMinutes) {
       // Timeout completes the attempt over the whole pool: the unanswered
       // remainder counts as incorrect, so a 2-of-30-answered timeout
@@ -1630,7 +1665,7 @@ function QuizRun({
         totalHintsRef.current,
       );
     }
-  }, [answers, bestCombo, totalMinutes, elapsed, onFinish, pool, xp]);
+  }, [answers, bestCombo, totalMinutes, elapsed, onFinish, pool, resumedComplete, xp]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1711,9 +1746,23 @@ function QuizRun({
   };
 
   if (!question) {
+    // A completed resume finishes via the effect above; this only covers
+    // the paint before it fires. An empty pool from a saved session means
+    // every saved question was self-marked — say so, not "filters".
+    if (resumedComplete) {
+      return (
+        <div className="empty-state mx-auto max-w-xl p-12!">
+          <p>All done — finishing your quiz…</p>
+        </div>
+      );
+    }
     return (
       <div className="empty-state mx-auto max-w-xl p-12!">
-        <p>No questions matched your filters.</p>
+        <p>
+          {initialSession
+            ? "This saved quiz only had self-marked questions (short response, essay or practical task), which are marked against their rubric in a proper exam — there is nothing for this quiz to score."
+            : "No questions matched your filters."}
+        </p>
         <Button className="mt-4" onClick={onQuit}>
           Back to setup
         </Button>

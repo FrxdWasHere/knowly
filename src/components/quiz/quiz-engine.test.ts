@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { remapSavedQuizSession } from "./quiz-engine";
+import { remapSavedQuizSession, savedQuizSessionComplete } from "./quiz-engine";
 import type { AnswerRecord, Question, QuizConfig, SavedQuizSession } from "@/lib/types";
 
 const question = (id: string, type: Question["type"] = "short-answer"): Question => ({
@@ -63,6 +63,37 @@ describe("remapSavedQuizSession", () => {
     );
     expect(remapped.currentIndex).toBe(1);
     expect(remapped.pool[remapped.currentIndex].id).toBe("b");
+  });
+
+  it("marks a session complete when only self-marked questions trailed the cursor", () => {
+    // Saved [A, essay] with the cursor on the essay: A is answered and
+    // nothing eligible remains, so resume must finish with the saved
+    // tally instead of dead-ending past the end of pool [A].
+    const remapped = remapSavedQuizSession(
+      session({
+        pool: [question("a"), question("essay", "essay")],
+        answers: [answer("a")],
+        currentIndex: 1,
+      }),
+    );
+    expect(remapped.pool.map((q) => q.id)).toEqual(["a"]);
+    expect(remapped.currentIndex).toBe(1);
+    expect(remapped.answers.map((a) => a.questionId)).toEqual(["a"]);
+    expect(savedQuizSessionComplete(remapped)).toBe(true);
+  });
+
+  it("does not mark an all-self-marked pool complete — no binary tally to record", () => {
+    const remapped = remapSavedQuizSession(
+      session({
+        pool: [question("essay", "essay")],
+        answers: [answer("essay", "essay")],
+        currentIndex: 0,
+      }),
+    );
+    expect(remapped.pool).toEqual([]);
+    expect(remapped.currentIndex).toBe(0);
+    expect(remapped.answers).toEqual([]);
+    expect(savedQuizSessionComplete(remapped)).toBe(false);
   });
 
   it("returns the session unchanged when nothing is excluded", () => {

@@ -440,14 +440,6 @@ export function gradeQuestionFraction(
       const wrong = unique.length - hits;
       return Math.min(1, Math.max(0, (hits - wrong) / expected.length));
     }
-    // Legacy raw-join responses from the pre-codec widgets still earn
-    // partial credit when the codec reading cannot be a selection from
-    // the question's pool (see parseCompoundResponse in interactive.ts);
-    // new widget responses are codec-encoded and decode as themselves.
-    got = parseCompoundResponse(
-      given,
-      question.type === "ordering" ? question.items : wordBankPool(question),
-    );
     if (question.type === "matching") {
       // Partial credit by mapping identity, not position: answering only
       // "B => 2" earns its pair even though it sits in slot 1. (Ordering
@@ -463,6 +455,16 @@ export function gradeQuestionFraction(
       ).length;
       return hits / expected.length;
     }
+    // Legacy raw-join responses from the pre-codec widgets still earn
+    // partial credit when the codec reading cannot be a selection from
+    // the question's pool (see parseCompoundResponse in interactive.ts);
+    // new widget responses are codec-encoded and decode as themselves.
+    // (Matching above reads parsePairResponse instead, so this is only
+    // computed for ordering/word-bank.)
+    got = parseCompoundResponse(
+      given,
+      question.type === "ordering" ? question.items : wordBankPool(question),
+    );
     const hits = expected.filter(
       (e, i) => (got[i] ?? "").trim().toLowerCase() === e.trim().toLowerCase(),
     ).length;

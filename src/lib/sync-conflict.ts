@@ -90,10 +90,33 @@ export interface SyncConflict {
   theirsSnapshot: CloudSnapshot;
 }
 
+/**
+ * The remote snapshot is raw cloud data: collections can be non-arrays
+ * and entries null/non-objects (e.g. `decks: [null, validDeck]`, the
+ * shape countSnapshotQuestions in store/cloud-sync.tsx already guards
+ * against). Filter to record entries with a string id before anything
+ * dereferences them, so a malformed remote copy degrades to "those
+ * entries are dropped" instead of throwing mid-resolution.
+ */
+function validEntries<T extends { id: string }>(value: unknown): T[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (entry): entry is T =>
+      !!entry &&
+      typeof entry === "object" &&
+      !Array.isArray(entry) &&
+      typeof (entry as { id?: unknown }).id === "string",
+  );
+}
+
 function countCards(snapshot: CloudSnapshot): number {
-  const decks = snapshot.decks ?? [];
-  return decks.reduce(
-    (total, deck) => total + (Array.isArray(deck.questions) ? deck.questions.length : 0),
+  if (!Array.isArray(snapshot.decks)) return 0;
+  return snapshot.decks.reduce(
+    (total, deck) =>
+      total +
+      (deck && typeof deck === "object" && Array.isArray(deck.questions)
+        ? deck.questions.length
+        : 0),
     0,
   );
 }
@@ -157,13 +180,15 @@ export function buildSyncConflict(
 export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapshot): CloudSnapshot {
   // Never merge (and thereby downgrade) a newer-format remote copy.
   assertRemoteSnapshotCompatible(theirs);
-  const myDeckIds = new Set((mine.decks ?? []).map((deck) => deck.id));
-  const copiedDecks = (theirs.decks ?? [])
+  const myDecks = validEntries<NonNullable<CloudSnapshot["decks"]>[number]>(mine.decks);
+  const theirDecks = validEntries<NonNullable<CloudSnapshot["decks"]>[number]>(theirs.decks);
+  const myDeckIds = new Set(myDecks.map((deck) => deck.id));
+  const copiedDecks = theirDecks
     .filter((deck) => !myDeckIds.has(deck.id))
     .map((deck, index) => ({
       ...deck,
       id: `conflict-${Date.now().toString(36)}-${index}-${deck.id}`,
-      title: `${deck.title} (from other device)`,
+      title: `${typeof deck.title === "string" ? deck.title : "Untitled deck"} (from other device)`,
     }));
   // Preserved exam-grade questions: a remote deck an old client pruned
   // carries its exam-grade questions only in theirs' preserved field,
@@ -178,7 +203,7 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
   // survive the merge (deleted decks, their unmerged modules/papers)
   // stay dropped, matching restorePreservedQuestions.
   const copiedIdByOriginalId = new Map(
-    (theirs.decks ?? [])
+    theirDecks
       .filter((deck) => !myDeckIds.has(deck.id))
       .map((deck, index) => [deck.id, copiedDecks[index].id] as const),
   );
@@ -197,9 +222,10 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
     }
     restoredByDeckId.set(targetId, restored);
   }
-  const mergedDecks = [...(mine.decks ?? []), ...copiedDecks].map((deck) => {
+  const mergedDecks = [...myDecks, ...copiedDecks].map((deck) => {
+    const existingQuestions = Array.isArray(deck.questions) ? deck.questions : [];
     const restored = (restoredByDeckId.get(deck.id) ?? []).filter(
-      (question) => !(deck.questions ?? []).some((existing) => existing.id === question.id),
+      (question) => !existingQuestions.some((existing) => existing?.id === question.id),
     );
     return restored.length > 0
       ? {
@@ -207,7 +233,7 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
           // Raw preserved questions; the import that applies the merged
           // snapshot re-validates each through normalizeQuestion.
           questions: [
-            ...(deck.questions ?? []),
+            ...existingQuestions,
             ...(restored as unknown as NonNullable<typeof deck.questions>),
           ],
         }
@@ -217,8 +243,8 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
   // merged library; theirs join remapped, deduplicated by question.
   const mergedContainerIds = {
     deck: new Set(mergedDecks.map((deck) => deck.id)),
-    module: new Set((mine.modules ?? []).map((module) => module.id)),
-    paper: new Set((mine.papers ?? []).map((paper) => paper.id)),
+    module: new Set(validEntries<{ id: string }>(mine.modules).map((module) => module.id)),
+    paper: new Set(validEntries<{ id: string }>(mine.papers).map((paper) => paper.id)),
   } as const;
   const mergedPreserved: PreservedQuestionEntry[] = [];
   const seenPreserved = new Set<string>();
@@ -230,19 +256,25 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
     seenPreserved.add(key);
     mergedPreserved.push(entry);
   }
-  const myExamIds = new Set((mine.exams ?? []).map((exam) => exam.id));
-  const copiedExams = (theirs.exams ?? []).filter((exam) => !myExamIds.has(exam.id));
-  const mergedExams = [...(mine.exams ?? []), ...copiedExams];
+  const myExams = validEntries<NonNullable<CloudSnapshot["exams"]>[number]>(mine.exams);
+  const myExamIds = new Set(myExams.map((exam) => exam.id));
+  const copiedExams = validEntries<NonNullable<CloudSnapshot["exams"]>[number]>(
+    theirs.exams,
+  ).filter((exam) => !myExamIds.has(exam.id));
+  const mergedExams = [...myExams, ...copiedExams];
   const mergedExamIds = new Set(mergedExams.map((exam) => exam.id));
-  const myAttemptIds = new Set((mine.examAttempts ?? []).map((attempt) => attempt.id));
-  const copiedAttempts = (theirs.examAttempts ?? []).filter(
-    (attempt) => !myAttemptIds.has(attempt.id) && mergedExamIds.has(attempt.examId),
+  const myAttempts = validEntries<NonNullable<CloudSnapshot["examAttempts"]>[number]>(
+    mine.examAttempts,
   );
+  const myAttemptIds = new Set(myAttempts.map((attempt) => attempt.id));
+  const copiedAttempts = validEntries<NonNullable<CloudSnapshot["examAttempts"]>[number]>(
+    theirs.examAttempts,
+  ).filter((attempt) => !myAttemptIds.has(attempt.id) && mergedExamIds.has(attempt.examId));
   const merged: CloudSnapshot = {
     ...mine,
     decks: mergedDecks,
     exams: mergedExams,
-    examAttempts: [...(mine.examAttempts ?? []), ...copiedAttempts],
+    examAttempts: [...myAttempts, ...copiedAttempts],
   };
   if (mergedPreserved.length > 0) {
     (merged as Record<string, unknown>)[PRESERVED_QUESTIONS_KEY] = mergedPreserved;
@@ -257,6 +289,10 @@ export function resolveSyncConflict(
   choice: SyncConflictChoice,
   conflict: SyncConflict,
 ): CloudSnapshot {
+  // Defense in depth (the caller already asserts): every choice touches
+  // the remote copy — "mine" replaces it, "theirs" adopts it, "both"
+  // merges it — so none may proceed against a newer-format snapshot.
+  assertRemoteSnapshotCompatible(conflict.theirsSnapshot);
   switch (choice) {
     case "mine":
       return conflict.mineSnapshot;

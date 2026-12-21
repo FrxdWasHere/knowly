@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildSyncConflict,
+  conflictSideCardCount,
   describeSyncConflictSide,
   mergeConflictSnapshots,
   resolveSyncConflict,
@@ -126,6 +127,32 @@ describe("mergeConflictSnapshots", () => {
     const mine = { ...snapshot([{ id: "d1", title: "Biology" }]), version: 10 };
     const theirs = { ...snapshot([{ id: "d2", title: "Chemistry" }]), version: 11 };
     expect(() => mergeConflictSnapshots(mine, theirs)).toThrow(/newer version of Knowly/);
+  });
+
+  it("filters malformed remote containers instead of throwing (decks: [null, valid])", () => {
+    const mine = snapshot([{ id: "d1", title: "Biology" }]);
+    const theirs = {
+      decks: [
+        null,
+        { id: "d2", title: "Chemistry", questions: [{}, {}, {}] },
+        { id: "d3", title: "Broken", questions: "not-an-array" },
+        "junk",
+      ],
+      exams: [null, { id: "e9", title: "Remote exam" }],
+      examAttempts: [null, { id: "a9", examId: "e9" }],
+    } as never as CloudSnapshot;
+    const merged = mergeConflictSnapshots(mine, theirs);
+    expect(merged.decks?.map((deck) => deck.title)).toEqual([
+      "Biology",
+      "Chemistry (from other device)",
+      "Broken (from other device)",
+    ]);
+    expect(merged.exams?.map((exam) => exam.id)).toEqual(["e9"]);
+    expect(merged.examAttempts?.map((attempt) => attempt.id)).toEqual(["a9"]);
+    // Card counting over the same malformed shape: only the valid
+    // deck's array questions count.
+    const side = describeSyncConflictSide("Other device", theirs, null);
+    expect(conflictSideCardCount(side, theirs)).toBe(3);
   });
 
   it("copies nothing when their decks are all already mine", () => {

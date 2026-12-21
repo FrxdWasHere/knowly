@@ -488,9 +488,11 @@ export function buildExamFromCourse(course: Course, count = 30): Exam {
     .slice(0, Math.min(MAX_EXAM_QUESTIONS, Math.max(0, count)))
     .map((q) => ({ ...q, id: createId("q"), points: q.points ?? 1 }));
   return createExam({
-    title: `${course.title} — Exam`,
-    subject: course.subject,
-    tags: [...course.tags],
+    // Same caps normalizeExam applies, so the header cannot change on reload.
+    title: `${course.title} — Exam`.slice(0, 500),
+    subject: course.subject.slice(0, 200),
+    description: course.description?.slice(0, 10000),
+    tags: [...course.tags].slice(0, 100),
     sections: [{ id: createId("exs"), title: "Section A", questions: picked }],
     source: { kind: "course", id: course.id, title: course.title },
   });
@@ -501,9 +503,11 @@ export function buildExamFromModule(mod: Module, count = 30): Exam {
     .slice(0, Math.min(MAX_EXAM_QUESTIONS, Math.max(0, count)))
     .map((q) => ({ ...q, id: createId("q"), points: q.points ?? 1 }));
   return createExam({
-    title: `${mod.title} — Exam`,
-    subject: mod.subject,
-    tags: [...mod.tags],
+    // Same caps normalizeExam applies, so the header cannot change on reload.
+    // (Module has no description field to carry across.)
+    title: `${mod.title} — Exam`.slice(0, 500),
+    subject: mod.subject.slice(0, 200),
+    tags: [...mod.tags].slice(0, 100),
     sections: [{ id: createId("exs"), title: "Section A", questions: picked }],
     source: { kind: "module", id: mod.id, title: mod.title },
   });

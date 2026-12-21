@@ -608,16 +608,25 @@ function RoundsSession() {
     // (marked against its rubric in a proper exam, never binary-graded in
     // rounds) or paused. Say which, instead of a blank screen or a plan
     // whose Start button does nothing.
-    const selfMarkedOnly = deck.questions.every((q) => isSelfMarkedQuestionType(q.type));
+    const selfMarkedCount = deck.questions.filter((q) => isSelfMarkedQuestionType(q.type)).length;
+    const selfMarkedOnly = selfMarkedCount === deck.questions.length;
+    // Mixed deck: the self-marked cards are not paused, they sit rounds
+    // out — "every card is paused" would be wrong. Same wording as the
+    // roundsAvailable explanation below.
+    const mixed = selfMarkedCount > 0 && !selfMarkedOnly;
     return (
       <div className="empty-state mx-auto max-w-xl p-12!">
-        <p className="font-medium">
-          {selfMarkedOnly ? "Nothing here for study rounds" : "Every card in this deck is paused"}
-        </p>
+        <h1 className="font-medium">
+          {selfMarkedOnly || mixed
+            ? "Nothing here for study rounds"
+            : "Every card in this deck is paused"}
+        </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {selfMarkedOnly
             ? "Every card in this deck is self-marked (short response, essay or practical task). Those are marked against their rubric in a proper exam, not binary-graded in study rounds."
-            : "Unpause some cards from the deck page and they will be ready to study here."}
+            : mixed
+              ? "Every card in this deck is self-marked or paused, so there is nothing a round can serve. Self-marked cards belong in a proper exam; paused cards can be unpaused from the deck page."
+              : "Unpause some cards from the deck page and they will be ready to study here."}
         </p>
         <Button className="mt-4" asChild>
           <Link to="/decks/$deckId" params={{ deckId: deck.id }}>
@@ -791,6 +800,7 @@ function RoundsSession() {
                 size="lg"
                 className="min-h-[44px]"
                 disabled={!roundsAvailable}
+                aria-describedby={roundsAvailable ? undefined : "study-rounds-unavailable"}
                 onClick={() => startRound("normal")}
               >
                 <Play /> {selectedActivity ? "Start activity" : "Start round"}
@@ -834,7 +844,7 @@ function RoundsSession() {
         )}
 
         {!roundsAvailable && (
-          <div className="empty-state mb-6 p-8! text-sm">
+          <div id="study-rounds-unavailable" className="empty-state mb-6 p-8! text-sm">
             <p className="font-medium">No cards here for study rounds</p>
             <p className="mt-1 text-muted-foreground">
               Every card in this {selectedActivity ? "activity" : "part"} is self-marked or paused,
@@ -850,6 +860,7 @@ function RoundsSession() {
               variant="outline"
               className="h-auto min-h-[44px] justify-start gap-3 rounded-2xl! px-5 py-4 text-left"
               disabled={!roundsAvailable}
+              aria-describedby={roundsAvailable ? undefined : "study-rounds-unavailable"}
               onClick={() => startRound("normal")}
             >
               <Play className="size-4 text-primary" />
@@ -862,6 +873,7 @@ function RoundsSession() {
               variant="outline"
               className="h-auto min-h-[44px] justify-start gap-3 rounded-2xl! px-5 py-4 text-left"
               disabled={!roundsAvailable}
+              aria-describedby={roundsAvailable ? undefined : "study-rounds-unavailable"}
               onClick={() => startRound("hard")}
             >
               <Flame className="size-4 text-primary" />
@@ -874,6 +886,7 @@ function RoundsSession() {
               variant="outline"
               className="h-auto min-h-[44px] justify-start gap-3 rounded-2xl! px-5 py-4 text-left"
               disabled={!roundsAvailable}
+              aria-describedby={roundsAvailable ? undefined : "study-rounds-unavailable"}
               onClick={() => startRound("speed")}
             >
               <Timer className="size-4 text-primary" />
