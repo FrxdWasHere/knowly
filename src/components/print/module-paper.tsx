@@ -30,7 +30,7 @@ import {
 } from "@/lib/print-measure-cache";
 import { TYPE_LABELS } from "@/lib/answers";
 import { shuffleQuestionDisplay } from "@/lib/question-display";
-import { DEFAULT_DOCUMENT_FONT, documentThemeStyle } from "@/lib/document-themes";
+import { DEFAULT_DOCUMENT_FONT, documentHeadingFont, documentThemeStyle } from "@/lib/document-themes";
 import {
   MODULE_PRINT_PAGES_PREFIX,
   notifyCloudLocalContentChanged,
@@ -1272,7 +1272,7 @@ export function ModulePaper({
           /* One font: pin the theme's body/heading fonts to the default, so
              picking a theme never changes the typeface. */
           "--document-body-font": DEFAULT_DOCUMENT_FONT,
-          "--document-heading-font": DEFAULT_DOCUMENT_FONT,
+          "--document-heading-font": documentHeadingFont(skin.theme.id), // classic keeps Space Grotesk (Paper & Ink)
           /* Density slider: line and paragraph gaps below scale off this
              var, so the measure pane and the visible flow always agree. */
           "--paper-gap": spacingFactor,

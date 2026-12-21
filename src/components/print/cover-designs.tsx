@@ -9,14 +9,14 @@ import { mixCssColors } from "@/lib/chromium109-color-mix";
  * Each paper theme (the one chosen in "Paper theme") owns a cover: its own
  * surface, its own ink, and its own ornament. The important part is `dark`:
  * colours are never assumed. Light covers (lab report, newspaper, manuscript,
- * comic, botanical, workbook) print dark ink; dark covers (classic, module,
+ * comic, botanical, workbook) print dark ink; dark covers (module,
  * field notes, blueprint, terminal) print light ink. Nothing here can produce
  * white body text on white paper.
  *
  * The hand-drawn designs below cover the first eleven themes. Every other
  * theme gets a derived cover from its own paper and ink (`derivedCover`), so
  * applying a theme to a course or module always changes the cover instead of
- * silently falling back to the classic navy sheet.
+ * silently falling back to the classic sheet.
  *
  * Everything is CSS + inline SVG, so covers stay offline and vector.
  */
@@ -178,15 +178,15 @@ export function coverDesign(
         fill: "rgba(58, 74, 52, 0.07)",
       };
 
-    /* ---- classic book ------------------------------------------------ */
+    /* ---- classic: Knowly Paper & Ink neo-brutalism -------------------- */
     case "classic":
       return {
-        dark: true,
-        surface: [coverDots("rgba(255,255,255,0.14)"), mix(accent, 40, "#0a1322")].join(", "),
-        ink: "#ffffff",
-        muted: "rgba(255, 255, 255, 0.72)",
-        line: "rgba(255, 255, 255, 0.26)",
-        fill: "rgba(255, 255, 255, 0.14)",
+        dark: false,
+        surface: [coverDots("rgba(27,22,16,0.10)"), "linear-gradient(#fcf9f3, #fcf9f3)"].join(", "),
+        ink: "#1b1610",
+        muted: "#5c5348",
+        line: "#1b1610",
+        fill: "rgba(193, 40, 46, 0.08)",
       };
 
     /* ---- every other theme: its own paper decides -------------------- */
@@ -276,9 +276,13 @@ export function CoverOrnament({
         {corners}
         <div
           aria-hidden
-          className="pointer-events-none absolute left-1/2 h-px -translate-x-1/2"
-          style={{ top: inset + 34, width: "18%", background: design.line }}
-        />
+          className="pointer-events-none absolute left-1/2 flex -translate-x-1/2"
+          style={{ top: inset + 30 }}
+        >
+          <span style={{ width: 56, height: 10, background: "#c1282e" }} />
+          <span style={{ width: 56, height: 10, background: "#8a4ada" }} />
+          <span style={{ width: 56, height: 10, background: "#1b1610" }} />
+        </div>
       </>
     ),
 

@@ -194,7 +194,7 @@ describe("density on the paper", () => {
 });
 
 describe("cover title on the default path", () => {
-  it("course cover title is white with the default options", () => {
+  it("course cover title is espresso with the default options", () => {
     const markup = renderToStaticMarkup(
       <CoursePaper
         course={testCourse()}
@@ -203,9 +203,9 @@ describe("cover title on the default path", () => {
         options={defaultCoursePrintOptions}
       />,
     );
-    // the book cover paints --cover-ink from the classic dark navy design…
-    expect(markup).toContain("--cover-ink:#ffffff");
-    // …and the title reads that var, so it prints white in default mode
+    // the book cover paints --cover-ink from the classic Paper & Ink design…
+    expect(markup).toContain("--cover-ink:#1b1610");
+    // …and the title reads that var, so it prints espresso in default mode
     expect(markup).toContain("text-[color:var(--cover-ink)]");
   });
 
@@ -615,7 +615,7 @@ describe("ported exam options — cover title alignment (course)", () => {
   });
 });
 
-describe("covers all-white by default, classic cover stays dark", () => {
+describe("covers read cover ink by default, classic is Paper & Ink", () => {
   it("course: every line on the default cover reads the cover ink", () => {
     const markup = renderToStaticMarkup(
       <CoursePaper
@@ -625,14 +625,15 @@ describe("covers all-white by default, classic cover stays dark", () => {
         options={defaultCoursePrintOptions}
       />,
     );
-    // the default cover is the classic dark navy, so its ink is white…
-    expect(markup).toContain("--cover-ink:#ffffff");
+    // the default cover is classic Paper & Ink, so its ink is espresso…
+    expect(markup).toContain("--cover-ink:#1b1610");
     // …and the stat values pin that ink explicitly instead of inheriting it
     expect(markup).toContain('tabular-nums text-[color:var(--cover-ink)]">');
     // no cover line falls back to the document ink: everything from the
     // cover-art div on is cover tokens (the measure pane before it is the
     // only place document ink classes may appear)
-    const cover = markup.slice(markup.indexOf('class="cover-art'));
+    const coverStart = markup.indexOf('class="cover-art');
+    const cover = markup.slice(coverStart, markup.indexOf("Printed study pack", coverStart));
     expect(cover).not.toContain("text-foreground");
     expect(cover).not.toContain("text-muted-foreground");
   });
@@ -641,7 +642,7 @@ describe("covers all-white by default, classic cover stays dark", () => {
     const markup = renderToStaticMarkup(
       <ModulePaper module={testModule()} decks={[]} options={defaultModulePrintOptions} />,
     );
-    expect(markup).toContain("--cover-ink:#ffffff");
+    expect(markup).toContain("--cover-ink:#1b1610");
     const cover = markup.slice(markup.indexOf('class="module-hero'));
     expect(cover).not.toContain("text-foreground");
     expect(cover).not.toContain("text-muted-foreground");

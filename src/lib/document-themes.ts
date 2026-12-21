@@ -84,6 +84,19 @@ const KNOWLY_SANS = "var(--font-sans-family)";
  * colours, accents and ornaments.
  */
 export const DEFAULT_DOCUMENT_FONT = "var(--font-sans-family)";
+/** Knowly display face (Space Grotesk) — classic/default headings. */
+export const KNOWLY_DISPLAY_FONT = "var(--font-display-family)";
+/** Knowly mono face (JetBrains Mono) — counts, marks, labels. */
+export const KNOWLY_MONO_FONT = "var(--font-mono-family)";
+/**
+ * Heading font a print output should pin. Print historically pinned every
+ * theme to DM Sans; the classic/default theme is Knowly's own Paper & Ink
+ * identity, so its headings keep Space Grotesk on paper too. Every other
+ * theme keeps the historic pin (theme = colours/ornaments, not typeface).
+ */
+export function documentHeadingFont(theme: ExamTheme): string {
+  return theme === "classic" ? KNOWLY_DISPLAY_FONT : DEFAULT_DOCUMENT_FONT;
+}
 const ROUND = '"Trebuchet MS", Verdana, "Segoe UI", sans-serif';
 const MONO = '"Courier New", Courier, ui-monospace, monospace';
 const HAND = '"Comic Sans MS", "Chalkboard SE", "Bradley Hand", cursive';
@@ -136,28 +149,31 @@ const design = (
 });
 
 export const DOCUMENT_THEME_DESIGNS = {
+  // Classic/default = Knowly Paper & Ink neo-brutalism (Fred, 21 Dec 2026):
+  // warm paper, espresso ink, coral accent + grape second accent, square
+  // corners, boxed tables, dot-grid texture, Space Grotesk headings.
   classic: design(
-    "#f7f7f5",
+    "#fcf9f3",
     "#ffffff",
-    "#20252b",
-    "#fff",
-    "#f7f7f5",
-    "#20252b",
+    "#1b1610",
+    "#fcf9f3",
+    "#ffffff",
+    "#1b1610",
     KNOWLY_SANS,
-    KNOWLY_SANS,
-    "1.78",
-    "0.75em",
-    "double",
-    '"§"',
+    KNOWLY_DISPLAY_FONT,
+    "1.72",
+    "0.72em",
+    "solid",
+    '"■"',
     "0",
     "none",
-    "0.3rem",
+    "0",
     "solid",
-    "4px",
+    "6px",
     "solid",
-    "0.25rem",
-    "ruled",
-    "linear-gradient(180deg, #f1f1ef, transparent 38%)",
+    "0",
+    "boxed",
+    "radial-gradient(rgba(27, 22, 16, 0.09) 1px, transparent 1.4px)",
   ),
   module: design(
     "#f4f6ff",
@@ -1172,9 +1188,18 @@ export function documentThemeStyle(
   if (screen) ink = readableOnSurfaces(ink, surfaces);
   const muted =
     mode === "paper"
-      ? selected.paperMuted
+      ? // Derived from the theme's own ink (was one grey-blue #596273 for
+        // all 35 themes, clashing with warm/green/brown papers), then
+        // deepened until AA on the paper surfaces.
+        readableOnSurfaces(mixSrgbHex(selected.paperInk, selected.paperPage, 0.34), [
+          selected.paperPage,
+          selected.paperSurface,
+        ])
       : readableOnSurfaces(mixSrgbHex(rawInk, page, 0.24), surfaces);
-  const documentAccent = screen ? readableOnSurfaces(rawAccent, surfaces) : rawAccent;
+  // Accent is text AND a flat block behind page-coloured labels (exam
+  // masthead/number chips), so it must clear AA against the page in
+  // paper mode too — raw gold/sage accents did not.
+  const documentAccent = readableOnSurfaces(rawAccent, surfaces);
   if (screen) highlightBg = readableHighlightBackground(highlightBg, highlightInk);
   // Pin the app tokens interactive islands inside the sheet read
   // (.panel, bg-surface, inputs, buttons, blocks, checkpoints) to the
@@ -1262,7 +1287,33 @@ export function documentThemeStyle(
     "--document-heading-font": selected.headingFont,
     "--document-line-height": selected.lineHeight,
     "--document-paragraph-gap": selected.paragraphGap,
-    "--document-title-rule": `2px ${selected.titleRule} var(--document-accent)`,
+    "--document-title-rule": `${theme === "classic" ? "3px" : "2px"} ${selected.titleRule} var(--document-accent)`,
+    // Neo-brutalist extras (classic carries them; other themes get inert
+    // values so consumers can use the vars unconditionally).
+    "--document-accent-2":
+      theme === "classic"
+        ? darkApp
+          ? "#c4a1f5"
+          : "#8a4ada"
+        : documentAccent,
+    "--document-rule-width": theme === "classic" ? "3px" : "2px",
+    "--document-shadow":
+      theme === "classic"
+        ? darkApp
+          ? "4px 4px 0 rgba(252, 249, 243, 0.28)"
+          : "4px 4px 0 #1b1610"
+        : "none",
+    "--document-mono-font": KNOWLY_MONO_FONT,
+    // Flat-block pair for banners/chips. Light: ink block, page text.
+    // Dark app: a deep tinted block with light text — inverting the ink
+    // produced full-width near-white glare strips (design gauntlet).
+    "--document-block": darkApp ? mixSrgbHex(page, rawAccent, 0.28) : ink,
+    "--document-block-ink": darkApp ? ink : page,
+    // Accent block keeps the saturated brand colour in dark mode too:
+    // coral behind cream text is already AA; lightening it to pass as
+    // *text* on dark washed it to salmon.
+    "--document-accent-block": theme === "classic" ? "#c1282e" : documentAccent,
+    "--document-accent-block-ink": theme === "classic" ? "#fcf9f3" : page,
     "--document-heading-marker": selected.headingMarker,
     "--document-marker-shape": selected.markerShape,
     "--document-marker-transform": selected.markerTransform,
@@ -1276,6 +1327,7 @@ export function documentThemeStyle(
     "--document-highlight": highlightBg,
     "--document-highlight-ink": highlightInk,
     backgroundImage: pattern,
+    ...(theme === "classic" && pattern !== "none" ? { backgroundSize: "22px 22px" } : {}),
     backgroundColor: page,
     color: ink,
   } as CSSProperties;

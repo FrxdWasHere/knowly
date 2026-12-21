@@ -67,9 +67,9 @@ describe("CheatSheetSheet — the printable card", () => {
   it("pins light paper in the print stylesheet", () => {
     const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
     expect(html).toContain("@media print");
-    // Classic theme paper: #fff page, dark ink — never a dark screen colour.
-    expect(html).toContain("background: #fff !important");
-    expect(html).toContain("color: #20252b !important");
+    // Classic Paper & Ink: warm paper page, espresso ink — never dark.
+    expect(html).toContain("background: #fcf9f3 !important");
+    expect(html).toContain("color: #1b1610 !important");
   });
 
   it("shows an empty state instead of crashing on a blank sheet", () => {

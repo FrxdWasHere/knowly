@@ -12,7 +12,7 @@ import {
   PRINT_MARGIN_HALF_INCH_MM,
   resolvePrintMargins,
 } from "@/lib/print-options";
-import { DEFAULT_DOCUMENT_FONT, documentThemeStyle } from "@/lib/document-themes";
+import { DEFAULT_DOCUMENT_FONT, documentHeadingFont, documentThemeStyle } from "@/lib/document-themes";
 import { X } from "lucide-react";
 import { useMemo } from "react";
 import type { Question } from "@/lib/types";
@@ -605,6 +605,7 @@ export function ExamPaper({
   const skin = paperThemeVars(options.theme, options.palette);
   const theme = skin.theme;
   const themed = options.theme !== "classic";
+  const classic = skin.theme.id === "classic";
   const themeStyle = {
     // One font: the paper always renders in the default Knowly font,
     // whatever theme is picked — the theme still owns colours, accents
@@ -615,7 +616,7 @@ export function ExamPaper({
     fontFamily: DEFAULT_DOCUMENT_FONT,
     ...documentThemeStyle(skin.theme.id, "paper", skin.accent),
     "--document-body-font": DEFAULT_DOCUMENT_FONT,
-    "--document-heading-font": DEFAULT_DOCUMENT_FONT,
+    "--document-heading-font": documentHeadingFont(skin.theme.id), // classic keeps Space Grotesk (Paper & Ink)
     "--exam-accent": skin.accent,
     "--exam-soft": skin.soft,
     "--exam-border": skin.border,
@@ -669,7 +670,7 @@ export function ExamPaper({
         <div
           className={cn(
             "exam-masthead mb-5 flex items-center justify-between gap-3 border-b-2 pb-2 text-[0.68em] font-bold uppercase tracking-[0.2em]",
-            themed
+            themed || classic
               ? "border-[var(--exam-accent)] text-[var(--exam-accent)]"
               : "border-slate-300 text-slate-500",
           )}
@@ -681,7 +682,7 @@ export function ExamPaper({
       <div
         className={cn(
           "exam-heading border-b-2 pb-4",
-          themed ? "border-[var(--exam-accent)]" : "border-slate-300",
+          themed || classic ? "border-[var(--exam-accent)]" : "border-slate-300",
         )}
       >
         <div
@@ -716,7 +717,7 @@ export function ExamPaper({
               <p
                 className={cn(
                   "font-semibold",
-                  themed ? "text-[var(--exam-accent)]" : "text-slate-700",
+                  themed || classic ? "text-[var(--exam-accent)]" : "text-slate-700",
                 )}
               >
                 Total: ____ / {totalMarks} marks
@@ -843,7 +844,7 @@ export function ExamPaper({
       </ol>
 
       {options.footerText?.trim() && (
-        <footer className="exam-footer mt-10 flex items-center justify-between gap-3 border-t border-slate-200 pt-3 text-[0.72em] text-slate-500">
+        <footer className="exam-footer mt-10 flex items-center justify-between gap-3 border-t pt-3 text-[0.72em]" style={{ borderColor: "var(--document-ink-25)", color: "var(--document-muted)", fontFamily: "var(--document-mono-font)" }}>
           <span>{options.footerText}</span>
           <span>{options.title || "Practice Exam"}</span>
         </footer>

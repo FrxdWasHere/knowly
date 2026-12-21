@@ -63,16 +63,35 @@ export function ExamPaper({
         "exam-sheet mx-auto w-full max-w-[820px] px-5 py-8 sm:px-10",
         mode === "paper" && "bg-white text-black print:max-w-none print:px-0",
       )}
-      style={mode === "paper" ? style : style}
+      style={{ ...style, fontFamily: "var(--document-body-font)" }}
       data-exam-theme={theme}
       aria-label={`${exam.title} exam paper`}
     >
-      {/* div, not header: global print CSS hides <header> (app chrome) */}
-      <div className="border-b-2 border-current pb-4 text-center">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] opacity-70">
-          {exam.subject}
+      {/* div, not header: global print CSS hides <header> (app chrome).
+          Masthead wears the doc theme: flat accent subject block, display
+          title, 3px ink rule on classic (Paper & Ink neo-brutalism). */}
+      <div
+        className="pb-5 text-center"
+        style={{ borderBottom: "var(--document-rule-width, 2px) solid var(--document-ink)" }}
+      >
+        <p>
+          <span
+            className="inline-block px-3 py-1 text-xs font-semibold"
+            style={{
+              background: "var(--document-accent-block, var(--document-accent))",
+              color: "var(--document-accent-block-ink, var(--document-page))",
+              fontFamily: "var(--document-mono-font)",
+            }}
+          >
+            {exam.subject}
+          </span>
         </p>
-        <h1 className="mt-1 text-2xl font-bold leading-tight">{exam.title}</h1>
+        <h1
+          className="mt-3 text-3xl font-bold leading-tight"
+          style={{ fontFamily: "var(--document-heading-font)" }}
+        >
+          {exam.title}
+        </h1>
         <div className="mt-4 grid gap-2 text-left text-sm sm:grid-cols-3">
           <p>
             Name:{" "}
@@ -93,26 +112,68 @@ export function ExamPaper({
             </span>
           </p>
         </div>
-        {exam.timeLimitMinutes && (
-          <p className="mt-2 text-sm opacity-80">Time allowed: {exam.timeLimitMinutes} minutes</p>
-        )}
+        <p
+          className="mt-3 text-sm"
+          style={{ fontFamily: "var(--document-mono-font)", fontVariantNumeric: "tabular-nums" }}
+        >
+          {exam.timeLimitMinutes ? `Time allowed: ${exam.timeLimitMinutes} minutes · ` : ""}
+          {formatMarks(total)} marks
+        </p>
       </div>
 
       {exam.instructions && (
-        <section aria-label="Instructions" className="mt-5 text-[15px] leading-7">
-          <h2 className="font-bold">Instructions</h2>
-          <p className="whitespace-pre-line">{exam.instructions}</p>
+        <section
+          aria-label="Instructions"
+          className="mt-6 p-4 text-[15px] leading-7"
+          style={{
+            border: "var(--document-rule-width, 2px) solid var(--document-ink)",
+            background: "var(--document-surface)",
+            boxShadow: "var(--document-shadow, none)",
+          }}
+        >
+          <h2
+            className="font-bold"
+            style={{ fontFamily: "var(--document-heading-font)" }}
+          >
+            Instructions
+          </h2>
+          <p className="mt-1 whitespace-pre-line">{exam.instructions}</p>
         </section>
       )}
 
       {exam.sections.map((section) => (
         <section key={section.id} aria-label={section.title} className="mt-8">
-          <h2 className="border-b border-current/40 pb-1 text-lg font-bold">{section.title}</h2>
+          <h2
+            className="flex items-baseline justify-between gap-3 px-3 py-2 text-lg font-bold"
+            style={{
+              background: "var(--document-block, var(--document-ink))",
+              color: "var(--document-block-ink, var(--document-page))",
+              fontFamily: "var(--document-heading-font)",
+            }}
+          >
+            <span>{section.title}</span>
+            <span
+              className="shrink-0 text-xs font-semibold"
+              style={{
+                fontFamily: "var(--document-mono-font)",
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              {section.questions.length} {section.questions.length === 1 ? "question" : "questions"}
+            </span>
+          </h2>
           {section.instructions && (
             <p className="mt-2 text-[15px] italic leading-7 opacity-90">{section.instructions}</p>
           )}
           {section.stimulus && (
-            <div className="mt-3 border-l-2 border-current/30 pl-3 text-[15px] leading-7">
+            <div
+              className="mt-3 p-3 text-[15px] leading-7"
+              style={{
+                border: "2px solid var(--document-ink)",
+                background: "var(--document-surface)",
+                boxShadow: "var(--document-shadow, none)",
+              }}
+            >
               <MathText text={section.stimulus} />
             </div>
           )}
@@ -131,12 +192,38 @@ export function ExamPaper({
                   }
                 >
                   <div className="flex items-start justify-between gap-4">
-                    <p className="text-[15px] font-medium leading-7">
-                      <span className="font-bold">{number}.</span> <MathText text={q.question} />
+                    <p className="flex items-start gap-3 text-[15px] font-medium leading-7">
+                      <span
+                        aria-hidden
+                        className="mt-0.5 grid h-7 min-w-7 shrink-0 place-items-center px-1 text-sm font-bold"
+                        style={{
+                          background: "var(--document-accent-block, var(--document-accent))",
+                          color: "var(--document-accent-block-ink, var(--document-page))",
+                          border: "2px solid var(--document-ink)",
+                          fontFamily: "var(--document-mono-font)",
+                          fontVariantNumeric: "tabular-nums",
+                        }}
+                      >
+                        {number}
+                      </span>
+                      <span>
+                        <span className="sr-only">Question {number}. </span>
+                        <MathText text={q.question} />
+                      </span>
                     </p>
-                    <span className="shrink-0 text-sm tabular-nums opacity-70">[{points}]</span>
+                    <span
+                      className="shrink-0 px-2 py-0.5 text-xs font-semibold"
+                      style={{
+                        border: "2px solid var(--document-ink)",
+                        background: "var(--document-surface)",
+                        fontFamily: "var(--document-mono-font)",
+                        fontVariantNumeric: "tabular-nums",
+                      }}
+                    >
+                      {points} {points === 1 ? "mark" : "marks"}
+                    </span>
                   </div>
-                  <div className="mt-2 pl-6">
+                  <div className="mt-2 pl-10">
                     {mode === "paper" ? (
                       // Paper always prints the answer space (finding 2):
                       // with the key on, the key is appended after the
@@ -213,13 +300,29 @@ export function ExamPaper({
         </section>
       ))}
 
-      <footer className="mt-10 border-t border-current/40 pt-3 text-center text-sm opacity-70">
-        — End of paper — Total: {formatMarks(total)} marks
+      <footer
+        className="mt-10 pt-3 text-center text-sm font-semibold"
+        style={{
+          borderTop: "var(--document-rule-width, 2px) solid var(--document-ink)",
+          fontFamily: "var(--document-mono-font)",
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >
+        End of paper · Total: {formatMarks(total)} marks
       </footer>
 
       {showAnswerKey && (
         <section aria-label="Answer key" className="exam-answer-key mt-10 break-before-page">
-          <h2 className="text-lg font-bold">Answer key</h2>
+          <h2
+            className="px-3 py-2 text-lg font-bold"
+            style={{
+              background: "var(--document-accent-2, var(--document-accent))",
+              color: "var(--document-page)",
+              fontFamily: "var(--document-heading-font)",
+            }}
+          >
+            Answer key
+          </h2>
           <ol className="mt-3 space-y-2 text-[15px] leading-7">
             {exam.sections
               .flatMap((s) => s.questions)

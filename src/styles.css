@@ -1578,20 +1578,72 @@
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
+/* Simulated paper text follows the document ink, not app/Astryx chrome:
+   dark document themes (terminal, chalkboard, neon) otherwise rendered
+   near-black text on their dark sheet in a light app. Inline styles on
+   chips/banners still win over this rule. */
+.exam-sheet {
+  color: var(--document-ink);
+  /* Banner/chip fills carry page-coloured text; without this, Ctrl+P
+     with background graphics off prints them near-white on white. */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.exam-sheet :where(h1, h2, h3, h4, p, li, label) {
+  color: var(--document-ink);
+}
+
+/* Classic/default = Knowly Paper & Ink neo-brutalism (Fred, 21 Dec 2026):
+   warm paper, espresso ink, coral + grape flat blocks, 3px rules, square
+   corners, hard offset shadows, dot-grid. Print-safe: every fill degrades
+   to a readable grey in B/W, and .print-friendly strips fills/shadows. */
 .exam-theme-classic {
-  border-top: 5px solid var(--exam-accent);
-  background-image: linear-gradient(180deg, #f8fafc 0, #fff 170px);
+  border-top: 6px solid var(--exam-accent);
+  background-color: #fcf9f3;
+  background-image: radial-gradient(rgba(27, 22, 16, 0.09) 1px, transparent 1.4px);
+  background-size: 22px 22px;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.exam-theme-classic .exam-heading {
+  border-bottom: 3px solid #1b1610;
+}
+.exam-paper.exam-theme-classic :is(h1, h2, h3) {
+  font-family: var(--font-display-family) !important;
+}
+.exam-theme-classic .exam-heading h2 {
+  font-family: var(--font-display-family);
+  letter-spacing: -0.01em;
+}
+.exam-theme-classic .exam-instructions {
+  border: 3px solid #1b1610;
+  background: #ffffff;
+  box-shadow: 4px 4px 0 #1b1610;
+  padding: 0.7rem 0.9rem;
+  font-style: normal;
+}
+.exam-theme-classic .exam-question {
+  border: 2px solid #1b1610;
+  background: #ffffff;
+  box-shadow: 4px 4px 0 #1b1610;
+  padding: 0.85rem;
 }
 .exam-theme-classic .exam-question-number {
   display: inline-flex;
-  min-width: 1.8em;
-  height: 1.8em;
+  min-width: 1.9em;
+  height: 1.9em;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--exam-border);
-  border-radius: 999px;
-  color: var(--exam-accent);
+  border: 2px solid #1b1610;
+  border-radius: 0;
+  background: var(--exam-accent);
+  color: #ffffff;
+  font-family: var(--font-mono-family);
   font-size: 0.88em;
+  font-variant-numeric: tabular-nums;
+}
+.exam-theme-classic .exam-answer-key {
+  border-top: 3px solid var(--document-accent-2, #8a4ada);
 }
 .exam-paper-themed {
   border-top: 7px solid var(--exam-accent);
@@ -1709,10 +1761,10 @@
  * Everything here is print-safe (no shadows, no filters needed).
  * ------------------------------------------------------------------ */
 
-/* Classic exam: a stamped double rule under the running head. */
+/* Classic Paper & Ink: grape rule under the running head. */
 .exam-theme-classic .exam-masthead {
-  border-style: double;
-  border-width: 0 0 3px;
+  border-bottom: 3px solid var(--document-accent-2, #8a4ada);
+  color: #1b1610;
 }
 
 /* Study sheet: rounded cards with a headline band and tinted prompts. */
@@ -3186,7 +3238,8 @@
   background-image: none !important;
 }
 .paper-skin.paper-theme-classic .print-page {
-  --paper-wash: linear-gradient(180deg, var(--exam-soft), #fff 175px);
+  --paper-wash: radial-gradient(rgba(27, 22, 16, 0.09) 1px, transparent 1.4px);
+  --paper-wash-size: 22px 22px;
 }
 .paper-skin.paper-theme-module .print-page {
   --paper-wash: radial-gradient(
@@ -3774,6 +3827,44 @@
   color: var(--document-highlight-ink);
   padding: 0 0.08em;
 }
+/* Classic Paper & Ink reading interior: square blocks, hard shadows,
+   grape quote rule, ink table head. Shadow var is inert on other themes
+   and lightens in a dark app (documentThemeStyle), so no grey box. */
+.document-markdown[data-document-theme="classic"] h1,
+.paper-markdown[data-document-theme="classic"] h1 {
+  padding-bottom: 0.35em;
+  letter-spacing: -0.01em;
+}
+.document-markdown[data-document-theme="classic"] blockquote,
+.paper-markdown[data-document-theme="classic"] blockquote {
+  border: 2px solid var(--document-ink);
+  border-left: 6px solid var(--document-accent-2, #8a4ada);
+  border-radius: 0;
+  background: var(--document-surface);
+  box-shadow: var(--document-shadow, none);
+}
+.document-markdown[data-document-theme="classic"] pre,
+.paper-markdown[data-document-theme="classic"] pre {
+  border: 2px solid var(--document-ink);
+  box-shadow: var(--document-shadow, none);
+}
+.document-markdown[data-document-theme="classic"] th,
+.paper-markdown[data-document-theme="classic"] th {
+  background: var(--document-ink);
+  color: var(--document-page);
+  font-family: var(--document-mono-font);
+  font-size: 0.85em;
+}
+/* All-theme coherence: table heads speak in the heading face and list
+   markers carry the theme accent, whatever the theme. */
+.document-markdown th,
+.paper-markdown th {
+  font-family: var(--document-heading-font);
+}
+.document-markdown li::marker,
+.paper-markdown li::marker {
+  color: var(--document-accent);
+}
 .reading-highlight {
   cursor: pointer;
 }
@@ -3841,6 +3932,15 @@
 }
 .print-friendly .exam-heading h2 {
   text-shadow: none !important;
+}
+.print-friendly .exam-question,
+.print-friendly .exam-instructions {
+  box-shadow: none !important;
+  border-width: 1px !important;
+}
+.print-friendly .exam-question-number {
+  background: transparent !important;
+  color: #111111 !important;
 }
 
 .print-friendly.paper-skin .print-page {

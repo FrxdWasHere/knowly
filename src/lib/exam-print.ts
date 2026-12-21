@@ -102,11 +102,11 @@ export const EXAM_THEMES: {
 }[] = [
   {
     id: "classic",
-    label: "Classic exam",
-    description: "Formal, clean black-and-white paper",
-    accent: "#1f2937",
-    soft: "#f3f4f6",
-    border: "#d1d5db",
+    label: "Classic — Paper & Ink",
+    description: "Knowly neo-brutalist: warm paper, espresso ink, coral and grape blocks",
+    accent: "#c1282e",
+    soft: "#fbeae8",
+    border: "#1b1610",
   },
   {
     id: "module",

@@ -49,6 +49,7 @@ import { CoverOrnament, coverDesign, coverVars } from "@/components/print/cover-
 import { readableAccent } from "@/lib/print-colors";
 import {
   DEFAULT_DOCUMENT_FONT,
+  documentHeadingFont,
   documentThemeStyle,
   getDocumentThemeDesign,
 } from "@/lib/document-themes";
@@ -1260,7 +1261,7 @@ export function CoursePaper({
           /* One font: pin the theme's body/heading fonts to the default, so
              picking a theme never changes the typeface. */
           "--document-body-font": DEFAULT_DOCUMENT_FONT,
-          "--document-heading-font": DEFAULT_DOCUMENT_FONT,
+          "--document-heading-font": documentHeadingFont(skin.theme.id), // classic keeps Space Grotesk (Paper & Ink)
           /* Density slider: line and paragraph gaps below scale off this
              var, so the measure pane and the visible flow always agree. */
           "--paper-gap": spacingFactor,

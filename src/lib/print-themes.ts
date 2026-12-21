@@ -33,13 +33,13 @@ export interface ThemeConfig {
 export const THEME_CONFIGS: Record<ExamTheme, ThemeConfig> = {
   classic: {
     id: "classic",
-    label: "Classic exam",
-    description: "Formal, clean black-and-white paper",
+    label: "Classic — Paper & Ink",
+    description: "Knowly neo-brutalist: warm paper, espresso ink, coral and grape blocks",
     category: "academic",
     heroLayouts: ["page", "compact"],
     recommendedPalettes: 12,
     suitableFor: ["course", "exam", "module", "cheat-sheet", "deck"],
-    mood: ["formal", "professional", "timeless"],
+    mood: ["neo-brutalist", "bold", "knowly"],
   },
   module: {
     id: "module",

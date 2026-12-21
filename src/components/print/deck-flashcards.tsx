@@ -14,7 +14,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { MathText } from "@/components/math/math-text";
 import { LETTERS, paperThemeVars, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
-import { DEFAULT_DOCUMENT_FONT, documentThemeStyle } from "@/lib/document-themes";
+import { DEFAULT_DOCUMENT_FONT, documentHeadingFont, documentThemeStyle } from "@/lib/document-themes";
 import { readableAccent } from "@/lib/print-colors";
 import { alphaCssColor } from "@/lib/chromium109-color-mix";
 import { displayAnswerLetter, seededShuffle, shuffleQuestionChoices } from "@/lib/question-display";
@@ -1822,7 +1822,7 @@ export function DeckFlashcardsPaper({
           /* Every theme prints flashcards in the default Knowly body font
              (DM Sans) — the theme still supplies colours and accents. */
           "--document-body-font": DEFAULT_DOCUMENT_FONT,
-          "--document-heading-font": DEFAULT_DOCUMENT_FONT,
+          "--document-heading-font": documentHeadingFont(skin.theme.id), // classic keeps Space Grotesk (Paper & Ink)
           "--exam-accent": paperAccent ?? skin.accent,
           "--exam-accent-print": paperAccent ?? skin.accent,
           "--exam-soft": skin.soft,

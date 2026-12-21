@@ -152,7 +152,9 @@ describe("print regression: one font — papers pin the default font", () => {
       const source = read(file);
       expect(source, file).toContain("DEFAULT_DOCUMENT_FONT");
       expect(source, file).toContain('"--document-body-font": DEFAULT_DOCUMENT_FONT');
-      expect(source, file).toContain('"--document-heading-font": DEFAULT_DOCUMENT_FONT');
+      // Classic/default headings keep Space Grotesk (Paper & Ink);
+      // documentHeadingFont pins every other theme to the default.
+      expect(source, file).toContain('"--document-heading-font": documentHeadingFont(');
     }
     // The exam paper no longer reads the saved font choice at all…
     const exam = read("../components/print/exam-paper.tsx");

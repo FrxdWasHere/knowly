@@ -3,6 +3,7 @@ import { MathText } from "@/components/math/math-text";
 import {
   DEFAULT_DOCUMENT_FONT,
   documentInkAlphaVars,
+  documentHeadingFont,
   documentThemeStyle,
   getDocumentThemeDesign,
   mixSrgbHex,
@@ -390,7 +391,7 @@ export function cheatSheetRootStyle(
        (DM Sans) — the theme still supplies colours, accents and ornaments,
        but picking a theme never changes the typeface. */
     "--document-body-font": DEFAULT_DOCUMENT_FONT,
-    "--document-heading-font": DEFAULT_DOCUMENT_FONT,
+    "--document-heading-font": documentHeadingFont(theme), // classic keeps Space Grotesk (Paper & Ink)
     backgroundImage: colors.pattern,
     backgroundColor: colors.page,
     color: colors.ink,

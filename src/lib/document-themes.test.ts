@@ -11,9 +11,46 @@ import {
 } from "@/lib/document-themes";
 
 describe("document theme designs", () => {
-  it("uses Knowly's default font for the classic paper theme", () => {
-    expect(DOCUMENT_THEME_DESIGNS.classic.bodyFont).toBe("var(--font-sans-family)");
-    expect(DOCUMENT_THEME_DESIGNS.classic.headingFont).toBe("var(--font-sans-family)");
+  it("classic/default is Knowly Paper & Ink neo-brutalism", () => {
+    const classic = DOCUMENT_THEME_DESIGNS.classic;
+    expect(classic.bodyFont).toBe("var(--font-sans-family)"); // DM Sans
+    expect(classic.headingFont).toBe("var(--font-display-family)"); // Space Grotesk
+    expect(classic.screenPage).toBe("#fcf9f3"); // warm paper
+    expect(classic.paperPage).toBe("#fcf9f3");
+    expect(classic.screenInk).toBe("#1b1610"); // espresso ink
+    expect(classic.paperInk).toBe("#1b1610");
+    expect(classic.calloutRadius).toBe("0"); // square corners
+    expect(classic.codeRadius).toBe("0");
+    expect(classic.tableStyle).toBe("boxed");
+    expect(classic.pagePattern).toContain("radial-gradient"); // dot-grid
+    const theme = EXAM_THEMES.find((t) => t.id === "classic")!;
+    expect(theme.accent).toBe("#c1282e"); // Coral Ink
+    expect(theme.border).toBe("#1b1610");
+    const style = documentThemeStyle("classic", "paper") as Record<string, string>;
+    expect(style["--document-accent-2"]).toBe("#8a4ada"); // grape
+    expect(style["--document-rule-width"]).toBe("3px");
+    expect(style["--document-shadow"]).toBe("4px 4px 0 #1b1610");
+    expect(style["--document-mono-font"]).toBe("var(--font-mono-family)");
+  });
+
+  it("every theme's paper accent and muted clear AA on paper", () => {
+    const lum = (raw: string) => {
+      const hex = raw.length === 4 ? `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}` : raw;
+      const c = [1, 3, 5]
+        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
+    };
+    const cr = (a: string, b: string) => {
+      const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+      return (x! + 0.05) / (y! + 0.05);
+    };
+    for (const theme of EXAM_THEMES) {
+      const style = documentThemeStyle(theme.id, "paper") as Record<string, string>;
+      expect(cr(style["--document-accent"]!, style["--document-page"]!), theme.id).toBeGreaterThanOrEqual(4.5);
+      expect(cr(style["--document-muted"]!, style["--document-page"]!), theme.id).toBeGreaterThanOrEqual(4.5);
+      expect(cr(style["--document-muted"]!, style["--document-surface"]!), theme.id).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("defines a distinct interior design for every existing theme", () => {
@@ -103,8 +140,8 @@ describe("document themes in a dark app (15 Dec 2026)", () => {
     const paper = documentThemeStyle("classic", "paper", undefined, {
       appDark: true,
     }) as unknown as Record<string, string>;
-    expect(paper["--document-page"]).toBe("#fff");
-    expect(paper["--document-ink"]).toBe("#20252b");
+    expect(paper["--document-page"]).toBe("#fcf9f3"); // classic warm paper
+    expect(paper["--document-ink"]).toBe("#1b1610"); // espresso ink
   });
 });
 
