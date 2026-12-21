@@ -385,6 +385,72 @@ describe("mergeConflictSnapshots", () => {
     ]);
   });
 
+  it("reuses the existing divergent copy for new remote attempts (PR #95 round 3)", () => {
+    const exam = (id: string, answer: string, title = "Bio") => ({
+      id,
+      title,
+      passingScore: 60,
+      sections: [
+        {
+          id: "s1",
+          title: "A",
+          questions: [{ id: "q1", type: "multiple-choice", question: "Q?", answer, points: 1 }],
+        },
+      ],
+    });
+    const paperA = exam("e1", "A");
+    const paperB = exam("e1", "B");
+    const copyB = exam("conflict-m0abc123-exam-0-e1", "B", "Bio (from other device)");
+    const stampB = examPaperFingerprint(paperB);
+    // An earlier Keep both copied B across and placed attempt a on the
+    // copy. The other device never took that result, sat B again
+    // (unseen attempt b, plus a legacy unstamped attempt c), and still
+    // holds B under e1. Minting a second B copy for b/c would split
+    // one paper's best-score history across two exams.
+    const mine = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [paperA, copyB] as never,
+      examAttempts: [
+        { id: "a", examId: "conflict-m0abc123-exam-0-e1", paperFingerprint: stampB },
+      ] as never,
+    };
+    const theirs = {
+      ...snapshot([{ id: "d1", title: "Biology" }]),
+      exams: [paperB] as never,
+      examAttempts: [
+        { id: "a", examId: "e1", paperFingerprint: stampB },
+        { id: "b", examId: "e1", paperFingerprint: stampB },
+        { id: "c", examId: "e1" },
+      ] as never,
+    };
+    const merged = mergeConflictSnapshots(mine, theirs);
+    expect(merged.exams?.map((e) => e.id)).toEqual(["e1", "conflict-m0abc123-exam-0-e1"]);
+    expect(merged.examAttempts?.map((a) => [a.id, a.examId])).toEqual([
+      ["a", "conflict-m0abc123-exam-0-e1"],
+      ["b", "conflict-m0abc123-exam-0-e1"],
+      ["c", "conflict-m0abc123-exam-0-e1"],
+    ]);
+
+    // Same reuse when the matching copy is one only the cloud holds
+    // and it joins the merged library under its own id.
+    const mineNoCopy = {
+      ...mine,
+      exams: [paperA] as never,
+      examAttempts: [{ id: "a", examId: "e1", paperFingerprint: stampB }] as never,
+    };
+    const theirsWithCopy = {
+      ...theirs,
+      exams: [paperB, copyB] as never,
+    };
+    const mergedRemoteCopy = mergeConflictSnapshots(mineNoCopy, theirsWithCopy);
+    expect(mergedRemoteCopy.exams?.map((e) => e.id)).toEqual(["e1", "conflict-m0abc123-exam-0-e1"]);
+    expect(mergedRemoteCopy.examAttempts?.map((a) => [a.id, a.examId])).toEqual([
+      ["a", "conflict-m0abc123-exam-0-e1"],
+      ["b", "conflict-m0abc123-exam-0-e1"],
+      ["c", "conflict-m0abc123-exam-0-e1"],
+    ]);
+  });
+
   it("carries preserved attempt fingerprints across Keep both (PR #95)", () => {
     const mine = {
       ...snapshot([{ id: "d1", title: "Biology" }]),

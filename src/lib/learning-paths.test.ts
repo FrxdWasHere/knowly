@@ -303,6 +303,52 @@ describe("bug bash 2", () => {
     expect(merged.estimatedMinutes).toBeGreaterThan(path.estimatedMinutes);
   });
 
+  it("mergeQuestionsIntoPath repairs non-finite activity estimates (PR #95 round 3)", () => {
+    const deck = makeDeck();
+    const path = buildLearningPath(deck, { stageCount: 2 });
+    // An imported 1e400 activity estimate parses to Infinity while the
+    // path total stays finite. Adding a question to another activity
+    // must not let the stage/path reductions turn the displayed total
+    // into Infinity. An absurd finite estimate (1e308) is repaired
+    // the same way, before it can overflow a sum.
+    const corrupted: LearningPath = {
+      ...path,
+      stages: path.stages.map((stage, stageIndex) => ({
+        ...stage,
+        activities: stage.activities.map((activity, activityIndex) =>
+          stageIndex === path.stages.length - 1 && activityIndex === 0
+            ? { ...activity, estimatedMinutes: Infinity }
+            : stageIndex === path.stages.length - 1 && activityIndex === 1
+              ? { ...activity, estimatedMinutes: 1e308 }
+              : activity,
+        ),
+      })),
+    };
+    const newQuestions: Question[] = [
+      {
+        id: "q5",
+        type: "short-answer",
+        question: "Question q5?",
+        answer: "Answer.",
+        difficulty: "medium",
+        concept: "Cell structure",
+      },
+    ];
+    const mergedDeck: Deck = { ...deck, questions: [...deck.questions, ...newQuestions] };
+    const merged = mergeQuestionsIntoPath(corrupted, mergedDeck, newQuestions);
+    for (const stage of merged.stages) {
+      expect(Number.isFinite(stage.estimatedMinutes)).toBe(true);
+      for (const activity of stage.activities) {
+        expect(Number.isFinite(activity.estimatedMinutes)).toBe(true);
+      }
+    }
+    expect(Number.isFinite(merged.estimatedMinutes)).toBe(true);
+    expect(merged.estimatedMinutes).toBeLessThan(10_000);
+    expect(merged.estimatedMinutes).toBe(
+      merged.stages.reduce((total, stage) => total + stage.estimatedMinutes, 0),
+    );
+  });
+
   it("parseLearningPath drops non-finite timestamps before history merging (round 5)", () => {
     const deck = makeDeck();
     // An imported 1e400 parses to Infinity: as the first duplicate it

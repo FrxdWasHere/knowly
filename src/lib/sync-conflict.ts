@@ -403,6 +403,15 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
       remoteOnlyExamById.set(exam.id, exam);
     }
   }
+  // Exams that survive the merge under their own id, first occurrence
+  // per id (matching mergedExamById below — a later duplicate-id entry
+  // is not the paper that id resolves to), for finding an earlier
+  // Keep both copy to reuse. Invariant across the divergent loop:
+  // copies minted during it are not reuse candidates.
+  const survivingExamById = new Map<string, (typeof myExams)[number]>();
+  for (const candidate of [...myExams, ...remoteOnlyExamById.values()]) {
+    if (!survivingExamById.has(candidate.id)) survivingExamById.set(candidate.id, candidate);
+  }
   const theirAttemptsByExamId = new Map<string, typeof theirAttempts>();
   for (const attempt of theirAttempts) {
     const group = theirAttemptsByExamId.get(attempt.examId);
@@ -452,6 +461,31 @@ export function mergeConflictSnapshots(mine: CloudSnapshot, theirs: CloudSnapsho
       return !myTarget || examPaperFingerprint(myTarget) !== stamp;
     });
     if (!needsCopy) continue;
+    // An earlier Keep both may already have copied their paper across
+    // (held here, or only in the cloud under its own id, in which case
+    // it joins the merged library as-is). Reuse that copy as the
+    // destination for stamped/legacy attempts instead of minting a
+    // second one: a fresh copy would split one paper's best-score
+    // history across two exams, with earlier attempts on the first
+    // copy and new remote attempts on the second (PR #95 round 3).
+    // Only copies this mechanism minted count (the exact derived-id
+    // shape minted below, so a copy of a suffix-related exam id does
+    // not match): a separate exam the user made with an identical
+    // paper is not a Keep both copy, and restricting candidates this
+    // way also keeps fingerprinting bounded instead of scanning the
+    // whole library on every divergent merge.
+    const mintedCopyId = new RegExp(
+      `^conflict-[0-9a-z]+-exam-\\d+-${exam.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+    );
+    const existingCopy = [...survivingExamById.values()].find(
+      (candidate) =>
+        mintedCopyId.test(candidate.id) && examPaperFingerprint(candidate) === remoteFingerprint,
+    );
+    if (existingCopy) {
+      divergentCopyIdByExamId.set(exam.id, existingCopy.id);
+      divergentRemoteFingerprintByExamId.set(exam.id, remoteFingerprint);
+      continue;
+    }
     const copyId = `conflict-${Date.now().toString(36)}-exam-${divergentCopies.length}-${exam.id}`;
     divergentCopyIdByExamId.set(exam.id, copyId);
     divergentRemoteFingerprintByExamId.set(exam.id, remoteFingerprint);

@@ -2130,6 +2130,28 @@ export function mergeQuestionsIntoPath(
     );
   });
 
+  // Repair non-finite activity estimates before summing them: an
+  // imported 1e400 parses to Infinity (and NaN survives Math.max in
+  // parseLearningPath), so an untouched activity could otherwise turn
+  // its stage total — and the path total below — non-finite even
+  // though the imported path total was finite (PR #95 round 3).
+  // Absurd finite values (two imported 1e308 estimates sum to
+  // Infinity the same way) get the same repair; 100,000 minutes is
+  // the app's existing ceiling for an exam time limit, and no single
+  // activity plausibly exceeds it. Recompute from the activity's own
+  // questions, as touched activities already are above.
+  stages.forEach((stage) => {
+    stage.activities.forEach((activity) => {
+      if (!Number.isFinite(activity.estimatedMinutes) || activity.estimatedMinutes > 100_000) {
+        activity.estimatedMinutes = questionMinutes(
+          activity.questions
+            .map((ref) => questionById.get(ref.questionId))
+            .filter((q): q is Question => Boolean(q)),
+        );
+      }
+    });
+  });
+
   // Stage totals follow their activities: recomputeStage keeps a truthy
   // stage estimate, so refresh it here after the activities grew.
   stages.forEach((stage) => {
