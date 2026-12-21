@@ -65,3 +65,57 @@ describe("nextExternalChange (#20)", () => {
     expect(nextExternalChange(null, Number.POSITIVE_INFINITY, 100)).toBeNull();
   });
 });
+
+import { shouldPersistSnapshot } from "./knowly";
+
+// P1 data wave: cross-tab autosave overwrite. The banner existed, but the
+// debounced autosave / pagehide flush never checked it, so a stale tab
+// silently overwrote the other tab's save before the user chose.
+describe("shouldPersistSnapshot (P1 cross-tab guard)", () => {
+  it("blocks a non-forced save while another tab's newer save is unanswered", () => {
+    expect(
+      shouldPersistSnapshot({
+        force: false,
+        externalStamp: 200,
+        knownStamp: 100,
+        storedStamp: 200,
+      }),
+    ).toBe(false);
+  });
+
+  it("blocks when the stored stamp moved past this tab even without a broadcast", () => {
+    expect(
+      shouldPersistSnapshot({
+        force: false,
+        externalStamp: null,
+        knownStamp: 100,
+        storedStamp: 200,
+      }),
+    ).toBe(false);
+  });
+
+  it("allows the explicit Keep-mine save (force) to win", () => {
+    expect(
+      shouldPersistSnapshot({ force: true, externalStamp: 200, knownStamp: 100, storedStamp: 200 }),
+    ).toBe(true);
+  });
+
+  it("allows ordinary saves when this tab is current", () => {
+    expect(
+      shouldPersistSnapshot({
+        force: false,
+        externalStamp: null,
+        knownStamp: 100,
+        storedStamp: 100,
+      }),
+    ).toBe(true);
+    expect(
+      shouldPersistSnapshot({
+        force: false,
+        externalStamp: 100,
+        knownStamp: 100,
+        storedStamp: 100,
+      }),
+    ).toBe(true);
+  });
+});
