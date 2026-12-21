@@ -1,5 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { FileText, Plus, Printer, Search, Trash2, Wand2 } from "lucide-react";
+import { Copy, Download, FileText, Plus, Printer, Search, Trash2, Wand2 } from "lucide-react";
+import {
+  MultiSelectToolbar,
+  SelectToggleButton,
+  SelectionCheckbox,
+  SelectionOverlay,
+} from "@/components/multi-select";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { downloadSelectedJson, selectedInOrder, selectionCardClass } from "@/lib/multi-select";
+import { useMultiSelect } from "@/lib/use-multi-select";
+import { duplicateExam } from "@/lib/duplicate";
+
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
@@ -48,6 +59,10 @@ function ExamsPage() {
     return attempts.length ? Math.max(...attempts.map((a) => a.percentage)) : null;
   };
 
+  const selection = useMultiSelect(exams.map((e) => e.id));
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const selectedExams = selectedInOrder(exams, selection.selected);
+
   return (
     <AppPage>
       <PageHeader
@@ -66,6 +81,7 @@ function ExamsPage() {
             className="min-h-11 pl-9"
           />
         </div>
+        <SelectToggleButton selection={selection} total={exams.length} />
         <Button asChild className="min-h-11">
           <Link to="/exams/forge">
             <Wand2 className="size-4" /> Prompt Forge
@@ -116,6 +132,48 @@ function ExamsPage() {
           ))}
         </div>
       )}
+      <div className="mt-4">
+        <MultiSelectToolbar
+          selection={selection}
+          noun="exams"
+          total={exams.length}
+          actions={[
+            {
+              label: "Duplicate",
+              icon: <Copy aria-hidden />,
+              onClick: () => {
+                selectedExams.forEach((e) => addExam(duplicateExam(e)));
+                toast.success(`${selectedExams.length} exam(s) duplicated`);
+                selection.exit();
+              },
+            },
+            {
+              label: "Export JSON",
+              icon: <Download aria-hidden />,
+              onClick: () => downloadSelectedJson("knowly-exams.json", "exam", selectedExams),
+            },
+            {
+              label: "Delete",
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              onClick: () => setConfirmBulkDelete(true),
+            },
+          ]}
+        />
+      </div>
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        onOpenChange={setConfirmBulkDelete}
+        title={`Delete ${selection.count} exam(s)?`}
+        description="The selected exams and their attempts will be removed from this device. This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          selectedExams.forEach((e) => deleteExam(e.id));
+          toast.success(`${selectedExams.length} exam(s) deleted`);
+          selection.exit();
+        }}
+      />
       {exams.length === 0 ? (
         <div className="mt-10 text-center">
           <p className="opacity-70">
@@ -142,7 +200,12 @@ function ExamsPage() {
             const stats = examStats(exam);
             const bestScore = best(exam);
             return (
-              <li key={exam.id} className="panel p-4">
+              <li
+                key={exam.id}
+                className={`panel relative p-4 ${selectionCardClass(selection, exam.id)}`}
+              >
+                <SelectionOverlay selection={selection} id={exam.id} label={exam.title} />
+                <SelectionCheckbox selection={selection} id={exam.id} label={exam.title} />
                 <p className="text-xs font-semibold uppercase tracking-wide opacity-60">
                   {exam.subject}
                 </p>

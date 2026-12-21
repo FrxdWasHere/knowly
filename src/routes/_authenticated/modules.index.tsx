@@ -10,7 +10,18 @@ import {
   Search,
   Star,
   Trash2,
+  Copy,
 } from "lucide-react";
+import {
+  MultiSelectToolbar,
+  SelectToggleButton,
+  SelectionCheckbox,
+  SelectionOverlay,
+} from "@/components/multi-select";
+import { downloadSelectedJson, selectedInOrder, selectionCardClass } from "@/lib/multi-select";
+import { useMultiSelect } from "@/lib/use-multi-select";
+import { duplicateModule } from "@/lib/duplicate";
+
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
@@ -61,7 +72,7 @@ export const Route = createFileRoute("/_authenticated/modules/")({
 const DIFFICULTY_LABEL = ["", "Intro", "Core", "Advanced"] as const;
 
 function ModulesIndex() {
-  const { state, deleteModule } = useKnowly();
+  const { state, deleteModule, addModule } = useKnowly();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<ModuleSort>("recent");
   const [subject, setSubject] = useState<string | null>(null);
@@ -97,6 +108,10 @@ function ModulesIndex() {
     return sortModules(list, state.moduleProgress, sort);
   }, [state.modules, state.moduleProgress, query, sort, subject, tag, labelFilter]);
 
+  const selection = useMultiSelect(filtered.map((m) => m.id));
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const selectedModules = selectedInOrder(filtered, selection.selected);
+
   return (
     <AppPage>
       <PageHeader
@@ -105,6 +120,7 @@ function ModulesIndex() {
         description="Standalone one-off lessons — a single idea, fully editable, with blurbs, checkpoints and activity squares."
         action={
           <>
+            <SelectToggleButton selection={selection} total={filtered.length} />
             <Button variant="outline" onClick={() => openImportPanel({ kind: "module" })}>
               <Download className="size-4" /> Import module
             </Button>
@@ -200,6 +216,46 @@ function ModulesIndex() {
         </div>
       </div>
 
+      <MultiSelectToolbar
+        selection={selection}
+        noun="modules"
+        total={filtered.length}
+        actions={[
+          {
+            label: "Duplicate",
+            icon: <Copy aria-hidden />,
+            onClick: () => {
+              selectedModules.forEach((m) => addModule(duplicateModule(m)));
+              toast.success(`${selectedModules.length} module(s) duplicated`);
+              selection.exit();
+            },
+          },
+          {
+            label: "Export JSON",
+            icon: <Download aria-hidden />,
+            onClick: () => downloadSelectedJson("knowly-modules.json", "module", selectedModules),
+          },
+          {
+            label: "Delete",
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            onClick: () => setConfirmBulkDelete(true),
+          },
+        ]}
+      />
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        onOpenChange={setConfirmBulkDelete}
+        title={`Delete ${selection.count} module(s)?`}
+        description="The selected modules and their progress will be removed from this device. This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          selectedModules.forEach((m) => deleteModule(m.id));
+          toast.success(`${selectedModules.length} module(s) deleted`);
+          selection.exit();
+        }}
+      />
       {filtered.length === 0 ? (
         <EmptyModules
           hasModules={state.modules.length > 0}
@@ -213,7 +269,14 @@ function ModulesIndex() {
           )}
         >
           {filtered.map((module) => (
-            <ModuleCard key={module.id} module={module} onDelete={deleteModule} view={view} />
+            <div
+              key={module.id}
+              className={`relative h-full rounded-[calc(var(--radius)+2px)] ${selectionCardClass(selection, module.id)}`}
+            >
+              <SelectionOverlay selection={selection} id={module.id} label={module.title} />
+              <SelectionCheckbox selection={selection} id={module.id} label={module.title} />
+              <ModuleCard module={module} onDelete={deleteModule} view={view} />
+            </div>
           ))}
         </div>
       )}

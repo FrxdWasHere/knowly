@@ -351,7 +351,37 @@ export function mergeBulkEntries(
   }
 
   const room = Math.max(0, BULK_IMPORT_MAX_FILES - existing.length);
-  const added = files.slice(0, room).map((file) => {
+  // Selection exports ({format:"knowly-selection-export", items:[…]})
+  // expand into one entry per item so bulk Export JSON round-trips.
+  const expanded: BulkFileInput[] = [];
+  for (const file of files) {
+    let items: unknown[] | null = null;
+    try {
+      const data: unknown = JSON.parse(file.raw);
+      if (
+        isRecord(data) &&
+        data.format === "knowly-selection-export" &&
+        Array.isArray(data.items)
+      ) {
+        items = data.items;
+      }
+    } catch {
+      items = null;
+    }
+    if (items) {
+      items.forEach((item, index) => {
+        const raw = JSON.stringify(item);
+        expanded.push({
+          name: file.name.replace(/\.json$/i, `-${index + 1}.json`),
+          raw,
+          sizeBytes: raw.length,
+        });
+      });
+    } else {
+      expanded.push(file);
+    }
+  }
+  const added = expanded.slice(0, room).map((file) => {
     const sizeBytes = file.sizeBytes ?? file.raw.length;
     const entry = classifyBulkFile(file.name, file.raw, sizeBytes);
 

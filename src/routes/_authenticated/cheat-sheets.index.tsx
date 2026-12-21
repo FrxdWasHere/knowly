@@ -1,5 +1,24 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { FileDown, LayoutGrid, Plus, Printer, Search, Trash2, Wand2 } from "lucide-react";
+import {
+  Copy,
+  Download,
+  FileDown,
+  LayoutGrid,
+  Plus,
+  Printer,
+  Search,
+  Trash2,
+  Wand2,
+} from "lucide-react";
+import {
+  MultiSelectToolbar,
+  SelectToggleButton,
+  SelectionCheckbox,
+  SelectionOverlay,
+} from "@/components/multi-select";
+import { downloadSelectedJson, selectedInOrder, selectionCardClass } from "@/lib/multi-select";
+import { useMultiSelect } from "@/lib/use-multi-select";
+import { duplicateCheatSheet } from "@/lib/duplicate";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
@@ -148,6 +167,10 @@ function CheatSheetsPage() {
     }
   };
 
+  const selection = useMultiSelect(sheets.map((sh) => sh.id));
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const selectedSheets = selectedInOrder(sheets, selection.selected);
+
   return (
     <AppPage>
       <PageHeader
@@ -239,7 +262,49 @@ function CheatSheetsPage() {
             Clear search &amp; filters
           </Button>
         )}
+        <SelectToggleButton selection={selection} total={sheets.length} />
       </div>
+      <MultiSelectToolbar
+        selection={selection}
+        noun="cheat sheets"
+        total={sheets.length}
+        actions={[
+          {
+            label: "Duplicate",
+            icon: <Copy aria-hidden />,
+            onClick: () => {
+              selectedSheets.forEach((sh) => addCheatSheet(duplicateCheatSheet(sh)));
+              toast.success(`${selectedSheets.length} cheat sheet(s) duplicated`);
+              selection.exit();
+            },
+          },
+          {
+            label: "Export JSON",
+            icon: <Download aria-hidden />,
+            onClick: () =>
+              downloadSelectedJson("knowly-cheat-sheets.json", "cheat-sheet", selectedSheets),
+          },
+          {
+            label: "Delete",
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            onClick: () => setConfirmBulkDelete(true),
+          },
+        ]}
+      />
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        onOpenChange={setConfirmBulkDelete}
+        title={`Delete ${selection.count} cheat sheet(s)?`}
+        description="The selected cheat sheets will be removed from this device. This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          selectedSheets.forEach((sh) => deleteCheatSheet(sh.id));
+          toast.success(`${selectedSheets.length} cheat sheet(s) deleted`);
+          selection.exit();
+        }}
+      />
 
       {state.cheatSheets.length === 0 ? (
         <div className="empty-state">
@@ -272,8 +337,10 @@ function CheatSheetsPage() {
             return (
               <article
                 key={sheet.id}
-                className="panel block-hover group relative overflow-hidden p-0"
+                className={`panel block-hover group relative overflow-hidden p-0 ${selectionCardClass(selection, sheet.id)}`}
               >
+                <SelectionOverlay selection={selection} id={sheet.id} label={sheet.title} />
+                <SelectionCheckbox selection={selection} id={sheet.id} label={sheet.title} />
                 <div className="h-1.5 w-full" style={{ background: sheet.color }} aria-hidden />
                 <div className="p-6">
                   <Link
