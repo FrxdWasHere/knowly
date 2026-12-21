@@ -124,9 +124,7 @@ function createHarness(opts: {
     const filesAtRender = files;
     const processFiles = processCell(
       (newFiles: File[]) => {
-        const supportedFiles = newFiles.filter((file) =>
-          isSupportedFileType(file.type, file.name),
-        );
+        const supportedFiles = newFiles.filter((file) => isSupportedFileType(file.type, file.name));
         if (supportedFiles.length === 0) {
           alerts.push(
             "No supported files found. Please upload TXT, MD, PDF, DOCX, PPTX, RTF, or HTML files.",
@@ -134,10 +132,7 @@ function createHarness(opts: {
           return;
         }
         // Expected behaviour: the TOTAL is capped at maxFiles, not just the batch.
-        const allowedFiles = supportedFiles.slice(
-          0,
-          Math.max(0, maxFiles - filesAtRender.length),
-        );
+        const allowedFiles = supportedFiles.slice(0, Math.max(0, maxFiles - filesAtRender.length));
         const skipped = supportedFiles.length - allowedFiles.length;
         if (skipped > 0) {
           alerts.push(

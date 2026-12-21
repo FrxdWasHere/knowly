@@ -32,7 +32,7 @@ describe("mobile More popover (F2)", () => {
   it("is a controlled popover, not a bare <details>", () => {
     expect(SOURCE).not.toContain("<details");
     expect(SOURCE).toContain("const [moreOpen, setMoreOpen] = useState(false)");
-    expect(SOURCE).toContain('aria-expanded={moreOpen}');
+    expect(SOURCE).toContain("aria-expanded={moreOpen}");
     expect(SOURCE).toContain('aria-controls="mobile-more-menu"');
     expect(SOURCE).toContain('aria-label="More navigation options"');
   });
@@ -54,14 +54,21 @@ describe("mobile More popover (F2)", () => {
 });
 
 describe("mobile More panel position (F3)", () => {
-  it("anchors the panel below the nav bar, with no magic header-height top", () => {
+  it("anchors the panel above the bottom nav bar, with no magic header-height top", () => {
     expect(SOURCE).not.toContain("top-[4.25rem]");
     expect(SOURCE).not.toContain("fixed right-3 top-");
-    expect(SOURCE).toContain("top-[calc(100%+0.5rem)]");
+    // PR #92 moved the panel to a fixed sheet above the bottom thumb nav,
+    // offset by the shared nav-clearance variable plus safe-area insets.
+    expect(SOURCE).toContain("bottom-[calc(var(--mobile-nav-clearance)+0.75rem)]");
+    expect(SOURCE).toContain("env(safe-area-inset-left)");
   });
 
-  it("lives inside a relative wrapper around the nav, not inside the scrolling nav", () => {
-    expect(SOURCE).toContain('<div className="print-hide relative md:hidden">');
+  it("lives with the fixed bottom nav, not inside the scrolling nav", () => {
+    // PR #92: the mobile nav is a fixed bottom thumb bar with safe-area
+    // padding; the More sheet renders alongside it, outside the scroll row.
+    expect(SOURCE).toContain(
+      '<div className="print-hide fixed inset-x-0 bottom-0 z-40 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:hidden">',
+    );
     expect(SOURCE).toContain('id="mobile-more-menu"');
   });
 });
@@ -80,6 +87,6 @@ describe("mobile nav preserved behaviour", () => {
 
   it("keeps the More trigger hidden on desktop", () => {
     // The whole mobile nav wrapper (pills + More) is md:hidden.
-    expect(SOURCE).toContain('className="print-hide relative md:hidden"');
+    expect(SOURCE).toContain('className="print-hide fixed inset-x-0 bottom-0 z-40');
   });
 });

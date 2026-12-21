@@ -24,7 +24,7 @@ const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 export function isDesktopEnvironment(): boolean {
   if (typeof window === "undefined") return false;
   const tauriWindow = window as Window & { __TAURI_INTERNALS__?: unknown };
-  if (Boolean(tauriWindow.__TAURI_INTERNALS__)) return true;
+  if (tauriWindow.__TAURI_INTERNALS__) return true;
   return LOCAL_HOSTNAMES.has(window.location.hostname);
 }
 

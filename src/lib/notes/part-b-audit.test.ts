@@ -202,9 +202,7 @@ describe("sanitizeNoteElement — import keeps text formatting", () => {
   });
 
   it("drops a single-point stroke (invisible, unhittable, undeletable)", () => {
-    expect(
-      sanitizeNoteElement({ id: "s1", type: "stroke", points: [10, 20, 0.5] }),
-    ).toBeNull();
+    expect(sanitizeNoteElement({ id: "s1", type: "stroke", points: [10, 20, 0.5] })).toBeNull();
   });
 
   it("keeps a two-point stroke", () => {
@@ -293,7 +291,10 @@ describe("normalizeImportedBundle — round-trip fidelity", () => {
     expect(normalizeImportedBundle(null, 1)).toBeNull();
     expect(normalizeImportedBundle({ format: "other" }, 1)).toBeNull();
     expect(
-      normalizeImportedBundle({ format: "knowly-notebook", notebook: { title: " " }, pages: [] }, 1),
+      normalizeImportedBundle(
+        { format: "knowly-notebook", notebook: { title: " " }, pages: [] },
+        1,
+      ),
     ).toBeNull();
     expect(
       normalizeImportedBundle(

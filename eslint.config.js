@@ -6,7 +6,20 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", ".output", ".vinxi", "node_modules", "src-tauri", "src/routeTree.gen.ts"] },
+  {
+    ignores: [
+      "dist",
+      ".output",
+      ".vinxi",
+      "node_modules",
+      "src-tauri",
+      "src/routeTree.gen.ts",
+      // Generated sample data (9 MB, 120k lines): formatting it would be
+      // ~250k lines of churn and every regeneration would re-break lint.
+      // Same treatment as routeTree.gen.ts above.
+      "src/lib/sample-profile.ts",
+    ],
+  },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],

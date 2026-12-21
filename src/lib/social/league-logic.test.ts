@@ -29,9 +29,7 @@ describe("weekStartKey", () => {
 describe("localDayKey / parseDayKey", () => {
   it("round-trips a local date", () => {
     const date = new Date(2026, 0, 5, 15, 30);
-    expect(parseDayKey(localDayKey(date)).getTime()).toBe(
-      new Date(2026, 0, 5).getTime(),
-    );
+    expect(parseDayKey(localDayKey(date)).getTime()).toBe(new Date(2026, 0, 5).getTime());
   });
 
   it("zero-pads month and day", () => {

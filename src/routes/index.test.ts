@@ -21,9 +21,9 @@ describe("landing Potato Mode toggle", () => {
     expect(SOURCE).toContain("updateSettings({ potatoMode: !potatoMode })");
   });
 
-  it("is a 40px target in the slim landing header", () => {
+  it("is a 44px target in the slim landing header", () => {
     const toggle = SOURCE.slice(SOURCE.indexOf("aria-pressed={potatoMode}"));
-    expect(toggle.slice(0, 900)).toContain("min-h-10");
+    expect(toggle.slice(0, 900)).toContain("min-h-11");
   });
 });
 

@@ -182,7 +182,9 @@ export async function acceptFriendRequest(friendshipId: string): Promise<SocialR
 }
 
 /** Decline a pending request (addressee only). */
-export async function declineFriendRequest(friendshipId: string): Promise<SocialResult<Friendship>> {
+export async function declineFriendRequest(
+  friendshipId: string,
+): Promise<SocialResult<Friendship>> {
   if (await isDemoSocialActive()) return demoDeclineFriendRequest(friendshipId);
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;

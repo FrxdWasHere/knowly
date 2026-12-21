@@ -30,11 +30,7 @@
  */
 import { createId } from "../id";
 import type { SharedResource } from "../share-content";
-import {
-  getCurrentUserId,
-  socialError,
-  type SocialResult,
-} from "./social-client";
+import { getCurrentUserId, socialError, type SocialResult } from "./social-client";
 import type { FeedItem, NewActivityEvent } from "./activity";
 import {
   BULLETIN_HISTORY_LIMIT,
@@ -194,9 +190,7 @@ export async function isDemoSocialActive(): Promise<boolean> {
 }
 
 /** Read-modify-write the stored dataset; null when no dataset is stored. */
-function updateDemoSocial(
-  mutator: (data: DemoSocialData) => void,
-): DemoSocialData | null {
+function updateDemoSocial(mutator: (data: DemoSocialData) => void): DemoSocialData | null {
   const data = readStorage();
   if (!data) return null;
   mutator(data);
@@ -237,18 +231,11 @@ function isAcceptedFriend(data: DemoSocialData, userId: string): boolean {
 }
 
 function isThreadMember(data: DemoSocialData, threadId: string): boolean {
-  return data.members.some(
-    (m) => m.thread_id === threadId && m.user_id === data.me.id,
-  );
+  return data.members.some((m) => m.thread_id === threadId && m.user_id === data.me.id);
 }
 
-function threadSummary(
-  data: DemoSocialData,
-  thread: ChatThread,
-): ChatThreadSummary {
-  const memberIds = data.members
-    .filter((m) => m.thread_id === thread.id)
-    .map((m) => m.user_id);
+function threadSummary(data: DemoSocialData, thread: ChatThread): ChatThreadSummary {
+  const memberIds = data.members.filter((m) => m.thread_id === thread.id).map((m) => m.user_id);
   const latest =
     data.messages
       .filter((m) => m.thread_id === thread.id)
@@ -271,9 +258,7 @@ export function demoGetMyProfile(): SocialResult<SocialProfile | null> {
   return { ok: true, data: data.me };
 }
 
-export function demoGetProfilesByIds(
-  userIds: string[],
-): SocialResult<SocialProfile[]> {
+export function demoGetProfilesByIds(userIds: string[]): SocialResult<SocialProfile[]> {
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
   const byId = new Map(allProfiles(data).map((p) => [p.id, p]));
@@ -286,32 +271,23 @@ export function demoGetProfilesByIds(
   };
 }
 
-export function demoLookupByUsername(
-  raw: string,
-): SocialResult<PublicProfileSummary | null> {
+export function demoLookupByUsername(raw: string): SocialResult<PublicProfileSummary | null> {
   const validated = validateUsername(raw);
   if (!validated.ok) return socialError("unknown", validated.error);
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
-  const found =
-    allProfiles(data).find((p) => p.username === validated.normalized) ?? null;
+  const found = allProfiles(data).find((p) => p.username === validated.normalized) ?? null;
   return { ok: true, data: found };
 }
 
-export function demoLookupByInviteCode(
-  raw: string,
-): SocialResult<PublicProfileSummary | null> {
+export function demoLookupByInviteCode(raw: string): SocialResult<PublicProfileSummary | null> {
   const validated = validateInviteCode(raw);
   if (!validated.ok) return socialError("unknown", validated.error);
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
   const code = normalizeInviteCode(raw);
-  const userId = Object.entries(data.inviteCodes).find(
-    ([, c]) => c === code,
-  )?.[0];
-  const found = userId
-    ? (allProfiles(data).find((p) => p.id === userId) ?? null)
-    : null;
+  const userId = Object.entries(data.inviteCodes).find(([, c]) => c === code)?.[0];
+  const found = userId ? (allProfiles(data).find((p) => p.id === userId) ?? null) : null;
   return { ok: true, data: found };
 }
 
@@ -352,9 +328,7 @@ export interface DemoProfilePatch {
  * upsert). XP/streaks and verification are seed data and never edited
  * here — only the fields the profile page actually edits.
  */
-export function demoUpdateMyProfile(
-  patch: DemoProfilePatch,
-): SocialResult<SocialProfile> {
+export function demoUpdateMyProfile(patch: DemoProfilePatch): SocialResult<SocialProfile> {
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
   const updated = updateDemoSocial((d) => {
@@ -431,9 +405,7 @@ export function demoListOutgoingRequests(): SocialResult<Friendship[]> {
   };
 }
 
-export function demoSendFriendRequest(
-  addresseeId: string,
-): SocialResult<Friendship> {
+export function demoSendFriendRequest(addresseeId: string): SocialResult<Friendship> {
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
   if (addresseeId === data.me.id) {
@@ -476,16 +448,11 @@ export function demoSendFriendRequest(
   return { ok: true, data: row };
 }
 
-export function demoAcceptFriendRequest(
-  friendshipId: string,
-): SocialResult<Friendship> {
+export function demoAcceptFriendRequest(friendshipId: string): SocialResult<Friendship> {
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
   const row = data.friendships.find(
-    (r) =>
-      r.id === friendshipId &&
-      r.status === "pending" &&
-      r.addressee_id === data.me.id,
+    (r) => r.id === friendshipId && r.status === "pending" && r.addressee_id === data.me.id,
   );
   if (!row) return socialError("not-found", "Could not accept the friend request.");
   updateDemoSocial((d) => {
@@ -498,16 +465,11 @@ export function demoAcceptFriendRequest(
   return { ok: true, data: { ...row, status: "accepted", updated_at: nowIso() } };
 }
 
-export function demoDeclineFriendRequest(
-  friendshipId: string,
-): SocialResult<Friendship> {
+export function demoDeclineFriendRequest(friendshipId: string): SocialResult<Friendship> {
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
   const row = data.friendships.find(
-    (r) =>
-      r.id === friendshipId &&
-      r.status === "pending" &&
-      r.addressee_id === data.me.id,
+    (r) => r.id === friendshipId && r.status === "pending" && r.addressee_id === data.me.id,
   );
   if (!row) return socialError("not-found", "Could not decline the friend request.");
   updateDemoSocial((d) => {
@@ -529,9 +491,7 @@ export function demoRemoveFriendship(friendshipId: string): SocialResult<null> {
   return { ok: true, data: null };
 }
 
-export function demoGetFriendshipWith(
-  otherUserId: string,
-): SocialResult<Friendship | null> {
+export function demoGetFriendshipWith(otherUserId: string): SocialResult<Friendship | null> {
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
   const row =
@@ -595,8 +555,7 @@ export function demoListBlocked(): SocialResult<Friendship[]> {
     ok: true,
     data: data.friendships.filter(
       (r) =>
-        r.status === "blocked" &&
-        (r.requester_id === data.me.id || r.addressee_id === data.me.id),
+        r.status === "blocked" && (r.requester_id === data.me.id || r.addressee_id === data.me.id),
     ),
   };
 }
@@ -650,9 +609,7 @@ export function demoGetThread(threadId: string): SocialResult<ChatThread> {
   return { ok: true, data: thread };
 }
 
-export function demoListThreadMembers(
-  threadId: string,
-): SocialResult<ChatThreadMember[]> {
+export function demoListThreadMembers(threadId: string): SocialResult<ChatThreadMember[]> {
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
   if (!isThreadMember(data, threadId)) {
@@ -773,10 +730,7 @@ export function demoCreateDM(friendId: string): SocialResult<ChatThread> {
     return socialError("unknown", "You cannot message yourself.");
   }
   if (!isAcceptedFriend(data, friendId)) {
-    return socialError(
-      "forbidden",
-      "You can only message friends — send a friend request first.",
-    );
+    return socialError("forbidden", "You can only message friends — send a friend request first.");
   }
   const existing = data.threads.find(
     (t) =>
@@ -804,10 +758,7 @@ export function demoCreateDM(friendId: string): SocialResult<ChatThread> {
   return { ok: true, data: thread };
 }
 
-export function demoCreateGroup(
-  rawTitle: string,
-  selectedIds: string[],
-): SocialResult<ChatThread> {
+export function demoCreateGroup(rawTitle: string, selectedIds: string[]): SocialResult<ChatThread> {
   const title = validateGroupTitle(rawTitle);
   if (!title.ok) return socialError("unknown", title.error);
   const data = readStorage();
@@ -857,9 +808,7 @@ export function demoSetGroupIcon(
   if (thread.kind !== "group") {
     return socialError("unknown", "That is not a group chat.");
   }
-  const mine = data.members.find(
-    (m) => m.thread_id === threadId && m.user_id === data.me.id,
-  );
+  const mine = data.members.find((m) => m.thread_id === threadId && m.user_id === data.me.id);
   if (!mine || mine.role !== "admin") {
     return socialError("forbidden", "Only a group admin can change the group icon.");
   }
@@ -875,10 +824,7 @@ export function demoSetGroupIcon(
   return { ok: true, data: row };
 }
 
-export function demoAddGroupMember(
-  threadId: string,
-  userId: string,
-): SocialResult<null> {
+export function demoAddGroupMember(threadId: string, userId: string): SocialResult<null> {
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
   if (userId === data.me.id) {
@@ -925,9 +871,7 @@ export function demoLeaveThread(threadId: string): SocialResult<null> {
       d.messages = d.messages.filter((m) => m.thread_id !== threadId);
       return;
     }
-    d.members = d.members.filter(
-      (m) => !(m.thread_id === threadId && m.user_id === d.me.id),
-    );
+    d.members = d.members.filter((m) => !(m.thread_id === threadId && m.user_id === d.me.id));
     // An admin leaving hands admin to the earliest-joined member left.
     if (myRow?.role === "admin") {
       const next = d.members
@@ -940,10 +884,7 @@ export function demoLeaveThread(threadId: string): SocialResult<null> {
 }
 
 /** Remove a member from a group (Item 67): admin-only, never yourself. */
-export function demoRemoveGroupMember(
-  threadId: string,
-  userId: string,
-): SocialResult<null> {
+export function demoRemoveGroupMember(threadId: string, userId: string): SocialResult<null> {
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
   if (userId === data.me.id) {
@@ -953,32 +894,23 @@ export function demoRemoveGroupMember(
   if (!thread || thread.kind !== "group" || !isThreadMember(data, threadId)) {
     return socialError("not-found", "Thread not found.");
   }
-  const myRow = data.members.find(
-    (m) => m.thread_id === threadId && m.user_id === data.me.id,
-  );
+  const myRow = data.members.find((m) => m.thread_id === threadId && m.user_id === data.me.id);
   if (myRow?.role !== "admin") {
     return socialError("forbidden", "Only a group admin can remove members.");
   }
-  const target = data.members.find(
-    (m) => m.thread_id === threadId && m.user_id === userId,
-  );
+  const target = data.members.find((m) => m.thread_id === threadId && m.user_id === userId);
   if (!target) return socialError("unknown", "That person is not in this group.");
   if (target.role === "admin") {
     return socialError("forbidden", "You cannot remove another admin.");
   }
   updateDemoSocial((d) => {
-    d.members = d.members.filter(
-      (m) => !(m.thread_id === threadId && m.user_id === userId),
-    );
+    d.members = d.members.filter((m) => !(m.thread_id === threadId && m.user_id === userId));
   });
   return { ok: true, data: null };
 }
 
 /** Rename a group (Item 67): admin-only, 1–100 chars. */
-export function demoRenameGroup(
-  threadId: string,
-  rawTitle: string,
-): SocialResult<ChatThread> {
+export function demoRenameGroup(threadId: string, rawTitle: string): SocialResult<ChatThread> {
   const title = validateGroupTitle(rawTitle);
   if (!title.ok) return socialError("unknown", title.error);
   const data = readStorage();
@@ -987,9 +919,7 @@ export function demoRenameGroup(
   if (!thread || thread.kind !== "group" || !isThreadMember(data, threadId)) {
     return socialError("not-found", "Thread not found.");
   }
-  const myRow = data.members.find(
-    (m) => m.thread_id === threadId && m.user_id === data.me.id,
-  );
+  const myRow = data.members.find((m) => m.thread_id === threadId && m.user_id === data.me.id);
   if (myRow?.role !== "admin") {
     return socialError("forbidden", "Only a group admin can rename the group.");
   }
@@ -1011,9 +941,7 @@ export function demoDeleteGroupThread(threadId: string): SocialResult<null> {
   if (!thread || thread.kind !== "group" || !isThreadMember(data, threadId)) {
     return socialError("not-found", "Thread not found.");
   }
-  const myRow = data.members.find(
-    (m) => m.thread_id === threadId && m.user_id === data.me.id,
-  );
+  const myRow = data.members.find((m) => m.thread_id === threadId && m.user_id === data.me.id);
   if (myRow?.role !== "admin") {
     return socialError("forbidden", "Only a group admin can delete the group.");
   }
@@ -1197,10 +1125,7 @@ export function demoGetLeagueStandings(weekStart: string): SocialResult<DemoLeag
   };
 }
 
-export function demoGetFriendsFeed(
-  limit = 50,
-  before?: string,
-): SocialResult<FeedItem[]> {
+export function demoGetFriendsFeed(limit = 50, before?: string): SocialResult<FeedItem[]> {
   const data = readStorage();
   if (!data) return socialError("unavailable", "No demo data loaded.");
   const friends = demoListFriends();
@@ -1428,8 +1353,7 @@ export function demoGetStreakRace(raceId: string): SocialResult<StreakRace> {
   if (!data) return socialError("unavailable", "No demo data loaded.");
   const race =
     demoRaces(data).find(
-      (r) =>
-        r.id === raceId && (r.player_a_id === data.me.id || r.player_b_id === data.me.id),
+      (r) => r.id === raceId && (r.player_a_id === data.me.id || r.player_b_id === data.me.id),
     ) ?? null;
   if (!race) return socialError("not-found", "Streak race not found.");
   return { ok: true, data: race };

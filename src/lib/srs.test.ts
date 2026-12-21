@@ -543,7 +543,14 @@ describe("examReadiness (#128)", () => {
     };
     const d = deck("d1", [q("future"), weak], {
       srs: {
-        future: { ...newCard(NOW), reps: 2, interval: 30, due: NOW + 30 * DAY_MS, ease: 2.5, streak: 3 },
+        future: {
+          ...newCard(NOW),
+          reps: 2,
+          interval: 30,
+          due: NOW + 30 * DAY_MS,
+          ease: 2.5,
+          streak: 3,
+        },
         w1: { ...newCard(NOW), reps: 3, interval: 1, due: NOW - DAY_MS, ease: 1.8, lapses: 2 },
       },
     });

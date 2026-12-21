@@ -1069,9 +1069,7 @@ function restorePreservedQuestions(
         // recomputes progress over the full eligible set.
         const refIds = new Set(
           ensured.learningPath.stages.flatMap((stage) =>
-            stage.activities.flatMap((activity) =>
-              activity.questions.map((ref) => ref.questionId),
-            ),
+            stage.activities.flatMap((activity) => activity.questions.map((ref) => ref.questionId)),
           ),
         );
         const missing = restoredQuestions.filter((question) => !refIds.has(question.id));

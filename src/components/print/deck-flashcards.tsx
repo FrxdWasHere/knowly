@@ -14,7 +14,11 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { MathText } from "@/components/math/math-text";
 import { LETTERS, paperThemeVars, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
-import { DEFAULT_DOCUMENT_FONT, documentHeadingFont, documentThemeStyle } from "@/lib/document-themes";
+import {
+  DEFAULT_DOCUMENT_FONT,
+  documentHeadingFont,
+  documentThemeStyle,
+} from "@/lib/document-themes";
 import { readableAccent } from "@/lib/print-colors";
 import { alphaCssColor } from "@/lib/chromium109-color-mix";
 import { displayAnswerLetter, seededShuffle, shuffleQuestionChoices } from "@/lib/question-display";
@@ -61,10 +65,7 @@ import {
   type DuplexFlip,
   type MultiCardSheetLayout,
 } from "@/lib/flashcard-sheet-layout";
-import {
-  PRINT_MARGIN_DEFAULT_MM,
-  printStylesheet,
-} from "@/components/print/course-paper";
+import { PRINT_MARGIN_DEFAULT_MM, printStylesheet } from "@/components/print/course-paper";
 import type { Deck, Question, QuestionType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -371,7 +372,10 @@ export function flashcardSheetCount(
 ): { cards: number; sheets: number } {
   const plans = buildFlashcardSheets(deck, options, now);
   const cards = new Set(
-    plans.flatMap((plan) => plan.cells).filter(Boolean).map((side) => side!.question.id),
+    plans
+      .flatMap((plan) => plan.cells)
+      .filter(Boolean)
+      .map((side) => side!.question.id),
   ).size;
   return { cards, sheets: plans.length };
 }
@@ -886,8 +890,7 @@ export function backPrompt(question: string, maxLength = 140): string {
   // A cut is safe when it falls outside every math span: the span ends at
   // or before the cut (kept whole, still typesets) or starts at or after
   // it (dropped whole).
-  const safeCut = (cut: number) =>
-    ranges.every((range) => range.end <= cut || range.start >= cut);
+  const safeCut = (cut: number) => ranges.every((range) => range.end <= cut || range.start >= cut);
   // Last word boundary at or before maxLength that is safe.
   let cut = -1;
   for (let i = maxLength; i > 40; i--) {
@@ -900,9 +903,7 @@ export function backPrompt(question: string, maxLength = 140): string {
     // No safe word boundary: cut at the start of the span containing the
     // limit (dropping it whole), or at the limit itself when it is outside
     // every span — the same fallback as before for math-free text.
-    const containing = ranges.find(
-      (range) => range.start < maxLength && range.end > maxLength,
-    );
+    const containing = ranges.find((range) => range.start < maxLength && range.end > maxLength);
     cut = containing ? containing.start : maxLength;
   }
   return `${text.slice(0, cut).trimEnd()}…`;
@@ -1415,9 +1416,7 @@ function FlashcardSheet({
   // are a per-card inset applied inside each grid cell (see the grid
   // branch below), so a sheet margin can never double-apply, move the
   // grid, or shrink the cards. Legacy sheets keep their sheet padding.
-  const sheetPads = plan.multiCard
-    ? { top: 0, right: 0, bottom: 0, left: 0 }
-    : pads;
+  const sheetPads = plan.multiCard ? { top: 0, right: 0, bottom: 0, left: 0 } : pads;
   const padLeft = sheetPads.left;
   const padRight = sheetPads.right;
   const padTop = sheetPads.top;
@@ -1506,8 +1505,7 @@ function FlashcardSheet({
   // from the sheet edge (0): card margins are per-card insets and
   // reserve no footer space on the sheet. Single-card sheets always
   // keep theirs; their faces already end at the footer floor.
-  const showFooter =
-    !plan.multiCard || (plan.layout ? multiCardFooterFits(plan.layout, 0) : true);
+  const showFooter = !plan.multiCard || (plan.layout ? multiCardFooterFits(plan.layout, 0) : true);
   // Overflow auto-shrink (#36): the measured fontSize shrinks when the
   // sheet overflows, so scale the faces by the same factor.
   const shrink = fontPx > 0 ? fontSize / fontPx : 1;
@@ -1768,7 +1766,10 @@ export function DeckFlashcardsPaper({
   // the footer numbering and the studio counts all read the same list.
   const plans = buildFlashcardSheets(deck, options, now);
   const totalCards = new Set(
-    plans.flatMap((plan) => plan.cells).filter(Boolean).map((side) => side!.question.id),
+    plans
+      .flatMap((plan) => plan.cells)
+      .filter(Boolean)
+      .map((side) => side!.question.id),
   ).size;
   const documentStyle = documentThemeStyle(skin.theme.id, "paper", paperAccent ?? skin.accent);
 
@@ -1798,9 +1799,7 @@ export function DeckFlashcardsPaper({
   // all the images and break duplex front/back pairing.
   const imageMode = printImagePages != null;
   const flattenedIndexes = imageMode
-    ? printImagePages
-        .map((dataUrl, index) => (dataUrl ? index : -1))
-        .filter((index) => index >= 0)
+    ? printImagePages.map((dataUrl, index) => (dataUrl ? index : -1)).filter((index) => index >= 0)
     : [];
   // Image pages beyond the plan list are stale (options changed after
   // rasterizing): they must not print — appended sheets break duplex
@@ -1831,9 +1830,7 @@ export function DeckFlashcardsPaper({
       }
     >
       <style>{printStylesheet(dims)}</style>
-      {imageMode && (
-        <style>{flashcardImagePrintStylesheet(dims, flattenedIndexes)}</style>
-      )}
+      {imageMode && <style>{flashcardImagePrintStylesheet(dims, flattenedIndexes)}</style>}
       <div ref={stageRef} className="paper-flow flex w-full flex-col items-center gap-7">
         {plans.map((plan, planIndex) => {
           const dataUrl = imageMode ? printImagePages[planIndex] : null;

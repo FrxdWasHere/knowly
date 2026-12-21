@@ -20,11 +20,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CoursePaper, SheetShell, classicUnitSpace } from "./course-paper";
-import {
-  courseLessonList,
-  defaultCoursePrintOptions,
-  isClassicTheme,
-} from "@/lib/print-options";
+import { courseLessonList, defaultCoursePrintOptions, isClassicTheme } from "@/lib/print-options";
 import {
   ModulePaper,
   ModuleSheet,
@@ -370,7 +366,12 @@ describe("contents strip — on the cover, classic only", () => {
 describe("footer — hairline above title + page number, content pages only", () => {
   it("course: the rule draws when asked, never on the cover", () => {
     const withRule = renderToStaticMarkup(
-      <SheetShell dims={A4} scale={1} padding={PAD} footer={{ left: "Course", text: "2 / 5", rule: true }}>
+      <SheetShell
+        dims={A4}
+        scale={1}
+        padding={PAD}
+        footer={{ left: "Course", text: "2 / 5", rule: true }}
+      >
         <p>body</p>
       </SheetShell>,
     );

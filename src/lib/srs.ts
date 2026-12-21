@@ -714,9 +714,7 @@ export function examReadiness(
   });
 
   const workload = perDeck.reduce((sum, d) => sum + d.workload, 0);
-  const readyOn = perDeck.length
-    ? Math.max(...perDeck.map((d) => d.readyOn))
-    : today;
+  const readyOn = perDeck.length ? Math.max(...perDeck.map((d) => d.readyOn)) : today;
   return {
     daysLeft,
     workload,

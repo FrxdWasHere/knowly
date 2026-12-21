@@ -319,9 +319,9 @@ async function closeStudyRoomAsLeaver(
   const wrapped = wrapQuery(closed, "Could not close the room.") as SocialResult<StudyRoom>;
   if (wrapped.ok) {
     // Best-effort: the recap must never fail the close.
-    await logActivityEvent(
-      buildRoomRecapEvent(buildRoomRecap(room, remainingMembers)),
-    ).catch(() => {});
+    await logActivityEvent(buildRoomRecapEvent(buildRoomRecap(room, remainingMembers))).catch(
+      () => {},
+    );
   }
   return wrapped;
 }

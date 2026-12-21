@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  compareDuelResults,
-  decideDuelWinner,
-  isDuelDecided,
-  isDuelExpired,
-} from "./duel-scoring";
+import { compareDuelResults, decideDuelWinner, isDuelDecided, isDuelExpired } from "./duel-scoring";
 import type { DuelResult } from "./types";
 
 const result = (over: Partial<DuelResult>): DuelResult => ({
@@ -49,9 +44,9 @@ describe("decideDuelWinner", () => {
   });
 
   it("applies the time tie-break", () => {
-    expect(
-      decideDuelWinner(result({ time_ms: 40_000 }), result({ time_ms: 50_000 })),
-    ).toBe("challenger");
+    expect(decideDuelWinner(result({ time_ms: 40_000 }), result({ time_ms: 50_000 }))).toBe(
+      "challenger",
+    );
   });
 
   it("returns draw on a dead tie", () => {

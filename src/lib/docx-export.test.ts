@@ -4,7 +4,13 @@ import { defaultExamOptions } from "@/lib/exam-print";
 import { seededShuffle } from "@/lib/question-display";
 import type { Course, Module, Question } from "@/lib/types";
 import { describe, expect, it } from "vitest";
-import { courseDocxBlob, deckFlashcardsDocxBlob, DocxExportWarnings, examDocxBlob, moduleDocxBlob } from "./docx-export";
+import {
+  courseDocxBlob,
+  deckFlashcardsDocxBlob,
+  DocxExportWarnings,
+  examDocxBlob,
+  moduleDocxBlob,
+} from "./docx-export";
 import { defaultDeckFlashcardsOptions } from "@/components/print/deck-flashcards";
 
 function readZipText(buffer: ArrayBuffer, target: string): string {
@@ -347,12 +353,19 @@ describe("TIFF images in DOCX export (fix 60)", () => {
       updatedAt: 0,
     };
     const warnings = new DocxExportWarnings();
-    const blob = await moduleDocxBlob(module, [], undefined, {
-      ...defaultCoursePrintOptions,
-      includeTitlePage: false,
-      includeNotes: false,
-      printStyle: "friendly",
-    }, undefined, warnings);
+    const blob = await moduleDocxBlob(
+      module,
+      [],
+      undefined,
+      {
+        ...defaultCoursePrintOptions,
+        includeTitlePage: false,
+        includeNotes: false,
+        printStyle: "friendly",
+      },
+      undefined,
+      warnings,
+    );
     const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
     expect(warnings.list).toContainEqual({
       field: 'Image "Scanned diagram"',

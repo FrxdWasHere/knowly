@@ -91,7 +91,9 @@ export function ProperExamPrintStudio({
                 const next = n + 1;
                 try {
                   window.localStorage.setItem(`knowly.exam-print-seed.${exam.id}`, String(next));
-                } catch {}
+                } catch {
+                  // Storage unavailable (private mode): seed still applies this session.
+                }
                 return next;
               })
             }

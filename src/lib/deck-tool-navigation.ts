@@ -7,8 +7,7 @@
  * returns home. The caller performs the navigation.
  */
 export type DeckToolReturnDestination =
-  | { to: "/decks/$deckId"; deckId: string }
-  | { to: "/dashboard" };
+  { to: "/decks/$deckId"; deckId: string } | { to: "/dashboard" };
 
 export function deckToolReturnDestination(deckId?: string): DeckToolReturnDestination {
   if (deckId) return { to: "/decks/$deckId", deckId };
@@ -20,9 +19,7 @@ export function deckToolReturnDestination(deckId?: string): DeckToolReturnDestin
  * deckToolReturnDestination, but the general case returns to the deck
  * list rather than the dashboard.
  */
-export type QuizSaveExitDestination =
-  | { to: "/decks/$deckId"; deckId: string }
-  | { to: "/decks" };
+export type QuizSaveExitDestination = { to: "/decks/$deckId"; deckId: string } | { to: "/decks" };
 
 export function quizSaveExitDestination(lockedDeckId?: string): QuizSaveExitDestination {
   if (lockedDeckId) return { to: "/decks/$deckId", deckId: lockedDeckId };

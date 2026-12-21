@@ -228,13 +228,65 @@ describe("formatDuelTime", () => {
 describe("headToHeadStats", () => {
   // Newest first, as listMyDuels returns them.
   const duels = [
-    makeDuel({ id: "d1", status: "completed", winner_id: "user-a", challenger_score: 9, challenger_time_ms: 50_000, challenged_score: 7, challenged_time_ms: 60_000 }),
-    makeDuel({ id: "d2", status: "completed", winner_id: "user-a", challenger_score: 8, challenger_time_ms: 55_000, challenged_score: 8, challenged_time_ms: 70_000 }),
-    makeDuel({ id: "d3", status: "completed", winner_id: "user-b", challenger_score: 5, challenger_time_ms: 60_000, challenged_score: 9, challenged_time_ms: 60_000 }),
-    makeDuel({ id: "d4", status: "completed", winner_id: null, challenger_score: 8, challenger_time_ms: 60_000, challenger_hints_used: 0, challenged_score: 8, challenged_time_ms: 60_000, challenged_hints_used: 0 }),
-    makeDuel({ id: "d5", status: "completed", winner_id: "user-a", challenger_score: 10, challenger_time_ms: 40_000, challenged_score: 6, challenged_time_ms: 60_000 }),
+    makeDuel({
+      id: "d1",
+      status: "completed",
+      winner_id: "user-a",
+      challenger_score: 9,
+      challenger_time_ms: 50_000,
+      challenged_score: 7,
+      challenged_time_ms: 60_000,
+    }),
+    makeDuel({
+      id: "d2",
+      status: "completed",
+      winner_id: "user-a",
+      challenger_score: 8,
+      challenger_time_ms: 55_000,
+      challenged_score: 8,
+      challenged_time_ms: 70_000,
+    }),
+    makeDuel({
+      id: "d3",
+      status: "completed",
+      winner_id: "user-b",
+      challenger_score: 5,
+      challenger_time_ms: 60_000,
+      challenged_score: 9,
+      challenged_time_ms: 60_000,
+    }),
+    makeDuel({
+      id: "d4",
+      status: "completed",
+      winner_id: null,
+      challenger_score: 8,
+      challenger_time_ms: 60_000,
+      challenger_hints_used: 0,
+      challenged_score: 8,
+      challenged_time_ms: 60_000,
+      challenged_hints_used: 0,
+    }),
+    makeDuel({
+      id: "d5",
+      status: "completed",
+      winner_id: "user-a",
+      challenger_score: 10,
+      challenger_time_ms: 40_000,
+      challenged_score: 6,
+      challenged_time_ms: 60_000,
+    }),
     makeDuel({ id: "d6", status: "pending" }),
-    makeDuel({ id: "d7", status: "completed", winner_id: "user-a", challenger_id: "user-c", challenged_id: "user-a", challenged_score: 9, challenged_time_ms: 50_000, challenger_score: 4, challenger_time_ms: 60_000 }),
+    makeDuel({
+      id: "d7",
+      status: "completed",
+      winner_id: "user-a",
+      challenger_id: "user-c",
+      challenged_id: "user-a",
+      challenged_score: 9,
+      challenged_time_ms: 50_000,
+      challenger_score: 4,
+      challenger_time_ms: 60_000,
+    }),
   ];
 
   it("counts wins, losses and draws against one friend", () => {
@@ -264,7 +316,15 @@ describe("headToHeadStats", () => {
 
   it("marks a rivalry at 10 completed duels", () => {
     const many = Array.from({ length: 10 }, (_, i) =>
-      makeDuel({ id: `r${i}`, status: "completed", winner_id: i % 2 ? "user-a" : "user-b", challenger_score: 8, challenger_time_ms: 60_000, challenged_score: 7, challenged_time_ms: 60_000 }),
+      makeDuel({
+        id: `r${i}`,
+        status: "completed",
+        winner_id: i % 2 ? "user-a" : "user-b",
+        challenger_score: 8,
+        challenger_time_ms: 60_000,
+        challenged_score: 7,
+        challenged_time_ms: 60_000,
+      }),
     );
     expect(headToHeadStats(many, "user-a", "user-b").isRivalry).toBe(true);
     expect(headToHeadStats(many.slice(0, 9), "user-a", "user-b").isRivalry).toBe(false);
@@ -362,13 +422,15 @@ describe("summarizeRaceDays", () => {
   });
 
   it("returns null before the race starts", () => {
-    expect(
-      summarizeRaceDays({ ...race, started_at: null }, [], new Date(2026, 11, 1)),
-    ).toBeNull();
+    expect(summarizeRaceDays({ ...race, started_at: null }, [], new Date(2026, 11, 1))).toBeNull();
   });
 
   it("previews a loss when one side misses a judged day", () => {
-    const days = [day("user-a", "2026-11-30"), day("user-b", "2026-11-30"), day("user-a", "2026-12-01")];
+    const days = [
+      day("user-a", "2026-11-30"),
+      day("user-b", "2026-11-30"),
+      day("user-a", "2026-12-01"),
+    ];
     const summary = summarizeRaceDays(race, days, new Date(2026, 11, 1, 12));
     expect(summary?.outcome.status).toBe("a-won");
   });

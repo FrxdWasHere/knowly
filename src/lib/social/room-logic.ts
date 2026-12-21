@@ -44,9 +44,7 @@ export type RoomEvent =
   | { type: "join"; user_id: string; display_name: string; joined_at: string }
   | { type: "leave"; user_id: string };
 
-export type RoomTransition =
-  | { ok: true; state: RoomState }
-  | { ok: false; error: string };
+export type RoomTransition = { ok: true; state: RoomState } | { ok: false; error: string };
 
 export function activePlayers(state: RoomState): RoomPlayerState[] {
   return state.players.filter((p) => p.left_at === null);
@@ -107,9 +105,7 @@ export function reduceRoomState(state: RoomState, event: RoomEvent): RoomTransit
       }
       const rejoined = state.players.some((p) => p.user_id === event.user_id);
       const players = rejoined
-        ? state.players.map((p) =>
-            p.user_id === event.user_id ? { ...p, left_at: null } : p,
-          )
+        ? state.players.map((p) => (p.user_id === event.user_id ? { ...p, left_at: null } : p))
         : [
             ...state.players,
             {
@@ -140,16 +136,12 @@ export function reduceRoomState(state: RoomState, event: RoomEvent): RoomTransit
           if (remaining.length === 0) {
             return { ok: true, state: { ...state, status: "finished", players } };
           }
-          const nextHost = [...remaining].sort((a, b) =>
-            a.joined_at.localeCompare(b.joined_at),
-          )[0];
+          const nextHost = [...remaining].sort((a, b) => a.joined_at.localeCompare(b.joined_at))[0];
           return { ok: true, state: { ...state, host_id: nextHost.user_id, players } };
         }
         // Lobby host leaves: same migration, room stays in lobby.
         if (remaining.length > 0) {
-          const nextHost = [...remaining].sort((a, b) =>
-            a.joined_at.localeCompare(b.joined_at),
-          )[0];
+          const nextHost = [...remaining].sort((a, b) => a.joined_at.localeCompare(b.joined_at))[0];
           return { ok: true, state: { ...state, host_id: nextHost.user_id, players } };
         }
       }

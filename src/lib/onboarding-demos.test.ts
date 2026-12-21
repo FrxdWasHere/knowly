@@ -97,11 +97,7 @@ describe("study round", () => {
 
   it("ignores answers once the card is in feedback", () => {
     const card = DEMO_STUDY_CARDS[0];
-    const answered = answerStudyCard(
-      createStudyRoundState(),
-      card,
-      card.correctIndex,
-    );
+    const answered = answerStudyCard(createStudyRoundState(), card, card.correctIndex);
     const again = answerStudyCard(answered, card, 0);
     expect(again).toEqual(answered);
   });
@@ -131,8 +127,7 @@ describe("study round", () => {
     state = advanceStudyCard(state, DEMO_STUDY_CARDS.length);
     expect(state.cardIndex).toBe(1);
     expect(state.phase).toBe("answering");
-    const wrong2 =
-      (DEMO_STUDY_CARDS[1].correctIndex + 1) % DEMO_STUDY_CARDS[1].options.length;
+    const wrong2 = (DEMO_STUDY_CARDS[1].correctIndex + 1) % DEMO_STUDY_CARDS[1].options.length;
     state = answerStudyCard(state, DEMO_STUDY_CARDS[1], wrong2);
     state = advanceStudyCard(state, DEMO_STUDY_CARDS.length);
     state = answerStudyCard(state, DEMO_STUDY_CARDS[2], DEMO_STUDY_CARDS[2].correctIndex);
@@ -178,10 +173,7 @@ describe("SRS rings", () => {
     expect(srsRemaining(state, SRS_QUEUE, "today")).toBe(3);
     state = markSrsReviewed(state, "q-pomme");
     expect(srsRemaining(state, SRS_QUEUE, "today")).toBe(2);
-    expect(srsVisibleQueue(state, SRS_QUEUE).map((i) => i.id)).toEqual([
-      "q-chat",
-      "q-osmosis",
-    ]);
+    expect(srsVisibleQueue(state, SRS_QUEUE).map((i) => i.id)).toEqual(["q-chat", "q-osmosis"]);
   });
 
   it("reviewing the same item twice is a no-op", () => {
@@ -263,8 +255,7 @@ describe("arena", () => {
     state = answerArena(state, DEMO_ARENA_QUESTIONS[1], DEMO_ARENA_QUESTIONS[1].correctIndex);
     expect(state.combo).toBe(1.5);
     const wrong =
-      (DEMO_ARENA_QUESTIONS[2].correctIndex + 1) %
-      DEMO_ARENA_QUESTIONS[2].options.length;
+      (DEMO_ARENA_QUESTIONS[2].correctIndex + 1) % DEMO_ARENA_QUESTIONS[2].options.length;
     state = answerArena(state, DEMO_ARENA_QUESTIONS[2], wrong);
     expect(state.lives).toBe(2);
     expect(state.combo).toBe(1);

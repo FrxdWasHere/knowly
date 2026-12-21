@@ -1,9 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import type {
-  AISuggestions,
-  SmartModeConfig,
-  SmartModeSourceFile,
-} from "@/lib/smart-mode";
+import type { AISuggestions, SmartModeConfig, SmartModeSourceFile } from "@/lib/smart-mode";
 import {
   analyzeSourceFiles,
   combinedMaterial,
@@ -37,9 +33,7 @@ export function mergeProcessedFiles(
   prevFiles: SmartModeSourceFile[],
   processed: SmartModeSourceFile[],
 ): SmartModeSourceFile[] {
-  return prevFiles.map(
-    (file) => processed.find((candidate) => candidate.id === file.id) ?? file,
-  );
+  return prevFiles.map((file) => processed.find((candidate) => candidate.id === file.id) ?? file);
 }
 
 export function useSmartMode(initialConfig?: Partial<SmartModeConfig>): UseSmartModeResult {
@@ -77,59 +71,59 @@ export function useSmartMode(initialConfig?: Partial<SmartModeConfig>): UseSmart
     }));
   }, []);
 
-  const processFiles = useCallback(async (targets?: SmartModeSourceFile[]) => {
-    const candidates = (targets ?? config.sourceFiles).filter(
-      (file) => file.processingStatus !== "completed",
-    );
-    if (!candidates.length) return;
-
-    setIsLoading(true);
-    try {
-      setConfigState((prev) => ({
-        ...prev,
-        sourceFiles: prev.sourceFiles.map((file) =>
-          candidates.some((candidate) => candidate.id === file.id)
-            ? { ...file, processingStatus: "processing" as const, processingError: undefined }
-            : file,
-        ),
-      }));
-
-      const processed: SmartModeSourceFile[] = [];
-      for (const file of candidates) {
-        processed.push(await processSourceFile({ ...file, processingStatus: "processing" }));
-      }
-
-      // Merge into the LATEST list, not the snapshot this run started
-      // with: a file added mid-processing must survive, and one removed
-      // mid-processing must not resurrect (bug-hunt #12). The functional
-      // update is the authoritative write; the ref snapshot is only for
-      // the analysis below, which needs the merged list synchronously.
-      const mergedFiles = mergeProcessedFiles(
-        configRef.current.sourceFiles,
-        processed,
+  const processFiles = useCallback(
+    async (targets?: SmartModeSourceFile[]) => {
+      const candidates = (targets ?? config.sourceFiles).filter(
+        (file) => file.processingStatus !== "completed",
       );
-      setConfigState((prev) => ({
-        ...prev,
-        sourceFiles: mergeProcessedFiles(prev.sourceFiles, processed),
-      }));
+      if (!candidates.length) return;
 
-      // Analyse the combined text and propose a starting configuration.
-      const analysis = await analyzeSourceFiles(mergedFiles);
-      if (analysis.suggestions) {
-        setSuggestionsState((prev) => ({ ...prev, ...analysis.suggestions }));
-      }
-      if (configRef.current.autoConfigure) {
+      setIsLoading(true);
+      try {
         setConfigState((prev) => ({
           ...prev,
-          autoConfigure: true,
-          lengthPreset: analysis.config.lengthPreset,
-          lengthSliderValue: analysis.config.lengthSliderValue,
+          sourceFiles: prev.sourceFiles.map((file) =>
+            candidates.some((candidate) => candidate.id === file.id)
+              ? { ...file, processingStatus: "processing" as const, processingError: undefined }
+              : file,
+          ),
         }));
+
+        const processed: SmartModeSourceFile[] = [];
+        for (const file of candidates) {
+          processed.push(await processSourceFile({ ...file, processingStatus: "processing" }));
+        }
+
+        // Merge into the LATEST list, not the snapshot this run started
+        // with: a file added mid-processing must survive, and one removed
+        // mid-processing must not resurrect (bug-hunt #12). The functional
+        // update is the authoritative write; the ref snapshot is only for
+        // the analysis below, which needs the merged list synchronously.
+        const mergedFiles = mergeProcessedFiles(configRef.current.sourceFiles, processed);
+        setConfigState((prev) => ({
+          ...prev,
+          sourceFiles: mergeProcessedFiles(prev.sourceFiles, processed),
+        }));
+
+        // Analyse the combined text and propose a starting configuration.
+        const analysis = await analyzeSourceFiles(mergedFiles);
+        if (analysis.suggestions) {
+          setSuggestionsState((prev) => ({ ...prev, ...analysis.suggestions }));
+        }
+        if (configRef.current.autoConfigure) {
+          setConfigState((prev) => ({
+            ...prev,
+            autoConfigure: true,
+            lengthPreset: analysis.config.lengthPreset,
+            lengthSliderValue: analysis.config.lengthSliderValue,
+          }));
+        }
+      } finally {
+        setIsLoading(false);
       }
-    } finally {
-      setIsLoading(false);
-    }
-  }, [config.autoConfigure, config.sourceFiles]);
+    },
+    [config.autoConfigure, config.sourceFiles],
+  );
 
   const removeFile = useCallback((id: string) => {
     setConfigState((prev) => ({

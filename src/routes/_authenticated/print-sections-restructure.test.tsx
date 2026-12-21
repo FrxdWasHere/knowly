@@ -226,7 +226,9 @@ describe("PrintHubPickerSection — the sidebar item picker", () => {
   });
 
   it("filters rows by the search query", () => {
-    const html = renderToStaticMarkup(<PrintHubPickerSection {...pickerProps({ query: "cell" })} />);
+    const html = renderToStaticMarkup(
+      <PrintHubPickerSection {...pickerProps({ query: "cell" })} />,
+    );
     expect(html).toContain("Cells");
     expect(html).not.toContain("Biology 10");
   });
@@ -304,9 +306,7 @@ describe("sidebarTop — the picker is the first item of the left rail", () => {
       <CheatSheetPrintStudio sheet={testSheet()} sidebarTop={marker} />,
     );
     expect(html).toContain("SIDEBAR-PICKER-MARKER");
-    expect(html.indexOf("SIDEBAR-PICKER-MARKER")).toBeLessThan(
-      html.indexOf(">Print options</p>"),
-    );
+    expect(html.indexOf("SIDEBAR-PICKER-MARKER")).toBeLessThan(html.indexOf(">Print options</p>"));
     expect(html).toContain("Cheat Sheet Print Studio");
     expect(html).toContain("Word (.docx)");
     expect(html).toContain("Print / Save as PDF");

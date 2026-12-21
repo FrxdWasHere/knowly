@@ -445,14 +445,9 @@ export function eraseWillConflict(
  * that superseded erase must not be reported (or acted on locally) as
  * a confirmed erasure of whatever is in the cloud now.
  */
-export function isEraseStillCurrent(
-  latest: CloudAppState | null,
-  eraseUpdatedAt: string,
-): boolean {
+export function isEraseStillCurrent(latest: CloudAppState | null, eraseUpdatedAt: string): boolean {
   return (
-    latest !== null &&
-    latest.updatedAt === eraseUpdatedAt &&
-    isCommittedEraseRevision(latest.state)
+    latest !== null && latest.updatedAt === eraseUpdatedAt && isCommittedEraseRevision(latest.state)
   );
 }
 

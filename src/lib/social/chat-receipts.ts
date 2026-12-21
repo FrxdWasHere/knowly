@@ -30,11 +30,7 @@ import {
   toSocialErrorCode,
   type SocialResult,
 } from "./social-client";
-import {
-  getDemoMyId,
-  isDemoSocialActive,
-  updateDemoSocialData,
-} from "./demo-social";
+import { getDemoMyId, isDemoSocialActive, updateDemoSocialData } from "./demo-social";
 import { markThreadRead as markThreadReadLocal } from "./chat-logic";
 import { getPrivacyPreferences } from "./privacy-preferences";
 import type { ChatMessage, ChatThreadMember } from "./types";
@@ -46,10 +42,7 @@ export type DeliveryState = "sent" | "delivered" | "read";
  * (the `mark_thread_read` RPC — or the column it writes — does not
  * exist yet). The caller falls back to the localStorage marker instead
  * of surfacing an error for a read-marking best-effort call. */
-export function isMissingReceiptFunctionError(error: {
-  code?: string;
-  message?: string;
-}): boolean {
+export function isMissingReceiptFunctionError(error: { code?: string; message?: string }): boolean {
   if (error.code === "PGRST202" || error.code === "42883" || error.code === "42P01") return true;
   const message = error.message ?? "";
   return (
@@ -167,7 +160,11 @@ export function effectiveLastReadAt(
  * (null/undefined — pre-migration, or never opened the thread) has not
  * read it.
  */
-export function readersOf(message: ChatMessage, members: ChatThreadMember[], myId: string): string[] {
+export function readersOf(
+  message: ChatMessage,
+  members: ChatThreadMember[],
+  myId: string,
+): string[] {
   return otherMembers(members, myId)
     .filter((m) => m.last_read_at != null && m.last_read_at >= message.created_at)
     .map((m) => m.user_id);

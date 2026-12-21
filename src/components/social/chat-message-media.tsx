@@ -150,7 +150,6 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
         aria-label="Open image full size"
         className="mt-2 block max-w-md rounded-[20px] focus-visible:outline-2 focus-visible:outline-primary"
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={url}
           referrerPolicy="no-referrer"
@@ -177,7 +176,6 @@ export function ChatMessageMedia({ message }: { message: ChatMessage }) {
 
   if (kind === "gif") {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
       <img
         src={url}
         referrerPolicy="no-referrer"

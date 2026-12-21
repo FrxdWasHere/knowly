@@ -343,8 +343,7 @@ export function sanitizeNoteElement(raw: unknown): NoteElement | null {
         // dropping them here silently un-bolded/un-aligned imported text.
         bold: element.bold === true ? true : undefined,
         italic: element.italic === true ? true : undefined,
-        align:
-          element.align === "center" || element.align === "right" ? element.align : undefined,
+        align: element.align === "center" || element.align === "right" ? element.align : undefined,
       };
     case "sticky":
       return {
@@ -510,9 +509,7 @@ export function normalizeImportedBundle(
         // Imported pages keep the paper they were written on; a missing
         // or invalid value renders light (the legacy default).
         paperMode:
-          page.paperMode === "dark" || page.paperMode === "light"
-            ? page.paperMode
-            : undefined,
+          page.paperMode === "dark" || page.paperMode === "light" ? page.paperMode : undefined,
         templateOpacity: opacityOr(page.templateOpacity),
         elements: Array.isArray(page.elements)
           ? page.elements

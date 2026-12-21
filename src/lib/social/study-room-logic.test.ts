@@ -194,9 +194,7 @@ describe("pickNextStudyRoomHost (Item 75)", () => {
     expect(pickNextStudyRoomHost(members, "user-c", now)).toBe("user-b");
   });
   it("skips away members even when they joined first", () => {
-    const away = members.map((m) =>
-      m.user_id === "user-c" ? { ...m, last_seen: stale } : m,
-    );
+    const away = members.map((m) => (m.user_id === "user-c" ? { ...m, last_seen: stale } : m));
     expect(pickNextStudyRoomHost(away, "host-1", now)).toBe("user-b");
   });
   it("returns null when nobody here qualifies", () => {
@@ -238,10 +236,28 @@ describe("focusCycleState — feature 140, Pomodoro cycles", () => {
 
 describe("pickNextHost — feature 140, host handover", () => {
   const now = Date.parse("2026-12-01T09:59:00Z");
-  const host = member({ user_id: "host-1", joined_at: "2026-12-01T08:00:00Z", last_seen: "2026-12-01T09:59:00Z" });
-  const early = member({ user_id: "early", display_name: "Early", joined_at: "2026-12-01T08:01:00Z", last_seen: "2026-12-01T09:59:00Z" });
-  const late = member({ user_id: "late", display_name: "Late", joined_at: "2026-12-01T08:05:00Z", last_seen: "2026-12-01T09:59:00Z" });
-  const awayEarly = member({ user_id: "away-early", joined_at: "2026-12-01T08:00:30Z", last_seen: "2026-12-01T09:00:00Z" });
+  const host = member({
+    user_id: "host-1",
+    joined_at: "2026-12-01T08:00:00Z",
+    last_seen: "2026-12-01T09:59:00Z",
+  });
+  const early = member({
+    user_id: "early",
+    display_name: "Early",
+    joined_at: "2026-12-01T08:01:00Z",
+    last_seen: "2026-12-01T09:59:00Z",
+  });
+  const late = member({
+    user_id: "late",
+    display_name: "Late",
+    joined_at: "2026-12-01T08:05:00Z",
+    last_seen: "2026-12-01T09:59:00Z",
+  });
+  const awayEarly = member({
+    user_id: "away-early",
+    joined_at: "2026-12-01T08:00:30Z",
+    last_seen: "2026-12-01T09:00:00Z",
+  });
 
   it("hands over to the longest-present member still here", () => {
     expect(pickNextHost([host, late, early], "host-1", now)?.user_id).toBe("early");

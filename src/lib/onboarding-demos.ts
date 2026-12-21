@@ -64,8 +64,7 @@ export const DEMO_STUDY_CARDS: StudyRoundCard[] = [
     options: ["la pomme", "le pain"],
     correctIndex: 0,
     hint: "It starts with “pomm-”, like the English word pomme in “pomegranate”.",
-    explanation:
-      "“La pomme” is feminine, so it takes “la”. “Le pain” means “the bread”.",
+    explanation: "“La pomme” is feminine, so it takes “la”. “Le pain” means “the bread”.",
   },
   {
     id: "fr-cat",
@@ -73,16 +72,12 @@ export const DEMO_STUDY_CARDS: StudyRoundCard[] = [
     options: ["le chien", "le chat"],
     correctIndex: 1,
     hint: "It sounds a lot like the English word “chat”.",
-    explanation:
-      "“Le chat” is the cat. “Le chien” is the dog — a classic mix-up pair.",
+    explanation: "“Le chat” is the cat. “Le chien” is the dog — a classic mix-up pair.",
   },
   {
     id: "bio-osmosis",
     question: "In the potato lab, why does the potato strip gain mass in pure water?",
-    options: [
-      "Water moves in by osmosis",
-      "The potato absorbs light",
-    ],
+    options: ["Water moves in by osmosis", "The potato absorbs light"],
     correctIndex: 0,
     hint: "Think about where the water concentration is higher.",
     explanation:
@@ -168,10 +163,7 @@ export function showStudyExplanation(state: StudyRoundState): StudyRoundState {
 }
 
 /** Move to the next card, or finish the round when the last card is done. */
-export function advanceStudyCard(
-  state: StudyRoundState,
-  totalCards: number,
-): StudyRoundState {
+export function advanceStudyCard(state: StudyRoundState, totalCards: number): StudyRoundState {
   if (state.phase !== "feedback") return state;
   if (state.cardIndex + 1 >= totalCards) {
     return { ...state, phase: "done" };
@@ -201,18 +193,12 @@ export interface StudyRoundRecap {
   heartsLeft: number;
 }
 
-export function studyRoundRecap(
-  state: StudyRoundState,
-  totalCards: number,
-): StudyRoundRecap {
+export function studyRoundRecap(state: StudyRoundState, totalCards: number): StudyRoundRecap {
   return {
     total: totalCards,
     answered: state.answered,
     correct: state.correct,
-    accuracy:
-      state.answered === 0
-        ? 0
-        : Math.round((state.correct / state.answered) * 100),
+    accuracy: state.answered === 0 ? 0 : Math.round((state.correct / state.answered) * 100),
     xp: state.xp,
     heartsLeft: state.hearts,
   };
@@ -265,39 +251,23 @@ export function createSrsRingsState(): SrsRingsState {
   return { selected: "today", reviewedIds: [] };
 }
 
-export function selectSrsRing(
-  state: SrsRingsState,
-  ring: SrsRingId,
-): SrsRingsState {
+export function selectSrsRing(state: SrsRingsState, ring: SrsRingId): SrsRingsState {
   return { ...state, selected: ring };
 }
 
 /** Mark a queue item reviewed. Idempotent — reviewing twice is a no-op. */
-export function markSrsReviewed(
-  state: SrsRingsState,
-  itemId: string,
-): SrsRingsState {
+export function markSrsReviewed(state: SrsRingsState, itemId: string): SrsRingsState {
   if (state.reviewedIds.includes(itemId)) return state;
   return { ...state, reviewedIds: [...state.reviewedIds, itemId] };
 }
 
-export function srsRemaining(
-  state: SrsRingsState,
-  items: SrsQueueItem[],
-  ring: SrsRingId,
-): number {
-  return items.filter(
-    (item) => item.ring === ring && !state.reviewedIds.includes(item.id),
-  ).length;
+export function srsRemaining(state: SrsRingsState, items: SrsQueueItem[], ring: SrsRingId): number {
+  return items.filter((item) => item.ring === ring && !state.reviewedIds.includes(item.id)).length;
 }
 
-export function srsVisibleQueue(
-  state: SrsRingsState,
-  items: SrsQueueItem[],
-): SrsQueueItem[] {
+export function srsVisibleQueue(state: SrsRingsState, items: SrsQueueItem[]): SrsQueueItem[] {
   return items.filter(
-    (item) =>
-      item.ring === state.selected && !state.reviewedIds.includes(item.id),
+    (item) => item.ring === state.selected && !state.reviewedIds.includes(item.id),
   );
 }
 
@@ -332,18 +302,11 @@ export function createNotebookState(): NotebookState {
   return { tool: "pen", marks: [], tapeRevealed: false, nextId: 1 };
 }
 
-export function selectNotebookTool(
-  state: NotebookState,
-  tool: NotebookTool,
-): NotebookState {
+export function selectNotebookTool(state: NotebookState, tool: NotebookTool): NotebookState {
   return { ...state, tool };
 }
 
-export function addNotebookMark(
-  state: NotebookState,
-  x: number,
-  y: number,
-): NotebookState {
+export function addNotebookMark(state: NotebookState, x: number, y: number): NotebookState {
   const mark: NotebookMark = {
     id: state.nextId,
     tool: state.tool,
@@ -447,8 +410,7 @@ export function answerArena(
   if (state.phase !== "playing") return state;
   if (optionIndex === question.correctIndex) {
     const streak = state.streak + 1;
-    const combo =
-      ARENA_COMBO_LADDER[Math.min(streak - 1, ARENA_COMBO_LADDER.length - 1)];
+    const combo = ARENA_COMBO_LADDER[Math.min(streak - 1, ARENA_COMBO_LADDER.length - 1)];
     const bossHp = Math.max(0, state.bossHp - 1);
     return {
       ...state,
@@ -532,26 +494,17 @@ export function createHeatmapState(): HeatmapState {
   return { selectedId: null, drilledIds: [] };
 }
 
-export function selectHeatmapCell(
-  state: HeatmapState,
-  cellId: string,
-): HeatmapState {
+export function selectHeatmapCell(state: HeatmapState, cellId: string): HeatmapState {
   return { ...state, selectedId: cellId };
 }
 
 /** Drill a cell: it warms by +15 accuracy. Idempotent per cell. */
-export function drillHeatmapCell(
-  state: HeatmapState,
-  cellId: string,
-): HeatmapState {
+export function drillHeatmapCell(state: HeatmapState, cellId: string): HeatmapState {
   if (state.drilledIds.includes(cellId)) return state;
   return { ...state, drilledIds: [...state.drilledIds, cellId] };
 }
 
-export function heatmapEffectiveAccuracy(
-  state: HeatmapState,
-  cell: HeatmapCell,
-): number {
+export function heatmapEffectiveAccuracy(state: HeatmapState, cell: HeatmapCell): number {
   return state.drilledIds.includes(cell.id)
     ? Math.min(100, cell.accuracy + HEATMAP_DRILL_BONUS)
     : cell.accuracy;
@@ -599,10 +552,7 @@ export function createPromptForgeState(): PromptForgeState {
 }
 
 /** Only one step is expanded at a time; tapping the open step closes it. */
-export function togglePromptForgeStep(
-  state: PromptForgeState,
-  step: number,
-): PromptForgeState {
+export function togglePromptForgeStep(state: PromptForgeState, step: number): PromptForgeState {
   return {
     ...state,
     expandedStep: state.expandedStep === step ? null : step,
@@ -613,9 +563,7 @@ export function markPromptForgeCopied(state: PromptForgeState): PromptForgeState
   return { ...state, copied: true };
 }
 
-export function clearPromptForgeCopied(
-  state: PromptForgeState,
-): PromptForgeState {
+export function clearPromptForgeCopied(state: PromptForgeState): PromptForgeState {
   return { ...state, copied: false };
 }
 
@@ -628,12 +576,7 @@ export function validatePromptForge(state: PromptForgeState): PromptForgeState {
 // ---------------------------------------------------------------------------
 
 export type SuperappDemoKind =
-  | "flashcard"
-  | "study-round"
-  | "srs-rings"
-  | "notebook"
-  | "arena"
-  | "heatmap";
+  "flashcard" | "study-round" | "srs-rings" | "notebook" | "arena" | "heatmap";
 
 export interface SuperappRow {
   id: string;
@@ -667,8 +610,7 @@ export const SUPERAPP_ROWS: SuperappRow[] = [
   {
     id: "remember",
     title: "Remember long-term",
-    description:
-      "Spaced repetition rings bring cards back right before you would forget them.",
+    description: "Spaced repetition rings bring cards back right before you would forget them.",
     demo: "srs-rings",
   },
   {
@@ -681,15 +623,13 @@ export const SUPERAPP_ROWS: SuperappRow[] = [
   {
     id: "weak",
     title: "See what's weak",
-    description:
-      "A concept heatmap shows exactly which topics are cold, so you drill those first.",
+    description: "A concept heatmap shows exactly which topics are cold, so you drill those first.",
     demo: "heatmap",
   },
   {
     id: "focus",
     title: "Focus",
-    description:
-      "Timed rounds and a quiet workspace keep each session short and deliberate.",
+    description: "Timed rounds and a quiet workspace keep each session short and deliberate.",
     demo: null,
   },
   {
@@ -702,8 +642,7 @@ export const SUPERAPP_ROWS: SuperappRow[] = [
   {
     id: "print",
     title: "Print",
-    description:
-      "Turn any deck or notebook into clean, printable pages for offline revision.",
+    description: "Turn any deck or notebook into clean, printable pages for offline revision.",
     demo: null,
   },
   {
@@ -724,9 +663,6 @@ export function createSuperappTableState(): SuperappTableState {
 }
 
 /** Only one row is expanded at a time; tapping the open row closes it. */
-export function toggleSuperappRow(
-  state: SuperappTableState,
-  rowId: string,
-): SuperappTableState {
+export function toggleSuperappRow(state: SuperappTableState, rowId: string): SuperappTableState {
   return { expandedId: state.expandedId === rowId ? null : rowId };
 }

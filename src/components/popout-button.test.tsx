@@ -46,7 +46,7 @@ describe("PopoutButton", () => {
     const markup = renderToStaticMarkup(<PopoutButton />);
     expect(markup).toContain("Pop out");
     expect(markup).toContain('aria-label="Open in popup window"');
-    expect(markup).toContain("title=\"Open in popup window\"");
+    expect(markup).toContain('title="Open in popup window"');
   });
 
   it("renders a custom label when given one", () => {

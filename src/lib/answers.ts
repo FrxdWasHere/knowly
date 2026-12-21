@@ -22,6 +22,7 @@ const normalize = (v: string) =>
     .replace(/(\d)\.(?=\d)/g, `$1${DECIMAL_POINT}`)
     .replace(/(^|[\s-])\.(?=\d)/g, `$1${DECIMAL_POINT}`)
     .replace(/[.,;:!?"'`]/g, "")
+    // eslint-disable-next-line no-control-regex -- sentinel round-trip, see DECIMAL_POINT above
     .replace(/\u0000/g, ".")
     .replace(/\s+/g, " ");
 

@@ -7,3 +7,4 @@ package-lock.json
 bun.lock
 routeTree.gen.ts
 src/astryx-themes.ts
+src/lib/sample-profile.ts

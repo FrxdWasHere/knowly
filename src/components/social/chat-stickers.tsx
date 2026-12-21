@@ -194,7 +194,6 @@ export function StickerGifPicker({
                       aria-label={`Send GIF${gif.title ? `: ${gif.title}` : ""}`}
                       className="press overflow-hidden rounded-2xl transition-paper hover:opacity-85 focus-visible:outline-2 focus-visible:outline-primary"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={gif.previewUrl}
                         referrerPolicy="no-referrer"

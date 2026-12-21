@@ -1,10 +1,7 @@
 import { jsonFileRule, mathPromptSection, SAMPLE_NOTE, STRICT_FORMAT_RULES } from "./prompt";
 import { contentBlockPlainText, isContentBlockType } from "./content-blocks";
 import type { Course, CourseBlock, Module } from "./types";
-import {
-  CHEAT_SHEET_MAX_POINTS_PER_SECTION,
-  CHEAT_SHEET_MAX_SECTIONS,
-} from "./cheat-sheets";
+import { CHEAT_SHEET_MAX_POINTS_PER_SECTION, CHEAT_SHEET_MAX_SECTIONS } from "./cheat-sheets";
 
 /* ------------------------------------------------------------------ *
  * Cheat-sheet prompts — Prompt Forge output #4.

@@ -118,12 +118,26 @@ export const PRINT_SHEET_CUSTOM_PROPERTIES = [
   // back to generic .paper-skin values and theme tints diverge from
   // preview and HTML print; missing --accent/--surface-2 also left
   // color-mix() over them unresolvable on Chromium 109.
-  "--background", "--surface", "--surface-2", "--surface-hover",
-  "--popover", "--popover-foreground", "--secondary",
-  "--secondary-foreground", "--accent", "--accent-foreground",
-  "--primary-hover", "--success-foreground", "--warning-foreground",
-  "--destructive-foreground", "--destructive-hover",
-  "--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5",
+  "--background",
+  "--surface",
+  "--surface-2",
+  "--surface-hover",
+  "--popover",
+  "--popover-foreground",
+  "--secondary",
+  "--secondary-foreground",
+  "--accent",
+  "--accent-foreground",
+  "--primary-hover",
+  "--success-foreground",
+  "--warning-foreground",
+  "--destructive-foreground",
+  "--destructive-hover",
+  "--chart-1",
+  "--chart-2",
+  "--chart-3",
+  "--chart-4",
+  "--chart-5",
 ] as const;
 // `--paper-wash` / `--paper-wash-size` are deliberately absent: the theme
 // rules set them on the sheet itself (`.paper-skin.paper-theme-*
@@ -308,8 +322,20 @@ export function svgToDataUrl(svg: string): string {
 }
 
 const VOID_ELEMENTS = new Set([
-  "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
-  "meta", "param", "source", "track", "wbr",
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
 ]);
 
 /**
@@ -320,24 +346,106 @@ const VOID_ELEMENTS = new Set([
  * XML that prints literally, never a broken image.
  */
 const NAMED_ENTITIES: Readonly<Record<string, number>> = {
-  nbsp: 160, iexcl: 161, cent: 162, pound: 163, curren: 164, yen: 165,
-  brvbar: 166, sect: 167, uml: 168, copy: 169, ordf: 170, laquo: 171,
-  not: 172, shy: 173, reg: 174, macr: 175, deg: 176, plusmn: 177,
-  sup2: 178, sup3: 179, acute: 180, micro: 181, para: 182, middot: 183,
-  cedil: 184, sup1: 185, ordm: 186, raquo: 187, frac14: 188, frac12: 189,
-  frac34: 190, iquest: 191, times: 215, divide: 247, ensp: 8194,
-  emsp: 8195, thinsp: 8201, zwnj: 8204, zwj: 8205, lrm: 8206, rlm: 8207,
-  ndash: 8211, mdash: 8212, lsquo: 8216, rsquo: 8217, sbquo: 8218,
-  ldquo: 8220, rdquo: 8221, bdquo: 8222, dagger: 8224, Dagger: 8225,
-  bull: 8226, hellip: 8230, permil: 8240, prime: 8242, Prime: 8243,
-  lsaquo: 8249, rsaquo: 8250, oline: 8254, frasl: 8260, euro: 8364,
-  trade: 8482, larr: 8592, uarr: 8593, rarr: 8594, darr: 8595,
-  harr: 8596, minus: 8722, lowast: 8727, radic: 8730, infin: 8734,
-  cap: 8745, cup: 8746, ne: 8800, equiv: 8801, le: 8804, ge: 8805,
-  alpha: 945, beta: 946, gamma: 947, delta: 948, epsilon: 949,
-  theta: 952, lambda: 955, mu: 956, pi: 960, sigma: 963, tau: 964,
-  phi: 966, omega: 969, Alpha: 913, Beta: 914, Gamma: 915, Delta: 916,
-  Theta: 920, Lambda: 923, Pi: 928, Sigma: 931, Phi: 934, Omega: 937,
+  nbsp: 160,
+  iexcl: 161,
+  cent: 162,
+  pound: 163,
+  curren: 164,
+  yen: 165,
+  brvbar: 166,
+  sect: 167,
+  uml: 168,
+  copy: 169,
+  ordf: 170,
+  laquo: 171,
+  not: 172,
+  shy: 173,
+  reg: 174,
+  macr: 175,
+  deg: 176,
+  plusmn: 177,
+  sup2: 178,
+  sup3: 179,
+  acute: 180,
+  micro: 181,
+  para: 182,
+  middot: 183,
+  cedil: 184,
+  sup1: 185,
+  ordm: 186,
+  raquo: 187,
+  frac14: 188,
+  frac12: 189,
+  frac34: 190,
+  iquest: 191,
+  times: 215,
+  divide: 247,
+  ensp: 8194,
+  emsp: 8195,
+  thinsp: 8201,
+  zwnj: 8204,
+  zwj: 8205,
+  lrm: 8206,
+  rlm: 8207,
+  ndash: 8211,
+  mdash: 8212,
+  lsquo: 8216,
+  rsquo: 8217,
+  sbquo: 8218,
+  ldquo: 8220,
+  rdquo: 8221,
+  bdquo: 8222,
+  dagger: 8224,
+  Dagger: 8225,
+  bull: 8226,
+  hellip: 8230,
+  permil: 8240,
+  prime: 8242,
+  Prime: 8243,
+  lsaquo: 8249,
+  rsaquo: 8250,
+  oline: 8254,
+  frasl: 8260,
+  euro: 8364,
+  trade: 8482,
+  larr: 8592,
+  uarr: 8593,
+  rarr: 8594,
+  darr: 8595,
+  harr: 8596,
+  minus: 8722,
+  lowast: 8727,
+  radic: 8730,
+  infin: 8734,
+  cap: 8745,
+  cup: 8746,
+  ne: 8800,
+  equiv: 8801,
+  le: 8804,
+  ge: 8805,
+  alpha: 945,
+  beta: 946,
+  gamma: 947,
+  delta: 948,
+  epsilon: 949,
+  theta: 952,
+  lambda: 955,
+  mu: 956,
+  pi: 960,
+  sigma: 963,
+  tau: 964,
+  phi: 966,
+  omega: 969,
+  Alpha: 913,
+  Beta: 914,
+  Gamma: 915,
+  Delta: 916,
+  Theta: 920,
+  Lambda: 923,
+  Pi: 928,
+  Sigma: 931,
+  Phi: 934,
+  Omega: 937,
 };
 
 interface OpenTag {
@@ -406,10 +514,13 @@ function findOpenTag(html: string, from: number): OpenTag | null {
  * from imported deck JSON) — one of them makes the whole SVG image
  * fail to load and every sheet silently falls back. */
 export function stripInvalidXmlChars(text: string): string {
-  return text
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
-    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/g, "")
-    .replace(/(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
+  return (
+    text
+      // eslint-disable-next-line no-control-regex -- stripping XML-forbidden control chars is the point
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+      .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/g, "")
+      .replace(/(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "")
+  );
 }
 
 export function toXhtmlFragment(html: string): string {
@@ -423,10 +534,7 @@ export function toXhtmlFragment(html: string): string {
       return code === undefined ? `&amp;${name};` : `&#${code};`;
     },
   );
-  const escaped = entities.replace(
-    /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g,
-    "&amp;",
-  );
+  const escaped = entities.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, "&amp;");
   let out = "";
   let cursor = 0;
   for (;;) {
@@ -435,9 +543,7 @@ export function toXhtmlFragment(html: string): string {
     out += escaped.slice(cursor, tag.index);
     const raw = escaped.slice(tag.index, tag.index + tag.length);
     out +=
-      VOID_ELEMENTS.has(tag.tag.toLowerCase()) && !tag.selfClosed
-        ? `${raw.slice(0, -1)}/>`
-        : raw;
+      VOID_ELEMENTS.has(tag.tag.toLowerCase()) && !tag.selfClosed ? `${raw.slice(0, -1)}/>` : raw;
     cursor = tag.index + tag.length;
   }
   return out + escaped.slice(cursor);
@@ -468,10 +574,7 @@ function escapeStyleAttributeValue(value: string): string {
  * print stylesheet removes both from `.print-page` (`box-shadow: none;
  * border: 0`), and the preview's faint ring must not reach the picture.
  */
-export function withRootInlineVars(
-  html: string,
-  vars: Readonly<Record<string, string>>,
-): string {
+export function withRootInlineVars(html: string, vars: Readonly<Record<string, string>>): string {
   const entries = Object.entries(vars).filter(([, value]) => value !== "");
   const varDecls = entries.map(([name, value]) => `${name}: ${value}`).join("; ");
   const openTag = findOpenTag(html, 0);
@@ -492,10 +595,7 @@ export function withRootInlineVars(
         return prop !== "box-shadow" && prop !== "border";
       });
     const merged = [...existing, ...(varDecls ? [varDecls] : [])].join("; ");
-    nextAttrs = nextAttrs.replace(
-      styleMatch[0],
-      ` style="${escapeStyleAttributeValue(merged)}"`,
-    );
+    nextAttrs = nextAttrs.replace(styleMatch[0], ` style="${escapeStyleAttributeValue(merged)}"`);
   } else if (varDecls) {
     nextAttrs += ` style="${escapeStyleAttributeValue(varDecls)}"`;
   }
@@ -567,10 +667,7 @@ function resolveRuntimeColorMixInner(
   );
 }
 
-function mapOutsideCssStringsAndComments(
-  text: string,
-  map: (chunk: string) => string,
-): string {
+function mapOutsideCssStringsAndComments(text: string, map: (chunk: string) => string): string {
   let out = "";
   let plainStart = 0;
   let i = 0;
@@ -604,13 +701,8 @@ function mapOutsideCssStringsAndComments(
   return out + map(text.slice(plainStart));
 }
 
-function resolveColorMixInCssValue(
-  value: string,
-  vars: Readonly<Record<string, string>>,
-): string {
-  return mapOutsideCssStringsAndComments(value, (chunk) =>
-    resolveRuntimeColorMix(chunk, vars),
-  );
+function resolveColorMixInCssValue(value: string, vars: Readonly<Record<string, string>>): string {
+  return mapOutsideCssStringsAndComments(value, (chunk) => resolveRuntimeColorMix(chunk, vars));
 }
 
 function splitCssDeclarations(css: string): string[] {
@@ -690,8 +782,7 @@ export function resolveColorMixInCssDeclarations(
       const colon = cssDeclarationColon(segment);
       if (colon === -1) return segment;
       return (
-        segment.slice(0, colon + 1) +
-        resolveColorMixInCssValue(segment.slice(colon + 1), vars)
+        segment.slice(0, colon + 1) + resolveColorMixInCssValue(segment.slice(colon + 1), vars)
       );
     })
     .join(";");
@@ -778,14 +869,11 @@ export function resolveColorMixInStylesheet(
   return out;
 }
 
-function rewriteStyleAttributes(
-  attrs: string,
-  vars: Readonly<Record<string, string>>,
-): string {
+function rewriteStyleAttributes(attrs: string, vars: Readonly<Record<string, string>>): string {
   let out = "";
   let i = 0;
   while (i < attrs.length) {
-    const nameMatch = /^[^\s=\/>]+/.exec(attrs.slice(i));
+    const nameMatch = /^[^\s=/>]+/.exec(attrs.slice(i));
     if (!nameMatch) {
       out += attrs[i];
       i += 1;
@@ -816,9 +904,7 @@ function rewriteStyleAttributes(
       cursor += value.length;
     }
     const nextValue =
-      name.toLowerCase() === "style"
-        ? resolveColorMixInCssDeclarations(value, vars)
-        : value;
+      name.toLowerCase() === "style" ? resolveColorMixInCssDeclarations(value, vars) : value;
     const nextQuote = quote || (/\s/.test(nextValue) ? '"' : "");
     out += `${name}${equals}${nextQuote}${nextValue}${nextQuote}`;
     i = cursor;
@@ -904,8 +990,7 @@ export function withPaperSkinWrapper(
   widthPx: number,
   heightPx: number,
 ): string {
-  const themeId =
-    skin.themeId && /^[a-zA-Z0-9-]+$/.test(skin.themeId) ? skin.themeId : undefined;
+  const themeId = skin.themeId && /^[a-zA-Z0-9-]+$/.test(skin.themeId) ? skin.themeId : undefined;
   const classes = [
     "paper-skin",
     themeId ? `paper-theme-${themeId}` : null,
@@ -948,10 +1033,7 @@ export interface BuildPrintSheetSvgInput {
  */
 export function buildPrintSheetSvg(input: BuildPrintSheetSvgInput): string {
   const { widthPx, heightPx } = input;
-  if (
-    !Number.isFinite(widthPx) || !Number.isFinite(heightPx) ||
-    widthPx <= 0 || heightPx <= 0
-  ) {
+  if (!Number.isFinite(widthPx) || !Number.isFinite(heightPx) || widthPx <= 0 || heightPx <= 0) {
     throw new Error(`Invalid sheet size ${widthPx}x${heightPx}`);
   }
   const friendly = input.skin?.friendly === true;
@@ -962,9 +1044,7 @@ export function buildPrintSheetSvg(input: BuildPrintSheetSvgInput): string {
   const properties = applyPrintInkFlip(
     {
       ...input.customProperties,
-      ...(darkWash
-        ? PRINT_DARK_PINNED_CUSTOM_PROPERTIES
-        : PRINT_PINNED_CUSTOM_PROPERTIES),
+      ...(darkWash ? PRINT_DARK_PINNED_CUSTOM_PROPERTIES : PRINT_PINNED_CUSTOM_PROPERTIES),
     },
     input.skin?.themeId,
     friendly,
@@ -988,9 +1068,7 @@ export function buildPrintSheetSvg(input: BuildPrintSheetSvgInput): string {
     toXhtmlFragment(resolveColorMixInInlineStyles(sheetWithoutStyles, properties)),
     properties,
   );
-  const root = input.skin
-    ? withPaperSkinWrapper(sheet, input.skin, widthPx, heightPx)
-    : sheet;
+  const root = input.skin ? withPaperSkinWrapper(sheet, input.skin, widthPx, heightPx) : sheet;
   const styleBlock = css
     ? `<style><![CDATA[${css.replace(/\]\]>/g, "]]]]><![CDATA[>")}]]></style>`
     : "";
@@ -1082,8 +1160,10 @@ export function planRasterCanvas(
   dpi: PrintImageDpi,
 ): RasterCanvasPlan {
   if (
-    !Number.isFinite(dims.width) || !Number.isFinite(dims.height) ||
-    dims.width <= 0 || dims.height <= 0
+    !Number.isFinite(dims.width) ||
+    !Number.isFinite(dims.height) ||
+    dims.width <= 0 ||
+    dims.height <= 0
   ) {
     throw new Error(`Invalid sheet size ${dims.width}x${dims.height}`);
   }
@@ -1161,7 +1241,9 @@ export function hasUnflattenableResources(html: string): boolean {
     const src = (match[1] ?? match[2] ?? "").trim();
     if (src && !/^data:/i.test(src)) return true;
   }
-  for (const match of html.matchAll(/<use\b[^>]*(?:href|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+  for (const match of html.matchAll(
+    /<use\b[^>]*(?:href|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi,
+  )) {
     const href = (match[1] ?? match[2] ?? "").trim();
     if (href && !href.startsWith("#")) return true;
   }
@@ -1199,11 +1281,7 @@ export interface RasterizeOptions {
  * raster that silently produced an empty page. Sampled, not exhaustive,
  * so it stays cheap on a 300 DPI sheet.
  */
-export function isBlankPixelData(
-  data: ArrayLike<number>,
-  width: number,
-  height: number,
-): boolean {
+export function isBlankPixelData(data: ArrayLike<number>, width: number, height: number): boolean {
   const total = width * height;
   if (total <= 0) return true;
   const step = Math.max(1, Math.floor(total / 2048));
@@ -1282,10 +1360,7 @@ export interface PreparedRasterSnapshot {
   friendly: boolean;
 }
 
-export function prepareRasterSnapshot(
-  doc: Document,
-  skin: HTMLElement,
-): PreparedRasterSnapshot {
+export function prepareRasterSnapshot(doc: Document, skin: HTMLElement): PreparedRasterSnapshot {
   const themeId = skin.getAttribute("data-document-theme") ?? undefined;
   const friendly = skin.classList.contains("print-friendly");
   return {
@@ -1302,10 +1377,7 @@ export function prepareRasterSnapshot(
 
 /** Blank check on a <=256px downscale, before paying PNG encode.
  * Full-canvas getImageData copied 35-70MB to sample ~2048 pixels. */
-function canvasLooksBlank(
-  doc: Document,
-  canvas: HTMLCanvasElement,
-): boolean {
+function canvasLooksBlank(doc: Document, canvas: HTMLCanvasElement): boolean {
   const scale = Math.min(1, 256 / Math.max(canvas.width, canvas.height));
   const w = Math.max(1, Math.round(canvas.width * scale));
   const h = Math.max(1, Math.round(canvas.height * scale));
@@ -1498,9 +1570,7 @@ export async function rasterizeSheetElements(
     throwIfAborted(signal);
     let result: RasterizedSheet;
     try {
-      result = await rasterizeOne(
-        sheet, skin, dims, dpi, signal, snapshot, options.timeoutMs,
-      );
+      result = await rasterizeOne(sheet, skin, dims, dpi, signal, snapshot, options.timeoutMs);
     } catch (error) {
       if (signal?.aborted) throw error;
       result = {
@@ -1520,7 +1590,13 @@ export async function rasterizeSheetElements(
     if (!result.dataUrl && retryDpi && !deterministic && !signal?.aborted) {
       try {
         const retried = await rasterizeOne(
-          sheet, skin, dims, retryDpi, signal, snapshot, options.timeoutMs,
+          sheet,
+          skin,
+          dims,
+          retryDpi,
+          signal,
+          snapshot,
+          options.timeoutMs,
         );
         if (retried.dataUrl) {
           result = { ...retried, attempts: 2 };

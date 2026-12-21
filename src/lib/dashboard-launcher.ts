@@ -124,32 +124,60 @@ const CANDIDATES: Array<{
     events: (input) => input.history.filter((h) => h.mode === "study").map((h) => h.date),
   },
   {
-    def: { id: "decks", label: "Deck Library", to: "/decks", icon: Library, tone: "bg-block-coral" },
+    def: {
+      id: "decks",
+      label: "Deck Library",
+      to: "/decks",
+      icon: Library,
+      tone: "bg-block-coral",
+    },
     events: (input) => input.decks.map((d) => d.lastStudiedAt ?? 0).filter(Boolean),
   },
   {
-    def: { id: "courses", label: "Courses", to: "/courses", icon: BookMarked, tone: "bg-block-lemon" },
+    def: {
+      id: "courses",
+      label: "Courses",
+      to: "/courses",
+      icon: BookMarked,
+      tone: "bg-block-lemon",
+    },
     events: (input) =>
-      Object.values(input.courseProgress).map((p) => p.lastStudiedAt ?? 0).filter(Boolean),
+      Object.values(input.courseProgress)
+        .map((p) => p.lastStudiedAt ?? 0)
+        .filter(Boolean),
   },
   {
     def: { id: "modules", label: "Modules", to: "/modules", icon: BookOpen, tone: "bg-block-mint" },
     events: (input) =>
-      Object.values(input.moduleProgress).flatMap((p) => [
-        p.openedAt,
-        p.completedAt ?? 0,
-        ...Object.values(p.questionStats).map((s) => s.lastAnsweredAt),
-      ]).filter(Boolean),
+      Object.values(input.moduleProgress)
+        .flatMap((p) => [
+          p.openedAt,
+          p.completedAt ?? 0,
+          ...Object.values(p.questionStats).map((s) => s.lastAnsweredAt),
+        ])
+        .filter(Boolean),
   },
   {
-    def: { id: "quiz", label: "Practice Quiz", to: "/quiz", icon: BrainCircuit, tone: "bg-block-grape" },
+    def: {
+      id: "quiz",
+      label: "Practice Quiz",
+      to: "/quiz",
+      icon: BrainCircuit,
+      tone: "bg-block-grape",
+    },
     events: (input) => [
       ...input.history.filter((h) => h.mode === "quiz").map((h) => h.date),
       ...input.results.map((r) => r.createdAt),
     ],
   },
   {
-    def: { id: "exam", label: "Exam Simulator", to: "/exam", icon: GraduationCap, tone: "bg-block-pink" },
+    def: {
+      id: "exam",
+      label: "Exam Simulator",
+      to: "/exam",
+      icon: GraduationCap,
+      tone: "bg-block-pink",
+    },
     events: (input) => [
       ...input.papers.map((p) => p.createdAt),
       ...input.papers.flatMap((p) => p.sittings.map((s) => s.takenAt)),
@@ -161,24 +189,54 @@ const CANDIDATES: Array<{
     events: () => [],
   },
   {
-    def: { id: "question-bank", label: "Question Bank", to: "/question-bank", icon: Database, tone: "bg-block-lemon" },
+    def: {
+      id: "question-bank",
+      label: "Question Bank",
+      to: "/question-bank",
+      icon: Database,
+      tone: "bg-block-lemon",
+    },
     // Question Bank browsing is not recorded in AppState.
     events: () => [],
   },
   {
-    def: { id: "papers", label: "Paper Shelf", to: "/papers", icon: FileText, tone: "bg-block-sky" },
+    def: {
+      id: "papers",
+      label: "Paper Shelf",
+      to: "/papers",
+      icon: FileText,
+      tone: "bg-block-sky",
+    },
     events: (input) => input.papers.flatMap((p) => p.sittings.map((s) => s.takenAt)),
   },
   {
-    def: { id: "notes", label: "Notebooks", to: "/notes", icon: NotebookText, tone: "bg-block-grape" },
+    def: {
+      id: "notes",
+      label: "Notebooks",
+      to: "/notes",
+      icon: NotebookText,
+      tone: "bg-block-grape",
+    },
     events: (input) => input.notebooks.map((n) => n.lastOpenedAt).filter(Boolean),
   },
   {
-    def: { id: "cheat-sheets", label: "Cheat Sheets", to: "/cheat-sheets", icon: LayoutGrid, tone: "bg-block-lemon" },
+    def: {
+      id: "cheat-sheets",
+      label: "Cheat Sheets",
+      to: "/cheat-sheets",
+      icon: LayoutGrid,
+      tone: "bg-block-lemon",
+    },
     events: (input) => input.cheatSheets.map((c) => c.updatedAt).filter(Boolean),
   },
   {
-    def: { id: "timetable", label: "Timetable", to: "/timetable", icon: CalendarClock, tone: "bg-block-mint" },
+    def: {
+      id: "timetable",
+      label: "Timetable",
+      to: "/timetable",
+      icon: CalendarClock,
+      tone: "bg-block-mint",
+    },
     // No usage timestamps exist for the timetable; having a class today
     // counts once, weakly (see the [0] convention in scoreEvents), so it
     // surfaces for students who plan daily without outranking real use.
@@ -206,7 +264,13 @@ const CANDIDATES: Array<{
     events: () => [],
   },
   {
-    def: { id: "activity", label: "Activity", to: "/activity", icon: Activity, tone: "bg-block-grape" },
+    def: {
+      id: "activity",
+      label: "Activity",
+      to: "/activity",
+      icon: Activity,
+      tone: "bg-block-grape",
+    },
     // Activity feed views are not recorded in AppState.
     events: () => [],
   },
@@ -221,12 +285,24 @@ const CANDIDATES: Array<{
     events: () => [],
   },
   {
-    def: { id: "study-rooms", label: "Study Rooms", to: "/study-rooms", icon: Video, tone: "bg-block-pink" },
+    def: {
+      id: "study-rooms",
+      label: "Study Rooms",
+      to: "/study-rooms",
+      icon: Video,
+      tone: "bg-block-pink",
+    },
     // Study room activity is not recorded in AppState.
     events: () => [],
   },
   {
-    def: { id: "public-library", label: "Public Library", to: "/library", icon: Globe, tone: "bg-block-mint" },
+    def: {
+      id: "public-library",
+      label: "Public Library",
+      to: "/library",
+      icon: Globe,
+      tone: "bg-block-mint",
+    },
     // Public Library browsing is not recorded in AppState.
     events: () => [],
   },
@@ -241,12 +317,24 @@ const CANDIDATES: Array<{
     events: () => [],
   },
   {
-    def: { id: "generate", label: "Prompt Studio", to: "/generate", icon: Wand2, tone: "bg-block-grape" },
+    def: {
+      id: "generate",
+      label: "Prompt Studio",
+      to: "/generate",
+      icon: Wand2,
+      tone: "bg-block-grape",
+    },
     // Templates carry no timestamps; having made any counts once, weakly.
     events: (input) => (input.templates.length > 0 ? [0] : []),
   },
   {
-    def: { id: "journal", label: "Study Journal", to: "/journal", icon: NotebookPen, tone: "bg-block-lemon" },
+    def: {
+      id: "journal",
+      label: "Study Journal",
+      to: "/journal",
+      icon: NotebookPen,
+      tone: "bg-block-lemon",
+    },
     events: (input) => input.journal.map((j) => j.createdAt).filter(Boolean),
   },
   {
@@ -255,7 +343,14 @@ const CANDIDATES: Array<{
     events: () => [],
   },
   {
-    def: { id: "import", label: "Import", to: "/import", icon: Download, tone: "bg-block-mint", onClick: () => openImportPanel() },
+    def: {
+      id: "import",
+      label: "Import",
+      to: "/import",
+      icon: Download,
+      tone: "bg-block-mint",
+      onClick: () => openImportPanel(),
+    },
     // Imports are not recorded in AppState.
     events: () => [],
   },
@@ -283,16 +378,53 @@ export const DEFAULT_LAUNCHER: LauncherIconDef[] = CANDIDATES.map((c) => c.def);
  */
 export const EMPTY_LAUNCHER: LauncherIconDef[] = [
   { id: "generate", label: "Prompt Studio", to: "/generate", icon: Wand2, tone: "bg-block-grape" },
-  { id: "import", label: "Import", to: "/import", icon: Download, tone: "bg-block-lemon", onClick: () => openImportPanel() },
+  {
+    id: "import",
+    label: "Import",
+    to: "/import",
+    icon: Download,
+    tone: "bg-block-lemon",
+    onClick: () => openImportPanel(),
+  },
   { id: "decks", label: "Deck Library", to: "/decks", icon: Library, tone: "bg-block-coral" },
-  { id: "public-library", label: "Public Library", to: "/library", icon: Globe, tone: "bg-block-mint" },
+  {
+    id: "public-library",
+    label: "Public Library",
+    to: "/library",
+    icon: Globe,
+    tone: "bg-block-mint",
+  },
   { id: "courses", label: "Courses", to: "/courses", icon: BookMarked, tone: "bg-block-lemon" },
   { id: "modules", label: "Modules", to: "/modules", icon: BookOpen, tone: "bg-block-mint" },
   { id: "notes", label: "Notebooks", to: "/notes", icon: NotebookText, tone: "bg-block-grape" },
-  { id: "cheat-sheets", label: "Cheat Sheets", to: "/cheat-sheets", icon: LayoutGrid, tone: "bg-block-sky" },
-  { id: "timetable", label: "Timetable", to: "/timetable", icon: CalendarClock, tone: "bg-block-mint" },
-  { id: "course-forge", label: "Course Forge", to: "/courses/forge", icon: Hammer, tone: "bg-block-pink" },
-  { id: "module-forge", label: "Module Forge", to: "/modules/forge", icon: Layers, tone: "bg-block-coral" },
+  {
+    id: "cheat-sheets",
+    label: "Cheat Sheets",
+    to: "/cheat-sheets",
+    icon: LayoutGrid,
+    tone: "bg-block-sky",
+  },
+  {
+    id: "timetable",
+    label: "Timetable",
+    to: "/timetable",
+    icon: CalendarClock,
+    tone: "bg-block-mint",
+  },
+  {
+    id: "course-forge",
+    label: "Course Forge",
+    to: "/courses/forge",
+    icon: Hammer,
+    tone: "bg-block-pink",
+  },
+  {
+    id: "module-forge",
+    label: "Module Forge",
+    to: "/modules/forge",
+    icon: Layers,
+    tone: "bg-block-coral",
+  },
   { id: "friends", label: "Friends", to: "/friends", icon: Users, tone: "bg-block-pink" },
   { id: "chat", label: "Chat", to: "/chat", icon: MessageCircle, tone: "bg-block-sky" },
 ];
@@ -327,10 +459,7 @@ export function rankLauncherIcons(
     const { score, latest } = scoreEvents(candidate.events(input, now), now);
     return { def: candidate.def, score, latest, index };
   });
-  scored.sort(
-    (a, b) =>
-      b.score - a.score || b.latest - a.latest || a.index - b.index,
-  );
+  scored.sort((a, b) => b.score - a.score || b.latest - a.latest || a.index - b.index);
   return scored.slice(0, LAUNCHER_MAX_ICONS).map((s) => s.def);
 }
 
@@ -398,11 +527,7 @@ export function resolveLauncherIcons(
  * Returns a new array; the input is untouched. A move past either end,
  * or of an id that is not in the list, is a no-op.
  */
-export function moveLauncherApp(
-  ids: readonly string[],
-  id: string,
-  direction: -1 | 1,
-): string[] {
+export function moveLauncherApp(ids: readonly string[], id: string, direction: -1 | 1): string[] {
   const from = ids.indexOf(id);
   if (from === -1) return [...ids];
   const to = from + direction;

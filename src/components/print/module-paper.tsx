@@ -30,7 +30,11 @@ import {
 } from "@/lib/print-measure-cache";
 import { TYPE_LABELS } from "@/lib/answers";
 import { shuffleQuestionDisplay } from "@/lib/question-display";
-import { DEFAULT_DOCUMENT_FONT, documentHeadingFont, documentThemeStyle } from "@/lib/document-themes";
+import {
+  DEFAULT_DOCUMENT_FONT,
+  documentHeadingFont,
+  documentThemeStyle,
+} from "@/lib/document-themes";
 import {
   MODULE_PRINT_PAGES_PREFIX,
   notifyCloudLocalContentChanged,

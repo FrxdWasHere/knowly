@@ -95,9 +95,9 @@ function message(overrides: Partial<ChatMessage> = {}): ChatMessage {
 
 describe("validateChatFile", () => {
   it("accepts images within the 5 MB cap", () => {
-    expect(
-      validateChatFile({ name: "pic.png", type: "image/png", size: 4 * 1024 * 1024 }),
-    ).toEqual({ ok: true, kind: "image" });
+    expect(validateChatFile({ name: "pic.png", type: "image/png", size: 4 * 1024 * 1024 })).toEqual(
+      { ok: true, kind: "image" },
+    );
   });
 
   it("keeps the 5 MB image cap", () => {
@@ -115,16 +115,21 @@ describe("validateChatFile", () => {
   });
 
   it("treats other files as file kind with a 25 MB cap", () => {
-    expect(
-      validateChatFile({ name: "notes.pdf", type: "application/pdf", size: 1024 }),
-    ).toEqual({ ok: true, kind: "file" });
+    expect(validateChatFile({ name: "notes.pdf", type: "application/pdf", size: 1024 })).toEqual({
+      ok: true,
+      kind: "file",
+    });
     expect(
       validateChatFile({ name: "notes.pdf", type: "application/pdf", size: 30 * 1024 * 1024 }).ok,
     ).toBe(false);
   });
 
   it("refuses executables and scripts", () => {
-    const result = validateChatFile({ name: "setup.exe", type: "application/octet-stream", size: 100 });
+    const result = validateChatFile({
+      name: "setup.exe",
+      type: "application/octet-stream",
+      size: 100,
+    });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/executables/);
   });
@@ -312,7 +317,7 @@ describe("ChatReactionsRow", () => {
     );
     expect(html).toContain("❤️");
     expect(html).toContain(">2<");
-    expect(html).toContain("aria-pressed=\"true\"");
+    expect(html).toContain('aria-pressed="true"');
   });
 
   it("renders nothing with no reactions", () => {
@@ -353,7 +358,11 @@ describe("ChatMessageMedia", () => {
   it("renders an image preview", () => {
     const html = renderToStaticMarkup(
       <ChatMessageMedia
-        message={message({ kind: "image", attachment_url: "https://x.com/a.png", body: "📷 Photo" })}
+        message={message({
+          kind: "image",
+          attachment_url: "https://x.com/a.png",
+          body: "📷 Photo",
+        })}
       />,
     );
     expect(html).toContain("https://x.com/a.png");
@@ -362,7 +371,11 @@ describe("ChatMessageMedia", () => {
   it("renders a video player", () => {
     const html = renderToStaticMarkup(
       <ChatMessageMedia
-        message={message({ kind: "video", attachment_url: "https://x.com/c.mp4", body: "🎥 Video" })}
+        message={message({
+          kind: "video",
+          attachment_url: "https://x.com/c.mp4",
+          body: "🎥 Video",
+        })}
       />,
     );
     expect(html).toContain("<video");
@@ -388,7 +401,11 @@ describe("ChatMessageMedia", () => {
   it("renders a sticker large", () => {
     const html = renderToStaticMarkup(
       <ChatMessageMedia
-        message={message({ kind: "sticker", attachment_url: "sticker://party", body: "Sticker: Party" })}
+        message={message({
+          kind: "sticker",
+          attachment_url: "sticker://party",
+          body: "Sticker: Party",
+        })}
       />,
     );
     expect(html).toContain("🥳");

@@ -20,6 +20,7 @@ import {
   Trophy,
   UserCheck,
   Zap,
+  type LucideIcon,
 } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
@@ -349,7 +350,7 @@ function StatCard({
   value,
   subValue,
 }: {
-  icon: any;
+  icon: LucideIcon;
   label: string;
   value: string;
   subValue?: string;

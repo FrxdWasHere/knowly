@@ -599,7 +599,10 @@ export async function subscribeToChatPush(): Promise<SocialResult<ChatPushSubscr
         "Push needs the chat-features migration — the push_subscriptions table does not exist yet.",
       );
     }
-    return wrapQuery(result, "Could not save the push subscription.") as SocialResult<ChatPushSubscription>;
+    return wrapQuery(
+      result,
+      "Could not save the push subscription.",
+    ) as SocialResult<ChatPushSubscription>;
   }
   return { ok: true, data: { endpoint: serialized.endpoint, demo: false } };
 }
