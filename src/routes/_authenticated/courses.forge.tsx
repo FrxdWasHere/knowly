@@ -14,6 +14,9 @@ import { toast } from "sonner";
 import { IconSwap } from "@/components/ui/icon-swap";
 import { AppPage } from "@/components/app-page";
 import { PromptStudioNav } from "@/components/prompt-studio-nav";
+import { ForgeBaseFields } from "@/components/forge-base-fields";
+import { useForgeBase, useForgeSource } from "@/lib/use-forge-base";
+
 import { AutoChoice } from "@/components/auto-choice";
 import { LengthDetailControl } from "@/components/length-detail-control";
 import { SmartModeToggle } from "@/components/smart-mode-toggle";
@@ -62,6 +65,8 @@ function CourseForgePage() {
   const { state, addCourse } = useKnowly();
   const navigate = useNavigate();
   const smartMode = useSmartMode();
+  const { base, setBase } = useForgeBase();
+  const forgeSource = useForgeSource(base);
   const [title, setTitle] = useState("");
   const [subject, setSubject] = useState("");
   const [topic, setTopic] = useState("");
@@ -106,12 +111,16 @@ function CourseForgePage() {
   const effectiveMaterial = useMemo(
     () =>
       [
-        material.trim() ? `[Pasted reference]\n${material.trim()}` : "",
+        material.trim()
+          ? `[Pasted reference]\n${material.trim()}`
+          : forgeSource?.text.trim()
+            ? `[Source: ${forgeSource.label}]\n${forgeSource.text.trim()}`
+            : "",
         smartMode.config.enabled ? smartMode.material.trim() : "",
       ]
         .filter(Boolean)
         .join("\n\n"),
-    [material, smartMode.config.enabled, smartMode.material],
+    [material, forgeSource, smartMode.config.enabled, smartMode.material],
   );
   const needsFileProcessing =
     smartMode.config.enabled &&
@@ -149,6 +158,24 @@ function CourseForgePage() {
         isSTEM,
         needsEquations,
         needsGraphs,
+        base: {
+          base: {
+            ...base,
+            title: base.title || title,
+            subject: base.subject || subject,
+            topic: base.topic || topic,
+            level: base.level || level,
+            tone: base.tone || tone,
+            distribution: { easy, medium, hard },
+            distributionAuto: distAuto,
+            types,
+            typesAuto,
+            lengthSliderValue: smartMode.config.lengthSliderValue,
+          },
+          source: material.trim() ? null : forgeSource,
+          sourceEmbeddedElsewhere: true,
+          showShapeSettings: true,
+        },
       }),
     [
       topic,
@@ -182,6 +209,8 @@ function CourseForgePage() {
       needsGraphs,
       state.settings.gradeLevel,
       state.settings.studyReason,
+      base,
+      forgeSource,
     ],
   );
 
@@ -303,6 +332,9 @@ function CourseForgePage() {
 
       <div className="mb-6">
         <PromptStudioNav active="course" />
+      </div>
+      <div className="mb-6">
+        <ForgeBaseFields base={base} setBase={setBase} source={forgeSource} />
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <section className="panel space-y-5 p-6 sm:p-6">

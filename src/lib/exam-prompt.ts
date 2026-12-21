@@ -2,6 +2,7 @@ import { jsonFileRule, QUESTION_SCHEMA_TEXT, SAMPLE_NOTE, STRICT_FORMAT_RULES } 
 import { QUESTION_TYPE_DEFS } from "./question-types";
 import { SAMPLE_EXAM_JSON } from "./exams";
 import type { Course, Module } from "./types";
+import { forgeBaseSection, type ForgeBaseInput } from "./forge-base";
 
 /**
  * Proper Exam prompts — Prompt Forge output #5. Same contract as every
@@ -37,6 +38,12 @@ export interface ExamPromptOptions {
   types?: string[];
   sourceText?: string;
   extra?: string;
+  /** shared Prompt Forge base layer (parity across subsections) */
+  base?: ForgeBaseInput;
+  /** sections count (type-unique) */
+  sectionCount?: number;
+  /** passing score percent (type-unique) */
+  passingScore?: number;
 }
 
 export function buildExamPrompt(options: ExamPromptOptions): string {
@@ -47,7 +54,15 @@ export function buildExamPrompt(options: ExamPromptOptions): string {
     `Create a proper exam paper about: ${options.topic}`,
     options.subject ? `Subject: ${options.subject}` : "",
     options.level ? `Level: ${options.level}` : "",
-    `Write ${options.questionCount ?? 20} questions across 2–4 sections, easiest first, with marks ("points") per question.`,
+    `Write ${options.questionCount ?? 20} questions across ${
+      options.sectionCount && Number.isFinite(options.sectionCount)
+        ? Math.min(12, Math.max(1, Math.floor(options.sectionCount)))
+        : "2–4"
+    } sections, easiest first, with marks ("points") per question.`,
+    options.passingScore !== undefined && Number.isFinite(options.passingScore)
+      ? `Passing score: ${Math.min(100, Math.max(0, Math.floor(options.passingScore)))}%.`
+      : "",
+    options.base ? forgeBaseSection(options.base, "exam") : "",
     options.timeLimitMinutes ? `Time allowed: ${options.timeLimitMinutes} minutes.` : "",
     "",
     "Use only these question types:",

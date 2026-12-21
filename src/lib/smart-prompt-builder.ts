@@ -5,6 +5,7 @@ import { buildModulePrompt } from "./module-prompt";
 import { buildCoursePrompt } from "./course-prompt";
 import { getLengthInstructions } from "./length-detail";
 import type { LearningPathPromptOptions } from "./learning-path-prompt-builder";
+import type { ForgeBaseInput } from "./forge-base";
 
 /**
  * Smart Mode adds source analysis to the canonical prompt builders without
@@ -56,6 +57,8 @@ export interface PromptBuildOptions {
   questionsPerLesson?: number;
   levelAuto?: boolean;
   includeAssessments?: boolean;
+  /** shared Prompt Forge base layer (parity across subsections) */
+  base?: ForgeBaseInput;
 }
 
 export function buildSmartPrompt(options: PromptBuildOptions): string {
@@ -77,6 +80,7 @@ export function buildSmartPrompt(options: PromptBuildOptions): string {
       smartModeEnabled: true,
       difficultyAuto: true,
       minutesAuto: true,
+      base: options.base,
     });
   }
   return buildSmartCoursePrompt(options);
@@ -114,6 +118,7 @@ function buildSmartCoursePrompt(options: PromptBuildOptions): string {
     levelAuto: true,
     lengthSliderValue: options.lengthSliderValue,
     smartModeEnabled: true,
+    base: options.base,
   });
 }
 
@@ -142,6 +147,7 @@ function buildSmartDeckPrompt(options: PromptBuildOptions): string {
     smartModeEnabled: true,
     lengthSliderValue: options.lengthSliderValue,
     learningPath: { ...options.learningPath, autonomous: true },
+    base: options.base,
   });
 
   return base;

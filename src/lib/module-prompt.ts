@@ -8,6 +8,7 @@ import {
   TUTOR_RULES,
 } from "./prompt";
 import { SAMPLE_MODULE_JSON } from "./module-schema";
+import { forgeBaseSection, type ForgeBaseInput } from "./forge-base";
 import { CONTENT_BLOCK_PROMPT_TEXT } from "./content-blocks";
 
 export interface ModulePromptBlurb {
@@ -31,6 +32,8 @@ export interface ModulePromptInput {
   smartModeEnabled?: boolean;
   difficultyAuto?: boolean;
   minutesAuto?: boolean;
+  /** shared Prompt Forge base layer (parity across subsections) */
+  base?: ForgeBaseInput;
 }
 
 interface ModuleStructureBudget {
@@ -118,6 +121,7 @@ export function buildModulePrompt(input: ModulePromptInput): string {
     smartModeEnabled = false,
     difficultyAuto = false,
     minutesAuto = false,
+    base,
   } = input;
   const difficultyLabel = difficulty === "1" ? "Intro" : difficulty === "3" ? "Advanced" : "Core";
   const objectiveList = objectives
@@ -145,7 +149,7 @@ export function buildModulePrompt(input: ModulePromptInput): string {
 
   return `You are an expert textbook author and learning designer. Turn the brief and source material into a cohesive, standalone educational module that reads like a professionally written textbook chapter.
 
-MODULE BRIEF
+${base ? `${forgeBaseSection(base, "module")}\n\n` : ""}MODULE BRIEF
 - Title: ${smartModeEnabled ? "(choose a precise, learner-friendly title from the complete source material)" : title.trim() || "(derive a precise, learner-friendly title)"}
 - Subject: ${smartModeEnabled ? "(independently identify the subject and scope from the material)" : subject.trim() || "(identify the subject from the material)"}
 - Description: ${smartModeEnabled ? "(write a description that reflects the scope you choose)" : description.trim() || "(write a clear one-sentence description)"}

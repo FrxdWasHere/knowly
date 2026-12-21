@@ -4,6 +4,9 @@ import { Download, Plus, Trash2, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PromptStudioNav } from "@/components/prompt-studio-nav";
+import { ForgeBaseFields } from "@/components/forge-base-fields";
+import { useForgeBase, useForgeSource } from "@/lib/use-forge-base";
+
 import { AutoChoice } from "@/components/auto-choice";
 import { LengthDetailControl } from "@/components/length-detail-control";
 import { SmartModeToggle } from "@/components/smart-mode-toggle";
@@ -44,6 +47,8 @@ export const Route = createFileRoute("/_authenticated/modules/prompter")({
 
 function ModulePrompter() {
   const smartMode = useSmartMode();
+  const { base, setBase } = useForgeBase();
+  const forgeSource = useForgeSource(base);
   const [title, setTitle] = useState("");
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
@@ -105,12 +110,16 @@ function ModulePrompter() {
   const effectiveMaterial = useMemo(
     () =>
       [
-        material.trim() ? `[Pasted material]\n${material.trim()}` : "",
+        material.trim()
+          ? `[Pasted material]\n${material.trim()}`
+          : forgeSource?.text.trim()
+            ? `[Source: ${forgeSource.label}]\n${forgeSource.text.trim()}`
+            : "",
         smartMode.config.enabled ? smartMode.material.trim() : "",
       ]
         .filter(Boolean)
         .join("\n\n"),
-    [material, smartMode.config.enabled, smartMode.material],
+    [material, forgeSource, smartMode.config.enabled, smartMode.material],
   );
   const needsFileProcessing =
     smartMode.config.enabled &&
@@ -134,6 +143,17 @@ function ModulePrompter() {
         smartModeEnabled: smartMode.config.enabled,
         difficultyAuto,
         minutesAuto,
+        base: {
+          base: {
+            ...base,
+            title: base.title || title,
+            subject: base.subject || subject,
+            tone: base.tone || tone,
+            lengthSliderValue: smartMode.config.lengthSliderValue,
+          },
+          source: material.trim() ? null : forgeSource,
+          sourceEmbeddedElsewhere: true,
+        },
       }),
     [
       title,
@@ -151,6 +171,8 @@ function ModulePrompter() {
       smartMode.config.lengthSliderValue,
       difficultyAuto,
       minutesAuto,
+      base,
+      forgeSource,
     ],
   );
 
@@ -187,6 +209,9 @@ function ModulePrompter() {
 
       <div className="mb-6">
         <PromptStudioNav active="module" />
+      </div>
+      <div className="mb-6">
+        <ForgeBaseFields base={base} setBase={setBase} source={forgeSource} />
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-4">
