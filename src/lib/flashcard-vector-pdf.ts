@@ -1,25 +1,40 @@
 import type { Question } from "@/lib/types";
 import { downloadOrShare, type DownloadResult } from "@/lib/download-or-share";
+import { displayAnswer } from "@/lib/interactive";
 
 /**
- * True vector PDF export for flashcards (print performance pass).
+ * Vector PDF export for flashcards (print performance pass), hardened
+ * for edge cases (22 Dec 2026).
  *
- * Why: browser print of 60 dense sheets spools slowly even with
- * selectable text — Chrome lays out hundreds of DOM nodes per sheet,
- * embeds webfonts, and drivers rasterize complex pages. This path
- * draws text and rules directly with jsPDF core fonts: no DOM, no
- * raster, compressed streams. A 60-sheet deck lands in tens of KB
- * instead of megabytes of page images, and spools in seconds.
+ * Why: browser print of 60 dense sheets spools slowly. This path draws
+ * text and rules directly with jsPDF: no DOM layout, compressed
+ * streams, tens of KB instead of megabytes of page images.
  *
- * Honest limits (hires review, 17 Dec 2026):
- * - jsPDF core fonts are WinAnsi-only. Cards with characters outside
- *   that set (math symbols, IPA, CJK, peso sign, emoji) or LaTeX are
- *   REFUSED with a visible explanation — never silently garbled.
- *   Those decks keep the normal print path.
- * - Output is untagged (no structure tree). It is a print-optimized
- *   export, not an accessible PDF; the HTML print path stays.
- * - Print at 100% / actual size, or front/back registration and cut
- *   guides shift. The studio says so next to the button.
+ * Edge-case contract — never refuse a deck, never silently garble:
+ * - WinAnsi text: jsPDF core Helvetica, true vector.
+ * - Math/Greek/symbols: embedded KaTeX TTFs (already a dependency for
+ *   math rendering), drawn as vector runs only on faces that need
+ *   them. LaTeX source is transliterated to readable math text first
+ *   (\frac{1}{2} -> (1)/(2), \sqrt{x} -> √(x), \alpha -> α).
+ * - Scripts/emoji/combining marks no bundled font covers (CJK, peso
+ *   sign, IPA, Arabic, emoji…): that FACE only is rasterized with the
+ *   device's own fonts via canvas and embedded as an image; every
+ *   other face stays vector. Counted in the result notice. Without a
+ *   canvas (tests/SSR) unsupported glyphs become ? and are counted —
+ *   still never silent.
+ * - Markdown images with PNG/JPEG data URLs embed as images; other
+ *   image sources become a labelled placeholder line + notice.
+ * - Every question payload field prints (stimulus, table, chart data,
+ *   parts, rubric, grid, checklist, tier 2, assertion/reason,
+ *   diagram, blanks…) — nothing is dropped on the floor.
+ * - Long faces shrink to a legible floor, then ellipsize AND count as
+ *   clipped in the notice. Empty deck/sheets and invalid geometry
+ *   fail loudly before any file is produced.
+ * - Papers always render light (house rule), whatever the app mode or
+ *   doc theme; cut guides follow the studio toggle; single-card
+ *   margins follow the studio margins; footer never overprints cards.
+ * - Output is untagged (no structure tree): a print-optimized export,
+ *   not an accessible PDF. The HTML print path stays.
  */
 
 export interface VectorPdfSide {
@@ -48,6 +63,26 @@ export interface VectorPdfSheet {
   };
 }
 
+export interface VectorPdfOptions {
+  /** Per-side content margins (single-card mode), mm. */
+  marginsMm?: { top: number; right: number; bottom: number; left: number };
+  /** Base face font size, pt. Unset = 13 front / 11 back. */
+  fontSizePt?: number;
+  /** Draw cut-guide hairlines around cards (default true). */
+  cutGuides?: boolean;
+  /** Injectable face rasterizer (tests); default uses canvas. */
+  rasterizeFace?: FaceRasterizer;
+  /** Skip the download (tests / PDF inspection); return blob instead. */
+  returnBlob?: boolean;
+}
+
+export type FaceRasterizer = (args: {
+  lines: string[];
+  widthMm: number;
+  heightMm: number;
+  fontPt: number;
+}) => Promise<{ dataUrl: string; clipped: boolean } | null>;
+
 /** WinAnsi (CP1252) printable range check for jsPDF core fonts. */
 export function isWinAnsiSafe(text: string): boolean {
   for (const ch of text) {
@@ -55,143 +90,615 @@ export function isWinAnsiSafe(text: string): boolean {
     if (code === 0x0a || code === 0x09) continue;
     if (code >= 0x20 && code <= 0x7e) continue;
     if (code >= 0xa0 && code <= 0xff) continue;
-    // CP1252 punctuation block jsPDF maps correctly.
-    if ([0x2013, 0x2014, 0x2018, 0x2019, 0x201c, 0x201d, 0x2026, 0x2022].includes(code)) continue;
+    if (
+      [
+        0x2013, 0x2014, 0x2018, 0x2019, 0x201c, 0x201d, 0x2026, 0x2022, 0x20ac, 0x2030, 0x2039,
+        0x203a, 0x0152, 0x0153, 0x0160, 0x0161, 0x0178, 0x017d, 0x017e, 0x0192, 0x02c6, 0x02dc,
+        0x201a, 0x201e, 0x2020, 0x2021, 0x2030, 0x2039, 0x203a, 0x2122,
+      ].includes(code)
+    )
+      continue;
     return false;
   }
   return true;
 }
 
-const LATEX_RE = /\$[^$]+\$|\\(frac|sqrt|times|div|pi|alpha|beta|theta|sum|int)\b/;
+/**
+ * Glyphs the embedded KaTeX fonts cover, by font. Verified against the
+ * shipped TTF cmaps (KaTeX_Main-Regular, KaTeX_Math-Italic,
+ * KaTeX_AMS-Regular, KaTeX_Size1-Regular).
+ */
+const SYMBOL_FONTS: { name: string; file: string; chars: string }[] = [
+  {
+    name: "KaTeXMain",
+    file: "KaTeX_Main-Regular.ttf",
+    chars: "∞≈±←↔⇒∈⊂∪∩∀∃ΔΩ°′√∫≤≥×÷−–⊃∂∇⊥∥∠∅△",
+  },
+  { name: "KaTeXMath", file: "KaTeX_Math-Italic.ttf", chars: "αβγδεζηθικλμνξπρστυφχψωΓΘΛΞΠΣΦΨΩ" },
+  { name: "KaTeXAMS", file: "KaTeX_AMS-Regular.ttf", chars: "✓★→←≈−∴∵" },
+  { name: "KaTeXSize1", file: "KaTeX_Size1-Regular.ttf", chars: "∑√∫∏" },
+];
+const SYMBOL_CHAR_FONT = new Map<string, string>();
+for (const font of SYMBOL_FONTS) {
+  for (const ch of font.chars) if (!SYMBOL_CHAR_FONT.has(ch)) SYMBOL_CHAR_FONT.set(ch, font.name);
+}
 
-/** Strip light markdown so vector text reads clean. */
+/** True when every glyph can be drawn as vector (core or KaTeX). */
+export function isVectorSafe(text: string): boolean {
+  for (const ch of text) {
+    if (isWinAnsiSafe(ch) || SYMBOL_CHAR_FONT.has(ch)) continue;
+    return false;
+  }
+  return true;
+}
+
+const GREEK: Record<string, string> = {
+  alpha: "α",
+  beta: "β",
+  gamma: "γ",
+  delta: "δ",
+  epsilon: "ε",
+  zeta: "ζ",
+  eta: "η",
+  theta: "θ",
+  iota: "ι",
+  kappa: "κ",
+  lambda: "λ",
+  mu: "μ",
+  nu: "ν",
+  xi: "ξ",
+  pi: "π",
+  rho: "ρ",
+  sigma: "σ",
+  tau: "τ",
+  upsilon: "υ",
+  phi: "φ",
+  chi: "χ",
+  psi: "ψ",
+  omega: "ω",
+  Gamma: "Γ",
+  Delta: "Δ",
+  Theta: "Θ",
+  Lambda: "Λ",
+  Xi: "Ξ",
+  Pi: "Π",
+  Sigma: "Σ",
+  Phi: "Φ",
+  Psi: "Ψ",
+  Omega: "Ω",
+};
+const LATEX_SYMBOLS: Record<string, string> = {
+  times: "×",
+  div: "÷",
+  pm: "±",
+  leq: "≤",
+  le: "≤",
+  geq: "≥",
+  ge: "≥",
+  neq: "≠",
+  approx: "≈",
+  infty: "∞",
+  sum: "∑",
+  int: "∫",
+  prod: "∏",
+  sqrt: "√",
+  cdot: "·",
+  rightarrow: "→",
+  leftarrow: "←",
+  leftrightarrow: "↔",
+  Rightarrow: "⇒",
+  in: "∈",
+  subset: "⊂",
+  cup: "∪",
+  cap: "∩",
+  forall: "∀",
+  exists: "∃",
+  degree: "°",
+  prime: "′",
+  checkmark: "✓",
+  star: "★",
+  ne: "≠",
+  sim: "≈",
+  partial: "∂",
+  nabla: "∇",
+  perp: "⊥",
+  parallel: "∥",
+  angle: "∠",
+  left: "",
+  right: "",
+  big: "",
+  Big: "",
+  displaystyle: "",
+  quad: " ",
+  qquad: "  ",
+  cdots: "…",
+  ldots: "…",
+  to: "→",
+  subseteq: "⊂",
+  supset: "⊃",
+  emptyset: "∅",
+  therefore: "∴",
+  because: "∵",
+};
+
+/** Transliterate LaTeX math to readable plain math text. */
+export function latexToPlain(text: string): string {
+  // Protect currency: "$5 and $10" is money, not math delimiters.
+  const currency: string[] = [];
+  let out = text.replace(/\$(?=\d)/g, () => {
+    currency.push("$");
+    return "\uE000";
+  });
+  out = out
+    .replace(/\\begin\{(?:cases|aligned|array|matrix|pmatrix|bmatrix)\}/g, " ")
+    .replace(/\\end\{(?:cases|aligned|array|matrix|pmatrix|bmatrix)\}/g, " ")
+    .replace(/\\\\/g, "; ")
+    .replace(/\\[()\[\]]/g, "");
+  // \frac{a}{b} / \dfrac / \tfrac, nested one level at a time.
+  for (let i = 0; i < 8; i++) {
+    const next = out.replace(
+      /\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g,
+      (_m, a: string, b: string) => `(${a})/(${b})`,
+    );
+    if (next === out) break;
+    out = next;
+  }
+  out = out
+    .replace(/\\sqrt\s*\{([^{}]*)\}/g, "√($1)")
+    .replace(/\\(?:text|mathrm|mathbf|mathit|operatorname)\s*\{([^{}]*)\}/g, "$1")
+    .replace(/\^\{([^{}]*)\}/g, "^($1)")
+    .replace(/_\{([^{}]*)\}/g, "_($1)")
+    .replace(/\\([A-Za-z]+)/g, (m, name: string) => GREEK[name] ?? LATEX_SYMBOLS[name] ?? name)
+    .replace(/\\([%&_#{}])/g, "$1")
+    .replace(/\$\$?/g, "")
+    .replace(/[{}]/g, "")
+    .replace(/\uE000/g, "$");
+  return out;
+}
+
+export interface ExtractedImage {
+  alt: string;
+  dataUrl: string | null;
+  source: string;
+}
+
+/** Pull markdown images out of text; returns cleaned text + images. */
+export function extractImages(text: string): { text: string; images: ExtractedImage[] } {
+  const images: ExtractedImage[] = [];
+  const cleaned = text.replace(
+    /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g,
+    (_m, alt: string, src: string) => {
+      const embeddable = /^data:image\/(png|jpe?g);base64,/i.test(src);
+      images.push({ alt: alt || "image", dataUrl: embeddable ? src : null, source: src });
+      return embeddable ? "" : `[Image: ${alt || "see original"}]`;
+    },
+  );
+  return { text: cleaned, images };
+}
+
+/** Strip light markdown + LaTeX so vector text reads clean. */
 export function plainText(text: string): string {
-  return text
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/\*([^*]+)\*/g, "$1")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/^#{1,6}\s+/gm, "")
-    .trim();
+  return latexToPlain(
+    text
+      .normalize("NFC")
+      .replace(/\r\n?/g, "\n")
+      .replace(/\t/g, "    ")
+      // Control chars (except tab/newline) and bidi overrides corrupt
+      // PDF text runs; drop them rather than embedding them.
+      // eslint-disable-next-line no-control-regex -- stripping control chars is the point
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "")
+      .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .replace(/\*([^\s*][^*]*[^\s*]|[^\s*])\*/g, "$1")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/^#{1,6}\s+/gm, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1"),
+  ).trim();
+}
+
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const letter = (i: number) => LETTERS[i] ?? String(i + 1);
+
+/** Every payload field, as printable lines. Nothing dropped. */
+function payloadLines(
+  q: Question,
+  front: boolean,
+  take: (t: string) => string = plainText,
+): string[] {
+  const lines: string[] = [];
+  if (q.stimulus) lines.push(take(q.stimulus), "");
+  if (q.stimulusTable?.columns?.length) {
+    lines.push(q.stimulusTable.columns.map(take).join(" | "));
+    for (const row of q.stimulusTable.rows ?? []) lines.push(row.map(take).join(" | "));
+    lines.push("");
+  }
+  if (q.stimulusChart?.labels?.length) {
+    const c = q.stimulusChart;
+    lines.push(
+      `${c.chartType} chart${c.unit ? ` (${c.unit})` : ""}: ` +
+        c.labels.map((label, i) => `${take(label)} = ${c.values[i] ?? ""}`).join(", "),
+      "",
+    );
+  }
+  if (q.assertion) lines.push(`Assertion: ${take(q.assertion)}`);
+  if (q.reason) lines.push(`Reason: ${take(q.reason)}`);
+  if (q.diagram) lines.push(`Diagram: ${take(q.diagram)}`, "");
+  if (q.parts?.length) {
+    for (const part of q.parts) {
+      lines.push(
+        `${take(part.label)} ${take(part.question)}${front ? "" : ` — ${take(part.answer)}`}`,
+      );
+      if (front && part.options?.length)
+        part.options.forEach((o, i) => lines.push(`   ${letter(i)}. ${take(o)}`));
+    }
+    lines.push("");
+  }
+  if (q.grid?.rows?.length && q.grid.columns?.length) {
+    lines.push(
+      `Grid: rows ${q.grid.rows.map(take).join(", ")}; columns ${q.grid.columns.map(take).join(", ")}`,
+    );
+    if (!front && q.grid.correct?.length) lines.push(`Correct cells: ${q.grid.correct.join(", ")}`);
+    lines.push("");
+  }
+  if (q.checklist?.length) {
+    q.checklist.forEach((step, i) => lines.push(`[ ] ${i + 1}. ${take(step.step)}`));
+    lines.push("");
+  }
+  if (q.tier2) {
+    lines.push(take(q.tier2.question));
+    if (front) q.tier2.options.forEach((o, i) => lines.push(`   ${letter(i)}. ${take(o)}`));
+    else lines.push(`Tier 2 answer: ${take(q.tier2.answer)}`);
+    lines.push("");
+  }
+  if (!front && q.rubric?.length) {
+    lines.push("Rubric:");
+    for (const r of q.rubric) lines.push(`- ${take(r.criterion)} (${r.points} pts)`);
+    lines.push("");
+  }
+  if (!front && q.numeric && Number.isFinite(q.numeric.value)) {
+    lines.push(
+      `Numeric answer: ${q.numeric.value}${q.numeric.unit ? ` ${q.numeric.unit}` : ""}` +
+        (q.numeric.tolerance ? ` (±${q.numeric.tolerance})` : ""),
+      "",
+    );
+  }
+  return lines;
+}
+
+/** Text lines + images for one face, from the shuffled display copy. */
+export function vectorSideContent(side: VectorPdfSide): {
+  lines: string[];
+  images: ExtractedImage[];
+} {
+  const q = side.question;
+  const d = side.display;
+  const images: ExtractedImage[] = [];
+  const take = (text: string) => {
+    const found = extractImages(text);
+    images.push(...found.images);
+    return plainText(found.text);
+  };
+  let lines: string[];
+  if (side.kind === "back") {
+    lines = [`Answer: ${take(displayAnswer(q) || q.answer)}`];
+    if (q.correctOptions?.length) lines.push(`Correct: ${q.correctOptions.map(take).join(", ")}`);
+    if (q.blanks?.length) lines.push(`Blanks: ${q.blanks.map(take).join(", ")}`);
+    // displayAnswer already carries parts/grid/tier2/numeric; rubric
+    // criteria are the one payload worth repeating on the back.
+    if (q.numeric && Number.isFinite(q.numeric.value)) {
+      lines.push(
+        `Numeric answer: ${q.numeric.value}${q.numeric.unit ? ` ${q.numeric.unit}` : ""}` +
+          (q.numeric.tolerance ? ` (±${q.numeric.tolerance})` : ""),
+      );
+    }
+    if (q.rubric?.length) {
+      lines.push("Rubric:");
+      for (const r of q.rubric) lines.push(`- ${take(r.criterion)} (${r.points} pts)`);
+    }
+    if (q.explanation) lines.push("", take(q.explanation));
+    if (q.incorrectExplanation) lines.push("", take(q.incorrectExplanation));
+  } else {
+    lines = [...payloadLines(d, true, take), take(d.question)];
+    if (d.options?.length) {
+      lines.push("");
+      d.options.forEach((option, i) => lines.push(`${letter(i)}. ${take(option)}`));
+    }
+    if (d.items?.length) {
+      lines.push("");
+      d.items.forEach((item, i) => lines.push(`${i + 1}. ${take(item)}`));
+    }
+    if (d.pairs?.length) {
+      lines.push("");
+      d.pairs.forEach((pair, i) => lines.push(`${i + 1}. ${take(pair.left)}`));
+      lines.push("");
+      d.pairs.forEach((pair, i) => lines.push(`${letter(i)}. ${take(pair.right)}`));
+    }
+    if (d.wordBank?.length) {
+      lines.push("", `Word bank: ${d.wordBank.map(take).join("  ·  ")}`);
+    }
+  }
+  // Collapse 3+ blank lines; drop leading/trailing blanks.
+  const collapsed: string[] = [];
+  for (const line of lines) {
+    if (line === "" && (collapsed.length === 0 || collapsed[collapsed.length - 1] === "")) continue;
+    collapsed.push(line);
+  }
+  while (collapsed[collapsed.length - 1] === "") collapsed.pop();
+  return { lines: collapsed.length ? collapsed : ["(blank card)"], images };
+}
+
+/** Back-compat: lines only. */
+export function vectorSideLines(side: VectorPdfSide): string[] {
+  return vectorSideContent(side).lines;
 }
 
 export interface VectorEligibility {
   ok: boolean;
+  /** Faces that will rasterize (scripts/emoji beyond bundled fonts). */
+  rasterFaces: number;
+  /** Faces using embedded KaTeX symbol fonts. */
+  symbolFaces: number;
+  /** Images that cannot embed and become labelled placeholders. */
+  placeholderImages: number;
   blockedCards: number;
   reason?: string;
 }
 
-/** Refuse decks the core font would corrupt, instead of garbling. */
+/**
+ * Plan, don't refuse: every deck exports. Only an empty plan or
+ * invalid geometry is not ok.
+ */
 export function vectorPdfEligibility(sheets: VectorPdfSheet[]): VectorEligibility {
-  const seen = new Set<string>();
-  let blocked = 0;
+  let faces = 0;
+  let rasterFaces = 0;
+  let symbolFaces = 0;
+  let placeholderImages = 0;
   for (const sheet of sheets) {
     for (const cell of sheet.cells) {
-      if (!cell || seen.has(cell.question.id)) continue;
-      seen.add(cell.question.id);
-      const q = cell.question;
-      const text = [q.question, q.answer, q.explanation ?? "", ...(q.options ?? [])].join("\n");
-      if (LATEX_RE.test(text) || !isWinAnsiSafe(text)) blocked += 1;
+      if (!cell) continue;
+      faces += 1;
+      const { lines, images } = vectorSideContent(cell);
+      const text = lines.join("\n");
+      if (!isVectorSafe(text)) rasterFaces += 1;
+      else if (!isWinAnsiSafe(text)) symbolFaces += 1;
+      placeholderImages += images.filter((img) => !img.dataUrl).length;
     }
   }
-  if (blocked > 0) {
+  if (faces === 0) {
     return {
       ok: false,
-      blockedCards: blocked,
-      reason: `${blocked} card${blocked === 1 ? "" : "s"} use symbols, LaTeX, or characters the fast PDF font cannot draw. Use Print / Save as PDF for this deck so nothing is garbled.`,
+      rasterFaces,
+      symbolFaces,
+      placeholderImages,
+      blockedCards: 0,
+      reason: "No cards selected — nothing to export.",
     };
   }
-  return { ok: true, blockedCards: 0 };
-}
-
-const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-
-/** Text lines for one face, from the shuffled display copy. */
-export function vectorSideLines(side: VectorPdfSide): string[] {
-  const q = side.question;
-  const d = side.display;
-  if (side.kind === "back") {
-    const lines = [`Answer: ${plainText(q.answer)}`];
-    if (q.correctOptions?.length) lines.push(`Correct: ${q.correctOptions.join(", ")}`);
-    if (q.explanation) lines.push("", plainText(q.explanation));
-    return lines;
-  }
-  const lines = [plainText(d.question)];
-  if (d.options?.length) {
-    lines.push("");
-    d.options.forEach((option, i) => lines.push(`${LETTERS[i] ?? i + 1}. ${plainText(option)}`));
-  }
-  if (d.items?.length) {
-    lines.push("");
-    d.items.forEach((item, i) => lines.push(`${i + 1}. ${plainText(item)}`));
-  }
-  if (d.pairs?.length) {
-    lines.push("");
-    d.pairs.forEach((pair, i) => lines.push(`${i + 1}. ${plainText(pair.left)}`));
-    lines.push("");
-    d.pairs.forEach((pair, i) => lines.push(`${LETTERS[i] ?? i + 1}. ${plainText(pair.right)}`));
-  }
-  if (d.wordBank?.length) {
-    lines.push("", `Word bank: ${d.wordBank.map(plainText).join("  ·  ")}`);
-  }
-  return lines;
+  return { ok: true, rasterFaces, symbolFaces, placeholderImages, blockedCards: 0 };
 }
 
 export interface VectorPdfResult {
   pages: number;
   bytes: number;
-  download: DownloadResult;
+  download: DownloadResult | null;
+  blob?: Blob;
+  rasterFaces: number;
+  symbolFaces: number;
+  clippedFaces: number;
+  placeholderImages: number;
+  substitutedFaces: number;
+  /** Human notice for anything non-pure-vector; empty when pure. */
+  notice: string;
 }
 
-const MIN_FONT_PT = 7;
+const MIN_FONT_PT = 6.5;
 const BATCH_SHEETS = 20;
 
-/**
- * Generate in batches of sheets with progress + cancel, yielding to
- * the main thread between batches so large decks never freeze the UI.
- * One file, one print job: duplex parity is the sheet plan's, batches
- * only chunk generation, never split the print run.
- */
-export async function exportFlashcardsVectorPdf(args: {
-  deckTitle: string;
-  sheets: VectorPdfSheet[];
-  sheetWmm: number;
-  sheetHmm: number;
-  onProgress?: (done: number, total: number) => void;
-  signal?: AbortSignal;
-}): Promise<VectorPdfResult> {
+type Doc = InstanceType<(typeof import("jspdf"))["jsPDF"]>;
+
+const SYMBOL_FONT_LOADERS: Record<string, () => Promise<{ default: string }>> = {
+  "KaTeX_Main-Regular.ttf": () => import("katex/dist/fonts/KaTeX_Main-Regular.ttf?url"),
+  "KaTeX_Math-Italic.ttf": () => import("katex/dist/fonts/KaTeX_Math-Italic.ttf?url"),
+  "KaTeX_AMS-Regular.ttf": () => import("katex/dist/fonts/KaTeX_AMS-Regular.ttf?url"),
+  "KaTeX_Size1-Regular.ttf": () => import("katex/dist/fonts/KaTeX_Size1-Regular.ttf?url"),
+};
+
+async function ensureSymbolFonts(doc: Doc): Promise<boolean> {
+  try {
+    for (const font of SYMBOL_FONTS) {
+      const { default: url } = await SYMBOL_FONT_LOADERS[font.file]();
+      const res = await fetch(url);
+      if (!res.ok) return false;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      doc.addFileToVFS(font.file, btoa(binary));
+      doc.addFont(font.file, font.name, "normal");
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Canvas raster for one face, using the device's own fonts. */
+export const canvasFaceRasterizer: FaceRasterizer = async ({
+  lines,
+  widthMm,
+  heightMm,
+  fontPt,
+}) => {
+  if (typeof document === "undefined") return null;
+  const dpi = 300;
+  const scale = dpi / 25.4;
+  const fit = Math.min(1, 4096 / (widthMm * scale), 4096 / (heightMm * scale));
+  const widthPx = Math.max(64, Math.round(widthMm * scale * fit));
+  const heightPx = Math.max(64, Math.round(heightMm * scale * fit));
+  const canvas = document.createElement("canvas");
+  canvas.width = widthPx;
+  canvas.height = heightPx;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, widthPx, heightPx);
+  ctx.fillStyle = "#14100c";
+  ctx.textBaseline = "top";
+  const pxPerPt = (dpi / 72) * (widthPx / (widthMm * scale));
+  let pt = Math.max(MIN_FONT_PT, fontPt);
+  let wrapped: string[] = [];
+  let linePx = 0;
+  while (pt >= MIN_FONT_PT) {
+    ctx.font = `${pt * pxPerPt}px system-ui, sans-serif`;
+    linePx = pt * pxPerPt * 1.28;
+    wrapped = [];
+    for (const line of lines) {
+      if (!line) {
+        wrapped.push("");
+        continue;
+      }
+      let current = "";
+      // Char-level tokens for scripts without spaces (CJK/Thai) and
+      // long URLs: split words that alone exceed the line.
+      const tokens = line
+        .split(/\s+/)
+        .flatMap((word) => (ctx.measureText(word).width > widthPx ? [...word] : [word]));
+      for (const word of tokens) {
+        const trial = current ? `${current} ${word}` : word;
+        if (ctx.measureText(trial).width <= widthPx && current) current = trial;
+        else if (!current) current = word;
+        else {
+          wrapped.push(current);
+          current = word;
+        }
+      }
+      if (current) wrapped.push(current);
+    }
+    if (wrapped.length * linePx <= heightPx) break;
+    pt -= 0.5;
+  }
+  const maxLines = Math.max(1, Math.floor(heightPx / linePx));
+  const shown = wrapped.slice(0, maxLines);
+  const clipped = wrapped.length > maxLines;
+  if (clipped && shown.length) shown[shown.length - 1] = `${shown[shown.length - 1]} …`;
+  shown.forEach((line, i) => {
+    if (line) ctx.fillText(line, 0, i * linePx);
+  });
+  return { dataUrl: canvas.toDataURL("image/png"), clipped };
+};
+
+interface DrawStats {
+  rasterFaces: number;
+  symbolFaces: number;
+  clippedFaces: number;
+  placeholderImages: number;
+  substitutedFaces: number;
+}
+
+export async function exportFlashcardsVectorPdf(
+  args: {
+    deckTitle: string;
+    sheets: VectorPdfSheet[];
+    sheetWmm: number;
+    sheetHmm: number;
+    onProgress?: (done: number, total: number) => void;
+    signal?: AbortSignal;
+  } & VectorPdfOptions,
+): Promise<VectorPdfResult> {
   const { deckTitle, sheets, sheetWmm, sheetHmm, onProgress, signal } = args;
+  if (!sheets.length) throw new Error("No sheets to export — select at least one card.");
+  if (![sheetWmm, sheetHmm].every((v) => Number.isFinite(v) && v >= 20 && v <= 2000)) {
+    throw new Error(`Invalid paper size ${sheetWmm}×${sheetHmm} mm for vector PDF.`);
+  }
+  if (args.marginsMm && !sheets.some((sheet) => sheet.multiCard)) {
+    const m = args.marginsMm;
+    if (m.left + m.right >= sheetWmm - 10 || m.top + m.bottom >= sheetHmm - 10) {
+      throw new Error("Margins leave no room for card content on this paper size.");
+    }
+  }
+  const plan = vectorPdfEligibility(sheets);
+  if (!plan.ok) throw new Error(plan.reason ?? "Nothing to export.");
+
   const { jsPDF } = await import("jspdf");
   const orientation = sheetWmm > sheetHmm ? "landscape" : "portrait";
   const doc = new jsPDF({ orientation, unit: "mm", format: [sheetWmm, sheetHmm], compress: true });
   doc.setProperties({ title: `${deckTitle} flashcards`, creator: "Knowly" });
 
+  const stats: DrawStats = {
+    rasterFaces: 0,
+    symbolFaces: 0,
+    clippedFaces: 0,
+    placeholderImages: plan.placeholderImages,
+    substitutedFaces: 0,
+  };
+  let fontsReady = false;
+  if (plan.symbolFaces > 0) fontsReady = await ensureSymbolFonts(doc);
+
   for (let start = 0; start < sheets.length; start += BATCH_SHEETS) {
     if (signal?.aborted) throw new DOMException("Vector PDF export cancelled", "AbortError");
-    const batch = sheets.slice(start, start + BATCH_SHEETS);
-    batch.forEach((sheet, batchIndex) => {
-      const sheetIndex = start + batchIndex;
-      if (sheetIndex > 0) doc.addPage([sheetWmm, sheetHmm], orientation);
-      drawSheet(doc, sheet, sheetWmm, sheetHmm);
-    });
+    for (const [batchIndex, sheet] of sheets.slice(start, start + BATCH_SHEETS).entries()) {
+      if (signal?.aborted) throw new DOMException("Vector PDF export cancelled", "AbortError");
+      if (start + batchIndex > 0) doc.addPage([sheetWmm, sheetHmm], orientation);
+      await drawSheet(doc, sheet, sheetWmm, sheetHmm, args, fontsReady, stats);
+    }
     onProgress?.(Math.min(start + BATCH_SHEETS, sheets.length), sheets.length);
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
 
+  if (signal?.aborted) throw new DOMException("Vector PDF export cancelled", "AbortError");
   const blob = doc.output("blob");
-  const filename = `${deckTitle.replace(/[^a-z0-9-_ ]/gi, "").trim() || "flashcards"}-flashcards.pdf`;
-  const download = await downloadOrShare(blob, filename);
-  return { pages: sheets.length, bytes: blob.size, download };
+  const filename = `${
+    deckTitle
+      .replace(/[\\/:*?"<>|]/g, "")
+      .trim()
+      .slice(0, 80) || "flashcards"
+  }-flashcards.pdf`;
+  const download = args.returnBlob ? null : await downloadOrShare(blob, filename);
+  const notes: string[] = [];
+  if (stats.rasterFaces)
+    notes.push(
+      `${stats.rasterFaces} face${stats.rasterFaces === 1 ? "" : "s"} flattened to image (scripts/emoji)`,
+    );
+  if (stats.clippedFaces)
+    notes.push(
+      `${stats.clippedFaces} face${stats.clippedFaces === 1 ? "" : "s"} too long for the card, shortened with …`,
+    );
+  if (stats.substitutedFaces)
+    notes.push(
+      `${stats.substitutedFaces} face${stats.substitutedFaces === 1 ? "" : "s"} had glyphs no font could draw, shown as ?`,
+    );
+  if (stats.placeholderImages)
+    notes.push(
+      `${stats.placeholderImages} image${stats.placeholderImages === 1 ? "" : "s"} shown as labelled placeholder`,
+    );
+  return {
+    pages: sheets.length,
+    bytes: blob.size,
+    download,
+    blob: args.returnBlob ? blob : undefined,
+    ...stats,
+    notice: notes.join("; "),
+  };
 }
 
-type Doc = InstanceType<(typeof import("jspdf"))["jsPDF"]>;
-
-function drawSheet(doc: Doc, sheet: VectorPdfSheet, sheetWmm: number, sheetHmm: number) {
+async function drawSheet(
+  doc: Doc,
+  sheet: VectorPdfSheet,
+  sheetWmm: number,
+  sheetHmm: number,
+  options: VectorPdfOptions,
+  fontsReady: boolean,
+  stats: DrawStats,
+) {
+  // Papers render light regardless of app mode/theme (house rule).
   doc.setFillColor(255, 255, 255);
   doc.rect(0, 0, sheetWmm, sheetHmm, "F");
-  sheet.cells.forEach((cell, index) => {
-    if (!cell) return;
-    const col = index % sheet.gridCols;
-    const row = Math.floor(index / sheet.gridCols);
+  const cols = Math.max(1, Math.floor(sheet.gridCols) || 1);
+  let gridBottom = 0;
+  for (const [index, cell] of sheet.cells.entries()) {
+    if (!cell) continue;
+    const col = index % cols;
+    const row = Math.floor(index / cols);
     let x: number, y: number, w: number, h: number;
     if (sheet.multiCard && sheet.layout) {
       const l = sheet.layout;
@@ -200,48 +707,209 @@ function drawSheet(doc: Doc, sheet: VectorPdfSheet, sheetWmm: number, sheetHmm: 
       x = l.offsetXmm + col * (w + l.renderedGapMm);
       y = l.offsetYmm + row * (h + l.renderedGapMm);
     } else {
-      x = 10;
-      y = 10;
-      w = sheetWmm - 20;
-      h = sheetHmm - 20;
+      const m = options.marginsMm ?? { top: 10, right: 10, bottom: 12, left: 10 };
+      const clamp = (v: number) => Math.min(Math.max(Number.isFinite(v) ? v : 10, 0), 50);
+      x = clamp(m.left);
+      y = clamp(m.top);
+      w = sheetWmm - clamp(m.left) - clamp(m.right);
+      h = sheetHmm - clamp(m.top) - clamp(m.bottom);
     }
-    // Cut guide: solid hairline, grayscale-safe.
-    doc.setDrawColor(160, 160, 160);
-    doc.setLineWidth(0.2);
-    doc.rect(x, y, w, h, "S");
-    drawFace(doc, cell, x + 4, y + 5, w - 8, h - 10);
-  });
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7);
-  doc.setTextColor(120, 120, 120);
-  doc.text(`Page ${sheet.sheetNumber} of ${sheet.totalSheets}`, sheetWmm / 2, sheetHmm - 4, {
-    align: "center",
-  });
+    // Clamp geometry onto the sheet; degenerate cards still get a box.
+    x = Math.min(Math.max(x, 0), sheetWmm - 5);
+    y = Math.min(Math.max(y, 0), sheetHmm - 5);
+    w = Math.min(Math.max(w, 5), sheetWmm - x);
+    h = Math.min(Math.max(h, 5), sheetHmm - y);
+    gridBottom = Math.max(gridBottom, y + h);
+    if (options.cutGuides !== false) {
+      doc.setDrawColor(160, 160, 160);
+      doc.setLineWidth(0.2);
+      // Single-card: the card is the sheet, guide at the sheet edge.
+      // Multi-card: guide around each card tile.
+      if (sheet.multiCard) doc.rect(x, y, w, h, "S");
+      else doc.rect(0.1, 0.1, sheetWmm - 0.2, sheetHmm - 0.2, "S");
+    }
+    const inset = sheet.multiCard
+      ? {
+          top: Math.min(options.marginsMm?.top ?? 3, h / 4),
+          right: Math.min(options.marginsMm?.right ?? 3, w / 4),
+          bottom: Math.min(options.marginsMm?.bottom ?? 3, h / 4),
+          left: Math.min(options.marginsMm?.left ?? 3, w / 4),
+        }
+      : { top: 3, right: 3, bottom: 3, left: 3 };
+    await drawFace(
+      doc,
+      cell,
+      x + inset.left,
+      y + inset.top,
+      w - inset.left - inset.right,
+      h - inset.top - inset.bottom,
+      options,
+      fontsReady,
+      stats,
+    );
+  }
+  // Footer only where it cannot overprint a card.
+  if (gridBottom <= sheetHmm - 7) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7);
+    doc.setTextColor(120, 120, 120);
+    doc.text(`Page ${sheet.sheetNumber} of ${sheet.totalSheets}`, sheetWmm / 2, sheetHmm - 4, {
+      align: "center",
+    });
+  }
 }
 
-function drawFace(doc: Doc, side: VectorPdfSide, x: number, y: number, w: number, h: number) {
-  const lines = vectorSideLines(side);
+function runsFor(line: string, fontsReady: boolean): { text: string; font: string }[] {
+  const runs: { text: string; font: string }[] = [];
+  for (const ch of line) {
+    const font = fontsReady ? (SYMBOL_CHAR_FONT.get(ch) ?? "helvetica") : "helvetica";
+    const safe = font === "helvetica" && !isWinAnsiSafe(ch) ? "?" : ch;
+    const last = runs[runs.length - 1];
+    if (last && last.font === font) last.text += safe;
+    else runs.push({ text: safe, font });
+  }
+  return runs;
+}
+
+function measure(doc: Doc, text: string, fontPt: number, fontsReady: boolean): number {
+  let width = 0;
+  for (const run of runsFor(text, fontsReady)) {
+    doc.setFont(run.font, "normal");
+    doc.setFontSize(fontPt);
+    width += doc.getTextWidth(run.text);
+  }
+  return width;
+}
+
+function wrapLines(
+  doc: Doc,
+  lines: string[],
+  widthMm: number,
+  fontPt: number,
+  fontsReady: boolean,
+): string[] {
+  const out: string[] = [];
+  for (const line of lines) {
+    if (!line) {
+      out.push("");
+      continue;
+    }
+    let current = "";
+    for (const word of line.split(/\s+/)) {
+      // Break over-long words (URLs, compounds) by character.
+      const pieces: string[] = [];
+      if (measure(doc, word, fontPt, fontsReady) > widthMm) {
+        let piece = "";
+        for (const ch of word) {
+          if (piece && measure(doc, piece + ch, fontPt, fontsReady) > widthMm) {
+            pieces.push(piece);
+            piece = ch;
+          } else piece += ch;
+        }
+        if (piece) pieces.push(piece);
+      } else pieces.push(word);
+      for (const piece of pieces) {
+        const trial = current ? `${current} ${piece}` : piece;
+        if (current && measure(doc, trial, fontPt, fontsReady) > widthMm) {
+          out.push(current);
+          current = piece;
+        } else current = trial;
+      }
+    }
+    if (current) out.push(current);
+  }
+  return out;
+}
+
+async function drawFace(
+  doc: Doc,
+  side: VectorPdfSide,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  options: VectorPdfOptions,
+  fontsReady: boolean,
+  stats: DrawStats,
+) {
+  const { lines, images } = vectorSideContent(side);
+  const basePt = Math.max(MIN_FONT_PT, options.fontSizePt ?? (side.kind === "front" ? 13 : 11));
+  const text = lines.join("\n");
+  const needsRaster = !isVectorSafe(text) || (!fontsReady && !isWinAnsiSafe(text));
+
+  // Embedded images take the top slice; text flows below.
+  let textY = y;
+  let textH = h;
+  const embeddable = images.filter((img) => img.dataUrl);
+  for (const image of embeddable) {
+    if (!image.dataUrl) continue;
+    try {
+      const props = doc.getImageProperties(image.dataUrl);
+      const maxH = (h * 0.45) / Math.max(1, embeddable.length);
+      const scale = Math.min(w / props.width, maxH / props.height);
+      const iw = props.width * scale;
+      const ih = props.height * scale;
+      doc.addImage(image.dataUrl, x + (w - iw) / 2, textY, iw, ih);
+      textY += ih + 2;
+      textH -= ih + 2;
+    } catch {
+      stats.placeholderImages += 1;
+      lines.unshift(`[Image: ${image.alt}]`);
+    }
+  }
+  if (textH < 6) {
+    stats.clippedFaces += 1;
+    return;
+  }
+
+  if (needsRaster) {
+    const rasterize = options.rasterizeFace ?? canvasFaceRasterizer;
+    let raster: Awaited<ReturnType<FaceRasterizer>> = null;
+    try {
+      raster = await rasterize({ lines, widthMm: w, heightMm: textH, fontPt: basePt });
+    } catch {
+      raster = null;
+    }
+    if (raster) {
+      try {
+        doc.addImage(raster.dataUrl, "PNG", x, textY, w, textH);
+        stats.rasterFaces += 1;
+        if (raster.clipped) stats.clippedFaces += 1;
+        return;
+      } catch {
+        // Corrupt raster: fall through to ? vector text, counted below.
+      }
+    }
+    // No canvas/raster failed: ? substitution below, counted honestly.
+    stats.substitutedFaces += 1;
+  } else if (!isWinAnsiSafe(text)) {
+    stats.symbolFaces += 1;
+  }
+
   doc.setTextColor(20, 16, 12);
-  // Re-measure with jsPDF's own splitter; shrink to a floor, then clip
-  // with an ellipsis marker rather than shrinking to illegibility.
-  let fontPt = side.kind === "front" ? 13 : 11;
+  let fontPt = basePt;
   let wrapped: string[] = [];
   while (fontPt >= MIN_FONT_PT) {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(fontPt);
-    wrapped = lines.flatMap((line) => (line === "" ? [""] : doc.splitTextToSize(line, w)));
-    const lineHmm = fontPt * 0.45;
-    if (wrapped.length * lineHmm <= h) break;
-    fontPt -= 1;
+    wrapped = wrapLines(doc, lines, w, fontPt, fontsReady);
+    if (wrapped.length * fontPt * 0.45 <= textH) break;
+    fontPt -= 0.5;
   }
-  doc.setFontSize(Math.max(fontPt, MIN_FONT_PT));
-  const lineHmm = Math.max(fontPt, MIN_FONT_PT) * 0.45;
-  const maxLines = Math.max(1, Math.floor(h / lineHmm));
+  fontPt = Math.max(fontPt, MIN_FONT_PT);
+  const lineHmm = fontPt * 0.45;
+  const maxLines = Math.max(1, Math.floor(textH / lineHmm));
   const shown = wrapped.slice(0, maxLines);
   if (wrapped.length > maxLines && shown.length) {
     shown[shown.length - 1] = `${shown[shown.length - 1].replace(/\s+\S*$/, "")} …`;
+    stats.clippedFaces += 1;
   }
   shown.forEach((line, i) => {
-    if (line) doc.text(line, x, y + i * lineHmm + lineHmm * 0.8);
+    if (!line) return;
+    let cursor = x;
+    for (const run of runsFor(line, fontsReady)) {
+      doc.setFont(run.font, "normal");
+      doc.setFontSize(fontPt);
+      doc.text(run.text, cursor, textY + i * lineHmm + lineHmm * 0.8);
+      cursor += doc.getTextWidth(run.text);
+    }
   });
 }

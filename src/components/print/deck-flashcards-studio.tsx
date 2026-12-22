@@ -547,6 +547,7 @@ export function DeckFlashcardsStudio({
   const exportAbortRef = useRef<AbortController | null>(null);
   const [vectorWorking, setVectorWorking] = useState(false);
   const [vectorProgress, setVectorProgress] = useState<string | null>(null);
+  const vectorAbortRef = useRef<AbortController | null>(null);
   /**
    * Print run token: every raster run captures the current value, and
    * anything that would make its pages stale — an options or deck
@@ -717,35 +718,57 @@ export function DeckFlashcardsStudio({
   // Feature 129 — editable Word cards: same subset / face filter as the
   // print preview, front and back as table columns with dashed cut borders.
 
-  // Vector PDF: text drawn directly, no DOM/raster — spools in
-  // seconds where browser print of dense sheets crawls. Refuses
-  // decks the core font would garble (symbols/LaTeX) instead.
+  // Vector PDF: text drawn directly, no DOM layout — spools in
+  // seconds where browser print of dense sheets crawls. Edge cases
+  // (symbols, LaTeX, scripts, emoji, images, long faces) are handled
+  // per face and reported in the result notice, never refused.
   const handleExportVectorPdf = async () => {
     if (vectorWorking) return;
-    const sheets = buildFlashcardSheets(deck, options);
-    const { exportFlashcardsVectorPdf, vectorPdfEligibility } =
-      await import("@/lib/flashcard-vector-pdf");
-    const eligibility = vectorPdfEligibility(sheets);
-    if (!eligibility.ok) {
-      toast.error(eligibility.reason);
-      return;
-    }
     setVectorWorking(true);
+    const sheets = buildFlashcardSheets(deck, options);
+    const controller = new AbortController();
+    vectorAbortRef.current = controller;
     try {
+      const { exportFlashcardsVectorPdf } = await import("@/lib/flashcard-vector-pdf");
       const result = await exportFlashcardsVectorPdf({
         deckTitle: deck.title,
         sheets,
-        sheetWmm: dims.width * (25.4 / 96),
-        sheetHmm: dims.height * (25.4 / 96),
+        // Exact nominal mm, not px-rounded dims (A4 must be 210x297,
+        // not 210.08x297.13, or printers scale-to-fit and duplex
+        // registration shifts).
+        ...(() => {
+          const mm = paperDimsMm(
+            multi ? normalizeFlashcardsPaper(options.sheetPaper ?? "a4") : paper,
+            options.orientation ?? "portrait",
+            options.customPaper,
+          );
+          return { sheetWmm: mm.widthMm, sheetHmm: mm.heightMm };
+        })(),
+        marginsMm: multi
+          ? resolveMultiCardMargins(options)
+          : resolvePrintMargins(options.margins, options.marginMm, PRINT_MARGIN_DEFAULT_MM),
+        fontSizePt: flashcardFontPx(paper, options.fontScale, options.fontSizePt) * (72 / 96),
+        cutGuides: options.cutGuides,
+        signal: controller.signal,
         onProgress: (done, total) => setVectorProgress(`Building PDF… ${done}/${total} sheets`),
       });
+      if (result.download === "cancelled") {
+        toast.info("Vector PDF share cancelled — nothing was saved.");
+        return;
+      }
       toast.success(
-        `Vector PDF ready: ${result.pages} pages, ${Math.max(1, Math.round(result.bytes / 1024))} KB. Print at 100% / actual size.`,
+        `Vector PDF ready: ${result.pages} pages, ${Math.max(1, Math.round(result.bytes / 1024))} KB. Print at 100% / actual size.` +
+          (result.notice ? ` Note: ${result.notice}.` : ""),
       );
     } catch (error) {
-      console.error("Vector PDF export failed:", error);
-      toast.error("Couldn't build the vector PDF — Print / Save as PDF still works.");
+      if (error instanceof DOMException && error.name === "AbortError") {
+        toast.info("Vector PDF cancelled — nothing was downloaded.");
+      } else {
+        console.error("Vector PDF export failed:", error);
+        toast.error("Couldn't build the vector PDF — Print / Save as PDF still works.");
+      }
     } finally {
+      vectorAbortRef.current = null;
       setVectorWorking(false);
       setVectorProgress(null);
     }
@@ -1044,6 +1067,11 @@ export function DeckFlashcardsStudio({
                 {rasterizing && (
                   <Button variant="outline" onClick={cancelRasterizing}>
                     Cancel flattening
+                  </Button>
+                )}
+                {vectorWorking && (
+                  <Button variant="outline" onClick={() => vectorAbortRef.current?.abort()}>
+                    Cancel PDF
                   </Button>
                 )}
                 <Button
