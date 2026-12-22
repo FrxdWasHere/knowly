@@ -2,7 +2,8 @@
  * Flashcard sheet layout — pure geometry for multi-card sheets.
  *
  * Multi-card mode is N-up imposition: the user picks a sheet and a
- * count (2, 4 or 6), and the card size is derived by dividing the
+ * count (preset chips, or any typed count the sheet can hold), and
+ * the card size is derived by dividing the
  * sheet — A4 landscape 4-up is four 148.5×105mm cards tiling the
  * sheet exactly, with no leftover strip and no fit-clamping. Which
  * counts a sheet may offer is policy, not geometry, so it lives here
@@ -265,6 +266,47 @@ export function computeSheetLayout(input: SheetLayoutInput): MultiCardSheetLayou
  *  a multi-card count, so it is deliberately not in this union. */
 export type MultiCardCount = 2 | 4 | 6;
 
+/** Hard ceiling for a typed cards-per-page count, either mode. */
+export const MAX_CARDS_PER_PAGE = 24;
+
+/**
+ * At this many cards per page and above, card backs print the answer
+ * only — the explanation (and tutor why-correct) is omitted in every
+ * print path, because at 6-up and denser it crowds out the answer.
+ */
+export const EXPLANATION_OMIT_MIN_CARDS_PER_PAGE = 6;
+
+export function flashcardBackOmitsExplanation(cardsPerPage: number): boolean {
+  return (
+    Number.isFinite(cardsPerPage) && Math.floor(cardsPerPage) >= EXPLANATION_OMIT_MIN_CARDS_PER_PAGE
+  );
+}
+
+/** Clamp a typed/saved count into 1..max (max itself capped). */
+export function clampCardsPerPage(count: unknown, max: number = MAX_CARDS_PER_PAGE): number {
+  const ceiling = Math.min(
+    MAX_CARDS_PER_PAGE,
+    Number.isFinite(max) ? Math.max(1, Math.floor(max)) : MAX_CARDS_PER_PAGE,
+  );
+  const target = typeof count === "number" && Number.isFinite(count) ? Math.floor(count) : 4;
+  return Math.min(ceiling, Math.max(1, target));
+}
+
+/**
+ * Most cards a derived-mode sheet may divide into: one card needs at
+ * least ~52×50mm of sheet to stay studyable, so the ceiling follows
+ * sheet area (A5 ≈ 11, A4/Letter ≈ 23, A3/Legal hit the 24 cap).
+ * Eligibility (A5-or-larger) is `multiCardAllowedCounts`' call; this
+ * only sizes the typed-count range on an eligible sheet.
+ */
+export function derivedMaxCardsPerPage(sheetWmm: number, sheetHmm: number): number {
+  const area =
+    Number.isFinite(sheetWmm) && Number.isFinite(sheetHmm) && sheetWmm > 0 && sheetHmm > 0
+      ? sheetWmm * sheetHmm
+      : PAPER_MM.a4.w * PAPER_MM.a4.h;
+  return Math.min(MAX_CARDS_PER_PAGE, Math.max(2, Math.floor(area / 2600)));
+}
+
 /**
  * Which N-up counts a sheet may offer — the single source of truth,
  * so the studio's choices, the renderer and saved-value normalisation
@@ -313,10 +355,54 @@ export function multiCardGrid(
   sheetWmm: number,
   sheetHmm: number,
 ): { cols: number; rows: number } {
-  const portraitLike = sheetHmm >= sheetWmm;
-  if (count === 2) return portraitLike ? { cols: 1, rows: 2 } : { cols: 2, rows: 1 };
-  if (count === 6) return portraitLike ? { cols: 2, rows: 3 } : { cols: 3, rows: 2 };
-  return { cols: 2, rows: 2 };
+  const safeCount = clampCardsPerPage(count);
+  const sheetW = Number.isFinite(sheetWmm) && sheetWmm > 0 ? sheetWmm : PAPER_MM.a4.w;
+  const sheetH = Number.isFinite(sheetHmm) && sheetHmm > 0 ? sheetHmm : PAPER_MM.a4.h;
+  // Score every grid that holds the count: card aspect close to the
+  // sheet's own aspect wins (cards keep the sheet's proportions
+  // instead of turning into strips), each wasted empty cell costs a
+  // fixed penalty so a prime count like 5 packs 2×3 on portrait
+  // rather than a 1×5 strip, and the wider grid breaks ties. The
+  // preset counts keep their historic grids exactly (2 = halved
+  // along the long edge, 4 = 2×2, 6 = 2×3 portrait / 3×2 landscape).
+  const sheetAspect = sheetW / sheetH;
+  // A grid whose cards drop below a studyable side (~35mm) is only
+  // chosen when no grid keeps both sides at/above it — otherwise an
+  // exact-factor strip (A4 portrait 22-up as 2×11, 105×27mm cards)
+  // beats a near-square grid with an empty cell, and extreme-aspect
+  // custom sheets divide into ribbons.
+  const candidates: { cols: number; rows: number; minSide: number }[] = [];
+  for (let cols = 1; cols <= safeCount; cols++) {
+    const rows = Math.ceil(safeCount / cols);
+    candidates.push({
+      cols,
+      rows,
+      minSide: Math.min(sheetW / cols, sheetH / rows),
+    });
+  }
+  const feasible = candidates.filter((c) => c.minSide >= 35);
+  const pool = feasible.length > 0 ? feasible : candidates;
+  let best: { cols: number; rows: number; score: number } | null = null;
+  for (const { cols, rows } of pool) {
+    const waste = cols * rows - safeCount;
+    const cardAspect = sheetW / cols / (sheetH / rows);
+    const score = Math.abs(Math.log(cardAspect / sheetAspect)) + waste * 0.75;
+    // Ties go to the grid whose larger share sits along the sheet's
+    // long edge (portrait: more rows; landscape: more cols) — that is
+    // what keeps 2-up halving along the long edge, where both grids
+    // score identically.
+    const longEdgeShare = sheetH >= sheetW ? rows - cols : cols - rows;
+    const bestShare =
+      best === null ? -Infinity : sheetH >= sheetW ? best.rows - best.cols : best.cols - best.rows;
+    if (
+      best === null ||
+      score < best.score - 1e-9 ||
+      (Math.abs(score - best.score) <= 1e-9 && longEdgeShare > bestShare)
+    ) {
+      best = { cols, rows, score };
+    }
+  }
+  return best ? { cols: best.cols, rows: best.rows } : { cols: 1, rows: 1 };
 }
 
 /**
@@ -368,12 +454,13 @@ export function computeNUpLayout(input: {
   gapMm?: number;
 }): MultiCardSheetLayout {
   // Same hang/NaN guard as computeSheetLayout: a corrupt sheet falls
-  // back to A4 and a corrupt count to the 4-up default, so the layout
-  // is always finite and the grid always holds exactly cardsPerPage.
+  // back to A4 and a corrupt count to the 4-up default; a typed count
+  // clamps to what this sheet may divide into, so the layout is
+  // always finite and the grid always holds at least cardsPerPage.
   const positive = (n: number) => Number.isFinite(n) && n > 0;
   const sheetWmm = positive(input.sheetWmm) ? input.sheetWmm : PAPER_MM.a4.w;
   const sheetHmm = positive(input.sheetHmm) ? input.sheetHmm : PAPER_MM.a4.h;
-  const count = normalizeMultiCardCount(input.count, [2, 4, 6]);
+  const count = clampCardsPerPage(input.count, derivedMaxCardsPerPage(sheetWmm, sheetHmm));
   const { cols, rows } = multiCardGrid(count, sheetWmm, sheetHmm);
   const requestedGap = Number.isFinite(input.gapMm) ? Math.max(0, input.gapMm ?? 0) : 0;
   // Largest gap that still leaves every card at least 20mm a side;

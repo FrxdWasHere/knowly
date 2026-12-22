@@ -58,6 +58,38 @@ describe("flashcard vector PDF", () => {
       display: q({}),
     });
     expect(lines[0]).toBe("Answer: Paris");
+    expect(lines.join("\n")).toContain("Paris is the capital.");
     expect(plainText("**bold** `code`")).toBe("bold code");
+  });
+
+  it("back lines are answer-only at 6+ per page, and eligibility ignores the omitted explanation", () => {
+    const side = {
+      kind: "back" as const,
+      questionIndex: 0,
+      question: q({ explanation: "π ≈ 3.14159, ₱100" }),
+      display: q({}),
+    };
+    expect(vectorSideLines(side, { cardsPerPage: 4 }).join("\n")).toContain("3.14159");
+    const dense = vectorSideLines(side, { cardsPerPage: 6 });
+    expect(dense).toEqual(["Answer: Paris"]);
+    const denseSheet: VectorPdfSheet = {
+      ...sheet(side.question),
+      kind: "back",
+      cells: [side],
+      multiCard: true,
+      layout: {
+        cardsPerPage: 8,
+        sheetWmm: 297,
+        sheetHmm: 210,
+        renderedCardWmm: 74.25,
+        renderedCardHmm: 105,
+        renderedGapMm: 0,
+        offsetXmm: 0,
+        offsetYmm: 0,
+      },
+    };
+    // The non-WinAnsi explanation never reaches the page at 8-up.
+    expect(vectorPdfEligibility([denseSheet]).ok).toBe(true);
+    expect(vectorPdfEligibility([sheet(side.question)]).ok).toBe(false);
   });
 });

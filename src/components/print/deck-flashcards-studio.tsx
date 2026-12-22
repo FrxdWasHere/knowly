@@ -29,8 +29,12 @@ import {
 } from "@/lib/print-options";
 import { EXAM_PALETTES, EXAM_THEMES } from "@/lib/exam-print";
 import {
+  MAX_CARDS_PER_PAGE,
+  clampCardsPerPage,
   computeNUpLayout,
   computeSheetLayout,
+  derivedMaxCardsPerPage,
+  flashcardBackOmitsExplanation,
   multiCardAllowedCounts,
   normalizeMultiCardCount,
   paperDimsMm,
@@ -144,6 +148,89 @@ function Chip({
   );
 }
 
+/**
+ * Typable cards-per-page count beside the preset chips. The draft is
+ * the only thing typing changes: the count commits on blur/Enter
+ * (clamped to what the sheet / card size can hold), Escape reverts,
+ * and merely tabbing through commits nothing — so an untouched
+ * effective value can never overwrite a larger requested count, and
+ * intermediate keystrokes ("1" on the way to "12") never rebuild the
+ * preview or flash explanations back on.
+ */
+function CardsPerPageInput({
+  value,
+  max,
+  onChange,
+}: {
+  value: number;
+  max: number;
+  onChange: (count: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  const [focused, setFocused] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const rangeId = useRef(`cards-per-page-range-${Math.random().toString(36).slice(2, 8)}`).current;
+  const revertingRef = useRef(false);
+  useEffect(() => {
+    if (!focused) {
+      setDraft(String(value));
+      setDirty(false);
+    }
+  }, [value, focused]);
+  const valid = /^\d+$/.test(draft.trim());
+  const commit = () => {
+    if (revertingRef.current) {
+      revertingRef.current = false;
+      return;
+    }
+    if (!dirty) return;
+    if (valid) {
+      const clamped = clampCardsPerPage(Number.parseInt(draft, 10), max);
+      onChange(clamped);
+      setDraft(String(clamped));
+    } else {
+      setDraft(String(value));
+    }
+    setDirty(false);
+  };
+  return (
+    <label className="flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold text-muted-foreground focus-within:border-primary focus-within:outline-none focus-within:ring-4 focus-within:ring-primary/15">
+      <span>Custom</span>
+      <input
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        value={draft}
+        aria-label="Custom cards per page"
+        aria-describedby={rangeId}
+        aria-invalid={dirty && !valid}
+        onFocus={() => setFocused(true)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setDirty(true);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          commit();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") {
+            revertingRef.current = true;
+            setDraft(String(value));
+            setDirty(false);
+            event.currentTarget.blur();
+          }
+        }}
+        className="w-14 bg-transparent text-center text-base text-foreground outline-none sm:text-[13px]"
+      />
+      <span id={rangeId} className="text-[11px] opacity-70">
+        1–{max}
+      </span>
+    </label>
+  );
+}
+
 /** Gap between cards on a multi-card sheet (mm). */
 const GAP_OPTIONS = [
   { mm: 0, label: "None" },
@@ -239,7 +326,7 @@ export function parseDeckFlashcardsOptions(raw: string | null): DeckFlashcardsOp
         : (defaults.marginMm ?? PRINT_MARGIN_DEFAULT_MM);
     const cardsPerPage =
       typeof save.cardsPerPage === "number" && Number.isFinite(save.cardsPerPage)
-        ? Math.min(12, Math.max(1, Math.floor(save.cardsPerPage)))
+        ? Math.min(MAX_CARDS_PER_PAGE, Math.max(1, Math.floor(save.cardsPerPage)))
         : 4;
     // The gap snaps to an offered choice, so a saved 3mm (or NaN)
     // still lands on a chip instead of between two of them.
@@ -310,15 +397,19 @@ export function parseDeckFlashcardsOptions(raw: string | null): DeckFlashcardsOp
     // Derived mode is only meaningful on an eligible sheet: a save
     // that pairs it with A6/A7 (or a too-small custom sheet) falls
     // back to custom, which preserves the geometry it describes.
-    // Otherwise the count normalises into the allowed set, so state
-    // is valid before the first render.
+    // Otherwise the count clamps to the sheet's typed-count ceiling,
+    // so state is valid before the first render.
     let normalizedCardsPerPage = cardsPerPage;
     if (multiCard && cardSizeMode === "derived") {
       const allowed = multiCardAllowedCounts(sheetPaper, customPaper);
       if (allowed.length === 0) {
         cardSizeMode = "custom";
       } else {
-        normalizedCardsPerPage = normalizeMultiCardCount(cardsPerPage, allowed);
+        const sheet = paperDimsMm(sheetPaper, orientation, customPaper);
+        normalizedCardsPerPage = clampCardsPerPage(
+          cardsPerPage,
+          derivedMaxCardsPerPage(sheet.widthMm, sheet.heightMm),
+        );
       }
     }
     return {
@@ -835,10 +926,9 @@ export function DeckFlashcardsStudio({
   };
 
   /**
-   * Sheet picker: in derived mode the count re-normalises against the
-   * new sheet in the same patch, so state is never briefly invalid
-   * (A4 6-up → A5 lands on 2-up, not on a count A5 cannot divide
-   * into). An ineligible sheet keeps the count — the hint explains,
+   * Sheet picker: in derived mode the count re-clamps against the
+   * new sheet's ceiling in the same patch, so state is never briefly
+   * invalid. An ineligible sheet keeps the count — the hint explains,
    * and picking an eligible sheet (or custom card size) recovers.
    */
   const patchSheetPaper = (sizeId: PaperSizeId) => {
@@ -851,10 +941,16 @@ export function DeckFlashcardsStudio({
       return;
     }
     const allowed = multiCardAllowedCounts(sizeId, options.customPaper);
+    const sheet = paperDimsMm(sizeId, options.orientation ?? "portrait", options.customPaper);
     patch({
       sheetPaper: sizeId,
       ...(allowed.length > 0
-        ? { cardsPerPage: normalizeMultiCardCount(options.cardsPerPage ?? 4, allowed) }
+        ? {
+            cardsPerPage: clampCardsPerPage(
+              options.cardsPerPage ?? 4,
+              derivedMaxCardsPerPage(sheet.widthMm, sheet.heightMm),
+            ),
+          }
         : {}),
     });
   };
@@ -863,11 +959,15 @@ export function DeckFlashcardsStudio({
   const patchCustomSheet = (customPaper: CustomPaperSize) => {
     if (derivedMode && sheetPaper === "custom") {
       const allowed = multiCardAllowedCounts("custom", customPaper);
+      const sheet = paperDimsMm("custom", options.orientation ?? "portrait", customPaper);
       patch({
         customPaper,
         ...(allowed.length > 0
           ? {
-              cardsPerPage: normalizeMultiCardCount(options.cardsPerPage ?? 4, allowed),
+              cardsPerPage: clampCardsPerPage(
+                options.cardsPerPage ?? 4,
+                derivedMaxCardsPerPage(sheet.widthMm, sheet.heightMm),
+              ),
             }
           : {}),
       });
@@ -889,18 +989,23 @@ export function DeckFlashcardsStudio({
       return;
     }
     if (sheetEligible) {
+      const sheet = paperDimsMm(sheetPaper, options.orientation ?? "portrait", options.customPaper);
       patch({
         cardSizeMode: "derived",
-        cardsPerPage: normalizeMultiCardCount(options.cardsPerPage ?? 4, sheetAllowedCounts),
+        cardsPerPage: clampCardsPerPage(
+          options.cardsPerPage ?? 4,
+          derivedMaxCardsPerPage(sheet.widthMm, sheet.heightMm),
+        ),
       });
       return;
     }
+    const a4 = paperDimsMm("a4", options.orientation ?? "portrait", options.customPaper);
     patch({
       cardSizeMode: "derived",
       sheetPaper: "a4",
-      cardsPerPage: normalizeMultiCardCount(
+      cardsPerPage: clampCardsPerPage(
         options.cardsPerPage ?? 4,
-        multiCardAllowedCounts("a4", options.customPaper),
+        derivedMaxCardsPerPage(a4.widthMm, a4.heightMm),
       ),
     });
   };
@@ -1295,7 +1400,7 @@ export function DeckFlashcardsStudio({
                         <>
                           <p className="eyebrow mt-4">Cards per sheet</p>
                           {multiCounts.length > 0 ? (
-                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                               {multiCounts.map((n) => (
                                 <Chip
                                   key={n}
@@ -1304,6 +1409,14 @@ export function DeckFlashcardsStudio({
                                   label={`${n} per sheet`}
                                 />
                               ))}
+                              <CardsPerPageInput
+                                value={multiLayout.cardsPerPage}
+                                max={derivedMaxCardsPerPage(
+                                  multiLayout.sheetWmm,
+                                  multiLayout.sheetHmm,
+                                )}
+                                onChange={(cardsPerPage) => patch({ cardsPerPage })}
+                              />
                             </div>
                           ) : (
                             <p className="mt-1.5 text-[11px] leading-4 text-warning">
@@ -1379,7 +1492,7 @@ export function DeckFlashcardsStudio({
                             />
                           </div>
                           <p className="eyebrow mt-4">Cards per page</p>
-                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             {multiCounts.map((n) => (
                               <Chip
                                 key={n}
@@ -1388,6 +1501,11 @@ export function DeckFlashcardsStudio({
                                 label={`${n} per page`}
                               />
                             ))}
+                            <CardsPerPageInput
+                              value={multiLayout.cardsPerPage}
+                              max={Math.min(MAX_CARDS_PER_PAGE, multiLayout.maxFit)}
+                              onChange={(cardsPerPage) => patch({ cardsPerPage })}
+                            />
                           </div>
                           {multiClamped && (
                             <p className="mt-2 text-[11px] leading-4 text-warning">
@@ -1396,6 +1514,15 @@ export function DeckFlashcardsStudio({
                             </p>
                           )}
                         </>
+                      )}
+                      {flashcardBackOmitsExplanation(multiLayout.cardsPerPage) && (
+                        <p
+                          aria-live="polite"
+                          className="mt-2 text-[11px] leading-4 text-muted-foreground"
+                        >
+                          At {multiLayout.cardsPerPage} per page, card backs print the answer only —
+                          explanations are omitted so the answer keeps the room.
+                        </p>
                       )}
                       <p className="eyebrow mt-4">Gap between cards</p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">

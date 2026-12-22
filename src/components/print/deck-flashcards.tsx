@@ -52,13 +52,15 @@ import {
 } from "@/lib/print-options";
 import {
   availableCardsPerPage,
+  clampCardsPerPage,
   computeNUpLayout,
+  derivedMaxCardsPerPage,
+  flashcardBackOmitsExplanation,
   computeSheetLayout,
   cutLinePositions,
   mirrorCellIndex,
   mmToPx,
   multiCardAllowedCounts,
-  normalizeMultiCardCount,
   paperDimsMm,
   sheetOrientationForDims,
   type CutLinePositions,
@@ -129,9 +131,10 @@ export interface DeckFlashcardsOptions {
   customCardPaper?: CustomPaperSize;
   /** Card orientation in custom card-size mode (landscape default). */
   cardOrientation?: PaperOrientation;
-  /** Cards on one sheet in multi-card mode (4 default). Derived mode
-   *  normalises it onto the counts the sheet allows; custom mode
-   *  clamps it to what fits. */
+  /** Cards on one sheet in multi-card mode (4 default). Preset chips
+   *  or any typed count: derived mode clamps it to what the sheet may
+   *  divide into, custom mode to what fits at true card size. At 6+
+   *  backs print the answer only (explanation omitted). */
   cardsPerPage?: number;
   /** Gap between cards on a multi-card sheet, in millimetres
    *  (0 default = edge-to-edge tiling; cut lines run down the centre
@@ -470,7 +473,7 @@ function resolveCustomCardLayout(options: DeckFlashcardsOptions): MultiCardSheet
     sheetHmm: sheet.heightMm,
     cardWmm: card.widthMm,
     cardHmm: card.heightMm,
-    cardsPerPage: options.cardsPerPage ?? 4,
+    cardsPerPage: clampCardsPerPage(options.cardsPerPage ?? 4),
     gapMm: options.cardGapMm ?? 0,
     packGridRanking: options.legacyPackGrid ? "legacy-squarest" : "waste-first",
   });
@@ -499,7 +502,10 @@ export function resolveMultiCardLayout(
     return computeNUpLayout({
       sheetWmm: sheet.widthMm,
       sheetHmm: sheet.heightMm,
-      count: normalizeMultiCardCount(options.cardsPerPage, allowed),
+      count: clampCardsPerPage(
+        options.cardsPerPage,
+        derivedMaxCardsPerPage(sheet.widthMm, sheet.heightMm),
+      ),
       gapMm: options.cardGapMm ?? 0,
     });
   }
@@ -507,10 +513,11 @@ export function resolveMultiCardLayout(
 }
 
 /**
- * Per-page counts the sheet can actually offer. Derived mode offers
- * exactly the sheet's N-up counts (none when the sheet is too small
- * to divide, even though such a save still prints via the custom
- * fallback); custom mode offers what fits the independent card size.
+ * Preset per-page chips the sheet offers. Derived mode offers the
+ * sheet's preset counts (none when the sheet is too small to divide,
+ * even though such a save still prints via the custom fallback) —
+ * the typed input beside them accepts any count up to the sheet
+ * ceiling. Custom mode offers what fits the independent card size.
  */
 export function availableMultiCardCounts(options: DeckFlashcardsOptions): number[] {
   const allowed = derivedMultiCardCounts(options);
@@ -527,9 +534,9 @@ export function effectiveCardsPerPage(options: DeckFlashcardsOptions): number {
 
 /**
  * True when the requested count had to be clamped down to fit the
- * sheet. Derived mode never fit-clamps — the count is normalised onto
- * the sheet's allowed counts and the card size absorbs the rest — so
- * only the custom path can report a clamp.
+ * sheet. Derived mode never reports a clamp — a typed count clamps
+ * to the sheet ceiling and the card size absorbs the rest — so only
+ * the custom path, where card size is fixed, reports one.
  */
 export function multiCardCountWasClamped(options: DeckFlashcardsOptions): boolean {
   if (derivedMultiCardCounts(options) !== null) return false;
@@ -1078,7 +1085,13 @@ function FrontBody({ side }: { side: FlashcardSide }) {
   }
 }
 
-function BackBody({ side }: { side: FlashcardSide }) {
+function BackBody({
+  side,
+  omitExplanation = false,
+}: {
+  side: FlashcardSide;
+  omitExplanation?: boolean;
+}) {
   const { question, display } = side;
   const answer = question.answer?.trim() ? question.answer : "—";
   return (
@@ -1239,7 +1252,7 @@ function BackBody({ side }: { side: FlashcardSide }) {
         }
       })()}
 
-      {question.explanation && (
+      {!omitExplanation && question.explanation && (
         <div className="mt-4">
           <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             Explanation
@@ -1249,7 +1262,7 @@ function BackBody({ side }: { side: FlashcardSide }) {
           </p>
         </div>
       )}
-      {question.tutor?.whyCorrect && (
+      {!omitExplanation && question.tutor?.whyCorrect && (
         <div className="mt-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             Why this is right
@@ -1276,11 +1289,14 @@ function FlashcardFace({
   side,
   totalCards,
   fontPx,
+  cardsPerPage = 1,
 }: {
   deck: Deck;
   side: FlashcardSide;
   totalCards: number;
   fontPx: number;
+  /** Cards on this sheet; at 6+ the back is answer-only. */
+  cardsPerPage?: number;
 }) {
   const isFront = side.kind === "front";
   return (
@@ -1339,7 +1355,11 @@ function FlashcardFace({
         </p>
       )}
       <MetaLine question={side.question} />
-      {isFront ? <FrontBody side={side} /> : <BackBody side={side} />}
+      {isFront ? (
+        <FrontBody side={side} />
+      ) : (
+        <BackBody side={side} omitExplanation={flashcardBackOmitsExplanation(cardsPerPage)} />
+      )}
     </div>
   );
 }
@@ -1601,6 +1621,7 @@ function FlashcardSheet({
                       side={side}
                       totalCards={totalCards}
                       fontPx={faceFontPx * shrink}
+                      cardsPerPage={plan.layout?.cardsPerPage ?? 1}
                     />
                   </div>
                 ) : (

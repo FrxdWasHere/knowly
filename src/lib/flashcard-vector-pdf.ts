@@ -1,4 +1,5 @@
 import type { Question } from "@/lib/types";
+import { flashcardBackOmitsExplanation } from "@/lib/flashcard-sheet-layout";
 import { downloadOrShare, type DownloadResult } from "@/lib/download-or-share";
 
 /**
@@ -38,6 +39,7 @@ export interface VectorPdfSheet {
   totalSheets: number;
   multiCard: boolean;
   layout?: {
+    cardsPerPage?: number;
     sheetWmm: number;
     sheetHmm: number;
     renderedCardWmm: number;
@@ -89,7 +91,16 @@ export function vectorPdfEligibility(sheets: VectorPdfSheet[]): VectorEligibilit
       if (!cell || seen.has(cell.question.id)) continue;
       seen.add(cell.question.id);
       const q = cell.question;
-      const text = [q.question, q.answer, q.explanation ?? "", ...(q.options ?? [])].join("\n");
+      // At 6+ per page the back is answer-only, so an explanation the
+      // core font cannot draw must not block the export — it never
+      // reaches the page.
+      const omitExplanation = flashcardBackOmitsExplanation(sheet.layout?.cardsPerPage ?? 1);
+      const text = [
+        q.question,
+        q.answer,
+        omitExplanation ? "" : (q.explanation ?? ""),
+        ...(q.options ?? []),
+      ].join("\n");
       if (LATEX_RE.test(text) || !isWinAnsiSafe(text)) blocked += 1;
     }
   }
@@ -105,14 +116,20 @@ export function vectorPdfEligibility(sheets: VectorPdfSheet[]): VectorEligibilit
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-/** Text lines for one face, from the shuffled display copy. */
-export function vectorSideLines(side: VectorPdfSide): string[] {
+/** Text lines for one face, from the shuffled display copy. At 6+
+ *  cards per page the back is answer-only, matching browser print. */
+export function vectorSideLines(
+  side: VectorPdfSide,
+  options?: { cardsPerPage?: number },
+): string[] {
   const q = side.question;
   const d = side.display;
   if (side.kind === "back") {
     const lines = [`Answer: ${plainText(q.answer)}`];
     if (q.correctOptions?.length) lines.push(`Correct: ${q.correctOptions.join(", ")}`);
-    if (q.explanation) lines.push("", plainText(q.explanation));
+    if (q.explanation && !flashcardBackOmitsExplanation(options?.cardsPerPage ?? 1)) {
+      lines.push("", plainText(q.explanation));
+    }
     return lines;
   }
   const lines = [plainText(d.question)];
@@ -209,18 +226,37 @@ function drawSheet(doc: Doc, sheet: VectorPdfSheet, sheetWmm: number, sheetHmm: 
     doc.setDrawColor(160, 160, 160);
     doc.setLineWidth(0.2);
     doc.rect(x, y, w, h, "S");
-    drawFace(doc, cell, x + 4, y + 5, w - 8, h - 10);
+    drawFace(doc, cell, x + 4, y + 5, w - 8, h - 10, sheet.layout?.cardsPerPage ?? 1);
   });
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7);
-  doc.setTextColor(120, 120, 120);
-  doc.text(`Page ${sheet.sheetNumber} of ${sheet.totalSheets}`, sheetWmm / 2, sheetHmm - 4, {
-    align: "center",
-  });
+  // Footer only where it cannot overprint cards: derived grids tile
+  // the whole sheet, so multi-card sheets usually omit it (browser
+  // print does the same via multiCardFooterFits).
+  const gridBottomMm =
+    sheet.multiCard && sheet.layout
+      ? sheet.layout.offsetYmm +
+        sheet.gridRows * sheet.layout.renderedCardHmm +
+        (sheet.gridRows - 1) * sheet.layout.renderedGapMm
+      : 0;
+  if (gridBottomMm <= sheetHmm - 7) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7);
+    doc.setTextColor(120, 120, 120);
+    doc.text(`Page ${sheet.sheetNumber} of ${sheet.totalSheets}`, sheetWmm / 2, sheetHmm - 4, {
+      align: "center",
+    });
+  }
 }
 
-function drawFace(doc: Doc, side: VectorPdfSide, x: number, y: number, w: number, h: number) {
-  const lines = vectorSideLines(side);
+function drawFace(
+  doc: Doc,
+  side: VectorPdfSide,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  cardsPerPage = 1,
+) {
+  const lines = vectorSideLines(side, { cardsPerPage });
   doc.setTextColor(20, 16, 12);
   // Re-measure with jsPDF's own splitter; shrink to a floor, then clip
   // with an ellipsis marker rather than shrinking to illegibility.

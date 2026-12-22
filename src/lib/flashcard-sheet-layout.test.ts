@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  clampCardsPerPage,
   computeNUpLayout,
+  derivedMaxCardsPerPage,
+  flashcardBackOmitsExplanation,
   computeSheetLayout,
   cutLinePositions,
   mirrorCell,
@@ -73,6 +76,63 @@ describe("multiCardGrid", () => {
     // A square sheet counts as portrait-like.
     expect(multiCardGrid(2, 200, 200)).toEqual({ cols: 1, rows: 2 });
     expect(multiCardGrid(6, 200, 200)).toEqual({ cols: 2, rows: 3 });
+  });
+
+  it("grids any typed count, honouring orientation", () => {
+    expect(multiCardGrid(8, 210, 297)).toEqual({ cols: 2, rows: 4 });
+    expect(multiCardGrid(8, 297, 210)).toEqual({ cols: 4, rows: 2 });
+    expect(multiCardGrid(9, 210, 297)).toEqual({ cols: 3, rows: 3 });
+    expect(multiCardGrid(12, 297, 210)).toEqual({ cols: 4, rows: 3 });
+    // Prime counts pack near-square with an empty cell, never a strip.
+    expect(multiCardGrid(5, 210, 297)).toEqual({ cols: 2, rows: 3 });
+    expect(multiCardGrid(5, 297, 210)).toEqual({ cols: 3, rows: 2 });
+    expect(multiCardGrid(1, 210, 297)).toEqual({ cols: 1, rows: 1 });
+    // No strip grids: 22-up is near-square with empty cells, and an
+    // extreme-aspect custom sheet keeps a studyable card side.
+    expect(multiCardGrid(22, 210, 297)).toEqual({ cols: 4, rows: 6 });
+    expect(multiCardGrid(11, 622, 50)).toEqual({ cols: 11, rows: 1 });
+    // Corrupt counts clamp instead of inventing geometry.
+    expect(multiCardGrid(0, 210, 297)).toEqual({ cols: 1, rows: 1 });
+    expect(multiCardGrid(Number.NaN, 210, 297)).toEqual({ cols: 2, rows: 2 });
+  });
+});
+
+describe("typed cards per page", () => {
+  it("clamps into 1..max, defaulting corrupt counts to 4", () => {
+    expect(clampCardsPerPage(8)).toBe(8);
+    expect(clampCardsPerPage(0)).toBe(1);
+    expect(clampCardsPerPage(-3)).toBe(1);
+    expect(clampCardsPerPage(999)).toBe(24);
+    expect(clampCardsPerPage(8.9)).toBe(8);
+    expect(clampCardsPerPage(Number.NaN)).toBe(4);
+    expect(clampCardsPerPage(undefined)).toBe(4);
+    expect(clampCardsPerPage(20, 11)).toBe(11);
+  });
+
+  it("sizes the derived ceiling by sheet area", () => {
+    expect(derivedMaxCardsPerPage(148, 210)).toBe(11); // A5
+    expect(derivedMaxCardsPerPage(210, 297)).toBe(23); // A4
+    expect(derivedMaxCardsPerPage(297, 420)).toBe(24); // A3 hits the cap
+    expect(derivedMaxCardsPerPage(0, 0)).toBe(23); // corrupt -> A4
+  });
+
+  it("omits explanations at 6 per page and above only", () => {
+    expect(flashcardBackOmitsExplanation(1)).toBe(false);
+    expect(flashcardBackOmitsExplanation(4)).toBe(false);
+    expect(flashcardBackOmitsExplanation(5)).toBe(false);
+    expect(flashcardBackOmitsExplanation(6)).toBe(true);
+    expect(flashcardBackOmitsExplanation(24)).toBe(true);
+    expect(flashcardBackOmitsExplanation(Number.NaN)).toBe(false);
+  });
+
+  it("computeNUpLayout honours a typed count and clamps past the sheet ceiling", () => {
+    const eight = computeNUpLayout({ sheetWmm: 297, sheetHmm: 210, count: 8 });
+    expect(eight.cardsPerPage).toBe(8);
+    expect(eight.gridCols).toBe(4);
+    expect(eight.gridRows).toBe(2);
+    expect(eight.cardWmm).toBe(74.25);
+    const over = computeNUpLayout({ sheetWmm: 148, sheetHmm: 210, count: 99 });
+    expect(over.cardsPerPage).toBe(11);
   });
 });
 
