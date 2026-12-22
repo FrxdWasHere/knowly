@@ -639,6 +639,9 @@ export function DeckFlashcardsStudio({
    * does not change when only the seed does. */
   const [drawAnnouncement, setDrawAnnouncement] = useState("");
   const [vectorWorking, setVectorWorking] = useState(false);
+  // PDF mode: vector (small/sharp) vs flattened printer-safe (one
+  // JPEG per sheet) for printers that crash on complex PDFs.
+  const [pdfMode, setPdfMode] = useState<"vector" | "flattened">("vector");
   const [vectorProgress, setVectorProgress] = useState<string | null>(null);
   const vectorAbortRef = useRef<AbortController | null>(null);
   /**
@@ -842,23 +845,28 @@ export function DeckFlashcardsStudio({
           : resolvePrintMargins(options.margins, options.marginMm, PRINT_MARGIN_DEFAULT_MM),
         fontSizePt: flashcardFontPx(paper, options.fontScale, options.fontSizePt) * (72 / 96),
         cutGuides: options.cutGuides,
+        mode: pdfMode,
+        flattenedDpi: normalizePrintImageDpi(options.imageDpi),
         signal: controller.signal,
-        onProgress: (done, total) => setVectorProgress(`Building PDF… ${done}/${total} sheets`),
+        onProgress: (done, total) =>
+          setVectorProgress(
+            `Building ${pdfMode === "flattened" ? "flattened" : "vector"} PDF… ${done}/${total} sheets`,
+          ),
       });
       if (result.download === "cancelled") {
-        toast.info("Vector PDF share cancelled — nothing was saved.");
+        toast.info("PDF share cancelled — nothing was saved.");
         return;
       }
       toast.success(
-        `Vector PDF ready: ${result.pages} pages, ${Math.max(1, Math.round(result.bytes / 1024))} KB. Print at 100% / actual size.` +
+        `${result.mode === "flattened" ? "Flattened printer-safe PDF" : "Vector PDF"} ready: ${result.pages} pages, ${Math.max(1, Math.round(result.bytes / 1024))} KB. Print at 100% / actual size.` +
           (result.notice ? ` Note: ${result.notice}.` : ""),
       );
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
-        toast.info("Vector PDF cancelled — nothing was downloaded.");
+        toast.info("PDF cancelled — nothing was downloaded.");
       } else {
         console.error("Vector PDF export failed:", error);
-        toast.error("Couldn't build the vector PDF — Print / Save as PDF still works.");
+        toast.error("Couldn't build the PDF — try the other PDF mode, or Print / Save as PDF.");
       }
     } finally {
       vectorAbortRef.current = null;
@@ -1201,10 +1209,14 @@ export function DeckFlashcardsStudio({
                   variant="outline"
                   onClick={() => void handleExportVectorPdf()}
                   disabled={vectorWorking || filteredCards === 0}
-                  title="Fast vector PDF, print at 100% / actual size"
+                  title="PDF export, print at 100% / actual size. Flattened mode is one picture per sheet for printers that crash on complex PDFs."
                 >
                   <FileDown />{" "}
-                  {vectorWorking ? (vectorProgress ?? "Building PDF…") : "Vector PDF (fast)"}
+                  {vectorWorking
+                    ? (vectorProgress ?? "Building PDF…")
+                    : pdfMode === "flattened"
+                      ? "Flattened PDF (printer-safe)"
+                      : "Vector PDF (fast)"}
                 </Button>
                 <Button
                   size="lg"
@@ -1847,7 +1859,7 @@ export function DeckFlashcardsStudio({
                       aria-label="Print as image (flattened)"
                     />
                   </label>
-                  {options.printAsImage && (
+                  {(options.printAsImage || pdfMode === "flattened") && (
                     <>
                       <p className="eyebrow mt-4">Image quality</p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -1874,6 +1886,31 @@ export function DeckFlashcardsStudio({
                       </p>
                     </>
                   )}
+                  <p className="eyebrow mt-4">PDF export mode</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <Chip
+                      active={pdfMode === "vector"}
+                      onClick={() => setPdfMode("vector")}
+                      label="Vector (small, sharp)"
+                    />
+                    <Chip
+                      active={pdfMode === "flattened"}
+                      onClick={() => setPdfMode("flattened")}
+                      label="Flattened (printer-safe)"
+                    />
+                  </div>
+                  <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                    {filteredSheets > 60 && pdfMode === "vector" ? (
+                      <span className="mb-1 block font-medium text-foreground">
+                        {filteredSheets} sheets: if your printer or Chrome crashes printing this,
+                        use Flattened — one picture per sheet, like converting pages to images.
+                      </span>
+                    ) : null}
+                    Flattened uses the image quality above ({options.imageDpi ?? 200} DPI) and
+                    system fonts — at {filteredSheets} sheets that can be tens of MB, so 150 DPI is
+                    the lightest printer-safe choice for huge decks. Vector keeps text selectable
+                    and the file tiny.
+                  </p>
                 </OptionGroup>
 
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface/50 p-3 font-mono text-[11px] leading-5 tabular-nums text-muted-foreground">
