@@ -231,12 +231,14 @@ export function ModulePrintStudio({
 
   const patch = (changes: Partial<ModulePrintOptions>) =>
     setOptions((current) => ({ ...current, ...changes }));
-  const patchBaseRaw = usePrintBaseSync(options, setOptions, {
-    spacing: true,
-    footerStyle: true,
-    runningHeader: true,
-    includeAnswerKey: true,
-  });
+  const patchBaseRaw = usePrintBaseSync(
+    options,
+    setOptions,
+    { spacing: true, footerStyle: true, runningHeader: true, includeAnswerKey: true },
+    true,
+    // Theme follows settings.documentTheme on open — see course studio.
+    { spacing: true, footerStyle: true, runningHeader: true, includeAnswerKey: true, theme: false },
+  );
   const patchBase = (partial: Parameters<typeof patchBaseRaw>[0]) => {
     patchBaseRaw(partial);
     if (partial.theme) updateSettings({ documentTheme: partial.theme });
@@ -352,6 +354,7 @@ export function ModulePrintStudio({
             <PrintBasePanel
               value={options}
               onPatch={patchBase}
+              scalePt={fontPxToPt(printFontPx(options.fontScale))}
               idPrefix="module"
               capabilities={{
                 spacing: true,
@@ -715,7 +718,10 @@ export function ModulePrintStudio({
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setOptions(defaultModulePrintOptions)}
+                  onClick={() => {
+                    patchBaseRaw.suppressNextSync();
+                    setOptions(defaultModulePrintOptions);
+                  }}
                   title="Reset all options"
                 >
                   <RotateCcw /> Reset

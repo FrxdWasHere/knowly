@@ -5,7 +5,7 @@ import { PrintBasePanel, usePrintBaseSync } from "@/components/print/print-base-
 import { Button } from "@/components/ui/button";
 import { examStats, type Exam } from "@/lib/exams";
 import { defaultPrintBaseSettings, loadPrintBase, type PrintBaseSettings } from "@/lib/print-base";
-import { getPaperDims, printMarginsToPx } from "@/lib/print-options";
+import { fontPxToPt, getPaperDims, printMarginsToPx } from "@/lib/print-options";
 import { useKnowly } from "@/store/knowly";
 
 /**
@@ -73,6 +73,7 @@ export function ProperExamPrintStudio({
         <PrintBasePanel
           value={base}
           onPatch={onPatch}
+          scalePt={fontPxToPt(15)}
           idPrefix="proper-exam"
           capabilities={{
             spacing: true,

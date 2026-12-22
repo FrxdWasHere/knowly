@@ -21,8 +21,8 @@ resets the paper setup.
 | Base field                                  | Deck         | Exam | Module | Course | Cheat        | Flashcard            |
 | ------------------------------------------- | ------------ | ---- | ------ | ------ | ------------ | -------------------- |
 | Doc theme (35, Classic Paper & Ink default) | ✓            | ✓    | ✓      | ✓      | ✓            | ✓                    |
-| Palette                                     | ✓            | ✓    | ✓      | ✓      | ✓            | ✓                    |
-| Print style (full design / print friendly)  | ✓            | ✓    | ✓      | ✓      | ✓            | ✓                    |
+| Palette                                     | ✓            | —§   | ✓      | ✓      | ✓            | ✓                    |
+| Print style (full design / print friendly)  | ✓            | —§   | ✓      | ✓      | ✓            | ✓                    |
 | Paper size + custom                         | ✓            | ✓    | ✓      | ✓      | ✓            | card/sheet geometry* |
 | Orientation                                 | ✓            | ✓    | ✓      | ✓      | ✓            | card geometry*       |
 | Margins (per side)                          | ✓            | ✓    | ✓      | ✓      | ✓            | ✓                    |
@@ -38,6 +38,15 @@ A4 document setup that would resize every card.
 † Deck Print density is compact/roomy and Cheat Sheet density is
 compact/roomy + auto-scale; both keep their native control.
 ‡ Flashcards print fronts/backs; there is no separate key.
+§ ExamPaper does not support palette/print-style, so Exam Print hides
+both rather than offering controls that do nothing.
+
+Theme on open: Exam Print keeps the exam's own theme, and
+Module/Course/Flashcard follow `settings.documentTheme`; the stored
+base theme applies on open in Deck and Cheat Sheet Print. Picking a
+theme in any studio's base panel or legacy picker still writes the
+shared base (and, in Module/Course/Flashcard, `documentTheme`), so a
+pick propagates — opening a studio never silently overwrites it.
 
 Source selection is already parity-shaped: every subdivision picks
 its source first (deck/course/module/exam/cheat sheet picker in the

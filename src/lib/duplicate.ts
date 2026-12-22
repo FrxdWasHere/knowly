@@ -112,6 +112,10 @@ export function duplicateModule(module: Module): Module {
 
 export function duplicateExam(exam: Exam): Exam {
   const copy = freshIdsDeep(exam);
+  // source.id points OUTSIDE the exam (the deck/course/module it was
+  // built from); freshIdsDeep remapped it like an owned id, which
+  // would strand the copy's provenance on a nonexistent item.
+  if (exam.source) copy.source = { ...exam.source };
   copy.title = copyTitle(exam.title);
   copy.favorite = false;
   copy.archived = false;

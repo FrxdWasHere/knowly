@@ -219,12 +219,17 @@ export function CoursePrintStudio({
   const progress = state.courseProgress[course.id];
   const patch = (changes: Partial<CoursePrintOptions>) =>
     setOptions((current) => ({ ...current, ...changes }));
-  const patchBaseRaw = usePrintBaseSync(options, setOptions, {
-    spacing: true,
-    footerStyle: true,
-    runningHeader: true,
-    includeAnswerKey: true,
-  });
+  const patchBaseRaw = usePrintBaseSync(
+    options,
+    setOptions,
+    { spacing: true, footerStyle: true, runningHeader: true, includeAnswerKey: true },
+    true,
+    // Theme follows settings.documentTheme on open (effect above): a
+    // stale base theme must neither fight it nor be overwritten by the
+    // revert diff. Picking a theme in either control still updates
+    // base + documentTheme + options together.
+    { spacing: true, footerStyle: true, runningHeader: true, includeAnswerKey: true, theme: false },
+  );
   const patchBase = (partial: Parameters<typeof patchBaseRaw>[0]) => {
     patchBaseRaw(partial);
     if (partial.theme) updateSettings({ documentTheme: partial.theme });
@@ -462,6 +467,7 @@ export function CoursePrintStudio({
             <PrintBasePanel
               value={options}
               onPatch={patchBase}
+              scalePt={fontPxToPt(printFontPx(options.fontScale))}
               idPrefix="course"
               capabilities={{
                 spacing: true,
@@ -783,7 +789,10 @@ export function CoursePrintStudio({
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setOptions(defaultCoursePrintOptions)}
+                  onClick={() => {
+                    patchBaseRaw.suppressNextSync();
+                    setOptions(defaultCoursePrintOptions);
+                  }}
                   title="Reset all options"
                 >
                   <RotateCcw /> Reset

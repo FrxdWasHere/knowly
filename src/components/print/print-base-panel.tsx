@@ -28,6 +28,7 @@ import {
   FOOTER_OPTIONS,
   PAPER_SIZE_OPTIONS,
   PRINT_MARGIN_HALF_INCH_MM,
+  SPACING_DEFAULT,
   SPACING_MAX,
   SPACING_MIN,
   SPACING_STEP,
@@ -51,24 +52,46 @@ export function usePrintBaseSync<T extends object>(
   capabilities: PrintBaseCapabilities,
   enabled = true,
   mountCapabilities?: PrintBaseCapabilities,
-): (partial: Partial<PrintBaseSettings>) => void {
+  /**
+   * Whether the stored base applies when sync first enables. A studio
+   * whose options hydrate asynchronously (flashcards, IndexedDB) keeps
+   * sync disabled until hydration lands, then the base applies over the
+   * hydrated options — unless the user already edited in the meantime,
+   * in which case their pick wins and this is false at enable time.
+   */
+  applyOnEnable = true,
+): ((partial: Partial<PrintBaseSettings>) => void) & {
+  /**
+   * Call before a wholesale options replacement that is NOT a base
+   * change (a studio's Reset): the next diff is swallowed instead of
+   * writing that studio's defaults into every other studio's setup.
+   */
+  suppressNextSync: () => void;
+} {
   const capsRef = useRef(capabilities);
   capsRef.current = capabilities;
+  const mountCapsRef = useRef(mountCapabilities);
+  mountCapsRef.current = mountCapabilities;
+  const applyOnEnableRef = useRef(applyOnEnable);
+  applyOnEnableRef.current = applyOnEnable;
   const prevFields = useRef<Partial<PrintBaseSettings> | null>(null);
   const fromBase = useRef(false);
+  const applied = useRef(false);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || applied.current) return;
+    applied.current = true;
+    if (!applyOnEnableRef.current) return;
     const base = loadPrintBase();
     if (!base) return;
     fromBase.current = true;
     setOptions((current) => ({
       ...current,
-      ...basePatchFor(base, mountCapabilities ?? capsRef.current),
+      ...basePatchFor(base, mountCapsRef.current ?? capsRef.current),
     }));
-    // Mount-only.
+    // First enable only (mount for most studios).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
     const fields = baseFieldsFrom(options as PrintBaseFields);
@@ -98,7 +121,7 @@ export function usePrintBaseSync<T extends object>(
     if (Object.keys(diff).length > 0) patchPrintBase(diff);
   }, [options, enabled]);
 
-  return (partial) => {
+  const patch = (partial: Partial<PrintBaseSettings>) => {
     patchPrintBase(partial);
     fromBase.current = true;
     setOptions((current) => ({
@@ -109,6 +132,10 @@ export function usePrintBaseSync<T extends object>(
         : {}),
     }));
   };
+  patch.suppressNextSync = () => {
+    fromBase.current = true;
+  };
+  return patch;
 }
 
 /**
@@ -225,6 +252,7 @@ export function PrintBasePanel({
         <div className="space-y-2">
           <span className="eyebrow">Margins</span>
           <MarginControl
+            id={`${idPrefix}-base-margin-mm`}
             value={
               value.margins ?? {
                 top: PRINT_MARGIN_HALF_INCH_MM,
@@ -249,7 +277,7 @@ export function PrintBasePanel({
           <div className="flex items-center justify-between">
             <Label htmlFor={`${idPrefix}-base-density`}>Density</Label>
             <span className="font-mono text-xs tabular-nums text-muted-foreground">
-              {typeof value.spacing === "number" ? value.spacing : 85}%
+              {typeof value.spacing === "number" ? value.spacing : SPACING_DEFAULT}%
             </span>
           </div>
           <Slider
@@ -257,7 +285,7 @@ export function PrintBasePanel({
             min={SPACING_MIN}
             max={SPACING_MAX}
             step={SPACING_STEP}
-            value={[typeof value.spacing === "number" ? value.spacing : 85]}
+            value={[typeof value.spacing === "number" ? value.spacing : SPACING_DEFAULT]}
             onValueChange={([spacing]) => spacing !== undefined && onPatch({ spacing })}
             aria-label="Density"
           />
