@@ -3980,13 +3980,17 @@
 /* The hidden measure pane must wear the same typography as the sheet
    or measured unit heights undercount rendered heights and the
    paginator overfills sheets, clipping the tail. */
-.paper-skin[data-document-theme] .print-page .paper-markdown,
-.paper-skin[data-document-theme] .measure-pane .paper-markdown {
+.paper-skin[data-document-theme] .print-page .paper-markdown {
   color: var(--document-ink);
   font-family: var(--document-body-font);
   /* Density slider: the theme leading scales with --paper-gap (see the
      .document-markdown note above) — otherwise course paragraphs inherit
      this fixed value instead of the slider's line height. */
+  line-height: calc(var(--document-line-height) * var(--paper-gap, 1));
+}
+.paper-skin[data-document-theme] .measure-pane .paper-markdown {
+  color: var(--document-ink);
+  font-family: var(--document-body-font);
   line-height: calc(var(--document-line-height) * var(--paper-gap, 1));
 }
 .paper-skin[data-document-theme] .print-page .paper-markdown h1 {

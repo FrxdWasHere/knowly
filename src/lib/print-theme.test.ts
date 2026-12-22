@@ -39,7 +39,7 @@ describe("print regression: document themes render in paper mode only", () => {
   it('no documentThemeStyle(..., "screen") call in print components or print routes', () => {
     const files = [
       ...readDir("../components/print")
-        .filter((f) => f.endsWith(".tsx"))
+        .filter((f) => f.endsWith(".tsx") && !f.endsWith(".test.tsx"))
         .map((f) => `../components/print/${f}`),
       "../routes/_authenticated/courses.$courseId.print.tsx",
       "../routes/_authenticated/modules.$moduleId.print.tsx",

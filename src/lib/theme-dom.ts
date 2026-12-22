@@ -491,11 +491,9 @@ export function applyThemeToRoot(settings: Settings) {
   // the bootstrap looks for is never written and dark users flash light
   // on every load. The async IndexedDB write below stays for other
   // readers that scan both stores.
+  const mirror = JSON.stringify(deviceMode ? { ...theme, mode, theme: deviceMode } : theme);
   try {
-    window.localStorage.setItem(
-      THEME_CACHE_KEY,
-      JSON.stringify(deviceMode ? { ...theme, mode, theme: deviceMode } : theme),
-    );
+    window.localStorage.setItem(THEME_CACHE_KEY, mirror);
     window.localStorage.removeItem(LEGACY_THEME_CACHE_KEY);
   } catch {
     // Storage unavailable (private mode, quota) — the async write below
@@ -506,6 +504,14 @@ export function applyThemeToRoot(settings: Settings) {
     try {
       await storage.setItem(THEME_CACHE_KEY, JSON.stringify(theme));
       await storage.removeItem(LEGACY_THEME_CACHE_KEY);
+      // A successful IndexedDB write removes the localStorage shadow
+      // (storage split-brain coherence), which would delete the mirror
+      // above — re-assert it so the pre-paint bootstrap still finds it.
+      try {
+        window.localStorage.setItem(THEME_CACHE_KEY, mirror);
+      } catch {
+        /* ignore */
+      }
     } catch {
       // Theme application still works when browser storage is unavailable.
     }
