@@ -42,9 +42,16 @@ export function ProperExamPrintStudio({
   const patchBase = usePrintBaseSync(
     base,
     setBase,
-    { spacing: true, includeAnswerKey: true, palette: false, printStyle: false },
+    { spacing: true, includeAnswerKey: true, columns: true, palette: false, printStyle: false },
     true,
-    { spacing: true, includeAnswerKey: true, palette: false, printStyle: false, theme: false },
+    {
+      spacing: true,
+      includeAnswerKey: true,
+      columns: true,
+      palette: false,
+      printStyle: false,
+      theme: false,
+    },
   );
   const onPatch = (partial: Partial<PrintBaseSettings>) => {
     patchBase(partial);
@@ -78,6 +85,7 @@ export function ProperExamPrintStudio({
           capabilities={{
             spacing: true,
             includeAnswerKey: true,
+            columns: true,
             palette: false,
             printStyle: false,
           }}
@@ -129,6 +137,7 @@ export function ProperExamPrintStudio({
             mode="paper"
             showAnswerKey={base.includeAnswerKey}
             seed={`print-${exam.id}-${seedNonce}`}
+            columns={base.columns}
           />
         </div>
       </div>

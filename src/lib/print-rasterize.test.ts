@@ -513,6 +513,8 @@ describe("PRINT_SHEET_CUSTOM_PROPERTIES", () => {
   it("copies the document vars the skin sets inline, not the sheet-set wash", () => {
     expect(PRINT_SHEET_CUSTOM_PROPERTIES).toContain("--document-accent");
     expect(PRINT_SHEET_CUSTOM_PROPERTIES).toContain("--document-highlight");
+    expect(PRINT_SHEET_CUSTOM_PROPERTIES).toContain("--document-brand-lemon");
+    expect(PRINT_SHEET_CUSTOM_PROPERTIES).toContain("--document-brand-stripe");
     // Set on the sheet by the theme rules, never on the wrapper this
     // list is read from — the recreated ancestor supplies it instead.
     expect(PRINT_SHEET_CUSTOM_PROPERTIES).not.toContain("--paper-wash");

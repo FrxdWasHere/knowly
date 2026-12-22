@@ -2,17 +2,12 @@
  * Flashcard sheet layout — pure geometry for multi-card sheets.
  *
  * Multi-card mode is N-up imposition: the user picks a sheet and a
- * count (preset chips, or any typed count the sheet can hold), and
- * the card size is derived by dividing the
- * sheet — A4 landscape 4-up is four 148.5×105mm cards tiling the
- * sheet exactly, with no leftover strip and no fit-clamping. Which
- * counts a sheet may offer is policy, not geometry, so it lives here
- * too (`multiCardAllowedCounts`): one resolver, so the studio, the
- * renderer and any saved-value normalisation cannot disagree about
- * what is allowed. The older independent-card-size model survives
- * only for the custom-card path (`computeSheetLayout`), where sheet
- * and card really are independent sizes and the count fit-clamps to
- * what fits at true physical size.
+ * count, and the card size is derived by dividing the sheet — A4
+ * landscape 4-up is four 148.5×105mm cards tiling the sheet exactly,
+ * with no leftover strip and no fit-clamping. Preset counts are
+ * restricted by sheet size; custom-count mode accepts any typed
+ * count up to the sheet's ceiling (`derivedMaxCardsPerPage`). The
+ * older independent-card-size model remains only for legacy saves.
  *
  * Either way the grid is centred on the whole sheet — margins never
  * move it and never shrink it: the margin setting insets each card's
@@ -128,8 +123,8 @@ export interface MultiCardSheetLayout {
 
 /**
  * Pick the (cols, rows) holding at least `count` cells inside
- * `maxCols` × `maxRows` — custom-card path only; N-up mode derives
- * its grid from the count directly (`multiCardGrid`). Fewest wasted
+ * `maxCols` × `maxRows` — legacy independent-card path only; N-up mode
+ * derives its grid from the count directly (`multiCardGrid`). Fewest wasted
  * cells wins first: an empty cell in the middle of the sheet is
  * worse than a strip, so 2 cards in a 2×2 fit pack 2×1 and 6 in a
  * 3×3 fit pack 3×2, not a square with holes. Squareness
@@ -342,13 +337,15 @@ export function multiCardAllowedCounts(
 }
 
 /**
- * The grid a count imposes on a sheet of the given shape. The long
- * edge takes the larger share — 6-up is 2×3 on a portrait sheet and
- * 3×2 on a landscape one, 2-up halves along the long edge — so cards
- * keep roughly the sheet's own proportions instead of turning into
- * strips. `count` is expected to be an allowed 2, 4 or 6 (run saved
- * values through `normalizeMultiCardCount` first); anything else
- * falls back to the 4-up grid rather than inventing a shape.
+ * The grid a count imposes on a sheet of the given shape. Every grid
+ * that holds the count is scored: card aspect close to the sheet's
+ * own aspect wins (cards keep the sheet's proportions instead of
+ * turning into strips), each wasted empty cell costs a fixed penalty
+ * so a prime count like 5 packs 2×3 on portrait rather than a 1×5
+ * strip, and ties go to the grid whose larger share sits along the
+ * sheet's long edge. The preset counts keep their historic grids
+ * exactly (2 = halved along the long edge, 4 = 2×2, 6 = 2×3 portrait
+ * / 3×2 landscape), as do custom 3 (2×2) and 5.
  */
 export function multiCardGrid(
   count: number,
@@ -358,13 +355,6 @@ export function multiCardGrid(
   const safeCount = clampCardsPerPage(count);
   const sheetW = Number.isFinite(sheetWmm) && sheetWmm > 0 ? sheetWmm : PAPER_MM.a4.w;
   const sheetH = Number.isFinite(sheetHmm) && sheetHmm > 0 ? sheetHmm : PAPER_MM.a4.h;
-  // Score every grid that holds the count: card aspect close to the
-  // sheet's own aspect wins (cards keep the sheet's proportions
-  // instead of turning into strips), each wasted empty cell costs a
-  // fixed penalty so a prime count like 5 packs 2×3 on portrait
-  // rather than a 1×5 strip, and the wider grid breaks ties. The
-  // preset counts keep their historic grids exactly (2 = halved
-  // along the long edge, 4 = 2×2, 6 = 2×3 portrait / 3×2 landscape).
   const sheetAspect = sheetW / sheetH;
   // A grid whose cards drop below a studyable side (~35mm) is only
   // chosen when no grid keeps both sides at/above it — otherwise an

@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   clampCardsPerPage,
   computeNUpLayout,
-  derivedMaxCardsPerPage,
-  flashcardBackOmitsExplanation,
   computeSheetLayout,
   cutLinePositions,
+  derivedMaxCardsPerPage,
+  flashcardBackOmitsExplanation,
   mirrorCell,
   mirrorCellIndex,
   mirrorCutLines,
@@ -66,12 +66,18 @@ describe("multiCardAllowedCounts", () => {
 describe("multiCardGrid", () => {
   it("puts the larger share along the long edge", () => {
     // Portrait-like sheet (height >= width).
+    expect(multiCardGrid(1, 210, 297)).toEqual({ cols: 1, rows: 1 });
     expect(multiCardGrid(2, 210, 297)).toEqual({ cols: 1, rows: 2 });
+    expect(multiCardGrid(3, 210, 297)).toEqual({ cols: 2, rows: 2 });
     expect(multiCardGrid(4, 210, 297)).toEqual({ cols: 2, rows: 2 });
+    expect(multiCardGrid(5, 210, 297)).toEqual({ cols: 2, rows: 3 });
     expect(multiCardGrid(6, 210, 297)).toEqual({ cols: 2, rows: 3 });
     // Landscape-like sheet.
+    expect(multiCardGrid(1, 297, 210)).toEqual({ cols: 1, rows: 1 });
     expect(multiCardGrid(2, 297, 210)).toEqual({ cols: 2, rows: 1 });
+    expect(multiCardGrid(3, 297, 210)).toEqual({ cols: 2, rows: 2 });
     expect(multiCardGrid(4, 297, 210)).toEqual({ cols: 2, rows: 2 });
+    expect(multiCardGrid(5, 297, 210)).toEqual({ cols: 3, rows: 2 });
     expect(multiCardGrid(6, 297, 210)).toEqual({ cols: 3, rows: 2 });
     // A square sheet counts as portrait-like.
     expect(multiCardGrid(2, 200, 200)).toEqual({ cols: 1, rows: 2 });
@@ -192,6 +198,28 @@ describe("computeNUpLayout", () => {
     const gapped = computeNUpLayout({ sheetWmm: 297, sheetHmm: 210, count: 4, gapMm: 5 });
     expect(gapped.cardWmm).toBe(146);
     expect(gapped.cardHmm).toBe(102.5);
+  });
+
+  it("supports custom counts with unused grid cells", () => {
+    for (const count of [1, 3, 5]) {
+      for (const [sheetWmm, sheetHmm] of [
+        [297, 210],
+        [210, 297],
+      ] as const) {
+        const layout = computeNUpLayout({ sheetWmm, sheetHmm, count });
+        expect(layout.cardsPerPage).toBe(count);
+        expect(layout.gridCols * layout.gridRows).toBeGreaterThanOrEqual(count);
+        expect(layout.scale).toBe(1);
+        expect(layout.gridCols * layout.cardWmm + (layout.gridCols - 1) * layout.gapMm).toBeCloseTo(
+          sheetWmm,
+          2,
+        );
+        expect(layout.gridRows * layout.cardHmm + (layout.gridRows - 1) * layout.gapMm).toBeCloseTo(
+          sheetHmm,
+          2,
+        );
+      }
+    }
   });
 
   it("clamps the gap so no card side drops below 20mm", () => {

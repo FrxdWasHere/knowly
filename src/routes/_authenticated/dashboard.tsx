@@ -176,7 +176,7 @@ function Widget({
       data-dashboard-panel={id}
       style={{ order: chrome.order }}
       className={cn(
-        "panel group relative min-w-0 p-5 transition-shadow sm:p-6",
+        "panel group relative min-w-0 p-4 transition-shadow",
         tone && BLOCK_TONES[tone],
         chrome.spanClass,
         // While dragging, the panel lets the pointer see through it so
@@ -186,7 +186,7 @@ function Widget({
         className,
       )}
     >
-      <div className="mb-4 flex items-center justify-between gap-2">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <button
             type="button"
@@ -670,24 +670,24 @@ function Dashboard() {
 
   return (
     <div className="dashboard-root">
-      <div className="panel anim-fade-up mb-5 flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+      <header className="panel anim-fade-up mb-4 flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between sm:p-5">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="shrink-0">
             {avatarUrl ? (
               <img
                 src={avatarUrl}
                 alt="Your avatar"
-                className="size-14 rounded-2xl border border-border object-cover shadow-sheet sm:size-16"
+                className="size-11 rounded-xl border border-border object-cover shadow-sheet sm:size-12"
               />
             ) : (
-              <span className="icon-tile size-14 bg-primary/10 text-2xl text-primary sm:size-16 sm:text-3xl">
+              <span className="icon-tile size-11 bg-primary/10 text-xl text-primary sm:size-12 sm:text-2xl">
                 {settings.avatarEmoji || "🌊"}
               </span>
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="eyebrow mb-2">{hello}</p>
-            <h1 className="break-words font-display text-3xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-4xl">
+            <p className="eyebrow mb-1">{hello}</p>
+            <h1 className="break-words font-display text-2xl font-bold leading-tight tracking-[-0.03em] sm:text-3xl">
               {todayTitle}
             </h1>
             {(() => {
@@ -701,7 +701,7 @@ function Dashboard() {
                 .filter(Boolean)
                 .join(" · ");
               return (
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{desc}</p>
+                <p className="mt-1.5 max-w-2xl text-xs leading-5 text-muted-foreground">{desc}</p>
               );
             })()}
           </div>
@@ -742,12 +742,12 @@ function Dashboard() {
               </Button>
             ) : null;
           return actionNode ? (
-            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:max-w-[45%] sm:justify-end">
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:max-w-[40%] lg:justify-end">
               {actionNode}
             </div>
           ) : null;
         })()}
-      </div>
+      </header>
 
       <div ref={gridRef} className="bento-grid items-start md:grid-cols-2 xl:grid-cols-12 stagger">
         {show("launcher") && (

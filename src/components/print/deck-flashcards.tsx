@@ -23,6 +23,10 @@ import { readableAccent } from "@/lib/print-colors";
 import { alphaCssColor } from "@/lib/chromium109-color-mix";
 import { displayAnswerLetter, seededShuffle, shuffleQuestionChoices } from "@/lib/question-display";
 import { isCardActive, isDue } from "@/lib/srs";
+import {
+  FLASHCARD_ATTEMPT_CODES,
+  FLASHCARD_ATTEMPT_NUMBERS,
+} from "@/lib/flashcard-attempt-tracker";
 import { mathRanges } from "@/lib/math";
 import {
   BLANK_TOKEN,
@@ -54,13 +58,14 @@ import {
   availableCardsPerPage,
   clampCardsPerPage,
   computeNUpLayout,
-  derivedMaxCardsPerPage,
-  flashcardBackOmitsExplanation,
   computeSheetLayout,
   cutLinePositions,
+  derivedMaxCardsPerPage,
+  flashcardBackOmitsExplanation,
   mirrorCellIndex,
   mmToPx,
   multiCardAllowedCounts,
+  normalizeMultiCardCount,
   paperDimsMm,
   sheetOrientationForDims,
   type CutLinePositions,
@@ -106,6 +111,8 @@ export interface DeckFlashcardsOptions {
   theme?: ExamTheme;
   palette?: ExamPaletteId | "theme";
   printStyle?: "design" | "friendly";
+  /** Use preset counts or a custom count on multi-card sheets. */
+  cardCountMode?: "preset" | "custom";
   fontScale?: PaperFontScale;
   /**
    * Word-style point size that wins over `fontScale` (and the paper base
@@ -138,15 +145,8 @@ export interface DeckFlashcardsOptions {
    */
   multiCard?: boolean;
   /**
-   * How the card size is chosen in multi-card mode. "derived" (the
-   * default) is the N-up model: the user picks the sheet and the count
-   * and the card size falls out of dividing the sheet, so the cards
-   * always tile it exactly. "custom" is the advanced escape hatch —
-   * the old independent card size (`cardPaper` / `customCardPaper` /
-   * `cardOrientation`), fit-clamped onto the sheet. Unset means
-   * derived; a derived save on a sheet too small to divide (A6/A7, a
-   * small custom sheet) falls back to the custom path so it still
-   * prints exactly as it did before the N-up model existed.
+   * Legacy saved card-size mode. Parsing maps old custom-size saves to
+   * `cardCountMode: "custom"`; new controls no longer expose card sizing.
    */
   cardSizeMode?: "derived" | "custom";
   /**
@@ -159,16 +159,16 @@ export interface DeckFlashcardsOptions {
   legacyPackGrid?: boolean;
   /** Sheet paper in multi-card mode (A4 default). */
   sheetPaper?: PaperSizeId;
-  /** Target flashcard size in custom card-size mode (A6 default). */
+  /** Legacy saved target size; retained only to read old custom-size saves. */
   cardPaper?: PaperSizeId;
-  /** User-defined card size, used when `cardPaper` is "custom". */
+  /** Legacy saved custom card dimensions. */
   customCardPaper?: CustomPaperSize;
-  /** Card orientation in custom card-size mode (landscape default). */
+  /** Legacy saved card orientation (landscape default). */
   cardOrientation?: PaperOrientation;
-  /** Cards on one sheet in multi-card mode (4 default). Preset chips
-   *  or any typed count: derived mode clamps it to what the sheet may
-   *  divide into, custom mode to what fits at true card size. At 6+
-   *  backs print the answer only (explanation omitted). */
+  /** Cards on one sheet (4 default). Preset mode normalises it onto
+   *  the sheet's preset counts; custom count mode accepts any typed
+   *  count up to the sheet's ceiling (`customCardsPerSheetLimit`).
+   *  At 6+ backs print the answer only (explanation omitted). */
   cardsPerPage?: number;
   /** Gap between cards on a multi-card sheet, in millimetres
    *  (0 default = edge-to-edge tiling; cut lines run down the centre
@@ -205,6 +205,7 @@ export const defaultDeckFlashcardsOptions: DeckFlashcardsOptions = {
   theme: "classic",
   palette: "theme",
   printStyle: "design",
+  cardCountMode: "preset",
   fontScale: "normal",
   subset: "all",
   typeFilter: "all",
@@ -502,9 +503,8 @@ export function flashcardSheetCount(
 }
 
 /* --------------------------------------------------------------------- *
- * Multi-card sheets — N-up imposition by default (sheet + count in,
- * card size derived), with the independent custom card size kept as
- * the advanced escape hatch.
+ * Multi-card sheets use the sheet and selected count to derive card
+ * dimensions. Independent card-size geometry remains for legacy saves.
  * --------------------------------------------------------------------- */
 
 /** True when the new sheet/card mode is on; old saves (no flag) stay single-card. */
@@ -551,14 +551,16 @@ export function resolveMultiCardMargins(options: DeckFlashcardsOptions): PrintMa
 }
 
 /**
- * The N-up counts a derived-mode save may offer, or null when the
- * save is not derived multi-card at all (single-card mode, or the
- * custom card-size escape hatch). An empty list means derived mode on
- * a sheet too small to divide — the layout then falls back to the
- * custom path so old A6/A7-sheet saves still print as they did.
+ * The N-up counts a preset-mode save may offer, or null when it uses
+ * a custom count or a legacy custom-card-size save.
  */
 function derivedMultiCardCounts(options: DeckFlashcardsOptions): number[] | null {
-  if (!isMultiCard(options) || options.cardSizeMode === "custom") return null;
+  if (
+    !isMultiCard(options) ||
+    options.cardCountMode === "custom" ||
+    options.cardSizeMode === "custom"
+  )
+    return null;
   return multiCardAllowedCounts(
     normalizeFlashcardsPaper(options.sheetPaper ?? "a4"),
     options.customPaper,
@@ -566,10 +568,36 @@ function derivedMultiCardCounts(options: DeckFlashcardsOptions): number[] | null
 }
 
 /**
- * The custom card-size geometry: sheet and card are independent sizes
- * and the requested count is clamped to what fits at true size. This
- * is the pre-N-up path, kept unchanged for the advanced escape hatch
- * (and as the derived fallback on sheets too small to divide).
+ * Highest custom (typed) count offered for a sheet: the sheet-area
+ * ceiling on a sheet eligible to divide (A5 ≈ 11, A4/Letter ≈ 23,
+ * A3/Legal hit the 24 cap); tiny sheets allow one card.
+ */
+export function customCardsPerSheetLimit(options: DeckFlashcardsOptions): number {
+  const sheetPaper = normalizeFlashcardsPaper(options.sheetPaper ?? "a4");
+  if (multiCardAllowedCounts(sheetPaper, options.customPaper).length === 0) return 1;
+  const sheet = paperDimsMm(sheetPaper, options.orientation ?? "portrait", options.customPaper);
+  return derivedMaxCardsPerPage(sheet.widthMm, sheet.heightMm);
+}
+
+/** Custom counts divide the sheet evenly; odd counts may leave one empty cell. */
+function resolveCustomCountLayout(options: DeckFlashcardsOptions): MultiCardSheetLayout {
+  const sheet = paperDimsMm(
+    normalizeFlashcardsPaper(options.sheetPaper ?? "a4"),
+    options.orientation ?? "portrait",
+    options.customPaper,
+  );
+  return computeNUpLayout({
+    sheetWmm: sheet.widthMm,
+    sheetHmm: sheet.heightMm,
+    count: clampCardsPerPage(options.cardsPerPage, customCardsPerSheetLimit(options)),
+    gapMm: options.cardGapMm ?? 0,
+  });
+}
+
+/**
+ * Legacy custom-size geometry: sheet and card are independent sizes,
+ * and the requested count is clamped to what fits at true size. Kept
+ * for saved options that explicitly request the old layout.
  */
 function resolveCustomCardLayout(options: DeckFlashcardsOptions): MultiCardSheetLayout {
   const sheet = paperDimsMm(
@@ -600,16 +628,16 @@ function resolveCustomCardLayout(options: DeckFlashcardsOptions): MultiCardSheet
 /**
  * The sheet/card geometry for a multi-card save, or null in single-card mode.
  * Normalises at use, so a save missing any new field still resolves to
- * the preset (A4 sheet, 4-up). Derived mode divides the sheet by the
- * normalised count — the cards tile it exactly, with any gap coming
- * out of the card size — unless the sheet is too small to divide, in
- * which case the custom path below prints the save exactly as the
- * pre-N-up model did. Custom mode is that path directly.
+ * the preset (A4 sheet, 4-up). Preset counts are normalised to the
+ * counts allowed by the selected sheet; custom count mode divides it
+ * by the entered count. A legacy custom-size save keeps its previous
+ * independent-card geometry.
  */
 export function resolveMultiCardLayout(
   options: DeckFlashcardsOptions,
 ): MultiCardSheetLayout | null {
   if (!isMultiCard(options)) return null;
+  if (options.cardCountMode === "custom") return resolveCustomCountLayout(options);
   const allowed = derivedMultiCardCounts(options);
   if (allowed !== null && allowed.length > 0) {
     const sheet = paperDimsMm(
@@ -620,10 +648,7 @@ export function resolveMultiCardLayout(
     return computeNUpLayout({
       sheetWmm: sheet.widthMm,
       sheetHmm: sheet.heightMm,
-      count: clampCardsPerPage(
-        options.cardsPerPage,
-        derivedMaxCardsPerPage(sheet.widthMm, sheet.heightMm),
-      ),
+      count: normalizeMultiCardCount(options.cardsPerPage, allowed),
       gapMm: options.cardGapMm ?? 0,
     });
   }
@@ -631,13 +656,16 @@ export function resolveMultiCardLayout(
 }
 
 /**
- * Preset per-page chips the sheet offers. Derived mode offers the
- * sheet's preset counts (none when the sheet is too small to divide,
- * even though such a save still prints via the custom fallback) —
- * the typed input beside them accepts any count up to the sheet
- * ceiling. Custom mode offers what fits the independent card size.
+ * Per-page counts the sheet can actually offer. Preset mode offers
+ * the sheet's preset chips, custom count mode offers every typed
+ * count from one through the sheet's ceiling, and a legacy
+ * custom-size save offers what fits its independent card size.
  */
 export function availableMultiCardCounts(options: DeckFlashcardsOptions): number[] {
+  if (!isMultiCard(options)) return [];
+  if (options.cardCountMode === "custom") {
+    return Array.from({ length: customCardsPerSheetLimit(options) }, (_, index) => index + 1);
+  }
   const allowed = derivedMultiCardCounts(options);
   if (allowed !== null) return allowed;
   const layout = resolveMultiCardLayout(options);
@@ -651,12 +679,19 @@ export function effectiveCardsPerPage(options: DeckFlashcardsOptions): number {
 }
 
 /**
- * True when the requested count had to be clamped down to fit the
- * sheet. Derived mode never reports a clamp — a typed count clamps
- * to the sheet ceiling and the card size absorbs the rest — so only
- * the custom path, where card size is fixed, reports one.
+ * True when a requested custom count exceeded the sheet's ceiling,
+ * or a legacy independent-card count had to be clamped to fit.
+ * Preset counts are normalised onto the sheet's preset options and
+ * never report a clamp.
  */
 export function multiCardCountWasClamped(options: DeckFlashcardsOptions): boolean {
+  if (options.cardCountMode === "custom") {
+    const requested =
+      typeof options.cardsPerPage === "number" && Number.isFinite(options.cardsPerPage)
+        ? Math.floor(options.cardsPerPage)
+        : 4;
+    return requested > customCardsPerSheetLimit(options);
+  }
   if (derivedMultiCardCounts(options) !== null) return false;
   const layout = resolveMultiCardLayout(options);
   if (!layout) return false;
@@ -1072,7 +1107,7 @@ function FlashcardLines({ count }: { count: number }) {
 
 function MetaLine({ question }: { question: Question }) {
   return (
-    <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground">
+    <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[0.83em] uppercase tracking-[0.14em] text-muted-foreground">
       <span style={{ color: "var(--exam-accent)" }}>{TYPE_LABELS[question.type]}</span>
       {question.difficulty && <span>{question.difficulty}</span>}
       {question.concept && (
@@ -1094,6 +1129,51 @@ function AnswerFallback({ question }: { question: Question }) {
     <p className="text-[1.05em] font-medium leading-snug">
       <MathText text={text.trim() ? text : "—"} />
     </p>
+  );
+}
+
+function RecallTracker() {
+  return (
+    <section
+      aria-label="Five-attempt recall tracker"
+      className="mt-2 shrink-0 flex flex-wrap items-center gap-2 border-t border-border pt-1"
+    >
+      <table
+        aria-label="Five numbered attempts with a box for each rating code"
+        className="shrink-0 border-collapse text-center text-[0.7em] leading-none"
+      >
+        <thead>
+          <tr>
+            {FLASHCARD_ATTEMPT_NUMBERS.map((attempt) => (
+              <th key={attempt} scope="col" className="h-5 w-7 border border-border font-semibold">
+                {attempt}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            {FLASHCARD_ATTEMPT_NUMBERS.map((attempt) => (
+              <td
+                key={attempt}
+                aria-label={`Attempt ${attempt} rating code`}
+                className="h-5 w-7 border border-border"
+              />
+            ))}
+          </tr>
+        </tbody>
+      </table>
+      <p className="min-w-0 flex-1 text-[0.61em] leading-tight text-muted-foreground">
+        <span className="font-semibold">Recall codes:</span>{" "}
+        {FLASHCARD_ATTEMPT_CODES.map(({ code, label, detail }, index) => (
+          <Fragment key={code}>
+            {index > 0 && " · "}
+            <span className="font-semibold">{code}</span> {label}
+            {detail && ` (${detail})`}
+          </Fragment>
+        ))}
+      </p>
+    </section>
   );
 }
 
@@ -1377,7 +1457,7 @@ function BackBody({
 
       {!omitExplanation && question.explanation && (
         <div className="mt-4">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <p className="text-[0.87em] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             Explanation
           </p>
           <p className="mt-1 leading-relaxed">
@@ -1387,7 +1467,7 @@ function BackBody({
       )}
       {!omitExplanation && question.tutor?.whyCorrect && (
         <div className="mt-3">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <p className="text-[0.87em] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             Why this is right
           </p>
           <p className="mt-1 leading-relaxed">
@@ -1425,7 +1505,7 @@ function FlashcardFace({
   return (
     <div
       data-flashcard-face
-      className="relative h-full overflow-hidden"
+      className="relative flex h-full flex-col overflow-hidden"
       style={{
         fontSize: fontPx,
         fontFamily: "var(--document-body-font)",
@@ -1441,48 +1521,51 @@ function FlashcardFace({
         paddingTop: 5,
       }}
     >
-      <div className="flex items-baseline justify-between gap-3">
-        <p
-          className="text-[10px] font-semibold uppercase tracking-[0.2em]"
-          style={{ color: "var(--exam-accent)" }}
+      <section className="min-h-0 flex-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <p
+            className="text-[0.87em] font-semibold uppercase tracking-[0.2em]"
+            style={{ color: "var(--exam-accent)" }}
+          >
+            Card {side.questionIndex + 1} of {totalCards} · {isFront ? "Front" : "Back"}
+          </p>
+          <p className="min-w-0 truncate text-[0.87em] text-muted-foreground">{deck.title}</p>
+        </div>
+        <div
+          className="mb-4 mt-2"
+          style={{ borderTop: "1px solid var(--exam-accent)" }}
+          aria-hidden
+        />
+        <span
+          className="paper-accent inline-block rounded-full px-2.5 py-1 text-[0.87em] font-bold uppercase tracking-[0.14em]"
+          style={{ backgroundColor: "var(--exam-accent)", color: "#ffffff" }}
         >
-          Card {side.questionIndex + 1} of {totalCards} · {isFront ? "Front" : "Back"}
-        </p>
-        <p className="min-w-0 truncate text-[10px] text-muted-foreground">{deck.title}</p>
-      </div>
-      <div
-        className="mb-4 mt-2"
-        style={{ borderTop: "1px solid var(--exam-accent)" }}
-        aria-hidden
-      />
-      <span
-        className="paper-accent inline-block rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em]"
-        style={{ backgroundColor: "var(--exam-accent)", color: "#ffffff" }}
-      >
-        {isFront ? "Front" : "Answer"}
-      </span>
-      {isFront ? (
-        <p className="mt-3 text-[1.15em] font-medium leading-snug">
-          <MathText text={side.question.question} />
-        </p>
-      ) : side.question.type === "fill-blank" || side.question.type === "word-bank" ? (
-        // The back body already renders the prompt with its blanks
-        // filled, so the full question above it would just duplicate
-        // it and squeeze the explanation.
-        <></>
-      ) : (
-        // Backs carry a short prompt line, not the full question —
-        // the answer and explanation need the room (#37).
-        <p className="mt-3 text-[0.95em] leading-snug text-muted-foreground">
-          <MathText text={backPrompt(side.question.question)} />
-        </p>
-      )}
-      <MetaLine question={side.question} />
-      {isFront ? (
-        <FrontBody side={side} />
-      ) : (
-        <BackBody side={side} omitExplanation={flashcardBackOmitsExplanation(cardsPerPage)} />
-      )}
+          {isFront ? "Front" : "Answer"}
+        </span>
+        {isFront ? (
+          <p className="mt-3 text-[1.15em] font-medium leading-snug">
+            <MathText text={side.question.question} />
+          </p>
+        ) : side.question.type === "fill-blank" || side.question.type === "word-bank" ? (
+          // The back body already renders the prompt with its blanks
+          // filled, so the full question above it would just duplicate
+          // it and squeeze the explanation.
+          <></>
+        ) : (
+          // Backs carry a short prompt line, not the full question —
+          // the answer and explanation need the room (#37).
+          <p className="mt-3 text-[0.95em] leading-snug text-muted-foreground">
+            <MathText text={backPrompt(side.question.question)} />
+          </p>
+        )}
+        <MetaLine question={side.question} />
+        {isFront ? (
+          <FrontBody side={side} />
+        ) : (
+          <BackBody side={side} omitExplanation={flashcardBackOmitsExplanation(cardsPerPage)} />
+        )}
+      </section>
+      {isFront && <RecallTracker />}
     </div>
   );
 }
@@ -1523,6 +1606,7 @@ function FlashcardSheet({
   cutGuides,
   margins,
   accentHex,
+  brandStripe,
 }: {
   deck: Deck;
   /** The sheet plan: grid cells in reading order (null = empty cell). */
@@ -1543,6 +1627,7 @@ function FlashcardSheet({
    * print pinning still applies.
    */
   accentHex: string;
+  brandStripe: boolean;
   /**
    * Per-side content margins, already resolved to four sides in mm.
    * Legacy sheets apply them as sheet padding; multi-card sheets
@@ -1722,10 +1807,12 @@ function FlashcardSheet({
                         // which drops color-mix() declarations whole;
                         // the raw mix remains the fallback when the
                         // accent cannot be parsed.
-                        background: `linear-gradient(90deg, var(--exam-accent), ${
-                          alphaCssColor(accentHex, 28) ??
-                          "color-mix(in srgb, var(--exam-accent) 28%, transparent)"
-                        })`,
+                        background: brandStripe
+                          ? "var(--document-brand-stripe)"
+                          : `linear-gradient(90deg, var(--exam-accent), ${
+                              alphaCssColor(accentHex, 28) ??
+                              "color-mix(in srgb, var(--exam-accent) 28%, transparent)"
+                            })`,
                       }}
                     />
                     {cutGuides && <CutGuideOverlay />}
@@ -1838,32 +1925,22 @@ export function DeckFlashcardsPaper({
    */
   now?: number;
 }) {
-  // Multi-card mode prints on the SHEET paper; single-card mode prints
-  // on the card paper itself, as before. The base type size follows
-  // the card: a derived N-up card sizes its type from its derived
-  // millimetres, a custom card from its named paper (the fallback on
-  // a sheet too small to divide is the custom path, type included, so
-  // those saves print exactly as they did).
+  // Multi-card mode prints on the SHEET paper; type size follows the
+  // actual card dimensions produced by its selected count and layout.
   const multi = isMultiCard(options);
   const paper = normalizeFlashcardsPaper(options.paper);
   const dims = multi
     ? multiCardSheetDims(options)
     : getPaperDims(paper, options.orientation, options.customPaper);
   const layout = multi ? resolveMultiCardLayout(options) : null;
-  const derivedCounts = derivedMultiCardCounts(options);
-  const fontPx =
-    layout && derivedCounts !== null && derivedCounts.length > 0
-      ? flashcardFontPxForCardMm(
-          layout.renderedCardWmm,
-          layout.renderedCardHmm,
-          options.fontScale,
-          options.fontSizePt,
-        )
-      : flashcardFontPx(
-          multi ? normalizeFlashcardsPaper(options.cardPaper ?? "a6") : paper,
-          options.fontScale,
-          options.fontSizePt,
-        );
+  const fontPx = layout
+    ? flashcardFontPxForCardMm(
+        layout.renderedCardWmm,
+        layout.renderedCardHmm,
+        options.fontScale,
+        options.fontSizePt,
+      )
+    : flashcardFontPx(paper, options.fontScale, options.fontSizePt);
   const skin = paperThemeVars(options.theme, options.palette, deck.color);
 
   /* Same legibility probe as CoursePaper: measure the accent against white
@@ -1973,6 +2050,7 @@ export function DeckFlashcardsPaper({
                 }
                 cutGuides={options.cutGuides ?? false}
                 accentHex={paperAccent ?? skin.accent}
+                brandStripe={skin.theme.id === "classic" && options.printStyle !== "friendly"}
               />
               {dataUrl ? (
                 <div

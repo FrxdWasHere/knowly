@@ -96,6 +96,8 @@ export const PRINT_SHEET_CUSTOM_PROPERTIES = [
   "--document-highlight",
   "--document-highlight-ink",
   "--document-accent-2",
+  "--document-brand-lemon",
+  "--document-brand-stripe",
   "--document-rule-width",
   "--document-shadow",
   "--document-mono-font",

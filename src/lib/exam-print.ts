@@ -103,7 +103,7 @@ export const EXAM_THEMES: {
   {
     id: "classic",
     label: "Classic — Paper & Ink",
-    description: "Knowly neo-brutalist: warm paper, espresso ink, coral and grape blocks",
+    description: "Landing-inspired paper, bold ink, and coral, lemon, and grape color blocks",
     accent: "#c1282e",
     soft: "#fbeae8",
     border: "#1b1610",

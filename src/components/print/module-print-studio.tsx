@@ -234,10 +234,23 @@ export function ModulePrintStudio({
   const patchBaseRaw = usePrintBaseSync(
     options,
     setOptions,
-    { spacing: true, footerStyle: true, runningHeader: true, includeAnswerKey: true },
+    {
+      spacing: true,
+      footerStyle: true,
+      runningHeader: true,
+      includeAnswerKey: true,
+      columns: true,
+    },
     true,
     // Theme follows settings.documentTheme on open — see course studio.
-    { spacing: true, footerStyle: true, runningHeader: true, includeAnswerKey: true, theme: false },
+    {
+      spacing: true,
+      footerStyle: true,
+      runningHeader: true,
+      includeAnswerKey: true,
+      columns: true,
+      theme: false,
+    },
   );
   const patchBase = (partial: Parameters<typeof patchBaseRaw>[0]) => {
     patchBaseRaw(partial);
@@ -268,6 +281,7 @@ export function ModulePrintStudio({
           typeface: options.typeface,
           spacing: options.spacing,
           footerStyle: options.footerStyle,
+          columns: options.columns,
           includeTitlePage: options.includeTitlePage,
           heroLayout: options.heroLayout,
           includeAnswerKey: options.includeAnswerKey,
@@ -361,6 +375,7 @@ export function ModulePrintStudio({
                 footerStyle: true,
                 runningHeader: true,
                 includeAnswerKey: true,
+                columns: true,
               }}
             />
             <div className="panel space-y-5 p-6">
@@ -410,7 +425,7 @@ export function ModulePrintStudio({
                 </div>
                 <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                   Two columns flows the lesson into a dense newspaper-style layout — same content,
-                  about half the pages. Word export stays single-column.
+                  about half the pages, in Word export too (the title stays full-width).
                 </p>
                 {options.paper === "custom" && (
                   <div className="mt-3">

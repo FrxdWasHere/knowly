@@ -181,22 +181,47 @@ describe("grid math — derived N-up divides the sheet; custom sizes are indepen
     expect(availableMultiCardCounts({ ...MULTI, cardSizeMode: "custom" })).toEqual([1, 2, 4]);
   });
 
-  it("derived mode honours any typed count, clamped to the sheet ceiling", () => {
-    // Preset chips stay 4/6 on A4, but a typed count is honoured as-is.
-    expect(availableMultiCardCounts(MULTI)).toEqual([4, 6]);
-    expect(effectiveCardsPerPage({ ...MULTI, cardsPerPage: 8 })).toBe(8);
-    expect(effectiveCardsPerPage({ ...MULTI, cardsPerPage: 5 })).toBe(5);
-    expect(effectiveCardsPerPage({ ...MULTI, cardsPerPage: 3 })).toBe(3);
-    expect(effectiveCardsPerPage({ ...MULTI, cardsPerPage: 1 })).toBe(1);
-    expect(effectiveCardsPerPage({ ...MULTI, cardsPerPage: undefined })).toBe(4);
-    // Past the A4 ceiling (23) the count clamps; no clamp is reported,
-    // the card size absorbs it.
-    const over = { ...MULTI, cardsPerPage: 99 };
-    expect(resolveMultiCardLayout(over)!.cardsPerPage).toBe(23);
+  it("derived mode normalises the count onto the sheet's counts and never reports a clamp", () => {
+    // A4 offers 4 or 6; a saved 12 lands on the nearest, 6 — the card
+    // size absorbs it, so nothing was clamped to fit.
+    const over = { ...MULTI, cardsPerPage: 12 };
+    expect(resolveMultiCardLayout(over)!.cardsPerPage).toBe(6);
     expect(multiCardCountWasClamped(over)).toBe(false);
-    const eight = resolveMultiCardLayout({ ...MULTI, cardsPerPage: 8 })!;
-    expect(eight.gridCols).toBe(4);
-    expect(eight.gridRows).toBe(2);
+    expect(availableMultiCardCounts(MULTI)).toEqual([4, 6]);
+    // Nearest wins, ties go larger: 5 → 6, 3 → 4, 1 → 4.
+    expect(effectiveCardsPerPage({ ...MULTI, cardsPerPage: 5 })).toBe(6);
+    expect(effectiveCardsPerPage({ ...MULTI, cardsPerPage: 3 })).toBe(4);
+    expect(effectiveCardsPerPage({ ...MULTI, cardsPerPage: 1 })).toBe(4);
+    expect(effectiveCardsPerPage({ ...MULTI, cardsPerPage: undefined })).toBe(4);
+  });
+
+  it("custom count mode divides the sheet by the requested count and leaves empty cells", () => {
+    const options = { ...MULTI, cardCountMode: "custom" as const, cardsPerPage: 5 };
+    const layout = resolveMultiCardLayout(options)!;
+    expect(layout).toMatchObject({
+      cardsPerPage: 5,
+      gridCols: 3,
+      gridRows: 2,
+      renderedCardWmm: 99,
+      renderedCardHmm: 105,
+    });
+    // Custom counts run to the sheet ceiling (A4: 23), not the
+    // largest preset — a typed 12 is honoured, 99 clamps and reports.
+    expect(availableMultiCardCounts(options)).toEqual(
+      Array.from({ length: 23 }, (_, index) => index + 1),
+    );
+    expect(multiCardCountWasClamped({ ...options, cardsPerPage: 12 })).toBe(false);
+    expect(multiCardCountWasClamped({ ...options, cardsPerPage: 99 })).toBe(true);
+
+    const smallSheet = { ...options, sheetPaper: "a6" as const, cardsPerPage: 5 };
+    expect(resolveMultiCardLayout(smallSheet)?.cardsPerPage).toBe(1);
+    expect(availableMultiCardCounts(smallSheet)).toEqual([1]);
+    expect(multiCardCountWasClamped(smallSheet)).toBe(true);
+
+    const [frontSheet] = buildFlashcardSheets(flashcardDeck(5), options);
+    expect(frontSheet?.cells).toHaveLength(6);
+    expect(frontSheet?.cells.filter(Boolean)).toHaveLength(5);
+    expect(frontSheet?.cells[5]).toBeNull();
   });
 
   it("margins never move the grid or shrink the cards — the layout is identical with or without them", () => {
@@ -246,10 +271,20 @@ describe("the A7/A6 gate bug — per-page is available on every sheet size in mu
     // the old 1×2 fit-clamp to 2 is gone in derived mode…
     expect(availableMultiCardCounts({ ...MULTI, sheetPaper: "letter" })).toEqual([4, 6]);
     expect(effectiveCardsPerPage({ ...MULTI, sheetPaper: "letter" })).toBe(4);
-    // …and a typed/saved 8 on A3 is honoured as-is.
+    // …and a saved 8 on A3 normalises to the nearest preset, 6, in
+    // preset mode — while custom count mode honours it as typed.
     expect(
       effectiveCardsPerPage({
         ...MULTI,
+        sheetPaper: "a3",
+        orientation: "portrait",
+        cardsPerPage: 8,
+      }),
+    ).toBe(6);
+    expect(
+      effectiveCardsPerPage({
+        ...MULTI,
+        cardCountMode: "custom",
         sheetPaper: "a3",
         orientation: "portrait",
         cardsPerPage: 8,
@@ -638,6 +673,16 @@ describe("font — a tile reads at the single-card size, never a grid scale", ()
     // Margins inset the content — they never shrink the type.
     expect(markup).toContain("font-size:11.5px");
     expect(markup).not.toContain("font-size:8.05px");
+  });
+
+  it("custom counts size type from their derived card dimensions", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={flashcardDeck(2)}
+        options={{ ...MULTI, cardCountMode: "custom", cardsPerPage: 2 }}
+      />,
+    );
+    expect(markup).toContain("font-size:12.5px");
   });
 });
 
@@ -1092,9 +1137,19 @@ describe("tiled design — every tile keeps the single-card design", () => {
     }
   });
 
-  it("the tile bar is the sheet bar: the same accent gradient, on every tile", () => {
+  it("classic tiles use the same landing color stripe on every tile", () => {
     const markup = renderToStaticMarkup(
       <DeckFlashcardsPaper deck={flashcardDeck(4)} options={{ ...MULTI, cutGuides: false }} />,
+    );
+    expect(countMatches(markup, /background:var\(--document-brand-stripe\)/g)).toBe(8);
+  });
+
+  it("alternate themes keep the accent gradient on every tile", () => {
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper
+        deck={flashcardDeck(4)}
+        options={{ ...MULTI, theme: "module", cutGuides: false }}
+      />,
     );
     expect(countMatches(markup, /linear-gradient\(90deg, var\(--exam-accent\)/g)).toBe(8);
   });
@@ -1364,9 +1419,18 @@ describe("derived N-up resolution — counts by sheet, fallback for small sheets
     expect(availableMultiCardCounts({ ...MULTI, sheetPaper: "a3" })).toEqual([4, 6]);
     expect(availableMultiCardCounts({ ...MULTI, sheetPaper: "a6" })).toEqual([]);
     expect(availableMultiCardCounts({ ...MULTI, sheetPaper: "a7" })).toEqual([]);
-    // Preset chips on A5 stay [2], but a typed 4 is honoured now.
-    expect(effectiveCardsPerPage({ ...MULTI, sheetPaper: "a5", cardsPerPage: 4 })).toBe(4);
-    const a5 = resolveMultiCardLayout({ ...MULTI, sheetPaper: "a5", cardsPerPage: 2 })!;
+    // Preset chips on A5 stay [2] and a preset 4 normalises to 2;
+    // a custom typed 4 on A5 is honoured (ceiling 11).
+    expect(effectiveCardsPerPage({ ...MULTI, sheetPaper: "a5", cardsPerPage: 4 })).toBe(2);
+    expect(
+      effectiveCardsPerPage({
+        ...MULTI,
+        cardCountMode: "custom",
+        sheetPaper: "a5",
+        cardsPerPage: 4,
+      }),
+    ).toBe(4);
+    const a5 = resolveMultiCardLayout({ ...MULTI, sheetPaper: "a5", cardsPerPage: 4 })!;
     expect(a5.renderedCardWmm).toBe(105);
     expect(a5.renderedCardHmm).toBe(148);
   });
@@ -1461,7 +1525,7 @@ describe("cut-guide overlay and accent bar — on the card edge, never over the 
   });
 });
 
-describe("studio — Multi-card sheets on every paper size, legacy option gone", () => {
+describe("studio — Multi-card sheets on every paper size", () => {
   const PAPERS = ["a7", "a6", "a5", "a4", "a3", "letter", "legal", "b5", "custom"] as const;
 
   /** Render the studio with a saved options object (as localStorage would hold it). */
@@ -1489,9 +1553,9 @@ describe("studio — Multi-card sheets on every paper size, legacy option gone",
     for (const sheetPaper of PAPERS) {
       const markup = studioMarkup({
         ...MULTI,
-        // The Card size control is the custom escape hatch's; derived
-        // mode derives it from the sheet and count instead.
+        // The custom count control remains available across sheet sizes.
         cardSizeMode: "custom",
+        cardCountMode: "custom",
         sheetPaper,
         orientation: "landscape",
         ...(sheetPaper === "custom"
@@ -1501,8 +1565,8 @@ describe("studio — Multi-card sheets on every paper size, legacy option gone",
       // The group itself, and every control in it — never gated by paper.
       expect(markup).toContain("Sheet paper");
       expect(markup).toContain("Multiple cards per sheet");
-      expect(markup).toContain("Card size");
-      expect(markup).toContain("Cards per page");
+      expect(markup).toContain("Custom card count");
+      expect(markup).toContain("Custom cards per sheet");
       expect(markup).toContain("Gap between cards");
       expect(markup).toContain("Double-sided flip");
       // …and the sheet actually renders behind it.
@@ -1536,18 +1600,22 @@ describe("studio — Multi-card sheets on every paper size, legacy option gone",
     expect(markup).toContain("Cards per sheet");
     expect(markup).toContain("4 per sheet");
     expect(markup).not.toContain("1 per sheet");
+    // Preset mode is chips only — the typable custom input lives
+    // behind the custom-count toggle, never duplicated beside them.
+    expect(markup).not.toContain("Custom cards per sheet");
   });
 
-  it("a custom card size shows its own control", () => {
+  it("a custom count shows a numeric count control instead of card-size controls", () => {
     const markup = studioMarkup({
       ...MULTI,
-      cardSizeMode: "custom",
+      cardSizeMode: "derived",
+      cardCountMode: "custom",
       sheetPaper: "a4",
-      cardPaper: "custom",
-      customCardPaper: { width: 100, height: 140, unit: "mm" },
-      cardOrientation: "portrait",
+      cardsPerPage: 5,
     });
-    expect(markup).toContain("Custom card size");
+    expect(markup).toContain("Custom card count");
+    expect(markup.split("Custom cards per sheet")).toHaveLength(2);
+    expect(markup).not.toContain("Card size");
     expect(markup).toContain("multi-card-sheet");
   });
 });
@@ -1580,15 +1648,16 @@ describe("CodeRabbit review regressions", () => {
       }),
     );
     expect(differentCard.cardSizeMode).toBe("custom");
+    expect(differentCard.cardCountMode).toBe("custom");
     expect(differentCard.legacyPackGrid).toBe(true);
     expect(resolveMultiCardLayout(differentCard)).toMatchObject({
       cardsPerPage: 4,
-      renderedCardWmm: 105,
-      renderedCardHmm: 74,
+      renderedCardWmm: 148.5,
+      renderedCardHmm: 105,
     });
   });
 
-  it("preserves legacy placement for migrated custom layouts, not user-chosen custom", () => {
+  it("migrates legacy custom-size saves to custom count while preserving their count", () => {
     const migrated = parseDeckFlashcardsOptions(
       JSON.stringify({
         multiCard: true,
@@ -1601,23 +1670,53 @@ describe("CodeRabbit review regressions", () => {
         cardGapMm: 0,
       }),
     );
-    expect(migrated).toMatchObject({ cardSizeMode: "custom", legacyPackGrid: true });
+    expect(migrated).toMatchObject({
+      cardSizeMode: "custom",
+      cardCountMode: "custom",
+      cardsPerPage: 2,
+      legacyPackGrid: true,
+    });
     expect(resolveMultiCardLayout(migrated)).toMatchObject({
-      gridCols: 2,
+      cardsPerPage: 2,
+      gridCols: 1,
       gridRows: 2,
-      offsetXmm: 15,
-      offsetYmm: 38.5,
+      renderedCardWmm: 210,
+      renderedCardHmm: 148.5,
     });
 
-    const userChosen = parseDeckFlashcardsOptions(
-      JSON.stringify({ ...migrated, legacyPackGrid: false }),
+    const savedCustomCount = parseDeckFlashcardsOptions(
+      JSON.stringify({ ...migrated, cardCountMode: "custom", cardsPerPage: 5 }),
     );
-    expect(resolveMultiCardLayout(userChosen)).toMatchObject({
+    expect(savedCustomCount.cardsPerPage).toBe(5);
+    expect(resolveMultiCardLayout(savedCustomCount)).toMatchObject({
+      cardsPerPage: 5,
       gridCols: 2,
-      gridRows: 1,
-      offsetXmm: 15,
-      offsetYmm: 93.5,
+      gridRows: 3,
     });
+
+    expect(
+      parseDeckFlashcardsOptions(
+        JSON.stringify({
+          multiCard: true,
+          cardCountMode: "custom",
+          cardSizeMode: "derived",
+          sheetPaper: "a5",
+          cardsPerPage: 5,
+        }),
+      ),
+    ).toMatchObject({ cardCountMode: "custom", cardsPerPage: 5 });
+
+    const undersizedPreset = parseDeckFlashcardsOptions(
+      JSON.stringify({
+        multiCard: true,
+        cardCountMode: "preset",
+        cardSizeMode: "derived",
+        sheetPaper: "a6",
+        cardsPerPage: 4,
+      }),
+    );
+    expect(undersizedPreset).toMatchObject({ cardCountMode: "custom", cardsPerPage: 1 });
+    expect(resolveMultiCardLayout(undersizedPreset)?.cardsPerPage).toBe(1);
   });
 
   it("reads an IndexedDB-only v1 record through shared storage, with local fallback", async () => {
@@ -1693,13 +1792,20 @@ describe("typed cards per page + answer-only backs at 6+", () => {
     expect(six).not.toContain("Paris has been the capital");
     expect(six).not.toContain("Explanation");
     const eight = renderToStaticMarkup(
-      <DeckFlashcardsPaper deck={explainedDeck()} options={{ ...MULTI, cardsPerPage: 8 }} />,
+      <DeckFlashcardsPaper
+        deck={explainedDeck()}
+        options={{ ...MULTI, cardCountMode: "custom", cardsPerPage: 8 }}
+      />,
     );
     expect(eight).not.toContain("Paris has been the capital");
   });
 
   it("sheet plan chunks and mirrors backs at a typed count", () => {
-    const plans = buildFlashcardSheets(flashcardDeck(10), { ...MULTI, cardsPerPage: 8 });
+    const plans = buildFlashcardSheets(flashcardDeck(10), {
+      ...MULTI,
+      cardCountMode: "custom",
+      cardsPerPage: 8,
+    });
     // 8 + 2 fronts, each with its mirrored back sheet.
     expect(plans.map((plan) => plan.kind)).toEqual(["front", "back", "front", "back"]);
     expect(plans[0]!.cells.filter(Boolean)).toHaveLength(8);
@@ -1716,16 +1822,42 @@ describe("typed cards per page + answer-only backs at 6+", () => {
     );
     expect(four).toContain("Paris has been the capital");
     const eight = await documentXml(
-      await deckFlashcardsDocxBlob(explainedDeck(), { ...MULTI, cardsPerPage: 8 }),
+      await deckFlashcardsDocxBlob(explainedDeck(), {
+        ...MULTI,
+        cardCountMode: "custom",
+        cardsPerPage: 8,
+      }),
     );
     expect(eight).toContain("Paris");
     expect(eight).not.toContain("Paris has been the capital");
   });
 
   it("a saved typed count survives parsing, clamped to the sheet", () => {
-    const saved = JSON.stringify({ ...MULTI, cardsPerPage: 8 });
+    const custom = { ...MULTI, cardCountMode: "custom" as const };
+    const saved = JSON.stringify({ ...custom, cardsPerPage: 8 });
     expect(parseDeckFlashcardsOptions(saved).cardsPerPage).toBe(8);
-    const over = JSON.stringify({ ...MULTI, cardsPerPage: 99 });
+    const over = JSON.stringify({ ...custom, cardsPerPage: 99 });
     expect(parseDeckFlashcardsOptions(over).cardsPerPage).toBe(23);
+    // The same count in preset mode still normalises onto the chips.
+    const preset = JSON.stringify({ ...MULTI, cardsPerPage: 8 });
+    expect(parseDeckFlashcardsOptions(preset).cardsPerPage).toBe(6);
+  });
+
+  it("custom mode honours any typed count, clamped to the sheet ceiling", () => {
+    // Preset chips stay 4/6 on A4; custom mode takes the typed count.
+    expect(availableMultiCardCounts(MULTI)).toEqual([4, 6]);
+    const custom = { ...MULTI, cardCountMode: "custom" as const };
+    expect(effectiveCardsPerPage({ ...custom, cardsPerPage: 8 })).toBe(8);
+    expect(effectiveCardsPerPage({ ...custom, cardsPerPage: 5 })).toBe(5);
+    expect(effectiveCardsPerPage({ ...custom, cardsPerPage: 3 })).toBe(3);
+    expect(effectiveCardsPerPage({ ...custom, cardsPerPage: 1 })).toBe(1);
+    expect(effectiveCardsPerPage({ ...custom, cardsPerPage: undefined })).toBe(4);
+    // Past the A4 ceiling (23) the count clamps and reports it.
+    const over = { ...custom, cardsPerPage: 99 };
+    expect(resolveMultiCardLayout(over)!.cardsPerPage).toBe(23);
+    expect(multiCardCountWasClamped(over)).toBe(true);
+    const eight = resolveMultiCardLayout({ ...custom, cardsPerPage: 8 })!;
+    expect(eight.gridCols).toBe(4);
+    expect(eight.gridRows).toBe(2);
   });
 });

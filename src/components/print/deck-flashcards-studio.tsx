@@ -28,13 +28,12 @@ import {
   type CustomPaperSize,
   type PaperSizeId,
 } from "@/lib/print-options";
-import { EXAM_PALETTES, EXAM_THEMES } from "@/lib/exam-print";
+import { EXAM_PALETTES, EXAM_THEMES, resolveThemePalette } from "@/lib/exam-print";
 import {
   MAX_CARDS_PER_PAGE,
   clampCardsPerPage,
   computeNUpLayout,
   computeSheetLayout,
-  derivedMaxCardsPerPage,
   flashcardBackOmitsExplanation,
   multiCardAllowedCounts,
   normalizeMultiCardCount,
@@ -47,6 +46,7 @@ import { FontSizeDropdown } from "@/components/print/font-size-dropdown";
 import {
   DeckFlashcardsPaper,
   buildFlashcardSheets,
+  customCardsPerSheetLimit,
   defaultDeckFlashcardsOptions,
   defaultDuplexFlipFor,
   flashcardFontPx,
@@ -95,9 +95,8 @@ import { useKnowly } from "@/store/knowly";
  * Flashcards print, and export to Word (.docx) — front and back cards as
  * an editable two-column table, in the same order as print.
  * Feature 124 adds print subsets (due / missed / bookmarked / one type),
- * front-only / back-only, cut guides and multi-card sheets — a sheet
- * divided N-up (derived mode), with an exact custom card size as the
- * advanced escape hatch.
+ * front-only / back-only, cut guides and multi-card sheets — preset
+ * counts or a user-entered count divide the sheet into cards.
  * Feature 129 adds the Word (.docx) export.
  */
 
@@ -217,9 +216,10 @@ function Chip({
 }
 
 /**
- * Typable cards-per-page count beside the preset chips. The draft is
- * the only thing typing changes: the count commits on blur/Enter
- * (clamped to what the sheet / card size can hold), Escape reverts,
+ * Typable custom cards-per-sheet count (custom count mode's one
+ * input — preset mode keeps its chips, no second custom field). The
+ * draft is the only thing typing changes: the count commits on
+ * blur/Enter (clamped to the sheet's ceiling), Escape reverts,
  * and merely tabbing through commits nothing — so an untouched
  * effective value can never overwrite a larger requested count, and
  * intermediate keystrokes ("1" on the way to "12") never rebuild the
@@ -263,13 +263,12 @@ function CardsPerPageInput({
   };
   return (
     <label className="flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold text-muted-foreground focus-within:border-primary focus-within:outline-none focus-within:ring-4 focus-within:ring-primary/15">
-      <span>Custom</span>
       <input
         type="text"
         inputMode="numeric"
         pattern="[0-9]*"
         value={draft}
-        aria-label="Custom cards per page"
+        aria-label="Custom cards per sheet"
         aria-describedby={rangeId}
         aria-invalid={dirty && !valid}
         onFocus={() => setFocused(true)}
@@ -460,24 +459,39 @@ export function parseDeckFlashcardsOptions(raw: string | null): DeckFlashcardsOp
         cardSizeMode = layoutsMatchForMigration(oldLayout, derivedLayout) ? "derived" : "custom";
       }
     }
+    let cardCountMode: NonNullable<DeckFlashcardsOptions["cardCountMode"]> =
+      save.cardCountMode === "preset" || save.cardCountMode === "custom"
+        ? save.cardCountMode
+        : cardSizeMode === "custom"
+          ? "custom"
+          : "preset";
     const legacyPackGrid =
       multiCard && cardSizeMode === "custom" && (migratedFromV1 || save.legacyPackGrid === true);
-    // Derived mode is only meaningful on an eligible sheet: a save
-    // that pairs it with A6/A7 (or a too-small custom sheet) falls
-    // back to custom, which preserves the geometry it describes.
-    // Otherwise the count clamps to the sheet's typed-count ceiling,
-    // so state is valid before the first render.
+    // Preset counts are only meaningful on an eligible sheet: a save
+    // that pairs them with A6/A7 (or a too-small custom sheet) falls
+    // back to custom count mode for one card. A custom typed count
+    // clamps to the sheet's ceiling; a preset count normalises onto
+    // the sheet's preset set — either way state is valid before the
+    // first render.
     let normalizedCardsPerPage = cardsPerPage;
-    if (multiCard && cardSizeMode === "derived") {
+    if (multiCard && cardCountMode === "custom") {
+      normalizedCardsPerPage = clampCardsPerPage(
+        normalizedCardsPerPage,
+        customCardsPerSheetLimit({
+          ...defaults,
+          sheetPaper,
+          orientation,
+          customPaper,
+        }),
+      );
+    } else if (multiCard && cardSizeMode === "derived") {
       const allowed = multiCardAllowedCounts(sheetPaper, customPaper);
       if (allowed.length === 0) {
         cardSizeMode = "custom";
+        cardCountMode = "custom";
+        normalizedCardsPerPage = 1;
       } else {
-        const sheet = paperDimsMm(sheetPaper, orientation, customPaper);
-        normalizedCardsPerPage = clampCardsPerPage(
-          cardsPerPage,
-          derivedMaxCardsPerPage(sheet.widthMm, sheet.heightMm),
-        );
+        normalizedCardsPerPage = normalizeMultiCardCount(cardsPerPage, allowed);
       }
     }
     return {
@@ -536,6 +550,7 @@ export function parseDeckFlashcardsOptions(raw: string | null): DeckFlashcardsOp
       cutGuides: save.cutGuides === true,
       multiCard,
       cardSizeMode,
+      cardCountMode,
       legacyPackGrid,
       sheetPaper,
       cardPaper,
@@ -633,13 +648,13 @@ export async function readDeckFlashcardsOptionsRaw(
  * derived mode, long-edge flip, no margins (true size), cut guides
  * on. Also the default applied when multi-card mode is turned on, so
  * enabling it from an A6/A7 (or too-small custom) sheet bumps the
- * sheet to A4 instead of stranding derived mode on a sheet it cannot
- * divide. The A6 landscape card fields stay for the custom-card-size
- * escape hatch, which opens on the size the preset used to print.
+ * sheet to A4 instead of stranding preset counts on a sheet they
+ * cannot divide.
  */
 const MULTI_CARD_PRESET: Partial<DeckFlashcardsOptions> = {
   multiCard: true,
   cardSizeMode: "derived",
+  cardCountMode: "preset",
   legacyPackGrid: false,
   sheetPaper: "a4",
   orientation: "landscape",
@@ -681,6 +696,9 @@ export function DeckFlashcardsStudio({
     orientation: false,
     customPaper: false,
     margins: false,
+    // N-up grid geometry is the flashcard column layout; the flowing
+    // document columns base field does not apply to cut cards.
+    columns: false,
   } as const;
   const patchBaseRaw = usePrintBaseSync(
     options,
@@ -730,6 +748,9 @@ export function DeckFlashcardsStudio({
    * does not change when only the seed does. */
   const [drawAnnouncement, setDrawAnnouncement] = useState("");
   const [vectorWorking, setVectorWorking] = useState(false);
+  // PDF mode: vector (small/sharp) vs flattened printer-safe (one
+  // JPEG per sheet) for printers that crash on complex PDFs.
+  const [pdfMode, setPdfMode] = useState<"vector" | "flattened">("vector");
   const [vectorProgress, setVectorProgress] = useState<string | null>(null);
   const vectorAbortRef = useRef<AbortController | null>(null);
   /**
@@ -744,14 +765,11 @@ export function DeckFlashcardsStudio({
   // Normalise at use, so an old or corrupt saved paper still prints.
   const paper = normalizeFlashcardsPaper(options.paper);
   const multi = isMultiCard(options);
-  // Derived mode divides the sheet N-up; custom mode is the escape
-  // hatch with an exact card size. Unset means derived.
-  const cardSizeMode = options.cardSizeMode ?? "derived";
-  const derivedMode = multi && cardSizeMode === "derived";
-  const customCardMode = multi && cardSizeMode === "custom";
+  const customCountMode = multi && options.cardCountMode === "custom";
+  const presetCountMode = multi && !customCountMode;
   const sheetPaper = normalizeFlashcardsPaper(options.sheetPaper ?? "a4");
-  // Counts the current sheet may divide into; empty means multi-card
-  // is unavailable on it in derived mode (A6/A7, or a custom sheet
+  // Counts the current sheet may divide into; empty means preset counts
+  // are unavailable on it (A6/A7, or a custom sheet
   // smaller than A5).
   const sheetAllowedCounts = multiCardAllowedCounts(sheetPaper, options.customPaper);
   const sheetEligible = sheetAllowedCounts.length > 0;
@@ -914,6 +932,7 @@ export function DeckFlashcardsStudio({
     vectorAbortRef.current = controller;
     try {
       const { exportFlashcardsVectorPdf } = await import("@/lib/flashcard-vector-pdf");
+      const { theme, palette } = resolveThemePalette(options.theme, options.palette);
       const result = await exportFlashcardsVectorPdf({
         deckTitle: deck.title,
         sheets,
@@ -931,25 +950,41 @@ export function DeckFlashcardsStudio({
         marginsMm: multi
           ? resolveMultiCardMargins(options)
           : resolvePrintMargins(options.margins, options.marginMm, PRINT_MARGIN_DEFAULT_MM),
-        fontSizePt: flashcardFontPx(paper, options.fontScale, options.fontSizePt) * (72 / 96),
+        fontSizePt:
+          (multiLayout
+            ? flashcardFontPxForCardMm(
+                multiLayout.renderedCardWmm,
+                multiLayout.renderedCardHmm,
+                options.fontScale,
+                options.fontSizePt,
+              )
+            : flashcardFontPx(paper, options.fontScale, options.fontSizePt)) *
+          (72 / 96),
         cutGuides: options.cutGuides,
+        mode: pdfMode,
+        flattenedDpi: normalizePrintImageDpi(options.imageDpi),
+        brandStripe: options.theme === "classic" && options.printStyle !== "friendly",
+        brandStripeAccent: palette?.accent ?? theme.accent,
         signal: controller.signal,
-        onProgress: (done, total) => setVectorProgress(`Building PDF… ${done}/${total} sheets`),
+        onProgress: (done, total) =>
+          setVectorProgress(
+            `Building ${pdfMode === "flattened" ? "flattened" : "vector"} PDF… ${done}/${total} sheets`,
+          ),
       });
       if (result.download === "cancelled") {
-        toast.info("Vector PDF share cancelled — nothing was saved.");
+        toast.info("PDF share cancelled — nothing was saved.");
         return;
       }
       toast.success(
-        `Vector PDF ready: ${result.pages} pages, ${Math.max(1, Math.round(result.bytes / 1024))} KB. Print at 100% / actual size.` +
+        `${result.mode === "flattened" ? "Flattened printer-safe PDF" : "Vector PDF"} ready: ${result.pages} pages, ${Math.max(1, Math.round(result.bytes / 1024))} KB. Print at 100% / actual size.` +
           (result.notice ? ` Note: ${result.notice}.` : ""),
       );
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
-        toast.info("Vector PDF cancelled — nothing was downloaded.");
+        toast.info("PDF cancelled — nothing was downloaded.");
       } else {
         console.error("Vector PDF export failed:", error);
-        toast.error("Couldn't build the vector PDF — Print / Save as PDF still works.");
+        toast.error("Couldn't build the PDF — try the other PDF mode, or Print / Save as PDF.");
       }
     } finally {
       vectorAbortRef.current = null;
@@ -1023,6 +1058,7 @@ export function DeckFlashcardsStudio({
       "orientation",
       "multiCard",
       "cardSizeMode",
+      "cardCountMode",
       "sheetPaper",
       "cardPaper",
       "customPaper",
@@ -1042,48 +1078,48 @@ export function DeckFlashcardsStudio({
   };
 
   /**
-   * Sheet picker: in derived mode the count re-clamps against the
-   * new sheet's ceiling in the same patch, so state is never briefly
-   * invalid. An ineligible sheet keeps the count — the hint explains,
-   * and picking an eligible sheet (or custom card size) recovers.
+   * Sheet picker: preset counts re-normalise against the new sheet;
+   * custom counts clamp to its maximum in the same patch.
    */
   const patchSheetPaper = (sizeId: PaperSizeId) => {
     if (!multi) {
       patch({ paper: sizeId });
       return;
     }
-    if (!derivedMode) {
-      patch({ sheetPaper: sizeId });
+    if (customCountMode) {
+      const countLimit = customCardsPerSheetLimit({ ...options, sheetPaper: sizeId });
+      patch({
+        sheetPaper: sizeId,
+        cardsPerPage: Math.min(options.cardsPerPage ?? 4, countLimit),
+      });
       return;
     }
     const allowed = multiCardAllowedCounts(sizeId, options.customPaper);
-    const sheet = paperDimsMm(sizeId, options.orientation ?? "portrait", options.customPaper);
     patch({
       sheetPaper: sizeId,
       ...(allowed.length > 0
-        ? {
-            cardsPerPage: clampCardsPerPage(
-              options.cardsPerPage ?? 4,
-              derivedMaxCardsPerPage(sheet.widthMm, sheet.heightMm),
-            ),
-          }
+        ? { cardsPerPage: normalizeMultiCardCount(options.cardsPerPage ?? 4, allowed) }
         : {}),
     });
   };
 
   /** Custom sheet dims: same count re-normalisation as the sheet picker. */
   const patchCustomSheet = (customPaper: CustomPaperSize) => {
-    if (derivedMode && sheetPaper === "custom") {
+    if (customCountMode) {
+      const countLimit = customCardsPerSheetLimit({ ...options, customPaper });
+      patch({
+        customPaper,
+        cardsPerPage: Math.min(options.cardsPerPage ?? 4, countLimit),
+      });
+      return;
+    }
+    if (presetCountMode && sheetPaper === "custom") {
       const allowed = multiCardAllowedCounts("custom", customPaper);
-      const sheet = paperDimsMm("custom", options.orientation ?? "portrait", customPaper);
       patch({
         customPaper,
         ...(allowed.length > 0
           ? {
-              cardsPerPage: clampCardsPerPage(
-                options.cardsPerPage ?? 4,
-                derivedMaxCardsPerPage(sheet.widthMm, sheet.heightMm),
-              ),
+              cardsPerPage: normalizeMultiCardCount(options.cardsPerPage ?? 4, allowed),
             }
           : {}),
       });
@@ -1092,36 +1128,31 @@ export function DeckFlashcardsStudio({
     patch({ customPaper });
   };
 
-  /**
-   * The custom-card-size escape hatch. Switching back to derived on a
-   * sheet it cannot divide (A6/A7, too-small custom) bumps the sheet
-   * to A4 — the same recovery as enabling multi-card — rather than
-   * stranding derived mode with no valid count. The toggle's hint
-   * says so before the user commits.
-   */
-  const patchCardSizeMode = (toCustom: boolean) => {
+  /** Custom count mode divides the sheet into the requested number of cards. */
+  const patchCardCountMode = (toCustom: boolean) => {
     if (toCustom) {
-      patch({ cardSizeMode: "custom" });
-      return;
-    }
-    if (sheetEligible) {
-      const sheet = paperDimsMm(sheetPaper, options.orientation ?? "portrait", options.customPaper);
       patch({
+        cardCountMode: "custom",
         cardSizeMode: "derived",
-        cardsPerPage: clampCardsPerPage(
-          options.cardsPerPage ?? 4,
-          derivedMaxCardsPerPage(sheet.widthMm, sheet.heightMm),
-        ),
+        cardsPerPage: Math.min(options.cardsPerPage ?? 4, customCardsPerSheetLimit(options)),
       });
       return;
     }
-    const a4 = paperDimsMm("a4", options.orientation ?? "portrait", options.customPaper);
+    if (sheetEligible) {
+      patch({
+        cardCountMode: "preset",
+        cardSizeMode: "derived",
+        cardsPerPage: normalizeMultiCardCount(options.cardsPerPage ?? 4, sheetAllowedCounts),
+      });
+      return;
+    }
     patch({
+      cardCountMode: "preset",
       cardSizeMode: "derived",
       sheetPaper: "a4",
-      cardsPerPage: clampCardsPerPage(
+      cardsPerPage: normalizeMultiCardCount(
         options.cardsPerPage ?? 4,
-        derivedMaxCardsPerPage(a4.widthMm, a4.heightMm),
+        multiCardAllowedCounts("a4", options.customPaper),
       ),
     });
   };
@@ -1306,10 +1337,14 @@ export function DeckFlashcardsStudio({
                   variant="outline"
                   onClick={() => void handleExportVectorPdf()}
                   disabled={vectorWorking || filteredCards === 0}
-                  title="Fast vector PDF, print at 100% / actual size"
+                  title="PDF export, print at 100% / actual size. Flattened mode is one picture per sheet for printers that crash on complex PDFs."
                 >
                   <FileDown />{" "}
-                  {vectorWorking ? (vectorProgress ?? "Building PDF…") : "Vector PDF (fast)"}
+                  {vectorWorking
+                    ? (vectorProgress ?? "Building PDF…")
+                    : pdfMode === "flattened"
+                      ? "Flattened PDF (printer-safe)"
+                      : "Vector PDF (fast)"}
                 </Button>
                 <Button
                   size="lg"
@@ -1390,7 +1425,7 @@ export function DeckFlashcardsStudio({
                 value={options}
                 onPatch={patchBase}
                 scalePt={fontPxToPt(
-                  derivedMode && multiLayout
+                  multiLayout
                     ? flashcardFontPxForCardMm(
                         multiLayout.renderedCardWmm,
                         multiLayout.renderedCardHmm,
@@ -1404,6 +1439,7 @@ export function DeckFlashcardsStudio({
                   orientation: false,
                   customPaper: false,
                   margins: false,
+                  columns: false,
                 }}
               />
               <div className="panel space-y-5 p-6">
@@ -1428,19 +1464,17 @@ export function DeckFlashcardsStudio({
                         onClick={() => patchSheetPaper(size.id)}
                         label={size.label}
                         sub={size.sub}
-                        // Derived mode divides the sheet, and A6/A7
-                        // are card sizes, not sheets to divide. They
-                        // stay available in custom card mode (and as
-                        // single-card paper), just not here.
-                        disabled={derivedMode && (size.id === "a6" || size.id === "a7")}
+                        // Preset counts need A5 or larger. Custom count
+                        // mode still supports one card on smaller sheets.
+                        disabled={presetCountMode && (size.id === "a6" || size.id === "a7")}
                       />
                     ))}
                   </div>
-                  {derivedMode && (
+                  {presetCountMode && (
                     <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                       {sheetEligible
-                        ? "Multi-card sheets need A5 or larger — A6 and A7 are single-card sizes. A custom card size (below) can still use them as sheets."
-                        : "This sheet is too small to divide — multi-card needs A5 or larger. Pick a larger sheet, or use a custom card size below."}
+                        ? "Preset counts need A5 or larger. Custom count mode can use smaller sheets for one card."
+                        : "This sheet is too small for preset counts. Pick a larger sheet, or use custom count mode for one card."}
                     </p>
                   )}
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -1525,7 +1559,7 @@ export function DeckFlashcardsStudio({
                       Multiple cards per sheet
                       <span className="block text-[11px] text-muted-foreground">
                         Divide a sheet into equal cards you cut apart — fronts and backs print as
-                        aligned pairs. An exact custom card size is available too.
+                        aligned pairs. You can enter a custom card count too.
                       </span>
                     </span>
                     <Switch
@@ -1547,11 +1581,11 @@ export function DeckFlashcardsStudio({
                           A4 landscape · 4 per sheet
                         </Button>
                       </div>
-                      {derivedMode && (
+                      {presetCountMode && (
                         <>
                           <p className="eyebrow mt-4">Cards per sheet</p>
                           {multiCounts.length > 0 ? (
-                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
                               {multiCounts.map((n) => (
                                 <Chip
                                   key={n}
@@ -1560,14 +1594,6 @@ export function DeckFlashcardsStudio({
                                   label={`${n} per sheet`}
                                 />
                               ))}
-                              <CardsPerPageInput
-                                value={multiLayout.cardsPerPage}
-                                max={derivedMaxCardsPerPage(
-                                  multiLayout.sheetWmm,
-                                  multiLayout.sheetHmm,
-                                )}
-                                onChange={(cardsPerPage) => patch({ cardsPerPage })}
-                              />
                             </div>
                           ) : (
                             <p className="mt-1.5 text-[11px] leading-4 text-warning">
@@ -1577,91 +1603,46 @@ export function DeckFlashcardsStudio({
                           <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                             Card size: {formatMm(multiLayout.renderedCardWmm)} ×{" "}
                             {formatMm(multiLayout.renderedCardHmm)} mm ({multiLayout.gridCols} ×{" "}
-                            {multiLayout.gridRows} grid).
-                            {sheetEligible
-                              ? ` The sheet is divided evenly, so the card size follows the sheet and the count${
-                                  multiLayout.gapMm > 0
-                                    ? " — the gap below is taken out of each card"
-                                    : ""
-                                }.`
-                              : " Until the sheet is large enough to divide, cards keep the custom card size."}
+                            {multiLayout.gridRows} grid). The sheet is divided evenly, so the card
+                            size follows the sheet and count
+                            {multiLayout.gapMm > 0
+                              ? " — the gap below is taken out of each card."
+                              : "."}
                           </p>
                         </>
                       )}
                       <label className="mt-3 flex items-center justify-between gap-3 text-xs">
                         <span>
-                          Custom card size
+                          Custom card count
                           <span className="block text-[11px] text-muted-foreground">
-                            {customCardMode
-                              ? sheetEligible
-                                ? "Pick an exact card size instead of dividing the sheet."
-                                : "Pick an exact card size instead of dividing the sheet. Switching this off moves the sheet to A4, because multi-card needs A5 or larger."
-                              : "Advanced: pick an exact card size instead of dividing the sheet."}
+                            Choose any count that fits this sheet instead of the usual presets.
                           </span>
                         </span>
                         <Switch
-                          checked={customCardMode}
-                          onCheckedChange={patchCardSizeMode}
-                          aria-label="Custom card size"
+                          checked={customCountMode}
+                          onCheckedChange={patchCardCountMode}
+                          aria-label="Custom card count"
                         />
                       </label>
-                      {customCardMode && (
+                      {customCountMode && (
                         <>
-                          <p className="eyebrow mt-4">Card size</p>
-                          <div className="mt-1.5 flex flex-wrap gap-1.5">
-                            {PAPER_SIZE_OPTIONS.map((size) => (
-                              <Chip
-                                key={size.id}
-                                active={cardPaper === size.id}
-                                onClick={() => patch({ cardPaper: size.id })}
-                                label={size.label}
-                                sub={size.sub}
-                              />
-                            ))}
-                          </div>
-                          {cardPaper === "custom" && (
-                            <div className="mt-2">
-                              <p className="eyebrow">Custom card size</p>
-                              <div className="mt-1.5">
-                                <CustomPaperControl
-                                  value={options.customCardPaper ?? CUSTOM_PAPER_DEFAULT}
-                                  onChange={(customCardPaper) => patch({ customCardPaper })}
-                                />
-                              </div>
-                            </div>
-                          )}
-                          <div className="mt-2 flex flex-wrap gap-1.5">
-                            <Chip
-                              active={(options.cardOrientation ?? "landscape") === "portrait"}
-                              onClick={() => patch({ cardOrientation: "portrait" })}
-                              label="Cards portrait"
-                            />
-                            <Chip
-                              active={(options.cardOrientation ?? "landscape") === "landscape"}
-                              onClick={() => patch({ cardOrientation: "landscape" })}
-                              label="Cards landscape"
-                            />
-                          </div>
-                          <p className="eyebrow mt-4">Cards per page</p>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                            {multiCounts.map((n) => (
-                              <Chip
-                                key={n}
-                                active={multiLayout.cardsPerPage === n}
-                                onClick={() => patch({ cardsPerPage: n })}
-                                label={`${n} per page`}
-                              />
-                            ))}
+                          <div className="mt-3 flex items-center justify-between gap-3 text-xs">
+                            <span>
+                              Cards per sheet
+                              <span className="block text-[11px] text-muted-foreground">
+                                Maximum {customCardsPerSheetLimit(options)} on this sheet.
+                              </span>
+                            </span>
                             <CardsPerPageInput
                               value={multiLayout.cardsPerPage}
-                              max={Math.min(MAX_CARDS_PER_PAGE, multiLayout.maxFit)}
+                              max={customCardsPerSheetLimit(options)}
                               onChange={(cardsPerPage) => patch({ cardsPerPage })}
                             />
                           </div>
                           {multiClamped && (
                             <p className="mt-2 text-[11px] leading-4 text-warning">
-                              Only {multiLayout.maxFit} fit on this sheet — cards per page reduced
-                              to {multiLayout.maxFit}.
+                              Count reduced to {multiLayout.cardsPerPage}, the maximum for this
+                              sheet.
                             </p>
                           )}
                         </>
@@ -1689,8 +1670,8 @@ export function DeckFlashcardsStudio({
                       <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                         Space between cards on the sheet, so the cut has breathing room — the cut
                         lines run down the centre of the gap. None keeps the cards edge to edge.
-                        {derivedMode
-                          ? " In divided mode the gap comes out of the cards, so they print slightly smaller."
+                        {multi
+                          ? " The gap comes out of the cards, so they print slightly smaller."
                           : ""}
                       </p>
                       <p className="eyebrow mt-4">Double-sided flip</p>
@@ -1916,7 +1897,7 @@ export function DeckFlashcardsStudio({
                     <FontSizeDropdown
                       fontSizePt={options.fontSizePt}
                       scalePt={fontPxToPt(
-                        derivedMode && multiLayout
+                        multiLayout
                           ? flashcardFontPxForCardMm(
                               multiLayout.renderedCardWmm,
                               multiLayout.renderedCardHmm,
@@ -1974,7 +1955,7 @@ export function DeckFlashcardsStudio({
                       aria-label="Print as image (flattened)"
                     />
                   </label>
-                  {options.printAsImage && (
+                  {(options.printAsImage || pdfMode === "flattened") && (
                     <>
                       <p className="eyebrow mt-4">Image quality</p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -2001,6 +1982,31 @@ export function DeckFlashcardsStudio({
                       </p>
                     </>
                   )}
+                  <p className="eyebrow mt-4">PDF export mode</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <Chip
+                      active={pdfMode === "vector"}
+                      onClick={() => setPdfMode("vector")}
+                      label="Vector (small, sharp)"
+                    />
+                    <Chip
+                      active={pdfMode === "flattened"}
+                      onClick={() => setPdfMode("flattened")}
+                      label="Flattened (printer-safe)"
+                    />
+                  </div>
+                  <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                    {filteredSheets > 60 && pdfMode === "vector" ? (
+                      <span className="mb-1 block font-medium text-foreground">
+                        {filteredSheets} sheets: if your printer or Chrome crashes printing this,
+                        use Flattened — one picture per sheet, like converting pages to images.
+                      </span>
+                    ) : null}
+                    Flattened uses the image quality above ({options.imageDpi ?? 200} DPI) and
+                    system fonts — at {filteredSheets} sheets that can be tens of MB, so 150 DPI is
+                    the lightest printer-safe choice for huge decks. Vector keeps text selectable
+                    and the file tiny.
+                  </p>
                 </OptionGroup>
 
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface/50 p-3 font-mono text-[11px] leading-5 tabular-nums text-muted-foreground">
@@ -2010,10 +2016,8 @@ export function DeckFlashcardsStudio({
                         {PAPER_SIZE_OPTIONS.find((s) => s.id === sheetPaper)?.label} sheet (
                         {formatMm(multiLayout.sheetWmm)} × {formatMm(multiLayout.sheetHmm)} mm) ·{" "}
                         {multiLayout.cardsPerPage} per sheet
-                        {customCardMode
-                          ? ` · ${PAPER_SIZE_OPTIONS.find((s) => s.id === cardPaper)?.label} cards`
-                          : ""}{" "}
-                        · cards {formatMm(multiLayout.renderedCardWmm)} ×{" "}
+                        {customCountMode ? " · custom count" : ""} · cards{" "}
+                        {formatMm(multiLayout.renderedCardWmm)} ×{" "}
                         {formatMm(multiLayout.renderedCardHmm)} mm
                         {multiLayout.gapMm > 0
                           ? ` · ${formatMm(multiLayout.gapMm)} mm gap`

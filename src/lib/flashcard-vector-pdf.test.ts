@@ -113,6 +113,35 @@ describe("flashcard vector PDF edge cases", () => {
     expect(back).toContain("Blanks: Paris");
   });
 
+  it("includes the five-attempt recall tracker on the front", () => {
+    const lines = vectorSideLines({
+      kind: "front",
+      questionIndex: 0,
+      question: q({}),
+      display: q({}),
+    });
+
+    expect(lines).toContain("1 | 2 | 3 | 4 | 5");
+    expect(lines).toContain("[  ] | [  ] | [  ] | [  ] | [  ]");
+    expect(lines).toContain(
+      "Recall codes: A Again (wrong) · H Hard · G Good (right) · E Easy · S Solid (mastered)",
+    );
+    const back = vectorSideLines({
+      kind: "back",
+      questionIndex: 0,
+      question: q({}),
+      display: q({}),
+    });
+    expect(back.join("\n")).not.toContain("Recall codes:");
+  });
+
+  it("uses the brand stripe by default and allows the monochrome variant", async () => {
+    const branded = await exportBlob([sheet(q({}))]);
+    const monochrome = await exportBlob([sheet(q({}))], { brandStripe: false });
+
+    expect(branded.bytes).toBeGreaterThan(monochrome.bytes);
+  });
+
   it("extracts embeddable images and placeholders the rest", () => {
     const png =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC";
@@ -221,9 +250,54 @@ describe("flashcard vector PDF edge cases", () => {
         question: q({ question: "", options: [] }),
         display: q({ question: "", options: [] }),
       }).lines,
-    ).toEqual(["(blank card)"]);
+    ).toEqual([
+      "(blank card)",
+      "",
+      "1 | 2 | 3 | 4 | 5",
+      "[  ] | [  ] | [  ] | [  ] | [  ]",
+      "Recall codes: A Again (wrong) · H Hard · G Good (right) · E Easy · S Solid (mastered)",
+    ]);
     expect(plainText("a\u0000b\u202ec")).toBe("abc");
   });
+
+  it("flattened printer-safe mode: one JPEG per sheet, no fonts", async () => {
+    const sheets = [sheet(q({})), sheet(q({ question: "π 中文 😀" }))];
+    const result = await exportBlob(sheets, {
+      mode: "flattened",
+      flattenedDpi: 150,
+      rasterizeSheet: async () => ({
+        dataUrl:
+          "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCABAAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD7LooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//2Q==",
+        clippedFaces: 0,
+        placeholderImages: 0,
+      }),
+    });
+    expect(result.mode).toBe("flattened");
+    expect(result.pages).toBe(2);
+    expect(result.notice).toContain("flattened printer-safe PDF at 150 DPI");
+    const text = Buffer.from(await result.blob!.arrayBuffer()).toString("latin1");
+    expect(text).not.toContain("/FontFile");
+    expect((text.match(/\/Subtype \/Image/g) ?? []).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("flattened mode cancels and fails loudly without canvas", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      exportBlob([sheet(q({}))], { mode: "flattened", signal: controller.signal }),
+    ).rejects.toThrow();
+    await expect(exportBlob([sheet(q({}))], { mode: "flattened" })).rejects.toThrow(
+      /browser canvas/,
+    );
+  });
+
+  it("plan names only the symbol fonts actually needed", () => {
+    expect(vectorPdfEligibility([sheet(q({ question: "π?" }))]).symbolFontsNeeded).toEqual([
+      "KaTeXMath",
+    ]);
+    expect(vectorPdfEligibility([sheet(q({}))]).symbolFontsNeeded).toEqual([]);
+  });
+
   it("back lines are answer-only at 6+ per page, eligibility ignores omitted explanation", () => {
     const side = {
       kind: "back" as const,

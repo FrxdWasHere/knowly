@@ -143,7 +143,7 @@ export function CheatSheetPrintStudio({
   // about the paper, margins and sizes actually chosen. Null until the
   // sheet's first measurement lands.
   const [measuredFit, setMeasuredFit] = useState<CheatSheetMeasuredFit | null>(null);
-  const patchBase = usePrintBaseSync(printOptions, setPrintOptions, {});
+  const patchBase = usePrintBaseSync(printOptions, setPrintOptions, { columns: true });
 
   const handlePrint = () => {
     const previousTitle = document.title;
@@ -202,6 +202,7 @@ export function CheatSheetPrintStudio({
           theme: printOptions.theme,
           palette: printOptions.palette,
           printStyle: printOptions.printStyle,
+          columns: printOptions.columns,
         },
         undefined,
         warnings,
@@ -265,6 +266,7 @@ export function CheatSheetPrintStudio({
             onPatch={patchBase}
             scalePt={fontPxToPt(cheatSheetFontPx(printOptions.fontSize))}
             idPrefix="cheat-sheet"
+            capabilities={{ columns: true }}
           />
           <div className="panel space-y-5 p-6">
             {/* Phase 6 studio chrome: docked controls rail header.

@@ -26,6 +26,7 @@ import {
 import {
   CUSTOM_PAPER_DEFAULT,
   FOOTER_OPTIONS,
+  PAPER_COLUMN_OPTIONS,
   PAPER_SIZE_OPTIONS,
   PRINT_MARGIN_HALF_INCH_MM,
   SPACING_DEFAULT,
@@ -113,7 +114,13 @@ export function usePrintBaseSync<T extends object>(
     }
     // Only sync fields this studio supports in the base layer.
     for (const key of Object.keys(diff) as (keyof PrintBaseSettings)[]) {
-      const optIn = ["spacing", "footerStyle", "runningHeader", "includeAnswerKey"].includes(key);
+      const optIn = [
+        "spacing",
+        "footerStyle",
+        "runningHeader",
+        "includeAnswerKey",
+        "columns",
+      ].includes(key);
       if (optIn ? capsRef.current[key] !== true : capsRef.current[key] === false) {
         delete diff[key];
       }
@@ -325,6 +332,31 @@ export function PrintBasePanel({
             aria-label="Running header"
           />
         </label>
+      )}
+
+      {capabilities.columns && (
+        <div className="space-y-2">
+          <Label htmlFor={`${idPrefix}-base-columns`}>Columns</Label>
+          <Select
+            value={String(value.columns ?? 1)}
+            onValueChange={(v) => onPatch({ columns: v === "2" ? 2 : 1 })}
+          >
+            <SelectTrigger id={`${idPrefix}-base-columns`} className="min-h-11 w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PAPER_COLUMN_OPTIONS.map((c) => (
+                <SelectItem key={c.id} value={String(c.id)}>
+                  {c.label} · {c.sub}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-[11px] leading-4 text-muted-foreground">
+            Two columns flows the content newspaper-style; covers and section headings stay
+            full-width.
+          </p>
+        </div>
       )}
 
       {capabilities.includeAnswerKey && (

@@ -223,13 +223,26 @@ export function CoursePrintStudio({
   const patchBaseRaw = usePrintBaseSync(
     options,
     setOptions,
-    { spacing: true, footerStyle: true, runningHeader: true, includeAnswerKey: true },
+    {
+      spacing: true,
+      footerStyle: true,
+      runningHeader: true,
+      includeAnswerKey: true,
+      columns: true,
+    },
     true,
     // Theme follows settings.documentTheme on open (effect above): a
     // stale base theme must neither fight it nor be overwritten by the
     // revert diff. Picking a theme in either control still updates
     // base + documentTheme + options together.
-    { spacing: true, footerStyle: true, runningHeader: true, includeAnswerKey: true, theme: false },
+    {
+      spacing: true,
+      footerStyle: true,
+      runningHeader: true,
+      includeAnswerKey: true,
+      columns: true,
+      theme: false,
+    },
   );
   const patchBase = (partial: Parameters<typeof patchBaseRaw>[0]) => {
     patchBaseRaw(partial);
@@ -477,6 +490,7 @@ export function CoursePrintStudio({
                 footerStyle: true,
                 runningHeader: true,
                 includeAnswerKey: true,
+                columns: true,
               }}
             />
             <div className="panel space-y-5 p-6">
@@ -545,7 +559,7 @@ export function CoursePrintStudio({
                 <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                   The margins above are the margins that print — pick “Margins: None” when printing
                   and the paper art still runs edge to edge. Two columns flows the lessons into a
-                  dense newspaper-style layout; Word export stays single-column.
+                  dense newspaper-style layout, in Word export too (the cover stays full-width).
                 </p>
               </OptionGroup>
 
