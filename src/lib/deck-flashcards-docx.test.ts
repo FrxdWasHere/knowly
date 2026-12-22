@@ -143,6 +143,17 @@ describe("deckFlashcardsDocxBlob", () => {
     expect(xml).toContain("Tokyo");
   });
 
+  it("includes the five-attempt recall tracker in front cells", async () => {
+    const blob = await deckFlashcardsDocxBlob(allTypesDeck(), defaultDeckFlashcardsOptions);
+    const xml = await documentXml(blob);
+
+    expect(xml).toContain("1 | 2 | 3 | 4 | 5");
+    expect(xml).toContain("[  ] | [  ] | [  ] | [  ] | [  ]");
+    expect(xml).toContain("A Again (wrong)");
+    expect(xml).toContain("G Good (right)");
+    expect(xml).toContain("S Solid (mastered)");
+  });
+
   it("excludes paused cards, like print", async () => {
     const deck = allTypesDeck();
     const blob = await deckFlashcardsDocxBlob(

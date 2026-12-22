@@ -385,7 +385,7 @@ function AppearanceLab({ s }: { s: Settings }) {
   const motionOff = s.reducedMotion || s.potatoMode;
   const ThemeIcon = s.theme === "dark" ? Moon : s.theme === "system" ? Monitor : Sun;
   const themeLabel = s.theme === "dark" ? "Dark" : s.theme === "system" ? "System" : "Light";
-  const densityPad = s.density === "compact" ? "p-3" : s.density === "spacious" ? "p-6" : "p-4";
+  const densityPad = s.density === "compact" ? "p-2.5" : s.density === "spacious" ? "p-6" : "p-3";
   const densityGap =
     s.density === "compact" ? "gap-2" : s.density === "spacious" ? "gap-4" : "gap-3";
   const buttonH = s.buttonSize === "sm" ? 38 : s.buttonSize === "lg" ? 52 : 44;

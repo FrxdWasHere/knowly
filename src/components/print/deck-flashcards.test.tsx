@@ -947,6 +947,73 @@ describe("flashcard subsets and cut guides (#124)", () => {
   });
 });
 
+describe("flashcard recall tracker", () => {
+  it("scales labels and the recall legend with the card font-size setting", () => {
+    const deck = makeDeck([
+      makeQuestion({
+        id: "q-type-scale",
+        type: "flashcard",
+        question: "Capital of France?",
+        answer: "Paris",
+      }),
+    ]);
+    const renderWithScale = (fontScale: "small" | "large") =>
+      renderToStaticMarkup(
+        <DeckFlashcardsPaper
+          deck={deck}
+          options={{ ...defaultDeckFlashcardsOptions, fontScale }}
+        />,
+      );
+    const small = renderWithScale("small");
+    const large = renderWithScale("large");
+
+    expect(small).toContain("font-size:10.5px");
+    expect(large).toContain("font-size:12.5px");
+    expect(small).toContain("text-[0.87em]");
+    expect(small).toContain("text-[0.7em]");
+    expect(small).toContain("text-[0.61em]");
+    expect(small).not.toContain("text-[9.5px]");
+    expect(small).not.toContain("text-[8px]");
+    expect(small).not.toContain("text-[7px]");
+  });
+
+  it("prints a compact five-column tracker and code legend on fronts only", () => {
+    const deck = makeDeck([
+      makeQuestion({
+        id: "q-tracker",
+        type: "flashcard",
+        question: "Capital of France?",
+        answer: "Paris",
+      }),
+    ]);
+    const front = renderSide(deck, 0, "front");
+    const back = renderSide(deck, 0, "back");
+    const markup = renderToStaticMarkup(
+      <DeckFlashcardsPaper deck={deck} options={defaultDeckFlashcardsOptions} />,
+    );
+    const faceStart = markup.indexOf("data-flashcard-face");
+    const faceMarkup = markup.slice(faceStart);
+
+    expect(faceMarkup).toContain('class="relative flex h-full flex-col overflow-hidden"');
+    expect(faceMarkup).toMatch(
+      /<section class="min-h-0 flex-1">[\s\S]*?<\/section><section aria-label="Five-attempt recall tracker"/,
+    );
+    expect(front).toContain(
+      'class="mt-2 shrink-0 flex flex-wrap items-center gap-2 border-t border-border pt-1"',
+    );
+    expect(front).toContain('aria-label="Five-attempt recall tracker"');
+    expect(front.match(/scope="col"/g)).toHaveLength(5);
+    expect(front.match(/aria-label="Attempt \d rating code"/g)).toHaveLength(5);
+    expect(front).toContain("Recall codes:");
+    expect(front).toContain("A");
+    expect(front).toContain("H");
+    expect(front).toContain("G");
+    expect(front).toContain("E");
+    expect(front).toContain("S");
+    expect(back).not.toContain("Recall codes:");
+  });
+});
+
 describe("print-as-image — flattened sheets", () => {
   it("is off by default at 200 DPI", () => {
     expect(defaultDeckFlashcardsOptions.printAsImage).toBe(false);

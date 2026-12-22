@@ -1,6 +1,12 @@
 import type { Question } from "@/lib/types";
 import { downloadOrShare, type DownloadResult } from "@/lib/download-or-share";
 import { displayAnswer } from "@/lib/interactive";
+import { flashcardAttemptTrackerLines } from "@/lib/flashcard-attempt-tracker";
+import {
+  DOCUMENT_BRAND_CORAL,
+  DOCUMENT_BRAND_GRAPE,
+  DOCUMENT_BRAND_LEMON,
+} from "@/lib/document-themes";
 
 /**
  * Vector PDF export for flashcards (print performance pass), hardened
@@ -70,6 +76,10 @@ export interface VectorPdfOptions {
   fontSizePt?: number;
   /** Draw cut-guide hairlines around cards (default true). */
   cutGuides?: boolean;
+  /** Draw the default Knowly brand stripe (default true). */
+  brandStripe?: boolean;
+  /** Accent for the first stripe segment; defaults to classic coral. */
+  brandStripeAccent?: string;
   /** Injectable face rasterizer (tests); default uses canvas. */
   rasterizeFace?: FaceRasterizer;
   /** Skip the download (tests / PDF inspection); return blob instead. */
@@ -416,6 +426,11 @@ export function vectorSideContent(side: VectorPdfSide): {
       lines.push("", `Word bank: ${d.wordBank.map(take).join("  ·  ")}`);
     }
   }
+  const hasFaceContent = lines.some((line) => line.trim().length > 0);
+  if (side.kind === "front") {
+    if (!hasFaceContent) lines = ["(blank card)"];
+    lines.push("", ...flashcardAttemptTrackerLines());
+  }
   // Collapse 3+ blank lines; drop leading/trailing blanks.
   const collapsed: string[] = [];
   for (const line of lines) {
@@ -720,6 +735,15 @@ async function drawSheet(
     w = Math.min(Math.max(w, 5), sheetWmm - x);
     h = Math.min(Math.max(h, 5), sheetHmm - y);
     gridBottom = Math.max(gridBottom, y + h);
+    if (options.brandStripe !== false) {
+      drawBrandStripe(
+        doc,
+        sheet.multiCard ? x : 0,
+        sheet.multiCard ? y : 0,
+        sheet.multiCard ? w : sheetWmm,
+        options.brandStripeAccent ?? DOCUMENT_BRAND_CORAL,
+      );
+    }
     if (options.cutGuides !== false) {
       doc.setDrawColor(160, 160, 160);
       doc.setLineWidth(0.2);
@@ -736,13 +760,14 @@ async function drawSheet(
           left: Math.min(options.marginsMm?.left ?? 3, w / 4),
         }
       : { top: 3, right: 3, bottom: 3, left: 3 };
+    const stripeOffset = options.brandStripe !== false && sheet.multiCard ? 1.5 : 0;
     await drawFace(
       doc,
       cell,
       x + inset.left,
-      y + inset.top,
+      y + inset.top + stripeOffset,
       w - inset.left - inset.right,
-      h - inset.top - inset.bottom,
+      h - inset.top - inset.bottom - stripeOffset,
       options,
       fontsReady,
       stats,
@@ -756,6 +781,22 @@ async function drawSheet(
     doc.text(`Page ${sheet.sheetNumber} of ${sheet.totalSheets}`, sheetWmm / 2, sheetHmm - 4, {
       align: "center",
     });
+  }
+}
+
+function drawBrandStripe(doc: Doc, x: number, y: number, width: number, accent: string) {
+  const colors = [accent, DOCUMENT_BRAND_LEMON, DOCUMENT_BRAND_GRAPE];
+  const stops = [0, 0.44, 0.7, 1];
+  for (let i = 0; i < colors.length; i++) {
+    const hex = colors[i]!.replace("#", "");
+    doc.setFillColor(
+      Number.parseInt(hex.slice(0, 2), 16),
+      Number.parseInt(hex.slice(2, 4), 16),
+      Number.parseInt(hex.slice(4, 6), 16),
+    );
+    const segmentX = x + width * stops[i]!;
+    const segmentWidth = width * (stops[i + 1]! - stops[i]!);
+    doc.rect(segmentX, y, segmentWidth, 1.5, "F");
   }
 }
 

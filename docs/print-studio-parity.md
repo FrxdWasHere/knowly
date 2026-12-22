@@ -65,6 +65,10 @@ Legacy per-studio Columns controls (Deck/Cheat/Course/Module) remain
 below the base panel and stay in sync with the base field both ways —
 same duplicate-but-synced pattern as the other base fields.
 
+The default Paper & Ink theme shares the landing page's warm paper,
+quiet dot grid, and coral/lemon/grape block stripe across paper and
+Word exports; alternate themes remain unchanged.
+
 ## Type-unique layer (unchanged, below the base panel)
 
 - **Deck Print:** source decks/JSON, question count/types/difficulty,
@@ -73,6 +77,8 @@ same duplicate-but-synced pattern as the other base fields.
 - **Module/Course:** cover, hero layout, TOC, breaks, notes.
 - **Cheat Sheet:** compact/auto-scale fit.
 - **Flashcard:** N-up, card size, sides, cut guides, duplex flip, DPI.
+  Fronts include a five-attempt recall tracker using the app's Again /
+  Hard / Good / Easy grades and its Solid (mastered) stage.
 
 ## Print safety
 
