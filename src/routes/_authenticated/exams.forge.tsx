@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { copyText } from "@/lib/clipboard";
 import { Copy, Download, FileUp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -260,8 +261,8 @@ function ExamForge() {
             <Button
               className="min-h-11"
               onClick={async () => {
-                await navigator.clipboard.writeText(prompt);
-                toast.success("Prompt copied");
+                if (await copyText(prompt)) toast.success("Prompt copied");
+                else toast.error("Couldn't copy — copy the prompt by hand");
               }}
             >
               <Copy className="size-4" /> Copy prompt

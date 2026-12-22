@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { copyText } from "@/lib/clipboard";
 import { useEffect, useMemo, useState } from "react";
 import { Download, Plus, Trash2, Wand2 } from "lucide-react";
 import { toast } from "sonner";
@@ -181,8 +182,11 @@ function ModulePrompter() {
       toast.error("Process or remove each uploaded file before copying the prompt.");
       return;
     }
-    await navigator.clipboard.writeText(prompt);
-    toast.success("Module instructions copied — paste into your AI");
+    if (await copyText(prompt)) {
+      toast.success("Module instructions copied — paste into your AI");
+    } else {
+      toast.error("Couldn't copy — copy the prompt by hand");
+    }
   };
 
   return (

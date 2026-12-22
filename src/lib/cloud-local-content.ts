@@ -125,7 +125,7 @@ export function saveRestorePoints(restorePoints: RestorePoint[]): boolean {
       JSON.stringify(restorePoints.map(stripRestorePointDeviceSettings)),
     );
   } catch (err) {
-    console.error("[Snapshots] Could not save restore points (storage full?):", err);
+    console.warn("[Snapshots] Could not save restore points (storage full?):", err);
     return false;
   }
   notifyCloudLocalContentChanged();

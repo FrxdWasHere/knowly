@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { copyText } from "@/lib/clipboard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Download, ExternalLink, LayoutGrid, Sparkles, Wand2 } from "lucide-react";
 import { toast } from "sonner";
@@ -195,10 +196,13 @@ function CheatSheetForge() {
 
   const copy = async () => {
     if (!prompt || scopeEmpty) return;
-    await navigator.clipboard.writeText(prompt);
-    toast.success("Cheat-sheet instructions copied", {
-      description: "Paste them into the AI you already use, then bring the JSON back here.",
-    });
+    if (await copyText(prompt)) {
+      toast.success("Cheat-sheet instructions copied", {
+        description: "Paste them into the AI you already use, then bring the JSON back here.",
+      });
+    } else {
+      toast.error("Couldn't copy — copy the prompt by hand");
+    }
   };
 
   const hasAnySource =

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { copyText } from "@/lib/clipboard";
 import { useEffect, useMemo, useState } from "react";
 import { Copy, Download, Eraser, Save, Wand2, Trash2, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
@@ -288,7 +289,10 @@ function GeneratePage() {
     setTypes((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]));
 
   const copy = async () => {
-    await navigator.clipboard.writeText(prompt);
+    if (!(await copyText(prompt))) {
+      toast.error("Couldn't copy — copy the prompt by hand");
+      return;
+    }
     toast.success("Instructions copied", {
       description: "Paste them into the AI you already use.",
     });
@@ -775,9 +779,9 @@ function GeneratePage() {
                         size="sm"
                         variant="ghost"
                         aria-label={`Copy template ${t.name}`}
-                        onClick={() => {
-                          navigator.clipboard.writeText(t.body);
-                          toast.success("Template copied");
+                        onClick={async () => {
+                          if (await copyText(t.body)) toast.success("Template copied");
+                          else toast.error("Couldn't copy — copy the template by hand");
                         }}
                       >
                         <Copy />

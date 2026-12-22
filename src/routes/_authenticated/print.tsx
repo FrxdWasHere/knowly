@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { copyText } from "@/lib/clipboard";
 import {
   BookOpen,
   CheckCircle2,
@@ -936,9 +937,11 @@ function PrintExamPage() {
                   variant="ghost"
                   size="sm"
                   onClick={() => {
-                    void navigator.clipboard
-                      .writeText(exportState.log)
-                      .then(() => toast.success("Details copied"));
+                    void copyText(exportState.log).then((ok) =>
+                      ok
+                        ? toast.success("Details copied")
+                        : toast.error("Couldn't copy — copy the details by hand"),
+                    );
                   }}
                 >
                   Copy details
