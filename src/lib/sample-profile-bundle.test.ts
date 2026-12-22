@@ -21,9 +21,7 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const PROJECT_ROOT = resolve(
-  fileURLToPath(new URL("../..", import.meta.url)),
-);
+const PROJECT_ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
@@ -62,8 +60,7 @@ describe("sample profile stays out of the client bundle (item #17)", () => {
       const source = readFileSync(file, "utf8");
       if (
         SAMPLE_PROFILE_IMPORT.test(source) &&
-        relative(PROJECT_ROOT, file) !==
-          join("scripts", "generate-sample-data.ts")
+        relative(PROJECT_ROOT, file) !== join("scripts", "generate-sample-data.ts")
       ) {
         offenders.push(relative(PROJECT_ROOT, file));
       }

@@ -20,22 +20,9 @@ import {
   wrapQuery,
   type SocialResult,
 } from "./social-client";
-import {
-  extractMentionedUsernames,
-  readLastReadAt,
-  shouldNotifyForMessage,
-} from "./chat-logic";
-import {
-  isDemoSocialActive,
-  readDemoSocial,
-  updateDemoSocialData,
-} from "./demo-social";
-import type {
-  ChatMessage,
-  ChatThreadMember,
-  PublicProfileSummary,
-  SocialProfile,
-} from "./types";
+import { extractMentionedUsernames, readLastReadAt, shouldNotifyForMessage } from "./chat-logic";
+import { isDemoSocialActive, readDemoSocial, updateDemoSocialData } from "./demo-social";
+import type { ChatMessage, ChatThreadMember, PublicProfileSummary, SocialProfile } from "./types";
 
 /* ------------------------------------------------------------------ */
 /* Drafts (item 17) — localStorage per thread, no server table.        */
@@ -166,14 +153,10 @@ export async function setThreadMuted(
   if (await isDemoSocialActive()) {
     const data = readDemoSocial();
     if (!data) return socialError("unavailable", "No demo data loaded.");
-    const row = data.members.find(
-      (m) => m.thread_id === threadId && m.user_id === data.me.id,
-    );
+    const row = data.members.find((m) => m.thread_id === threadId && m.user_id === data.me.id);
     if (!row) return socialError("not-found", "Thread not found.");
     updateDemoSocialData((d) => {
-      const mine = d.members.find(
-        (m) => m.thread_id === threadId && m.user_id === d.me.id,
-      );
+      const mine = d.members.find((m) => m.thread_id === threadId && m.user_id === d.me.id);
       if (mine) mine.muted = muted;
     });
     return { ok: true, data: null };
@@ -270,9 +253,7 @@ export function shouldNotifyForMessageWithMute(
   }
   if (!opts.mutedThreadIds.has(message.thread_id)) return true;
   // Muted — only a direct @mention of me gets through.
-  return extractMentionedUsernames(message.body).some((token) =>
-    opts.myMentionTokens.has(token),
-  );
+  return extractMentionedUsernames(message.body).some((token) => opts.myMentionTokens.has(token));
 }
 
 /* ------------------------------------------------------------------ */

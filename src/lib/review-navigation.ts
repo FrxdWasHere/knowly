@@ -23,10 +23,7 @@ export function reviewReturnLabel(deckFilter?: string): string {
  * share link (`shared-<token>`) is just a deck in the library, so there
  * is no shared-specific wording here.
  */
-export function reviewEmptyStateMessage(
-  deckFilter: string | undefined,
-  weakMode: boolean,
-): string {
+export function reviewEmptyStateMessage(deckFilter: string | undefined, weakMode: boolean): string {
   if (weakMode) {
     return deckFilter
       ? "This deck has no review history yet. Study it first, and cards you find difficult will show up here."

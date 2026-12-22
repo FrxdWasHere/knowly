@@ -55,12 +55,20 @@ export const Route = createFileRoute("/_authenticated/review")({
       },
     ],
   }),
-  component: () => (
-    <AppPage>
-      <ReviewSession />
-    </AppPage>
-  ),
+  component: ReviewRoute,
 });
+
+// Keyed by the deck filter/mode: changing ?deck= or ?mode= on the same
+// route must start a fresh session — without the remount the old
+// index/answers/done state survived over a rebuilt queue.
+function ReviewRoute() {
+  const { deck, mode } = Route.useSearch();
+  return (
+    <AppPage>
+      <ReviewSession key={`${deck ?? "all"}:${mode ?? "due"}`} />
+    </AppPage>
+  );
+}
 
 function ReviewSession() {
   const { deck: deckFilter, mode } = Route.useSearch();
@@ -113,6 +121,12 @@ function ReviewSession() {
   const [round, setRound] = useState(0);
   const started = useRef(Date.now());
   const questionStart = useRef(Date.now());
+  // Synchronous double-fire guard: two grade() calls in the same tick
+  // (double-click before re-render, click + key) share this closure, so
+  // state alone cannot stop the second — it graded the same card twice,
+  // advanced the index twice (skipping a card) and could record the
+  // session twice on the last card. Cleared when the next card shows.
+  const gradedCardRef = useRef<string | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
   const mathInput = useRef<HTMLInputElement>(null);
@@ -242,6 +256,7 @@ function ReviewSession() {
     setQueue(drill);
     setIndex(0);
     setAnswers([]);
+    setAnswerGrades([]);
     setXp(0);
     setGradeCounts({ again: 0, hard: 0, good: 0, easy: 0 });
     setRevealed(false);
@@ -257,7 +272,8 @@ function ReviewSession() {
 
   const grade = useCallback(
     (g: SrsGrade) => {
-      if (!item) return;
+      if (!item || gradedCardRef.current === item.question.id) return;
+      gradedCardRef.current = item.question.id;
       // Feature 122 — the relearning tray: a card graded "again" was
       // already scheduled this session, so a tray re-grade must not stack
       // (capRetryGrade returns null for it) — the retry counts for the
@@ -314,9 +330,15 @@ function ReviewSession() {
     if (settings.autoReveal) setRevealed(true);
   }, [index, settings.autoReveal]);
 
+  // A new card position (advance, tray round, restart) re-arms grading —
+  // the tray deliberately re-presents a card graded moments ago.
+  useEffect(() => {
+    gradedCardRef.current = null;
+  }, [index, round, inTray]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (done) return;
+      if (done || e.repeat) return;
       // Dialogs above the route (e.g. the command palette) own the
       // keyboard while focus is inside them; no grade commits
       // behind one.

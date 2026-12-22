@@ -18,10 +18,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CoursePaper, SheetShell } from "./course-paper";
 import { ModulePaper } from "./module-paper";
 import { ExamPaper } from "./exam-paper";
-import {
-  DeckFlashcardsPaper,
-  defaultDeckFlashcardsOptions,
-} from "./deck-flashcards";
+import { DeckFlashcardsPaper, defaultDeckFlashcardsOptions } from "./deck-flashcards";
 import {
   CheatSheetSheet,
   loadStoredCheatSheetPrint,
@@ -249,9 +246,9 @@ describe("getPaperDims with a custom size", () => {
 
   it("a custom size with no usable value is A4 — the Word export's path", () => {
     expect(getPaperDims("custom", "portrait")).toEqual(A4);
-    expect(getPaperDims("custom", "portrait", { width: NaN, height: 0, unit: "mm" } as never)).toEqual(
-      A4,
-    );
+    expect(
+      getPaperDims("custom", "portrait", { width: NaN, height: 0, unit: "mm" } as never),
+    ).toEqual(A4);
   });
 
   it("named sizes are unchanged", () => {
@@ -293,7 +290,12 @@ describe("defaults keep the old margins", () => {
 describe("course paper honours margins and custom sizes", () => {
   it("the default options still print the old 48px margin", () => {
     const markup = renderToStaticMarkup(
-      <CoursePaper course={testCourse()} progress={undefined} decks={[]} options={defaultCoursePrintOptions} />,
+      <CoursePaper
+        course={testCourse()}
+        progress={undefined}
+        decks={[]}
+        options={defaultCoursePrintOptions}
+      />,
     );
     expect(markup).toContain("padding:48px 48px 48px");
     expect(markup).toContain("@page { size: 794px 1123px; margin: 0; }");
@@ -448,10 +450,7 @@ describe("cheat sheet honours per-side margins and custom sizes", () => {
 
   it("asymmetric sides reach the grid padding", () => {
     const markup = renderToStaticMarkup(
-      <CheatSheetSheet
-        sheet={sheet}
-        margins={{ top: 10, right: 6, bottom: 10, left: 19 }}
-      />,
+      <CheatSheetSheet sheet={sheet} margins={{ top: 10, right: 6, bottom: 10, left: 19 }} />,
     );
     expect(markup).toContain("padding-top:38px");
     expect(markup).toContain("padding-right:23px");
@@ -517,10 +516,7 @@ describe("print choices survive a reload", () => {
   });
 
   it("a cheat-sheet save with only the old uniform margin maps it to all four sides", () => {
-    localStorageMock.setItem(
-      CHEAT_SHEET_PRINT_STORAGE_KEY,
-      JSON.stringify({ marginMm: 19 }),
-    );
+    localStorageMock.setItem(CHEAT_SHEET_PRINT_STORAGE_KEY, JSON.stringify({ marginMm: 19 }));
     const loaded = loadStoredCheatSheetPrint("classic");
     expect(loaded.margins).toEqual({ top: 19, right: 19, bottom: 19, left: 19 });
     expect(loaded.marginMm).toBe(19);

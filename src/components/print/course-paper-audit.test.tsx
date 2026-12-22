@@ -102,26 +102,23 @@ describe("two-column fragmentation fix — paginator budgets less than the full 
     // Tallest unbreakable is the 300px question → headroom 100 (cap) →
     // budget 900. 284 + 400 + 300 = 984 breaks; without the reserve it
     // would fit the 1000px flow.
-    const two = paginate(
-      [unit("q", "question", {}), md("a"), md("b")],
-      [300, 400, 300],
-      { contentHeight: 500, flowHeight: 1000, columns: 2 },
-    );
+    const two = paginate([unit("q", "question", {}), md("a"), md("b")], [300, 400, 300], {
+      contentHeight: 500,
+      flowHeight: 1000,
+      columns: 2,
+    });
     expect(pageIds(two.pages)).toEqual([["q", "a"], ["b"]]);
     // Single column budgets its 500px flow exactly (no headroom).
-    const one = paginate(
-      [unit("q", "question", {}), md("a"), md("b")],
-      [300, 400, 300],
-      { contentHeight: 500, flowHeight: 500, columns: 1 },
-    );
+    const one = paginate([unit("q", "question", {}), md("a"), md("b")], [300, 400, 300], {
+      contentHeight: 500,
+      flowHeight: 500,
+      columns: 1,
+    });
     expect(pageIds(one.pages)).toEqual([["q"], ["a"], ["b"]]);
   });
 
   it("never strands a heading at the bottom of a page/column (orphan rule)", () => {
-    const { pages } = paginate(
-      [md("a"), header("h", "lesson-header"), md("c")],
-      [500, 100, 500],
-    );
+    const { pages } = paginate([md("a"), header("h", "lesson-header"), md("c")], [500, 100, 500]);
     // Without the rule the heading would end page 1 ([a, h], [c]); with
     // it the heading moves with its follower.
     expect(pageIds(pages)).toEqual([["a"], ["h", "c"]]);
@@ -161,11 +158,9 @@ describe("two-column fragmentation fix — paginator budgets less than the full 
   });
 
   it("still honours soft breaks (new page per module)", () => {
-    const { pages } = paginate(
-      [md("a"), header("m", "module-header"), md("b")],
-      [100, 100, 100],
-      { breaks: "modules" },
-    );
+    const { pages } = paginate([md("a"), header("m", "module-header"), md("b")], [100, 100, 100], {
+      breaks: "modules",
+    });
     expect(pageIds(pages)).toEqual([["a"], ["m", "b"]]);
   });
 });
@@ -263,7 +258,11 @@ describe("cover contents strip — label 1 column, entries 2 columns", () => {
 
   it("keeps the label full-width above a two-column entry list", () => {
     const markup = renderToStaticMarkup(
-      <CoverContentsStrip items={items} inkClass="text-foreground" mutedClass="text-muted-foreground" />,
+      <CoverContentsStrip
+        items={items}
+        inkClass="text-foreground"
+        mutedClass="text-muted-foreground"
+      />,
     );
     expect(markup).toContain("Contents");
     expect(markup).toContain("column-count:2");
@@ -280,7 +279,11 @@ describe("cover contents strip — label 1 column, entries 2 columns", () => {
   it("renders nothing with no items", () => {
     expect(
       renderToStaticMarkup(
-        <CoverContentsStrip items={[]} inkClass="text-foreground" mutedClass="text-muted-foreground" />,
+        <CoverContentsStrip
+          items={[]}
+          inkClass="text-foreground"
+          mutedClass="text-muted-foreground"
+        />,
       ),
     ).toBe("");
   });
@@ -309,7 +312,13 @@ describe("header / footer clearance", () => {
 
   it("SheetShell renders the header band + keep-clear, always reserved", () => {
     const withHeader = renderToStaticMarkup(
-      <SheetShell dims={A4} scale={1} padding={PAD} headerText="My Course" footer={{ left: "Course", text: "2 / 5" }}>
+      <SheetShell
+        dims={A4}
+        scale={1}
+        padding={PAD}
+        headerText="My Course"
+        footer={{ left: "Course", text: "2 / 5" }}
+      >
         <p>body</p>
       </SheetShell>,
     );

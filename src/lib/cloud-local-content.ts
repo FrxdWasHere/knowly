@@ -240,3 +240,51 @@ export async function replaceCloudLocalContent(content: CloudLocalContent): Prom
   );
   notifyCloudLocalContentChanged();
 }
+
+/**
+ * P1 data wave: synchronously empties the restore-point store.
+ * Restore points are full library copies; an erase that left them
+ * behind resurrected the erased library on the next cloud capture
+ * (which re-exports them) and left it one tap from restoring locally.
+ * Synchronous on purpose: callers wipe the live library immediately
+ * after, and the debounced cloud push must never capture the points
+ * in between. Throws when the removal cannot be verified, so an
+ * erase never reports success while copies remain.
+ */
+export function clearRestorePoints(): void {
+  try {
+    localStorage.removeItem(RESTORE_POINTS_KEY);
+  } catch (err) {
+    throw new Error("Restore points could not be erased from this device.", { cause: err });
+  }
+  if (readLocalStorageItem(RESTORE_POINTS_KEY) !== null) {
+    throw new Error("Restore points could not be erased from this device.");
+  }
+  // No shared-storage shadow to chase: restore points are only ever
+  // read from localStorage (loadRestorePoints / export above), so
+  // removing this key is the whole delete — and an async shadow
+  // removal could land after the user creates a fresh restore point
+  // and delete that instead.
+  notifyCloudLocalContentChanged();
+}
+
+/**
+ * P1 data wave: clears every saved-content store an erase must reach —
+ * restore points and module print pages, in both the shared storage
+ * layer and any localStorage fallback copies — so the next cloud
+ * capture has nothing erased left to re-upload.
+ */
+export async function clearCloudLocalContent(): Promise<void> {
+  clearRestorePoints();
+  const keys = [...new Set([...(await storage.keys()), ...localStorageKeys()])];
+  const pageKeys = keys.filter((key) => key.startsWith(MODULE_PRINT_PAGES_PREFIX));
+  for (const key of pageKeys) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      /* the shared-layer removal below still runs */
+    }
+  }
+  await Promise.all(pageKeys.map((key) => storage.removeItem(key)));
+  notifyCloudLocalContentChanged();
+}

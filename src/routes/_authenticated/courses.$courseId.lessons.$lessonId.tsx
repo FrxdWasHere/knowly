@@ -71,8 +71,15 @@ import type { ReadingHighlight } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/courses/$courseId/lessons/$lessonId")({
   head: () => ({ meta: [{ title: "Course Lesson — Read, Check & Take Notes | Knowly" }] }),
-  component: CourseLessonPage,
+  component: CourseLessonRoute,
 });
+
+// Keyed by course + lesson: notes, scroll/auto-complete refs and
+// outline state belong to one lesson only.
+function CourseLessonRoute() {
+  const { courseId, lessonId } = Route.useParams();
+  return <CourseLessonPage key={`${courseId}:${lessonId}`} />;
+}
 
 function CourseLessonPage() {
   const { courseId, lessonId } = Route.useParams();
@@ -646,10 +653,7 @@ function CourseLessonPage() {
               />
             </div>
             <div
-              className={cn(
-                "grid gap-6",
-                rightRail.open && "xl:grid-cols-[minmax(0,1fr)_320px]",
-              )}
+              className={cn("grid gap-6", rightRail.open && "xl:grid-cols-[minmax(0,1fr)_320px]")}
             >
               <article
                 ref={articleRef}
@@ -809,85 +813,89 @@ function CourseLessonPage() {
               </article>
 
               {rightRail.open && (
-              <aside id="lesson-right-rail" aria-label="Lesson side panel" className="space-y-5 xl:sticky xl:top-24 xl:self-start">
-                <section className="panel p-5 sm:p-6">
-                  <div className="flex items-center gap-2.5">
-                    <span className="icon-tile size-9 bg-primary/10 text-primary">
-                      <NotebookPen className="size-4" aria-hidden />
-                    </span>
-                    <h2 className="font-display text-base font-semibold">Lesson notebook</h2>
-                  </div>
-                  {notebook ? (
-                    <>
-                      <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                        {notebook.title} · {notebook.pageIds.length} pages
-                      </p>
-                      <Button asChild variant="outline" size="sm" className="mt-3 w-full">
-                        <Link to="/notes/$notebookId" params={{ notebookId: notebook.id }}>
-                          Open notebook <ArrowRight className="size-3.5" />
-                        </Link>
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                        Create a linked notebook for handwriting, PDFs and study pages.
-                      </p>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="mt-3 w-full"
-                        onClick={createNotebook}
-                        disabled={creatingNotebook}
-                      >
-                        <NotebookPen className="size-3.5" />
-                        {creatingNotebook ? "Creating…" : "Create notebook"}
-                      </Button>
-                    </>
-                  )}
-                </section>
-
-                <section className="panel p-5 sm:p-6">
-                  <h2 className="font-display text-base font-semibold">Quick notes</h2>
-                  <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                    Saved with this lesson. Use the notebook for handwriting and pages.
-                  </p>
-                  <Textarea
-                    value={notes}
-                    onChange={(event) => saveNotes(event.target.value)}
-                    placeholder="Write a summary, questions to ask, or what to review…"
-                    className="mt-4 min-h-48"
-                  />
-                </section>
-
-                <section className="panel p-5 sm:p-6">
-                  <h2 className="font-display text-base font-semibold">Lesson progress</h2>
-                  <div className="panel-quiet mt-4 space-y-3 p-4 text-sm">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-muted-foreground">Status</span>
-                      <Badge
-                        variant="outline"
-                        className={cn(
-                          "capitalize",
-                          complete && "border-success/30 bg-success/10 text-success",
-                        )}
-                      >
-                        {lessonState.status.replace("-", " ")}
-                      </Badge>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span className="text-muted-foreground">Checkpoints</span>
-                      <span className="font-medium">{lesson.questions.length}</span>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span className="text-muted-foreground">Module</span>
-                      <span className="max-w-[11rem] truncate text-right font-medium">
-                        <MathText text={module.title} />
+                <aside
+                  id="lesson-right-rail"
+                  aria-label="Lesson side panel"
+                  className="space-y-5 xl:sticky xl:top-24 xl:self-start"
+                >
+                  <section className="panel p-5 sm:p-6">
+                    <div className="flex items-center gap-2.5">
+                      <span className="icon-tile size-9 bg-primary/10 text-primary">
+                        <NotebookPen className="size-4" aria-hidden />
                       </span>
+                      <h2 className="font-display text-base font-semibold">Lesson notebook</h2>
                     </div>
-                  </div>
-                </section>
-              </aside>
+                    {notebook ? (
+                      <>
+                        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                          {notebook.title} · {notebook.pageIds.length} pages
+                        </p>
+                        <Button asChild variant="outline" size="sm" className="mt-3 w-full">
+                          <Link to="/notes/$notebookId" params={{ notebookId: notebook.id }}>
+                            Open notebook <ArrowRight className="size-3.5" />
+                          </Link>
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                          Create a linked notebook for handwriting, PDFs and study pages.
+                        </p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="mt-3 w-full"
+                          onClick={createNotebook}
+                          disabled={creatingNotebook}
+                        >
+                          <NotebookPen className="size-3.5" />
+                          {creatingNotebook ? "Creating…" : "Create notebook"}
+                        </Button>
+                      </>
+                    )}
+                  </section>
+
+                  <section className="panel p-5 sm:p-6">
+                    <h2 className="font-display text-base font-semibold">Quick notes</h2>
+                    <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                      Saved with this lesson. Use the notebook for handwriting and pages.
+                    </p>
+                    <Textarea
+                      value={notes}
+                      onChange={(event) => saveNotes(event.target.value)}
+                      placeholder="Write a summary, questions to ask, or what to review…"
+                      className="mt-4 min-h-48"
+                    />
+                  </section>
+
+                  <section className="panel p-5 sm:p-6">
+                    <h2 className="font-display text-base font-semibold">Lesson progress</h2>
+                    <div className="panel-quiet mt-4 space-y-3 p-4 text-sm">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-muted-foreground">Status</span>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "capitalize",
+                            complete && "border-success/30 bg-success/10 text-success",
+                          )}
+                        >
+                          {lessonState.status.replace("-", " ")}
+                        </Badge>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-muted-foreground">Checkpoints</span>
+                        <span className="font-medium">{lesson.questions.length}</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-muted-foreground">Module</span>
+                        <span className="max-w-[11rem] truncate text-right font-medium">
+                          <MathText text={module.title} />
+                        </span>
+                      </div>
+                    </div>
+                  </section>
+                </aside>
               )}
             </div>
           </div>

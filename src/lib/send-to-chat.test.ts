@@ -61,7 +61,12 @@ beforeEach(() => {
   mocks.sendMessage.mockResolvedValue({ ok: true, data: SENT_MESSAGE });
   mocks.demoSaveShare.mockReturnValue("share-demo-1");
   mocks.loadShareLink.mockResolvedValue(null);
-  mocks.saveShareLink.mockResolvedValue({ token: "new-token-abc", customSlug: null, visibility: "anyone", allowedEmails: [] });
+  mocks.saveShareLink.mockResolvedValue({
+    token: "new-token-abc",
+    customSlug: null,
+    visibility: "anyone",
+    allowedEmails: [],
+  });
 });
 
 describe("composeShareMessageBody", () => {
@@ -117,9 +122,7 @@ describe("share-reference parsing", () => {
   });
 
   it("splits a share message into text plus its reference", () => {
-    const parts = splitShareMessage(
-      "Score: 8/10 (80%)\nBio Deck\nhttps://example.test/share/abc",
-    );
+    const parts = splitShareMessage("Score: 8/10 (80%)\nBio Deck\nhttps://example.test/share/abc");
     expect(parts.text).toBe("Score: 8/10 (80%)\nBio Deck");
     expect(parts.shareLink?.token).toBe("abc");
     expect(parts.demoShareId).toBeNull();
@@ -134,7 +137,11 @@ describe("share-reference parsing", () => {
 
   it("leaves a plain message untouched", () => {
     const parts = splitShareMessage("hello @jade, how are you?");
-    expect(parts).toEqual({ text: "hello @jade, how are you?", shareLink: null, demoShareId: null });
+    expect(parts).toEqual({
+      text: "hello @jade, how are you?",
+      shareLink: null,
+      demoShareId: null,
+    });
   });
 });
 

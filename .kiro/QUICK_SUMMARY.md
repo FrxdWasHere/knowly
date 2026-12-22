@@ -26,7 +26,8 @@
 
 ### 🚧 What Remains (50 minutes of work)
 
-Update **src/routes/_authenticated/print.tsx**:
+Update **src/routes/\_authenticated/print.tsx**:
+
 - Add mode state (single vs bulk)
 - Add mode toggle buttons (2 lines of UI)
 - Wrap existing UI in "single" mode conditional
@@ -35,34 +36,36 @@ Update **src/routes/_authenticated/print.tsx**:
 
 ## Key Files Created
 
-| File | Lines | Purpose |
-|------|-------|---------|
-| src/lib/exam-bulk.ts | 98 | Core business logic |
-| src/components/print/multi-paper-config.tsx | 229 | UI component |
-| DESIGN.md | 243 | Design system reference |
+| File                                        | Lines | Purpose                 |
+| ------------------------------------------- | ----- | ----------------------- |
+| src/lib/exam-bulk.ts                        | 98    | Core business logic     |
+| src/components/print/multi-paper-config.tsx | 229   | UI component            |
+| DESIGN.md                                   | 243   | Design system reference |
 
 ## Architecture
 
 ### Distribution Strategies
+
 - **same-for-all**: Identical questions on every paper
 - **random-per-paper**: Different random questions on each paper
 - **sequential**: Questions used in order, no overlap
 - **custom-per-paper**: User-configurable per-paper counts
 
 ### Data Flow
+
 \\\
 PrintExamPage
-  ↓
-  mode = "bulk" ?
-  ↓
+↓
+mode = "bulk" ?
+↓
 MultiPaperConfig (input)
-  ↓
+↓
 onGenerate callback
-  ↓
+↓
 generateBulkPapers()
-  ↓
+↓
 GeneratedBulkPaper[]
-  ↓
+↓
 Save to shelf / Print / Download
 \\\
 
@@ -96,4 +99,3 @@ See IMPLEMENTATION_PRIMER.md for detailed code snippets.
 - [ ] Auto-numbering works
 - [ ] Papers save to shelf correctly
 - [ ] Print works for bulk papers
-

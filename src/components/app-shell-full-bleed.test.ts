@@ -17,10 +17,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const SHELL = readFileSync(new URL("./app-shell.tsx", import.meta.url), "utf8");
-const STYLES = readFileSync(
-  new URL("../styles.css", import.meta.url),
-  "utf8",
-);
+const STYLES = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 
 describe("full-bleed pages run edge-to-edge", () => {
   it("marks a full-bleed <main> with data-full-bleed", () => {
@@ -33,9 +30,7 @@ describe("full-bleed pages run edge-to-edge", () => {
 
   it("keeps the 1440px cap for normal (non-full-bleed) pages", () => {
     // The scoped rule carries the cap.
-    const scoped = STYLES.match(
-      /\.workspace main:not\(\[data-full-bleed\]\) > \* \{[^}]*\}/,
-    );
+    const scoped = STYLES.match(/\.workspace main:not\(\[data-full-bleed\]\) > \* \{[^}]*\}/);
     expect(scoped).not.toBeNull();
     expect(scoped![0]).toContain("max-width: 1440px");
     // No unscoped rule may carry the cap: the only other `.workspace

@@ -248,9 +248,9 @@ describe("runCloudPush empty-library guard (fix #1)", () => {
     // The backup must be the copy about to be overwritten, not the new one.
     expect(deps.saveRecoveryBackup).toHaveBeenCalledWith("user-1", before);
     expect(deps.replaceCloudAppState).toHaveBeenCalledWith("user-1", after, "t1");
-    expect(
-      vi.mocked(deps.saveRecoveryBackup).mock.invocationCallOrder[0],
-    ).toBeLessThan(vi.mocked(deps.replaceCloudAppState).mock.invocationCallOrder[0]);
+    expect(vi.mocked(deps.saveRecoveryBackup).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(deps.replaceCloudAppState).mock.invocationCallOrder[0],
+    );
   });
 
   it("does not back up a non-shrinking push", async () => {

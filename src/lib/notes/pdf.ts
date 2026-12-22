@@ -98,7 +98,7 @@ export async function importPdfPages(
     maxFileSize?: number;
     onProgress?: ImportPdfProgressCallback;
     onTruncated?: (info: PdfTruncatedInfo) => void;
-  }
+  },
 ): Promise<NotePage[]> {
   const maxPages = options?.maxPages ?? PDF_MAX_PAGES;
   const maxFileSize = options?.maxFileSize ?? PDF_MAX_FILE_SIZE;

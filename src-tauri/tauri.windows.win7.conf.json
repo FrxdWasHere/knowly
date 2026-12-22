@@ -1,1 +1,12 @@
-{"$schema":"https://schema.tauri.app/config/2","bundle":{"targets":["nsis"],"windows":{"webviewInstallMode":{"path":"./Microsoft.WebView2.FixedVersionRuntime.109.0.1518.78.x64","type":"fixedRuntime"}}}}
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["nsis"],
+    "windows": {
+      "webviewInstallMode": {
+        "path": "./Microsoft.WebView2.FixedVersionRuntime.109.0.1518.78.x64",
+        "type": "fixedRuntime"
+      }
+    }
+  }
+}

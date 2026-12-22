@@ -163,13 +163,7 @@ describe("unread jump (item 22)", () => {
 
   it("returns -1 when nothing is unread", () => {
     expect(findFirstUnreadIndex(messages, "2026-12-01T09:20:00Z", "user-a")).toBe(-1);
-    expect(
-      findFirstUnreadIndex(
-        [message({ sender_id: "user-a" })],
-        null,
-        "user-a",
-      ),
-    ).toBe(-1);
+    expect(findFirstUnreadIndex([message({ sender_id: "user-a" })], null, "user-a")).toBe(-1);
   });
 
   it("prefers the server last-read over the local one", () => {
@@ -201,23 +195,21 @@ describe("mute & notification gate (item 23)", () => {
   it("never notifies for a muted thread — except a direct @mention of me", () => {
     const muted = { ...baseOpts, mutedThreadIds: new Set(["thread-1"]) };
     expect(shouldNotifyForMessageWithMute(message(), muted)).toBe(false);
-    expect(
-      shouldNotifyForMessageWithMute(message({ body: "hey @me check this" }), muted),
-    ).toBe(true);
+    expect(shouldNotifyForMessageWithMute(message({ body: "hey @me check this" }), muted)).toBe(
+      true,
+    );
     // A mention of someone else does not unmute the thread.
-    expect(
-      shouldNotifyForMessageWithMute(message({ body: "hey @jade check this" }), muted),
-    ).toBe(false);
+    expect(shouldNotifyForMessageWithMute(message({ body: "hey @jade check this" }), muted)).toBe(
+      false,
+    );
   });
 
   it("still suppresses my own sends and the open thread, muted or not", () => {
     const muted = { ...baseOpts, mutedThreadIds: new Set(["thread-1"]) };
-    expect(
-      shouldNotifyForMessageWithMute(message({ sender_id: "user-a" }), muted),
-    ).toBe(false);
-    expect(
-      shouldNotifyForMessageWithMute(message(), { ...muted, openThreadId: "thread-1" }),
-    ).toBe(false);
+    expect(shouldNotifyForMessageWithMute(message({ sender_id: "user-a" }), muted)).toBe(false);
+    expect(shouldNotifyForMessageWithMute(message(), { ...muted, openThreadId: "thread-1" })).toBe(
+      false,
+    );
   });
 
   it("reads the muted flag off my member row", () => {
@@ -282,7 +274,11 @@ describe("search helpers (item 8)", () => {
 
   it("searchChatMessagesLocal is case-insensitive, capped, and empty on blank queries", () => {
     const many = Array.from({ length: CHAT_SEARCH_LIMIT + 5 }, (_, i) =>
-      message({ id: `m-${i}`, body: `hit ${i}`, created_at: `2026-12-01T10:${String(i % 60).padStart(2, "0")}:00Z` }),
+      message({
+        id: `m-${i}`,
+        body: `hit ${i}`,
+        created_at: `2026-12-01T10:${String(i % 60).padStart(2, "0")}:00Z`,
+      }),
     );
     expect(searchChatMessagesLocal(many, "HIT").length).toBe(CHAT_SEARCH_LIMIT);
     expect(searchChatMessagesLocal(many, "   ")).toEqual([]);
@@ -328,11 +324,7 @@ describe("demo cross-thread search (item 8)", () => {
     const result = await searchChatMessages("osmosis");
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.map((m) => m.id)).toEqual([
-      "msg-maya-01",
-      "msg-maya-18",
-      "msg-maya-17",
-    ]);
+    expect(result.data.map((m) => m.id)).toEqual(["msg-maya-01", "msg-maya-18", "msg-maya-17"]);
   });
 
   it("finds PMAT in the DM and the group", async () => {

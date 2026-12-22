@@ -38,12 +38,7 @@ describe("FontSizeDropdown — Word-style point sizes", () => {
 
   it("renders the label it is given", () => {
     const markup = renderToStaticMarkup(
-      <FontSizeDropdown
-        fontSizePt={undefined}
-        scalePt={10}
-        onPtChange={noop}
-        label="Text size"
-      />,
+      <FontSizeDropdown fontSizePt={undefined} scalePt={10} onPtChange={noop} label="Text size" />,
     );
     expect(markup).toContain("Text size");
     expect(markup).toContain("10 pt");

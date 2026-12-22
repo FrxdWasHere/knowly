@@ -508,9 +508,7 @@ export async function reclaimObsoleteChunks(
     // between that write and this sweep, the function refuses instead
     // of sweeping around the successor and letting the caller report
     // an erasure that no longer describes the cloud copy.
-    ...(options.expectedUpdatedAt
-      ? { p_expected_updated_at: options.expectedUpdatedAt }
-      : {}),
+    ...(options.expectedUpdatedAt ? { p_expected_updated_at: options.expectedUpdatedAt } : {}),
   });
   if (!error) return;
   if (!options.force) return; // deferred; the next sync retries

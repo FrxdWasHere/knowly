@@ -171,7 +171,10 @@ export async function sendContentToChat(
       payload: input.payload,
     });
     if (!id) {
-      return socialError("unavailable", "The demo profile isn't loaded, so this can't be shared to chat.");
+      return socialError(
+        "unavailable",
+        "The demo profile isn't loaded, so this can't be shared to chat.",
+      );
     }
     return sendMessage(
       input.threadId,

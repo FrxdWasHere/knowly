@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as storage from "@/lib/storage";
 import { DEFAULT_STATE } from "@/lib/defaults";
 import {
+  clearCloudLocalContent,
+  clearRestorePoints,
   exportCloudLocalContent,
   loadRestorePoints,
   MODULE_PRINT_PAGES_PREFIX,
@@ -171,5 +173,55 @@ describe("saveRestorePoints — quota failure (item #85)", () => {
     expect(saveRestorePoints([restorePoint])).toBe(false);
     // Nothing was saved, but the caller survived to offer the fallback.
     expect(loadRestorePoints()).toHaveLength(0);
+  });
+});
+
+// P1 data wave: erase-everywhere resurrection via restore points.
+// resetAll cleared the live library but left studyforge.snapshots.v1
+// (full library copies) and module print pages behind; the next cloud
+// capture re-exported them, resurrecting the erased library in the
+// cloud copy. Erasing must clear this saved content too.
+describe("clearCloudLocalContent (P1 erase resurrection)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", localStorageMock);
+    localValues.clear();
+    vi.mocked(storage.keys).mockResolvedValue([`${MODULE_PRINT_PAGES_PREFIX}module-1`]);
+    vi.mocked(storage.getItem).mockResolvedValue(JSON.stringify(["Extra page"]));
+    vi.mocked(storage.removeItem).mockResolvedValue(undefined);
+    vi.mocked(storage.setItem).mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it("clearRestorePoints synchronously empties the restore-point store", () => {
+    localValues.set("studyforge.snapshots.v1", JSON.stringify([restorePoint]));
+    clearRestorePoints();
+    expect(loadRestorePoints()).toEqual([]);
+    expect(localValues.has("studyforge.snapshots.v1")).toBe(false);
+  });
+
+  it("clearCloudLocalContent leaves nothing for the next cloud capture to re-upload", async () => {
+    localValues.set("studyforge.snapshots.v1", JSON.stringify([restorePoint]));
+    localValues.set(`${MODULE_PRINT_PAGES_PREFIX}module-1`, JSON.stringify(["Fallback page"]));
+    const listener = vi.fn();
+    const unsubscribe = subscribeCloudLocalContent(listener);
+
+    await clearCloudLocalContent();
+
+    expect(localValues.has("studyforge.snapshots.v1")).toBe(false);
+    expect(localValues.has(`${MODULE_PRINT_PAGES_PREFIX}module-1`)).toBe(false);
+    expect(storage.removeItem).toHaveBeenCalledWith(`${MODULE_PRINT_PAGES_PREFIX}module-1`);
+    expect(listener).toHaveBeenCalled();
+    unsubscribe();
+
+    vi.mocked(storage.keys).mockResolvedValue([]);
+    vi.mocked(storage.getItem).mockResolvedValue(null);
+    await expect(exportCloudLocalContent()).resolves.toMatchObject({
+      restorePoints: [],
+      modulePrintPages: {},
+    });
   });
 });

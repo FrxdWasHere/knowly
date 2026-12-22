@@ -163,9 +163,7 @@ export async function copyChatAttachmentForForward(
   const fileName = path.split("/")[2];
   const ext = fileName.includes(".") ? fileName.split(".").pop() : "bin";
   const destPath = `${destThreadId}/${auth.userId}/${randomId()}.${ext}`;
-  const copied = await client.storage
-    .from(CHAT_ATTACHMENT_BUCKET)
-    .copy(path, destPath);
+  const copied = await client.storage.from(CHAT_ATTACHMENT_BUCKET).copy(path, destPath);
   if (copied.error) {
     return socialError(
       "unknown",
@@ -184,9 +182,7 @@ export async function copyChatAttachmentForForward(
  * false, so a failed cleanup is visible and retryable instead of
  * an orphan nobody can reference. Never throws.
  */
-export async function deleteChatAttachmentFile(
-  value: string | null | undefined,
-): Promise<boolean> {
+export async function deleteChatAttachmentFile(value: string | null | undefined): Promise<boolean> {
   if (!value) return true;
   try {
     const privatePath = parseChatAttachmentMarker(value);
@@ -206,9 +202,7 @@ export async function deleteChatAttachmentFile(
     const slash = path.lastIndexOf("/");
     const folder = slash === -1 ? "" : path.slice(0, slash);
     const fileName = slash === -1 ? path : path.slice(slash + 1);
-    const listed = await client.storage
-      .from(bucket)
-      .list(folder, { search: fileName, limit: 100 });
+    const listed = await client.storage.from(bucket).list(folder, { search: fileName, limit: 100 });
     if (listed.error || !Array.isArray(listed.data)) return false;
     return !listed.data.some((entry) => entry?.name === fileName);
   } catch {

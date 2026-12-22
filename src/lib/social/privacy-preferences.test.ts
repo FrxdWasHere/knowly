@@ -30,7 +30,11 @@ describe("privacy preferences", () => {
   });
 
   it("round-trips saved opt-outs", () => {
-    savePrivacyPreferences({ ...DEFAULT_PRIVACY_PREFERENCES, showPresence: false, joinLeagues: false });
+    savePrivacyPreferences({
+      ...DEFAULT_PRIVACY_PREFERENCES,
+      showPresence: false,
+      joinLeagues: false,
+    });
     const prefs = getPrivacyPreferences();
     expect(prefs.showPresence).toBe(false);
     expect(prefs.joinLeagues).toBe(false);
@@ -51,9 +55,9 @@ describe("privacy preferences", () => {
       addEventListener: () => {},
       removeEventListener: () => {},
     });
-    expect(
-      savePrivacyPreferences({ ...DEFAULT_PRIVACY_PREFERENCES, showPresence: false }),
-    ).toBe(false);
+    expect(savePrivacyPreferences({ ...DEFAULT_PRIVACY_PREFERENCES, showPresence: false })).toBe(
+      false,
+    );
   });
 
   it("notifies subscribers on save and on cross-tab storage events", () => {
@@ -78,9 +82,9 @@ describe("privacy preferences", () => {
     });
     const seen: boolean[] = [];
     const unsubscribe = subscribePrivacyPreferences((prefs) => seen.push(prefs.showPresence));
-    expect(
-      savePrivacyPreferences({ ...DEFAULT_PRIVACY_PREFERENCES, showPresence: false }),
-    ).toBe(true);
+    expect(savePrivacyPreferences({ ...DEFAULT_PRIVACY_PREFERENCES, showPresence: false })).toBe(
+      true,
+    );
     // Another tab writes directly, then the storage event arrives.
     localStore.set(
       PRIVACY_PREFS_KEY,
@@ -126,7 +130,11 @@ describe("decline cooldown", () => {
   it("ignores non-declined and missing rows", () => {
     expect(isDeclineCooldownActive(null, "me", now)).toBe(false);
     expect(
-      isDeclineCooldownActive({ status: "pending", requester_id: "me", updated_at: now.toISOString() }, "me", now),
+      isDeclineCooldownActive(
+        { status: "pending", requester_id: "me", updated_at: now.toISOString() },
+        "me",
+        now,
+      ),
     ).toBe(false);
   });
 });
@@ -135,12 +143,16 @@ describe("account deletion error mapping", () => {
   it("recognises a missing RPC", () => {
     expect(isMissingDeleteAccountFunctionError({ code: "PGRST202" })).toBe(true);
     expect(
-      isMissingDeleteAccountFunctionError({ message: "Could not find the function public.delete_my_account" }),
+      isMissingDeleteAccountFunctionError({
+        message: "Could not find the function public.delete_my_account",
+      }),
     ).toBe(true);
   });
 
   it("does not misclassify real failures", () => {
-    expect(isMissingDeleteAccountFunctionError({ code: "42501", message: "permission denied" })).toBe(false);
+    expect(
+      isMissingDeleteAccountFunctionError({ code: "42501", message: "permission denied" }),
+    ).toBe(false);
     expect(isMissingDeleteAccountFunctionError({})).toBe(false);
   });
 });

@@ -59,18 +59,22 @@ import {
   type PaperDims,
 } from "@/lib/docx-paper-design";
 import {
-  PRINT_MARGIN_PX,
+  PRINT_MARGIN_HALF_INCH_MM,
   SPACING_DEFAULT,
   defaultCoursePrintOptions,
   getPaperDims,
   normalizeSpacing,
+  printMarginsToPx,
+  resolvePrintMargins,
   type CoursePrintOptions,
   type PaperFontScale,
   type PaperFooterStyle,
   type PaperOrientation,
   type PaperSizeId,
+  type CustomPaperSize,
   type PaperSpacing,
   type PaperTypeface,
+  type PrintMarginsMm,
 } from "@/lib/print-options";
 import {
   buildFlashcardSides,
@@ -135,6 +139,42 @@ export interface DocxExportWarning {
   source: string;
 }
 
+/** Page geometry a Word export actually uses: the chosen sheet (custom
+ *  sizes included) and the chosen per-side margins. Every exporter and
+ *  assembleDocx resolve through here so the .docx can never silently
+ *  fall back to A4 / 0.5in while the preview shows something else. */
+export interface DocxPageGeometryOptions {
+  paper: PaperSizeId;
+  orientation: PaperOrientation;
+  customPaper?: CustomPaperSize;
+  margins?: PrintMarginsMm;
+  /** Legacy uniform margin (flashcards / cheat sheets); `margins` wins. */
+  marginMm?: number;
+}
+export function docxPageGeometry(
+  options: DocxPageGeometryOptions,
+  fallbackMarginMm: number = PRINT_MARGIN_HALF_INCH_MM,
+) {
+  const dims = getPaperDims(options.paper, options.orientation, options.customPaper);
+  const marginsMm = resolvePrintMargins(options.margins, options.marginMm, fallbackMarginMm);
+  const marginsPx = printMarginsToPx(marginsMm);
+  // Word page margins are twips (1/1440in); convert from mm directly so
+  // 12.7mm lands on exactly 720 twips (0.5in), not a px-rounded value.
+  const toTwips = (mm: number) => Math.round((mm * 1440) / 25.4);
+  return {
+    dims,
+    marginsMm,
+    marginsPx,
+    marginTwips: {
+      top: toTwips(marginsMm.top),
+      right: toTwips(marginsMm.right),
+      bottom: toTwips(marginsMm.bottom),
+      left: toTwips(marginsMm.left),
+    },
+    contentWidthPx: Math.max(120, dims.width - marginsPx.left - marginsPx.right),
+  };
+}
+
 export class DocxExportWarnings {
   readonly list: DocxExportWarning[] = [];
   add(field: string, source: string): void {
@@ -175,7 +215,9 @@ const ESCAPED_CHAR = /\\([\\`*_{}[\]()#+\-.!<>$])/g;
 const protectEscapes = (text: string): string =>
   text.replace(ESCAPED_CHAR, (_, c: string) => `\uE000${c.charCodeAt(0).toString(16)}\uE001`);
 const restoreEscapes = (text: string): string =>
-  text.replace(/\uE000([0-9a-f]+)\uE001/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+  text.replace(/\uE000([0-9a-f]+)\uE001/g, (_, hex: string) =>
+    String.fromCharCode(parseInt(hex, 16)),
+  );
 
 /** Activity squares carry the deck id in `block.markdown` (module-schema). */
 export function activityDeckId(block: CourseBlock): string | undefined {
@@ -255,9 +297,7 @@ function asArray<T>(value: unknown): T[] {
 function placeholderParagraph(text: string, design: DocxPaperDesign): Paragraph {
   return new Paragraph({
     spacing: { before: 80, after: 80 },
-    children: [
-      new TextRun({ text, italics: true, color: design.muted }),
-    ],
+    children: [new TextRun({ text, italics: true, color: design.muted })],
   });
 }
 
@@ -312,12 +352,26 @@ function safeAnswerParagraph(
       spacing: { after: 50 },
       children: [
         new TextRun({ text: `${index + 1}. `, bold: true }),
-        ...inlineRuns(printableAnswer(question), { bold: true }, [], undefined, warnings, `Answer ${index + 1}`),
+        ...inlineRuns(
+          printableAnswer(question),
+          { bold: true },
+          [],
+          undefined,
+          warnings,
+          `Answer ${index + 1}`,
+        ),
         ...(question.explanation
-          ? inlineRuns(` — ${question.explanation}`, {
-              italics: true,
-              color: design.muted,
-            }, [], undefined, warnings, `Answer ${index + 1}`)
+          ? inlineRuns(
+              ` — ${question.explanation}`,
+              {
+                italics: true,
+                color: design.muted,
+              },
+              [],
+              undefined,
+              warnings,
+              `Answer ${index + 1}`,
+            )
           : []),
       ],
       ...rtlProps(printableAnswer(question)),
@@ -406,10 +460,7 @@ export function estimateExamDocx(questions: Question[]): DocxExportEstimate {
  * megabytes up front, plus the split-export suggestion for the biggest
  * courses. This is a warning, not a cap — the export still runs.
  */
-function reportPreflight(
-  estimate: DocxExportEstimate,
-  onStatus?: (message: string) => void,
-): void {
+function reportPreflight(estimate: DocxExportEstimate, onStatus?: (message: string) => void): void {
   if (estimate.bytes <= DOCX_SIZE_WARNING_BYTES) return;
   const mb = (estimate.bytes / 1_000_000).toFixed(1);
   const splitHint = estimate.splitRecommended
@@ -831,7 +882,10 @@ function markdownToDocx(
       try {
         out.push(mdTable(header, rows, design, suggestedHighlights, highlightFill, warnings));
       } catch {
-        warnings?.add(field, `Table could not be rendered: ${truncateWithEllipsis(header.join(" | "), 80)}`);
+        warnings?.add(
+          field,
+          `Table could not be rendered: ${truncateWithEllipsis(header.join(" | "), 80)}`,
+        );
         out.push(
           new Paragraph({
             children: [
@@ -926,14 +980,7 @@ function markdownToDocx(
             indent: { left: 360 * (level + 1), hanging: 360 },
             children: [
               new TextRun({ text: `${number}. `, bold: true }),
-              ...inlineRuns(
-                itemText,
-                style,
-                suggestedHighlights,
-                highlightFill,
-                warnings,
-                field,
-              ),
+              ...inlineRuns(itemText, style, suggestedHighlights, highlightFill, warnings, field),
             ],
             shading,
             border,
@@ -1011,7 +1058,11 @@ function markdownToDocx(
  */
 function metaRun(q: Question, design: DocxPaperDesign, bodyFontSizeHalfPoints: number): TextRun {
   const bits = [TYPE_LABELS[q.type], q.difficulty, q.concept].filter(Boolean).join(" · ");
-  return new TextRun({ text: `   (${bits})`, color: design.muted, size: docxTypeScale(bodyFontSizeHalfPoints).small });
+  return new TextRun({
+    text: `   (${bits})`,
+    color: design.muted,
+    size: docxTypeScale(bodyFontSizeHalfPoints).small,
+  });
 }
 
 /**
@@ -1103,9 +1154,7 @@ function questionChildren(
       );
       break;
     case "true-false":
-      out.push(
-        followUp([new TextRun("☐ True        ☐ False")], true),
-      );
+      out.push(followUp([new TextRun("☐ True        ☐ False")], true));
       break;
     case "ordering":
       seededShuffle(items, seed).forEach((item, index, all) =>
@@ -1207,7 +1256,9 @@ function questionSet(
       spacing: { before: 200, after: 60 },
       children: [new TextRun(label)],
     }),
-    ...list.flatMap((q, index) => safeQuestionChildren(q, index + 1, design, warnings, bodyFontSizeHalfPoints)),
+    ...list.flatMap((q, index) =>
+      safeQuestionChildren(q, index + 1, design, warnings, bodyFontSizeHalfPoints),
+    ),
   ];
 }
 
@@ -1304,7 +1355,11 @@ async function fetchImageBytes(url: string): Promise<{ bytes: Uint8Array; mime: 
 function makeCanvas(
   width: number,
   height: number,
-): { getContext: (kind: "2d") => { drawImage: (...args: unknown[]) => void } | null; convertToBlob?: (options?: { type?: string }) => Promise<Blob>; toBlob?: (callback: (blob: Blob | null) => void, type?: string) => void } | null {
+): {
+  getContext: (kind: "2d") => { drawImage: (...args: unknown[]) => void } | null;
+  convertToBlob?: (options?: { type?: string }) => Promise<Blob>;
+  toBlob?: (callback: (blob: Blob | null) => void, type?: string) => void;
+} | null {
   if (typeof OffscreenCanvas !== "undefined") {
     return new OffscreenCanvas(width, height) as unknown as ReturnType<typeof makeCanvas>;
   }
@@ -1424,7 +1479,11 @@ async function prepareImageForEmbed(
 async function imageChildren(
   block: CourseBlock,
   design: DocxPaperDesign,
-  context: { warnings?: DocxExportWarnings; imageBudget?: DocxImageBudget; maxImageBytes?: number } = {},
+  context: {
+    warnings?: DocxExportWarnings;
+    imageBudget?: DocxImageBudget;
+    maxImageBytes?: number;
+  } = {},
 ): Promise<Paragraph[]> {
   const placeholder = (note?: string): Paragraph[] => [
     new Paragraph({
@@ -1438,9 +1497,7 @@ async function imageChildren(
       ],
     }),
   ];
-  const label = block.caption
-    ? `Image "${truncateWithEllipsis(block.caption, 60)}"`
-    : "Image";
+  const label = block.caption ? `Image "${truncateWithEllipsis(block.caption, 60)}"` : "Image";
   try {
     if (!block.url) return placeholder();
     // Never decode a monster: the bitmap alone could OOM the tab.
@@ -1468,7 +1525,10 @@ async function imageChildren(
       // failure: say so, naming the image, and say what to do about it.
       // Other undecodable images keep the old silent placeholder.
       if (isTiffImage(fetched.bytes, fetched.mime)) {
-        context.warnings?.add(label, "TIFF images can't be embedded — convert to PNG and try again");
+        context.warnings?.add(
+          label,
+          "TIFF images can't be embedded — convert to PNG and try again",
+        );
         return placeholder(
           block.caption
             ? `[Image: ${block.caption} — TIFF, convert to PNG to embed]`
@@ -1482,11 +1542,7 @@ async function imageChildren(
       context.warnings?.add(label, "Image skipped: total image budget for this export is spent");
       return placeholder();
     }
-    const scale = Math.min(
-      1,
-      MAX_DISPLAY_WIDTH / image.width,
-      MAX_DISPLAY_HEIGHT / image.height,
-    );
+    const scale = Math.min(1, MAX_DISPLAY_WIDTH / image.width, MAX_DISPLAY_HEIGHT / image.height);
     return [
       new Paragraph({
         alignment: AlignmentType.CENTER,
@@ -1541,9 +1597,20 @@ function safeMarkdownToDocx(
   bodyFontSizeHalfPoints: number = DOCX_FONT_SIZE_HALF_POINTS.normal,
 ): (Paragraph | Table)[] {
   try {
-    return markdownToDocx(md ?? "", design, style, suggestedHighlights, warnings, field, bodyFontSizeHalfPoints);
+    return markdownToDocx(
+      md ?? "",
+      design,
+      style,
+      suggestedHighlights,
+      warnings,
+      field,
+      bodyFontSizeHalfPoints,
+    );
   } catch {
-    warnings?.add(field, `Content could not be rendered: ${truncateWithEllipsis(String(md ?? "").slice(0, 80), 80)}`);
+    warnings?.add(
+      field,
+      `Content could not be rendered: ${truncateWithEllipsis(String(md ?? "").slice(0, 80), 80)}`,
+    );
     return [placeholderParagraph("[Content could not be rendered]", design)];
   }
 }
@@ -1657,7 +1724,17 @@ async function blockChildren(
       continue;
     }
     if (block.type === "markdown") {
-      out.push(...safeMarkdownToDocx(block.markdown ?? "", design, {}, block.highlightedText, warnings, undefined, bodyFontSizeHalfPoints));
+      out.push(
+        ...safeMarkdownToDocx(
+          block.markdown ?? "",
+          design,
+          {},
+          block.highlightedText,
+          warnings,
+          undefined,
+          bodyFontSizeHalfPoints,
+        ),
+      );
     } else if (block.type === "callout" || block.type === "example") {
       const toneName = block.type === "example" ? "example" : (block.tone ?? "info");
       const onAccent = toneName === "info" || toneName === "tip" || toneName === "definition";
@@ -1760,9 +1837,7 @@ function coverChildren(
   // size — the title/subject/stats keep their display treatment (a cover
   // is a poster), but they now move with the font-size option instead of
   // being flat point sizes that ignore it.
-  const scale = docxTypeScale(
-    docxBodyFontSizeHalfPoints(options.fontScale, options.fontSizePt),
-  );
+  const scale = docxTypeScale(docxBodyFontSizeHalfPoints(options.fontScale, options.fontSizePt));
   const out: (Paragraph | Table)[] = [];
 
   out.push(
@@ -1777,20 +1852,39 @@ function coverChildren(
       spacing: { after: 40 },
       children: [
         new TextRun({ text: `${course.emoji || "📘"}  `, size: scale.coverEmoji }),
-        ...inlineRuns(subject, { bold: true, color: ink, size: scale.coverSubject, allCaps: true }, [], undefined, warnings, "Cover"),
+        ...inlineRuns(
+          subject,
+          { bold: true, color: ink, size: scale.coverSubject, allCaps: true },
+          [],
+          undefined,
+          warnings,
+          "Cover",
+        ),
       ],
     }),
     new Paragraph({
       spacing: { after: 0 },
       children: [
-        new TextRun({ text: "Knowly study pack", color: muted, size: scale.coverEyebrow, allCaps: true }),
+        new TextRun({
+          text: "Knowly study pack",
+          color: muted,
+          size: scale.coverEyebrow,
+          allCaps: true,
+        }),
       ],
     }),
     // breathing room, so the title block sits where the cover centres it
     new Paragraph({ spacing: { before: Math.round(dims.height * 0.2 * 15) }, children: [] }),
     new Paragraph({
       spacing: { after: 240, line: 320, lineRule: "auto" },
-      children: inlineRuns(course.title, { bold: true, color: ink, size: scale.coverTitle }, [], undefined, warnings, "Cover"),
+      children: inlineRuns(
+        course.title,
+        { bold: true, color: ink, size: scale.coverTitle },
+        [],
+        undefined,
+        warnings,
+        "Cover",
+      ),
     }),
   );
 
@@ -1798,7 +1892,16 @@ function coverChildren(
     out.push(
       new Paragraph({
         spacing: { after: 160 },
-        children: [...inlineRuns(course.description, { italics: true, color: muted, size: scale.coverDescription }, [], undefined, warnings, "Cover")],
+        children: [
+          ...inlineRuns(
+            course.description,
+            { italics: true, color: muted, size: scale.coverDescription },
+            [],
+            undefined,
+            warnings,
+            "Cover",
+          ),
+        ],
       }),
     );
   }
@@ -1812,7 +1915,14 @@ function coverChildren(
           indent: { left: 240, hanging: 240 },
           children: [
             new TextRun({ text: "•  ", color: design.accent, bold: true }),
-            ...inlineRuns(objective, { color: design.ink, size: scale.body }, [], undefined, warnings, "Cover"),
+            ...inlineRuns(
+              objective,
+              { color: design.ink, size: scale.body },
+              [],
+              undefined,
+              warnings,
+              "Cover",
+            ),
           ],
         }),
       );
@@ -1848,7 +1958,13 @@ function coverChildren(
         new Paragraph({
           spacing: { before: 200, after: 80 },
           children: [
-            new TextRun({ text: "Contents", bold: true, color: muted, size: scale.caption, allCaps: true }),
+            new TextRun({
+              text: "Contents",
+              bold: true,
+              color: muted,
+              size: scale.caption,
+              allCaps: true,
+            }),
           ],
         }),
       );
@@ -1863,7 +1979,14 @@ function coverChildren(
                 color: muted,
                 size: scale.body,
               }),
-              ...inlineRuns(lesson.title, { color: ink, size: scale.body }, [], undefined, warnings, "Cover"),
+              ...inlineRuns(
+                lesson.title,
+                { color: ink, size: scale.body },
+                [],
+                undefined,
+                warnings,
+                "Cover",
+              ),
             ],
           }),
         );
@@ -1894,8 +2017,12 @@ function coverChildren(
     // instead of a flat 24pt, so it moves with the font-size option. The
     // labels are the cover eyebrow size (1.8× body).
     if (index > 0) statRuns.push(new TextRun({ text: "    ", size: scale.coverEyebrow }));
-    statRuns.push(new TextRun({ text: String(value), bold: true, color: ink, size: scale.coverStatValue }));
-    statRuns.push(new TextRun({ text: ` ${label}`, color: muted, size: scale.coverEyebrow, allCaps: true }));
+    statRuns.push(
+      new TextRun({ text: String(value), bold: true, color: ink, size: scale.coverStatValue }),
+    );
+    statRuns.push(
+      new TextRun({ text: ` ${label}`, color: muted, size: scale.coverEyebrow, allCaps: true }),
+    );
   });
   out.push(
     new Paragraph({ spacing: { after: 100, line: 300, lineRule: "auto" }, children: statRuns }),
@@ -1947,9 +2074,7 @@ export async function courseDocxBlob(
 ): Promise<Blob> {
   const signal = runOpts?.signal;
   throwIfAborted(signal);
-  const imageBudget = new DocxImageBudget(
-    runOpts?.totalImageBytes ?? DOCX_TOTAL_IMAGE_BYTES,
-  );
+  const imageBudget = new DocxImageBudget(runOpts?.totalImageBytes ?? DOCX_TOTAL_IMAGE_BYTES);
   const maxImageBytes = runOpts?.maxImageBytes ?? DOCX_MAX_IMAGE_BYTES;
   const design = resolveDocxDesign({
     theme: options.theme,
@@ -1957,14 +2082,11 @@ export async function courseDocxBlob(
     fallbackAccent: resolveHex(course.color),
     style: options.printStyle,
   });
-  const dims = getPaperDims(options.paper, options.orientation);
+  const dims = docxPageGeometry(options).dims;
   const modules = course.modules ?? [];
   // Body size + shared scale for this export: question numbers, metas,
   // TOC furniture and code blocks all derive from it.
-  const bodyFontSizeHalfPoints = docxBodyFontSizeHalfPoints(
-    options.fontScale,
-    options.fontSizePt,
-  );
+  const bodyFontSizeHalfPoints = docxBodyFontSizeHalfPoints(options.fontScale, options.fontSizePt);
   const scale = docxTypeScale(bodyFontSizeHalfPoints);
 
   onStatus?.("Gathering course content…");
@@ -2017,7 +2139,14 @@ export async function courseDocxBlob(
       children.push(
         new Paragraph({
           spacing: { after: 30 },
-          children: inlineRuns(`Module ${moduleIndex + 1} · ${module.title}`, { bold: true }, [], undefined, warnings, "Contents"),
+          children: inlineRuns(
+            `Module ${moduleIndex + 1} · ${module.title}`,
+            { bold: true },
+            [],
+            undefined,
+            warnings,
+            "Contents",
+          ),
         }),
       );
       for (const [lessonIndex, lesson] of (module.lessons ?? []).entries()) {
@@ -2026,7 +2155,14 @@ export async function courseDocxBlob(
           new Paragraph({
             indent: { left: 360 },
             spacing: { after: 30 },
-            children: inlineRuns(`Lesson ${lessonIndex + 1} · ${lesson.title}`, {}, [], undefined, warnings, "Contents"),
+            children: inlineRuns(
+              `Lesson ${lessonIndex + 1} · ${lesson.title}`,
+              {},
+              [],
+              undefined,
+              warnings,
+              "Contents",
+            ),
           }),
         );
       }
@@ -2035,7 +2171,14 @@ export async function courseDocxBlob(
       children.push(
         new Paragraph({
           spacing: { after: 30 },
-          children: inlineRuns(`Final exam · ${course.finalExam.title}`, { bold: true }, [], undefined, warnings, "Contents"),
+          children: inlineRuns(
+            `Final exam · ${course.finalExam.title}`,
+            { bold: true },
+            [],
+            undefined,
+            warnings,
+            "Contents",
+          ),
         }),
       );
     }
@@ -2094,7 +2237,11 @@ export async function courseDocxBlob(
   // still need a home when the cover did not list them (book cover, or no
   // cover). They go here, ahead of Module 1, and `brokePage` is cleared so
   // the module heading still breaks onto its own page per `breaks`.
-  if (!options.includeToc && course.objectives.length > 0 && (options.coverStyle === "book" || !options.includeCover)) {
+  if (
+    !options.includeToc &&
+    course.objectives.length > 0 &&
+    (options.coverStyle === "book" || !options.includeCover)
+  ) {
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_2,
@@ -2122,26 +2269,42 @@ export async function courseDocxBlob(
   const pushDeck = (ids: string[], breakBeforeLessons: boolean) => {
     for (const id of ids) {
       const deck = deckById.get(id);
-      if (!deck || !(deck.questions?.length) || printedDecks.has(id)) continue;
+      if (!deck || !deck.questions?.length || printedDecks.has(id)) continue;
       printedDecks.add(id);
       children.push(
         new Paragraph({
           heading: HeadingLevel.HEADING_3,
           pageBreakBefore: breakBeforeLessons,
           spacing: { before: 200, after: 40 },
-          children: inlineRuns(`Practice deck · ${deck.title}`, {}, [], undefined, warnings, "Practice deck"),
+          children: inlineRuns(
+            `Practice deck · ${deck.title}`,
+            {},
+            [],
+            undefined,
+            warnings,
+            "Practice deck",
+          ),
         }),
       );
       if (deck.description) {
         children.push(
           new Paragraph({
             spacing: { after: 80 },
-            children: inlineRuns(deck.description, { color: design.muted }, [], undefined, warnings, "Practice deck"),
+            children: inlineRuns(
+              deck.description,
+              { color: design.muted },
+              [],
+              undefined,
+              warnings,
+              "Practice deck",
+            ),
           }),
         );
       }
       deck.questions.forEach((question, index) =>
-        children.push(...safeQuestionChildren(question, index + 1, design, warnings, bodyFontSizeHalfPoints)),
+        children.push(
+          ...safeQuestionChildren(question, index + 1, design, warnings, bodyFontSizeHalfPoints),
+        ),
       );
     }
   };
@@ -2162,19 +2325,35 @@ export async function courseDocxBlob(
     );
     // H4/M5: break before a module only when something is already on the
     // page, no break was just emitted (cover/TOC), and breaks is not "flow".
-    const breakBeforeModule =
-      options.breaks !== "flow" && children.length > 0 && !brokePage;
+    const breakBeforeModule = options.breaks !== "flow" && children.length > 0 && !brokePage;
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
         pageBreakBefore: breakBeforeModule,
         spacing: { after: 80 },
-        children: inlineRuns(`Module ${moduleIndex + 1} · ${module.title}`, {}, [], undefined, warnings, "Module heading"),
+        children: inlineRuns(
+          `Module ${moduleIndex + 1} · ${module.title}`,
+          {},
+          [],
+          undefined,
+          warnings,
+          "Module heading",
+        ),
       }),
     );
     brokePage = false;
     if (module.summary) {
-      pushAll(safeMarkdownToDocx(module.summary, design, {}, [], warnings, "Module summary", bodyFontSizeHalfPoints));
+      pushAll(
+        safeMarkdownToDocx(
+          module.summary,
+          design,
+          {},
+          [],
+          warnings,
+          "Module summary",
+          bodyFontSizeHalfPoints,
+        ),
+      );
     }
     for (const objective of module.objectives ?? []) {
       children.push(
@@ -2198,7 +2377,14 @@ export async function courseDocxBlob(
           heading: HeadingLevel.HEADING_2,
           pageBreakBefore: options.breaks === "lessons",
           spacing: { before: 240, after: 60 },
-          children: inlineRuns(`Lesson ${lessonIndex + 1} · ${lesson.title}`, {}, [], undefined, warnings, "Lesson heading"),
+          children: inlineRuns(
+            `Lesson ${lessonIndex + 1} · ${lesson.title}`,
+            {},
+            [],
+            undefined,
+            warnings,
+            "Lesson heading",
+          ),
         }),
       );
       const meta = [
@@ -2210,11 +2396,23 @@ export async function courseDocxBlob(
       children.push(
         new Paragraph({
           spacing: { after: 80 },
-          children: [new TextRun({ text: meta, color: design.muted, size: scale.small, allCaps: true })],
+          children: [
+            new TextRun({ text: meta, color: design.muted, size: scale.small, allCaps: true }),
+          ],
         }),
       );
       if (lesson.summary) {
-        pushAll(safeMarkdownToDocx(lesson.summary, design, {}, [], warnings, "Lesson summary", bodyFontSizeHalfPoints));
+        pushAll(
+          safeMarkdownToDocx(
+            lesson.summary,
+            design,
+            {},
+            [],
+            warnings,
+            "Lesson summary",
+            bodyFontSizeHalfPoints,
+          ),
+        );
       }
       for (const objective of lesson.objectives ?? []) {
         children.push(
@@ -2234,10 +2432,7 @@ export async function courseDocxBlob(
           signal,
           imageBudget,
           maxImageBytes,
-          bodyFontSizeHalfPoints: docxBodyFontSizeHalfPoints(
-            options.fontScale,
-            options.fontSizePt,
-          ),
+          bodyFontSizeHalfPoints: docxBodyFontSizeHalfPoints(options.fontScale, options.fontSizePt),
         }),
       );
       renderedQuestions += lesson.questions?.length ?? 0;
@@ -2260,11 +2455,27 @@ export async function courseDocxBlob(
           }),
         );
         pushAll(
-          safeMarkdownToDocx(lessonState.notes, design, { borderColor: design.rule, italics: true }, [], warnings, "Lesson notes", bodyFontSizeHalfPoints),
+          safeMarkdownToDocx(
+            lessonState.notes,
+            design,
+            { borderColor: design.rule, italics: true },
+            [],
+            warnings,
+            "Lesson notes",
+            bodyFontSizeHalfPoints,
+          ),
         );
       }
 
-      pushAll(questionSet("Check your understanding", lesson.questions, design, warnings, bodyFontSizeHalfPoints));
+      pushAll(
+        questionSet(
+          "Check your understanding",
+          lesson.questions,
+          design,
+          warnings,
+          bodyFontSizeHalfPoints,
+        ),
+      );
     }
 
     if (module.quiz?.questions.length) {
@@ -2273,7 +2484,14 @@ export async function courseDocxBlob(
           heading: HeadingLevel.HEADING_2,
           spacing: { before: 240, after: 40 },
           pageBreakBefore: options.breaks === "lessons",
-          children: inlineRuns(`Module quiz · ${module.quiz.title}`, {}, [], undefined, warnings, "Module quiz"),
+          children: inlineRuns(
+            `Module quiz · ${module.quiz.title}`,
+            {},
+            [],
+            undefined,
+            warnings,
+            "Module quiz",
+          ),
         }),
       );
       children.push(
@@ -2290,7 +2508,9 @@ export async function courseDocxBlob(
         }),
       );
       module.quiz.questions.forEach((question, index) =>
-        children.push(...safeQuestionChildren(question, index + 1, design, warnings, bodyFontSizeHalfPoints)),
+        children.push(
+          ...safeQuestionChildren(question, index + 1, design, warnings, bodyFontSizeHalfPoints),
+        ),
       );
     }
 
@@ -2316,7 +2536,14 @@ export async function courseDocxBlob(
         heading: HeadingLevel.HEADING_1,
         pageBreakBefore: children.length > 0,
         spacing: { after: 40 },
-        children: inlineRuns(`Final exam · ${course.finalExam.title}`, {}, [], undefined, warnings, "Final exam"),
+        children: inlineRuns(
+          `Final exam · ${course.finalExam.title}`,
+          {},
+          [],
+          undefined,
+          warnings,
+          "Final exam",
+        ),
       }),
       new Paragraph({
         spacing: { after: 100 },
@@ -2331,7 +2558,9 @@ export async function courseDocxBlob(
       }),
     );
     course.finalExam.questions.forEach((question, index) =>
-      children.push(...safeQuestionChildren(question, index + 1, design, warnings, bodyFontSizeHalfPoints)),
+      children.push(
+        ...safeQuestionChildren(question, index + 1, design, warnings, bodyFontSizeHalfPoints),
+      ),
     );
   }
 
@@ -2357,7 +2586,14 @@ export async function courseDocxBlob(
         new Paragraph({
           heading: HeadingLevel.HEADING_2,
           spacing: { before: 200, after: 40 },
-          children: inlineRuns(`Module ${moduleIndex + 1} · ${module.title}`, {}, [], undefined, warnings, "Answer key"),
+          children: inlineRuns(
+            `Module ${moduleIndex + 1} · ${module.title}`,
+            {},
+            [],
+            undefined,
+            warnings,
+            "Answer key",
+          ),
         }),
       );
       (module.lessons ?? []).forEach((lesson) => {
@@ -2366,7 +2602,14 @@ export async function courseDocxBlob(
           new Paragraph({
             heading: HeadingLevel.HEADING_3,
             spacing: { before: 140, after: 40 },
-            children: inlineRuns(`Lesson · ${lesson.title}`, {}, [], undefined, warnings, "Answer key"),
+            children: inlineRuns(
+              `Lesson · ${lesson.title}`,
+              {},
+              [],
+              undefined,
+              warnings,
+              "Answer key",
+            ),
           }),
         );
         children.push(...answerLines(lesson.questions, design, warnings));
@@ -2376,13 +2619,23 @@ export async function courseDocxBlob(
           new Paragraph({
             heading: HeadingLevel.HEADING_3,
             spacing: { before: 140, after: 40 },
-            children: inlineRuns(`Module quiz · ${module.quiz.title}`, {}, [], undefined, warnings, "Answer key"),
+            children: inlineRuns(
+              `Module quiz · ${module.quiz.title}`,
+              {},
+              [],
+              undefined,
+              warnings,
+              "Answer key",
+            ),
           }),
         );
         children.push(...answerLines(module.quiz.questions, design, warnings));
       }
       // Activity-linked decks get their answers too (H3).
-      [...(module.linkedDeckIds ?? []), ...(module.lessons ?? []).flatMap((l) => activityDeckIds(l.blocks ?? []))].forEach((id) => {
+      [
+        ...(module.linkedDeckIds ?? []),
+        ...(module.lessons ?? []).flatMap((l) => activityDeckIds(l.blocks ?? [])),
+      ].forEach((id) => {
         const deck = deckById.get(id);
         if (!deck || !deck.questions?.length || answeredDecks.has(id)) return;
         answeredDecks.add(id);
@@ -2390,7 +2643,14 @@ export async function courseDocxBlob(
           new Paragraph({
             heading: HeadingLevel.HEADING_3,
             spacing: { before: 140, after: 40 },
-            children: inlineRuns(`Practice deck · ${deck.title}`, {}, [], undefined, warnings, "Answer key"),
+            children: inlineRuns(
+              `Practice deck · ${deck.title}`,
+              {},
+              [],
+              undefined,
+              warnings,
+              "Answer key",
+            ),
           }),
         );
         children.push(...answerLines(deck.questions, design, warnings));
@@ -2402,7 +2662,14 @@ export async function courseDocxBlob(
         new Paragraph({
           heading: HeadingLevel.HEADING_2,
           spacing: { before: 200, after: 40 },
-          children: inlineRuns(`Final exam · ${course.finalExam.title}`, {}, [], undefined, warnings, "Answer key"),
+          children: inlineRuns(
+            `Final exam · ${course.finalExam.title}`,
+            {},
+            [],
+            undefined,
+            warnings,
+            "Answer key",
+          ),
         }),
       );
       children.push(...answerLines(course.finalExam.questions, design, warnings));
@@ -2415,7 +2682,14 @@ export async function courseDocxBlob(
         new Paragraph({
           heading: HeadingLevel.HEADING_2,
           spacing: { before: 200, after: 40 },
-          children: inlineRuns(`Practice deck · ${deck.title}`, {}, [], undefined, warnings, "Answer key"),
+          children: inlineRuns(
+            `Practice deck · ${deck.title}`,
+            {},
+            [],
+            undefined,
+            warnings,
+            "Answer key",
+          ),
         }),
       );
       children.push(...answerLines(deck.questions, design, warnings));
@@ -2467,7 +2741,9 @@ export async function courseDocxSplitZip(
 ): Promise<Blob> {
   const modules = course.modules ?? [];
   if (modules.length < 2) {
-    throw new Error("Splitting needs at least two modules — export this course as one file instead.");
+    throw new Error(
+      "Splitting needs at least two modules — export this course as one file instead.",
+    );
   }
   const signal = runOpts?.signal;
   throwIfAborted(signal);
@@ -2519,6 +2795,12 @@ export async function courseDocxSplitZip(
 export interface ModuleDocxOptions {
   paper: PaperSizeId;
   orientation: PaperOrientation;
+  /** User-defined sheet, used when `paper` is "custom". */
+  customPaper?: CustomPaperSize;
+  /** Per-side content margins in mm; the old 0.5in default when unset. */
+  margins?: PrintMarginsMm;
+  /** Legacy uniform margin; `margins` wins when both are set. */
+  marginMm?: number;
   fontScale: PaperFontScale;
   /** Word-style point size that wins over `fontScale` when set. */
   fontSizePt?: number;
@@ -2552,9 +2834,7 @@ export async function moduleDocxBlob(
 ): Promise<Blob> {
   const signal = runOpts?.signal;
   throwIfAborted(signal);
-  const imageBudget = new DocxImageBudget(
-    runOpts?.totalImageBytes ?? DOCX_TOTAL_IMAGE_BYTES,
-  );
+  const imageBudget = new DocxImageBudget(runOpts?.totalImageBytes ?? DOCX_TOTAL_IMAGE_BYTES);
   const maxImageBytes = runOpts?.maxImageBytes ?? DOCX_MAX_IMAGE_BYTES;
   const design = resolveDocxDesign({
     theme: options.theme,
@@ -2562,7 +2842,7 @@ export async function moduleDocxBlob(
     fallbackAccent: resolveHex(module.color),
     style: options.printStyle,
   });
-  const dims = getPaperDims(options.paper, options.orientation);
+  const dims = docxPageGeometry(options).dims;
   const themedTitle = Boolean(options.includeTitlePage && design.style === "design");
   const titleInk = themedTitle ? design.cover.ink : design.ink;
   const titleMuted = themedTitle ? design.cover.muted : design.muted;
@@ -2570,10 +2850,7 @@ export async function moduleDocxBlob(
   const moduleQuestions = module.questions ?? [];
   const moduleBlocks = module.blocks ?? [];
   // Body size + shared scale for this export.
-  const bodyFontSizeHalfPoints = docxBodyFontSizeHalfPoints(
-    options.fontScale,
-    options.fontSizePt,
-  );
+  const bodyFontSizeHalfPoints = docxBodyFontSizeHalfPoints(options.fontScale, options.fontSizePt);
   const scale = docxTypeScale(bodyFontSizeHalfPoints);
 
   onStatus?.("Gathering module content…");
@@ -2592,7 +2869,14 @@ export async function moduleDocxBlob(
     new Paragraph({
       heading: HeadingLevel.HEADING_1,
       spacing: { before: 120, after: 60 },
-      children: inlineRuns(module.title, { bold: true, color: titleInk }, [], undefined, warnings, "Module title"),
+      children: inlineRuns(
+        module.title,
+        { bold: true, color: titleInk },
+        [],
+        undefined,
+        warnings,
+        "Module title",
+      ),
       ...rtlProps(module.title),
     }),
     new Paragraph({
@@ -2619,7 +2903,14 @@ export async function moduleDocxBlob(
           spacing: { after: 40 },
           children: [
             new TextRun({ text: "•  ", color: design.accent, bold: true }),
-            ...inlineRuns(objective, { color: titleInk, size: scale.body }, [], undefined, warnings, "Module objective"),
+            ...inlineRuns(
+              objective,
+              { color: titleInk, size: scale.body },
+              [],
+              undefined,
+              warnings,
+              "Module objective",
+            ),
           ],
         }),
       );
@@ -2643,7 +2934,17 @@ export async function moduleDocxBlob(
   }
 
   if (module.notes) {
-    pushAll(safeMarkdownToDocx(module.notes, design, {}, [], warnings, "Module notes", bodyFontSizeHalfPoints));
+    pushAll(
+      safeMarkdownToDocx(
+        module.notes,
+        design,
+        {},
+        [],
+        warnings,
+        "Module notes",
+        bodyFontSizeHalfPoints,
+      ),
+    );
   }
 
   const deckById = new Map(decks.map((deck) => [deck.id, deck]));
@@ -2655,10 +2956,7 @@ export async function moduleDocxBlob(
       signal,
       imageBudget,
       maxImageBytes,
-      bodyFontSizeHalfPoints: docxBodyFontSizeHalfPoints(
-        options.fontScale,
-        options.fontSizePt,
-      ),
+      bodyFontSizeHalfPoints: docxBodyFontSizeHalfPoints(options.fontScale, options.fontSizePt),
     }),
   );
   await yieldToEventLoop();
@@ -2674,14 +2972,26 @@ export async function moduleDocxBlob(
       }),
     );
     pushAll(
-      safeMarkdownToDocx(progressNotes, design, { borderColor: design.rule, italics: true }, [], warnings, "Your notes", bodyFontSizeHalfPoints),
+      safeMarkdownToDocx(
+        progressNotes,
+        design,
+        { borderColor: design.rule, italics: true },
+        [],
+        warnings,
+        "Your notes",
+        bodyFontSizeHalfPoints,
+      ),
     );
   }
 
-  pushAll(questionSet("Practice questions", moduleQuestions, design, warnings, bodyFontSizeHalfPoints));
+  pushAll(
+    questionSet("Practice questions", moduleQuestions, design, warnings, bodyFontSizeHalfPoints),
+  );
 
   // H3: practice decks include activity-linked decks, not just linkedDeckIds.
-  const practiceDecks = [...new Set([...(module.linkedDeckIds ?? []), ...activityDeckIds(moduleBlocks)])]
+  const practiceDecks = [
+    ...new Set([...(module.linkedDeckIds ?? []), ...activityDeckIds(moduleBlocks)]),
+  ]
     .map((id) => deckById.get(id))
     .filter((deck): deck is Deck => !!deck && (deck.questions?.length ?? 0) > 0);
   for (const deck of practiceDecks) {
@@ -2689,11 +2999,20 @@ export async function moduleDocxBlob(
       new Paragraph({
         heading: HeadingLevel.HEADING_3,
         spacing: { before: 200, after: 40 },
-        children: inlineRuns(`Practice deck · ${deck.title}`, {}, [], undefined, warnings, "Practice deck"),
+        children: inlineRuns(
+          `Practice deck · ${deck.title}`,
+          {},
+          [],
+          undefined,
+          warnings,
+          "Practice deck",
+        ),
       }),
     );
     deck.questions.forEach((question, index) =>
-      children.push(...safeQuestionChildren(question, index + 1, design, warnings, bodyFontSizeHalfPoints)),
+      children.push(
+        ...safeQuestionChildren(question, index + 1, design, warnings, bodyFontSizeHalfPoints),
+      ),
     );
   }
 
@@ -2714,7 +3033,14 @@ export async function moduleDocxBlob(
         new Paragraph({
           heading: HeadingLevel.HEADING_3,
           spacing: { before: 140, after: 40 },
-          children: inlineRuns(`Practice deck · ${deck.title}`, {}, [], undefined, warnings, "Answer key"),
+          children: inlineRuns(
+            `Practice deck · ${deck.title}`,
+            {},
+            [],
+            undefined,
+            warnings,
+            "Answer key",
+          ),
         }),
         ...answerLines(deck.questions, design, warnings),
       );
@@ -2772,6 +3098,12 @@ export async function moduleDocxBlob(
 export interface CheatSheetDocxOptions {
   paper: PaperSizeId;
   orientation: PaperOrientation;
+  /** User-defined sheet, used when `paper` is "custom". */
+  customPaper?: CustomPaperSize;
+  /** Per-side content margins in mm; the old 0.5in default when unset. */
+  margins?: PrintMarginsMm;
+  /** Legacy uniform margin; `margins` wins when both are set. */
+  marginMm?: number;
   fontScale: PaperFontScale;
   /** Word-style point size that wins over `fontScale` when set. */
   fontSizePt?: number;
@@ -2889,7 +3221,7 @@ export async function cheatSheetDocxBlob(
     fallbackAccent: resolveHex(sheet.color),
     style: options.printStyle,
   });
-  const dims = getPaperDims(options.paper, options.orientation);
+  const dims = docxPageGeometry(options).dims;
   const sections = sheet.sections ?? [];
   const filledPoints = sections
     .flatMap((s) => s?.points ?? [])
@@ -2912,7 +3244,14 @@ export async function cheatSheetDocxBlob(
     new Paragraph({
       heading: HeadingLevel.HEADING_1,
       spacing: { before: 120, after: 60 },
-      children: inlineRuns(sheet.title, { bold: true, color: design.ink }, [], undefined, warnings, "Cheat sheet title"),
+      children: inlineRuns(
+        sheet.title,
+        { bold: true, color: design.ink },
+        [],
+        undefined,
+        warnings,
+        "Cheat sheet title",
+      ),
       ...rtlProps(sheet.title),
     }),
     new Paragraph({
@@ -2968,7 +3307,6 @@ export async function cheatSheetDocxBlob(
   });
 }
 
-
 /* ================================================================== *
  * EXAM EXPORTS
  * ================================================================== */
@@ -2994,16 +3332,14 @@ function examQuestionChildren(
   // the emphasis) — the course-side `questionChildren` had this number
   // hard-coded at 24pt next to 10pt text, and the exam side must not
   // drift the same way. Explicit and equal to the stem's effective size.
-  const bodyFontSizeHalfPoints = docxBodyFontSizeHalfPoints(
-    options.fontSize,
-    options.fontSizePt,
-  );
+  const bodyFontSizeHalfPoints = docxBodyFontSizeHalfPoints(options.fontSize, options.fontSizePt);
   // RTL follows the stem: an RTL question's options right-align with it (L4).
   const questionRtl = rtlProps(question.question);
   // Stored data is not always well-formed: coerce list fields to arrays so
   // a malformed question renders oddly instead of throwing (see
   // `questionChildren` for the course-side equivalent).
-  const seed = typeof question.id === "string" && question.id ? question.id : `exam-question-${index}`;
+  const seed =
+    typeof question.id === "string" && question.id ? question.id : `exam-question-${index}`;
   const mcOptions = asArray<string>(question.options);
   const orderItems = asArray<string>(question.items);
   const matchPairs = asArray<{ left: string; right: string }>(question.pairs);
@@ -3131,7 +3467,10 @@ function examQuestionChildren(
         `${seed}:matching-left`,
       ).forEach((left, pairIndex) =>
         appendLine(
-          [new TextRun(`${pairIndex + 1}. ________  `), ...inlineRuns(left, {}, [], undefined, warnings, field)],
+          [
+            new TextRun(`${pairIndex + 1}. ________  `),
+            ...inlineRuns(left, {}, [], undefined, warnings, field),
+          ],
           360,
           optionAfter,
         ),
@@ -3224,13 +3563,14 @@ function examQuestionsTable(questionBlocks: Paragraph[][], lengths?: number[]): 
   }
   const rows: TableRow[] = [];
   for (let i = 0; i < order.length; i += 2) {
-    const cells = [questionBlocks[order[i]!], questionBlocks[order[i + 1]!]].map((block) =>
-      new TableCell({
-        width: { size: 50, type: WidthType.PERCENTAGE },
-        verticalAlign: VerticalAlign.TOP,
-        margins: { top: 0, bottom: 0, left: 100, right: 100 },
-        children: block ?? [new Paragraph({ children: [] })],
-      }),
+    const cells = [questionBlocks[order[i]!], questionBlocks[order[i + 1]!]].map(
+      (block) =>
+        new TableCell({
+          width: { size: 50, type: WidthType.PERCENTAGE },
+          verticalAlign: VerticalAlign.TOP,
+          margins: { top: 0, bottom: 0, left: 100, right: 100 },
+          children: block ?? [new Paragraph({ children: [] })],
+        }),
     );
     rows.push(new TableRow({ cantSplit: true, children: cells }));
   }
@@ -3277,7 +3617,14 @@ function examAnswerLines(
               bold: true,
               color: design.accent,
             }),
-            ...inlineRuns(answer, { bold: true }, [], undefined, warnings, `Exam answer ${index + 1}`),
+            ...inlineRuns(
+              answer,
+              { bold: true },
+              [],
+              undefined,
+              warnings,
+              `Exam answer ${index + 1}`,
+            ),
             new TextRun({
               text: ` — ${typeLabel}`,
               color: design.muted,
@@ -3292,10 +3639,17 @@ function examAnswerLines(
           new Paragraph({
             spacing: { after: 80 },
             indent: { left: 360 },
-            children: inlineRuns(question.explanation, {
-              italics: true,
-              color: design.muted,
-            }, [], undefined, warnings, `Exam answer ${index + 1}`),
+            children: inlineRuns(
+              question.explanation,
+              {
+                italics: true,
+                color: design.muted,
+              },
+              [],
+              undefined,
+              warnings,
+              `Exam answer ${index + 1}`,
+            ),
           }),
         );
       }
@@ -3332,7 +3686,12 @@ export async function examDocxBlob(
     courseColor ? resolveHex(courseColor) : undefined,
   );
   const design = appearance.design;
-  const dims = getPaperDims(coursePrintOptions.paper, coursePrintOptions.orientation);
+  const dims = docxPageGeometry({
+    paper: options.paper ?? coursePrintOptions.paper,
+    orientation: options.orientation ?? coursePrintOptions.orientation,
+    customPaper: options.customPaper ?? coursePrintOptions.customPaper,
+    margins: options.margins ?? coursePrintOptions.margins,
+  }).dims;
   const baseFontSizeHalfPoints = appearance.fontSizeHalfPoints;
   // Exam title/subject come from the shared scale, not ad-hoc factors.
   const scale = docxTypeScale(baseFontSizeHalfPoints);
@@ -3349,11 +3708,18 @@ export async function examDocxBlob(
       alignment: titleAlignment,
       spacing: { after: 40 },
       children: [
-        ...inlineRuns(options.title || title, {
-          bold: true,
-          size: scale.examTitle,
-          color: design.ink,
-        }, [], undefined, warnings, "Exam title"),
+        ...inlineRuns(
+          options.title || title,
+          {
+            bold: true,
+            size: scale.examTitle,
+            color: design.ink,
+          },
+          [],
+          undefined,
+          warnings,
+          "Exam title",
+        ),
       ],
     }),
   );
@@ -3363,11 +3729,18 @@ export async function examDocxBlob(
       new Paragraph({
         alignment: titleAlignment,
         spacing: { after: 120 },
-        children: inlineRuns(options.subject, {
-          italics: true,
-          size: scale.examSubject,
-          color: design.muted,
-        }, [], undefined, warnings, "Exam subject"),
+        children: inlineRuns(
+          options.subject,
+          {
+            italics: true,
+            size: scale.examSubject,
+            color: design.muted,
+          },
+          [],
+          undefined,
+          warnings,
+          "Exam subject",
+        ),
       }),
     );
   }
@@ -3377,9 +3750,30 @@ export async function examDocxBlob(
       new Paragraph({
         spacing: { after: 40 },
         children: [
-          ...inlineRuns(`Name: ${options.studentName || "________________"}    `, {}, [], undefined, warnings, "Exam header"),
-          ...inlineRuns(`Class: ${options.studentClass || "________________"}    `, {}, [], undefined, warnings, "Exam header"),
-          ...inlineRuns(`Date: ${options.date || "________________"}    `, {}, [], undefined, warnings, "Exam header"),
+          ...inlineRuns(
+            `Name: ${options.studentName || "________________"}    `,
+            {},
+            [],
+            undefined,
+            warnings,
+            "Exam header",
+          ),
+          ...inlineRuns(
+            `Class: ${options.studentClass || "________________"}    `,
+            {},
+            [],
+            undefined,
+            warnings,
+            "Exam header",
+          ),
+          ...inlineRuns(
+            `Date: ${options.date || "________________"}    `,
+            {},
+            [],
+            undefined,
+            warnings,
+            "Exam header",
+          ),
           new TextRun("Score: ______"),
         ],
       }),
@@ -3389,7 +3783,14 @@ export async function examDocxBlob(
       new Paragraph({
         alignment: AlignmentType.RIGHT,
         spacing: { after: 120 },
-        children: inlineRuns(`Date: ${options.date}`, { italics: true }, [], undefined, warnings, "Exam header"),
+        children: inlineRuns(
+          `Date: ${options.date}`,
+          { italics: true },
+          [],
+          undefined,
+          warnings,
+          "Exam header",
+        ),
       }),
     );
   }
@@ -3461,7 +3862,10 @@ export async function examDocxBlob(
       q?.question,
       ...asArray<string>(q?.options),
       ...asArray<string>(q?.items),
-      ...asArray<{ left: string; right: string }>(q?.pairs).flatMap((pair) => [pair?.left, pair?.right]),
+      ...asArray<{ left: string; right: string }>(q?.pairs).flatMap((pair) => [
+        pair?.left,
+        pair?.right,
+      ]),
       ...asArray<string>(q?.wordBank),
     ].join(" ").length;
   const hasLongQuestion = list.some((q) => examQuestionLength(q) > 800);
@@ -3503,6 +3907,10 @@ export async function examDocxBlob(
     // the course default ("normal") always won.
     options: {
       ...coursePrintOptions,
+      paper: options.paper ?? coursePrintOptions.paper,
+      orientation: options.orientation ?? coursePrintOptions.orientation,
+      customPaper: options.customPaper ?? coursePrintOptions.customPaper,
+      margins: options.margins ?? coursePrintOptions.margins,
       fontScale: options.fontSize,
       fontSizePt: options.fontSizePt,
       spacing: options.spacing === "roomy" ? 114 : 90,
@@ -3616,7 +4024,10 @@ function flashcardBackLines(
       const correct = displayCorrectLetters(question, display);
       if (correct.length) {
         correct.forEach((entry) =>
-          lines.push({ text: entry.letter ? `${entry.letter}. ${entry.text}` : entry.text, bold: true }),
+          lines.push({
+            text: entry.letter ? `${entry.letter}. ${entry.text}` : entry.text,
+            bold: true,
+          }),
         );
       } else {
         lines.push({ text: printableAnswer(question), bold: true });
@@ -3676,7 +4087,7 @@ export async function deckFlashcardsDocxBlob(
     fallbackAccent: resolveHex(deck.color),
     style: options.printStyle,
   });
-  const dims = getPaperDims(options.paper, options.orientation);
+  const dims = docxPageGeometry(options).dims;
   const sides = filterFlashcardFaces(
     buildFlashcardSides(deck, options.subset ?? "all", options.typeFilter ?? "all"),
     options.sides ?? "both",
@@ -3806,10 +4217,20 @@ export async function deckFlashcardsDocxBlob(
         const question = pair.front?.question ?? pair.back!.question;
         const display = pair.front?.display ?? pair.back!.display;
         const frontLines = pair.front
-          ? flashcardCellParagraphs(flashcardFrontLines(display), design, `Card ${index + 1} front`, warnings)
+          ? flashcardCellParagraphs(
+              flashcardFrontLines(display),
+              design,
+              `Card ${index + 1} front`,
+              warnings,
+            )
           : [new Paragraph({ children: [new TextRun({ text: "—", color: design.muted })] })];
         const backLines = pair.back
-          ? flashcardCellParagraphs(flashcardBackLines(question, display), design, `Card ${index + 1} back`, warnings)
+          ? flashcardCellParagraphs(
+              flashcardBackLines(question, display),
+              design,
+              `Card ${index + 1} back`,
+              warnings,
+            )
           : [new Paragraph({ children: [new TextRun({ text: "—", color: design.muted })] })];
         rows.push(
           new TableRow({
@@ -3823,11 +4244,23 @@ export async function deckFlashcardsDocxBlob(
           new TableRow({
             children: [
               cellOf(
-                [new Paragraph({ children: [new TextRun({ text: "[Card could not be rendered]", italics: true })] })],
+                [
+                  new Paragraph({
+                    children: [
+                      new TextRun({ text: "[Card could not be rendered]", italics: true }),
+                    ],
+                  }),
+                ],
                 "Front",
               ),
               cellOf(
-                [new Paragraph({ children: [new TextRun({ text: "[Card could not be rendered]", italics: true })] })],
+                [
+                  new Paragraph({
+                    children: [
+                      new TextRun({ text: "[Card could not be rendered]", italics: true }),
+                    ],
+                  }),
+                ],
                 "Back",
               ),
             ],
@@ -3856,6 +4289,9 @@ export async function deckFlashcardsDocxBlob(
       ...defaultCoursePrintOptions,
       paper: options.paper,
       orientation: options.orientation,
+      customPaper: options.customPaper,
+      margins: options.margins,
+      marginMm: options.marginMm,
       fontScale: options.fontScale ?? "normal",
       fontSizePt: options.fontSizePt,
     },
@@ -3889,10 +4325,7 @@ function pageFooter(
   if (style === "none") return undefined;
   // M12: a long title used to push the page number off the right edge or
   // wrap the footer to two lines — truncate it with an ellipsis.
-  const footerLeft = truncateWithEllipsis(
-    left,
-    footerTextBudget(contentWidth, fontSizeHalfPoints),
-  );
+  const footerLeft = truncateWithEllipsis(left, footerTextBudget(contentWidth, fontSizeHalfPoints));
   const numbers: string[] =
     style === "of"
       ? ["Page ", PageNumber.CURRENT, " of ", PageNumber.TOTAL_PAGES]
@@ -3909,11 +4342,18 @@ function pageFooter(
         children: [
           ...(footerLeft
             ? [
-                ...inlineRuns(footerLeft, {
-                  size: smallSize,
-                  font: fontFamily,
-                  color,
-                }, [], undefined, warnings, "Footer"),
+                ...inlineRuns(
+                  footerLeft,
+                  {
+                    size: smallSize,
+                    font: fontFamily,
+                    color,
+                  },
+                  [],
+                  undefined,
+                  warnings,
+                  "Footer",
+                ),
               ]
             : []),
           new TextRun({
@@ -3964,14 +4404,21 @@ function pageHeader(
   }
   if (runningHeader) {
     children.push(
-      ...inlineRuns(runningHeader, {
-        size: docxTypeScale(fontSizeHalfPoints).small,
-        font: fontFamily,
-        bold: true,
-        allCaps: true,
-        characterSpacing: 60,
-        color,
-      }, [], undefined, warnings, "Header"),
+      ...inlineRuns(
+        runningHeader,
+        {
+          size: docxTypeScale(fontSizeHalfPoints).small,
+          font: fontFamily,
+          bold: true,
+          allCaps: true,
+          characterSpacing: 60,
+          color,
+        },
+        [],
+        undefined,
+        warnings,
+        "Header",
+      ),
     );
   }
   return new Header({
@@ -3987,7 +4434,8 @@ function pageHeader(
 
 /**
  * Assemble the final Word document from content, design, and paper settings.
- * Page size, 0.5in margin, themed typography and furniture.
+ * Chosen page size (custom included) and per-side margins, themed
+ * typography and furniture.
  */
 async function assembleDocx({
   title,
@@ -4007,9 +4455,7 @@ async function assembleDocx({
   title: string;
   description?: string;
   children: (Paragraph | Table)[];
-  options: {
-    paper: PaperSizeId;
-    orientation: PaperOrientation;
+  options: DocxPageGeometryOptions & {
     fontScale: PaperFontScale;
     /** Word-style point size that wins over `fontScale` when set. */
     fontSizePt?: number;
@@ -4028,12 +4474,10 @@ async function assembleDocx({
   warnings?: DocxExportWarnings;
   signal?: AbortSignal;
 }): Promise<Blob> {
-  const dims = getPaperDims(options.paper, options.orientation);
-  const contentWidth = px(dims.width - PRINT_MARGIN_PX * 2);
-  const bodyFontSizeHalfPoints = docxBodyFontSizeHalfPoints(
-    options.fontScale,
-    options.fontSizePt,
-  );
+  const geometry = docxPageGeometry(options);
+  const dims = geometry.dims;
+  const contentWidth = px(geometry.contentWidthPx);
+  const bodyFontSizeHalfPoints = docxBodyFontSizeHalfPoints(options.fontScale, options.fontSizePt);
   // One document font for every export (see DOCX_DOCUMENT_FONT): the
   // saved typeface and the theme's body/heading fonts never reach the
   // .docx — the classic theme's body font is even the literal CSS var
@@ -4178,13 +4622,9 @@ async function assembleDocx({
                   ? PageOrientation.LANDSCAPE
                   : PageOrientation.PORTRAIT,
             },
-            // Matches the printed sheet's fixed 0.5in content margin.
-            margin: {
-              top: px(PRINT_MARGIN_PX),
-              bottom: px(PRINT_MARGIN_PX),
-              left: px(PRINT_MARGIN_PX),
-              right: px(PRINT_MARGIN_PX),
-            },
+            // The margins picked in the studio, per side (0.5in each
+            // side only when nothing was ever picked).
+            margin: geometry.marginTwips,
           },
         },
         ...(bodyHeader || coverHeader

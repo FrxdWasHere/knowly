@@ -81,10 +81,7 @@ export function firstAttemptPerQuestion(answers: AnswerRecord[]): AnswerRecord[]
  * Unanswered questions were never answered, so they carry no given answer
  * and no time — and nothing here grades SRS.
  */
-export function completeTimedOutAttempt(
-  pool: Question[],
-  answers: AnswerRecord[],
-): AnswerRecord[] {
+export function completeTimedOutAttempt(pool: Question[], answers: AnswerRecord[]): AnswerRecord[] {
   const unanswered: AnswerRecord[] = pool.slice(answers.length).map((question) => ({
     questionId: question.id,
     deckId: (question as Question & { deckId?: string }).deckId ?? "",

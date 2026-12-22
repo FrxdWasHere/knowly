@@ -8,7 +8,9 @@ import { describe, expect, it } from "vitest";
 import { filterThreadSummaries, splitThreadsByKind } from "./send-to-chat-dialog";
 import type { ChatThreadSummary } from "@/lib/social/types";
 
-function summary(overrides: Partial<ChatThreadSummary> & { id: string; kind: "dm" | "group" }): ChatThreadSummary {
+function summary(
+  overrides: Partial<ChatThreadSummary> & { id: string; kind: "dm" | "group" },
+): ChatThreadSummary {
   return {
     thread: {
       id: overrides.id,
@@ -55,24 +57,28 @@ describe("filterThreadSummaries", () => {
   });
 
   it("matches a DM by the other person's display name, case-insensitively", () => {
-    expect(filterThreadSummaries(threads, "jade", "user-a", profiles).map((s) => s.thread.id)).toEqual([
-      "dm-1",
-    ]);
-    expect(filterThreadSummaries(threads, "JADE", "user-a", profiles).map((s) => s.thread.id)).toEqual([
-      "dm-1",
-    ]);
+    expect(
+      filterThreadSummaries(threads, "jade", "user-a", profiles).map((s) => s.thread.id),
+    ).toEqual(["dm-1"]);
+    expect(
+      filterThreadSummaries(threads, "JADE", "user-a", profiles).map((s) => s.thread.id),
+    ).toEqual(["dm-1"]);
   });
 
   it("matches a group by its title", () => {
-    const grouped = summary({ id: "Bio Cram Crew", kind: "group", member_ids: ["user-a", "user-b"] });
+    const grouped = summary({
+      id: "Bio Cram Crew",
+      kind: "group",
+      member_ids: ["user-a", "user-b"],
+    });
     const found = filterThreadSummaries([grouped], "cram", "user-a", profiles);
     expect(found).toHaveLength(1);
   });
 
   it("matches a partial name and returns nothing when nothing matches", () => {
-    expect(filterThreadSummaries(threads, "ja", "user-a", profiles).map((s) => s.thread.id)).toEqual([
-      "dm-1",
-    ]);
+    expect(
+      filterThreadSummaries(threads, "ja", "user-a", profiles).map((s) => s.thread.id),
+    ).toEqual(["dm-1"]);
     expect(filterThreadSummaries(threads, "zzz", "user-a", profiles)).toEqual([]);
   });
 });

@@ -71,7 +71,11 @@ const CommandEmpty = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.Empty>,
   React.ComponentPropsWithoutRef<typeof CommandPrimitive.Empty>
 >((props, ref) => (
-  <CommandPrimitive.Empty ref={ref} className="px-6 py-12 text-center text-sm text-muted-foreground" {...props} />
+  <CommandPrimitive.Empty
+    ref={ref}
+    className="px-6 py-12 text-center text-sm text-muted-foreground"
+    {...props}
+  />
 ));
 
 CommandEmpty.displayName = CommandPrimitive.Empty.displayName;
@@ -123,7 +127,10 @@ CommandItem.displayName = CommandPrimitive.Item.displayName;
 const CommandShortcut = ({ className, ...props }: React.HTMLAttributes<HTMLSpanElement>) => {
   return (
     <span
-      className={cn("ml-auto rounded-md border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-medium tracking-wider text-muted-foreground", className)}
+      className={cn(
+        "ml-auto rounded-md border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-medium tracking-wider text-muted-foreground",
+        className,
+      )}
       {...props}
     />
   );

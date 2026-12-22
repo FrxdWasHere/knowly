@@ -123,8 +123,11 @@ function CheatSheetsPage() {
       const blob = await cheatSheetDocxBlob(
         sheet,
         {
-          paper: defaultCoursePrintOptions.paper,
-          orientation: defaultCoursePrintOptions.orientation,
+          paper: stored.paper ?? defaultCoursePrintOptions.paper,
+          orientation: stored.orientation ?? defaultCoursePrintOptions.orientation,
+          customPaper: stored.customPaper,
+          margins: stored.margins,
+          marginMm: stored.marginMm,
           fontScale: stored.fontSize,
           fontSizePt: stored.fontSizePt,
           typeface: defaultCoursePrintOptions.typeface,

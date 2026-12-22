@@ -61,7 +61,6 @@ function ActivityPage() {
 
   useEffect(() => {
     void loadFirst();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadMore = async () => {

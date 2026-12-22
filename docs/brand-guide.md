@@ -2,13 +2,13 @@
 
 **The homepage language: paper, ink, colour blocks and hard shadows.**
 
-| | |
-| --- | --- |
-| **Status** | Current marketing language and visual system for the shipped homepage |
-| **Applies to** | The public surface: landing page, campaign pages, social cards, decks, stickers, print promos |
-| **Source of truth** | `src/routes/index.tsx` — if this guide and the page disagree, the page wins and this guide gets corrected |
+|                       |                                                                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Status**            | Current marketing language and visual system for the shipped homepage                                                                                |
+| **Applies to**        | The public surface: landing page, campaign pages, social cards, decks, stickers, print promos                                                        |
+| **Source of truth**   | `src/routes/index.tsx` — if this guide and the page disagree, the page wins and this guide gets corrected                                            |
 | **Does not apply to** | The authenticated workspace, which has its own language in [`docs/design-guide.md`](./design-guide.md) (Ocean surfaces, hairline borders, soft glow) |
-| **Last reviewed** | November 2026 |
+| **Last reviewed**     | November 2026                                                                                                                                        |
 
 This is a working guide, not a mood board. Every rule below is traceable to a class string, a token, or a measured contrast ratio. Where the shipped page breaks its own rules, that is written down in §14 instead of being quietly copied.
 
@@ -51,31 +51,31 @@ The competitive frame is not "another flashcard app". It is **the pile of apps**
 
 Every section on the homepage is a proof of one of these. New pages should attach to at least one.
 
-| Pillar | The promise | Proof the page must show |
-| --- | --- | --- |
-| **Free, actually** | No trial, no premium tier, no card | "Free forever" stated plainly, with what the catch *isn't* |
-| **One place** | Cards, notes, review and progress together | A concrete list of the tools it replaces |
-| **Yours alone** | Local-first, offline, with optional account sync and no tracking | Explain both local-only use and syncing privately across devices |
-| **Honest about the work** | Studying is hard; Knowly makes it shorter, not magic | Real numbers, weak-spot detection, no "effortless" language |
+| Pillar                    | The promise                                                      | Proof the page must show                                         |
+| ------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
+| **Free, actually**        | No trial, no premium tier, no card                               | "Free forever" stated plainly, with what the catch _isn't_       |
+| **One place**             | Cards, notes, review and progress together                       | A concrete list of the tools it replaces                         |
+| **Yours alone**           | Local-first, offline, with optional account sync and no tracking | Explain both local-only use and syncing privately across devices |
+| **Honest about the work** | Studying is hard; Knowly makes it shorter, not magic             | Real numbers, weak-spot detection, no "effortless" language      |
 
 ### 1.4 Audience
 
 Students aged roughly 16–26: sixth form, college, university. Broke, busy, sceptical, extremely fluent in app UI and ad language. They can smell hype at ten paces and they have already been burned by a study app that paywalled their own notes.
 
 What lands: specificity, self-deprecation, visible effort, a screenshot that looks like a real product.
-What backfires: corporate reassurance, stock photography, gradients-and-blur "AI" imagery, the word *seamless*.
+What backfires: corporate reassurance, stock photography, gradients-and-blur "AI" imagery, the word _seamless_.
 
 ### 1.5 Personality
 
 The brand is **the friend two years ahead of you who is annoyingly good at exams and genuinely wants you to pass** — loud, funny, a little chaotic, never condescending.
 
-| We sound like | We never sound like |
-| --- | --- |
-| A poster on a dorm wall | A SaaS landing page |
-| A study buddy who has also cried over a chemistry exam | A tutor who is disappointed in you |
-| Someone who says "here's the actual trick" | Someone who says "unlock your potential" |
-| Confident, specific, a bit blunt | Hypey, vague, breathless |
-| Warm about the student, merciless about the problem | Warm about the company |
+| We sound like                                          | We never sound like                      |
+| ------------------------------------------------------ | ---------------------------------------- |
+| A poster on a dorm wall                                | A SaaS landing page                      |
+| A study buddy who has also cried over a chemistry exam | A tutor who is disappointed in you       |
+| Someone who says "here's the actual trick"             | Someone who says "unlock your potential" |
+| Confident, specific, a bit blunt                       | Hypey, vague, breathless                 |
+| Warm about the student, merciless about the problem    | Warm about the company                   |
 
 ### 1.6 Brand story (reusable, ~80 words)
 
@@ -89,14 +89,14 @@ The brand is **the friend two years ahead of you who is annoyingly good at exams
 
 ### 1.8 Tagline system
 
-| Level | Line | Where |
-| --- | --- | --- |
-| **Primary tagline** | *Study smarter, not harder.* | Footer, bios, app stores, print |
-| **Campaign line** | *STOP juggling apps. Study SMARTER.* | Hero, paid social, posters |
-| **Belief line** | *Study smarter, not harder. Free forever, works offline, respects your privacy.* | Footer description |
-| **Micro-tag** | *100% FREE & LOCAL* | Chips, stickers, badge lockups |
+| Level               | Line                                                                             | Where                           |
+| ------------------- | -------------------------------------------------------------------------------- | ------------------------------- |
+| **Primary tagline** | _Study smarter, not harder._                                                     | Footer, bios, app stores, print |
+| **Campaign line**   | _STOP juggling apps. Study SMARTER._                                             | Hero, paid social, posters      |
+| **Belief line**     | _Study smarter, not harder. Free forever, works offline, respects your privacy._ | Footer description              |
+| **Micro-tag**       | _100% FREE & LOCAL_                                                              | Chips, stickers, badge lockups  |
 
-Rules: the primary tagline is sentence case with a full stop and is never broken across lines. The campaign line keeps its mixed casing — `STOP` in caps inside a colour block, `SMARTER` in caps inside the gradient device, connectives lowercase. Do not "fix" that into title case; the casing *is* the rhythm.
+Rules: the primary tagline is sentence case with a full stop and is never broken across lines. The campaign line keeps its mixed casing — `STOP` in caps inside a colour block, `SMARTER` in caps inside the gradient device, connectives lowercase. Do not "fix" that into title case; the casing _is_ the rhythm.
 
 ---
 
@@ -115,7 +115,7 @@ Colour lives in discrete blocks with hard edges. A card is one colour. A badge i
 Containers tilt ±1–2°. Body copy never tilts. Rotation is a wink, not a theme.
 
 **5. Shadows report elevation.**
-The shadow offset tells you how high a thing sits. A bigger offset means a bigger lift, and hover *increases the lift* by moving the object away from its shadow.
+The shadow offset tells you how high a thing sits. A bigger offset means a bigger lift, and hover _increases the lift_ by moving the object away from its shadow.
 
 **6. Emoji is punctuation, not iconography.**
 One emoji closes a headline like an exclamation mark. It never replaces an icon in a control.
@@ -134,17 +134,17 @@ A 4px rule separates sections; a 3px rule separates details. There are no hairli
 
 Eight colours, no more. Values are the ones shipped on the homepage.
 
-| Swatch | Name | Hex | Role | Ink on it | Measured contrast |
-| --- | --- | --- | --- | --- | --- |
-| ⬜ | **Paper** | `#FFFBF5` | Page canvas | Ink | **20.37:1** |
-| ⬛ | **Ink** | `#000000` | All text, all borders, all shadows | Paper `#FFFBF5` | **20.37:1** |
-| 🟥 | **Coral** | `#FF6B6B` | Primary action, urgency, "the problem" | Ink (7.57) or white (2.78 ✗) | **7.57:1** with ink |
-| 🟨 | **Lemon** | `#FFE66D` | Highlighter, markers, mobile nav bar | Ink | **16.79:1** |
-| 🟪 | **Grape** | `#A855F7` | Brand depth, "premium without paying" | White (large only) 3.96 / ink 5.31 | **5.31:1** with ink |
-| 🟩 | **Mint** | `#34D399` | Success, promises, "this is fine" | Ink | **10.92:1** |
-| 🟦 | **Sky** | `#60A5FA` | Information, features, "student" | Ink | **8.26:1** |
-| 🩷 | **Bubblegum** | `#EC4899` | Playful accent, gradient partner | White (large only) 3.53 / ink 5.95 | **5.95:1** with ink |
-| ⬜ | **White** | `#FFFFFF` | Cards inside colour sections, secondary buttons | Ink | **21:1** |
+| Swatch | Name          | Hex       | Role                                            | Ink on it                          | Measured contrast   |
+| ------ | ------------- | --------- | ----------------------------------------------- | ---------------------------------- | ------------------- |
+| ⬜     | **Paper**     | `#FFFBF5` | Page canvas                                     | Ink                                | **20.37:1**         |
+| ⬛     | **Ink**       | `#000000` | All text, all borders, all shadows              | Paper `#FFFBF5`                    | **20.37:1**         |
+| 🟥     | **Coral**     | `#FF6B6B` | Primary action, urgency, "the problem"          | Ink (7.57) or white (2.78 ✗)       | **7.57:1** with ink |
+| 🟨     | **Lemon**     | `#FFE66D` | Highlighter, markers, mobile nav bar            | Ink                                | **16.79:1**         |
+| 🟪     | **Grape**     | `#A855F7` | Brand depth, "premium without paying"           | White (large only) 3.96 / ink 5.31 | **5.31:1** with ink |
+| 🟩     | **Mint**      | `#34D399` | Success, promises, "this is fine"               | Ink                                | **10.92:1**         |
+| 🟦     | **Sky**       | `#60A5FA` | Information, features, "student"                | Ink                                | **8.26:1**          |
+| 🩷     | **Bubblegum** | `#EC4899` | Playful accent, gradient partner                | White (large only) 3.53 / ink 5.95 | **5.95:1** with ink |
+| ⬜     | **White**     | `#FFFFFF` | Cards inside colour sections, secondary buttons | Ink                                | **21:1**            |
 
 Contrast values are WCAG 2.x ratios computed from the hex pairs (recomputed November 2026). "Large only" means ≥18.66px bold / ≥24px regular.
 
@@ -163,19 +163,19 @@ Two places may take a **full-width colour field**: the stats band (coral → gra
 
 Use this instead of guessing. ✅ = any size, ⚠️ = large/bold text only, ❌ = never text.
 
-| Fill ↓ / Ink → | Ink | White | Paper |
-| --- | --- | --- | --- |
-| Paper `#FFFBF5` | ✅ 20.37 | ❌ 1.03 | — |
-| White `#FFFFFF` | ✅ 21.00 | ❌ 1.00 | ✅ 1.03 |
-| Coral `#FF6B6B` | ✅ 7.57 | ❌ 2.78 | ❌ 2.69 |
-| Lemon `#FFE66D` | ✅ 16.79 | ❌ 1.25 | ❌ 1.21 |
-| Grape `#A855F7` | ✅ 5.31 | ⚠️ 3.96 | ❌ 3.84 |
-| Mint `#34D399` | ✅ 10.92 | ❌ 1.92 | ❌ 1.86 |
-| Sky `#60A5FA` | ✅ 8.26 | ❌ 2.54 | ❌ 2.47 |
-| Bubblegum `#EC4899` | ✅ 5.95 | ⚠️ 3.53 | ❌ 3.42 |
-| Black `#000000` | — | ✅ 21.00 | ✅ 20.37 |
+| Fill ↓ / Ink →      | Ink      | White    | Paper    |
+| ------------------- | -------- | -------- | -------- |
+| Paper `#FFFBF5`     | ✅ 20.37 | ❌ 1.03  | —        |
+| White `#FFFFFF`     | ✅ 21.00 | ❌ 1.00  | ✅ 1.03  |
+| Coral `#FF6B6B`     | ✅ 7.57  | ❌ 2.78  | ❌ 2.69  |
+| Lemon `#FFE66D`     | ✅ 16.79 | ❌ 1.25  | ❌ 1.21  |
+| Grape `#A855F7`     | ✅ 5.31  | ⚠️ 3.96  | ❌ 3.84  |
+| Mint `#34D399`      | ✅ 10.92 | ❌ 1.92  | ❌ 1.86  |
+| Sky `#60A5FA`       | ✅ 8.26  | ❌ 2.54  | ❌ 2.47  |
+| Bubblegum `#EC4899` | ✅ 5.95  | ⚠️ 3.53  | ❌ 3.42  |
+| Black `#000000`     | —        | ✅ 21.00 | ✅ 20.37 |
 
-**The rule that falls out of this table:** *ink goes on colour.* Black text on a coloured block is always the safest and most on-brand choice — it also matches the marker-pen aesthetic better than white text does. White is reserved for **grape**, **bubblegum**, and **black** blocks, and only at large display sizes.
+**The rule that falls out of this table:** _ink goes on colour._ Black text on a coloured block is always the safest and most on-brand choice — it also matches the marker-pen aesthetic better than white text does. White is reserved for **grape**, **bubblegum**, and **black** blocks, and only at large display sizes.
 
 ### 3.4 If you need white on coral
 
@@ -188,16 +188,16 @@ Never fix it by increasing weight alone; weight does not change contrast.
 
 ### 3.5 Text-safe inks for paper
 
-Coloured *text* on paper needs its own token. The display colours are fills, not inks.
+Coloured _text_ on paper needs its own token. The display colours are fills, not inks.
 
-| Name | Hex | Ratio on paper | Use |
-| --- | --- | --- | --- |
-| **Coral Ink** | `#C0272D` | **5.71:1** | links, inline emphasis, price/cost copy |
-| **Grape Ink** | `#7E22CE` | **6.77:1** | secondary links, private/premium nods |
-| **Bubblegum Ink** | `#C2185B` | **5.70:1** | playful emphasis |
-| **Sky Ink** | `#1D4ED8` | **6.50:1** | informational links |
-| **Mint Ink** | `#047857` | **5.32:1** | success copy ("Saved") |
-| **Lemon Ink** | `#B8860B` | **3.16:1** | **not for text** — borders and UI marks only |
+| Name              | Hex       | Ratio on paper | Use                                          |
+| ----------------- | --------- | -------------- | -------------------------------------------- |
+| **Coral Ink**     | `#C0272D` | **5.71:1**     | links, inline emphasis, price/cost copy      |
+| **Grape Ink**     | `#7E22CE` | **6.77:1**     | secondary links, private/premium nods        |
+| **Bubblegum Ink** | `#C2185B` | **5.70:1**     | playful emphasis                             |
+| **Sky Ink**       | `#1D4ED8` | **6.50:1**     | informational links                          |
+| **Mint Ink**      | `#047857` | **5.32:1**     | success copy ("Saved")                       |
+| **Lemon Ink**     | `#B8860B` | **3.16:1**     | **not for text** — borders and UI marks only |
 
 The homepage's footer link hover (`hover:text-[#FF6B6B]`) is currently a 2.69:1 instance of this problem; `Coral Ink` is the drop-in replacement.
 
@@ -205,24 +205,24 @@ The homepage's footer link hover (`hover:text-[#FF6B6B]`) is currently a 2.69:1 
 
 Three gradients exist. Do not invent more.
 
-| Gradient | Recipe | Use |
-| --- | --- | --- |
-| **Mark gradient** | `linear-gradient(135deg, #FF6B6B, #A855F7)` | The 56px logo tile, and nothing else |
-| **Spectrum band** | `linear-gradient(90deg, #FF6B6B, #A855F7, #FFE66D)` | Stats band only |
-| **Spectrum wash** | `linear-gradient(to bottom right, #FF6B6B, #A855F7, #FFE66D)` | Closing CTA only |
+| Gradient          | Recipe                                                                        | Use                                   |
+| ----------------- | ----------------------------------------------------------------------------- | ------------------------------------- |
+| **Mark gradient** | `linear-gradient(135deg, #FF6B6B, #A855F7)`                                   | The 56px logo tile, and nothing else  |
+| **Spectrum band** | `linear-gradient(90deg, #FF6B6B, #A855F7, #FFE66D)`                           | Stats band only                       |
+| **Spectrum wash** | `linear-gradient(to bottom right, #FF6B6B, #A855F7, #FFE66D)`                 | Closing CTA only                      |
 | **Gradient type** | `linear-gradient(90deg, #A855F7, #EC4899)` + `-webkit-text-stroke: 2px black` | One display phrase per page, at ≥40px |
 
 Gradient type is the brand's most distinctive device and its most fragile: it is **only** legal on display sizes with the black stroke, never on body copy, never without the stroke.
 
 ### 3.7 Colour do / don't
 
-| Do | Don't |
-| --- | --- |
-| Give a whole card one colour | Tint a card's four corners differently |
-| Use lemon as a marker behind a word | Use lemon as body text |
-| Keep colour blocks flat | Add inner gradients, noise or blur to a block |
-| Use black for every border | Use grey borders (`border-gray-300`) |
-| Let black text carry a colour block | Assume white text is "cleaner" — measure it |
+| Do                                  | Don't                                         |
+| ----------------------------------- | --------------------------------------------- |
+| Give a whole card one colour        | Tint a card's four corners differently        |
+| Use lemon as a marker behind a word | Use lemon as body text                        |
+| Keep colour blocks flat             | Add inner gradients, noise or blur to a block |
+| Use black for every border          | Use grey borders (`border-gray-300`)          |
+| Let black text carry a colour block | Assume white text is "cleaner" — measure it   |
 
 ---
 
@@ -230,33 +230,33 @@ Gradient type is the brand's most distinctive device and its most fragile: it is
 
 ### 4.1 Families
 
-| Role | Family | Loaded weights | Notes |
-| --- | --- | --- | --- |
-| Display | **Space Grotesk** | 500, 600, 700 | Geometric, slightly quirky, holds up at 88px |
-| Body / UI | **DM Sans** | 400, 500, 700 | Humanist, wide apertures, good at 14px bold |
-| Mono | **JetBrains Mono** | 400, 500 | Numbers in data, code, hex values; not used on the homepage |
+| Role      | Family             | Loaded weights | Notes                                                       |
+| --------- | ------------------ | -------------- | ----------------------------------------------------------- |
+| Display   | **Space Grotesk**  | 500, 600, 700  | Geometric, slightly quirky, holds up at 88px                |
+| Body / UI | **DM Sans**        | 400, 500, 700  | Humanist, wide apertures, good at 14px bold                 |
+| Mono      | **JetBrains Mono** | 400, 500       | Numbers in data, code, hex values; not used on the homepage |
 
 Loaded once in `src/routes/__root.tsx` via the Google Fonts stylesheet, with `display=swap` and preconnect to both font hosts. `--font-display`, `--font-sans` and `--font-mono` are declared in `src/styles.css`; headings (`h1–h4`) inherit the display family automatically.
 
-> **Weight caveat, worth knowing before you design a layout.** The homepage uses `font-black` (900) extensively, but **Space Grotesk has no 900** (its range ends at 700) and only 500/600/700 are loaded. So `font-black` displays as the 700 face — and in DM Sans, where 900 exists but is not loaded, the browser may synthesise it. The heavy look on the page comes from *size, tight tracking and 0.95 leading*, not from a 900 weight. **Write `font-bold` in new work**; treat `font-black` as a legacy alias.
+> **Weight caveat, worth knowing before you design a layout.** The homepage uses `font-black` (900) extensively, but **Space Grotesk has no 900** (its range ends at 700) and only 500/600/700 are loaded. So `font-black` displays as the 700 face — and in DM Sans, where 900 exists but is not loaded, the browser may synthesise it. The heavy look on the page comes from _size, tight tracking and 0.95 leading_, not from a 900 weight. **Write `font-bold` in new work**; treat `font-black` as a legacy alias.
 
 ### 4.2 Scale
 
-| Token | Recipe | px | Use |
-| --- | --- | --- | --- |
-| **Display XL** | `font-display font-bold text-[clamp(2.5rem,7vw,5.5rem)] leading-[0.95] tracking-tighter` | 40 → 88 | Hero headline |
-| **Display L** | `font-display font-bold text-[clamp(2.5rem,6vw,5rem)] leading-[0.95]` | 40 → 80 | Closing CTA headline |
-| **H2** | `font-display font-bold text-4xl sm:text-5xl lg:text-6xl` | 36 / 48 / 60 | Section headings |
-| **H3** | `font-display font-bold text-2xl` | 24 | Card titles, feature names |
-| **Stat** | `font-display font-bold text-4xl` | 36 | Numbers in stat cards |
-| **Lead** | `text-lg sm:text-xl font-bold leading-relaxed` | 18 / 20 | Section intro paragraphs, hero subcopy |
-| **Body** | `text-base font-bold` | 16 | Card descriptions, footer copy |
-| **Body S** | `text-sm font-bold` | 14 | Card bullets, fine print, legal strip |
-| **Micro-label** | `text-sm font-bold uppercase tracking-wider` | 14 | Stat labels, footer column heads |
-| **Badge** | `text-base font-bold` (+ `uppercase` when it is a statement) | 16 | Eyebrow badges, chips |
-| **Button L** | `font-bold text-xl` | 20 | Hero + closing CTA |
-| **Button M** | `font-bold text-lg` | 18 | Secondary CTA, inline CTAs |
-| **Button S** | `font-bold text-sm` | 14 | Header CTA, nav pills |
+| Token           | Recipe                                                                                   | px           | Use                                    |
+| --------------- | ---------------------------------------------------------------------------------------- | ------------ | -------------------------------------- |
+| **Display XL**  | `font-display font-bold text-[clamp(2.5rem,7vw,5.5rem)] leading-[0.95] tracking-tighter` | 40 → 88      | Hero headline                          |
+| **Display L**   | `font-display font-bold text-[clamp(2.5rem,6vw,5rem)] leading-[0.95]`                    | 40 → 80      | Closing CTA headline                   |
+| **H2**          | `font-display font-bold text-4xl sm:text-5xl lg:text-6xl`                                | 36 / 48 / 60 | Section headings                       |
+| **H3**          | `font-display font-bold text-2xl`                                                        | 24           | Card titles, feature names             |
+| **Stat**        | `font-display font-bold text-4xl`                                                        | 36           | Numbers in stat cards                  |
+| **Lead**        | `text-lg sm:text-xl font-bold leading-relaxed`                                           | 18 / 20      | Section intro paragraphs, hero subcopy |
+| **Body**        | `text-base font-bold`                                                                    | 16           | Card descriptions, footer copy         |
+| **Body S**      | `text-sm font-bold`                                                                      | 14           | Card bullets, fine print, legal strip  |
+| **Micro-label** | `text-sm font-bold uppercase tracking-wider`                                             | 14           | Stat labels, footer column heads       |
+| **Badge**       | `text-base font-bold` (+ `uppercase` when it is a statement)                             | 16           | Eyebrow badges, chips                  |
+| **Button L**    | `font-bold text-xl`                                                                      | 20           | Hero + closing CTA                     |
+| **Button M**    | `font-bold text-lg`                                                                      | 18           | Secondary CTA, inline CTAs             |
+| **Button S**    | `font-bold text-sm`                                                                      | 14           | Header CTA, nav pills                  |
 
 Rules:
 
@@ -269,15 +269,15 @@ Rules:
 
 ### 4.3 Casing
 
-| Element | Case | Example |
-| --- | --- | --- |
-| Headlines | Mixed, with deliberate caps inside blocks | `STOP` / `juggling` / `10 apps` / `Study SMARTER` |
-| Section headings | Sentence case | "We know studying SUCKS sometimes" |
-| Badges | Title case or ALL CAPS | "Super Simple", "100% FREE", "Privacy That Doesn't Suck" |
-| Buttons | ALL CAPS | "GET STARTED FREE", "TRY IT NOW — IT'S FREE" |
-| Card titles | Title case | "AI Flashcard Magic", "Know What You Don't Know" |
-| Body | Sentence case | "Optional account sync. No subscription. Free forever." |
-| Micro-labels | ALL CAPS, tracked | "FASTER STUDYING" |
+| Element          | Case                                      | Example                                                  |
+| ---------------- | ----------------------------------------- | -------------------------------------------------------- |
+| Headlines        | Mixed, with deliberate caps inside blocks | `STOP` / `juggling` / `10 apps` / `Study SMARTER`        |
+| Section headings | Sentence case                             | "We know studying SUCKS sometimes"                       |
+| Badges           | Title case or ALL CAPS                    | "Super Simple", "100% FREE", "Privacy That Doesn't Suck" |
+| Buttons          | ALL CAPS                                  | "GET STARTED FREE", "TRY IT NOW — IT'S FREE"             |
+| Card titles      | Title case                                | "AI Flashcard Magic", "Know What You Don't Know"         |
+| Body             | Sentence case                             | "Optional account sync. No subscription. Free forever."  |
+| Micro-labels     | ALL CAPS, tracked                         | "FASTER STUDYING"                                        |
 
 The mixed casing inside headlines is a rhythm device: caps mark the stressed word, lowercase carries the connectives. When writing a new headline, read it aloud — the caps should land where your voice would rise.
 
@@ -286,7 +286,7 @@ The mixed casing inside headlines is a rhythm device: caps mark the stressed wor
 Five devices are allowed. Use **at most three per headline** and **never two different devices on the same word**.
 
 1. **Colour block** — a phrase sits in a rotated coral/black/blue rectangle. `rotate-[-1deg] bg-[#FF6B6B] px-4 py-2 text-white`
-2. **Marker highlight** — a lemon (or white) bar sits *behind* the words, slightly rotated, at `h-2`–`h-4`. The text sits above it in a `relative z-10` span.
+2. **Marker highlight** — a lemon (or white) bar sits _behind_ the words, slightly rotated, at `h-2`–`h-4`. The text sits above it in a `relative z-10` span.
 3. **Gradient type** — purple → pink fill, clipped to text, with a 2px black stroke, rotated ±1°, display size only.
 4. **Inversion** — black block, white text, for the two or three most important words on the page.
 5. **Emoji full stop** — one emoji at the end of a headline line, at the same optical size as the type, never in the middle of a word.
@@ -299,13 +299,13 @@ relative inline-block
 
 ### 4.5 Typography do / don't
 
-| Do | Don't |
-| --- | --- |
-| Break display lines yourself with `<br />` | Let an 88px headline wrap wherever the browser likes |
-| Keep display leading at 0.95 | Use 1.4 leading "for readability" at display size |
-| Use one typeface pair | Add a third family for a "handwritten" accent |
-| Use `text-pretty` / `text-balance` on prose and headings | Leave orphans and single-word last lines |
-| Set emphasis with weight 700 + colour | Use italic; the brand has almost no italics |
+| Do                                                       | Don't                                                |
+| -------------------------------------------------------- | ---------------------------------------------------- |
+| Break display lines yourself with `<br />`               | Let an 88px headline wrap wherever the browser likes |
+| Keep display leading at 0.95                             | Use 1.4 leading "for readability" at display size    |
+| Use one typeface pair                                    | Add a third family for a "handwritten" accent        |
+| Use `text-pretty` / `text-balance` on prose and headings | Leave orphans and single-word last lines             |
+| Set emphasis with weight 700 + colour                    | Use italic; the brand has almost no italics          |
 
 ---
 
@@ -313,13 +313,13 @@ relative inline-block
 
 ### 5.1 Container and widths
 
-| Purpose | Width | Class |
-| --- | --- | --- |
-| Primary container | 1280px | `mx-auto max-w-7xl px-5 sm:px-8` |
-| Centred hero content | 1152px | `max-w-6xl` |
-| Closing CTA content | 896px | `max-w-4xl` |
-| Lead paragraph | 672px | `max-w-2xl` |
-| Privacy proof grid | 768px | `max-w-3xl` |
+| Purpose              | Width  | Class                            |
+| -------------------- | ------ | -------------------------------- |
+| Primary container    | 1280px | `mx-auto max-w-7xl px-5 sm:px-8` |
+| Centred hero content | 1152px | `max-w-6xl`                      |
+| Closing CTA content  | 896px  | `max-w-4xl`                      |
+| Lead paragraph       | 672px  | `max-w-2xl`                      |
+| Privacy proof grid   | 768px  | `max-w-3xl`                      |
 
 Gutter is **20px below `sm`, 32px above**. Nothing full-bleeds except colour bands, the sticky header, and the footer.
 
@@ -344,14 +344,14 @@ The homepage uses a linear, editorial rhythm: one clear claim, one short explana
 
 ### 5.3 Grids and breakpoints
 
-| Content | Mobile | Tablet | Desktop |
-| --- | --- | --- | --- |
-| Stats | 1 col | 2 col (`sm`) | 4 col (`lg`) |
-| Pain points | 1 col | 2 col (`md`) | 2 col |
-| How it works | 1 col | 3 col (`md`) | 3 col |
-| Features | 1 col | 2 col (`md`) | 3 col (`lg`) |
-| "Why Knowly" | 1 col | 2 col inner cards | 2 col asymmetric (`lg:grid-cols-[1.05fr_0.95fr]`) |
-| Privacy proof | 1 col | 2 col (`sm`) | 2 col |
+| Content       | Mobile | Tablet            | Desktop                                           |
+| ------------- | ------ | ----------------- | ------------------------------------------------- |
+| Stats         | 1 col  | 2 col (`sm`)      | 4 col (`lg`)                                      |
+| Pain points   | 1 col  | 2 col (`md`)      | 2 col                                             |
+| How it works  | 1 col  | 3 col (`md`)      | 3 col                                             |
+| Features      | 1 col  | 2 col (`md`)      | 3 col (`lg`)                                      |
+| "Why Knowly"  | 1 col  | 2 col inner cards | 2 col asymmetric (`lg:grid-cols-[1.05fr_0.95fr]`) |
+| Privacy proof | 1 col  | 2 col (`sm`)      | 2 col                                             |
 
 Breakpoints are Tailwind defaults: `sm` 640, `md` 768, `lg` 1024, `xl` 1280. The page has exactly one behaviour change at `md` — the horizontal nav becomes a stacked nav strip plus a lemon scroll bar — and one at `lg` — the two-column "Why Knowly" split appears.
 
@@ -372,24 +372,24 @@ Two columns at `md` (`1.2fr 1.8fr`), 64px of vertical padding, `border-t-4` abov
 
 ### 6.1 Radius ladder
 
-| Radius | px | Use |
-| --- | --- | --- |
-| `rounded-lg` | 8 | Mobile nav pills — the only 8px radius on the page |
-| `rounded-xl` | 12 | Badges, header CTA, nav pills, icon tiles |
-| `rounded-2xl` | 16 | Logo tile, hero buttons, big badges, backup-file tile |
-| `rounded-3xl` | 24 | All content cards (features, pain points, steps, privacy) |
-| `rounded-full` | 999 | Check bullets, circular badges, dots |
+| Radius         | px  | Use                                                       |
+| -------------- | --- | --------------------------------------------------------- |
+| `rounded-lg`   | 8   | Mobile nav pills — the only 8px radius on the page        |
+| `rounded-xl`   | 12  | Badges, header CTA, nav pills, icon tiles                 |
+| `rounded-2xl`  | 16  | Logo tile, hero buttons, big badges, backup-file tile     |
+| `rounded-3xl`  | 24  | All content cards (features, pain points, steps, privacy) |
+| `rounded-full` | 999 | Check bullets, circular badges, dots                      |
 
 Not one component on the homepage is square. The "brutalist" feel comes from the thick border and offset shadow, not from sharp corners — so a radius is expected, and a second radius on the same element is not. Nested elements step down one rung (a 24px card with a 16px inner well).
 
 ### 6.2 Border widths
 
-| Width | Class | Use |
-| --- | --- | --- |
+| Width   | Class      | Use                                                                          |
+| ------- | ---------- | ---------------------------------------------------------------------------- |
 | **4px** | `border-4` | Structural: cards, buttons, badges, section rules, header/footer, header CTA |
-| **3px** | `border-3` | Detail: nav pills, chips, check bullets, tags, mini emoji tiles |
-| **2px** | `border-2` | Reserved for controls under 32px tall (not yet on the homepage) |
-| **1px** | — | Never on the public surface; hairlines belong to the workspace language |
+| **3px** | `border-3` | Detail: nav pills, chips, check bullets, tags, mini emoji tiles              |
+| **2px** | `border-2` | Reserved for controls under 32px tall (not yet on the homepage)              |
+| **1px** | —          | Never on the public surface; hairlines belong to the workspace language      |
 
 Borders are always `border-black`. There is no coloured border except white/30 decorative shapes.
 
@@ -397,15 +397,15 @@ Borders are always `border-black`. There is no coloured border except white/30 d
 
 The shadow is a solid black offset with zero blur: `shadow-[Npx_Npx_0px_0px_rgba(0,0,0,1)]`.
 
-| Offset | Use |
-| --- | --- |
-| **4px** | Logo tile, nav pills (on hover), small badges, chips |
-| **5px** | Corner stickers |
-| **6px** | Stat cards, sub-feature cards, secondary CTA, large badges |
-| **8px** | Feature cards, pain-point cards, step cards, primary CTA, backup card |
-| **10px** | Closing CTA button |
-| **12px** | Hover state of 8px cards |
-| **16px** | Hover state of the 10px CTA |
+| Offset   | Use                                                                   |
+| -------- | --------------------------------------------------------------------- |
+| **4px**  | Logo tile, nav pills (on hover), small badges, chips                  |
+| **5px**  | Corner stickers                                                       |
+| **6px**  | Stat cards, sub-feature cards, secondary CTA, large badges            |
+| **8px**  | Feature cards, pain-point cards, step cards, primary CTA, backup card |
+| **10px** | Closing CTA button                                                    |
+| **12px** | Hover state of 8px cards                                              |
+| **16px** | Hover state of the 10px CTA                                           |
 
 **The lift rule:** shadow offset ≈ how large and important the object is. On hover, move the object up and left by `N` and grow the shadow offset by `N` — so a small card goes `-2px / 4→6`, a large card `-4px / 8→12`, the hero CTA `-6px / 10→16`. The distance between object and shadow stays visually constant; only the height changes.
 
@@ -413,13 +413,13 @@ Always offset **down-right** (positive x, positive y). A negative offset reads a
 
 ### 6.4 Rotation system
 
-| Angle | Element |
-| --- | --- |
-| `0` | Body copy, lead paragraphs, long cards, forms, footer |
-| `±1°` | Buttons, feature cards, inner feature cards, logo-adjacent chips |
-| `±2°` | Stat cards, section badges, how-it-works cards, pain-point cards |
-| `±7°` | Corner stickers ("STUDY ANYWHERE") |
-| `12°–30°` | Decorative geometry only, at 20% opacity, never content |
+| Angle     | Element                                                          |
+| --------- | ---------------------------------------------------------------- |
+| `0`       | Body copy, lead paragraphs, long cards, forms, footer            |
+| `±1°`     | Buttons, feature cards, inner feature cards, logo-adjacent chips |
+| `±2°`     | Stat cards, section badges, how-it-works cards, pain-point cards |
+| `±7°`     | Corner stickers ("STUDY ANYWHERE")                               |
+| `12°–30°` | Decorative geometry only, at 20% opacity, never content          |
 
 Rules:
 
@@ -501,13 +501,13 @@ Badges are statements, not metadata: "100% FREE", "WORKS OFFLINE", "10K+ STUDENT
 
 Five archetypes, one geometry. All: `border-4 border-black`, `rounded-3xl` (or `rounded-2xl` for compact), `p-8`, hard shadow, slight rotation, `transition-all` + hover lift.
 
-| Archetype | Fill | Anatomy |
-| --- | --- | --- |
-| **Feature card** | one palette colour | 56–60px emoji → H3 uppercase → white/80 quote box (3px border) → check list |
-| **Pain-point card** | one palette colour | 60px emoji → H3 uppercase → problem at 80% → white inner box with mint check + solution in caps |
-| **Step card** | one palette colour, centred | numbered circle badge at `-top-3 -right-3` (rotated 12°) → 72px emoji → H3 → description → arrow connector |
-| **Stat card** | one palette colour, centred | 48px emoji → 36px number → 14px uppercase tracked label |
-| **Sub-card** | **white** | 44px colour icon tile (4px border) → H3 → 14px description |
+| Archetype           | Fill                        | Anatomy                                                                                                    |
+| ------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Feature card**    | one palette colour          | 56–60px emoji → H3 uppercase → white/80 quote box (3px border) → check list                                |
+| **Pain-point card** | one palette colour          | 60px emoji → H3 uppercase → problem at 80% → white inner box with mint check + solution in caps            |
+| **Step card**       | one palette colour, centred | numbered circle badge at `-top-3 -right-3` (rotated 12°) → 72px emoji → H3 → description → arrow connector |
+| **Stat card**       | one palette colour, centred | 48px emoji → 36px number → 14px uppercase tracked label                                                    |
+| **Sub-card**        | **white**                   | 44px colour icon tile (4px border) → H3 → 14px description                                                 |
 
 Non-negotiable details:
 
@@ -560,36 +560,36 @@ These are new work; validate them against §3.3 before shipping.
 
 **Icons — Lucide, exactly one set.**
 
-| Size | Class | Where |
-| --- | --- | --- |
-| 16px | `size-4` | Inline in small text, check bullets |
-| 20px | `size-5` | Badges, inline CTA arrows |
-| 24px | `size-6` | Feature icon tiles, buttons |
+| Size | Class    | Where                                  |
+| ---- | -------- | -------------------------------------- |
+| 16px | `size-4` | Inline in small text, check bullets    |
+| 20px | `size-5` | Badges, inline CTA arrows              |
+| 24px | `size-6` | Feature icon tiles, buttons            |
 | 32px | `size-8` | Logo inside the tile, backup-file icon |
 
 Stroke is 2 by default, `stroke-[3]` only for connector arrows and large standalone glyphs. Icons inherit `currentColor`; on colour they are black, on black they are white. Decorative icons get `aria-hidden`; icon-only buttons get `aria-label`.
 
 **Emoji — punctuation.**
 
-| Use | Size | Rule |
-| --- | --- | --- |
-| End of a headline | Same optical size as the type | One per headline, at most two per page |
-| Card illustration | 48–72px (`text-5xl`–`text-7xl`) | One per card, always in the same position |
-| Stat card | `text-5xl`, above the number | Chosen from the stat's meaning, not its mood |
-| Sticker / badge tail | Inline in the label | One, at the end |
+| Use                  | Size                            | Rule                                         |
+| -------------------- | ------------------------------- | -------------------------------------------- |
+| End of a headline    | Same optical size as the type   | One per headline, at most two per page       |
+| Card illustration    | 48–72px (`text-5xl`–`text-7xl`) | One per card, always in the same position    |
+| Stat card            | `text-5xl`, above the number    | Chosen from the stat's meaning, not its mood |
+| Sticker / badge tail | Inline in the label             | One, at the end                              |
 
 Rules: an emoji never appears in the middle of a sentence, never in a button label, never in navigation, never twice in a row, and never as the only carrier of meaning. Multiple emoji on one line ("🎒 ... 🧠 ... ✨") is allowed **only** in the hero, where it is a deliberate rhythm.
 
 **Hard rule — no face emoji.** Faces (and people, hands and body parts used as faces) are banned everywhere: the app, the homepage, settings, onboarding, docs, screenshots and store copy. They are the fastest way to make a study tool look like a group chat, and they carry mood instead of meaning. Substitute an object, a symbol or a weather glyph:
 
-| Retired face | Replacement | Why it works |
-| --- | --- | --- |
-| 😫 (cramming pain) | 🎒 | The bag is the workload, not a person suffering it |
-| 😰 / 😩 (anxiety, dread) | ❓ | Names the emotion as a question the product answers |
-| 🤝 (the deal) | none — cut the glyph | The sentence carries it: "GETS YOU not your wallet" |
-| 🙂 😐 😵 (mood check-in) | ☀️ ⛅ 🌧️ | Weather is a scale everyone already reads at a glance |
-| 😴 (late night) | 🌙 | Time of day, no person implied |
-| 🧗 (progress) | 🧭 | Direction, not effort-face |
+| Retired face             | Replacement          | Why it works                                          |
+| ------------------------ | -------------------- | ----------------------------------------------------- |
+| 😫 (cramming pain)       | 🎒                   | The bag is the workload, not a person suffering it    |
+| 😰 / 😩 (anxiety, dread) | ❓                   | Names the emotion as a question the product answers   |
+| 🤝 (the deal)            | none — cut the glyph | The sentence carries it: "GETS YOU not your wallet"   |
+| 🙂 😐 😵 (mood check-in) | ☀️ ⛅ 🌧️             | Weather is a scale everyone already reads at a glance |
+| 😴 (late night)          | 🌙                   | Time of day, no person implied                        |
+| 🧗 (progress)            | 🧭                   | Direction, not effort-face                            |
 
 What is allowed: objects (🎒 🔥 📚 🧠 ✨ 🌙 🧭 ☀️ ⛅ 🌧️), symbols (🔒 ❓ ✅ ⚡ ⭐), and the arrow/connector set. Avatars use objects and symbols for the same reason. If a string needs a face to make sense, the sentence needs rewriting instead.
 
@@ -599,12 +599,12 @@ What is allowed: objects (🎒 🔥 📚 🧠 ✨ 🌙 🧭 ☀️ ⛅ 🌧️),
 
 Motion keeps the page lively without distracting from reading. Content and controls use short interactions; only quiet background decoration may loop.
 
-| Behaviour | Spec |
-| --- | --- |
+| Behaviour              | Spec                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | **Ambient background** | Decorative shapes float slowly; dot texture drifts over 26–38s. Use `motion-safe:` utilities and keep opacity low. |
-| **Hover lift** | 0.2–0.25s, translate up-left by 2/4/6px, shadow +2/+4/+6 |
-| **Colour hover** | Keep the ink readable; use a subtle block tint or Coral Ink link state. |
-| **Content motion** | Short one-shot entrance only when it does not hide content or delay access. |
+| **Hover lift**         | 0.2–0.25s, translate up-left by 2/4/6px, shadow +2/+4/+6                                                           |
+| **Colour hover**       | Keep the ink readable; use a subtle block tint or Coral Ink link state.                                            |
+| **Content motion**     | Short one-shot entrance only when it does not hide content or delay access.                                        |
 
 Reduced motion: the global `@media (prefers-reduced-motion: reduce)` rule in `src/styles.css` collapses animation and transition durations. Use `motion-safe:` for ambient loops, keep all copy visible without animation, and do not add JavaScript that re-enables motion.
 
@@ -645,31 +645,31 @@ Made by a student. For students.
 
 ### 10.3 Terminology
 
-| Concept | Say | Never |
-| --- | --- | --- |
-| The product | Knowly | the app, the platform, our solution |
-| The user | you / students | users, learners (in marketing) |
-| The competitor set | the 10 apps | "competitors", naming a rival in ad copy |
-| Pricing | free, free forever | freemium, free tier (implies a paid tier) |
-| Data location | on your device; optional account sync | "cloud-only" (local use remains available) |
-| AI features | works with ChatGPT, Claude, any AI | powered by our AI (unless it truly is) |
-| Backup | one file, JSON backup; optional account sync | sync as a paid feature |
+| Concept            | Say                                          | Never                                      |
+| ------------------ | -------------------------------------------- | ------------------------------------------ |
+| The product        | Knowly                                       | the app, the platform, our solution        |
+| The user           | you / students                               | users, learners (in marketing)             |
+| The competitor set | the 10 apps                                  | "competitors", naming a rival in ad copy   |
+| Pricing            | free, free forever                           | freemium, free tier (implies a paid tier)  |
+| Data location      | on your device; optional account sync        | "cloud-only" (local use remains available) |
+| AI features        | works with ChatGPT, Claude, any AI           | powered by our AI (unless it truly is)     |
+| Backup             | one file, JSON backup; optional account sync | sync as a paid feature                     |
 
 ### 10.4 Claims governance
 
 The page shouts, so every number has to survive being asked "says who?". Current status of the shipping claims:
 
-| Claim on the page | Status | Action |
-| --- | --- | --- |
-| "100% FREE", "Free forever" | **True and verifiable** — no paywall exists | Keep |
-| "Works offline", "Optional account sync" | **True** — local-first use and account sync are both supported | Explain that sync uses an online account |
-| "Free forever", "No subscription" | **True** — no paywall or paid tier | Keep; state plainly |
-| "No tracking", "Your study data isn't used for ads" | **True** — no analytics or ad tracking shipped | Keep; avoid implying synced data is stored only on-device |
-| "10K+ STUDENTS" | **Unverifiable** — the product does not collect telemetry, so it cannot count them | Replace with a qualitative line ("Built with study groups") or publish a source |
-| "87% BETTER GRADES", "5+ HOURS SAVED", "10× faster studying" | **Unsubstantiated** | Drop, footnote, or replace with a measurable product number (cards created, minutes to first review) |
-| "AI flashcards in seconds", "PDF → flashcards instantly" | **Overpromises the architecture.** The privacy page is explicit: Knowly writes instructions you paste into your own AI and brings the file back | Reword to the real flow: "Paste your AI's output, get clean cards" |
-| "Works with ChatGPT, Claude, ANY AI" | **True** — it is a file format | Keep; it is the strongest honest claim |
-| "Import from Quizlet" | Verify against the importer before reusing | Keep only if the path exists |
+| Claim on the page                                            | Status                                                                                                                                          | Action                                                                                               |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| "100% FREE", "Free forever"                                  | **True and verifiable** — no paywall exists                                                                                                     | Keep                                                                                                 |
+| "Works offline", "Optional account sync"                     | **True** — local-first use and account sync are both supported                                                                                  | Explain that sync uses an online account                                                             |
+| "Free forever", "No subscription"                            | **True** — no paywall or paid tier                                                                                                              | Keep; state plainly                                                                                  |
+| "No tracking", "Your study data isn't used for ads"          | **True** — no analytics or ad tracking shipped                                                                                                  | Keep; avoid implying synced data is stored only on-device                                            |
+| "10K+ STUDENTS"                                              | **Unverifiable** — the product does not collect telemetry, so it cannot count them                                                              | Replace with a qualitative line ("Built with study groups") or publish a source                      |
+| "87% BETTER GRADES", "5+ HOURS SAVED", "10× faster studying" | **Unsubstantiated**                                                                                                                             | Drop, footnote, or replace with a measurable product number (cards created, minutes to first review) |
+| "AI flashcards in seconds", "PDF → flashcards instantly"     | **Overpromises the architecture.** The privacy page is explicit: Knowly writes instructions you paste into your own AI and brings the file back | Reword to the real flow: "Paste your AI's output, get clean cards"                                   |
+| "Works with ChatGPT, Claude, ANY AI"                         | **True** — it is a file format                                                                                                                  | Keep; it is the strongest honest claim                                                               |
+| "Import from Quizlet"                                        | Verify against the importer before reusing                                                                                                      | Keep only if the path exists                                                                         |
 
 Rule for new pages: **if a claim needs a footnote you don't have, it doesn't ship.** The brand's advantage is that its loudest lines are literally true; one invented statistic spends that.
 
@@ -681,17 +681,17 @@ Also avoid: exclamation marks in body copy (they belong in buttons and badges), 
 
 ### 10.6 Copy recipes
 
-| Slot | Formula | Example |
-| --- | --- | --- |
-| Hero headline | stop + the pain + the fix | "STOP juggling 10 apps. Study SMARTER in ONE place" |
-| Section heading | "we know X" or "here's how X" | "We know studying SUCKS sometimes" |
-| Feature title | 2–4 words, title case | "Know What You Don't Know" |
-| Feature quote | the complaint it removes | "Stop studying stuff you already know" |
-| Stat label | 1–3 words, caps, no verb | "FASTER STUDYING" |
-| CTA | verb + free | "GET STARTED FREE" |
-| Microcopy | four reassurances | "No download • No sign-up • No credit card • Start in 30 seconds" |
-| Footer statement | the promise in caps | "NO ACCOUNT • NO TRACKING • YOUR DATA STAYS YOURS" |
-| Privacy badge | the promise, colloquially | "Privacy That Doesn't Suck" |
+| Slot             | Formula                       | Example                                                           |
+| ---------------- | ----------------------------- | ----------------------------------------------------------------- |
+| Hero headline    | stop + the pain + the fix     | "STOP juggling 10 apps. Study SMARTER in ONE place"               |
+| Section heading  | "we know X" or "here's how X" | "We know studying SUCKS sometimes"                                |
+| Feature title    | 2–4 words, title case         | "Know What You Don't Know"                                        |
+| Feature quote    | the complaint it removes      | "Stop studying stuff you already know"                            |
+| Stat label       | 1–3 words, caps, no verb      | "FASTER STUDYING"                                                 |
+| CTA              | verb + free                   | "GET STARTED FREE"                                                |
+| Microcopy        | four reassurances             | "No download • No sign-up • No credit card • Start in 30 seconds" |
+| Footer statement | the promise in caps           | "NO ACCOUNT • NO TRACKING • YOUR DATA STAYS YOURS"                |
+| Privacy badge    | the promise, colloquially     | "Privacy That Doesn't Suck"                                       |
 
 ---
 
@@ -701,14 +701,14 @@ Also avoid: exclamation marks in body copy (they belong in buttons and badges), 
 
 `src/assets/knowly-logo.png` — a **blue flame** on a deep navy rounded square, in two blue tones (a mid Arc-blue body with a paler core). It is the same artwork used for the desktop app icons (`src-tauri`), so it must not be redrawn, recoloured or outlined per surface.
 
-| Property | Rule |
-| --- | --- |
-| File | `src/assets/knowly-logo.png` (bundled via Vite), `public/favicon.png` for the tab |
-| Aspect | Square; always rendered with `object-contain` |
-| Display size | 56px tile (`size-14`) with 32px mark (`size-8`); 36px tile with 16px mark in dense contexts |
-| Tile | `rounded-2xl border-4 border-black bg-gradient-to-br from-[#FF6B6B] to-[#A855F7] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]` |
-| Clear space | Minimum 8px of unbroken paper around the tile; 1× tile-width on marketing art |
-| Minimum size | 24px tile for the mark; 20px tall for the wordmark |
+| Property     | Rule                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| File         | `src/assets/knowly-logo.png` (bundled via Vite), `public/favicon.png` for the tab                                        |
+| Aspect       | Square; always rendered with `object-contain`                                                                            |
+| Display size | 56px tile (`size-14`) with 32px mark (`size-8`); 36px tile with 16px mark in dense contexts                              |
+| Tile         | `rounded-2xl border-4 border-black bg-gradient-to-br from-[#FF6B6B] to-[#A855F7] shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]` |
+| Clear space  | Minimum 8px of unbroken paper around the tile; 1× tile-width on marketing art                                            |
+| Minimum size | 24px tile for the mark; 20px tall for the wordmark                                                                       |
 
 **The colour tension is deliberate.** The mark is cool blue on navy — the workspace's identity — while the marketing surface is warm coral and paper. The **tile's coral→grape gradient is the bridge**: it is the only place the two palettes touch, which is why the tile must always be present when the mark appears on a marketing page. Never place the blue mark directly on a coral or lemon field; never re-colour the flame to match a section.
 
@@ -732,14 +732,14 @@ The favicon is the mark as-is. At 16–32px the navy field does the work; do not
 
 There is currently **no OG image asset** — the page declares `og:title`, `og:description`, `og:type` and `twitter:card`, so social shares render text-only. A proper card should be generated from this language:
 
-| Property | Spec |
-| --- | --- |
-| Size | 1200 × 630 (also export 1200 × 1200 and 1080 × 1350 for feeds/stories) |
-| Field | Paper `#FFFBF5` with the 28px dot grid at 9% ink |
-| Structure | Badge top-left → headline (Display L, 3 lines max, one device) → lockup bottom-left |
-| Rules | 4px black frame inset 24px; up to two decorative shapes at 20%; one emoji maximum |
-| Text limit | Headline ≤ 8 words; no body copy on the card |
-| Format | PNG, sRGB, ≤ 300 KB |
+| Property   | Spec                                                                                |
+| ---------- | ----------------------------------------------------------------------------------- |
+| Size       | 1200 × 630 (also export 1200 × 1200 and 1080 × 1350 for feeds/stories)              |
+| Field      | Paper `#FFFBF5` with the 28px dot grid at 9% ink                                    |
+| Structure  | Badge top-left → headline (Display L, 3 lines max, one device) → lockup bottom-left |
+| Rules      | 4px black frame inset 24px; up to two decorative shapes at 20%; one emoji maximum   |
+| Text limit | Headline ≤ 8 words; no body copy on the card                                        |
+| Format     | PNG, sRGB, ≤ 300 KB                                                                 |
 
 ### 11.5 Imagery
 
@@ -761,14 +761,14 @@ Target: **WCAG 2.2 AA**, with the caveat that this language is loud on purpose �
 
 Measured on the shipped page:
 
-| Element | Current | Ratio | Fix |
-| --- | --- | --- | --- |
-| Primary CTA (hero, header, closing) | white on coral | **2.78** | Ink on coral (7.57) — or Coral Deep `#D93636` if white is required |
-| "100% FREE" hero badge | white on coral | **2.78** | Same |
-| Stats band, grape + coral tiles | white on colour | **3.96 / 2.78** | Ink on both (5.31 / 7.57) |
-| Footer link hover | coral on paper | **2.69** | Coral Ink `#C0272D` (5.71) |
-| "3 STEPS" inline emphasis | coral on paper | **2.69** | Coral Ink |
-| Grape "not your wallet" block | white on grape, 40px bold | 3.96 | Acceptable as large text; keep ≥24px bold |
+| Element                             | Current                   | Ratio           | Fix                                                                |
+| ----------------------------------- | ------------------------- | --------------- | ------------------------------------------------------------------ |
+| Primary CTA (hero, header, closing) | white on coral            | **2.78**        | Ink on coral (7.57) — or Coral Deep `#D93636` if white is required |
+| "100% FREE" hero badge              | white on coral            | **2.78**        | Same                                                               |
+| Stats band, grape + coral tiles     | white on colour           | **3.96 / 2.78** | Ink on both (5.31 / 7.57)                                          |
+| Footer link hover                   | coral on paper            | **2.69**        | Coral Ink `#C0272D` (5.71)                                         |
+| "3 STEPS" inline emphasis           | coral on paper            | **2.69**        | Coral Ink                                                          |
+| Grape "not your wallet" block       | white on grape, 40px bold | 3.96            | Acceptable as large text; keep ≥24px bold                          |
 
 Everything else on the page — black on paper, black on lemon/mint/sky, black on white — is AAA and should stay that way.
 
@@ -875,7 +875,10 @@ Note: the new names (`--color-paper`, `--color-coral`, …) are additive. They m
         Everything You Need
       </span>
       <h2 className="mt-8 font-display text-4xl font-bold sm:text-5xl lg:text-6xl">
-        All your study tools in <span className="bg-gradient-to-r from-coral to-bubblegum bg-clip-text text-transparent [-webkit-text-stroke:2px_black]">ONE APP</span>
+        All your study tools in{" "}
+        <span className="bg-gradient-to-r from-coral to-bubblegum bg-clip-text text-transparent [-webkit-text-stroke:2px_black]">
+          ONE APP
+        </span>
       </h2>
       <p className="mx-auto mt-6 max-w-2xl text-lg font-bold sm:text-xl">…</p>
     </div>
@@ -886,17 +889,17 @@ Note: the new names (`--color-paper`, `--color-coral`, …) are additive. They m
 
 ### 13.3 Where things live
 
-| Thing | File |
-| --- | --- |
-| The whole marketing page (the language's origin) | `src/routes/index.tsx` |
-| Fonts (Google Fonts link, favicon, meta) | `src/routes/__root.tsx` |
-| Design tokens, animation utilities, global rules | `src/styles.css` |
-| Logo component | `src/components/brand/logo.tsx` |
-| Logo artwork | `src/assets/knowly-logo.png` |
-| Button primitive | `src/components/ui/button.tsx` |
-| App shell, sidebar, `PageHeader` | `src/components/app-shell.tsx` |
-| Accent preset definitions | `src/lib/themes.ts`, `src/lib/defaults.ts` |
-| Legacy workspace notes (superseded by this guide) | `docs/design-guide.md` |
+| Thing                                             | File                                       |
+| ------------------------------------------------- | ------------------------------------------ |
+| The whole marketing page (the language's origin)  | `src/routes/index.tsx`                     |
+| Fonts (Google Fonts link, favicon, meta)          | `src/routes/__root.tsx`                    |
+| Design tokens, animation utilities, global rules  | `src/styles.css`                           |
+| Logo component                                    | `src/components/brand/logo.tsx`            |
+| Logo artwork                                      | `src/assets/knowly-logo.png`               |
+| Button primitive                                  | `src/components/ui/button.tsx`             |
+| App shell, sidebar, `PageHeader`                  | `src/components/app-shell.tsx`             |
+| Accent preset definitions                         | `src/lib/themes.ts`, `src/lib/defaults.ts` |
+| Legacy workspace notes (superseded by this guide) | `docs/design-guide.md`                     |
 
 ### 13.4 Adding a page
 
@@ -916,16 +919,16 @@ Note: the new names (`--color-paper`, `--color-coral`, …) are additive. They m
 
 This guide used to describe a public surface that deliberately diverged from the workspace. It does not any more: **the app is built in the same paper-and-ink language as the homepage.** Both run off one token layer (`src/styles.css`), so a change to `--block-lemon` or `--shadow-panel` moves marketing and product together.
 
-| | Public surface | Workspace (app) |
-| --- | --- | --- |
-| Feeling | Printed poster, marker pen | The same poster, used as a desk |
-| Surface | Paper `#FFFBF5` | Paper `#FFFBF5`, dot-grid texture, `surface` white panels |
-| Border | 4px black structural, 3px detail | 3px structural (`--border` = `--foreground`), 3px detail |
-| Shadow | Hard black offset | Same: `--shadow-panel` 4px, `--shadow-forge` 5px |
-| Accent | Six flat blocks `--block-*`, black text | Identical blocks, always paired with `text-ink` |
-| Action colour | Bright coral fill with ink text | **Coral Ink** `#C0272D` fill with white text (`--primary`) |
-| Type | 700, display-tight | Same families; 700 for display and labels, body at 400–500 |
-| Density | Roomy, one idea per band | Tighter: panels, tables, 13–14px metadata, same 3px rules |
+|               | Public surface                          | Workspace (app)                                            |
+| ------------- | --------------------------------------- | ---------------------------------------------------------- |
+| Feeling       | Printed poster, marker pen              | The same poster, used as a desk                            |
+| Surface       | Paper `#FFFBF5`                         | Paper `#FFFBF5`, dot-grid texture, `surface` white panels  |
+| Border        | 4px black structural, 3px detail        | 3px structural (`--border` = `--foreground`), 3px detail   |
+| Shadow        | Hard black offset                       | Same: `--shadow-panel` 4px, `--shadow-forge` 5px           |
+| Accent        | Six flat blocks `--block-*`, black text | Identical blocks, always paired with `text-ink`            |
+| Action colour | Bright coral fill with ink text         | **Coral Ink** `#C0272D` fill with white text (`--primary`) |
+| Type          | 700, display-tight                      | Same families; 700 for display and labels, body at 400–500 |
+| Density       | Roomy, one idea per band                | Tighter: panels, tables, 13–14px metadata, same 3px rules  |
 
 Where the app deviates, it is for legibility at density, not for a different mood:
 
@@ -952,6 +955,7 @@ Written down so nobody mistakes them for decisions:
 ### 14.3 Pre-ship checklist
 
 **Design**
+
 - [ ] 4px black borders on structural elements, 3px on details, no hairlines
 - [ ] Hard shadows only, offset down-right, one rung per elevation
 - [ ] Radii from the ladder; nested elements step down
@@ -961,23 +965,27 @@ Written down so nobody mistakes them for decisions:
 - [ ] No face, people, hand or mood emoji anywhere — app, marketing, docs (§8)
 
 **Type**
+
 - [ ] Space Grotesk display, DM Sans body, no third family
 - [ ] Weight 700 minimum, `font-bold` not `font-black`
 - [ ] Display leading ≤ 1.05; manual line breaks on the headline
 - [ ] Leads capped at `max-w-2xl`
 
 **Colour**
+
 - [ ] Every text/fill pair checked against §3.3
 - [ ] Coloured text uses an Ink variant, never a display hex
 - [ ] Gradient type only at display size, with the 2px stroke
 
 **Copy**
+
 - [ ] Every number has a source or has been removed
 - [ ] No banned words (§10.5)
-- [ ] CTAs contain *free* or *start*
+- [ ] CTAs contain _free_ or _start_
 - [ ] Feature cards carry a student-voice quote
 
 **Access**
+
 - [ ] Focus visible on every interactive element
 - [ ] 44px targets (including the mobile nav strip)
 - [ ] Emoji and geometry marked `aria-hidden`
@@ -985,6 +993,7 @@ Written down so nobody mistakes them for decisions:
 - [ ] Reduced motion honoured; no content behind an animation
 
 **Assets**
+
 - [ ] Logo used from the master PNG, inside the gradient tile
 - [ ] No photography, no new illustration style
 - [ ] OG card present for new campaign pages
@@ -996,10 +1005,12 @@ Written down so nobody mistakes them for decisions:
 The current homepage speaks to students as a fellow student: concise, punctuated, and specific.
 
 **Meta**
+
 - Title: `Knowly — A study app that gets you. Free forever.`
 - Description: `A free study workspace for your notes, flashcards, and reviews. Create an online account to sync across devices, or keep your study space local. Free forever.`
 
 **Hero**
+
 - Eyebrow: `Made by a student. For students.`
 - H1: `A study app that gets you.`
 - Lead: `No lectures about “unlocking your potential.” Just the notes, flashcards, and reviews you need, in one place, built by someone who’s in this with you. Create a free account to sync across devices, or keep your study space local. Knowly is free forever either way.`
@@ -1060,4 +1071,4 @@ MUST        focus-visible outline 4px offset 4px · 44px targets
 
 ---
 
-*Maintained alongside the page it describes. Change the page, change this guide in the same commit.*
+_Maintained alongside the page it describes. Change the page, change this guide in the same commit._

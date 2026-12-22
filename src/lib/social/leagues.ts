@@ -16,18 +16,9 @@ import {
 } from "./social-client";
 import { getFriendIds } from "./friendships";
 import { getProfilesByIds } from "./profiles";
-import {
-  rankLeague,
-  resolveWeeklyXp,
-  weekStartKey,
-  type SessionLike,
-} from "./league-logic";
+import { rankLeague, resolveWeeklyXp, weekStartKey, type SessionLike } from "./league-logic";
 import type { LeagueEntry, LeagueStanding } from "./types";
-import {
-  demoGetLeagueStandings,
-  demoGetMyWeeklyEntry,
-  isDemoSocialActive,
-} from "./demo-social";
+import { demoGetLeagueStandings, demoGetMyWeeklyEntry, isDemoSocialActive } from "./demo-social";
 import { getPrivacyPreferences } from "./privacy-preferences";
 
 /** This week's Monday key (local calendar). Defaults to the current week. */
@@ -88,7 +79,10 @@ export async function syncWeeklyXp(
   const best = Math.max(existing.data?.xp ?? 0, xp);
   const result = await client
     .from("league_entries")
-    .upsert({ user_id: auth.userId, week_start: weekStart, xp: best }, { onConflict: "user_id,week_start" })
+    .upsert(
+      { user_id: auth.userId, week_start: weekStart, xp: best },
+      { onConflict: "user_id,week_start" },
+    )
     .select("*")
     .single();
   return wrapQuery(result, "Could not sync weekly XP.") as SocialResult<LeagueEntry>;

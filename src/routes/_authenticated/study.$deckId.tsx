@@ -92,12 +92,21 @@ export const Route = createFileRoute("/_authenticated/study/$deckId")({
       },
     ],
   }),
-  component: () => (
-    <AppPage>
-      <RoundsSession />
-    </AppPage>
-  ),
+  component: StudyRoute,
 });
+
+// Keyed by deck + requested part/stage/activity: navigating to another
+// deck (or target) on the same route starts a fresh session instead of
+// carrying phase/queue/hearts/XP over from the previous deck.
+function StudyRoute() {
+  const { deckId } = Route.useParams();
+  const { part, stageId, activityId } = Route.useSearch();
+  return (
+    <AppPage>
+      <RoundsSession key={`${deckId}:${part ?? ""}:${stageId ?? ""}:${activityId ?? ""}`} />
+    </AppPage>
+  );
+}
 
 type Phase = "plan" | "run" | "recap" | "failed" | "done";
 

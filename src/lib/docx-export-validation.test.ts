@@ -54,7 +54,7 @@ function listEntries(buffer: ArrayBuffer): string[] {
   const bytes = new Uint8Array(buffer);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const names: string[] = [];
-  for (let offset = 0; offset + 46 <= bytes.length; ) {
+  for (let offset = 0; offset + 46 <= bytes.length;) {
     if (view.getUint32(offset, true) !== 0x02014b50) {
       offset++;
       continue;
@@ -62,9 +62,7 @@ function listEntries(buffer: ArrayBuffer): string[] {
     const nameLength = view.getUint16(offset + 28, true);
     const extraLength = view.getUint16(offset + 30, true);
     const commentLength = view.getUint16(offset + 32, true);
-    names.push(
-      new TextDecoder().decode(bytes.subarray(offset + 46, offset + 46 + nameLength)),
-    );
+    names.push(new TextDecoder().decode(bytes.subarray(offset + 46, offset + 46 + nameLength)));
     offset += 46 + nameLength + extraLength + commentLength;
   }
   return names;
@@ -73,7 +71,7 @@ function listEntries(buffer: ArrayBuffer): string[] {
 function readZipBytes(buffer: ArrayBuffer, target: string): Uint8Array {
   const bytes = new Uint8Array(buffer);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  for (let offset = 0; offset + 46 <= bytes.length; ) {
+  for (let offset = 0; offset + 46 <= bytes.length;) {
     if (view.getUint32(offset, true) !== 0x02014b50) {
       offset++;
       continue;
@@ -254,7 +252,9 @@ function examOptions(overrides: Partial<ExamOptions> = {}): ExamOptions {
 }
 
 const PNG_1X1 = Uint8Array.from(
-  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII="),
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=",
+  ),
   (c) => c.charCodeAt(0),
 );
 
@@ -273,7 +273,7 @@ describe("docx-utils export helpers", () => {
 
   it("sanitizeDocxFilename replaces illegal characters and caps length", () => {
     expect(sanitizeDocxFilename("Bio 101: Midterm")).toBe("Bio 101- Midterm");
-    expect(sanitizeDocxFilename("a/b\\c*d?e\"f<g>h|i")).toBe("a-b-c-d-e-f-g-h-i");
+    expect(sanitizeDocxFilename('a/b\\c*d?e"f<g>h|i')).toBe("a-b-c-d-e-f-g-h-i");
     expect(sanitizeDocxFilename("x".repeat(150))).toHaveLength(100);
     expect(sanitizeDocxFilename("   ")).toBe("document");
     expect(sanitizeDocxFilename("///")).toBe("document");
@@ -301,7 +301,11 @@ describe("docx-utils export helpers", () => {
 
   it("estimateDocxBytes grows with questions, text and images", () => {
     const small = estimateDocxBytes({ questionCount: 1 });
-    const big = estimateDocxBytes({ questionCount: 500, imageBytes: 5_000_000, textChars: 100_000 });
+    const big = estimateDocxBytes({
+      questionCount: 500,
+      imageBytes: 5_000_000,
+      textChars: 100_000,
+    });
     expect(big).toBeGreaterThan(small);
     expect(big).toBeGreaterThan(5_000_000);
   });
@@ -364,7 +368,12 @@ describe("H2 — ordering/matching/word-bank must not print their answers", () =
       answer: "",
       items: ["First", "Second", "Third", "Fourth", "Fifth", "Sixth"],
     });
-    const blob = await moduleDocxBlob(testModule({ questions: [ordering] }), [], undefined, moduleOptions);
+    const blob = await moduleDocxBlob(
+      testModule({ questions: [ordering] }),
+      [],
+      undefined,
+      moduleOptions,
+    );
     const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
     const text = plainText(documentXml);
     const keyAt = text.indexOf("Answer key");
@@ -397,12 +406,22 @@ describe("H2 — ordering/matching/word-bank must not print their answers", () =
         { left: "Rice", right: "Grain six" },
       ],
     });
-    const blob = await examDocxBlob("Exam", [matching], examOptions({ includeAnswerKey: false }), defaultCoursePrintOptions);
+    const blob = await examDocxBlob(
+      "Exam",
+      [matching],
+      examOptions({ includeAnswerKey: false }),
+      defaultCoursePrintOptions,
+    );
     const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
     const text = plainText(documentXml);
-    const positions = ["Fruit one", "Veg two", "Fish three", "Grain four", "Dairy five", "Grain six"].map(
-      (right) => text.indexOf(right),
-    );
+    const positions = [
+      "Fruit one",
+      "Veg two",
+      "Fish three",
+      "Grain four",
+      "Dairy five",
+      "Grain six",
+    ].map((right) => text.indexOf(right));
     expect(positions.every((p) => p >= 0)).toBe(true);
     const inStoredOrder = positions.every((p, i) => i === 0 || p > positions[i - 1]!);
     expect(inStoredOrder).toBe(false);
@@ -418,7 +437,9 @@ describe("H3 — activity blocks render and their decks are exported", () => {
       questions: [q({ id: "dq1", question: "Deck question?", answer: "Deck answer" })],
     };
     const module = testModule({
-      blocks: [{ id: "b1", type: "activity", markdown: "deck-1", title: "Photosynthesis practice" }],
+      blocks: [
+        { id: "b1", type: "activity", markdown: "deck-1", title: "Photosynthesis practice" },
+      ],
     });
     const blob = await moduleDocxBlob(module, [deck as never], undefined, moduleOptions);
     const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
@@ -539,7 +560,9 @@ describe("H4 — no double page breaks", () => {
     // the cover break must not suppress the module's own break.
     expect(documentXml.match(/pageBreakBefore/g)).toHaveLength(3);
     // And no explicit page-break paragraph sits right before a heading.
-    expect(documentXml).not.toMatch(/<w:br w:type="page"\/><\/w:r><\/w:p><w:p><w:pPr><w:pStyle w:val="Heading1"/);
+    expect(documentXml).not.toMatch(
+      /<w:br w:type="page"\/><\/w:r><\/w:p><w:p><w:pPr><w:pStyle w:val="Heading1"/,
+    );
   });
 });
 
@@ -571,8 +594,7 @@ describe("M1 — images", () => {
     let canvasHeight = 0;
     vi.stubGlobal(
       "fetch",
-      async () =>
-        new Response(PNG_1X1, { headers: { "content-type": "image/png" } }),
+      async () => new Response(PNG_1X1, { headers: { "content-type": "image/png" } }),
     );
     vi.stubGlobal("createImageBitmap", async () => ({
       width: 4000,
@@ -647,7 +669,9 @@ describe("M1 — images", () => {
       blocks: [{ id: "b1", type: "image", url: "https://example.com/nope.png" }],
     });
     const blob = await moduleDocxBlob(module, [], undefined, moduleOptions);
-    expect(plainText(readZipText(await blob.arrayBuffer(), "word/document.xml"))).toContain("[Image]");
+    expect(plainText(readZipText(await blob.arrayBuffer(), "word/document.xml"))).toContain(
+      "[Image]",
+    );
   });
 });
 
@@ -660,7 +684,12 @@ describe("M2 — questions do not split across pages", () => {
       answer: "B",
       options: ["A", "B", "C"],
     });
-    const blob = await moduleDocxBlob(testModule({ questions: [mc] }), [], undefined, moduleOptions);
+    const blob = await moduleDocxBlob(
+      testModule({ questions: [mc] }),
+      [],
+      undefined,
+      moduleOptions,
+    );
     const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
     expect(documentXml).toContain("<w:keepNext/>");
     expect(documentXml).toContain("<w:keepLines/>");
@@ -817,7 +846,12 @@ describe("M8 — newlines and tabs survive in question text", () => {
       question: "line one\nline two\tTabbed",
       answer: "x",
     });
-    const blob = await moduleDocxBlob(testModule({ questions: [multi] }), [], undefined, moduleOptions);
+    const blob = await moduleDocxBlob(
+      testModule({ questions: [multi] }),
+      [],
+      undefined,
+      moduleOptions,
+    );
     const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
     expect(documentXml).toContain("<w:br/>");
     expect(documentXml).not.toContain("line one\nline two");
@@ -833,7 +867,12 @@ describe("M10 — fill-blank and word-bank", () => {
       question: "The capital is ___.",
       answer: "Paris",
     });
-    const short = q({ id: "q-short", type: "short-answer", question: "Explain.", answer: "Because." });
+    const short = q({
+      id: "q-short",
+      type: "short-answer",
+      question: "Explain.",
+      answer: "Because.",
+    });
     const blob = await moduleDocxBlob(
       testModule({ questions: [fillBlank, short] }),
       [],
@@ -858,7 +897,12 @@ describe("M10 — fill-blank and word-bank", () => {
       blanks: ["water", "ATP", "NADPH", "oxygen"],
       wordBank: ["water", "ATP", "NADPH", "oxygen", "glucose", "carbon dioxide", "chlorophyll"],
     });
-    const blob = await moduleDocxBlob(testModule({ questions: [bank] }), [], undefined, moduleOptions);
+    const blob = await moduleDocxBlob(
+      testModule({ questions: [bank] }),
+      [],
+      undefined,
+      moduleOptions,
+    );
     const text = plainText(readZipText(await blob.arrayBuffer(), "word/document.xml"));
     const keyAt = text.indexOf("Answer key");
     const body = text.slice(0, keyAt);
@@ -906,9 +950,9 @@ describe("M11 — table of contents is static and does not list itself", () => {
     expect(text).toContain("First lesson");
     expect(documentXml).not.toMatch(/TOC \\o/);
     // The "Contents" title is a styled paragraph, not a Heading 1.
-    const contentsPara = (documentXml.match(/<w:p[\s>][\s\S]*?Contents[\s\S]*?<\/w:p>/g) ?? []).find(
-      (p) => plainText(p).includes("Contents"),
-    );
+    const contentsPara = (
+      documentXml.match(/<w:p[\s>][\s\S]*?Contents[\s\S]*?<\/w:p>/g) ?? []
+    ).find((p) => plainText(p).includes("Contents"));
     expect(contentsPara).toBeDefined();
     expect(contentsPara).not.toContain('<w:pStyle w:val="Heading1"/>');
   });
@@ -917,7 +961,12 @@ describe("M11 — table of contents is static and does not list itself", () => {
 describe("M12 — footer truncates long titles", () => {
   it("ellipsizes a very long title in the footer", async () => {
     const longTitle = "Introduction to Advanced Topics in Biology ".repeat(5).trim();
-    const blob = await moduleDocxBlob(testModule({ title: longTitle }), [], undefined, moduleOptions);
+    const blob = await moduleDocxBlob(
+      testModule({ title: longTitle }),
+      [],
+      undefined,
+      moduleOptions,
+    );
     const buffer = await blob.arrayBuffer();
     const footerXml = readZipText(buffer, "word/footer1.xml");
     const footerText = plainText(footerXml);
@@ -929,7 +978,12 @@ describe("M12 — footer truncates long titles", () => {
 describe("L4 — RTL content", () => {
   it("marks Arabic question paragraphs bidirectional", async () => {
     const arabic = q({ id: "q-ar", question: "ما هي عاصمة فرنسا؟", answer: "Paris" });
-    const blob = await moduleDocxBlob(testModule({ questions: [arabic] }), [], undefined, moduleOptions);
+    const blob = await moduleDocxBlob(
+      testModule({ questions: [arabic] }),
+      [],
+      undefined,
+      moduleOptions,
+    );
     const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
     expect(documentXml).toContain("<w:bidi/>");
   });
@@ -1058,7 +1112,17 @@ describe("structural validation — golden packages", () => {
     const buffer = await blob.arrayBuffer();
     assertPackageValid(buffer, "golden-module");
     const text = plainText(readZipText(buffer, "word/document.xml"));
-    for (const needle of ["Flash?", "Pick one?", "Pick all?", "True?", "The ___ is here.", "Why?", "Order them.", "Match them.", "Fill the blanks."]) {
+    for (const needle of [
+      "Flash?",
+      "Pick one?",
+      "Pick all?",
+      "True?",
+      "The ___ is here.",
+      "Why?",
+      "Order them.",
+      "Match them.",
+      "Fill the blanks.",
+    ]) {
       expect(text).toContain(needle);
     }
     expect(text).toContain("Checkpoint");
@@ -1105,7 +1169,13 @@ describe("structural validation — golden packages", () => {
     const blob = await examDocxBlob(
       "Exam",
       [
-        q({ id: "q1", type: "multiple-choice", question: "One?", answer: "A", options: ["A", "B"] }),
+        q({
+          id: "q1",
+          type: "multiple-choice",
+          question: "One?",
+          answer: "A",
+          options: ["A", "B"],
+        }),
         q({ id: "q2", type: "true-false", question: "Two?", answer: "false" }),
         q({ id: "q3", type: "ordering", question: "Three?", answer: "", items: ["a", "b", "c"] }),
       ],
@@ -1130,11 +1200,7 @@ describe("structural validation — golden packages", () => {
  * build, and there was no cancel path at all.
  * ------------------------------------------------------------------ */
 
-function bigCourse(
-  modules: number,
-  lessonsPerModule: number,
-  questionsPerLesson: number,
-): Course {
+function bigCourse(modules: number, lessonsPerModule: number, questionsPerLesson: number): Course {
   // High-entropy filler: seeded random words, so DEFLATE cannot collapse
   // the document the way repeated lorem ipsum or patterned tokens do. (A
   // first version of this fixture used one repeated paragraph and the
@@ -1172,7 +1238,11 @@ function bigCourse(
         title: `Lesson ${li + 1}`,
         objectives: [],
         blocks: [
-          { id: `b${mi}-${li}-1`, type: "markdown", markdown: `## Lesson ${li + 1}\n\n${uniquePara(mi, li, 1)}` },
+          {
+            id: `b${mi}-${li}-1`,
+            type: "markdown",
+            markdown: `## Lesson ${li + 1}\n\n${uniquePara(mi, li, 1)}`,
+          },
           { id: `b${mi}-${li}-2`, type: "markdown", markdown: uniquePara(mi, li, 2) },
         ],
         questions: Array.from({ length: questionsPerLesson }, (_, qi) =>
@@ -1275,7 +1345,13 @@ describe("heavy documents — per-question / per-block isolation", () => {
     const blob = await examDocxBlob(
       "Exam",
       [
-        q({ id: "q1", type: "multiple-choice", question: "Good?", answer: "A", options: ["A", "B"] }),
+        q({
+          id: "q1",
+          type: "multiple-choice",
+          question: "Good?",
+          answer: "A",
+          options: ["A", "B"],
+        }),
         null as unknown as Question,
         q({
           id: "q3",
@@ -1341,7 +1417,9 @@ describe("heavy documents — chunked generation, progress, cancel", () => {
     // the whole content loop finished.
     expect(tickAt).toBeLessThan(module5At);
     // Progress reports real section counts.
-    expect(events.some((m) => /Module \d+\/\d+ · Lesson \d+\/\d+ · \d+ questions/.test(m))).toBe(true);
+    expect(events.some((m) => /Module \d+\/\d+ · Lesson \d+\/\d+ · \d+ questions/.test(m))).toBe(
+      true,
+    );
   });
 
   it("the chunked exam build yields every 25 questions with real counts", async () => {
@@ -1370,9 +1448,18 @@ describe("heavy documents — chunked generation, progress, cancel", () => {
       }),
     ).rejects.toBeInstanceOf(DocxExportAbortedError);
     await expect(
-      examDocxBlob("Exam", [q({ id: "q1" })], examOptions(), defaultCoursePrintOptions, undefined, undefined, undefined, {
-        signal: controller.signal,
-      }),
+      examDocxBlob(
+        "Exam",
+        [q({ id: "q1" })],
+        examOptions(),
+        defaultCoursePrintOptions,
+        undefined,
+        undefined,
+        undefined,
+        {
+          signal: controller.signal,
+        },
+      ),
     ).rejects.toBeInstanceOf(DocxExportAbortedError);
   });
 
@@ -1419,9 +1506,7 @@ describe("heavy documents — images and preflight", () => {
     expect(estimate.bytes).toBeGreaterThan(0);
     expect(estimate.splitRecommended).toBe(false);
     expect(estimateModuleDocx(testModule({ questions: [q({ id: "q1" })] })).questionCount).toBe(1);
-    expect(
-      estimateExamDocx([q({ id: "q1" }), q({ id: "q2" })]).questionCount,
-    ).toBe(2);
+    expect(estimateExamDocx([q({ id: "q1" }), q({ id: "q2" })]).questionCount).toBe(2);
   });
 
   it("an image over the decode limit becomes a placeholder + warning, never a failed export", async () => {
@@ -1462,11 +1547,7 @@ describe("heavy documents — split export", () => {
     const buffer = await blob.arrayBuffer();
     const entries = listEntries(buffer);
     expect(entries).toHaveLength(3);
-    expect(entries).toEqual([
-      "01 - Module 1.docx",
-      "02 - Module 2.docx",
-      "03 - Module 3.docx",
-    ]);
+    expect(entries).toEqual(["01 - Module 1.docx", "02 - Module 2.docx", "03 - Module 3.docx"]);
     // Every part is itself a valid .docx package. (Copy each entry into a
     // fresh ArrayBuffer first: the raw slice may share a pooled buffer.)
     for (const entry of entries) {
@@ -1564,7 +1645,9 @@ function assertCalibriOnly(stylesXml: string, documentXml: string, label: string
 describe("DOCX export uses Calibri throughout", () => {
   it("module export with the manuscript theme and a theme typeface is Calibri-only", async () => {
     const blob = await moduleDocxBlob(
-      testModule({ blocks: [{ id: "b1", type: "callout", title: "Key idea", markdown: "Body text." }] }),
+      testModule({
+        blocks: [{ id: "b1", type: "callout", title: "Key idea", markdown: "Body text." }],
+      }),
       [],
       undefined,
       { ...moduleOptions, theme: "manuscript" },
@@ -1683,7 +1766,12 @@ describe("block titles in the module DOCX are label-sized", () => {
     };
     const module = testModule({
       blocks: [
-        { id: "b1", type: "callout", title: "Key idea", markdown: "The mitochondria is the powerhouse." },
+        {
+          id: "b1",
+          type: "callout",
+          title: "Key idea",
+          markdown: "The mitochondria is the powerhouse.",
+        },
         { id: "b2", type: "activity", markdown: "deck-1", title: "Photosynthesis practice" },
       ],
     });
@@ -1736,12 +1824,10 @@ describe("DOCX typography scale — question numbers share the stem size", () =>
   });
 
   it("course/module question number is body-sized at the normal scale", async () => {
-    const blob = await moduleDocxBlob(
-      testModule({ questions: [stemQuestion] }),
-      [],
-      undefined,
-      { ...moduleOptions, includeAnswerKey: false },
-    );
+    const blob = await moduleDocxBlob(testModule({ questions: [stemQuestion] }), [], undefined, {
+      ...moduleOptions,
+      includeAnswerKey: false,
+    });
     const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
     // The old flat 24pt (48 half-points) is gone entirely from a
     // coverless export — no run may carry it any more.
@@ -1754,12 +1840,11 @@ describe("DOCX typography scale — question numbers share the stem size", () =>
   });
 
   it("question number scales with the font-size option (large = 22)", async () => {
-    const blob = await moduleDocxBlob(
-      testModule({ questions: [stemQuestion] }),
-      [],
-      undefined,
-      { ...moduleOptions, includeAnswerKey: false, fontScale: "large" },
-    );
+    const blob = await moduleDocxBlob(testModule({ questions: [stemQuestion] }), [], undefined, {
+      ...moduleOptions,
+      includeAnswerKey: false,
+      fontScale: "large",
+    });
     const documentXml = readZipText(await blob.arrayBuffer(), "word/document.xml");
     expect(runSizeForText(documentXml, "1. ")).toBe(22);
     // The meta line next to the stem is the small size (0.8 × 22 = 18).
@@ -2018,9 +2103,27 @@ describe("print parity — the DOCX contains every unit the print view shows", (
 
   it("exam DOCX carries every question stem and the answer key", async () => {
     const questions = [
-      q({ id: "e1", type: "multiple-choice", question: "Exam stem one?", answer: "A", options: ["A", "B"] }),
-      q({ id: "e2", type: "ordering", question: "Exam stem two?", answer: "", items: ["One", "Two"] }),
-      q({ id: "e3", type: "matching", question: "Exam stem three?", answer: "", pairs: [{ left: "L", right: "R" }] }),
+      q({
+        id: "e1",
+        type: "multiple-choice",
+        question: "Exam stem one?",
+        answer: "A",
+        options: ["A", "B"],
+      }),
+      q({
+        id: "e2",
+        type: "ordering",
+        question: "Exam stem two?",
+        answer: "",
+        items: ["One", "Two"],
+      }),
+      q({
+        id: "e3",
+        type: "matching",
+        question: "Exam stem three?",
+        answer: "",
+        pairs: [{ left: "L", right: "R" }],
+      }),
       q({ id: "e4", type: "fill-blank", question: "Exam stem four ___?", answer: "four" }),
     ];
     const blob = await examDocxBlob(

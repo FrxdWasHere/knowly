@@ -117,7 +117,6 @@ function DuelsPage() {
 
   useEffect(() => {
     void loadDuels();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Feature 138: close out last month's rivalry season once — the app

@@ -31,7 +31,7 @@ function RouteComponent() {
   const { code } = Route.useParams();
   return (
     <AppPage>
-      <LiveRoomPage code={code} />
+      <LiveRoomPage key={code} code={code} />
     </AppPage>
   );
 }

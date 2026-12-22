@@ -25,12 +25,7 @@ import { isDemoSocialActive } from "./demo-social";
 export const IMAGE_UPLOAD_BUCKET = "knowly-images";
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-const ALLOWED_IMAGE_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-]);
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
 export type ImageValidation = { ok: true } | { ok: false; error: string };
 
@@ -70,10 +65,7 @@ export async function reencodeImageFile(file: File): Promise<File> {
   if (file.type === "image/gif" || typeof document === "undefined") return file;
   try {
     const bitmap = await createImageBitmap(file);
-    const scale = Math.min(
-      1,
-      MAX_IMAGE_DIMENSION / Math.max(bitmap.width, bitmap.height),
-    );
+    const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));

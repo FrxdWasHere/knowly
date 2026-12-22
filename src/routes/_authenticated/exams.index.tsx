@@ -84,6 +84,7 @@ function ExamsPage() {
 
   const selection = useMultiSelect(exams.map((e) => e.id));
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [examToDelete, setExamToDelete] = useState<Exam | null>(null);
   const selectedExams = selectedInOrder(exams, selection.selected);
 
   return (
@@ -197,6 +198,22 @@ function ExamsPage() {
           selection.exit();
         }}
       />
+      <ConfirmDialog
+        open={examToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setExamToDelete(null);
+        }}
+        title={examToDelete ? `Delete “${examToDelete.title}”?` : "Delete exam?"}
+        description="The exam and its attempts will be removed from this device. This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          if (!examToDelete) return;
+          deleteExam(examToDelete.id);
+          toast.success("Exam deleted");
+          setExamToDelete(null);
+        }}
+      />
       {exams.length === 0 ? (
         <div className="mt-10 text-center">
           <p className="opacity-70">
@@ -263,11 +280,7 @@ function ExamsPage() {
                     variant="ghost"
                     className="min-h-11 min-w-11"
                     aria-label={`Delete ${exam.title}`}
-                    onClick={() => {
-                      if (!window.confirm(`Delete “${exam.title}” and its attempts?`)) return;
-                      deleteExam(exam.id);
-                      toast.success("Exam deleted");
-                    }}
+                    onClick={() => setExamToDelete(exam)}
                   >
                     <Trash2 className="size-4" />
                   </Button>

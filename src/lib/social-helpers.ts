@@ -37,9 +37,7 @@ import type { ActivityEvent, Duel, DuelResult, StreakRace, StreakRaceDay } from 
 /** A duel row is the same shape in both type modules; accept either. */
 export type AnyDuel = Duel;
 
-export type SnapshotRef =
-  | { kind: "share"; token: string }
-  | { kind: "local"; deckId: string };
+export type SnapshotRef = { kind: "share"; token: string } | { kind: "local"; deckId: string };
 
 export function encodeShareSnapshotId(token: string): string {
   return `share:${token.trim()}`;
@@ -86,11 +84,7 @@ export function createDuelSeed(): string {
  * seed always yields the same list, so the two sides face identical sets
  * in identical order (choice order still shuffles per player at display).
  */
-export function selectDuelQuestions(
-  deck: Deck,
-  seed: string,
-  questionCount: number,
-): Question[] {
+export function selectDuelQuestions(deck: Deck, seed: string, questionCount: number): Question[] {
   if (questionCount <= 0 || deck.questions.length === 0) return [];
   // Self-marked rubric types never enter a duel: duel scoring is
   // binary, and an essay routed through checkAnswer is a guaranteed
@@ -114,10 +108,7 @@ export function duelOpponentId(duel: AnyDuel, userId: string): string | null {
   return side === "challenger" ? duel.challenged_id : duel.challenger_id;
 }
 
-function sideResult(
-  duel: AnyDuel,
-  side: "challenger" | "challenged",
-): DuelResult | null {
+function sideResult(duel: AnyDuel, side: "challenger" | "challenged"): DuelResult | null {
   const score = side === "challenger" ? duel.challenger_score : duel.challenged_score;
   const timeMs = side === "challenger" ? duel.challenger_time_ms : duel.challenged_time_ms;
   const hints = side === "challenger" ? duel.challenger_hints_used : duel.challenged_hints_used;
@@ -204,11 +195,7 @@ export interface HeadToHeadStats {
  * `duels` should be newest-first (as `listMyDuels` returns them); the win
  * streak walks newest → oldest and stops at the first non-win.
  */
-export function headToHeadStats(
-  duels: AnyDuel[],
-  myId: string,
-  friendId: string,
-): HeadToHeadStats {
+export function headToHeadStats(duels: AnyDuel[], myId: string, friendId: string): HeadToHeadStats {
   const stats: HeadToHeadStats = {
     wins: 0,
     losses: 0,
@@ -262,8 +249,7 @@ export function headToHeadByOpponent(
     .filter(({ stats }) => stats.total > 0)
     .sort(
       (a, b) =>
-        Number(b.stats.isRivalry) - Number(a.stats.isRivalry) ||
-        b.stats.total - a.stats.total,
+        Number(b.stats.isRivalry) - Number(a.stats.isRivalry) || b.stats.total - a.stats.total,
     );
 }
 
@@ -273,8 +259,18 @@ export function weekLabel(weekStart: string): string {
   const date = new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
   const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const months = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
   ];
   return `Week of ${weekdays[date.getDay()]} ${date.getDate()} ${months[date.getMonth()]}`;
 }
@@ -314,8 +310,18 @@ export function rivalrySeasonKey(date: Date = new Date()): string {
 /** "December 2026" label for a "YYYY-MM" season key. */
 export function rivalrySeasonLabel(seasonKey: string): string {
   const months = [
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
   ];
   const [year, month] = seasonKey.split("-").map(Number);
   const name = months[(month ?? 1) - 1] ?? "";
@@ -332,8 +338,7 @@ export function feedText(event: ActivityEvent): string {
   const verb = ACTION_VERBS[event.action_type] ?? "studied";
   const deck = event.deck_title ? ` — ${event.deck_title}` : "";
   if (event.action_type === "duel_completed" || event.action_type === "duel_won") {
-    const score =
-      event.score !== null && event.score !== undefined ? ` ${event.score}` : "";
+    const score = event.score !== null && event.score !== undefined ? ` ${event.score}` : "";
     return `${verb}${deck}${score ? ` (${score} pts)` : ""}`;
   }
   // Feature 138: "ended the December 2026 rivalry season · 14 duels, 64% wins".

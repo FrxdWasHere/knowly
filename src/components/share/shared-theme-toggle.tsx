@@ -13,11 +13,7 @@ import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useKnowly } from "@/store/knowly";
-import {
-  THEME_CHANGE_EVENT,
-  applyThemeToRoot,
-  setSharedThemeOverride,
-} from "@/lib/theme-dom";
+import { THEME_CHANGE_EVENT, applyThemeToRoot, setSharedThemeOverride } from "@/lib/theme-dom";
 
 function appliedIsDark(): boolean {
   if (typeof document === "undefined") return false;

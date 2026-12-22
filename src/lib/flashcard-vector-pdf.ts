@@ -214,12 +214,9 @@ function drawSheet(doc: Doc, sheet: VectorPdfSheet, sheetWmm: number, sheetHmm: 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7);
   doc.setTextColor(120, 120, 120);
-  doc.text(
-    `Page ${sheet.sheetNumber} of ${sheet.totalSheets}`,
-    sheetWmm / 2,
-    sheetHmm - 4,
-    { align: "center" },
-  );
+  doc.text(`Page ${sheet.sheetNumber} of ${sheet.totalSheets}`, sheetWmm / 2, sheetHmm - 4, {
+    align: "center",
+  });
 }
 
 function drawFace(doc: Doc, side: VectorPdfSide, x: number, y: number, w: number, h: number) {
