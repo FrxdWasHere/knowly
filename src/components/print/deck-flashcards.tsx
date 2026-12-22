@@ -75,6 +75,30 @@ import { cn } from "@/lib/utils";
 export type FlashcardSubset = "all" | "due" | "missed" | "bookmarked";
 /** Which faces print: both, or just the fronts / backs. */
 export type FlashcardSidesOption = "both" | "front" | "back";
+/**
+ * How many of the filtered cards print: all of them, N randomly drawn,
+ * or the N-through-N range. Positions and the draw pool are the cards
+ * left after the subset / type filter, in deck order.
+ */
+export type FlashcardSelectionMode = "all" | "random" | "range";
+
+/** The selection slice of the options, as the pure builders take it. */
+export interface FlashcardSelection {
+  mode?: FlashcardSelectionMode;
+  /** Random mode: how many cards to draw. */
+  count?: number;
+  /** Range mode: first position, 1-based. */
+  start?: number;
+  /** Range mode: last position, 1-based, inclusive. */
+  end?: number;
+  /**
+   * Random mode: the draw seed. The same seed always draws the same
+   * cards in the same order, so preview, browser print, vector PDF
+   * and Word all print the set on screen; the studio's Redraw button
+   * mints a fresh seed for a new draw.
+   */
+  seed?: string;
+}
 
 export interface DeckFlashcardsOptions {
   paper: PaperSizeId;
@@ -93,6 +117,16 @@ export interface DeckFlashcardsOptions {
   subset?: FlashcardSubset;
   /** Feature 124 — only one question type (or "all"). */
   typeFilter?: QuestionType | "all";
+  /** Print all filtered cards, N randomly drawn, or cards N through N. */
+  selectionMode?: FlashcardSelectionMode;
+  /** Random selection: how many cards to draw (clamped to the pool). */
+  selectionCount?: number;
+  /** Range selection: first position in the filtered list, 1-based. */
+  selectionStart?: number;
+  /** Range selection: last position, 1-based, inclusive. */
+  selectionEnd?: number;
+  /** Random selection: draw seed, so every output prints the same set. */
+  selectionSeed?: string;
   /** Feature 124 — front-only or back-only printing. */
   sides?: FlashcardSidesOption;
   /** Feature 124 — dashed cut lines plus a scissors marker on card edges. */
@@ -174,6 +208,10 @@ export const defaultDeckFlashcardsOptions: DeckFlashcardsOptions = {
   fontScale: "normal",
   subset: "all",
   typeFilter: "all",
+  selectionMode: "all",
+  selectionCount: 20,
+  selectionStart: 1,
+  selectionEnd: 20,
   sides: "both",
   cutGuides: false,
   // Multi-card mode is off by default: old saves (no new fields) load
@@ -322,15 +360,17 @@ export function flashcardDisplay(question: Question): Question {
   }
 }
 
-/** Two sides per question, front then back. An empty deck yields zero sides. Paused cards are not printed: the sides are built over the active questions only, so numbering ("Card N of M") counts printed cards. */
-export function buildFlashcardSides(
+/**
+ * The pool a selection draws from: active cards passing the subset /
+ * type filter, in deck order. Range positions count into this list.
+ */
+export function flashcardSelectionPool(
   deck: Deck,
   subset: FlashcardSubset = "all",
   typeFilter: QuestionType | "all" = "all",
   now = Date.now(),
-): FlashcardSide[] {
-  const sides: FlashcardSide[] = [];
-  deck.questions
+): Question[] {
+  return deck.questions
     .filter((question) => isCardActive(deck, question.id))
     .filter((question) => (typeFilter === "all" ? true : question.type === typeFilter))
     .filter((question) => {
@@ -340,12 +380,90 @@ export function buildFlashcardSides(
       if (subset === "due") return isDue(card, now);
       if (subset === "missed") return (card?.lapses ?? 0) > 0;
       return true;
-    })
-    .forEach((question, questionIndex) => {
-      const display = flashcardDisplay(question);
-      sides.push({ kind: "front", questionIndex, question, display });
-      sides.push({ kind: "back", questionIndex, question, display });
     });
+}
+
+function clampSelectionValue(value: number | undefined, fallback: number, max: number): number {
+  const raw = typeof value === "number" && Number.isFinite(value) ? Math.floor(value) : fallback;
+  return Math.min(Math.max(1, raw), Math.max(1, max));
+}
+
+/**
+ * A selection with every number validated against the pool it will
+ * draw from: counts and positions clamp into 1..poolSize, and a range
+ * given backwards (From 10, To 5) reads as the same span forwards
+ * instead of printing nothing — which also keeps typing a new To
+ * value from dragging From along mid-keystroke. Corrupt saves land
+ * on the defaults.
+ */
+export function normalizeFlashcardSelection(
+  selection: FlashcardSelection | undefined,
+  poolSize: number,
+): Required<FlashcardSelection> {
+  const mode = selection?.mode === "random" || selection?.mode === "range" ? selection.mode : "all";
+  const from = clampSelectionValue(selection?.start, 1, poolSize);
+  const to = clampSelectionValue(selection?.end, 20, poolSize);
+  return {
+    mode,
+    count: clampSelectionValue(selection?.count, 20, poolSize),
+    start: Math.min(from, to),
+    end: Math.max(from, to),
+    seed:
+      typeof selection?.seed === "string" && selection.seed.length > 0
+        ? selection.seed
+        : "flashcard-print",
+  };
+}
+
+/** The selection slice of a full options object. */
+export function flashcardSelectionFromOptions(options: DeckFlashcardsOptions): FlashcardSelection {
+  return {
+    mode: options.selectionMode,
+    count: options.selectionCount,
+    start: options.selectionStart,
+    end: options.selectionEnd,
+    seed: options.selectionSeed,
+  };
+}
+
+/**
+ * Apply a selection to the filtered pool. Random draws without
+ * replacement under the seed (same seed, same cards, same order —
+ * preview and every export agree); range takes positions start..end
+ * in deck order. The pool is never mutated.
+ */
+export function selectFlashcardQuestions(
+  pool: readonly Question[],
+  selection: FlashcardSelection | undefined,
+): Question[] {
+  if (pool.length === 0) return [];
+  const normalized = normalizeFlashcardSelection(selection, pool.length);
+  if (normalized.mode === "random") {
+    return seededShuffle(pool, normalized.seed).slice(0, normalized.count);
+  }
+  if (normalized.mode === "range") {
+    return pool.slice(normalized.start - 1, normalized.end);
+  }
+  return [...pool];
+}
+
+/** Two sides per question, front then back. An empty deck yields zero sides. Paused cards are not printed: the sides are built over the active questions only, so numbering ("Card N of M") counts printed cards. */
+export function buildFlashcardSides(
+  deck: Deck,
+  subset: FlashcardSubset = "all",
+  typeFilter: QuestionType | "all" = "all",
+  now = Date.now(),
+  selection?: FlashcardSelection,
+): FlashcardSide[] {
+  const sides: FlashcardSide[] = [];
+  selectFlashcardQuestions(
+    flashcardSelectionPool(deck, subset, typeFilter, now),
+    selection,
+  ).forEach((question, questionIndex) => {
+    const display = flashcardDisplay(question);
+    sides.push({ kind: "front", questionIndex, question, display });
+    sides.push({ kind: "back", questionIndex, question, display });
+  });
   return sides;
 }
 
@@ -618,7 +736,13 @@ export function buildFlashcardSheets(
   now = Date.now(),
 ): FlashcardSheetPlan[] {
   const sides = filterFlashcardFaces(
-    buildFlashcardSides(deck, options.subset ?? "all", options.typeFilter ?? "all", now),
+    buildFlashcardSides(
+      deck,
+      options.subset ?? "all",
+      options.typeFilter ?? "all",
+      now,
+      flashcardSelectionFromOptions(options),
+    ),
     options.sides ?? "both",
   );
   const layout = resolveMultiCardLayout(options);
@@ -916,8 +1040,7 @@ export function backPrompt(question: string, maxLength = 140): string {
   return `${text.slice(0, cut).trimEnd()}…`;
 }
 
-/** Smallest a sheet's font auto-shrinks to before the card is flagged as
-    clipped instead (#36). */
+/** Smallest a sheet's font auto-shrinks to (#36). */
 export const MIN_FLASHCARD_FONT_PX = 8;
 
 /**
@@ -1454,18 +1577,16 @@ function FlashcardSheet({
   // Overflow detection (#36): the sheet is fixed-size with overflow-hidden,
   // so long content used to be cut off silently — worst on A7. Measure the
   // sheet in the preview and auto-shrink the font for this sheet until it
-  // fits; if it still overflows at the floor, flag it instead of printing
-  // a cut-off card. The sheet ref reads layout pixels, which the preview
+  // fits. The sheet ref reads layout pixels, which the preview
   // scale transform doesn't change.
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const [fontSize, setFontSize] = useState(fontPx);
-  const [clipped, setClipped] = useState(false);
   // What the fit measurement actually depends on, as one stable string:
   // the faces' content, the card/sheet geometry they are poured into,
   // and the margins. Keying the reset on this (not just `fontPx`)
   // means a sheet whose content, margins or layout changed starts
-  // measuring again from the full size instead of keeping a shrink —
-  // or a clipped flag — earned by different content. A string, not
+  // measuring again from the full size instead of keeping a shrink
+  // earned by different content. A string, not
   // the plan object: plans are rebuilt on every paper render, so
   // object identity would reset (and re-shrink) on unrelated renders,
   // while identical content keeps an identical key and never loops.
@@ -1483,7 +1604,6 @@ function FlashcardSheet({
   ]);
   useEffect(() => {
     setFontSize(fontPx);
-    setClipped(false);
   }, [fontPx, fitKey]);
   useLayoutEffect(() => {
     const sheet = sheetRef.current;
@@ -1501,20 +1621,14 @@ function FlashcardSheet({
       contentHeight = Math.max(contentHeight, el.scrollHeight);
       availableHeight = Math.max(availableHeight, el.clientHeight);
     });
-    if (!faces.length || contentHeight <= availableHeight + 1) {
-      if (clipped) setClipped(false);
-      return;
-    }
+    if (!faces.length || contentHeight <= availableHeight + 1) return;
     if (fontSize > MIN_FLASHCARD_FONT_PX) {
       const next = fitFlashcardFontPx(fontSize, contentHeight, availableHeight);
       if (next < fontSize) setFontSize(next);
-      else if (!clipped) setClipped(true);
-    } else if (!clipped) {
-      setClipped(true);
     }
     // Runs after every render of this sheet: the measured content is the
     // side itself, and the font steps above re-render until it fits.
-  }, [fontSize, clipped, plan]);
+  }, [fontSize, plan]);
   // Face size follows the plan: single-card faces at full size, and
   // multi-card faces at the grid's uniform scale (1.0 at true size —
   // a full A6 face on A4 must NOT take the old 70% shrink).
@@ -1541,7 +1655,6 @@ function FlashcardSheet({
         <div
           ref={sheetRef}
           data-sheet-index={sheetIndex}
-          data-overflow={clipped ? "clipped" : undefined}
           className={cn(
             "print-page deck-flashcards relative overflow-hidden bg-card",
             plan.multiCard && "multi-card-sheet",
@@ -1674,22 +1787,6 @@ function FlashcardSheet({
                 />
               ))}
             </>
-          )}
-          {clipped && (
-            // Preview-only diagnostic: it must never reach paper, or
-            // the warning itself would print on the clipped card.
-            <div
-              className="print-hide absolute inset-x-0"
-              style={{
-                bottom: footerBottomOffset(padBottom) + 26,
-                paddingLeft: padLeft,
-                paddingRight: padRight,
-              }}
-            >
-              <p className="rounded-md border border-warning/50 bg-warning/10 px-2.5 py-1 text-[10px] font-semibold text-warning">
-                Content clipped — use a larger paper size
-              </p>
-            </div>
           )}
           {showFooter && (
             <footer
