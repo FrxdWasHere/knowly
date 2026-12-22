@@ -123,6 +123,7 @@ import {
 } from "@/lib/docx-utils";
 import { type ExamOptions, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
 import { BLANK_TOKEN, countBlanks, displayAnswer } from "@/lib/interactive";
+import { flashcardAttemptTrackerLines } from "@/lib/flashcard-attempt-tracker";
 import { splitMath } from "@/lib/math";
 import { latexToDocxMath } from "@/lib/docx-math";
 
@@ -4002,6 +4003,7 @@ function flashcardFrontLines(display: Question): { text: string; bold?: boolean 
     default:
       break;
   }
+  lines.push(...flashcardAttemptTrackerLines().map((text) => ({ text })));
   return lines;
 }
 

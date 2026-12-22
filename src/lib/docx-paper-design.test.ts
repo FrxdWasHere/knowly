@@ -4,12 +4,26 @@ import {
   DOCX_FONT_SIZE_HALF_POINTS,
   docxBodyFontSizeHalfPoints,
   docxTypeScale,
+  pageWashSvg,
+  coverArtSvg,
   resolveDocxDesign,
   resolveDocxExamAppearance,
 } from "./docx-paper-design";
 import { examOptionLabel, examQuestionLabel, EXAM_THEMES, THEME_PALETTES } from "./exam-print";
 
 describe("resolveDocxExamAppearance", () => {
+  it("uses the landing-inspired color stripe and softer dot grid in classic Word pages", () => {
+    const design = resolveDocxDesign({ theme: "classic", style: "design" });
+    const page = pageWashSvg(design, { width: 794, height: 1123 });
+    const cover = coverArtSvg(design, { width: 794, height: 1123 });
+
+    expect(page).toContain('width="32" height="32"');
+    expect(page).toContain('fill-opacity="0.05"');
+    expect(page).toContain('height="8" fill="url(#brand-stripe)"');
+    expect(cover).toContain("#ffe66d");
+    expect(cover).toContain("#8a4ada");
+  });
+
   it("carries theme-specific interior typography and layout into Word exports", () => {
     const designs = EXAM_THEMES.map((theme) =>
       resolveDocxDesign({ theme: theme.id, style: "design" }),

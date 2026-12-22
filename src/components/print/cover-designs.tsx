@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { EXAM_THEMES } from "@/lib/exam-print";
+import { DOCUMENT_BRAND_GRAPE, DOCUMENT_BRAND_LEMON } from "@/lib/document-themes";
 import { luminance } from "@/lib/themes";
 import { mixCssColors } from "@/lib/chromium109-color-mix";
 
@@ -52,8 +53,8 @@ const mix = (a: string, pct: number, b: string) =>
 /* Unslop: covers are flat blocks with a static pattern overlay (dot
  * grid / rules), never a radial hue wash. Papers stay light/dark by
  * their own theme design — this only removes the glow. */
-const coverDots = (ink: string) =>
-  `radial-gradient(${ink} 1.5px, transparent 1.6px) 0 0 / 22px 22px`;
+const coverDots = (ink: string, size = 22, radius = 1.5) =>
+  `radial-gradient(${ink} ${radius}px, transparent ${radius + 0.1}px) 0 0 / ${size}px ${size}px`;
 const coverRules = (ink: string) =>
   `repeating-linear-gradient(0deg, ${ink} 0 1px, transparent 1px 28px)`;
 
@@ -194,7 +195,10 @@ export function coverDesign(
     case "classic":
       return {
         dark: false,
-        surface: [coverDots("rgba(27,22,16,0.10)"), "linear-gradient(#fcf9f3, #fcf9f3)"].join(", "),
+        surface: [
+          coverDots("rgba(27,22,16,0.05)", 32, 1),
+          "linear-gradient(#fcf9f3, #fcf9f3)",
+        ].join(", "),
         ink: "#1b1610",
         muted: "#5c5348",
         line: "#1b1610",
@@ -316,10 +320,18 @@ export function CoverOrnament({
             }}
           />
           <span
-            style={{ width: compact ? 40 : 56, height: compact ? 6 : 10, background: "#8a4ada" }}
+            style={{
+              width: compact ? 40 : 56,
+              height: compact ? 6 : 10,
+              background: DOCUMENT_BRAND_LEMON,
+            }}
           />
           <span
-            style={{ width: compact ? 40 : 56, height: compact ? 6 : 10, background: "#1b1610" }}
+            style={{
+              width: compact ? 40 : 56,
+              height: compact ? 6 : 10,
+              background: DOCUMENT_BRAND_GRAPE,
+            }}
           />
         </div>
       </>

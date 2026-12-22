@@ -260,11 +260,8 @@ const UNIT_SPACE: Partial<Record<UnitData["kind"], number>> = {
 };
 
 /* --------------------------------------------------------------------- *
- * Classic revamp (Dec 2026) — professional, textbook-like structure for
- * the classic theme only. Everything here is gated on the theme being
- * classic (undefined counts as classic, matching the rest of the paper);
- * other themes render exactly as before. No colours change — the classic
- * palette is untouched; structure and typography do the work.
+ * Classic paper structure — textbook rhythm for the landing-inspired
+ * default theme only. Other themes render exactly as before.
  * --------------------------------------------------------------------- */
 
 /**

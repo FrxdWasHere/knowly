@@ -8,7 +8,11 @@ import {
 } from "./exam-print";
 import { readableAccent } from "./print-colors";
 import { normalizeHex } from "./themes";
-import { getDocumentThemeDesign } from "./document-themes";
+import {
+  DOCUMENT_BRAND_GRAPE,
+  DOCUMENT_BRAND_LEMON,
+  getDocumentThemeDesign,
+} from "./document-themes";
 
 /**
  * The Word export of a paper studio has to wear the *same* design as the paper
@@ -506,11 +510,26 @@ export function pageWashSvg(design: DocxPaperDesign, dims: PaperDims): string {
     case "classic":
       // Dot-grid on warm paper (mirrors .exam-theme-classic / paper wash).
       defs.push(
-        `<pattern id="wash" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#1b1610" fill-opacity="0.09"/></pattern>`,
+        `<pattern id="wash" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#1b1610" fill-opacity="0.05"/></pattern>`,
+        linearGradient(
+          "brand-stripe",
+          90,
+          [
+            { color: accent, at: 0 },
+            { color: accent, at: 0.42 },
+            { color: DOCUMENT_BRAND_LEMON, at: 0.42 },
+            { color: DOCUMENT_BRAND_LEMON, at: 0.72 },
+            { color: DOCUMENT_BRAND_GRAPE, at: 0.72 },
+            { color: DOCUMENT_BRAND_GRAPE, at: 1 },
+          ],
+          w,
+          8,
+        ),
       );
       layers.push(
         `<rect width="${w}" height="${h}" fill="#fcf9f3"/>`,
         `<rect width="${w}" height="${h}" fill="url(#wash)"/>`,
+        `<rect width="${w}" height="8" fill="url(#brand-stripe)"/>`,
       );
       break;
     case "newspaper":
@@ -1817,7 +1836,7 @@ export function coverArtSvg(design: DocxPaperDesign, dims: PaperDims): string {
     case "classic":
       // Paper & Ink cover: warm paper + dot-grid, flat blocks in ornament.
       defs.push(
-        `<pattern id="bg-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1.5" fill="#1b1610" fill-opacity="0.10"/></pattern>`,
+        `<pattern id="bg-dots" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#1b1610" fill-opacity="0.05"/></pattern>`,
       );
       layers.push(
         `<rect width="${w}" height="${h}" fill="#fcf9f3"/>`,
@@ -1854,8 +1873,8 @@ export function coverArtSvg(design: DocxPaperDesign, dims: PaperDims): string {
       ornament.push(
         frame(inset, inset, w - inset * 2, h - inset * 2, line),
         `<rect x="${w / 2 - 84}" y="${inset + 30}" width="56" height="10" fill="${accent}"/>`,
-        `<rect x="${w / 2 - 28}" y="${inset + 30}" width="56" height="10" fill="#8a4ada"/>`,
-        `<rect x="${w / 2 + 28}" y="${inset + 30}" width="56" height="10" fill="#1b1610"/>`,
+        `<rect x="${w / 2 - 28}" y="${inset + 30}" width="56" height="10" fill="${DOCUMENT_BRAND_LEMON}"/>`,
+        `<rect x="${w / 2 + 28}" y="${inset + 30}" width="56" height="10" fill="${DOCUMENT_BRAND_GRAPE}"/>`,
       );
       break;
     case "module":

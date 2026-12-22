@@ -43,6 +43,9 @@ describe("coverDesign — the design's own ink decides the title colour", () => 
       <CoverOrnament theme="classic" padX={64} accent="#1d4ed8" design={blue} />,
     );
     expect(ornament).toContain("background:#1d4ed8");
+    expect(ornament).toContain("background:#ffe66d");
+    expect(ornament).toContain("background:#8a4ada");
+    expect(ornament).not.toContain("background:#1b1610");
   });
 
   it("compact classic stripe clears the hero header (round 4)", () => {

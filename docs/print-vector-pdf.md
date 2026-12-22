@@ -18,6 +18,10 @@ Never refuse a deck, never silently garble or drop content:
   canvas; other faces stay vector. Counted in the result notice.
 - PNG/JPEG data-URL markdown images embed; other image sources are
   labelled placeholders, counted.
+- Fronts include a compact two-row, five-attempt recall tracker with a
+  letter-code legend for SRS grades and mastery.
+- The default classic theme adds Knowly's coral/lemon/grape stripe to
+  each sheet; alternate themes and print-friendly mode omit it.
 - All question payload fields print (stimulus, table, chart, parts,
   rubric, grid, checklist, tier 2, assertion/reason, diagram,
   blanks, numeric); backs use the canonical display answer.

@@ -1,8 +1,6 @@
 /**
- * Classic revamp (Dec 2026): the classic theme looks professional and
- * textbook-like across the whole paper — not just the cover — while keeping
- * its formal black-and-white identity. Structure and typography do the work;
- * the palette is untouched.
+ * Classic paper keeps its textbook rhythm while carrying the landing page's
+ * coral, lemon and grape brand marks across covers and content pages.
  *
  * 1. Lesson headings: small-caps eyebrow kicker ("LESSON 01") in the accent
  *    with a hairline rule under the heading.

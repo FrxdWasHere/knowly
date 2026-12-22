@@ -21,11 +21,11 @@ function TileBody({ icon, dueCount }: { icon: LauncherIconDef; dueCount?: number
     <>
       <span
         className={cn(
-          "icon-tile relative size-14 border border-border text-ink shadow-sheet transition-paper group-hover:-translate-y-0.5 group-hover:shadow-lift group-active:translate-y-0 group-active:shadow-sheet sm:size-16",
+          "icon-tile relative size-12 border border-border text-ink shadow-sheet transition-paper group-hover:-translate-y-0.5 group-hover:shadow-lift group-active:translate-y-0 group-active:shadow-sheet sm:size-14",
           icon.tone,
         )}
       >
-        <Icon className="size-6 sm:size-7" aria-hidden />
+        <Icon className="size-5 sm:size-6" aria-hidden />
         {icon.id === "review" && dueCount != null && dueCount > 0 && (
           <span
             className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold tabular-nums text-primary-foreground shadow-sheet"
@@ -35,7 +35,7 @@ function TileBody({ icon, dueCount }: { icon: LauncherIconDef; dueCount?: number
           </span>
         )}
       </span>
-      <span className="mt-2 line-clamp-2 w-full text-center text-xs font-medium leading-tight text-muted-foreground transition-colors group-hover:text-foreground">
+      <span className="mt-1.5 line-clamp-2 w-full text-center text-xs font-medium leading-tight text-muted-foreground transition-colors group-hover:text-foreground">
         {icon.label}
       </span>
     </>
@@ -54,7 +54,7 @@ export function LauncherGrid({
     <div
       role="list"
       aria-label="Quick launch"
-      className="grid grid-cols-4 gap-x-2 gap-y-5 sm:grid-cols-5"
+      className="grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-5"
     >
       {icons.map((icon) => {
         const sharedClass =

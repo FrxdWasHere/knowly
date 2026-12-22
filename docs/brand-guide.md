@@ -5,7 +5,7 @@
 |                       |                                                                                                                                                      |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Status**            | Current marketing language and visual system for the shipped homepage                                                                                |
-| **Applies to**        | The public surface: landing page, campaign pages, social cards, decks, stickers, print promos                                                        |
+| **Applies to**        | The landing page, campaign pages, social cards, decks, stickers, print promos, and the default Paper & Ink printable theme                           |
 | **Source of truth**   | `src/routes/index.tsx` — if this guide and the page disagree, the page wins and this guide gets corrected                                            |
 | **Does not apply to** | The authenticated workspace, which has its own language in [`docs/design-guide.md`](./design-guide.md) (Ocean surfaces, hairline borders, soft glow) |
 | **Last reviewed**     | November 2026                                                                                                                                        |

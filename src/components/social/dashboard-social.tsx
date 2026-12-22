@@ -54,13 +54,13 @@ function SocialWidget({
       data-dashboard-panel={id}
       style={{ order: chrome.order }}
       className={cn(
-        "panel group relative min-w-0 p-5 transition-shadow sm:p-6",
+        "panel group relative min-w-0 p-4 transition-shadow",
         chrome.spanClass,
         chrome.dragging && "pointer-events-none z-20 opacity-60 shadow-float",
         className,
       )}
     >
-      <div className="mb-4 flex items-center justify-between gap-2">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <button
             type="button"

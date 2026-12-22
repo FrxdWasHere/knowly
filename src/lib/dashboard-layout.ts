@@ -89,54 +89,52 @@ export const DASHBOARD_PANEL_IDS = [
 
 export type DashboardPanelId = (typeof DASHBOARD_PANEL_IDS)[number];
 
-/** The layout exactly as the dashboard ships — the visual order at `xl`. */
+/** Default flow: next actions, quick progress, then learning detail and community. */
 export const DEFAULT_DASHBOARD_ORDER: readonly DashboardPanelId[] = [
-  // The four stat blocks sit in the first row (they previously got there
-  // via `xl:order-[-n]` classes; the order list now says so directly).
+  "continue",
+  "launcher",
   "goal",
   "level",
-  "streak",
   "due",
-  "launcher",
+  "streak",
   "srs",
-  "continue",
   "subjects",
   "activity",
   "weak",
-  "league",
-  "social-feed",
-  "duels",
   "decks",
   "courses",
+  "schedule",
+  "notebooks",
   "papers",
   "achievements",
   "stats",
-  "schedule",
-  "notebooks",
+  "league",
+  "social-feed",
+  "duels",
 ];
 
-/** Default column spans, exactly as the dashboard shipped them. */
+/** Balanced default column spans for the dashboard's 12-column desktop grid. */
 export const DEFAULT_PANEL_SPANS: Readonly<Record<DashboardPanelId, { md: 1 | 2; xl: number }>> = {
-  launcher: { md: 2, xl: 12 },
-  srs: { md: 2, xl: 12 },
-  continue: { md: 2, xl: 7 },
+  launcher: { md: 2, xl: 6 },
+  srs: { md: 2, xl: 6 },
+  continue: { md: 2, xl: 6 },
   goal: { md: 1, xl: 3 },
-  subjects: { md: 2, xl: 5 },
+  subjects: { md: 2, xl: 6 },
   level: { md: 1, xl: 3 },
   streak: { md: 1, xl: 3 },
   due: { md: 1, xl: 3 },
-  activity: { md: 2, xl: 7 },
-  weak: { md: 1, xl: 5 },
-  decks: { md: 2, xl: 8 },
-  courses: { md: 2, xl: 8 },
+  activity: { md: 2, xl: 6 },
+  weak: { md: 2, xl: 6 },
+  decks: { md: 2, xl: 6 },
+  courses: { md: 2, xl: 6 },
   papers: { md: 1, xl: 4 },
   achievements: { md: 1, xl: 4 },
   stats: { md: 2, xl: 4 },
-  schedule: { md: 2, xl: 7 },
-  notebooks: { md: 1, xl: 5 },
-  league: { md: 2, xl: 4 },
-  "social-feed": { md: 2, xl: 4 },
-  duels: { md: 2, xl: 4 },
+  schedule: { md: 2, xl: 6 },
+  notebooks: { md: 2, xl: 6 },
+  league: { md: 1, xl: 4 },
+  "social-feed": { md: 1, xl: 4 },
+  duels: { md: 1, xl: 4 },
 };
 
 export const DASHBOARD_COLUMNS = 12;
