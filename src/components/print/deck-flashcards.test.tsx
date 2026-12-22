@@ -603,13 +603,12 @@ describe("edge cases — degrade, never crash", () => {
     expect(buildFlashcardSides(noBookmarks, "all")).toHaveLength(2);
   });
 
-  it("the Content clipped banner is preview-only (print-hide)", () => {
-    // The banner only appears after the preview's overflow measurement
-    // runs, which a static render never does — so assert the class in
-    // source: global print CSS hides .print-hide, and without it the
-    // warning would print on the very card it warns about.
+  it("no Content clipped banner is rendered in flashcard print", () => {
+    // Fred: the content fits, the warning was noise. Auto-shrink still
+    // runs; only the banner (and its clipped flag) is gone.
     const source = readFileSync(new URL("./deck-flashcards.tsx", import.meta.url), "utf8");
-    expect(source).toMatch(/className="print-hide absolute inset-x-0"[\s\S]{0,400}Content clipped/);
+    expect(source).not.toContain("Content clipped");
+    expect(source).toContain("fitFlashcardFontPx(fontSize");
   });
 
   it("a multiple-select answer stored as a JSON string still resolves its letters", () => {
