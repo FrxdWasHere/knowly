@@ -81,6 +81,7 @@ import {
 import {
   buildFlashcardSides,
   displayCorrectLetters,
+  effectiveCardsPerPage,
   flashcardSelectionFromOptions,
   fillBlankSegments,
   filterFlashcardFaces,
@@ -88,6 +89,7 @@ import {
   type DeckFlashcardsOptions,
   type FlashcardSide,
 } from "@/components/print/deck-flashcards";
+import { flashcardBackOmitsExplanation } from "@/lib/flashcard-sheet-layout";
 import {
   type Course,
   type CourseBlock,
@@ -4040,10 +4042,12 @@ function flashcardFrontLines(display: Question): { text: string; bold?: boolean 
   return lines;
 }
 
-/** Back-face lines for one card: the answer, then the explanation. */
+/** Back-face lines for one card: the answer, then the explanation —
+ *  omitted at 6+ cards per page, matching every other print path. */
 function flashcardBackLines(
   question: Question,
   display: Question,
+  omitExplanation = false,
 ): { text: string; bold?: boolean; italic?: boolean }[] {
   const lines: { text: string; bold?: boolean; italic?: boolean }[] = [];
   switch (question.type) {
@@ -4092,7 +4096,7 @@ function flashcardBackLines(
       lines.push({ text: printableAnswer(question), bold: true });
       break;
   }
-  if (question.explanation?.trim()) {
+  if (!omitExplanation && question.explanation?.trim()) {
     lines.push({ text: `Why: ${question.explanation}`, italic: true });
   }
   return lines;
@@ -4143,6 +4147,7 @@ export async function deckFlashcardsDocxBlob(
     byId.set(side.question.id, entry);
   }
   const pairs = Array.from(byId.values());
+  const omitExplanation = flashcardBackOmitsExplanation(effectiveCardsPerPage(options));
   // Body size + shared scale for this export (card headers are small labels).
   const scale = docxTypeScale(
     docxBodyFontSizeHalfPoints(options.fontScale ?? "normal", options.fontSizePt),
@@ -4267,7 +4272,7 @@ export async function deckFlashcardsDocxBlob(
           : [new Paragraph({ children: [new TextRun({ text: "—", color: design.muted })] })];
         const backLines = pair.back
           ? flashcardCellParagraphs(
-              flashcardBackLines(question, display),
+              flashcardBackLines(question, display, omitExplanation),
               design,
               `Card ${index + 1} back`,
               warnings,

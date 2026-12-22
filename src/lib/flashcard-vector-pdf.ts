@@ -1,6 +1,7 @@
 import type { Question } from "@/lib/types";
 import { downloadOrShare, type DownloadResult } from "@/lib/download-or-share";
 import { displayAnswer } from "@/lib/interactive";
+import { flashcardBackOmitsExplanation } from "@/lib/flashcard-sheet-layout";
 import { flashcardAttemptTrackerLines } from "@/lib/flashcard-attempt-tracker";
 import {
   DOCUMENT_BRAND_CORAL,
@@ -59,6 +60,7 @@ export interface VectorPdfSheet {
   totalSheets: number;
   multiCard: boolean;
   layout?: {
+    cardsPerPage?: number;
     sheetWmm: number;
     sheetHmm: number;
     renderedCardWmm: number;
@@ -396,8 +398,14 @@ function payloadLines(
   return lines;
 }
 
-/** Text lines + images for one face, from the shuffled display copy. */
-export function vectorSideContent(side: VectorPdfSide): {
+/** Text lines + images for one face, from the shuffled display copy.
+ *  At 6+ cards per page the back is answer-only (explanation and
+ *  incorrect-explanation omitted, including their images), matching
+ *  browser print and DOCX. */
+export function vectorSideContent(
+  side: VectorPdfSide,
+  options?: { cardsPerPage?: number },
+): {
   lines: string[];
   images: ExtractedImage[];
 } {
@@ -426,8 +434,10 @@ export function vectorSideContent(side: VectorPdfSide): {
       lines.push("Rubric:");
       for (const r of q.rubric) lines.push(`- ${take(r.criterion)} (${r.points} pts)`);
     }
-    if (q.explanation) lines.push("", take(q.explanation));
-    if (q.incorrectExplanation) lines.push("", take(q.incorrectExplanation));
+    if (!flashcardBackOmitsExplanation(options?.cardsPerPage ?? 1)) {
+      if (q.explanation) lines.push("", take(q.explanation));
+      if (q.incorrectExplanation) lines.push("", take(q.incorrectExplanation));
+    }
   } else {
     lines = [...payloadLines(d, true, take), take(d.question)];
     if (d.options?.length) {
@@ -464,8 +474,11 @@ export function vectorSideContent(side: VectorPdfSide): {
 }
 
 /** Back-compat: lines only. */
-export function vectorSideLines(side: VectorPdfSide): string[] {
-  return vectorSideContent(side).lines;
+export function vectorSideLines(
+  side: VectorPdfSide,
+  options?: { cardsPerPage?: number },
+): string[] {
+  return vectorSideContent(side, options).lines;
 }
 
 export interface VectorEligibility {
@@ -496,7 +509,9 @@ export function vectorPdfEligibility(sheets: VectorPdfSheet[]): VectorEligibilit
     for (const cell of sheet.cells) {
       if (!cell) continue;
       faces += 1;
-      const { lines, images } = vectorSideContent(cell);
+      const { lines, images } = vectorSideContent(cell, {
+        cardsPerPage: sheet.layout?.cardsPerPage ?? 1,
+      });
       const text = lines.join("\n");
       // Collect needed fonts from ALL faces: a mixed raster+symbol
       // face whose raster fails falls back to vector symbol runs.
@@ -815,7 +830,9 @@ export const canvasSheetRasterizer: SheetRasterizer = async ({
     const inset = sheet.multiCard
       ? Math.min(options.marginsMm?.top ?? 3, h / 4, options.marginsMm?.left ?? 3, w / 4)
       : 3;
-    const { lines, images } = vectorSideContent(cell);
+    const { lines, images } = vectorSideContent(cell, {
+      cardsPerPage: sheet.layout?.cardsPerPage ?? 1,
+    });
     let textYmm = y + inset;
     const textHmm = h - inset * 2;
     ctx.save();
@@ -1024,6 +1041,7 @@ async function drawSheet(
       options,
       fontsReady,
       stats,
+      sheet.layout?.cardsPerPage ?? 1,
     );
   }
   // Footer only where it cannot overprint a card.
@@ -1125,8 +1143,9 @@ async function drawFace(
   options: VectorPdfOptions,
   fontsReady: boolean,
   stats: DrawStats,
+  cardsPerPage = 1,
 ) {
-  const { lines, images } = vectorSideContent(side);
+  const { lines, images } = vectorSideContent(side, { cardsPerPage });
   const basePt = Math.max(MIN_FONT_PT, options.fontSizePt ?? (side.kind === "front" ? 13 : 11));
   const text = lines.join("\n");
   const needsRaster = !isVectorSafe(text) || (!fontsReady && !isWinAnsiSafe(text));

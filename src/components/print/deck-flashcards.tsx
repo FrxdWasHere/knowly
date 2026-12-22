@@ -56,9 +56,12 @@ import {
 } from "@/lib/print-options";
 import {
   availableCardsPerPage,
+  clampCardsPerPage,
   computeNUpLayout,
   computeSheetLayout,
   cutLinePositions,
+  derivedMaxCardsPerPage,
+  flashcardBackOmitsExplanation,
   mirrorCellIndex,
   mmToPx,
   multiCardAllowedCounts,
@@ -162,7 +165,10 @@ export interface DeckFlashcardsOptions {
   customCardPaper?: CustomPaperSize;
   /** Legacy saved card orientation (landscape default). */
   cardOrientation?: PaperOrientation;
-  /** Cards on one sheet (4 default); custom count mode allows any count 1–6. */
+  /** Cards on one sheet (4 default). Preset mode normalises it onto
+   *  the sheet's preset counts; custom count mode accepts any typed
+   *  count up to the sheet's ceiling (`customCardsPerSheetLimit`).
+   *  At 6+ backs print the answer only (explanation omitted). */
   cardsPerPage?: number;
   /** Gap between cards on a multi-card sheet, in millimetres
    *  (0 default = edge-to-edge tiling; cut lines run down the centre
@@ -561,13 +567,16 @@ function derivedMultiCardCounts(options: DeckFlashcardsOptions): number[] | null
   );
 }
 
-/** Highest custom count offered for a sheet; tiny sheets allow one card. */
+/**
+ * Highest custom (typed) count offered for a sheet: the sheet-area
+ * ceiling on a sheet eligible to divide (A5 ≈ 11, A4/Letter ≈ 23,
+ * A3/Legal hit the 24 cap); tiny sheets allow one card.
+ */
 export function customCardsPerSheetLimit(options: DeckFlashcardsOptions): number {
-  const allowed = multiCardAllowedCounts(
-    normalizeFlashcardsPaper(options.sheetPaper ?? "a4"),
-    options.customPaper,
-  );
-  return Math.max(1, ...allowed);
+  const sheetPaper = normalizeFlashcardsPaper(options.sheetPaper ?? "a4");
+  if (multiCardAllowedCounts(sheetPaper, options.customPaper).length === 0) return 1;
+  const sheet = paperDimsMm(sheetPaper, options.orientation ?? "portrait", options.customPaper);
+  return derivedMaxCardsPerPage(sheet.widthMm, sheet.heightMm);
 }
 
 /** Custom counts divide the sheet evenly; odd counts may leave one empty cell. */
@@ -577,15 +586,10 @@ function resolveCustomCountLayout(options: DeckFlashcardsOptions): MultiCardShee
     options.orientation ?? "portrait",
     options.customPaper,
   );
-  const limit = customCardsPerSheetLimit(options);
-  const requested =
-    typeof options.cardsPerPage === "number" && Number.isFinite(options.cardsPerPage)
-      ? Math.floor(options.cardsPerPage)
-      : 4;
   return computeNUpLayout({
     sheetWmm: sheet.widthMm,
     sheetHmm: sheet.heightMm,
-    count: Math.min(limit, Math.max(1, requested)),
+    count: clampCardsPerPage(options.cardsPerPage, customCardsPerSheetLimit(options)),
     gapMm: options.cardGapMm ?? 0,
   });
 }
@@ -615,7 +619,7 @@ function resolveCustomCardLayout(options: DeckFlashcardsOptions): MultiCardSheet
     sheetHmm: sheet.heightMm,
     cardWmm: card.widthMm,
     cardHmm: card.heightMm,
-    cardsPerPage: options.cardsPerPage ?? 4,
+    cardsPerPage: clampCardsPerPage(options.cardsPerPage ?? 4),
     gapMm: options.cardGapMm ?? 0,
     packGridRanking: options.legacyPackGrid ? "legacy-squarest" : "waste-first",
   });
@@ -653,9 +657,9 @@ export function resolveMultiCardLayout(
 
 /**
  * Per-page counts the sheet can actually offer. Preset mode offers
- * the sheet's preset counts, custom count mode offers counts from one
- * through the sheet's maximum, and a legacy custom-size save offers
- * what fits its independent card size.
+ * the sheet's preset chips, custom count mode offers every typed
+ * count from one through the sheet's ceiling, and a legacy
+ * custom-size save offers what fits its independent card size.
  */
 export function availableMultiCardCounts(options: DeckFlashcardsOptions): number[] {
   if (!isMultiCard(options)) return [];
@@ -675,9 +679,10 @@ export function effectiveCardsPerPage(options: DeckFlashcardsOptions): number {
 }
 
 /**
- * True when a requested custom count exceeded the sheet's limit, or
- * a legacy independent-card count had to be clamped to fit. Preset
- * counts are normalised onto the sheet's allowed options.
+ * True when a requested custom count exceeded the sheet's ceiling,
+ * or a legacy independent-card count had to be clamped to fit.
+ * Preset counts are normalised onto the sheet's preset options and
+ * never report a clamp.
  */
 export function multiCardCountWasClamped(options: DeckFlashcardsOptions): boolean {
   if (options.cardCountMode === "custom") {
@@ -1283,7 +1288,13 @@ function FrontBody({ side }: { side: FlashcardSide }) {
   }
 }
 
-function BackBody({ side }: { side: FlashcardSide }) {
+function BackBody({
+  side,
+  omitExplanation = false,
+}: {
+  side: FlashcardSide;
+  omitExplanation?: boolean;
+}) {
   const { question, display } = side;
   const answer = question.answer?.trim() ? question.answer : "—";
   return (
@@ -1444,7 +1455,7 @@ function BackBody({ side }: { side: FlashcardSide }) {
         }
       })()}
 
-      {question.explanation && (
+      {!omitExplanation && question.explanation && (
         <div className="mt-4">
           <p className="text-[0.87em] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             Explanation
@@ -1454,7 +1465,7 @@ function BackBody({ side }: { side: FlashcardSide }) {
           </p>
         </div>
       )}
-      {question.tutor?.whyCorrect && (
+      {!omitExplanation && question.tutor?.whyCorrect && (
         <div className="mt-3">
           <p className="text-[0.87em] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             Why this is right
@@ -1481,11 +1492,14 @@ function FlashcardFace({
   side,
   totalCards,
   fontPx,
+  cardsPerPage = 1,
 }: {
   deck: Deck;
   side: FlashcardSide;
   totalCards: number;
   fontPx: number;
+  /** Cards on this sheet; at 6+ the back is answer-only. */
+  cardsPerPage?: number;
 }) {
   const isFront = side.kind === "front";
   return (
@@ -1545,7 +1559,11 @@ function FlashcardFace({
           </p>
         )}
         <MetaLine question={side.question} />
-        {isFront ? <FrontBody side={side} /> : <BackBody side={side} />}
+        {isFront ? (
+          <FrontBody side={side} />
+        ) : (
+          <BackBody side={side} omitExplanation={flashcardBackOmitsExplanation(cardsPerPage)} />
+        )}
       </section>
       {isFront && <RecallTracker />}
     </div>
@@ -1803,6 +1821,7 @@ function FlashcardSheet({
                       side={side}
                       totalCards={totalCards}
                       fontPx={faceFontPx * shrink}
+                      cardsPerPage={plan.layout?.cardsPerPage ?? 1}
                     />
                   </div>
                 ) : (

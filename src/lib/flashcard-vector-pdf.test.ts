@@ -297,4 +297,43 @@ describe("flashcard vector PDF edge cases", () => {
     ]);
     expect(vectorPdfEligibility([sheet(q({}))]).symbolFontsNeeded).toEqual([]);
   });
+
+  it("back lines are answer-only at 6+ per page, eligibility ignores omitted explanation", () => {
+    const side = {
+      kind: "back" as const,
+      questionIndex: 0,
+      question: q({
+        explanation: "Paris is the capital, ₱100.",
+        incorrectExplanation: "Rome is in Italy.",
+      }),
+      display: q({}),
+    };
+    expect(vectorSideLines(side, { cardsPerPage: 4 }).join("\n")).toContain("Paris is the capital");
+    const dense = vectorSideLines(side, { cardsPerPage: 6 });
+    expect(dense.join("\n")).toContain("Paris");
+    expect(dense.join("\n")).not.toContain("Paris is the capital");
+    expect(dense.join("\n")).not.toContain("Rome is in Italy");
+    const denseSheet: VectorPdfSheet = {
+      kind: "back",
+      cells: [side],
+      gridCols: 4,
+      gridRows: 2,
+      sheetNumber: 1,
+      totalSheets: 1,
+      multiCard: true,
+      layout: {
+        cardsPerPage: 8,
+        sheetWmm: 297,
+        sheetHmm: 210,
+        renderedCardWmm: 74.25,
+        renderedCardHmm: 105,
+        renderedGapMm: 0,
+        offsetXmm: 0,
+        offsetYmm: 0,
+      },
+    };
+    // The peso sign lives only in the omitted explanation, so the
+    // face stays pure vector at 8-up.
+    expect(vectorPdfEligibility([denseSheet]).rasterFaces).toBe(0);
+  });
 });

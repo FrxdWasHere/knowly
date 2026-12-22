@@ -30,8 +30,11 @@ import {
 } from "@/lib/print-options";
 import { EXAM_PALETTES, EXAM_THEMES, resolveThemePalette } from "@/lib/exam-print";
 import {
+  MAX_CARDS_PER_PAGE,
+  clampCardsPerPage,
   computeNUpLayout,
   computeSheetLayout,
+  flashcardBackOmitsExplanation,
   multiCardAllowedCounts,
   normalizeMultiCardCount,
   paperDimsMm,
@@ -212,6 +215,89 @@ function Chip({
   );
 }
 
+/**
+ * Typable custom cards-per-sheet count (custom count mode's one
+ * input — preset mode keeps its chips, no second custom field). The
+ * draft is the only thing typing changes: the count commits on
+ * blur/Enter (clamped to the sheet's ceiling), Escape reverts,
+ * and merely tabbing through commits nothing — so an untouched
+ * effective value can never overwrite a larger requested count, and
+ * intermediate keystrokes ("1" on the way to "12") never rebuild the
+ * preview or flash explanations back on.
+ */
+function CardsPerPageInput({
+  value,
+  max,
+  onChange,
+}: {
+  value: number;
+  max: number;
+  onChange: (count: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  const [focused, setFocused] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const rangeId = useRef(`cards-per-page-range-${Math.random().toString(36).slice(2, 8)}`).current;
+  const revertingRef = useRef(false);
+  useEffect(() => {
+    if (!focused) {
+      setDraft(String(value));
+      setDirty(false);
+    }
+  }, [value, focused]);
+  const valid = /^\d+$/.test(draft.trim());
+  const commit = () => {
+    if (revertingRef.current) {
+      revertingRef.current = false;
+      return;
+    }
+    if (!dirty) return;
+    if (valid) {
+      const clamped = clampCardsPerPage(Number.parseInt(draft, 10), max);
+      onChange(clamped);
+      setDraft(String(clamped));
+    } else {
+      setDraft(String(value));
+    }
+    setDirty(false);
+  };
+  return (
+    <label className="flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold text-muted-foreground focus-within:border-primary focus-within:outline-none focus-within:ring-4 focus-within:ring-primary/15">
+      <input
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        value={draft}
+        aria-label="Custom cards per sheet"
+        aria-describedby={rangeId}
+        aria-invalid={dirty && !valid}
+        onFocus={() => setFocused(true)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setDirty(true);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          commit();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") {
+            revertingRef.current = true;
+            setDraft(String(value));
+            setDirty(false);
+            event.currentTarget.blur();
+          }
+        }}
+        className="w-14 bg-transparent text-center text-base text-foreground outline-none sm:text-[13px]"
+      />
+      <span id={rangeId} className="text-[11px] opacity-70">
+        1–{max}
+      </span>
+    </label>
+  );
+}
+
 /** Gap between cards on a multi-card sheet (mm). */
 const GAP_OPTIONS = [
   { mm: 0, label: "None" },
@@ -307,7 +393,7 @@ export function parseDeckFlashcardsOptions(raw: string | null): DeckFlashcardsOp
         : (defaults.marginMm ?? PRINT_MARGIN_DEFAULT_MM);
     const cardsPerPage =
       typeof save.cardsPerPage === "number" && Number.isFinite(save.cardsPerPage)
-        ? Math.min(12, Math.max(1, Math.floor(save.cardsPerPage)))
+        ? Math.min(MAX_CARDS_PER_PAGE, Math.max(1, Math.floor(save.cardsPerPage)))
         : 4;
     // The gap snaps to an offered choice, so a saved 3mm (or NaN)
     // still lands on a chip instead of between two of them.
@@ -381,17 +467,22 @@ export function parseDeckFlashcardsOptions(raw: string | null): DeckFlashcardsOp
           : "preset";
     const legacyPackGrid =
       multiCard && cardSizeMode === "custom" && (migratedFromV1 || save.legacyPackGrid === true);
-    // Derived mode is only meaningful on an eligible sheet: a save
-    // that pairs it with A6/A7 (or a too-small custom sheet) falls
-    // back to custom, which preserves the geometry it describes.
-    // Otherwise the count normalises into the allowed set, so state
-    // is valid before the first render.
+    // Preset counts are only meaningful on an eligible sheet: a save
+    // that pairs them with A6/A7 (or a too-small custom sheet) falls
+    // back to custom count mode for one card. A custom typed count
+    // clamps to the sheet's ceiling; a preset count normalises onto
+    // the sheet's preset set — either way state is valid before the
+    // first render.
     let normalizedCardsPerPage = cardsPerPage;
     if (multiCard && cardCountMode === "custom") {
-      const countLimit = Math.max(1, ...multiCardAllowedCounts(sheetPaper, customPaper));
-      normalizedCardsPerPage = Math.min(
-        countLimit,
-        Math.max(1, Math.floor(normalizedCardsPerPage)),
+      normalizedCardsPerPage = clampCardsPerPage(
+        normalizedCardsPerPage,
+        customCardsPerSheetLimit({
+          ...defaults,
+          sheetPaper,
+          orientation,
+          customPaper,
+        }),
       );
     } else if (multiCard && cardSizeMode === "derived") {
       const allowed = multiCardAllowedCounts(sheetPaper, customPaper);
@@ -1535,34 +1626,19 @@ export function DeckFlashcardsStudio({
                       </label>
                       {customCountMode && (
                         <>
-                          <label className="mt-3 flex items-center justify-between gap-3 text-xs">
+                          <div className="mt-3 flex items-center justify-between gap-3 text-xs">
                             <span>
                               Cards per sheet
                               <span className="block text-[11px] text-muted-foreground">
                                 Maximum {customCardsPerSheetLimit(options)} on this sheet.
                               </span>
                             </span>
-                            <input
-                              aria-label="Custom cards per sheet"
-                              type="number"
-                              min={1}
+                            <CardsPerPageInput
+                              value={multiLayout.cardsPerPage}
                               max={customCardsPerSheetLimit(options)}
-                              step={1}
-                              value={options.cardsPerPage ?? 4}
-                              onChange={(event) => {
-                                const count = Number.parseInt(event.currentTarget.value, 10);
-                                if (Number.isFinite(count)) {
-                                  patch({
-                                    cardsPerPage: Math.min(
-                                      customCardsPerSheetLimit(options),
-                                      Math.max(1, count),
-                                    ),
-                                  });
-                                }
-                              }}
-                              className="min-h-11 w-20 rounded-xl border border-input bg-surface px-3 text-sm transition-paper focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
+                              onChange={(cardsPerPage) => patch({ cardsPerPage })}
                             />
-                          </label>
+                          </div>
                           {multiClamped && (
                             <p className="mt-2 text-[11px] leading-4 text-warning">
                               Count reduced to {multiLayout.cardsPerPage}, the maximum for this
@@ -1570,6 +1646,15 @@ export function DeckFlashcardsStudio({
                             </p>
                           )}
                         </>
+                      )}
+                      {flashcardBackOmitsExplanation(multiLayout.cardsPerPage) && (
+                        <p
+                          aria-live="polite"
+                          className="mt-2 text-[11px] leading-4 text-muted-foreground"
+                        >
+                          At {multiLayout.cardsPerPage} per page, card backs print the answer only —
+                          explanations are omitted so the answer keeps the room.
+                        </p>
                       )}
                       <p className="eyebrow mt-4">Gap between cards</p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
