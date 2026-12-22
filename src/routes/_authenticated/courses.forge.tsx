@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { copyText } from "@/lib/clipboard";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
@@ -234,7 +235,10 @@ function CourseForgePage() {
       toast.error("Process or remove each uploaded file before copying the prompt.");
       return;
     }
-    await navigator.clipboard.writeText(prompt);
+    if (!(await copyText(prompt))) {
+      toast.error("Couldn't copy — copy the prompt by hand");
+      return;
+    }
     setCopied(true);
     toast.success("Course instructions copied");
     window.setTimeout(() => setCopied(false), 1800);

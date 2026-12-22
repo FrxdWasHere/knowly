@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { copyText } from "@/lib/clipboard";
 import {
   Copy,
   Download,
@@ -120,9 +121,9 @@ function FormatPage() {
                     aria-label="Copy sample deck JSON"
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      navigator.clipboard.writeText(SAMPLE_DECK_JSON);
-                      toast.success("Sample copied");
+                    onClick={async () => {
+                      if (await copyText(SAMPLE_DECK_JSON)) toast.success("Sample copied");
+                      else toast.error("Couldn't copy — copy the sample by hand");
                     }}
                   >
                     <Copy className="size-3.5" />
@@ -158,9 +159,10 @@ function FormatPage() {
                   aria-label="Copy question pack sample JSON"
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    navigator.clipboard.writeText(SAMPLE_QUESTIONS_JSON);
-                    toast.success("Question pack sample copied");
+                  onClick={async () => {
+                    if (await copyText(SAMPLE_QUESTIONS_JSON))
+                      toast.success("Question pack sample copied");
+                    else toast.error("Couldn't copy — copy the sample by hand");
                   }}
                 >
                   <Copy className="size-3.5" />
@@ -221,9 +223,9 @@ function FormatPage() {
                     aria-label="Copy sample course JSON"
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      navigator.clipboard.writeText(SAMPLE_COURSE_JSON);
-                      toast.success("Sample copied");
+                    onClick={async () => {
+                      if (await copyText(SAMPLE_COURSE_JSON)) toast.success("Sample copied");
+                      else toast.error("Couldn't copy — copy the sample by hand");
                     }}
                   >
                     <Copy className="size-3.5" />
@@ -295,9 +297,9 @@ function FormatPage() {
                     aria-label="Copy sample module JSON"
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      navigator.clipboard.writeText(SAMPLE_MODULE_JSON);
-                      toast.success("Sample copied");
+                    onClick={async () => {
+                      if (await copyText(SAMPLE_MODULE_JSON)) toast.success("Sample copied");
+                      else toast.error("Couldn't copy — copy the sample by hand");
                     }}
                   >
                     <Copy className="size-3.5" />

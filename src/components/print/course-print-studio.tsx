@@ -15,6 +15,7 @@ import {
   Type,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { copyText } from "@/lib/clipboard";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
 import {
@@ -395,9 +396,11 @@ export function CoursePrintStudio({
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    void navigator.clipboard
-                      .writeText(exportState.log)
-                      .then(() => toast.success("Details copied"));
+                    void copyText(exportState.log).then((ok) =>
+                      ok
+                        ? toast.success("Details copied")
+                        : toast.error("Couldn't copy — copy the details by hand"),
+                    );
                   }}
                 >
                   <Copy /> Copy details
