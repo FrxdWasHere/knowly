@@ -584,7 +584,7 @@ function FriendsPage() {
           <p className="text-sm text-muted-foreground">Loading your friends…</p>
         </div>
       ) : (
-        <div className="space-y-8">
+        <div className="space-y-6">
           {loadError && (
             <div className="panel p-5 sm:p-6">
               <p className="text-sm leading-6 text-muted-foreground">{loadError}</p>

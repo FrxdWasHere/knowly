@@ -22,6 +22,21 @@ import { CourseOutline } from "@/components/app-shell";
 import type { Course } from "@/lib/types";
 
 vi.mock("@/store/knowly", () => ({
+  useKnowlySelector: (selector: (state: never) => unknown) =>
+    selector({
+      courseProgress: {
+        "course-1": {
+          courseId: "course-1",
+          startedAt: 1,
+          lessons: {
+            "lesson-1": { status: "in-progress", readFraction: 0.45, srs: {}, bookmarks: [] },
+            "lesson-2": { status: "completed", srs: {}, bookmarks: [] },
+          },
+          questionStats: {},
+          assessments: {},
+        },
+      },
+    } as never),
   useKnowly: () => ({
     state: {
       courseProgress: {

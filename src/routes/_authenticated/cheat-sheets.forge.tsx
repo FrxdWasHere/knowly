@@ -235,7 +235,7 @@ function CheatSheetForge() {
       </div>
 
       {!hasAnySource ? (
-        <div className="panel p-8 text-center">
+        <div className="panel p-6 text-center">
           <LayoutGrid className="mx-auto size-8 text-muted-foreground" />
           <h2 className="mt-4 font-display text-lg font-semibold">Nothing to distil yet</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">

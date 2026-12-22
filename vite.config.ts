@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import type { Plugin } from "vite";
 import packageJson from "./package.json" with { type: "json" };
+import { classifyPrecacheAssets } from "./src/pwa/precache-classify";
 
 const nitroPreset = process.env["VERCEL"] ? "vercel" : "node-server";
 
@@ -439,23 +440,20 @@ function offlineAssetsPlugin(): Plugin {
     generateBundle(_options, bundle) {
       if (this.environment.config.build.ssr) return;
 
-      const assets = [
-        ...Object.keys(bundle)
-          .filter((fileName) => fileName.startsWith("assets/") && !fileName.endsWith(".map"))
-          .map((fileName) => `/${fileName}`),
-        // Demo data must work offline too: the demo is a local-only,
-        // offline account, so its profile/social JSON are precached
-        // alongside the app assets (non-core in sw.js — a failure to
-        // cache them never blocks the rest of offline support).
-        "/sample-profile.json",
-        "/sample-social.json",
-      ].sort();
+      // Shell + critical only at install (Wave D): entry closure, CSS,
+      // UI fonts and the demo profile/social JSON (the demo is a
+      // local-only offline account, so its data must precache; it is
+      // non-core in sw.js, so a failure there never blocks offline).
+      // Every other chunk is listed under `runtime`: cache-first on
+      // first use, plus an idle-time fill, instead of ~2.9 MB gzip of
+      // JS/CSS/fonts blocking service-worker install.
+      const { assets, runtime } = classifyPrecacheAssets(bundle);
       if (assets.length === 0) return;
 
       this.emitFile({
         type: "asset",
         fileName: "knowly-precache.json",
-        source: `${JSON.stringify({ version: packageJson.version, assets }, null, 2)}\n`,
+        source: `${JSON.stringify({ version: packageJson.version, assets, runtime }, null, 2)}\n`,
       });
       this.emitFile({
         type: "asset",

@@ -21,7 +21,7 @@ import { IosInstallSheet } from "@/components/ios-install-sheet";
 import { AppInstallProvider } from "@/components/app-install";
 import { Button } from "@/components/ui/button";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme-dom";
-import { watchServiceWorkerUpdates } from "@/lib/service-worker-update";
+import { shouldFillRuntimeCache, watchServiceWorkerUpdates } from "@/lib/service-worker-update";
 import { installDesktopZoom } from "@/lib/desktop-zoom";
 import { SITE_NAME, canonicalUrl, socialImageMeta } from "@/lib/site-metadata";
 import { Theme as AstryxTheme } from "@astryxdesign/core/theme";
@@ -241,6 +241,26 @@ function RootComponent() {
         stopWatching = watchServiceWorkerUpdates(registration, {
           onUpdateReady: promptReload,
         });
+        // Wave D: install precaches the shell only; fill the runtime
+        // cache with the remaining chunks once the page is idle, so
+        // offline stays complete without install paying for it all.
+        // Skipped on data-saver / 2g (see shouldFillRuntimeCache).
+        const connection = (
+          navigator as Navigator & {
+            connection?: { saveData?: boolean; effectiveType?: string };
+          }
+        ).connection;
+        if (shouldFillRuntimeCache(connection)) {
+          const fill = () => {
+            const worker = registration.active ?? navigator.serviceWorker.controller;
+            worker?.postMessage({ type: "knowly-fill-runtime-cache" });
+          };
+          if ("requestIdleCallback" in window) {
+            window.requestIdleCallback(fill, { timeout: 10_000 });
+          } else {
+            setTimeout(fill, 3_000);
+          }
+        }
       })
       .catch((error: unknown) => {
         console.error("[PWA] Could not register offline support:", error);

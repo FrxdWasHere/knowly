@@ -1535,7 +1535,7 @@ function ChatPage() {
 
       {loading ? (
         <div className="flex flex-1 items-center justify-center p-6" role="status">
-          <div className="panel w-full max-w-sm space-y-3 p-8 text-center">
+          <div className="panel w-full max-w-sm space-y-3 p-6 text-center">
             <div className="skeleton mx-auto h-4 w-2/5" aria-hidden />
             <div className="skeleton mx-auto h-4 w-3/5" aria-hidden />
             <p className="text-sm text-muted-foreground">Loading your chats…</p>

@@ -70,7 +70,7 @@ describe("mobile layout F7/F5: responsive panel padding", () => {
     expect(read("../routes/_authenticated/decks.index.tsx")).toContain("<FancyEmpty");
     const block = read("../styles.css").match(/@utility empty-state \{[^}]*\}/);
     expect(block).not.toBeNull();
-    expect(block![0]).toContain("padding: 1.5rem 1rem;");
+    expect(block![0]).toContain("padding: var(--space-6) var(--space-4);");
   });
 
   it("cram empty state is p-6 on phones, p-12 from sm up", () => {

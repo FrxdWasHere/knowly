@@ -3,12 +3,19 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   startTransition,
   type ReactNode,
 } from "react";
+import {
+  createKnowlySelectorStore,
+  createSelectionCache,
+  type KnowlySelectorStore,
+} from "./knowly-selector";
 import { toast } from "sonner";
 import {
   ACCENTS,
@@ -2222,10 +2229,38 @@ export interface RecordSessionInput {
   isLiveRoom?: boolean;
 }
 
-// Keep one shared context even when this file hot-reloads, so the provider
+/**
+ * Split contexts (Wave D perf/architecture): the old monolith value
+ * changed identity on every state change, re-rendering all ~102
+ * consumers — including action-only ones — and recreating the inline
+ * action closures each time. Now:
+ * - `KnowlyStateContext` carries state + hydration flags;
+ * - `KnowlyActionsContext` carries only callbacks, all stabilised, so
+ *   its identity never changes after mount;
+ * - a selector store mirrors state for `useKnowlySelector`, letting a
+ *   component subscribe to one slice and skip unrelated updates.
+ * `useKnowly()` keeps the exact old shape for existing call sites.
+ */
+export type KnowlyStateCtx = Pick<Ctx, "state" | "hydrated" | "loadFailed" | "externalStateChange">;
+export type KnowlyActionsCtx = Omit<Ctx, keyof KnowlyStateCtx>;
+
+// Keep shared contexts even when this file hot-reloads, so the provider
 // and the pages never end up holding two different copies.
-const g = globalThis as unknown as { __knowlyCtx?: import("react").Context<Ctx | null> };
-const KnowlyContext = (g.__knowlyCtx ??= createContext<Ctx | null>(null));
+const g = globalThis as unknown as {
+  __knowlyStateCtx?: import("react").Context<KnowlyStateCtx | null>;
+  __knowlyActionsCtx?: import("react").Context<KnowlyActionsCtx | null>;
+  __knowlySelectorCtx?: import("react").Context<KnowlySelectorStore<AppState> | null>;
+};
+const KnowlyStateContext = (g.__knowlyStateCtx ??= createContext<KnowlyStateCtx | null>(null));
+const KnowlyActionsContext = (g.__knowlyActionsCtx ??= createContext<KnowlyActionsCtx | null>(
+  null,
+));
+const KnowlySelectorContext = (g.__knowlySelectorCtx ??=
+  createContext<KnowlySelectorStore<AppState> | null>(null));
+
+// Publish committed state to selector subscribers before paint on the
+// client; plain effect on the server (no layout effects in SSR).
+const usePublishEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export function KnowlyProvider({ children }: { children: ReactNode }) {
   // Seed from the device-local Potato Mode value so state.settings is
@@ -2233,6 +2268,12 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
   // the bootstrap script has painted the class, this keeps React in step
   // before hydration swaps the persisted library in.
   const [state, setInternal] = useState<AppState>(() => withDevicePotatoMode(DEFAULT_STATE));
+  // Selector store mirror (Wave D): created once, published on every
+  // committed state change below. Initial snapshot is the same seed.
+  const [selectorStore] = useState(() => createKnowlySelectorStore<AppState>(state));
+  usePublishEffect(() => {
+    selectorStore.publish(state);
+  }, [selectorStore, state]);
   const [hydrated, setHydrated] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [externalStateChange, setExternalStateChange] = useState<ExternalStateChange | null>(null);
@@ -3843,55 +3884,190 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     [setState],
   );
 
-  const value = useMemo<Ctx>(
+  // Inline actions stabilised (Wave D): previously recreated on every
+  // state change inside the monolith context value, breaking memo and
+  // effect deps in every consumer. Bodies are unchanged.
+  const acknowledgeLoadFailure = useCallback(() => setLoadFailedFlag(false), [setLoadFailedFlag]);
+  const updateSettings = useCallback(
+    (patch: Partial<Settings>) => {
+      // Potato Mode is device-local: write the device key (the setState
+      // guard then mirrors it into settings). A theme patch is an
+      // explicit choice, so it writes both: the device key (display
+      // on this device, signed-out included) and `settings.theme`
+      // (the account value other devices fall back to). Hydration and
+      // imports never write the device value back — only this does.
+      if (typeof patch.potatoMode === "boolean") setDevicePotatoMode(patch.potatoMode);
+      if (patch.theme && isThemeMode(patch.theme)) setDeviceThemeMode(patch.theme);
+      setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
+    },
+    [setState],
+  );
+  const setWallpaper = useCallback(
+    (dataUrl: string | null) => {
+      setState((s) => ({ ...s, settings: { ...s.settings, wallpaper: dataUrl } }));
+      void saveWallpaper(dataUrl);
+    },
+    [setState],
+  );
+  const setAvatar = useCallback(
+    (dataUrl: string | null) => {
+      setState((s) => ({ ...s, settings: { ...s.settings, avatarImage: dataUrl } }));
+      void saveAvatar(dataUrl);
+    },
+    [setState],
+  );
+  const resetSettings = useCallback(() => {
+    // The reset dialog promises appearance defaults, so the theme
+    // really resets: the account value returns to the default AND
+    // this device's override is cleared (re-marking the migration
+    // so the next load does not re-adopt anything). Potato Mode is
+    // this device's, not the account's — resetting account settings
+    // does not clear it (same as developerMode).
+    clearDeviceThemeMode();
+    markDeviceThemeMigrated();
+    setState((s) => ({
+      ...s,
+      settings: {
+        ...DEFAULT_SETTINGS,
+        developerMode: s.settings.developerMode,
+        potatoMode: s.settings.potatoMode,
+      },
+    }));
+    void saveWallpaper(null);
+    void saveAvatar(null);
+  }, [setState]);
+  const saveTemplate = useCallback(
+    (t: PromptTemplate) =>
+      setState((s) => ({
+        ...s,
+        templates: [t, ...s.templates.filter((x) => x.id !== t.id)],
+      })),
+    [setState],
+  );
+  const deleteTemplate = useCallback(
+    (id: string) => setState((s) => ({ ...s, templates: s.templates.filter((t) => t.id !== id) })),
+    [setState],
+  );
+  const completeOnboarding = useCallback(
+    () => setState((s) => ({ ...s, onboardingComplete: true })),
+    [setState],
+  );
+  const resetAll = useCallback(() => {
+    // P1 data wave: restore points are full library copies. Clear
+    // them synchronously, before the live library is wiped, or the
+    // next cloud capture re-exports them and the erased library
+    // resurrects in the cloud copy (and stays one tap from a local
+    // restore). Module print pages follow asynchronously; the
+    // Settings erase paths await the full clear before reporting
+    // success.
+    try {
+      clearRestorePoints();
+    } catch (err) {
+      console.error("[Storage] Could not erase restore points:", err);
+      toast.error("Restore points could not be erased from this device");
+    }
+    void clearCloudLocalContent().catch((err: unknown) => {
+      console.error("[Storage] Could not clear saved content on erase:", err);
+    });
+    // The wipe confirmation says settings are deleted, so the
+    // theme really goes: the account value returns to the default
+    // (via DEFAULT_SETTINGS below) and this device's override is
+    // cleared, re-marking the migration so the next load does not
+    // re-adopt anything — the same treatment as Reset settings
+    // (CodeRabbit, PR #78).
+    clearDeviceThemeMode();
+    markDeviceThemeMigrated();
+    setState((s) => ({
+      ...DEFAULT_STATE,
+      onboardingComplete: true,
+      // Potato Mode survives even a full library wipe: it describes
+      // this device, not the library being erased.
+      settings: {
+        ...DEFAULT_SETTINGS,
+        developerMode: s.settings.developerMode,
+        potatoMode: s.settings.potatoMode,
+      },
+    }));
+    void saveWallpaper(null);
+    // The avatar lives in IndexedDB, not the state blob — clear it too,
+    // or it resurrects on the next reload.
+    void saveAvatar(null);
+    // An explicit wipe is the user's confirmation: drop the quarantine
+    // and let the autosave run again.
+    setLoadFailedFlag(false);
+    void storage.removeItem(STORAGE_CORRUPT_KEY);
+  }, [setState, setLoadFailedFlag]);
+  const exportState = useCallback(() => {
+    // Device-local settings (Potato Mode) never leave this device,
+    // not even in a backup file.
+    const stripped = withoutDeviceLocalSettings(stateRef.current);
+    return JSON.stringify(
+      withPreservedExamQuestions({
+        ...stripped,
+        settings: { ...stripped.settings, avatarImage: null },
+      }),
+      null,
+      2,
+    );
+  }, []);
+  const importState = useCallback(
+    (json: string, options?: { preserveLoadFailure?: boolean }) => {
+      try {
+        const parsed = JSON.parse(json) as Partial<AppState> | null;
+        if (!parsed || typeof parsed !== "object") return false;
+        const next = normalizeState(parsed);
+        // An imported theme is the account/backup value, never a
+        // device choice: it lands in settings.theme (the fallback a
+        // never-chosen device displays) and the device key is left
+        // exactly as it was. Seal the one-time adoption so a later
+        // load of the saved blob cannot convert this imported value
+        // into a device choice either.
+        markDeviceThemeMigrated();
+        setState((current) => ({
+          ...next,
+          settings: {
+            ...next.settings,
+            developerMode: current.settings.developerMode,
+            // Potato Mode is device-local: an imported state — cloud
+            // snapshot on sign-in/account switch, backup file, demo
+            // sample profile — never sets it. This device's value (or
+            // off, if never set here) stands, whatever the import
+            // carried. The setState guard enforces the same rule; this
+            // makes the intent explicit at the import boundary.
+            potatoMode: getDevicePotatoMode() ?? false,
+          },
+        }));
+        void saveWallpaper(next.settings.wallpaper ?? null);
+        // The avatar lives in IndexedDB, not the state blob — sync it to
+        // the imported value (or clear it when the backup has none), or
+        // the old avatar resurrects on the next reload.
+        void saveAvatar(next.settings.avatarImage ?? null);
+        if (!options?.preserveLoadFailure) {
+          // A successful import replaces the blob by the user's choice.
+          setLoadFailedFlag(false);
+          void storage.removeItem(STORAGE_CORRUPT_KEY);
+        }
+        // With preserveLoadFailure the autosave hold and the quarantined
+        // recovery copy stay exactly as they were until the caller
+        // finalises after its own setup succeeds.
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [setState, setLoadFailedFlag],
+  );
+
+  const actions = useMemo<KnowlyActionsCtx>(
     () => ({
-      state,
-      hydrated,
-      loadFailed,
-      acknowledgeLoadFailure: () => setLoadFailedFlag(false),
-      externalStateChange,
+      acknowledgeLoadFailure,
       reloadExternalState,
       keepLocalState,
       setState,
-      updateSettings: (patch) => {
-        // Potato Mode is device-local: write the device key (the setState
-        // guard then mirrors it into settings). A theme patch is an
-        // explicit choice, so it writes both: the device key (display
-        // on this device, signed-out included) and `settings.theme`
-        // (the account value other devices fall back to). Hydration and
-        // imports never write the device value back — only this does.
-        if (typeof patch.potatoMode === "boolean") setDevicePotatoMode(patch.potatoMode);
-        if (patch.theme && isThemeMode(patch.theme)) setDeviceThemeMode(patch.theme);
-        setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
-      },
-      setWallpaper: (dataUrl) => {
-        setState((s) => ({ ...s, settings: { ...s.settings, wallpaper: dataUrl } }));
-        void saveWallpaper(dataUrl);
-      },
-      setAvatar: (dataUrl) => {
-        setState((s) => ({ ...s, settings: { ...s.settings, avatarImage: dataUrl } }));
-        void saveAvatar(dataUrl);
-      },
-      resetSettings: () => {
-        // The reset dialog promises appearance defaults, so the theme
-        // really resets: the account value returns to the default AND
-        // this device's override is cleared (re-marking the migration
-        // so the next load does not re-adopt anything). Potato Mode is
-        // this device's, not the account's — resetting account settings
-        // does not clear it (same as developerMode).
-        clearDeviceThemeMode();
-        markDeviceThemeMigrated();
-        setState((s) => ({
-          ...s,
-          settings: {
-            ...DEFAULT_SETTINGS,
-            developerMode: s.settings.developerMode,
-            potatoMode: s.settings.potatoMode,
-          },
-        }));
-        void saveWallpaper(null);
-        void saveAvatar(null);
-      },
+      updateSettings,
+      setWallpaper,
+      setAvatar,
+      resetSettings,
       addDeck,
       addQuestions,
       updateDeck,
@@ -3924,14 +4100,9 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       amendQuizSession,
       saveQuizSession,
       deleteSavedQuizSession,
-      saveTemplate: (t) =>
-        setState((s) => ({
-          ...s,
-          templates: [t, ...s.templates.filter((x) => x.id !== t.id)],
-        })),
-      deleteTemplate: (id) =>
-        setState((s) => ({ ...s, templates: s.templates.filter((t) => t.id !== id) })),
-      completeOnboarding: () => setState((s) => ({ ...s, onboardingComplete: true })),
+      saveTemplate,
+      deleteTemplate,
+      completeOnboarding,
       upsertSlot,
       deleteSlot,
       upsertLabel,
@@ -3948,123 +4119,31 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       deleteExam,
       recordExamAttempt,
       updateExamAttempt,
-      resetAll: () => {
-        // P1 data wave: restore points are full library copies. Clear
-        // them synchronously, before the live library is wiped, or the
-        // next cloud capture re-exports them and the erased library
-        // resurrects in the cloud copy (and stays one tap from a local
-        // restore). Module print pages follow asynchronously; the
-        // Settings erase paths await the full clear before reporting
-        // success.
-        try {
-          clearRestorePoints();
-        } catch (err) {
-          console.error("[Storage] Could not erase restore points:", err);
-          toast.error("Restore points could not be erased from this device");
-        }
-        void clearCloudLocalContent().catch((err: unknown) => {
-          console.error("[Storage] Could not clear saved content on erase:", err);
-        });
-        // The wipe confirmation says settings are deleted, so the
-        // theme really goes: the account value returns to the default
-        // (via DEFAULT_SETTINGS below) and this device's override is
-        // cleared, re-marking the migration so the next load does not
-        // re-adopt anything — the same treatment as Reset settings
-        // (CodeRabbit, PR #78).
-        clearDeviceThemeMode();
-        markDeviceThemeMigrated();
-        setState((s) => ({
-          ...DEFAULT_STATE,
-          onboardingComplete: true,
-          // Potato Mode survives even a full library wipe: it describes
-          // this device, not the library being erased.
-          settings: {
-            ...DEFAULT_SETTINGS,
-            developerMode: s.settings.developerMode,
-            potatoMode: s.settings.potatoMode,
-          },
-        }));
-        void saveWallpaper(null);
-        // The avatar lives in IndexedDB, not the state blob — clear it too,
-        // or it resurrects on the next reload.
-        void saveAvatar(null);
-        // An explicit wipe is the user's confirmation: drop the quarantine
-        // and let the autosave run again.
-        setLoadFailedFlag(false);
-        void storage.removeItem(STORAGE_CORRUPT_KEY);
-      },
+      resetAll,
       // Item 102: a backup file must not carry the avatar either — it
       // lives in IndexedDB, and a 2 MB data URL in every export is the
       // same waste as in the autosave. (Importing such a backup clears
       // the avatar via importState, exactly as a backup taken with no
       // avatar would; the avatar itself stays in this device's IndexedDB.)
-      exportState: () => {
-        // Device-local settings (Potato Mode) never leave this device,
-        // not even in a backup file.
-        const stripped = withoutDeviceLocalSettings(state);
-        return JSON.stringify(
-          withPreservedExamQuestions({
-            ...stripped,
-            settings: { ...stripped.settings, avatarImage: null },
-          }),
-          null,
-          2,
-        );
-      },
-      importState: (json, options) => {
-        try {
-          const parsed = JSON.parse(json) as Partial<AppState> | null;
-          if (!parsed || typeof parsed !== "object") return false;
-          const next = normalizeState(parsed);
-          // An imported theme is the account/backup value, never a
-          // device choice: it lands in settings.theme (the fallback a
-          // never-chosen device displays) and the device key is left
-          // exactly as it was. Seal the one-time adoption so a later
-          // load of the saved blob cannot convert this imported value
-          // into a device choice either.
-          markDeviceThemeMigrated();
-          setState((current) => ({
-            ...next,
-            settings: {
-              ...next.settings,
-              developerMode: current.settings.developerMode,
-              // Potato Mode is device-local: an imported state — cloud
-              // snapshot on sign-in/account switch, backup file, demo
-              // sample profile — never sets it. This device's value (or
-              // off, if never set here) stands, whatever the import
-              // carried. The setState guard enforces the same rule; this
-              // makes the intent explicit at the import boundary.
-              potatoMode: getDevicePotatoMode() ?? false,
-            },
-          }));
-          void saveWallpaper(next.settings.wallpaper ?? null);
-          // The avatar lives in IndexedDB, not the state blob — sync it to
-          // the imported value (or clear it when the backup has none), or
-          // the old avatar resurrects on the next reload.
-          void saveAvatar(next.settings.avatarImage ?? null);
-          if (!options?.preserveLoadFailure) {
-            // A successful import replaces the blob by the user's choice.
-            setLoadFailedFlag(false);
-            void storage.removeItem(STORAGE_CORRUPT_KEY);
-          }
-          // With preserveLoadFailure the autosave hold and the quarantined
-          // recovery copy stay exactly as they were until the caller
-          // finalises after its own setup succeeds.
-          return true;
-        } catch {
-          return false;
-        }
-      },
+      exportState,
+      importState,
     }),
     [
-      state,
-      hydrated,
-      loadFailed,
-      externalStateChange,
       reloadExternalState,
       keepLocalState,
       setLoadFailedFlag,
       setState,
+      acknowledgeLoadFailure,
+      updateSettings,
+      setWallpaper,
+      setAvatar,
+      resetSettings,
+      saveTemplate,
+      deleteTemplate,
+      completeOnboarding,
+      resetAll,
+      exportState,
+      importState,
       addDeck,
       addQuestions,
       updateDeck,
@@ -4112,53 +4191,110 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       updateExam,
       deleteExam,
       recordExamAttempt,
+      updateExamAttempt,
     ],
   );
 
+  const stateValue = useMemo<KnowlyStateCtx>(
+    () => ({ state, hydrated, loadFailed, externalStateChange }),
+    [state, hydrated, loadFailed, externalStateChange],
+  );
+
   return (
-    <KnowlyContext.Provider value={value}>
-      {children}
-      {hydrated && externalStateChange ? (
-        <div
-          role="alert"
-          className="panel fixed bottom-4 left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 p-5 shadow-float"
-        >
-          <p className="font-display font-semibold">This library changed in another tab</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Another tab saved a newer version of your library. Reload to switch to it — your unsaved
-            edits in this tab will be lost — or keep your version, which saves it over the other
-            tab&rsquo;s changes.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => void reloadExternalState()}
-              className="press inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground shadow-sheet transition-paper hover:-translate-y-px hover:bg-primary-hover hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-0"
+    <KnowlySelectorContext.Provider value={selectorStore}>
+      <KnowlyActionsContext.Provider value={actions}>
+        <KnowlyStateContext.Provider value={stateValue}>
+          {children}
+          {hydrated && externalStateChange ? (
+            <div
+              role="alert"
+              className="panel fixed bottom-4 left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 p-5 shadow-float"
             >
-              Reload
-            </button>
-            <button
-              type="button"
-              disabled={loadFailed}
-              title={
-                loadFailed
-                  ? "Your library failed to load, so there is no local version to keep"
-                  : undefined
-              }
-              onClick={() => void keepLocalState()}
-              className="press inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-border bg-surface px-5 py-2 text-sm font-semibold text-foreground shadow-sheet transition-paper hover:-translate-y-px hover:bg-surface-2 hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none"
-            >
-              Keep mine
-            </button>
-          </div>
-        </div>
-      ) : null}
-    </KnowlyContext.Provider>
+              <p className="font-display font-semibold">This library changed in another tab</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Another tab saved a newer version of your library. Reload to switch to it — your
+                unsaved edits in this tab will be lost — or keep your version, which saves it over
+                the other tab&rsquo;s changes.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void reloadExternalState()}
+                  className="press inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground shadow-sheet transition-paper hover:-translate-y-px hover:bg-primary-hover hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-0"
+                >
+                  Reload
+                </button>
+                <button
+                  type="button"
+                  disabled={loadFailed}
+                  title={
+                    loadFailed
+                      ? "Your library failed to load, so there is no local version to keep"
+                      : undefined
+                  }
+                  onClick={() => void keepLocalState()}
+                  className="press inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-border bg-surface px-5 py-2 text-sm font-semibold text-foreground shadow-sheet transition-paper hover:-translate-y-px hover:bg-surface-2 hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none"
+                >
+                  Keep mine
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </KnowlyStateContext.Provider>
+      </KnowlyActionsContext.Provider>
+    </KnowlySelectorContext.Provider>
   );
 }
 
-export function useKnowly() {
-  const ctx = useContext(KnowlyContext);
-  if (!ctx) throw new Error("useKnowly must be used inside KnowlyProvider");
+/**
+ * Legacy combined hook: exact old shape, so existing call sites are
+ * untouched. It subscribes to state, so it re-renders on every state
+ * change — prefer useKnowlyActions / useKnowlySelector in new or
+ * always-mounted code.
+ */
+export function useKnowly(): Ctx {
+  const stateCtx = useContext(KnowlyStateContext);
+  const actions = useContext(KnowlyActionsContext);
+  if (!stateCtx || !actions) throw new Error("useKnowly must be used inside KnowlyProvider");
+  return useMemo(() => ({ ...stateCtx, ...actions }), [stateCtx, actions]);
+}
+
+/** State + hydration flags only; re-renders on state change. */
+export function useKnowlyState(): KnowlyStateCtx {
+  const ctx = useContext(KnowlyStateContext);
+  if (!ctx) throw new Error("useKnowlyState must be used inside KnowlyProvider");
   return ctx;
+}
+
+/**
+ * Actions only. The actions object identity is stable across ordinary
+ * state changes (it only changes if loadFailed/externalStateChange
+ * flip, which two callbacks close over), so action-only consumers do
+ * not re-render when the library changes.
+ */
+export function useKnowlyActions(): KnowlyActionsCtx {
+  const ctx = useContext(KnowlyActionsContext);
+  if (!ctx) throw new Error("useKnowlyActions must be used inside KnowlyProvider");
+  return ctx;
+}
+
+/**
+ * Subscribe to one slice of AppState. Re-renders only when the
+ * selected value's identity changes (pass `shallowEqual` from
+ * knowly-selector for flat-object selectors). The selector must be
+ * pure; it is captured on first render, so select by slice, not by
+ * changing props — or key the component when the slice changes.
+ */
+export function useKnowlySelector<S>(
+  selector: (state: AppState) => S,
+  isEqual: (a: S, b: S) => boolean = Object.is,
+): S {
+  const store = useContext(KnowlySelectorContext);
+  if (!store) throw new Error("useKnowlySelector must be used inside KnowlyProvider");
+  const [select] = useState(() => createSelectionCache(selector, isEqual));
+  return useSyncExternalStore(
+    store.subscribe,
+    () => select(store.getSnapshot()),
+    () => select(store.getSnapshot()),
+  );
 }
