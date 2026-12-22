@@ -47,9 +47,9 @@ export type PaperHeroLayout = "page" | "compact";
 /**
  * Column layout of the lesson flow. `1` is the classic single column; `2`
  * flows the same content into two balanced columns per sheet, newspaper-style.
- * The cover / title page always stays single-column, and the Word export
- * ignores this — it stays single-column (a two-column DOCX section would
- * squeeze its cover and wide tables into one column).
+ * The cover / title page always stays single-column. Word export honours
+ * it with a continuous two-column section after the cover/title, so the
+ * cover is never squeezed into one column.
  */
 export type PaperColumns = 1 | 2;
 
