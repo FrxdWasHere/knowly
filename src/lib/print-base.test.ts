@@ -78,3 +78,30 @@ describe("print base layer", () => {
     expect(fields).toEqual({ theme: "terminal", paper: "letter" });
   });
 });
+
+describe("print base self-review fixes (PR #96)", () => {
+  beforeEach(() => store.clear());
+
+  it("corrupt margins/customPaper/spacing stay unset, never default-filled", () => {
+    const base = normalizePrintBase({
+      margins: "wide",
+      customPaper: null,
+      spacing: "compact",
+    });
+    expect(base.margins).toBeUndefined();
+    expect(base.customPaper).toBeUndefined();
+    expect(base.spacing).toBeUndefined();
+    // A real value still normalizes.
+    expect(normalizePrintBase({ margins: 10 }).margins?.top).toBe(10);
+    expect(normalizePrintBase({ spacing: 70 }).spacing).toBe(70);
+  });
+
+  it("baseFieldsFrom ignores string density from deck/cheat options", () => {
+    const fields = baseFieldsFrom({
+      theme: "classic",
+      // @ts-expect-error deck/cheat spacing is a string at runtime
+      spacing: "compact",
+    });
+    expect(fields).toEqual({ theme: "classic" });
+  });
+});

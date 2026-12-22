@@ -101,3 +101,57 @@ describe("duplicate + export round-trip", () => {
     expect(entries.every((e) => e.status === "ready" && e.kind === "deck")).toBe(true);
   });
 });
+
+import { duplicateExam } from "./duplicate";
+import { BULK_IMPORT_MAX_FILES } from "./bulk-import";
+
+describe("multi-select self-review fixes (PR #97)", () => {
+  it("exam duplicate keeps its external source id, fresh section/question ids", () => {
+    const exam = {
+      id: "exam-1",
+      title: "Midterm",
+      subject: "Science",
+      color: "#fff",
+      tags: [],
+      instructions: "",
+      passingScore: 50,
+      source: { kind: "deck", id: "deck-9", title: "Cells" },
+      sections: [
+        {
+          id: "sec-1",
+          title: "A",
+          questions: [{ id: "q1", type: "flashcard", question: "?", answer: "!" }],
+        },
+      ],
+      createdAt: 1,
+      updatedAt: 1,
+    } as never;
+    const copy = duplicateExam(exam) as unknown as Record<string, unknown>;
+    expect(copy.id).not.toBe("exam-1");
+    expect(copy.source).toEqual({ kind: "deck", id: "deck-9", title: "Cells" });
+    const section = (copy.sections as { id: string; questions: { id: string }[] }[])[0];
+    expect(section.id).not.toBe("sec-1");
+    expect(section.questions[0].id).not.toBe("q1");
+  });
+
+  it("empty selection export lands as an invalid row, not silence", () => {
+    const envelope = JSON.stringify({ format: "knowly-selection-export", kind: "deck", items: [] });
+    const entries = classifyBulkFiles([{ name: "knowly-decks.json", raw: envelope }]);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].status).toBe("invalid");
+  });
+
+  it("selection export past the batch cap says what was left out", () => {
+    const items = Array.from({ length: BULK_IMPORT_MAX_FILES + 5 }, (_, i) => ({
+      title: `Deck ${i}`,
+      subject: "S",
+      questions: [{ type: "flashcard", question: `q${i}`, answer: "a" }],
+    }));
+    const envelope = JSON.stringify({ format: "knowly-selection-export", kind: "deck", items });
+    const entries = classifyBulkFiles([{ name: "knowly-decks.json", raw: envelope }]);
+    expect(entries).toHaveLength(BULK_IMPORT_MAX_FILES + 1);
+    const dropped = entries[entries.length - 1];
+    expect(dropped.status).toBe("invalid");
+    expect(dropped.errors[0]).toContain("5 item(s) were left out");
+  });
+});

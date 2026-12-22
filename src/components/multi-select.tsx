@@ -40,21 +40,35 @@ export function MultiSelectToolbar({
   noun,
   total,
   actions,
+  busy = false,
 }: {
   selection: MultiSelect;
   /** Plural noun for the items, e.g. "decks". */
   noun: string;
   total: number;
   actions: BulkAction[];
+  /** An async bulk action is in flight: freeze the whole toolbar. */
+  busy?: boolean;
 }) {
   useEffect(() => {
-    if (!selection.selecting) return;
+    if (!selection.selecting || busy) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") selection.exit();
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Escape belongs to whatever is on top: an open dialog (bulk
+      // delete confirm) or the field being typed in. Exiting selection
+      // as well would clear the picks the user only meant to keep.
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+      )
+        return;
+      selection.exit();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [selection]);
+  }, [selection, busy]);
   if (!selection.selecting) return null;
   const { count } = selection;
   return (
@@ -71,7 +85,7 @@ export function MultiSelectToolbar({
         variant="ghost"
         className="press min-h-11"
         onClick={selection.selectEvery}
-        disabled={count === total}
+        disabled={busy || count === total}
       >
         Select all
       </Button>
@@ -80,7 +94,7 @@ export function MultiSelectToolbar({
         variant="ghost"
         className="press min-h-11"
         onClick={selection.clear}
-        disabled={count === 0}
+        disabled={busy || count === 0}
       >
         Clear
       </Button>
@@ -92,14 +106,20 @@ export function MultiSelectToolbar({
           variant={action.destructive ? "destructive" : "secondary"}
           className="press min-h-11"
           onClick={action.onClick}
-          disabled={count === 0 || action.disabled}
+          disabled={busy || count === 0 || action.disabled}
         >
           {action.icon}
           {action.label}
           {count > 0 ? ` (${count})` : ""}
         </Button>
       ))}
-      <Button size="sm" variant="ghost" className="press ml-auto min-h-11" onClick={selection.exit}>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="press ml-auto min-h-11"
+        onClick={selection.exit}
+        disabled={busy}
+      >
         <X aria-hidden /> Done
       </Button>
     </div>
@@ -156,25 +176,26 @@ export function SelectionCheckbox({
  * toggles it (shift-click range via the click event), so selection does
  * not require hitting the checkbox exactly. Sits below the checkbox
  * (z-20) and above card content; the selected ring itself comes from
- * selectionCardClass on the card.
+ * selectionCardClass on the card. Mouse/touch only: the checkbox is
+ * the one keyboard/screen-reader control per card, so this layer is
+ * hidden from assistive tech and out of the tab order instead of
+ * duplicating the checkbox's name, role and state.
  */
 export function SelectionOverlay({
   selection,
   id,
-  label,
 }: {
   selection: MultiSelect;
   id: string;
+  /** Kept for call-site symmetry with SelectionCheckbox; not rendered. */
   label: string;
 }) {
   if (!selection.selecting) return null;
-  const checked = selection.isSelected(id);
   return (
     <button
       type="button"
-      role="checkbox"
-      aria-checked={checked}
-      aria-label={`Select ${label}`}
+      aria-hidden="true"
+      tabIndex={-1}
       data-selection-overlay
       onClick={(event) => {
         event.preventDefault();

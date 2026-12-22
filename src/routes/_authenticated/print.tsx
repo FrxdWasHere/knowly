@@ -1131,6 +1131,7 @@ function PrintExamPage() {
           <PrintBasePanel
             value={options}
             onPatch={patchBase}
+            scalePt={fontPxToPt(examFontPx(options.fontSize))}
             idPrefix="deck-print"
             capabilities={{ includeAnswerKey: true }}
           />

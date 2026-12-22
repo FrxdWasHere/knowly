@@ -368,7 +368,7 @@ export function mergeBulkEntries(
     } catch {
       items = null;
     }
-    if (items) {
+    if (items && items.length > 0) {
       items.forEach((item, index) => {
         const raw = JSON.stringify(item);
         expanded.push({
@@ -378,9 +378,12 @@ export function mergeBulkEntries(
         });
       });
     } else {
+      // An empty selection export falls through as itself so it lands
+      // as an invalid row with an explanation, not silent nothing.
       expanded.push(file);
     }
   }
+  const dropped = Math.max(0, expanded.length - room);
   const added = expanded.slice(0, room).map((file) => {
     const sizeBytes = file.sizeBytes ?? file.raw.length;
     const entry = classifyBulkFile(file.name, file.raw, sizeBytes);
@@ -419,6 +422,26 @@ export function mergeBulkEntries(
     }
     return entry;
   });
+
+  if (dropped > 0) {
+    // One file can expand past the batch cap (a selection export of
+    // 150 decks): say so instead of silently importing only the first
+    // `room` items.
+    added.push({
+      id: createId("bulk"),
+      fileName: "batch limit",
+      kind: null,
+      title: "More items than this batch holds",
+      detail: "",
+      errors: [
+        `${dropped} item(s) were left out — a batch holds ${BULK_IMPORT_MAX_FILES} files. Import what's here first, then add the file again for the rest.`,
+      ],
+      warnings: [],
+      status: "invalid",
+      fingerprint: fingerprintBulkFile("dropped", String(dropped)),
+      sizeBytes: 0,
+    });
+  }
 
   return [...existing, ...added];
 }

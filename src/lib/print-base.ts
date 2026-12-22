@@ -88,12 +88,20 @@ export function normalizePrintBase(value: unknown): Partial<PrintBaseSettings> {
   if (PAPER_IDS.has(raw.paper as PaperSizeId)) out.paper = raw.paper as PaperSizeId;
   if (raw.orientation === "portrait" || raw.orientation === "landscape")
     out.orientation = raw.orientation;
-  if (raw.margins !== undefined)
+  // Only a real margin value counts as explicitly set: a corrupt blob
+  // (string/null) must stay unset, not default-fill into an explicit
+  // half-inch that overwrites the studio's saved margins on mount.
+  if (
+    (typeof raw.margins === "number" && Number.isFinite(raw.margins)) ||
+    (typeof raw.margins === "object" && raw.margins !== null)
+  )
     out.margins = normalizePrintMargins(raw.margins, PRINT_MARGIN_HALF_INCH_MM);
-  if (raw.customPaper !== undefined) out.customPaper = normalizeCustomPaperSize(raw.customPaper);
+  if (typeof raw.customPaper === "object" && raw.customPaper !== null)
+    out.customPaper = normalizeCustomPaperSize(raw.customPaper);
   const pt = normalizeFontSizePt(raw.fontSizePt);
   if (pt !== undefined) out.fontSizePt = pt;
-  if (raw.spacing !== undefined) out.spacing = normalizeSpacing(raw.spacing);
+  if (typeof raw.spacing === "number" && Number.isFinite(raw.spacing))
+    out.spacing = normalizeSpacing(raw.spacing);
   if (FOOTER_IDS.has(raw.footerStyle as string))
     out.footerStyle = raw.footerStyle as PaperFooterStyle;
   if (typeof raw.runningHeader === "boolean") out.runningHeader = raw.runningHeader;
@@ -194,7 +202,10 @@ export function baseFieldsFrom(options: PrintBaseFields): Partial<PrintBaseSetti
   if (options.margins !== undefined) out.margins = options.margins;
   if (options.customPaper !== undefined) out.customPaper = options.customPaper;
   if (options.fontSizePt !== undefined) out.fontSizePt = options.fontSizePt;
-  if (options.spacing !== undefined) out.spacing = options.spacing;
+  // Deck/Cheat density is the string "compact" | "roomy" in their own
+  // options; only the numeric spacing percent is a base field.
+  if (typeof options.spacing === "number" && Number.isFinite(options.spacing))
+    out.spacing = options.spacing;
   if (options.footerStyle !== undefined) out.footerStyle = options.footerStyle;
   if (options.runningHeader !== undefined) out.runningHeader = options.runningHeader;
   if (options.includeAnswerKey !== undefined) out.includeAnswerKey = options.includeAnswerKey;

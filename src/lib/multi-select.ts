@@ -1,4 +1,5 @@
 /** Pure selection logic shared by every multi-item library view. */
+import { downloadOrShare, type DownloadResult } from "@/lib/download-or-share";
 
 export interface SelectionState {
   selected: ReadonlySet<string>;
@@ -71,14 +72,18 @@ export function selectionCardClass(
   return selection.isSelected(id) ? "outline outline-[3px] outline-offset-2 outline-primary" : "";
 }
 
-/** Download selected items as one JSON file (bulk export). */
-export function downloadSelectedJson(filename: string, kind: string, items: unknown[]): void {
+/**
+ * Download selected items as one JSON file (bulk export). Goes through
+ * downloadOrShare like every other export: a bare anchor download is
+ * known-broken on iOS Safari / Android WebView, where the share sheet
+ * is the working save path.
+ */
+export function downloadSelectedJson(
+  filename: string,
+  kind: string,
+  items: unknown[],
+): Promise<DownloadResult> {
   const envelope = { format: "knowly-selection-export", kind, items };
   const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return downloadOrShare(blob, filename);
 }

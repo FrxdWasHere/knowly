@@ -487,17 +487,37 @@ export function DeckFlashcardsStudio({
   const [initialLoad] = useState(loadOptionsSync);
   const [options, setOptions] = useState<DeckFlashcardsOptions>(initialLoad.options);
   const [optionsHydrated, setOptionsHydrated] = useState(initialLoad.foundLocalRecord);
-  const patchBaseRaw = usePrintBaseSync(options, setOptions, {
+  const optionsEditedRef = useRef(false);
+  // A pick made before the IndexedDB hydration lands must win over both
+  // the hydrated record and the stored print base (see usePrintBaseSync).
+  const [editedBeforeHydration, setEditedBeforeHydration] = useState(false);
+  const markEdited = () => {
+    optionsEditedRef.current = true;
+    if (!optionsHydrated) setEditedBeforeHydration(true);
+  };
+  const flashcardBaseCaps = {
     paper: false,
     orientation: false,
     customPaper: false,
     margins: false,
-  });
+  } as const;
+  const patchBaseRaw = usePrintBaseSync(
+    options,
+    setOptions,
+    flashcardBaseCaps,
+    // Sync stays off until hydration: applying the base to the
+    // pre-hydration defaults and then diffing the hydrated record
+    // would overwrite the base with this studio's saved setup.
+    optionsHydrated,
+    // Theme follows settings.documentTheme on open — see course studio.
+    { ...flashcardBaseCaps, theme: false },
+    !editedBeforeHydration,
+  );
   const patchBase = (partial: Parameters<typeof patchBaseRaw>[0]) => {
+    markEdited();
     patchBaseRaw(partial);
     if (partial.theme) updateSettings({ documentTheme: partial.theme });
   };
-  const optionsEditedRef = useRef(false);
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
   const [docxWorking, setDocxWorking] = useState(false);
   const [rasterizing, setRasterizing] = useState(false);
@@ -790,7 +810,7 @@ export function DeckFlashcardsStudio({
   };
 
   const patch = (changes: Partial<DeckFlashcardsOptions>) => {
-    optionsEditedRef.current = true;
+    markEdited();
     const geometryKeys: (keyof DeckFlashcardsOptions)[] = [
       "paper",
       "orientation",
@@ -891,7 +911,8 @@ export function DeckFlashcardsStudio({
    * resetting options alone left the old theme in force.
    */
   const handleReset = () => {
-    optionsEditedRef.current = true;
+    markEdited();
+    patchBaseRaw.suppressNextSync();
     setOptions(defaultDeckFlashcardsOptions);
     updateSettings({
       documentTheme: defaultDeckFlashcardsOptions.theme ?? "classic",
@@ -1112,6 +1133,15 @@ export function DeckFlashcardsStudio({
               <PrintBasePanel
                 value={options}
                 onPatch={patchBase}
+                scalePt={fontPxToPt(
+                  derivedMode && multiLayout
+                    ? flashcardFontPxForCardMm(
+                        multiLayout.renderedCardWmm,
+                        multiLayout.renderedCardHmm,
+                        options.fontScale ?? "normal",
+                      )
+                    : flashcardFontPx(multi ? cardPaper : paper, options.fontScale ?? "normal"),
+                )}
                 idPrefix="flashcard"
                 capabilities={{
                   paper: false,

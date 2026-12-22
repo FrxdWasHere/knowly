@@ -260,7 +260,12 @@ export function CheatSheetPrintStudio({
       <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         <div className="space-y-6 self-start print-hide lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 lg:pb-1">
           {sidebarTop}
-          <PrintBasePanel value={printOptions} onPatch={patchBase} idPrefix="cheat-sheet" />
+          <PrintBasePanel
+            value={printOptions}
+            onPatch={patchBase}
+            scalePt={fontPxToPt(cheatSheetFontPx(printOptions.fontSize))}
+            idPrefix="cheat-sheet"
+          />
           <div className="panel space-y-5 p-6">
             {/* Phase 6 studio chrome: docked controls rail header.
                     Screen only (the rail is print-hide); print output
@@ -551,7 +556,10 @@ export function CheatSheetPrintStudio({
                 variant="ghost"
                 size="sm"
                 icon={<RotateCcw className="size-4" aria-hidden />}
-                onClick={() => setPrintOptions(DEFAULT_CHEAT_SHEET_PRINT_OPTIONS)}
+                onClick={() => {
+                  patchBase.suppressNextSync();
+                  setPrintOptions(DEFAULT_CHEAT_SHEET_PRINT_OPTIONS);
+                }}
               />
             </div>
 

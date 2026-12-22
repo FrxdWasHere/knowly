@@ -445,6 +445,7 @@ function NotesLibraryPage() {
         selection={selection}
         noun="notebooks"
         total={filtered.length}
+        busy={bulkBusy}
         actions={[
           {
             label: "Favorite",
@@ -493,9 +494,16 @@ function NotesLibraryPage() {
                       failed += 1;
                     }
                   }
-                  if (bundles.length)
-                    downloadSelectedJson("knowly-notebooks.json", "notebook", bundles);
+                  const result = bundles.length
+                    ? await downloadSelectedJson("knowly-notebooks.json", "notebook", bundles)
+                    : null;
                   if (failed) toast.error(`${failed} notebook(s) could not be exported`);
+                  else if (result === "cancelled")
+                    toast.info("Export cancelled — nothing was saved");
+                  else if (result === "download-requested")
+                    toast.info(
+                      `${bundles.length} notebook(s) ready — check your downloads to confirm the file saved`,
+                    );
                   else toast.success(`${bundles.length} notebook(s) exported`);
                 } finally {
                   setBulkBusy(false);
