@@ -1417,10 +1417,10 @@ export function CoursePaper({
           role="alert"
           className="mb-4 border-2 border-black bg-white p-3 text-sm font-semibold text-black print:hidden"
         >
-          {layout!.oversized} block{layout!.oversized === 1 ? " is" : "s are"} taller than one
-          sheet and will be cut off when printed. Shorten or split{" "}
-          {layout!.oversized === 1 ? "it" : "them"} (a very long question, caption or answer),
-          or pick a larger paper / smaller margins.
+          {layout!.oversized} block{layout!.oversized === 1 ? " is" : "s are"} taller than one sheet
+          and will be cut off when printed. Shorten or split{" "}
+          {layout!.oversized === 1 ? "it" : "them"} (a very long question, caption or answer), or
+          pick a larger paper / smaller margins.
         </p>
       )}
 

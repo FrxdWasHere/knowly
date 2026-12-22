@@ -186,7 +186,12 @@ export function ExamPaper({
                 <li
                   key={q.id}
                   className={
-                    q.type === "essay" || q.parts?.length || q.stimulus || q.stimulusTable || q.stimulusChart || q.diagram
+                    q.type === "essay" ||
+                    q.parts?.length ||
+                    q.stimulus ||
+                    q.stimulusTable ||
+                    q.stimulusChart ||
+                    q.diagram
                       ? "break-inside-auto"
                       : "break-inside-avoid"
                   }
