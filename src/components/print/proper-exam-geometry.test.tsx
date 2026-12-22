@@ -65,3 +65,23 @@ describe("proper exam print geometry", () => {
     expect(css).toContain("box-decoration-break: clone");
   });
 });
+
+describe("proper exam two columns", () => {
+  it("paper mode columns=2 flows questions and key in two columns, heading full-width", () => {
+    const html = renderToStaticMarkup(
+      <ExamPaper exam={exam} answers={{}} mode="paper" columns={2} showAnswerKey />,
+    );
+    expect(html).toContain("exam-questions-two-col");
+    expect(html).toContain("[column-count:2]");
+    // Section heading is outside the column flow.
+    expect(html.indexOf("Section A")).toBeLessThan(html.indexOf("exam-questions-two-col"));
+  });
+  it("screen mode and columns=1 stay single-column", () => {
+    expect(
+      renderToStaticMarkup(<ExamPaper exam={exam} answers={{}} mode="screen" columns={2} />),
+    ).not.toContain("exam-questions-two-col");
+    expect(
+      renderToStaticMarkup(<ExamPaper exam={exam} answers={{}} mode="paper" columns={1} />),
+    ).not.toContain("exam-questions-two-col");
+  });
+});

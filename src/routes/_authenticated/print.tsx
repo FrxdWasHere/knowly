@@ -633,7 +633,12 @@ function PrintExamPage() {
   }));
 
   const set = (patch: Partial<ExamOptions>) => setOptions((o) => ({ ...o, ...patch }));
-  const patchBase = usePrintBaseSync(options, setOptions, { includeAnswerKey: true }, !fromPaper);
+  const patchBase = usePrintBaseSync(
+    options,
+    setOptions,
+    { includeAnswerKey: true, columns: true },
+    !fromPaper,
+  );
 
   // The builder keeps nothing in localStorage except these paper choices:
   // a reload restores the paper size, margins and point size, while titles
@@ -1136,7 +1141,7 @@ function PrintExamPage() {
             onPatch={patchBase}
             scalePt={fontPxToPt(examFontPx(options.fontSize))}
             idPrefix="deck-print"
-            capabilities={{ includeAnswerKey: true }}
+            capabilities={{ includeAnswerKey: true, columns: true }}
           />
 
           <section className="panel space-y-4 p-6">

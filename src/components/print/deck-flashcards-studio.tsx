@@ -605,6 +605,9 @@ export function DeckFlashcardsStudio({
     orientation: false,
     customPaper: false,
     margins: false,
+    // N-up grid geometry is the flashcard column layout; the flowing
+    // document columns base field does not apply to cut cards.
+    columns: false,
   } as const;
   const patchBaseRaw = usePrintBaseSync(
     options,
@@ -1333,6 +1336,7 @@ export function DeckFlashcardsStudio({
                   orientation: false,
                   customPaper: false,
                   margins: false,
+                  columns: false,
                 }}
               />
               <div className="panel space-y-5 p-6">
