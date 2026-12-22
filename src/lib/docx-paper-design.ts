@@ -131,10 +131,7 @@ export function docxTypeScale(bodyFontSizeHalfPoints: number): DocxTypeScale {
  * fontScale mapping (18 / 20 / 22) applies unchanged — an old save
  * exports byte-identically to before.
  */
-export function docxBodyFontSizeHalfPoints(
-  fontScale: PaperFontScale,
-  fontSizePt?: number,
-): number {
+export function docxBodyFontSizeHalfPoints(fontScale: PaperFontScale, fontSizePt?: number): number {
   const pt = normalizeFontSizePt(fontSizePt);
   if (pt !== undefined) return Math.round(pt * 2);
   return DOCX_FONT_SIZE_HALF_POINTS[fontScale];
@@ -392,7 +389,10 @@ export const DOCX_DOCUMENT_FONT = "Calibri";
 
 /** Resolve the quiz's visible paper settings into Word-compatible values. */
 export function resolveDocxExamAppearance(
-  exam: Pick<ExamOptions, "theme" | "palette" | "printStyle" | "fontFamily" | "fontSize" | "fontSizePt">,
+  exam: Pick<
+    ExamOptions,
+    "theme" | "palette" | "printStyle" | "fontFamily" | "fontSize" | "fontSizePt"
+  >,
   defaults: Pick<CoursePrintOptions, "theme" | "palette" | "printStyle">,
   fallbackAccent?: string,
 ): { design: DocxPaperDesign; fontFamily: string; fontSizeHalfPoints: number } {

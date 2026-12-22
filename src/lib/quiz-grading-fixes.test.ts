@@ -135,9 +135,7 @@ describe("fix #9 — study retry must not flip the path to mastered or double-co
 
 describe("fix #4 — multiple-select is answerable in lessons and course quizzes", () => {
   it("lesson checkpoints use the shared interactive helper, not a local list", () => {
-    const source = readSource(
-      "../routes/_authenticated/courses.$courseId.lessons.$lessonId.tsx",
-    );
+    const source = readSource("../routes/_authenticated/courses.$courseId.lessons.$lessonId.tsx");
     expect(source).toContain("const interactive = isInteractive(question.type);");
     expect(source).not.toContain('["ordering", "matching", "word-bank"].includes(');
     expect(source).toContain("isInteractive");
@@ -164,10 +162,8 @@ describe("fix #10 — Arena grades SRS like the quiz engine does", () => {
   it("arena resolve grades the card through reviewQuestion", () => {
     const source = readSource("../components/arena/deck-arena.tsx");
     expect(source).toContain("reviewQuestion(deckId, question.id, grade)");
-    expect(source).toContain('gradeFromOutcome(');
+    expect(source).toContain("gradeFromOutcome(");
     expect(source).toContain('from "@/lib/srs"');
-    expect(source).toContain(
-      "const { state, recordSession, reviewQuestion } = useKnowly();",
-    );
+    expect(source).toContain("const { state, recordSession, reviewQuestion } = useKnowly();");
   });
 });

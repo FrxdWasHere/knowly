@@ -12,11 +12,7 @@ import type {
 } from "./types";
 import { NOTE_PAPER_PAIR, clampTemplateOpacity, hexLuminance, pagePaperMode } from "./types";
 import { readableOn } from "@/lib/themes";
-import {
-  downloadDataUrlBlob,
-  downloadOrShare,
-  type DownloadResult,
-} from "@/lib/download-or-share";
+import { downloadDataUrlBlob, downloadOrShare, type DownloadResult } from "@/lib/download-or-share";
 
 const imageCache = new Map<string, HTMLImageElement>();
 
@@ -380,11 +376,7 @@ function drawElement(
     const { paper: paperHex, ink } = NOTE_PAPER_PAIR[paperMode];
     const primary = canvasColor(ctx, themeVar("--primary"), "#c1282e");
     ctx.save();
-    ctx.fillStyle = canvasColor(
-      ctx,
-      `color-mix(in oklab, ${primary} 14%, ${paperHex})`,
-      paperHex,
-    );
+    ctx.fillStyle = canvasColor(ctx, `color-mix(in oklab, ${primary} 14%, ${paperHex})`, paperHex);
     ctx.strokeStyle = canvasColor(
       ctx,
       `color-mix(in oklab, ${primary} 45%, ${paperHex})`,
@@ -580,8 +572,7 @@ export function remapInkForLightExport(color: string): string {
   if (luminance === null) return color;
   const paperLuminance = hexLuminance(NOTE_PAPER_PAIR.light.paper) ?? 1;
   const contrast =
-    (Math.max(luminance, paperLuminance) + 0.05) /
-    (Math.min(luminance, paperLuminance) + 0.05);
+    (Math.max(luminance, paperLuminance) + 0.05) / (Math.min(luminance, paperLuminance) + 0.05);
   if (contrast >= 3) return color;
   const hsl = hexToHsl(color);
   if (!hsl) return color;

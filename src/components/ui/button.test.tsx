@@ -45,7 +45,14 @@ describe("Button loading", () => {
   });
 
   it("gives every variant a press state", () => {
-    for (const variant of ["default", "destructive", "outline", "secondary", "ghost", "link"] as const) {
+    for (const variant of [
+      "default",
+      "destructive",
+      "outline",
+      "secondary",
+      "ghost",
+      "link",
+    ] as const) {
       const html = renderToStaticMarkup(<Button variant={variant}>Press</Button>);
       expect(html, variant).toMatch(/active:(translate|scale)/);
     }

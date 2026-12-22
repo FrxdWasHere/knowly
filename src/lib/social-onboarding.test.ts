@@ -33,9 +33,7 @@ describe("suggestUsername", () => {
 describe("pickDuelDeck", () => {
   it("returns null with no decks or no questions", () => {
     expect(pickDuelDeck([])).toBeNull();
-    expect(
-      pickDuelDeck([{ id: "d1", title: "Empty", questionCount: 0 }]),
-    ).toBeNull();
+    expect(pickDuelDeck([{ id: "d1", title: "Empty", questionCount: 0 }])).toBeNull();
   });
 
   it("picks the deck with the most questions", () => {

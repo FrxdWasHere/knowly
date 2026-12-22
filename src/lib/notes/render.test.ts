@@ -58,7 +58,7 @@ describe("paper rendering is mode-driven, not theme-driven", () => {
 
   it("the PDF export renders through the light-pair export path", () => {
     const render = read("./render.ts");
-    expect(render).toContain("renderPageForExport(page, 2, \"image/jpeg\")");
+    expect(render).toContain('renderPageForExport(page, 2, "image/jpeg")');
     expect(render).not.toContain('renderPageToDataUrl(page, 2, "image/jpeg")');
   });
 });
@@ -75,9 +75,7 @@ describe("whole-notebook PDF export reports progress", () => {
 
   it("the notebook page renders the progress text while exporting", () => {
     const route = readFileSync(
-      fileURLToPath(
-        new URL("../../routes/_authenticated/notes.$notebookId.tsx", import.meta.url),
-      ),
+      fileURLToPath(new URL("../../routes/_authenticated/notes.$notebookId.tsx", import.meta.url)),
       "utf8",
     );
     expect(route).toContain("Rendering page ${done} of ${total}…");

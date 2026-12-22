@@ -143,8 +143,18 @@ function seed(): DemoSocialData {
     ],
     members: [
       { thread_id: "group-1", user_id: "me", role: "admin", joined_at: "2026-12-01T00:00:00Z" },
-      { thread_id: "group-1", user_id: "user-b", role: "member", joined_at: "2026-12-01T01:00:00Z" },
-      { thread_id: "group-1", user_id: "user-c", role: "member", joined_at: "2026-12-01T02:00:00Z" },
+      {
+        thread_id: "group-1",
+        user_id: "user-b",
+        role: "member",
+        joined_at: "2026-12-01T01:00:00Z",
+      },
+      {
+        thread_id: "group-1",
+        user_id: "user-c",
+        role: "member",
+        joined_at: "2026-12-01T02:00:00Z",
+      },
     ],
     messages: [
       {

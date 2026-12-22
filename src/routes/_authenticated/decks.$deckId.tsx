@@ -87,6 +87,7 @@ export const Route = createFileRoute("/_authenticated/decks/$deckId")({
 });
 
 function DeckDetailRoute() {
+  const { deckId } = Route.useParams();
   const matches = useMatches();
   // The flashcards studio is a child route of this page (see
   // decks.$deckId.flashcards.tsx). A matched child only mounts inside the
@@ -100,7 +101,7 @@ function DeckDetailRoute() {
   if (childActive) return <Outlet />;
   return (
     <AppPage>
-      <DeckDetail />
+      <DeckDetail key={deckId} />
     </AppPage>
   );
 }

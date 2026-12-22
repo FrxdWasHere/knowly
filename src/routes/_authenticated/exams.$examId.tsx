@@ -39,10 +39,17 @@ const formatMarks = (value: number): string => String(exactMarks(value));
 
 export const Route = createFileRoute("/_authenticated/exams/$examId")({
   head: () => ({ meta: [{ title: "Exam | Knowly" }] }),
-  component: ExamPage,
+  component: ExamRoute,
 });
 
-function ExamPage() {
+// Keyed by exam id: /exams/A -> /exams/B must not show B's paper with
+// A's answers, self-marks and submitted attempt still attached.
+function ExamRoute() {
+  const { examId } = Route.useParams();
+  return <ExamSitting key={examId} />;
+}
+
+function ExamSitting() {
   const { examId } = Route.useParams();
   const { state, updateExam, recordExamAttempt, updateExamAttempt } = useKnowly();
   const exam = state.exams.find((e) => e.id === examId);
@@ -52,6 +59,9 @@ function ExamPage() {
   const [seed, setSeed] = useState(() => createId("sitting"));
   const startedAt = useRef(Date.now());
   const sittingExamId = useRef<string | null>(null);
+  // Synchronous submit guard: `submitted` is state, so a double-click
+  // (or timer expiry racing a click) recorded two attempts.
+  const submitGuardRef = useRef(false);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [reviewClosed, setReviewClosed] = useState(false);
   const reviewClosedRef = useRef<HTMLDivElement>(null);
@@ -88,6 +98,7 @@ function ExamPage() {
   useEffect(() => {
     if (!reviewStale) return;
     setSubmitted(null);
+    submitGuardRef.current = false;
     setSelfMarks(emptyRecord());
     // Fresh sitting clock (specialist hire): without this, clearing
     // `submitted` re-arms the deadline timer against the original
@@ -163,7 +174,8 @@ function ExamPage() {
   }
 
   function submit() {
-    if (!exam || submitted) return;
+    if (!exam || submitted || submitGuardRef.current) return;
+    submitGuardRef.current = true;
     const items = grade();
     const total = examTotalPoints(exam);
     const score = exactMarks(items.reduce((s, i) => s + i.earned, 0));
@@ -190,6 +202,7 @@ function ExamPage() {
   }
 
   function retake() {
+    submitGuardRef.current = false;
     setReviewClosed(false);
     setAnswers(emptyRecord());
     setSelfMarks(emptyRecord());

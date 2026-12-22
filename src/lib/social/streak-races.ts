@@ -15,14 +15,15 @@ import {
   wrapQuery,
   type SocialResult,
 } from "./social-client";
-import { evaluateStreakRace, raceDayKeys, raceDaysToBackfill, raceEndKey } from "./streak-race-logic";
+import {
+  evaluateStreakRace,
+  raceDayKeys,
+  raceDaysToBackfill,
+  raceEndKey,
+} from "./streak-race-logic";
 import { localDayKey } from "./league-logic";
 import { areFriends } from "./friendships";
-import {
-  demoGetStreakRace,
-  demoListMyStreakRaces,
-  isDemoSocialActive,
-} from "./demo-social";
+import { demoGetStreakRace, demoListMyStreakRaces, isDemoSocialActive } from "./demo-social";
 import type { StreakRace, StreakRaceDay } from "./types";
 
 /** Challenge a friend to a streak race (7 | 14 | 30 days). */
@@ -50,7 +51,11 @@ export async function createStreakRace(input: {
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
   const result = await client
     .from("streak_races")
-    .insert({ player_a_id: auth.userId, player_b_id: input.friend_id, duration_days: input.duration_days })
+    .insert({
+      player_a_id: auth.userId,
+      player_b_id: input.friend_id,
+      duration_days: input.duration_days,
+    })
     .select("*")
     .single();
   return wrapQuery(result, "Could not create the streak race.") as SocialResult<StreakRace>;

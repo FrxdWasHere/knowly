@@ -45,9 +45,7 @@ describe("DeliveryReceipt", () => {
   });
 
   it("renders the label and names the readers in the tooltip", () => {
-    const html = renderToStaticMarkup(
-      <DeliveryReceipt state="read" readerNames={["Bo", "Cid"]} />,
-    );
+    const html = renderToStaticMarkup(<DeliveryReceipt state="read" readerNames={["Bo", "Cid"]} />);
     expect(html).toContain("Read");
     expect(html).toContain("Read by Bo, Cid");
     expect(renderToStaticMarkup(<DeliveryReceipt state="sent" />)).toContain("Sent");

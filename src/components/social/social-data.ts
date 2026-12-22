@@ -26,8 +26,7 @@ export async function loadMyId(): Promise<
 
 /** My friends as picker options (accepted friendships, with display names). */
 export async function loadFriendOptions(): Promise<
-  | { ok: true; myId: string; friends: FriendOption[] }
-  | { ok: false; error: string; code: string }
+  { ok: true; myId: string; friends: FriendOption[] } | { ok: false; error: string; code: string }
 > {
   const me = await loadMyId();
   if (!me.ok) return me;
@@ -48,9 +47,7 @@ export async function loadFriendOptions(): Promise<
 }
 
 /** Load showcase rows for a set of user ids; empty map on failure. */
-export async function loadProfilesMap(
-  userIds: string[],
-): Promise<Map<string, SocialProfile>> {
+export async function loadProfilesMap(userIds: string[]): Promise<Map<string, SocialProfile>> {
   const ids = [...new Set(userIds)].filter(Boolean);
   if (!ids.length) return new Map();
   const result = await getProfilesByIds(ids);

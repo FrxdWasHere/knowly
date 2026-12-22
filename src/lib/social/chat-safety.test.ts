@@ -127,11 +127,36 @@ function seed(): DemoSocialData {
       },
     ],
     members: [
-      { thread_id: "thread-dm-b", user_id: "me", role: "member", joined_at: "2026-12-01T00:00:00Z" },
-      { thread_id: "thread-dm-b", user_id: "user-b", role: "member", joined_at: "2026-12-01T00:00:00Z" },
-      { thread_id: "thread-group", user_id: "me", role: "admin", joined_at: "2026-12-01T00:00:00Z" },
-      { thread_id: "thread-group", user_id: "user-b", role: "member", joined_at: "2026-12-01T00:00:00Z" },
-      { thread_id: "thread-group", user_id: "user-c", role: "member", joined_at: "2026-12-01T00:00:00Z" },
+      {
+        thread_id: "thread-dm-b",
+        user_id: "me",
+        role: "member",
+        joined_at: "2026-12-01T00:00:00Z",
+      },
+      {
+        thread_id: "thread-dm-b",
+        user_id: "user-b",
+        role: "member",
+        joined_at: "2026-12-01T00:00:00Z",
+      },
+      {
+        thread_id: "thread-group",
+        user_id: "me",
+        role: "admin",
+        joined_at: "2026-12-01T00:00:00Z",
+      },
+      {
+        thread_id: "thread-group",
+        user_id: "user-b",
+        role: "member",
+        joined_at: "2026-12-01T00:00:00Z",
+      },
+      {
+        thread_id: "thread-group",
+        user_id: "user-c",
+        role: "member",
+        joined_at: "2026-12-01T00:00:00Z",
+      },
     ],
     messages: [
       message({ id: "msg-1", sender_id: "user-b", body: "hey from Bea" }),

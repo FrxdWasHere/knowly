@@ -151,10 +151,7 @@ export interface DashboardLayout {
 export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = { order: [], spans: {} };
 
 export function isDashboardPanelId(value: unknown): value is DashboardPanelId {
-  return (
-    typeof value === "string" &&
-    (DASHBOARD_PANEL_IDS as readonly string[]).includes(value)
-  );
+  return typeof value === "string" && (DASHBOARD_PANEL_IDS as readonly string[]).includes(value);
 }
 
 function clampSpan(span: number, fallback = DASHBOARD_COLUMNS): number {
@@ -285,7 +282,11 @@ export function hasCustomDashboardLayout(layout: DashboardLayout): boolean {
  * with `columns` columns (the grid gap is folded into the column pitch).
  * Pure maths for the resize handle in `dashboard.tsx`.
  */
-export function spanFromWidth(widthPx: number, gridWidthPx: number, columns = DASHBOARD_COLUMNS): number {
+export function spanFromWidth(
+  widthPx: number,
+  gridWidthPx: number,
+  columns = DASHBOARD_COLUMNS,
+): number {
   if (!Number.isFinite(widthPx) || !Number.isFinite(gridWidthPx) || gridWidthPx <= 0) return 1;
   return clampSpan(Math.round((widthPx / gridWidthPx) * columns));
 }

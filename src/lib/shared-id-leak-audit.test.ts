@@ -26,7 +26,7 @@ const AUDITED_FILES = [
 ] as const;
 
 describe("shared-id leak audit — no shared- prefix checks in authenticated tools", () => {
-  it.each(AUDITED_FILES)("has no startsWith(\"shared-\") check in %s", (file) => {
+  it.each(AUDITED_FILES)('has no startsWith("shared-") check in %s', (file) => {
     const source = readSource(file);
     expect(source).not.toContain('startsWith("shared-")');
     expect(source).not.toContain("startsWith('shared-')");

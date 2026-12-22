@@ -89,7 +89,7 @@ describe("Course lesson reader: outline wiring", () => {
   });
 
   it("shows the outline sidebar on the LEFT of the content (module grid)", () => {
-    expect(source).toContain("lg:grid-cols-[15rem_minmax(0,1fr)]");
+    expect(source).toContain("lg:grid-cols-[13.5rem_minmax(0,1fr)]");
     expect(source).toContain("lg:sticky lg:top-20");
     expect(source).toContain("In this lesson");
     // The outline aside comes before the article in the markup, so it is
@@ -134,7 +134,7 @@ describe("Course overview: hub stays a hub (no outline sidebar)", () => {
   it("does not add an outline/sidebar — it is a hub, not a reader", () => {
     expect(source).not.toContain("OutlineList");
     expect(source).not.toContain("reading-outline");
-    expect(source).not.toContain("lg:grid-cols-[15rem_minmax(0,1fr)]");
+    expect(source).not.toContain("lg:grid-cols-[13.5rem_minmax(0,1fr)]");
   });
 
   it("header follows the house rule: actions wrap below the title, never collapsing it", () => {

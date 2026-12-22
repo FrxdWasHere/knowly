@@ -12,7 +12,11 @@ import {
   PRINT_MARGIN_HALF_INCH_MM,
   resolvePrintMargins,
 } from "@/lib/print-options";
-import { DEFAULT_DOCUMENT_FONT, documentHeadingFont, documentThemeStyle } from "@/lib/document-themes";
+import {
+  DEFAULT_DOCUMENT_FONT,
+  documentHeadingFont,
+  documentThemeStyle,
+} from "@/lib/document-themes";
 import { X } from "lucide-react";
 import { useMemo } from "react";
 import type { Question } from "@/lib/types";
@@ -848,7 +852,14 @@ export function ExamPaper({
       </ol>
 
       {options.footerText?.trim() && (
-        <footer className="exam-footer mt-10 flex items-center justify-between gap-3 border-t pt-3 text-[0.72em]" style={{ borderColor: "var(--document-ink-25)", color: "var(--document-muted)", fontFamily: "var(--document-mono-font)" }}>
+        <footer
+          className="exam-footer mt-10 flex items-center justify-between gap-3 border-t pt-3 text-[0.72em]"
+          style={{
+            borderColor: "var(--document-ink-25)",
+            color: "var(--document-muted)",
+            fontFamily: "var(--document-mono-font)",
+          }}
+        >
           <span>{options.footerText}</span>
           <span>{options.title || "Practice Exam"}</span>
         </footer>

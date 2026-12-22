@@ -281,9 +281,7 @@ describe("shouldNotifyForMessage", () => {
     expect(shouldNotifyForMessage(base, { ...opts, openThreadId: "thread-1" })).toBe(false);
   });
   it("never notifies for a thread I am not in", () => {
-    expect(
-      shouldNotifyForMessage({ ...base, thread_id: "thread-9" }, opts),
-    ).toBe(false);
+    expect(shouldNotifyForMessage({ ...base, thread_id: "thread-9" }, opts)).toBe(false);
   });
 });
 
@@ -414,10 +412,7 @@ describe("insertMention", () => {
 
 describe("extractMentionedUsernames", () => {
   it("extracts mentions in order, lowercased and deduplicated", () => {
-    expect(extractMentionedUsernames("hi @Jade and @me, @jade again")).toEqual([
-      "jade",
-      "me",
-    ]);
+    expect(extractMentionedUsernames("hi @Jade and @me, @jade again")).toEqual(["jade", "me"]);
   });
   it("ignores email-style @ mid-word", () => {
     expect(extractMentionedUsernames("mail a@b.com please")).toEqual([]);
@@ -440,7 +435,11 @@ describe("mentionTokenFor (Items 72-73)", () => {
   it("lets a display-name mention round-trip through extract + insert", () => {
     const query = parseMentionQuery("hi @Ma", 6);
     expect(query).not.toBeNull();
-    const inserted = insertMention("hi @Ma", query!, mentionTokenFor({ username: null, display_name: "Mary Jane" }));
+    const inserted = insertMention(
+      "hi @Ma",
+      query!,
+      mentionTokenFor({ username: null, display_name: "Mary Jane" }),
+    );
     expect(inserted.text).toBe("hi @MaryJane ");
     expect(extractMentionedUsernames(inserted.text)).toEqual(["maryjane"]);
   });

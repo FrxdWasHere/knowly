@@ -74,6 +74,7 @@ import {
   type BuildLearningPathOptions,
 } from "@/lib/learning-paths";
 import * as storage from "@/lib/storage";
+import { clearCloudLocalContent, clearRestorePoints } from "@/lib/cloud-local-content";
 import {
   STATE_STAMP_KEY,
   broadcastStateSaved,
@@ -1994,6 +1995,32 @@ export function nextExternalChange(
   return { stamp: incomingStamp, receivedAt: Date.now() };
 }
 
+/**
+ * P1 data wave: whether this tab may write its library to storage.
+ * The external-change banner existed, but the debounced autosave and
+ * the pagehide/visibility flush never checked it — a stale tab
+ * silently overwrote the other tab's save 400 ms after its next edit
+ * (or on close), before the user ever answered the banner. A
+ * non-forced save is now refused while another tab's newer save is
+ * unanswered, whether this tab heard the broadcast (`externalStamp`)
+ * or only discovers it from the stored stamp key (`storedStamp`,
+ * e.g. BroadcastChannel unavailable). The explicit "Keep mine" save
+ * (`force`) is the user's choice and always wins. Pure, so the rule
+ * is unit-testable; `persistSnapshot` is its only caller.
+ */
+export function shouldPersistSnapshot(args: {
+  force: boolean;
+  externalStamp: number | null;
+  knownStamp: number;
+  storedStamp: number;
+}): boolean {
+  if (args.force) return true;
+  if (args.externalStamp !== null && isNewerStamp(args.externalStamp, args.knownStamp)) {
+    return false;
+  }
+  return !isNewerStamp(args.storedStamp, args.knownStamp);
+}
+
 interface Ctx {
   state: AppState;
   hydrated: boolean;
@@ -2209,6 +2236,14 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [externalStateChange, setExternalStateChange] = useState<ExternalStateChange | null>(null);
+  // Ref mirror for persistSnapshot: the autosave timer and the
+  // pagehide flush must see the banner state at fire time, not the
+  // render that scheduled them (P1 cross-tab guard).
+  const externalStateChangeRef = useRef<ExternalStateChange | null>(null);
+  const setExternalChange = useCallback((next: ExternalStateChange | null) => {
+    externalStateChangeRef.current = next;
+    setExternalStateChange(next);
+  }, []);
   // Bumped when another tab changes the device theme choice, so the
   // theme-apply and OS-listener effects below re-run even though
   // account settings themselves did not change.
@@ -2245,30 +2280,77 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
    * identical to the last save (unless `force`). Throws when the write
    * fails, so callers can toast exactly once.
    */
-  const persistSnapshot = useCallback((force: boolean): Promise<number | null> => {
-    const run = saveChainRef.current.then(async () => {
-      const snapshot = buildAutosaveSnapshot(stateRef.current);
-      const json = JSON.stringify(snapshot);
-      if (!force && json === lastSavedJsonRef.current) return null;
-      const stamp = nextStamp(Date.now(), knownStampRef.current);
-      await storage.setItem(STORAGE_KEY, json);
-      try {
-        await storage.setItem(STATE_STAMP_KEY, String(stamp));
-      } catch (stampErr) {
-        // The blob is saved; only the stamp key failed. Another tab that
-        // loads from here may banner once on the next save — annoying, not
-        // data loss — so warn and carry on with the broadcast.
-        console.warn("[Storage] Could not save state stamp:", stampErr);
-      }
-      lastSavedJsonRef.current = json;
-      knownStampRef.current = stamp;
-      broadcastStateSaved(stamp);
-      return stamp;
-    });
-    // A failure must not break the chain for the next save.
-    saveChainRef.current = run.catch(() => {});
-    return run;
-  }, []);
+  const persistSnapshot = useCallback(
+    (force: boolean): Promise<number | null> => {
+      const doPersist = async (): Promise<number | null> => {
+        // P1 cross-tab guard: never overwrite another tab's newer save
+        // from the debounced autosave or the close flush. The stored
+        // stamp is re-read here (inside the cross-tab lock below), so
+        // even a save this tab never heard broadcast — no
+        // BroadcastChannel, or it landed after the banner — blocks
+        // the overwrite and raises the banner instead.
+        let storedStamp = knownStampRef.current;
+        try {
+          storedStamp = parseStamp(await storage.getItem(STATE_STAMP_KEY));
+        } catch {
+          /* keep the known stamp; the broadcast check still applies */
+        }
+        if (
+          !shouldPersistSnapshot({
+            force,
+            externalStamp: externalStateChangeRef.current?.stamp ?? null,
+            knownStamp: knownStampRef.current,
+            storedStamp,
+          })
+        ) {
+          if (isNewerStamp(storedStamp, knownStampRef.current)) {
+            setExternalChange(
+              nextExternalChange(
+                externalStateChangeRef.current,
+                storedStamp,
+                knownStampRef.current,
+              ),
+            );
+          }
+          return null;
+        }
+        const snapshot = buildAutosaveSnapshot(stateRef.current);
+        const json = JSON.stringify(snapshot);
+        if (!force && json === lastSavedJsonRef.current) return null;
+        const stamp = nextStamp(Date.now(), Math.max(knownStampRef.current, storedStamp));
+        await storage.setItem(STORAGE_KEY, json);
+        try {
+          await storage.setItem(STATE_STAMP_KEY, String(stamp));
+        } catch (stampErr) {
+          // The blob is saved; only the stamp key failed. Another tab that
+          // loads from here may banner once on the next save — annoying, not
+          // data loss — so warn and carry on with the broadcast.
+          console.warn("[Storage] Could not save state stamp:", stampErr);
+        }
+        lastSavedJsonRef.current = json;
+        knownStampRef.current = stamp;
+        broadcastStateSaved(stamp);
+        return stamp;
+      };
+      const run = saveChainRef.current.then(async () => {
+        // Serialize the stamp-check + write across tabs where Web
+        // Locks exist (Chromium 109 included), so two tabs cannot
+        // both pass the check and interleave blob/stamp writes.
+        // Without locks the re-read above still narrows the race to
+        // the write itself, and the banner covers the rest.
+        const locks =
+          typeof navigator !== "undefined"
+            ? (navigator as Navigator & { locks?: LockManager }).locks
+            : undefined;
+        if (locks) return locks.request("knowly-state-save", doPersist);
+        return doPersist();
+      });
+      // A failure must not break the chain for the next save.
+      saveChainRef.current = run.catch(() => {});
+      return run;
+    },
+    [setExternalChange],
+  );
 
   useEffect(() => {
     // Parse + swap the persisted blob as a transition so the first paint and
@@ -2351,8 +2433,11 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           // A save from another tab may have arrived while we were loading:
           // if the blob we just read already includes it, there is nothing
           // to warn about.
-          setExternalStateChange((prev) =>
-            prev && prev.stamp <= knownStampRef.current ? null : prev,
+          setExternalChange(
+            externalStateChangeRef.current &&
+              externalStateChangeRef.current.stamp <= knownStampRef.current
+              ? null
+              : externalStateChangeRef.current,
           );
           setHydrated(true);
         }
@@ -2364,7 +2449,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setExternalChange, setLoadFailedFlag]);
 
   const setState = useCallback((updater: (s: AppState) => AppState) => {
     setInternal((prev) => {
@@ -2476,12 +2561,12 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     initStateTabSync();
     const unsubscribe = subscribeToStateSync((message: StateSyncMessage) => {
       if (message.type !== "state-saved") return;
-      setExternalStateChange((prev) =>
-        nextExternalChange(prev, message.stamp, knownStampRef.current),
+      setExternalChange(
+        nextExternalChange(externalStateChangeRef.current, message.stamp, knownStampRef.current),
       );
     });
     return unsubscribe;
-  }, []);
+  }, [setExternalChange]);
 
   const reloadExternalState = useCallback(async () => {
     const bannerStamp = externalStateChange?.stamp ?? 0;
@@ -2514,7 +2599,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         // the reloaded blob's mirror.
         setInternal((prev) => withDevicePotatoMode(persisted.state, prev.settings.potatoMode));
       });
-      setExternalStateChange(null);
+      setExternalChange(null);
     } catch (err) {
       console.error("[Storage] Error reloading state from another tab:", err);
       toast.error("Couldn't load the library from the other tab", {
@@ -2523,7 +2608,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           "The saved data couldn't be read. Try reloading the page, or keep working here.",
       });
     }
-  }, [externalStateChange, setLoadFailedFlag]);
+  }, [externalStateChange, setLoadFailedFlag, setExternalChange]);
 
   const keepLocalState = useCallback(async () => {
     // While a load failure is unacknowledged this tab holds the empty
@@ -2540,7 +2625,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     }
     try {
       await persistSnapshot(true);
-      setExternalStateChange(null);
+      setExternalChange(null);
     } catch (err) {
       console.error("[Storage] Error saving state (keep mine):", err);
       toast.error("Couldn't save your work — storage unavailable", {
@@ -2548,7 +2633,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         description: "Check your browser's storage quota or try exporting a backup.",
       });
     }
-  }, [loadFailed, persistSnapshot]);
+  }, [loadFailed, persistSnapshot, setExternalChange]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -3864,6 +3949,22 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       recordExamAttempt,
       updateExamAttempt,
       resetAll: () => {
+        // P1 data wave: restore points are full library copies. Clear
+        // them synchronously, before the live library is wiped, or the
+        // next cloud capture re-exports them and the erased library
+        // resurrects in the cloud copy (and stays one tap from a local
+        // restore). Module print pages follow asynchronously; the
+        // Settings erase paths await the full clear before reporting
+        // success.
+        try {
+          clearRestorePoints();
+        } catch (err) {
+          console.error("[Storage] Could not erase restore points:", err);
+          toast.error("Restore points could not be erased from this device");
+        }
+        void clearCloudLocalContent().catch((err: unknown) => {
+          console.error("[Storage] Could not clear saved content on erase:", err);
+        });
         // The wipe confirmation says settings are deleted, so the
         // theme really goes: the account value returns to the default
         // (via DEFAULT_SETTINGS below) and this device's override is

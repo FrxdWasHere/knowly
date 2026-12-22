@@ -26,8 +26,6 @@ describe("resolvePreselectedRowId", () => {
 
   it("preselects nothing when there is nothing to print", () => {
     expect(resolvePreselectedRowId([], undefined)).toBeUndefined();
-    expect(
-      resolvePreselectedRowId([{ id: "empty", disabled: true }], undefined),
-    ).toBeUndefined();
+    expect(resolvePreselectedRowId([{ id: "empty", disabled: true }], undefined)).toBeUndefined();
   });
 });

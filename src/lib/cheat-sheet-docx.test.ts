@@ -2,11 +2,7 @@ import { inflateRawSync } from "node:zlib";
 import { defaultCoursePrintOptions } from "@/lib/print-options";
 import { createCheatSheet, type CheatSheet } from "@/lib/cheat-sheets";
 import { describe, expect, it } from "vitest";
-import {
-  cheatSheetDocxBlob,
-  DocxExportWarnings,
-  estimateCheatSheetDocx,
-} from "./docx-export";
+import { cheatSheetDocxBlob, DocxExportWarnings, estimateCheatSheetDocx } from "./docx-export";
 
 // Same zip reader as docx-export.test.ts: the generated .docx is a zip, so
 // the assertions read the real document.xml instead of trusting the build.
@@ -14,7 +10,7 @@ function readZipText(buffer: ArrayBuffer, target: string): string {
   const bytes = new Uint8Array(buffer);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-  for (let offset = 0; offset + 46 <= bytes.length; ) {
+  for (let offset = 0; offset + 46 <= bytes.length;) {
     if (view.getUint32(offset, true) !== 0x02014b50) {
       offset++;
       continue;
@@ -125,7 +121,11 @@ describe("cheatSheetDocxBlob", () => {
     const sheet = filledSheet();
     const broken = {
       ...sheet,
-      sections: [sheet.sections[0]!, null as unknown as CheatSheet["sections"][number], sheet.sections[1]!],
+      sections: [
+        sheet.sections[0]!,
+        null as unknown as CheatSheet["sections"][number],
+        sheet.sections[1]!,
+      ],
     };
     const warnings = new DocxExportWarnings();
     const blob = await cheatSheetDocxBlob(broken, cheatSheetOptions(), undefined, warnings);

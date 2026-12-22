@@ -15,11 +15,7 @@
  */
 import { useEffect, useReducer } from "react";
 import { toast } from "sonner";
-import {
-  INITIAL_APP_STATUS,
-  appStatusReducer,
-  shouldShowUpdateToast,
-} from "@/lib/app-status";
+import { INITIAL_APP_STATUS, appStatusReducer, shouldShowUpdateToast } from "@/lib/app-status";
 
 export function AppStatusBanners() {
   const [state, dispatch] = useReducer(appStatusReducer, INITIAL_APP_STATUS);

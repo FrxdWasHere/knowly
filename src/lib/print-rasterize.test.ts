@@ -50,7 +50,9 @@ describe("buildPrintSheetSvg", () => {
       widthPx: 396,
       heightPx: 559,
     });
-    expect(svg).toContain(`<svg xmlns="http://www.w3.org/2000/svg" width="396" height="559" viewBox="0 0 396 559">`);
+    expect(svg).toContain(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="396" height="559" viewBox="0 0 396 559">`,
+    );
     expect(svg).toContain(`<foreignObject x="0" y="0" width="396" height="559">`);
     // The content root carries the XHTML namespace foreignObject needs.
     expect(svg).toContain(`<div class="print-page deck-flashcards"`);
@@ -128,8 +130,7 @@ describe("buildPrintSheetSvg", () => {
 
   it("drops the preview's box-shadow and border from the sheet root", () => {
     const svg = buildPrintSheetSvg({
-      sheetHtml:
-        `<div class="print-page" style="width: 100px; height: 100px; box-shadow: 0 24px 60px -34px rgba(0, 0, 0, 0.42); border: 1px solid rgba(0, 0, 0, 0.12);">x</div>`,
+      sheetHtml: `<div class="print-page" style="width: 100px; height: 100px; box-shadow: 0 24px 60px -34px rgba(0, 0, 0, 0.42); border: 1px solid rgba(0, 0, 0, 0.12);">x</div>`,
       stylesheetCss: [],
       customProperties: {},
       widthPx: 100,
@@ -416,12 +417,11 @@ describe("scoped color-mix resolution", () => {
   const literal = "color-mix(in srgb, #336699 50%, transparent)";
 
   it("preserves text and unrelated attributes while resolving inline styles", () => {
-    const html =
-      `<div title="${literal}" style="color: ${literal}"><p>${literal}</p></div>`;
+    const html = `<div title="${literal}" style="color: ${literal}"><p>${literal}</p></div>`;
     const out = resolveColorMixInInlineStyles(html, vars);
     expect(out).toContain(`title="${literal}"`);
     expect(out).toContain(`<p>${literal}</p>`);
-    expect(out).toContain("style=\"color: rgba(51, 102, 153, 0.5)\"");
+    expect(out).toContain('style="color: rgba(51, 102, 153, 0.5)"');
   });
 
   it("preserves stylesheet strings and selectors while resolving declarations", () => {
@@ -575,7 +575,6 @@ describe("rasterizeSheetElements", () => {
   });
 });
 
-
 describe("robustness guards (plant-tested)", () => {
   it("caps canvas side and area, stepping DPI down", () => {
     const a4 = planRasterCanvas({ width: 794, height: 1123 }, 300);
@@ -666,8 +665,11 @@ describe("robustness guards (plant-tested)", () => {
     expect(svg).toContain("a&lt;b");
     expect(() =>
       buildPrintSheetSvg({
-        sheetHtml: "<div/>", stylesheetCss: [], customProperties: {},
-        widthPx: 0, heightPx: 100,
+        sheetHtml: "<div/>",
+        stylesheetCss: [],
+        customProperties: {},
+        widthPx: 0,
+        heightPx: 100,
       }),
     ).toThrow();
   });
@@ -740,8 +742,7 @@ describe("robustness guards (plant-tested)", () => {
         return {
           dataUrl: null,
           blank: true,
-          error:
-            "Browser blocked exporting the flattened sheet (tainted canvas)",
+          error: "Browser blocked exporting the flattened sheet (tainted canvas)",
           attempts: 1,
         };
       },

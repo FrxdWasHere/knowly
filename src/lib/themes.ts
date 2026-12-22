@@ -518,15 +518,14 @@ export function themeCssVars(c: ThemeColors): Record<string, string> {
   const onPrimary = readableOn(c.primary);
   const onAccent = readableOn(c.accent);
   const destructive = blendHex("#e5484d", c.primary, 78);
-  
+
   // Adaptive shadow: blends toward the background for depth on dark themes,
   // stays dark on light themes. The luminance check determines if we need a
   // dark shadow (light theme) or a light shadow (dark theme).
   const shadowBase = luminance(c.background) > 0.5 ? "#000000" : c.background;
-  const shadowColor = luminance(c.background) > 0.5
-    ? shadowBase
-    : blendHex(shadowBase, "#000000", 70); // Darker shadow for dark themes
-  
+  const shadowColor =
+    luminance(c.background) > 0.5 ? shadowBase : blendHex(shadowBase, "#000000", 70); // Darker shadow for dark themes
+
   return {
     "--background": c.background,
     "--foreground": c.foreground,

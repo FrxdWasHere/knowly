@@ -15,15 +15,7 @@
  */
 import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import { Link } from "@tanstack/react-router";
-import {
-  ArrowLeft,
-  Loader2,
-  MessageCircle,
-  Plus,
-  Search,
-  UserPlus,
-  Users,
-} from "lucide-react";
+import { ArrowLeft, Loader2, MessageCircle, Plus, Search, UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -295,8 +287,8 @@ export function SendToChatDialog({
           <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-4">
             <p className="text-sm font-medium">Chat is off</p>
             <p className="text-xs leading-5 text-muted-foreground">
-              Sending to chat needs friends — either sign in to a Supabase-backed Knowly account,
-              or use the offline demo profile. Local-only accounts can&apos;t chat yet.
+              Sending to chat needs friends — either sign in to a Supabase-backed Knowly account, or
+              use the offline demo profile. Local-only accounts can&apos;t chat yet.
             </p>
           </div>
         ) : phase === "signed-out" ? (
@@ -361,7 +353,9 @@ export function SendToChatDialog({
                             </span>
                           )}
                         </span>
-                        {creating && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+                        {creating && (
+                          <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                        )}
                       </button>
                     </li>
                   );
@@ -538,9 +532,7 @@ export function SendToChatDialog({
                   </section>
                 )}
                 {dms.length === 0 && groups.length === 0 && (
-                  <p className="text-sm text-muted-foreground">
-                    No chats match “{query}”.
-                  </p>
+                  <p className="text-sm text-muted-foreground">No chats match “{query}”.</p>
                 )}
               </>
             )}

@@ -168,10 +168,7 @@ function waitForPaint(): Promise<void> {
   // commits on slow hardware). Hidden tab: rAF never fires, so the
   // timeout is the only way the run ever settles.
   if (typeof document === "undefined" || !document.hidden) return painted;
-  return Promise.race([
-    painted,
-    new Promise<void>((resolve) => setTimeout(resolve, 250)),
-  ]);
+  return Promise.race([painted, new Promise<void>((resolve) => setTimeout(resolve, 250))]);
 }
 
 /** Wait (bounded) for flattened <img> pages to decode before the
@@ -179,23 +176,16 @@ function waitForPaint(): Promise<void> {
  * multi-megabyte data URLs have decoded on old hardware. */
 async function waitForImageDecode(root: HTMLElement | null): Promise<void> {
   if (!root) return;
-  const images = Array.from(
-    root.querySelectorAll<HTMLImageElement>(".flashcard-image-page img"),
-  );
+  const images = Array.from(root.querySelectorAll<HTMLImageElement>(".flashcard-image-page img"));
   if (images.length === 0) return;
   // Batched: decoding every page at once spikes memory on the large
   // decks this guards. Four at a time, bounded overall.
   const decodeAll = (async () => {
     for (let i = 0; i < images.length; i += 4) {
-      await Promise.allSettled(
-        images.slice(i, i + 4).map((img) => img.decode()),
-      );
+      await Promise.allSettled(images.slice(i, i + 4).map((img) => img.decode()));
     }
   })();
-  await Promise.race([
-    decodeAll,
-    new Promise((resolve) => setTimeout(resolve, 5000)),
-  ]);
+  await Promise.race([decodeAll, new Promise((resolve) => setTimeout(resolve, 5000))]);
 }
 
 function layoutsMatchForMigration(
@@ -1041,7 +1031,8 @@ export function DeckFlashcardsStudio({
                   disabled={vectorWorking || filteredCards === 0}
                   title="Fast vector PDF, print at 100% / actual size"
                 >
-                  <FileDown /> {vectorWorking ? (vectorProgress ?? "Building PDF…") : "Vector PDF (fast)"}
+                  <FileDown />{" "}
+                  {vectorWorking ? (vectorProgress ?? "Building PDF…") : "Vector PDF (fast)"}
                 </Button>
                 <Button
                   size="lg"
@@ -1064,10 +1055,7 @@ export function DeckFlashcardsStudio({
 
         <div className="print-hide">
           {rasterNote && !pendingFallback && (
-            <p
-              aria-live="polite"
-              className="mx-auto mt-3 max-w-3xl text-sm text-muted-foreground"
-            >
+            <p aria-live="polite" className="mx-auto mt-3 max-w-3xl text-sm text-muted-foreground">
               {rasterNote}
             </p>
           )}
@@ -1078,8 +1066,8 @@ export function DeckFlashcardsStudio({
             >
               <p className="min-w-56 flex-1">
                 {pendingFallback.count} of {pendingFallback.total} sheet
-                {pendingFallback.total === 1 ? "" : "s"} couldn&apos;t be
-                flattened and will print as normal text instead.
+                {pendingFallback.total === 1 ? "" : "s"} couldn&apos;t be flattened and will print
+                as normal text instead.
                 {pendingFallback.reason ? ` (${pendingFallback.reason})` : ""}
               </p>
               <Button autoFocus onClick={() => void printWithFallbacks()}>
@@ -1093,9 +1081,7 @@ export function DeckFlashcardsStudio({
                   // mixed output just declined.
                   setPendingFallback(null);
                   setImagePages(null);
-                  setRasterNote(
-                    "Didn't print. The flattened pages were discarded.",
-                  );
+                  setRasterNote("Didn't print. The flattened pages were discarded.");
                 }}
               >
                 Don&apos;t print
@@ -1123,7 +1109,17 @@ export function DeckFlashcardsStudio({
           <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] print:block">
             <div className="space-y-6 self-start print-hide lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 lg:pb-1">
               {sidebarTop}
-              <PrintBasePanel value={options} onPatch={patchBase} idPrefix="flashcard" capabilities={{ paper: false, orientation: false, customPaper: false, margins: false }} />
+              <PrintBasePanel
+                value={options}
+                onPatch={patchBase}
+                idPrefix="flashcard"
+                capabilities={{
+                  paper: false,
+                  orientation: false,
+                  customPaper: false,
+                  margins: false,
+                }}
+              />
               <div className="panel space-y-5 p-6">
                 {/* Phase 6 studio chrome: docked controls rail header.
                     Screen only (the rail is print-hide); print output
@@ -1574,9 +1570,8 @@ export function DeckFlashcardsStudio({
                       <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                         {filteredSheets > 100 && (
                           <span className="mb-1 block font-medium text-foreground">
-                            {filteredSheets} sheets will be flattened one by
-                            one — this can take a while and use a lot of
-                            memory. Consider multi-card, 150 DPI, or a
+                            {filteredSheets} sheets will be flattened one by one — this can take a
+                            while and use a lot of memory. Consider multi-card, 150 DPI, or a
                             subset.
                           </span>
                         )}

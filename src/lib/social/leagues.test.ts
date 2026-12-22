@@ -11,8 +11,7 @@ const mocks = vi.hoisted(() => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   client: null as any,
   auth: { ok: true, userId: "user-a" } as
-    | { ok: true; userId: string }
-    | { ok: false; error: "signed-out"; message: string },
+    { ok: true; userId: string } | { ok: false; error: "signed-out"; message: string },
   friendIds: ["user-b"] as string[],
   profilesById: new Map<string, unknown>(),
 }));
@@ -53,12 +52,30 @@ type Call = [string, ...unknown[]];
 class Builder {
   calls: Call[] = [];
   resolveWith: { data: unknown; error: unknown } = { data: null, error: null };
-  select(...args: unknown[]) { this.calls.push(["select", ...args]); return this; }
-  upsert(...args: unknown[]) { this.calls.push(["upsert", ...args]); return this; }
-  eq(...args: unknown[]) { this.calls.push(["eq", ...args]); return this; }
-  in(...args: unknown[]) { this.calls.push(["in", ...args]); return this; }
-  single(...args: unknown[]) { this.calls.push(["single", ...args]); return this; }
-  maybeSingle(...args: unknown[]) { this.calls.push(["maybeSingle", ...args]); return this; }
+  select(...args: unknown[]) {
+    this.calls.push(["select", ...args]);
+    return this;
+  }
+  upsert(...args: unknown[]) {
+    this.calls.push(["upsert", ...args]);
+    return this;
+  }
+  eq(...args: unknown[]) {
+    this.calls.push(["eq", ...args]);
+    return this;
+  }
+  in(...args: unknown[]) {
+    this.calls.push(["in", ...args]);
+    return this;
+  }
+  single(...args: unknown[]) {
+    this.calls.push(["single", ...args]);
+    return this;
+  }
+  maybeSingle(...args: unknown[]) {
+    this.calls.push(["maybeSingle", ...args]);
+    return this;
+  }
   then(
     onFulfilled: (v: { data: unknown; error: unknown }) => unknown,
     onRejected?: (e: unknown) => unknown,
@@ -86,7 +103,11 @@ function mockLeagueEntries(existingXp: number | null, upsertedRow: unknown) {
     // getMyWeeklyEntry reads first (maybeSingle), then the upsert runs.
     b.resolveWith =
       builders.length === 1
-        ? { data: existingXp === null ? null : { user_id: "user-a", week_start: WEEK, xp: existingXp }, error: null }
+        ? {
+            data:
+              existingXp === null ? null : { user_id: "user-a", week_start: WEEK, xp: existingXp },
+            error: null,
+          }
         : { data: upsertedRow, error: null };
     return b;
   });
@@ -100,10 +121,7 @@ describe("syncWeeklyXp — max-wins guard (Item 77)", () => {
       week_start: WEEK,
       xp: 500,
     });
-    const result = await syncWeeklyXp(
-      [{ date: mondayNoon, xpEarned: 120 }],
-      WEEK,
-    );
+    const result = await syncWeeklyXp([{ date: mondayNoon, xpEarned: 120 }], WEEK);
     expect(result.ok).toBe(true);
     const upsert = builders[1].calls.find(([m]) => m === "upsert");
     expect(upsert?.[1]).toEqual({ user_id: "user-a", week_start: WEEK, xp: 500 });
@@ -115,10 +133,7 @@ describe("syncWeeklyXp — max-wins guard (Item 77)", () => {
       week_start: WEEK,
       xp: 300,
     });
-    const result = await syncWeeklyXp(
-      [{ date: mondayNoon, xpEarned: 300 }],
-      WEEK,
-    );
+    const result = await syncWeeklyXp([{ date: mondayNoon, xpEarned: 300 }], WEEK);
     expect(result.ok).toBe(true);
     const upsert = builders[1].calls.find(([m]) => m === "upsert");
     expect(upsert?.[1]).toEqual({ user_id: "user-a", week_start: WEEK, xp: 300 });

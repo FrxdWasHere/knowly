@@ -13,8 +13,7 @@ const mocks = vi.hoisted(() => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   client: null as any,
   auth: { ok: true, userId: "user-a" } as
-    | { ok: true; userId: string }
-    | { ok: false; error: "signed-out"; message: string },
+    { ok: true; userId: string } | { ok: false; error: "signed-out"; message: string },
 }));
 
 vi.mock("./social-client", () => {
@@ -49,15 +48,31 @@ type Call = [string, ...unknown[]];
 
 class Builder {
   calls: Call[] = [];
-  constructor(
-    private resolve: (calls: Call[]) => { data: unknown; error: unknown },
-  ) {}
-  select(...args: unknown[]) { this.calls.push(["select", ...args]); return this; }
-  update(...args: unknown[]) { this.calls.push(["update", ...args]); return this; }
-  delete(...args: unknown[]) { this.calls.push(["delete", ...args]); return this; }
-  eq(...args: unknown[]) { this.calls.push(["eq", ...args]); return this; }
-  order(...args: unknown[]) { this.calls.push(["order", ...args]); return this; }
-  single(...args: unknown[]) { this.calls.push(["single", ...args]); return this; }
+  constructor(private resolve: (calls: Call[]) => { data: unknown; error: unknown }) {}
+  select(...args: unknown[]) {
+    this.calls.push(["select", ...args]);
+    return this;
+  }
+  update(...args: unknown[]) {
+    this.calls.push(["update", ...args]);
+    return this;
+  }
+  delete(...args: unknown[]) {
+    this.calls.push(["delete", ...args]);
+    return this;
+  }
+  eq(...args: unknown[]) {
+    this.calls.push(["eq", ...args]);
+    return this;
+  }
+  order(...args: unknown[]) {
+    this.calls.push(["order", ...args]);
+    return this;
+  }
+  single(...args: unknown[]) {
+    this.calls.push(["single", ...args]);
+    return this;
+  }
   then(
     onFulfilled: (v: { data: unknown; error: unknown }) => unknown,
     onRejected?: (e: unknown) => unknown,
@@ -142,7 +157,11 @@ describe("leaveStudyRoom — host migration (Item 75)", () => {
     const update = builders.find((b) => b.calls.some(([m]) => m === "update"));
     expect(update?.calls).toContainEqual(["update", { host_id: "user-c" }]);
     // No close: status was never set to closed.
-    expect(builders.some((b) => b.calls.some(([m, v]) => m === "update" && (v as { status?: string })?.status === "closed"))).toBe(false);
+    expect(
+      builders.some((b) =>
+        b.calls.some(([m, v]) => m === "update" && (v as { status?: string })?.status === "closed"),
+      ),
+    ).toBe(false);
   });
 
   it("closes the room when the host was the last member left", async () => {

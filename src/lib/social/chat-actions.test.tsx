@@ -38,7 +38,10 @@ import {
   replyCount,
   setMessagePin,
 } from "./chat-actions";
-import { ChatForwardPicker, ChatMessageActionsMenu } from "@/components/social/chat-message-actions";
+import {
+  ChatForwardPicker,
+  ChatMessageActionsMenu,
+} from "@/components/social/chat-message-actions";
 import { ChatPinnedStrip } from "@/components/social/chat-thread-pane";
 import type { ChatMessage } from "./types";
 
@@ -85,9 +88,26 @@ describe("isDeletedForMe / filterDeletedForMe", () => {
 
 describe("reply chains (quoted replies + threads)", () => {
   const parent = msg({ id: "p1", body: "What is the homework?" });
-  const reply1 = msg({ id: "r1", sender_id: "user-b", body: "Page 42", reply_to_message_id: "p1", created_at: "2026-12-07T12:01:00Z" });
-  const reply2 = msg({ id: "r2", sender_id: "user-c", body: "Plus the worksheet", reply_to_message_id: "p1", created_at: "2026-12-07T12:02:00Z" });
-  const other = msg({ id: "o1", sender_id: "user-b", body: "Unrelated", created_at: "2026-12-07T12:03:00Z" });
+  const reply1 = msg({
+    id: "r1",
+    sender_id: "user-b",
+    body: "Page 42",
+    reply_to_message_id: "p1",
+    created_at: "2026-12-07T12:01:00Z",
+  });
+  const reply2 = msg({
+    id: "r2",
+    sender_id: "user-c",
+    body: "Plus the worksheet",
+    reply_to_message_id: "p1",
+    created_at: "2026-12-07T12:02:00Z",
+  });
+  const other = msg({
+    id: "o1",
+    sender_id: "user-b",
+    body: "Unrelated",
+    created_at: "2026-12-07T12:03:00Z",
+  });
   const messages = [parent, reply1, reply2, other];
 
   it("resolves the quoted parent from the loaded list", () => {
@@ -418,12 +438,7 @@ describe("ChatPinnedStrip", () => {
   it("renders nothing with no pins, and the pinned excerpt otherwise", () => {
     expect(
       renderToStaticMarkup(
-        <ChatPinnedStrip
-          pinned={[]}
-          profiles={new Map()}
-          myId="user-a"
-          onJumpToMessage={noop}
-        />,
+        <ChatPinnedStrip pinned={[]} profiles={new Map()} myId="user-a" onJumpToMessage={noop} />,
       ),
     ).toBe("");
     const html = renderToStaticMarkup(

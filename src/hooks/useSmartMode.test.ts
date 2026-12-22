@@ -18,10 +18,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  createSourceFileEntry,
-  type SmartModeSourceFile,
-} from "@/lib/smart-mode";
+import { createSourceFileEntry, type SmartModeSourceFile } from "@/lib/smart-mode";
 import { mergeProcessedFiles } from "./useSmartMode";
 
 const HOOK_PATH = new URL("./useSmartMode.ts", import.meta.url);

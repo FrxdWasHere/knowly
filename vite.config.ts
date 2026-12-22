@@ -17,8 +17,7 @@ const nitroPreset = process.env["VERCEL"] ? "vercel" : "node-server";
 // plain `npm run build` (Vercel, local dev) stays SSR. `tauri dev` runs
 // `npm run dev`, not the build, so it is unaffected.
 const tauriSpaBuild =
-  process.env["KNOWLY_TAURI_SPA"] === "1" ||
-  process.env["TAURI_ENV_PLATFORM"] !== undefined;
+  process.env["KNOWLY_TAURI_SPA"] === "1" || process.env["TAURI_ENV_PLATFORM"] !== undefined;
 
 // Win7 legacy build (KNOWLY_LEGACY_WIN7=1): the frontend must run on
 // WebView2 109 (Chromium 109, the last runtime for Windows 7). Two changes,
@@ -143,34 +142,29 @@ function rgbToOklab([r, g, b]: LegacyRgb): [number, number, number] {
   const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
   const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
   return [
-    0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
   ];
 }
 function oklabToRgb([L, a, b]: [number, number, number]): LegacyRgb {
   const l = L + 0.3963377774 * a + 0.2158037573 * b;
   const m = L - 0.1055613458 * a - 0.0638541728 * b;
-  const s = L - 0.0894841775 * a - 1.2914855480 * b;
+  const s = L - 0.0894841775 * a - 1.291485548 * b;
   const l3 = l ** 3;
   const m3 = m ** 3;
   const s3 = s ** 3;
   return [
     legacyLinearToSrgb(4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3),
     legacyLinearToSrgb(-1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3),
-    legacyLinearToSrgb(-0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3),
+    legacyLinearToSrgb(-0.0041960863 * l3 - 0.7034186147 * m3 + 1.707614701 * s3),
   ];
 }
 
 type LegacyMixSide =
-  | { kind: "rgb"; rgb: LegacyRgb }
-  | { kind: "transparent" }
-  | { kind: "unresolved" };
+  { kind: "rgb"; rgb: LegacyRgb } | { kind: "transparent" } | { kind: "unresolved" };
 
-function resolveLegacyMixSide(
-  token: string,
-  theme: Map<string, LegacyRgb>
-): LegacyMixSide {
+function resolveLegacyMixSide(token: string, theme: Map<string, LegacyRgb>): LegacyMixSide {
   const t = token.trim();
   if (t === "transparent") return { kind: "transparent" };
   const hex = parseLegacyHexColor(t);
@@ -183,12 +177,8 @@ function resolveLegacyMixSide(
   return { kind: "unresolved" };
 }
 
-function tryResolveLegacyColorMix(
-  call: string,
-  theme: Map<string, LegacyRgb>
-): string | null {
-  const m =
-    /^color-mix\(in\s+(oklab|srgb)\s*,\s*(.+?)\s+([\d.]+)%\s*,\s*(.+?)\)$/.exec(call);
+function tryResolveLegacyColorMix(call: string, theme: Map<string, LegacyRgb>): string | null {
+  const m = /^color-mix\(in\s+(oklab|srgb)\s*,\s*(.+?)\s+([\d.]+)%\s*,\s*(.+?)\)$/.exec(call);
   if (!m) return null;
   const [, space, first, pct1, second] = m;
   const p1 = Number(pct1) / 100;
@@ -219,7 +209,7 @@ function tryResolveLegacyColorMix(
         a[0] * p1 + b[0] * (1 - p1),
         a[1] * p1 + b[1] * (1 - p1),
         a[2] * p1 + b[2] * (1 - p1),
-      ])
+      ]),
     );
   }
   return null;
@@ -284,7 +274,7 @@ function legacyWin7CssPlugin(): Plugin {
       } catch {
         throw new Error(
           "[knowly-legacy-win7] lightningcss is required for the Win7 legacy build but could not be loaded. " +
-            "Run `npm install` (it ships with Tailwind v4) or `npm install -D lightningcss@1.33.0`."
+            "Run `npm install` (it ships with Tailwind v4) or `npm install -D lightningcss@1.33.0`.",
         );
       }
 
@@ -302,13 +292,12 @@ function legacyWin7CssPlugin(): Plugin {
           minify: true,
           targets,
         });
-        let cssText = Buffer.from(out.code).toString("utf8");
-        const { css: resolvedCss, resolved, left } =
-          resolveLegacyColorMix(cssText);
+        const cssText = Buffer.from(out.code).toString("utf8");
+        const { css: resolvedCss, resolved, left } = resolveLegacyColorMix(cssText);
         if (resolved > 0 || left > 0) {
           console.log(
             `[knowly-legacy-win7] ${fileName}: resolved ${resolved} color-mix() calls, ` +
-              `${left} left (runtime vars / currentcolor — see src-tauri/win7-legacy-README.md)`
+              `${left} left (runtime vars / currentcolor — see src-tauri/win7-legacy-README.md)`,
           );
         }
         chunk.source = resolvedCss;
@@ -358,7 +347,7 @@ function chromium109CssPlugin(): Plugin {
       } catch {
         throw new Error(
           "[knowly-chromium109] lightningcss is required for the Chromium 109 main build but could not be loaded. " +
-            "Run `npm install` (it ships with Tailwind v4) or `npm install -D lightningcss@1.33.0`."
+            "Run `npm install` (it ships with Tailwind v4) or `npm install -D lightningcss@1.33.0`.",
         );
       }
 
@@ -372,7 +361,10 @@ function chromium109CssPlugin(): Plugin {
             : Buffer.from(chunk.source).toString("utf8");
         // Hoisted variable prefix from the asset name, hash stripped:
         // assets/styles-CS18iX8W.css -> mix-styles.
-        const base = fileName.split("/").pop()!.replace(/\.css$/, "");
+        const base = fileName
+          .split("/")
+          .pop()!
+          .replace(/\.css$/, "");
         const stem = base.replace(/-[A-Za-z0-9]{8}$/, "");
         const {
           css: resolvedCss,
@@ -391,7 +383,7 @@ function chromium109CssPlugin(): Plugin {
         console.log(
           `[knowly-chromium109] ${fileName}: resolved ${resolved} color-mix() calls ` +
             `into ${hoistedVars} hoisted variables, ${left} left ` +
-            `(runtime vars / currentcolor), ${featureQueries} @supports conditions kept`
+            `(runtime vars / currentcolor), ${featureQueries} @supports conditions kept`,
         );
       }
 
@@ -419,20 +411,21 @@ function chromium109CssPlugin(): Plugin {
         if (calls > 0) {
           const helper =
             "function __knowlyWithResolvers(){let r,j;const p=new Promise((a,b)=>{r=a;j=b});return{promise:p,resolve:r,reject:j}}\n";
-          chunk.source = helper + source.split("Promise.withResolvers()").join("__knowlyWithResolvers()");
+          chunk.source =
+            helper + source.split("Promise.withResolvers()").join("__knowlyWithResolvers()");
           console.log(
-            `[knowly-chromium109] ${fileName}: rewrote ${calls} Promise.withResolvers() calls for Chromium 109`
+            `[knowly-chromium109] ${fileName}: rewrote ${calls} Promise.withResolvers() calls for Chromium 109`,
           );
         } else {
           console.log(
-            `[knowly-chromium109] ${fileName}: no Promise.withResolvers() calls to rewrite`
+            `[knowly-chromium109] ${fileName}: no Promise.withResolvers() calls to rewrite`,
           );
         }
         workerPatched = true;
       }
       if (!workerPatched) {
         console.log(
-          "[knowly-chromium109] no pdf.worker.min.mjs asset in the bundle — worker patch skipped"
+          "[knowly-chromium109] no pdf.worker.min.mjs asset in the bundle — worker patch skipped",
         );
       }
     },

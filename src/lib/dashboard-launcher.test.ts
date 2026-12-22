@@ -157,7 +157,10 @@ describe("rankLauncherIcons", () => {
     expect(byId.get("leagues")).toMatchObject({ label: "Leagues", to: "/leagues" });
     expect(byId.get("live")).toMatchObject({ label: "Live Rooms", to: "/live" });
     expect(byId.get("study-rooms")).toMatchObject({ label: "Study Rooms", to: "/study-rooms" });
-    expect(byId.get("question-bank")).toMatchObject({ label: "Question Bank", to: "/question-bank" });
+    expect(byId.get("question-bank")).toMatchObject({
+      label: "Question Bank",
+      to: "/question-bank",
+    });
     expect(byId.get("cards")).toMatchObject({ label: "Card Browser", to: "/cards" });
     expect(byId.get("print")).toMatchObject({ label: "Print", to: "/print" });
     expect(byId.get("public-library")).toMatchObject({ label: "Public Library", to: "/library" });
@@ -175,9 +178,42 @@ describe("rankLauncherIcons", () => {
   it("puts Daily Review first for a study-heavy user", () => {
     const input = emptyInput();
     input.history = [
-      { id: "s1", date: NOW - 1 * DAY, mode: "study", deckTitles: ["Biology"], answered: 10, correct: 8, skipped: 0, durationMs: 1000, xpEarned: 20, percentage: 80 },
-      { id: "s2", date: NOW - 2 * DAY, mode: "study", deckTitles: ["Biology"], answered: 10, correct: 9, skipped: 0, durationMs: 1000, xpEarned: 20, percentage: 90 },
-      { id: "s3", date: NOW - 3 * DAY, mode: "quiz", deckTitles: ["Biology"], answered: 10, correct: 5, skipped: 0, durationMs: 1000, xpEarned: 10, percentage: 50 },
+      {
+        id: "s1",
+        date: NOW - 1 * DAY,
+        mode: "study",
+        deckTitles: ["Biology"],
+        answered: 10,
+        correct: 8,
+        skipped: 0,
+        durationMs: 1000,
+        xpEarned: 20,
+        percentage: 80,
+      },
+      {
+        id: "s2",
+        date: NOW - 2 * DAY,
+        mode: "study",
+        deckTitles: ["Biology"],
+        answered: 10,
+        correct: 9,
+        skipped: 0,
+        durationMs: 1000,
+        xpEarned: 20,
+        percentage: 90,
+      },
+      {
+        id: "s3",
+        date: NOW - 3 * DAY,
+        mode: "quiz",
+        deckTitles: ["Biology"],
+        answered: 10,
+        correct: 5,
+        skipped: 0,
+        durationMs: 1000,
+        xpEarned: 10,
+        percentage: 50,
+      },
     ];
     expect(ids(rankLauncherIcons(input, NOW))[0]).toBe("review");
     expect(ids(rankLauncherIcons(input, NOW))[1]).toBe("quiz");
@@ -186,10 +222,34 @@ describe("rankLauncherIcons", () => {
   it("puts Practice Quiz first for a quiz-heavy user (sessions + results both count)", () => {
     const input = emptyInput();
     input.history = [
-      { id: "s1", date: NOW - 1 * DAY, mode: "quiz", deckTitles: ["Biology"], answered: 10, correct: 8, skipped: 0, durationMs: 1000, xpEarned: 20, percentage: 80 },
+      {
+        id: "s1",
+        date: NOW - 1 * DAY,
+        mode: "quiz",
+        deckTitles: ["Biology"],
+        answered: 10,
+        correct: 8,
+        skipped: 0,
+        durationMs: 1000,
+        xpEarned: 20,
+        percentage: 80,
+      },
     ];
     input.results = [
-      { id: "r1", createdAt: NOW - 2 * DAY, deckIds: ["deck-1"], deckTitles: ["Biology"], config: {}, answers: [], durationMs: 1000, xpEarned: 20, score: 8, total: 10, percentage: 80, passed: true } as unknown as QuizResult,
+      {
+        id: "r1",
+        createdAt: NOW - 2 * DAY,
+        deckIds: ["deck-1"],
+        deckTitles: ["Biology"],
+        config: {},
+        answers: [],
+        durationMs: 1000,
+        xpEarned: 20,
+        score: 8,
+        total: 10,
+        percentage: 80,
+        passed: true,
+      } as unknown as QuizResult,
     ];
     expect(ids(rankLauncherIcons(input, NOW))[0]).toBe("quiz");
   });
@@ -198,10 +258,17 @@ describe("rankLauncherIcons", () => {
     const input = emptyInput();
     input.decks = [deck({ id: "d1", lastStudiedAt: NOW - 20 * DAY })];
     input.courseProgress = {
-      "c1": { courseId: "c1", startedAt: NOW - 30 * DAY, lastStudiedAt: NOW - 1 * DAY, lessons: {}, questionStats: {}, assessments: {} },
+      c1: {
+        courseId: "c1",
+        startedAt: NOW - 30 * DAY,
+        lastStudiedAt: NOW - 1 * DAY,
+        lessons: {},
+        questionStats: {},
+        assessments: {},
+      },
     };
     input.moduleProgress = {
-      "m1": moduleProgress({ moduleId: "m1", openedAt: NOW - 2 * DAY }),
+      m1: moduleProgress({ moduleId: "m1", openedAt: NOW - 2 * DAY }),
     };
     const ranked = ids(rankLauncherIcons(input, NOW));
     expect(ranked.slice(0, 3)).toEqual(["courses", "modules", "decks"]);
@@ -210,7 +277,9 @@ describe("rankLauncherIcons", () => {
   it("ranks exam and papers from paper sittings", () => {
     const input = emptyInput();
     input.papers = [
-      paper({ sittings: [{ id: "sit-1", takenAt: NOW - 1 * DAY, score: 8, total: 10, percentage: 80 }] }),
+      paper({
+        sittings: [{ id: "sit-1", takenAt: NOW - 1 * DAY, score: 8, total: 10, percentage: 80 }],
+      }),
     ];
     const ranked = ids(rankLauncherIcons(input, NOW));
     expect(ranked[0]).toBe("exam");
@@ -221,7 +290,15 @@ describe("rankLauncherIcons", () => {
     const input = emptyInput();
     input.notebooks = [notebook({ lastOpenedAt: NOW - 1 * DAY })];
     input.cheatSheets = [
-      { id: "cs-1", title: "Bio", subject: "Science", color: "red", sections: [], createdAt: NOW - 30 * DAY, updatedAt: NOW - 5 * DAY },
+      {
+        id: "cs-1",
+        title: "Bio",
+        subject: "Science",
+        color: "red",
+        sections: [],
+        createdAt: NOW - 30 * DAY,
+        updatedAt: NOW - 5 * DAY,
+      },
     ];
     const ranked = ids(rankLauncherIcons(input, NOW));
     expect(ranked[0]).toBe("notes");
@@ -232,11 +309,41 @@ describe("rankLauncherIcons", () => {
     const input = emptyInput();
     input.history = [
       ...Array.from({ length: 3 }, (_, i) => ({
-        id: `old-${i}`, date: NOW - 20 * DAY, mode: "study" as const, deckTitles: ["Biology"],
-        answered: 10, correct: 8, skipped: 0, durationMs: 1000, xpEarned: 20, percentage: 80,
+        id: `old-${i}`,
+        date: NOW - 20 * DAY,
+        mode: "study" as const,
+        deckTitles: ["Biology"],
+        answered: 10,
+        correct: 8,
+        skipped: 0,
+        durationMs: 1000,
+        xpEarned: 20,
+        percentage: 80,
       })),
-      { id: "new-1", date: NOW - 1 * DAY, mode: "quiz" as const, deckTitles: ["Biology"], answered: 10, correct: 8, skipped: 0, durationMs: 1000, xpEarned: 20, percentage: 80 },
-      { id: "new-2", date: NOW - 2 * DAY, mode: "quiz" as const, deckTitles: ["Biology"], answered: 10, correct: 8, skipped: 0, durationMs: 1000, xpEarned: 20, percentage: 80 },
+      {
+        id: "new-1",
+        date: NOW - 1 * DAY,
+        mode: "quiz" as const,
+        deckTitles: ["Biology"],
+        answered: 10,
+        correct: 8,
+        skipped: 0,
+        durationMs: 1000,
+        xpEarned: 20,
+        percentage: 80,
+      },
+      {
+        id: "new-2",
+        date: NOW - 2 * DAY,
+        mode: "quiz" as const,
+        deckTitles: ["Biology"],
+        answered: 10,
+        correct: 8,
+        skipped: 0,
+        durationMs: 1000,
+        xpEarned: 20,
+        percentage: 80,
+      },
     ];
     // 3 old study sessions = 3 points; 2 recent quiz sessions = 4 points.
     expect(ids(rankLauncherIcons(input, NOW))[0]).toBe("quiz");
@@ -263,7 +370,18 @@ describe("rankLauncherIcons", () => {
   it("lets a scored destination outrank the new unscored ones without pushing them out", () => {
     const input = emptyInput();
     input.history = [
-      { id: "s1", date: NOW - 1 * DAY, mode: "quiz", deckTitles: ["Biology"], answered: 10, correct: 8, skipped: 0, durationMs: 1000, xpEarned: 20, percentage: 80 },
+      {
+        id: "s1",
+        date: NOW - 1 * DAY,
+        mode: "quiz",
+        deckTitles: ["Biology"],
+        answered: 10,
+        correct: 8,
+        skipped: 0,
+        durationMs: 1000,
+        xpEarned: 20,
+        percentage: 80,
+      },
     ];
     const ranked = ids(rankLauncherIcons(input, NOW));
     expect(ranked[0]).toBe("quiz");
@@ -276,7 +394,7 @@ describe("rankLauncherIcons", () => {
   it("counts module question answers as module use", () => {
     const input = emptyInput();
     input.moduleProgress = {
-      "m1": moduleProgress({
+      m1: moduleProgress({
         openedAt: NOW - 30 * DAY,
         questionStats: { q1: { attempts: 2, correct: 1, lastAnsweredAt: NOW - 1 * DAY } },
       }),
@@ -297,8 +415,16 @@ describe("rankLauncherIcons", () => {
   it("never returns more than the cap, and never duplicates an icon", () => {
     const input = emptyInput();
     input.history = Array.from({ length: 20 }, (_, i) => ({
-      id: `s-${i}`, date: NOW - i * DAY, mode: (i % 2 === 0 ? "study" : "quiz") as "study" | "quiz",
-      deckTitles: ["Biology"], answered: 10, correct: 8, skipped: 0, durationMs: 1000, xpEarned: 20, percentage: 80,
+      id: `s-${i}`,
+      date: NOW - i * DAY,
+      mode: (i % 2 === 0 ? "study" : "quiz") as "study" | "quiz",
+      deckTitles: ["Biology"],
+      answered: 10,
+      correct: 8,
+      skipped: 0,
+      durationMs: 1000,
+      xpEarned: 20,
+      percentage: 80,
     }));
     const ranked = rankLauncherIcons(input, NOW);
     expect(ranked).toHaveLength(LAUNCHER_MAX_ICONS);
@@ -315,12 +441,29 @@ describe("custom launcher selection (settings.launcherApps)", () => {
     ]);
     expect(
       normalizeLauncherApps([
-        "review", "decks", "courses", "modules", "quiz", "exam",
-        "chat", "question-bank", "papers", "notes", "cheat-sheets",
+        "review",
+        "decks",
+        "courses",
+        "modules",
+        "quiz",
+        "exam",
+        "chat",
+        "question-bank",
+        "papers",
+        "notes",
+        "cheat-sheets",
       ]),
     ).toEqual([
-      "review", "decks", "courses", "modules", "quiz", "exam",
-      "chat", "question-bank", "papers", "notes",
+      "review",
+      "decks",
+      "courses",
+      "modules",
+      "quiz",
+      "exam",
+      "chat",
+      "question-bank",
+      "papers",
+      "notes",
     ]);
   });
 
@@ -352,7 +495,18 @@ describe("custom launcher selection (settings.launcherApps)", () => {
   it("is the whole launcher: a custom set wins over usage ranking, untouched", () => {
     const input = emptyInput();
     input.history = [
-      { id: "s1", date: NOW - 1 * DAY, mode: "study", deckTitles: ["Biology"], answered: 10, correct: 8, skipped: 0, durationMs: 1000, xpEarned: 20, percentage: 80 },
+      {
+        id: "s1",
+        date: NOW - 1 * DAY,
+        mode: "study",
+        deckTitles: ["Biology"],
+        answered: 10,
+        correct: 8,
+        skipped: 0,
+        durationMs: 1000,
+        xpEarned: 20,
+        percentage: 80,
+      },
     ];
     const ranked = rankLauncherIcons(input, NOW);
     // Usage says Daily Review first…
@@ -387,10 +541,7 @@ describe("custom launcher selection (settings.launcherApps)", () => {
   });
 
   it("removes an app, and no-ops when it is not selected", () => {
-    expect(removeLauncherApp(["chat", "friends", "duels"], "friends")).toEqual([
-      "chat",
-      "duels",
-    ]);
+    expect(removeLauncherApp(["chat", "friends", "duels"], "friends")).toEqual(["chat", "duels"]);
     expect(removeLauncherApp(["chat"], "friends")).toEqual(["chat"]);
   });
 
@@ -423,7 +574,16 @@ describe("EMPTY_LAUNCHER", () => {
     expect(ids(EMPTY_LAUNCHER)).not.toContain("review");
     expect(ids(EMPTY_LAUNCHER)).not.toContain("quiz");
     // Destinations that need content to be useful stay out of the empty grid.
-    for (const id of ["duels", "leagues", "live", "study-rooms", "cards", "print", "question-bank", "activity"]) {
+    for (const id of [
+      "duels",
+      "leagues",
+      "live",
+      "study-rooms",
+      "cards",
+      "print",
+      "question-bank",
+      "activity",
+    ]) {
       expect(ids(EMPTY_LAUNCHER)).not.toContain(id);
     }
     // The social additions and the public library are usable with no content.

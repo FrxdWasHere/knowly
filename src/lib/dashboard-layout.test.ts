@@ -140,16 +140,12 @@ describe("setPanelSpan / resetPanelSpan", () => {
 describe("hasCustomDashboardLayout", () => {
   it("is false for the empty layout and true for any move or resize", () => {
     expect(hasCustomDashboardLayout(DEFAULT_DASHBOARD_LAYOUT)).toBe(false);
-    expect(
-      hasCustomDashboardLayout({ order: ["level", "goal"], spans: {} }),
-    ).toBe(true);
-    expect(
-      hasCustomDashboardLayout({ order: [], spans: { goal: 6 } }),
-    ).toBe(true);
+    expect(hasCustomDashboardLayout({ order: ["level", "goal"], spans: {} })).toBe(true);
+    expect(hasCustomDashboardLayout({ order: [], spans: { goal: 6 } })).toBe(true);
     // A saved order identical to the default is not a custom layout.
-    expect(
-      hasCustomDashboardLayout({ order: [...DEFAULT_DASHBOARD_ORDER], spans: {} }),
-    ).toBe(false);
+    expect(hasCustomDashboardLayout({ order: [...DEFAULT_DASHBOARD_ORDER], spans: {} })).toBe(
+      false,
+    );
   });
 });
 

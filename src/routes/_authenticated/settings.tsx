@@ -84,7 +84,7 @@ import {
   type BackupBundle,
   type BackupPreview,
 } from "@/lib/backup-v2";
-import { replaceCloudLocalContent } from "@/lib/cloud-local-content";
+import { clearCloudLocalContent, replaceCloudLocalContent } from "@/lib/cloud-local-content";
 import { replaceAllNotes } from "@/lib/notes/db";
 import { pruneStoredCopies } from "@/lib/account-devices";
 import { useWallpaperUrl } from "@/hooks/use-wallpaper-url";
@@ -568,16 +568,32 @@ function SettingsPage() {
   // device only (pause the auto-push first, so the empty library is
   // never uploaded) or wipe everywhere (erase the cloud copy first, so
   // a cloud failure leaves the local library intact).
-  const eraseThisDeviceOnly = () => {
+  // P1 data wave: an erase is only done once every local copy that
+  // could resurrect the library is gone — restore points and module
+  // print pages (clearCloudLocalContent; resetAll already cleared the
+  // restore points synchronously) and every account's stashed local
+  // snapshot (item 104). Awaited before any success toast, so a
+  // failure is reported instead of silently leaving copies behind.
+  const eraseLocalCopies = async (): Promise<boolean> => {
+    try {
+      await Promise.all([clearCloudLocalContent(), clearAllLocalSnapshots()]);
+      return true;
+    } catch {
+      toast.error(
+        "Your library was erased, but some saved copies on this device could not be removed — try erasing again",
+      );
+      return false;
+    }
+  };
+  const eraseThisDeviceOnly = async () => {
     pauseAutoPush();
     resetAll();
-    // Item 104: a device wipe must not leave other accounts' stashed
-    // libraries behind — clear every stashed local snapshot too.
-    void clearAllLocalSnapshots();
     // A wipe ends the demo session too: the demo dataset is device data,
     // and leaving it behind would show Alex as signed in with nothing left.
     exitDemoSession();
-    toast.success("All data erased from this device — your cloud copy was kept");
+    if (await eraseLocalCopies()) {
+      toast.success("All data erased from this device — your cloud copy was kept");
+    }
   };
   const eraseEverywhere = async () => {
     try {
@@ -586,10 +602,15 @@ function SettingsPage() {
       toast.error("Could not erase the cloud copy — nothing on this device was erased");
       return;
     }
+    // Skip the first auto-push after the wipe: the cloud copy is the
+    // empty erase revision, and nothing local may be captured into it
+    // before the local copies below are confirmed gone.
+    pauseAutoPush();
     resetAll();
-    void clearAllLocalSnapshots();
     exitDemoSession();
-    toast.success("All data erased, including your cloud copy");
+    if (await eraseLocalCopies()) {
+      toast.success("All data erased, including your cloud copy");
+    }
   };
 
   // Re-measure whenever the sizeable parts of the state change.
@@ -1945,7 +1966,11 @@ function SettingsPage() {
             <AlertDialogCancel>Keep my data</AlertDialogCancel>
             {hasCloudCopy ? (
               <>
-                <AlertDialogAction onClick={eraseThisDeviceOnly}>
+                <AlertDialogAction
+                  onClick={() => {
+                    void eraseThisDeviceOnly();
+                  }}
+                >
                   Erase this device only
                 </AlertDialogAction>
                 <AlertDialogAction
@@ -1962,9 +1987,10 @@ function SettingsPage() {
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 onClick={() => {
                   resetAll();
-                  void clearAllLocalSnapshots();
                   exitDemoSession();
-                  toast.success("All data erased");
+                  void eraseLocalCopies().then((ok) => {
+                    if (ok) toast.success("All data erased");
+                  });
                 }}
               >
                 Erase everything

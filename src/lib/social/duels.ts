@@ -25,12 +25,7 @@ import {
 } from "./social-client";
 import { decideDuelWinner, isDuelExpired, rematchSeed, type DuelSide } from "./duel-scoring";
 import { areFriends } from "./friendships";
-import {
-  demoGetDuel,
-  demoGetHeadToHead,
-  demoListMyDuels,
-  isDemoSocialActive,
-} from "./demo-social";
+import { demoGetDuel, demoGetHeadToHead, demoListMyDuels, isDemoSocialActive } from "./demo-social";
 import type { Duel, DuelResult } from "./types";
 import type { TablesUpdate } from "@/integrations/supabase/types";
 
@@ -91,9 +86,7 @@ export async function createDuel(input: {
  */
 export function isStuckDuel(duel: Duel): boolean {
   return (
-    duel.status === "active" &&
-    duel.challenger_score !== null &&
-    duel.challenged_score !== null
+    duel.status === "active" && duel.challenger_score !== null && duel.challenged_score !== null
   );
 }
 
@@ -134,12 +127,7 @@ export async function repairStuckDuel(duel: Duel): Promise<SocialResult<Duel>> {
           ? duel.challenged_id
           : null,
   };
-  const updated = await client
-    .from("duels")
-    .update(patch)
-    .eq("id", duel.id)
-    .select("*")
-    .single();
+  const updated = await client.from("duels").update(patch).eq("id", duel.id).select("*").single();
   const wrapped = wrapQuery(updated, "Could not complete the duel.") as SocialResult<Duel>;
   if (!wrapped.ok) return wrapped;
   return { ok: true, data: { ...wrapped.data, ...patch } };
@@ -207,7 +195,7 @@ export async function submitDuelResult(
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
 
   // First read: get current duel state
-  let current = await getDuel(duelId);
+  const current = await getDuel(duelId);
   if (!current.ok) return current;
   let duel = current.data;
 
@@ -226,11 +214,21 @@ export async function submitDuelResult(
     const challengerResult =
       side === "challenger"
         ? result
-        : toDuelResult(d.challenger_score, d.challenger_time_ms, d.challenger_hints_used, d.question_count);
+        : toDuelResult(
+            d.challenger_score,
+            d.challenger_time_ms,
+            d.challenger_hints_used,
+            d.question_count,
+          );
     const challengedResult =
       side === "challenged"
         ? result
-        : toDuelResult(d.challenged_score, d.challenged_time_ms, d.challenged_hints_used, d.question_count);
+        : toDuelResult(
+            d.challenged_score,
+            d.challenged_time_ms,
+            d.challenged_hints_used,
+            d.question_count,
+          );
     return { challengerResult, challengedResult };
   };
 
@@ -289,12 +287,7 @@ export async function submitDuelResult(
         }
       : { ...sidePatch, status: "active" as const };
 
-  const updated = await client
-    .from("duels")
-    .update(patch)
-    .eq("id", duelId)
-    .select("*")
-    .single();
+  const updated = await client.from("duels").update(patch).eq("id", duelId).select("*").single();
   const wrapped = wrapQuery(updated, "Could not save the duel result.") as SocialResult<Duel>;
   if (!wrapped.ok) return wrapped;
   // The update just wrote exactly these fields; merge them onto the

@@ -64,12 +64,12 @@ The same codebase ships as a [Tauri](https://tauri.app) desktop app and an Andro
 
 Platform floors:
 
-| Platform | Minimum |
-| --- | --- |
-| Windows | Windows 10 (1803+) |
-| Linux | Ubuntu 24.04 / Debian 13 |
-| macOS | macOS 11 Big Sur |
-| Android | Android 7.0 (API 24) |
+| Platform | Minimum                  |
+| -------- | ------------------------ |
+| Windows  | Windows 10 (1803+)       |
+| Linux    | Ubuntu 24.04 / Debian 13 |
+| macOS    | macOS 11 Big Sur         |
+| Android  | Android 7.0 (API 24)     |
 
 Building the desktop app needs the Rust toolchain plus your platform's build tools (on Windows, the Visual Studio C++ workload):
 

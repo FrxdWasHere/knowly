@@ -241,8 +241,7 @@ export function normalizeCustomPaperSize(value: unknown): CustomPaperSize {
   // The default size is declared in millimetres; a corrupt side in an
   // inch save must fall back to the same physical side in inches, not
   // to the raw millimetre number read as inches (210in of sheet).
-  const fallbackSide = (mm: number) =>
-    unit === "in" ? Math.round((mm / 25.4) * 100) / 100 : mm;
+  const fallbackSide = (mm: number) => (unit === "in" ? Math.round((mm / 25.4) * 100) / 100 : mm);
   return {
     width: round(raw.width, fallbackSide(fallback.width)),
     height: round(raw.height, fallbackSide(fallback.height)),
@@ -272,9 +271,7 @@ export function getPaperDims(
           const size = PAPER_DIMS[paper] ?? PAPER_DIMS.a4;
           return { width: size.w, height: size.h };
         })();
-  return orientation === "landscape"
-    ? { width: dims.height, height: dims.width }
-    : dims;
+  return orientation === "landscape" ? { width: dims.height, height: dims.width } : dims;
 }
 
 /**
@@ -299,10 +296,7 @@ export function normalizePrintMarginSideMm(value: unknown, fallback: number): nu
   // exactly (12.7mm is 48px — whole-millimetre rounding would make it
   // 13mm / 49px and shift every old print by a pixel).
   const rounded = Math.round(value * 10) / 10;
-  return Math.min(
-    PRINT_MARGIN_SIDE_MAX_MM,
-    Math.max(PRINT_MARGIN_SIDE_MIN_MM, rounded),
-  );
+  return Math.min(PRINT_MARGIN_SIDE_MAX_MM, Math.max(PRINT_MARGIN_SIDE_MIN_MM, rounded));
 }
 
 /**
@@ -542,10 +536,7 @@ export function printFontPx(fontScale: PaperFontScale, fontSizePt?: number): num
  * Exam body size in px: a chosen point size wins outright, otherwise the
  * historic mapping (12 / 13 / 15px) applies unchanged.
  */
-export function examFontPx(
-  fontSize: ExamOptions["fontSize"],
-  fontSizePt?: number,
-): number {
+export function examFontPx(fontSize: ExamOptions["fontSize"], fontSizePt?: number): number {
   const pt = normalizeFontSizePt(fontSizePt);
   if (pt !== undefined) return fontPtToPx(pt);
   if (fontSize === "small") return 12;

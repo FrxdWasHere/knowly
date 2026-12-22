@@ -60,9 +60,7 @@ describe("resolveDocxExamAppearance", () => {
 
   it("docxBodyFontSizeHalfPoints keeps the old mapping without a point size", () => {
     // Backward compat: an old save exports byte-identically to before.
-    expect(docxBodyFontSizeHalfPoints("small")).toBe(
-      DOCX_FONT_SIZE_HALF_POINTS.small,
-    );
+    expect(docxBodyFontSizeHalfPoints("small")).toBe(DOCX_FONT_SIZE_HALF_POINTS.small);
     expect(docxBodyFontSizeHalfPoints("normal")).toBe(20);
     expect(docxBodyFontSizeHalfPoints("large")).toBe(22);
     expect(docxBodyFontSizeHalfPoints("normal", undefined)).toBe(20);
@@ -125,25 +123,20 @@ describe("resolveDocxExamAppearance", () => {
     expect(appearance.fontSizeHalfPoints).toBe(wordSize);
   });
 
-  it.each([
-    "default",
-    "classic",
-    "serif",
-    "sans",
-    "rounded",
-    "mono",
-    "handwritten",
-  ] as const)("maps the %s font selection to Calibri — the only Word font", (fontFamily) => {
-    const appearance = resolveDocxExamAppearance(
-      {
-        fontFamily,
-        fontSize: "normal",
-      },
-      defaultCoursePrintOptions,
-    );
+  it.each(["default", "classic", "serif", "sans", "rounded", "mono", "handwritten"] as const)(
+    "maps the %s font selection to Calibri — the only Word font",
+    (fontFamily) => {
+      const appearance = resolveDocxExamAppearance(
+        {
+          fontFamily,
+          fontSize: "normal",
+        },
+        defaultCoursePrintOptions,
+      );
 
-    expect(appearance.fontFamily).toBe("Calibri");
-  });
+      expect(appearance.fontFamily).toBe("Calibri");
+    },
+  );
 
   it("uses the same number and option label formats as the paper preview", () => {
     expect(examQuestionLabel(0, "dot")).toBe("1.");

@@ -294,11 +294,13 @@ describe("sendFriendRequest — declined revival (Item 12)", () => {
     const result = await sendFriendRequest("user-b");
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.data.status).toBe("pending");
-    expect(hasCall(lastBuilder!, "insert", {
-      requester_id: "user-a",
-      addressee_id: "user-b",
-      status: "pending",
-    })).toBe(true);
+    expect(
+      hasCall(lastBuilder!, "insert", {
+        requester_id: "user-a",
+        addressee_id: "user-b",
+        status: "pending",
+      }),
+    ).toBe(true);
   });
 });
 
@@ -314,10 +316,7 @@ describe("listBlocked / unblockUser (Item 61)", () => {
     if (result.ok) expect(result.data).toEqual([blocked]);
     expect(hasCall(b, "eq", "status", "blocked")).toBe(true);
     expect(
-      b.calls.some(
-        ([m, arg]) =>
-          m === "or" && typeof arg === "string" && arg.includes("user-a"),
-      ),
+      b.calls.some(([m, arg]) => m === "or" && typeof arg === "string" && arg.includes("user-a")),
     ).toBe(true);
   });
 

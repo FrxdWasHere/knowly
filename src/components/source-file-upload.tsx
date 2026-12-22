@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 /**
  * SourceFileUploadProps - Props for the source file upload component
@@ -41,7 +42,7 @@ export function SourceFileUpload({
       const supportedFiles = newFiles.filter((file) => isSupportedFileType(file.type, file.name));
 
       if (supportedFiles.length === 0) {
-        alert(
+        toast.error(
           "No supported files found. Please upload TXT, MD, PDF, DOCX, PPTX, RTF, or HTML files.",
         );
         return;
@@ -53,7 +54,7 @@ export function SourceFileUpload({
       const remaining = supportedFiles.length - allowedFiles.length;
 
       if (remaining > 0) {
-        alert(
+        toast.error(
           `Too many files. Only ${maxFiles} files are allowed. ${remaining} files were skipped.`,
         );
       }

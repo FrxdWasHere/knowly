@@ -433,9 +433,7 @@ export function createViewerModuleCopy(
       if (block.title) activityBlock.title = block.title;
       return activityBlock;
     }
-    const type: CourseBlock["type"] = (
-      knownBlockTypes as readonly string[]
-    ).includes(block.type)
+    const type: CourseBlock["type"] = (knownBlockTypes as readonly string[]).includes(block.type)
       ? (block.type as CourseBlock["type"])
       : "markdown";
     const copied: CourseBlock = { id: block.id, type };
@@ -488,7 +486,10 @@ export function createViewerModuleCopy(
       objectives:
         resource.payload.objectives ??
         (resource.payload.description
-          ? resource.payload.description.split("\n").map((s) => s.trim()).filter(Boolean)
+          ? resource.payload.description
+              .split("\n")
+              .map((s) => s.trim())
+              .filter(Boolean)
           : []),
       blocks,
       questions: validQuestions,

@@ -239,11 +239,7 @@ describe("listThreads (Item 70)", () => {
       if (table === "chat_thread_members") {
         // First call: my memberships; second: members of the listed threads.
         const first = fromCalls.filter((t) => t === "chat_thread_members").length === 1;
-        return chain(
-          singleResult(
-            first ? [{ thread_id: "thread-1" }] : [MEMBER_ROW],
-          ),
-        );
+        return chain(singleResult(first ? [{ thread_id: "thread-1" }] : [MEMBER_ROW]));
       }
       if (table === "chat_threads") return chain(singleResult([THREAD_ROW]));
       if (table === "chat_messages") return chain(singleResult(legacyMessages));
@@ -457,9 +453,7 @@ describe("subscribeToThread delete handling (Item 62)", () => {
     const channel = fakeChannel();
     mocks.client.channel = vi.fn(() => channel);
     // getThreadMessages: select -> eq -> order -> limit resolves the fresh list.
-    mocks.client.from = vi.fn(() =>
-      chain(singleResult([{ ...MSG_ROW, id: "msg-1" }])),
-    );
+    mocks.client.from = vi.fn(() => chain(singleResult([{ ...MSG_ROW, id: "msg-1" }])));
     const current = [
       { ...MSG_ROW, id: "msg-1" },
       { ...MSG_ROW, id: "msg-3", sender_id: "user-b" }, // deleted elsewhere, absent from fetch
@@ -502,18 +496,37 @@ describe("getThreadMessages (Item 71)", () => {
   class Builder {
     calls: [string, ...unknown[]][] = [];
     resolveWith: { data: unknown; error: unknown } = { data: [], error: null };
-    select(...args: unknown[]) { this.calls.push(["select", ...args]); return this; }
-    eq(...args: unknown[]) { this.calls.push(["eq", ...args]); return this; }
-    order(...args: unknown[]) { this.calls.push(["order", ...args]); return this; }
-    limit(...args: unknown[]) { this.calls.push(["limit", ...args]); return this; }
-    lt(...args: unknown[]) { this.calls.push(["lt", ...args]); return this; }
+    select(...args: unknown[]) {
+      this.calls.push(["select", ...args]);
+      return this;
+    }
+    eq(...args: unknown[]) {
+      this.calls.push(["eq", ...args]);
+      return this;
+    }
+    order(...args: unknown[]) {
+      this.calls.push(["order", ...args]);
+      return this;
+    }
+    limit(...args: unknown[]) {
+      this.calls.push(["limit", ...args]);
+      return this;
+    }
+    lt(...args: unknown[]) {
+      this.calls.push(["lt", ...args]);
+      return this;
+    }
     then(onF: (v: { data: unknown; error: unknown }) => unknown, onR?: (e: unknown) => unknown) {
       return Promise.resolve(this.resolveWith).then(onF, onR);
     }
   }
 
   const msg = (id: string, created_at: string) => ({
-    id, thread_id: "thread-1", sender_id: "user-a", body: id, created_at,
+    id,
+    thread_id: "thread-1",
+    sender_id: "user-a",
+    body: id,
+    created_at,
   });
 
   function mockMessages(rows: unknown[]) {

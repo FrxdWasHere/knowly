@@ -346,7 +346,9 @@ describe("buildCourseQuizSession (#25)", () => {
       { lessonId: "lesson-1", questionId: "q1", correct: true, grade: "good" },
       { lessonId: "lesson-2", questionId: "q2", correct: true, grade: "good" },
     ]);
-    expect(session.moduleRecords).toEqual([{ moduleId: "module-1", questionId: "q3", correct: false }]);
+    expect(session.moduleRecords).toEqual([
+      { moduleId: "module-1", questionId: "q3", correct: false },
+    ]);
     // q4 is a final-exam question: no lesson or module to record into.
     expect(session.lessonRecords.map((r) => r.questionId)).not.toContain("q4");
     expect(session.moduleRecords.map((r) => r.questionId)).not.toContain("q4");
@@ -420,11 +422,7 @@ describe("activity decks (#130)", () => {
     course.modules[0].lessons[0].blocks = [
       { id: "b1", type: "activity", markdown: "deck-activity" },
     ];
-    expect(linkedDeckIdsForCourse(course).sort()).toEqual([
-      "deck-a",
-      "deck-activity",
-      "deck-b",
-    ]);
+    expect(linkedDeckIdsForCourse(course).sort()).toEqual(["deck-a", "deck-activity", "deck-b"]);
   });
 });
 

@@ -89,9 +89,7 @@ describe("print persistence", () => {
     await vi.waitFor(() =>
       expect(idbValues.get(STORAGE_KEY_COURSE_PRINT)).toContain('"paper":"a3"'),
     );
-    expect(localValues.get(STORAGE_KEY_COURSE_PRINT)).toBe(
-      idbValues.get(STORAGE_KEY_COURSE_PRINT),
-    );
+    expect(localValues.get(STORAGE_KEY_COURSE_PRINT)).toBe(idbValues.get(STORAGE_KEY_COURSE_PRINT));
   });
 
   it("a typed module extra page survives reload, and clearing removes both copies", async () => {

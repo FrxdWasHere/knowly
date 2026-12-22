@@ -10,8 +10,7 @@ const mocks = vi.hoisted(() => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   client: null as any,
   auth: { ok: true, userId: "user-a" } as
-    | { ok: true; userId: string }
-    | { ok: false; error: "signed-out"; message: string },
+    { ok: true; userId: string } | { ok: false; error: "signed-out"; message: string },
 }));
 
 vi.mock("./social-client", () => {
@@ -33,8 +32,7 @@ const friendMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("./friendships", () => ({
-  areFriends: (_id: string) =>
-    Promise.resolve({ ok: true, data: friendMocks.areFriends }),
+  areFriends: (_id: string) => Promise.resolve({ ok: true, data: friendMocks.areFriends }),
 }));
 
 import { createStreakRace } from "./streak-races";
@@ -43,9 +41,18 @@ import { createStreakRace } from "./streak-races";
 class Builder {
   calls: [string, ...unknown[]][] = [];
   resolveWith: { data: unknown; error: unknown } = { data: null, error: null };
-  select(...args: unknown[]) { this.calls.push(["select", ...args]); return this; }
-  insert(...args: unknown[]) { this.calls.push(["insert", ...args]); return this; }
-  single(...args: unknown[]) { this.calls.push(["single", ...args]); return this; }
+  select(...args: unknown[]) {
+    this.calls.push(["select", ...args]);
+    return this;
+  }
+  insert(...args: unknown[]) {
+    this.calls.push(["insert", ...args]);
+    return this;
+  }
+  single(...args: unknown[]) {
+    this.calls.push(["single", ...args]);
+    return this;
+  }
   then(
     onFulfilled: (v: { data: unknown; error: unknown }) => unknown,
     onRejected?: (e: unknown) => unknown,

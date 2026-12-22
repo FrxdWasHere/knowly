@@ -41,7 +41,6 @@ export function ChatLinkPreview({ preview }: { preview: LinkPreview }) {
       className="hover-lift mt-2 flex max-w-md gap-4 overflow-hidden rounded-[20px] border border-border bg-surface text-left shadow-sheet transition-paper hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-primary"
     >
       {imageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={imageUrl}
           referrerPolicy="no-referrer"

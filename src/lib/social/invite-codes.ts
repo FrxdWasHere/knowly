@@ -52,9 +52,7 @@ export function formatInviteCode(code: string): string {
   return `${normalized.slice(0, 3)}-${normalized.slice(3)}`;
 }
 
-export type InviteCodeValidation =
-  | { ok: true; normalized: string }
-  | { ok: false; error: string };
+export type InviteCodeValidation = { ok: true; normalized: string } | { ok: false; error: string };
 
 export function validateInviteCode(raw: string): InviteCodeValidation {
   const normalized = normalizeInviteCode(raw);

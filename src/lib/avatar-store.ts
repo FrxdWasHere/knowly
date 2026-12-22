@@ -98,7 +98,9 @@ export async function fileToAvatarDataUrl(file: File): Promise<string> {
   // Max 2 MB for avatar (much smaller than wallpaper)
   const MAX_SIZE = 2 * 1024 * 1024;
   if (file.size > MAX_SIZE) {
-    throw new Error(`Avatar image must be smaller than 2 MB (yours is ${(file.size / 1024 / 1024).toFixed(1)} MB)`);
+    throw new Error(
+      `Avatar image must be smaller than 2 MB (yours is ${(file.size / 1024 / 1024).toFixed(1)} MB)`,
+    );
   }
 
   return new Promise((resolve, reject) => {

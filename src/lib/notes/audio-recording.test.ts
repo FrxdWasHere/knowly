@@ -47,9 +47,7 @@ describe("recording caps", () => {
 
 describe("notebook route wires the caps in", () => {
   const route = readFileSync(
-    fileURLToPath(
-      new URL("../../routes/_authenticated/notes.$notebookId.tsx", import.meta.url),
-    ),
+    fileURLToPath(new URL("../../routes/_authenticated/notes.$notebookId.tsx", import.meta.url)),
     "utf8",
   );
 
