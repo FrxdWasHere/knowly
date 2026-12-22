@@ -43,6 +43,10 @@ export function VoiceNoteRecorder({
   const startedAtRef = useRef(0);
   const timerRef = useRef<number | null>(null);
   const blobRef = useRef<Blob | null>(null);
+  // Mirrors previewUrl for the unmount cleanup: the effect below runs once,
+  // so reading the state there would always see the initial null and leak
+  // the object URL.
+  const previewUrlRef = useRef<string | null>(null);
 
   const stopTracks = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -56,7 +60,8 @@ export function VoiceNoteRecorder({
   useEffect(
     () => () => {
       stopTracks();
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -105,7 +110,9 @@ export function VoiceNoteRecorder({
       const durationMs = Date.now() - startedAtRef.current;
       setElapsedMs(durationMs);
       stopTracks();
-      setPreviewUrl(URL.createObjectURL(blob));
+      const url = URL.createObjectURL(blob);
+      previewUrlRef.current = url;
+      setPreviewUrl(url);
       setState("review");
     };
     recorderRef.current = recorder;
@@ -129,7 +136,8 @@ export function VoiceNoteRecorder({
 
   const discard = () => {
     blobRef.current = null;
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    previewUrlRef.current = null;
     setPreviewUrl(null);
     setElapsedMs(0);
     setState("idle");
