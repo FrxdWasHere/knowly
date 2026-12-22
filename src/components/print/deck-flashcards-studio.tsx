@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Ruler,
   Scissors,
+  Shuffle,
   Type,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -46,7 +47,10 @@ import {
   defaultDuplexFlipFor,
   flashcardFontPx,
   flashcardFontPxForCardMm,
+  flashcardSelectionFromOptions,
+  flashcardSelectionPool,
   flashcardSheetCount,
+  normalizeFlashcardSelection,
   isMultiCard,
   multiCardCountWasClamped,
   multiCardSheetDims,
@@ -58,6 +62,7 @@ import {
   STORAGE_KEY_DECK_FLASHCARDS_PRINT,
   STORAGE_KEY_DECK_FLASHCARDS_PRINT_V1,
   type DeckFlashcardsOptions,
+  type FlashcardSelectionMode,
   type FlashcardSidesOption,
   type FlashcardSubset,
 } from "@/components/print/deck-flashcards";
@@ -68,6 +73,8 @@ import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
 import { normalizePrintImageDpi } from "@/lib/print-rasterize";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { PopoutButton } from "@/components/popout-button";
 import { Switch } from "@/components/ui/switch";
 import type { Deck, QuestionType } from "@/lib/types";
@@ -103,6 +110,66 @@ const SIDES_OPTIONS: { id: FlashcardSidesOption; label: string }[] = [
   { id: "back", label: "Backs only" },
 ];
 
+const SELECTION_OPTIONS: { id: FlashcardSelectionMode; label: string }[] = [
+  { id: "all", label: "All of them" },
+  { id: "random", label: "Random subset" },
+  { id: "range", label: "Card range" },
+];
+
+/**
+ * A clamped whole-number field that keeps the typed draft while
+ * editing (so "15" can be typed over "1") and commits only values
+ * inside 1..max; blur falls back to the committed value.
+ */
+function SelectionNumberInput({
+  id,
+  label,
+  value,
+  max,
+  describedBy,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  max: number;
+  describedBy?: string;
+  disabled?: boolean;
+  onChange: (n: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className="text-xs">
+        {label}
+      </Label>
+      <Input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={Math.max(1, max)}
+        step={1}
+        value={draft ?? String(value)}
+        disabled={disabled}
+        aria-describedby={describedBy}
+        onChange={(e) => {
+          const raw = e.target.value;
+          setDraft(raw);
+          if (raw.trim() === "") return;
+          const parsed = Number(raw);
+          if (Number.isFinite(parsed)) {
+            onChange(Math.min(Math.max(1, max), Math.max(1, Math.floor(parsed))));
+          }
+        }}
+        onBlur={() => setDraft(null)}
+        className="min-h-11 font-mono tabular-nums"
+      />
+    </div>
+  );
+}
+
 function Chip({
   active,
   onClick,
@@ -122,6 +189,7 @@ function Chip({
       title={sub}
       onClick={onClick}
       disabled={disabled}
+      aria-pressed={active}
       className={cn(
         "press min-h-11 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-paper",
         active
@@ -349,6 +417,28 @@ export function parseDeckFlashcardsOptions(raw: string | null): DeckFlashcardsOp
         (questionTypes as readonly string[]).includes(save.typeFilter as string)
           ? (save.typeFilter as DeckFlashcardsOptions["typeFilter"])
           : defaults.typeFilter,
+      // Selection numbers are validated against the actual pool at
+      // print time (deck sizes differ); here they only need to be
+      // sane positive integers, and the seed a bounded string.
+      selectionMode: SELECTION_OPTIONS.some((mode) => mode.id === save.selectionMode)
+        ? (save.selectionMode as FlashcardSelectionMode)
+        : defaults.selectionMode,
+      selectionCount:
+        typeof save.selectionCount === "number" && Number.isFinite(save.selectionCount)
+          ? Math.max(1, Math.floor(save.selectionCount))
+          : defaults.selectionCount,
+      selectionStart:
+        typeof save.selectionStart === "number" && Number.isFinite(save.selectionStart)
+          ? Math.max(1, Math.floor(save.selectionStart))
+          : defaults.selectionStart,
+      selectionEnd:
+        typeof save.selectionEnd === "number" && Number.isFinite(save.selectionEnd)
+          ? Math.max(1, Math.floor(save.selectionEnd))
+          : defaults.selectionEnd,
+      selectionSeed:
+        typeof save.selectionSeed === "string" && save.selectionSeed.length > 0
+          ? save.selectionSeed.slice(0, 128)
+          : undefined,
       sides: SIDES_OPTIONS.some((side) => side.id === save.sides)
         ? (save.sides as FlashcardSidesOption)
         : defaults.sides,
@@ -548,8 +638,12 @@ export function DeckFlashcardsStudio({
   const [imagePages, setImagePages] = useState<(string | null)[] | null>(null);
   const studioRef = useRef<HTMLDivElement | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
+  /** Screen-reader confirmation for Redraw, whose visible hint text
+   * does not change when only the seed does. */
+  const [drawAnnouncement, setDrawAnnouncement] = useState("");
   const [vectorWorking, setVectorWorking] = useState(false);
   const [vectorProgress, setVectorProgress] = useState<string | null>(null);
+  const vectorAbortRef = useRef<AbortController | null>(null);
   /**
    * Print run token: every raster run captures the current value, and
    * anything that would make its pages stale — an options or deck
@@ -720,35 +814,57 @@ export function DeckFlashcardsStudio({
   // Feature 129 — editable Word cards: same subset / face filter as the
   // print preview, front and back as table columns with dashed cut borders.
 
-  // Vector PDF: text drawn directly, no DOM/raster — spools in
-  // seconds where browser print of dense sheets crawls. Refuses
-  // decks the core font would garble (symbols/LaTeX) instead.
+  // Vector PDF: text drawn directly, no DOM layout — spools in
+  // seconds where browser print of dense sheets crawls. Edge cases
+  // (symbols, LaTeX, scripts, emoji, images, long faces) are handled
+  // per face and reported in the result notice, never refused.
   const handleExportVectorPdf = async () => {
     if (vectorWorking) return;
-    const sheets = buildFlashcardSheets(deck, options);
-    const { exportFlashcardsVectorPdf, vectorPdfEligibility } =
-      await import("@/lib/flashcard-vector-pdf");
-    const eligibility = vectorPdfEligibility(sheets);
-    if (!eligibility.ok) {
-      toast.error(eligibility.reason);
-      return;
-    }
     setVectorWorking(true);
+    const sheets = buildFlashcardSheets(deck, options);
+    const controller = new AbortController();
+    vectorAbortRef.current = controller;
     try {
+      const { exportFlashcardsVectorPdf } = await import("@/lib/flashcard-vector-pdf");
       const result = await exportFlashcardsVectorPdf({
         deckTitle: deck.title,
         sheets,
-        sheetWmm: dims.width * (25.4 / 96),
-        sheetHmm: dims.height * (25.4 / 96),
+        // Exact nominal mm, not px-rounded dims (A4 must be 210x297,
+        // not 210.08x297.13, or printers scale-to-fit and duplex
+        // registration shifts).
+        ...(() => {
+          const mm = paperDimsMm(
+            multi ? normalizeFlashcardsPaper(options.sheetPaper ?? "a4") : paper,
+            options.orientation ?? "portrait",
+            options.customPaper,
+          );
+          return { sheetWmm: mm.widthMm, sheetHmm: mm.heightMm };
+        })(),
+        marginsMm: multi
+          ? resolveMultiCardMargins(options)
+          : resolvePrintMargins(options.margins, options.marginMm, PRINT_MARGIN_DEFAULT_MM),
+        fontSizePt: flashcardFontPx(paper, options.fontScale, options.fontSizePt) * (72 / 96),
+        cutGuides: options.cutGuides,
+        signal: controller.signal,
         onProgress: (done, total) => setVectorProgress(`Building PDF… ${done}/${total} sheets`),
       });
+      if (result.download === "cancelled") {
+        toast.info("Vector PDF share cancelled — nothing was saved.");
+        return;
+      }
       toast.success(
-        `Vector PDF ready: ${result.pages} pages, ${Math.max(1, Math.round(result.bytes / 1024))} KB. Print at 100% / actual size.`,
+        `Vector PDF ready: ${result.pages} pages, ${Math.max(1, Math.round(result.bytes / 1024))} KB. Print at 100% / actual size.` +
+          (result.notice ? ` Note: ${result.notice}.` : ""),
       );
     } catch (error) {
-      console.error("Vector PDF export failed:", error);
-      toast.error("Couldn't build the vector PDF — Print / Save as PDF still works.");
+      if (error instanceof DOMException && error.name === "AbortError") {
+        toast.info("Vector PDF cancelled — nothing was downloaded.");
+      } else {
+        console.error("Vector PDF export failed:", error);
+        toast.error("Couldn't build the vector PDF — Print / Save as PDF still works.");
+      }
     } finally {
+      vectorAbortRef.current = null;
       setVectorWorking(false);
       setVectorProgress(null);
     }
@@ -931,6 +1047,19 @@ export function DeckFlashcardsStudio({
     () => flashcardSheetCount(deck, { ...options, paper }, renderNow),
     [deck, options, paper, renderNow],
   );
+  // The pool the selection draws from, and the selection clamped to
+  // it — the numbers the controls show are the numbers that print,
+  // even when a saved count outgrows this deck.
+  const selectionPoolSize = useMemo(
+    () =>
+      flashcardSelectionPool(deck, options.subset ?? "all", options.typeFilter ?? "all", renderNow)
+        .length,
+    [deck, options.subset, options.typeFilter, renderNow],
+  );
+  const selection = normalizeFlashcardSelection(
+    flashcardSelectionFromOptions(options),
+    selectionPoolSize,
+  );
 
   /**
    * Everything about the deck and filter that changes the rendered
@@ -953,10 +1082,27 @@ export function DeckFlashcardsStudio({
         options.subset ?? "all",
         options.sides ?? "both",
         options.typeFilter ?? "all",
+        options.selectionMode ?? "all",
+        options.selectionCount,
+        options.selectionStart,
+        options.selectionEnd,
+        options.selectionSeed,
         filteredCards,
         filteredSheets,
       ]),
-    [deck, options.subset, options.sides, options.typeFilter, filteredCards, filteredSheets],
+    [
+      deck,
+      options.subset,
+      options.sides,
+      options.typeFilter,
+      options.selectionMode,
+      options.selectionCount,
+      options.selectionStart,
+      options.selectionEnd,
+      options.selectionSeed,
+      filteredCards,
+      filteredSheets,
+    ],
   );
 
   useEffect(() => {
@@ -1047,6 +1193,11 @@ export function DeckFlashcardsStudio({
                 {rasterizing && (
                   <Button variant="outline" onClick={cancelRasterizing}>
                     Cancel flattening
+                  </Button>
+                )}
+                {vectorWorking && (
+                  <Button variant="outline" onClick={() => vectorAbortRef.current?.abort()}>
+                    Cancel PDF
                   </Button>
                 )}
                 <Button
@@ -1474,6 +1625,118 @@ export function DeckFlashcardsStudio({
                     Print a small targeted set — the cards due today, the ones you keep missing, or
                     one question type — instead of the whole deck.
                   </p>
+                  <div
+                    role="group"
+                    aria-labelledby="flashcard-selection-label"
+                    className="mt-4 border-t border-border pt-4"
+                  >
+                    <p id="flashcard-selection-label" className="eyebrow">
+                      How many
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {SELECTION_OPTIONS.map((mode) => (
+                        <Chip
+                          key={mode.id}
+                          active={selection.mode === mode.id}
+                          onClick={() =>
+                            patch({
+                              selectionMode: mode.id,
+                              // First random pick mints the draw seed, so
+                              // the set on screen is the set that prints.
+                              ...(mode.id === "random" && !options.selectionSeed
+                                ? {
+                                    selectionSeed: `draw-${Date.now().toString(36)}-${Math.floor(
+                                      Math.random() * 1e9,
+                                    ).toString(36)}`,
+                                  }
+                                : {}),
+                            })
+                          }
+                          label={mode.label}
+                        />
+                      ))}
+                    </div>
+                    {selection.mode === "random" && (
+                      <div className="mt-3 flex flex-wrap items-end gap-2">
+                        <div className="w-28">
+                          <SelectionNumberInput
+                            id="flashcard-selection-count"
+                            label="Cards to draw"
+                            value={selection.count}
+                            max={selectionPoolSize}
+                            disabled={selectionPoolSize === 0}
+                            describedBy="flashcard-selection-hint"
+                            onChange={(selectionCount) => patch({ selectionCount })}
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-11"
+                          disabled={selectionPoolSize === 0}
+                          onClick={() => {
+                            patch({
+                              selectionSeed: `draw-${Date.now().toString(36)}-${Math.floor(
+                                Math.random() * 1e9,
+                              ).toString(36)}`,
+                            });
+                            setDrawAnnouncement(
+                              `New random draw of ${selection.count} card${selection.count === 1 ? "" : "s"}.`,
+                            );
+                          }}
+                        >
+                          <Shuffle /> Redraw
+                        </Button>
+                        <span role="status" className="sr-only">
+                          {drawAnnouncement}
+                        </span>
+                      </div>
+                    )}
+                    {selection.mode === "range" && (
+                      <div className="mt-3 flex flex-wrap items-end gap-2">
+                        <div className="w-28">
+                          <SelectionNumberInput
+                            id="flashcard-selection-start"
+                            label="From card"
+                            value={Math.min(
+                              Math.max(1, selectionPoolSize),
+                              Math.max(1, options.selectionStart ?? 1),
+                            )}
+                            max={selectionPoolSize}
+                            disabled={selectionPoolSize === 0}
+                            describedBy="flashcard-selection-hint"
+                            onChange={(selectionStart) => patch({ selectionStart })}
+                          />
+                        </div>
+                        <div className="w-28">
+                          <SelectionNumberInput
+                            id="flashcard-selection-end"
+                            label="To card"
+                            value={Math.min(
+                              Math.max(1, selectionPoolSize),
+                              Math.max(1, options.selectionEnd ?? 20),
+                            )}
+                            max={selectionPoolSize}
+                            disabled={selectionPoolSize === 0}
+                            describedBy="flashcard-selection-hint"
+                            onChange={(selectionEnd) => patch({ selectionEnd })}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {selection.mode !== "all" && (
+                      <p
+                        id="flashcard-selection-hint"
+                        className="mt-2 text-[11px] leading-4 text-muted-foreground"
+                      >
+                        {selectionPoolSize === 0
+                          ? "No cards match the filters above, so there is nothing to draw from yet."
+                          : selection.mode === "random"
+                            ? `${selection.count} of the ${selectionPoolSize} card${selectionPoolSize === 1 ? "" : "s"} above, drawn at random. The preview is the exact set that prints — Redraw for a different draw.`
+                            : `Cards ${selection.start} to ${selection.end} of the ${selectionPoolSize} above, in deck order.`}
+                      </p>
+                    )}
+                  </div>
                 </OptionGroup>
 
                 <OptionGroup
