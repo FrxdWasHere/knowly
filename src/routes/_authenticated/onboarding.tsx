@@ -1791,6 +1791,7 @@ function Onboarding() {
                           </Label>
                           <input
                             type="range"
+                            aria-label={`Daily goal in questions, currently ${settings.dailyGoal}`}
                             min={5}
                             max={200}
                             step={5}

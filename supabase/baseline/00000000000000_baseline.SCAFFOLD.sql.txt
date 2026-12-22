@@ -1,0 +1,53 @@
+-- Knowly baseline migration SCAFFOLD — NOT RUNNABLE, DO NOT APPLY.
+-- Lives outside supabase/migrations/ on purpose. Fill every section from
+-- the owner-run private schema dump (see docs/supabase-baseline-prep.md),
+-- review like code (no secrets, no data rows, no project identifiers),
+-- rename to a timestamped migration, and verify on an empty scratch DB
+-- before committing. Object lists below are repo-provable; definitions
+-- are not.
+
+-- 1. Extensions (from dump: pgcrypto / uuid-ossp / pg_trgm if present)
+
+-- 2. Tables the repo migrations never create (19). Column names are in
+--    src/integrations/supabase/types.ts; types/defaults/PK/FK/checks must
+--    come from the dump.
+--    profiles, friendships, duels, league_entries, streak_races,
+--    streak_race_days, study_rooms, study_room_members, live_rooms,
+--    live_room_players, published_decks, bulletin_posts, activity_events,
+--    chat_threads, chat_thread_members, chat_messages,
+--    chat_message_reactions, chat_reports, push_subscriptions
+--    (+ link_previews and the legacy decks/questions/question_state/
+--    quiz_results/sessions/user_progress/user_settings ONLY if the dump
+--    shows they still exist and something still needs them.)
+
+-- 3. Indexes not already created by 20261217090000_pack_pass_audit_fixes.sql
+
+-- 4. RLS: enable (and force?) row level security on every table above,
+--    then the exact policies from pg_policies. Helpers the policies call
+--    (are_friends, is_thread_member, ...) must be defined before use.
+
+-- 5. Helper + RPC functions (18 client RPCs; definitions from dump):
+--    lookup_profile_by_username, lookup_profile_by_invite_code,
+--    join_study_room_by_code, join_live_room_by_code, create_dm_thread,
+--    create_group_thread, add_group_member, remove_group_member,
+--    leave_group_thread, rename_group_thread, set_group_icon,
+--    delete_group_thread, edit_message, delete_message_for_me,
+--    set_message_pin, mark_thread_read, set_thread_muted,
+--    latest_chat_messages_for_threads
+--    Set search_path and security definer/invoker exactly as dumped;
+--    revoke/grant execute to match.
+
+-- 6. Triggers not already in repo migrations (set_updated_at etc.).
+--    Guard/rate-limit triggers already live in 20261213190000 and
+--    20261217090000 — do not duplicate them here.
+
+-- 7. Storage: knowly-images bucket definition (policies already in
+--    20261213200000). chat-attachments is fully in repo migrations.
+
+-- 8. Realtime publication (supabase_realtime) entries for:
+--    chat_messages, chat_message_reactions, chat_threads, friendships,
+--    live_rooms, live_room_players, study_rooms, study_room_members
+
+-- 9. After landing: regenerate src/integrations/supabase/types.ts with
+--    `supabase gen types`, and record the baseline in migration history
+--    so repo and database agree from this point on.
