@@ -28,7 +28,7 @@ function RouteComponent() {
   const { deckId } = Route.useParams();
   return (
     <AppPage>
-      <DeckArena deckId={deckId} />
+      <DeckArena key={deckId} deckId={deckId} />
     </AppPage>
   );
 }

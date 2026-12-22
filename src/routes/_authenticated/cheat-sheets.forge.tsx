@@ -67,6 +67,11 @@ function CheatSheetForge() {
   const [selectedModuleIds, setSelectedModuleIds] = useState<string[] | null>(null);
   const [extra, setExtra] = useState("");
 
+  // Mounts before hydration, so the initial source can seed empty.
+  useEffect(() => {
+    if (!sourceId && state.modules[0]) setSourceId(state.modules[0].id);
+  }, [sourceId, state.modules]);
+
   // A module/course page asked for a cheat sheet from one specific item:
   // pre-select it once, then clear the request so later visits start clean.
   const prefillApplied = useRef(false);

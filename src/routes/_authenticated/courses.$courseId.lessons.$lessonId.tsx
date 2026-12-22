@@ -71,8 +71,15 @@ import type { ReadingHighlight } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/courses/$courseId/lessons/$lessonId")({
   head: () => ({ meta: [{ title: "Course Lesson — Read, Check & Take Notes | Knowly" }] }),
-  component: CourseLessonPage,
+  component: CourseLessonRoute,
 });
+
+// Keyed by course + lesson: notes, scroll/auto-complete refs and
+// outline state belong to one lesson only.
+function CourseLessonRoute() {
+  const { courseId, lessonId } = Route.useParams();
+  return <CourseLessonPage key={`${courseId}:${lessonId}`} />;
+}
 
 function CourseLessonPage() {
   const { courseId, lessonId } = Route.useParams();

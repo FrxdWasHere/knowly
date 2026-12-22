@@ -34,8 +34,14 @@ export const Route = createFileRoute("/_authenticated/cheat-sheets/$cheatSheetId
   validateSearch: (search: Record<string, unknown>): { print?: "1" } =>
     search["print"] === "1" ? { print: "1" } : {},
   head: () => ({ meta: [{ title: "Cheat Sheet · Edit & Print | Knowly" }] }),
-  component: CheatSheetEditorPage,
+  component: CheatSheetRoute,
 });
+
+// Keyed by sheet id so the draft never shows the previous sheet.
+function CheatSheetRoute() {
+  const { cheatSheetId } = Route.useParams();
+  return <CheatSheetEditorPage key={cheatSheetId} />;
+}
 
 /**
  * The per-visit print choices (theme, palette, style, margins), persisted
@@ -66,11 +72,14 @@ function CheatSheetEditorPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   // A new sheet id means a new draft; store updates from our own edits must
-  // never clobber what is being typed.
+  // never clobber what is being typed. The editor mounts before the store
+  // hydrates (AppPage is inside it), so the draft can seed null and must
+  // re-seed when the sheet arrives — otherwise a direct load/refresh
+  // says "not found" forever (found by Wave C click-through).
   useEffect(() => {
-    setDraft(stored ?? null);
+    setDraft((current) => (current && current.id === cheatSheetId ? current : (stored ?? null)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cheatSheetId]);
+  }, [cheatSheetId, stored?.id]);
 
   if (!stored || !draft) {
     return (

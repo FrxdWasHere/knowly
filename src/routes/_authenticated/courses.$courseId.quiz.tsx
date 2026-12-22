@@ -29,8 +29,16 @@ export const Route = createFileRoute("/_authenticated/courses/$courseId/quiz")({
     assessment: typeof search.assessment === "string" ? search.assessment : undefined,
   }),
   head: () => ({ meta: [{ title: "Course Quiz — Checkpoints & Final Exam | Knowly" }] }),
-  component: CourseQuizPage,
+  component: CourseQuizRoute,
 });
+
+// Keyed by course + assessment: switching either on the same route
+// starts a fresh attempt instead of carrying index/answers/result over.
+function CourseQuizRoute() {
+  const { courseId } = Route.useParams();
+  const { assessment } = Route.useSearch();
+  return <CourseQuizPage key={`${courseId}:${assessment ?? "practice"}`} />;
+}
 
 function CourseQuizPage() {
   const { courseId } = Route.useParams();
@@ -79,6 +87,9 @@ function CourseQuizPage() {
   const [startedAt, setStartedAt] = useState(() => Date.now());
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const autoFinishRef = useRef<() => void>(() => {});
+  // Synchronous finish guard: timer expiry racing the last submit (or a
+  // double-click) recorded the assessment, XP and stats twice.
+  const finishGuardRef = useRef(false);
   const timeLimitSeconds = selected?.timeLimitMinutes
     ? Math.max(1, Math.round(selected.timeLimitMinutes * 60))
     : null;
@@ -97,11 +108,11 @@ function CourseQuizPage() {
   );
 
   useEffect(() => {
-    if (!course || !questions.length || !timeLimitSeconds || result) {
+    if (!questions.length || !timeLimitSeconds || result) {
       setTimeLeft(null);
       return;
     }
-    const deadline = Date.now() + timeLimitSeconds * 1000;
+    const deadline = startedAt + timeLimitSeconds * 1000;
     let finished = false;
     const tick = () => {
       const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
@@ -114,7 +125,7 @@ function CourseQuizPage() {
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, [course, questions.length, timeLimitSeconds, result, selected?.id]);
+  }, [courseId, questions.length, timeLimitSeconds, result, selected?.id, startedAt]);
 
   useEffect(() => {
     setIndex(0);
@@ -176,6 +187,8 @@ function CourseQuizPage() {
     submittedAnswers: { question: Question; given: string; correct: boolean }[],
     timedOut = false,
   ) => {
+    if (finishGuardRef.current) return;
+    finishGuardRef.current = true;
     // Tally only answers to questions still in the current pool: a
     // same-id pool shrink mid-attempt (e.g. a cloud-sync state
     // replacement) must not record score > total / percentage > 100.
@@ -349,6 +362,7 @@ function CourseQuizPage() {
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             <Button
               onClick={() => {
+                finishGuardRef.current = false;
                 setResult(null);
                 setAnswers([]);
                 setIndex(0);

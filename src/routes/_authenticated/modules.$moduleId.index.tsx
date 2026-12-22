@@ -77,12 +77,18 @@ export const Route = createFileRoute("/_authenticated/modules/$moduleId/")({
   head: () => ({
     meta: [{ title: "Module — Knowly" }],
   }),
-  component: () => (
-    <AppPage>
-      <ModuleEditor />
-    </AppPage>
-  ),
+  component: ModuleRoute,
 });
+
+// Keyed by module id: editing/scroll/outline state is per-module.
+function ModuleRoute() {
+  const { moduleId } = Route.useParams() as { moduleId: string };
+  return (
+    <AppPage>
+      <ModuleEditor key={moduleId} />
+    </AppPage>
+  );
+}
 
 const DIFFICULTY_LABEL = ["", "Intro", "Core", "Advanced"] as const;
 

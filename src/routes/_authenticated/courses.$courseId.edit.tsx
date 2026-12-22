@@ -40,8 +40,14 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/courses/$courseId/edit")({
   head: () => ({ meta: [{ title: "Edit Course — Modules, Lessons & Questions | Knowly" }] }),
-  component: CourseEditorPage,
+  component: CourseEditorRoute,
 });
+
+// Keyed by course id so one course's draft never edits another.
+function CourseEditorRoute() {
+  const { courseId } = Route.useParams();
+  return <CourseEditorPage key={courseId} />;
+}
 
 function newLesson(number: number): CourseLesson {
   return {
@@ -79,10 +85,12 @@ function CourseEditorPage() {
   const [dirty, setDirty] = useState(false);
   const [labelPickerOpen, setLabelPickerOpen] = useState(false);
 
+  // Seed the draft once per course (the route remounts per courseId);
+  // store updates to the same course must never clobber unsaved edits.
   useEffect(() => {
-    setDraft(course ?? null);
-    setDirty(false);
-  }, [courseId, course]);
+    setDraft((current) => (current && current.id === courseId ? current : (course ?? null)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseId, course?.id]);
 
   if (!course || !draft) {
     return (
@@ -186,6 +194,7 @@ function CourseEditorPage() {
               <div className="space-y-2">
                 <Label>Title</Label>
                 <Input
+                  aria-label="Course title"
                   value={draft.title}
                   onChange={(event) => patch({ title: event.target.value })}
                 />
@@ -193,6 +202,7 @@ function CourseEditorPage() {
               <div className="space-y-2">
                 <Label>Emoji</Label>
                 <Input
+                  aria-label="Course emoji"
                   value={draft.emoji ?? ""}
                   onChange={(event) => patch({ emoji: event.target.value })}
                   maxLength={4}
@@ -203,6 +213,7 @@ function CourseEditorPage() {
               <div className="space-y-2">
                 <Label>Subject</Label>
                 <Input
+                  aria-label="Course subject"
                   value={draft.subject}
                   onChange={(event) => patch({ subject: event.target.value })}
                 />
@@ -210,6 +221,7 @@ function CourseEditorPage() {
               <div className="space-y-2">
                 <Label>Level</Label>
                 <Input
+                  aria-label="Course level"
                   value={draft.level ?? ""}
                   onChange={(event) => patch({ level: event.target.value })}
                   placeholder="Grade 11, undergraduate…"
@@ -219,6 +231,7 @@ function CourseEditorPage() {
             <div className="space-y-2">
               <Label>Description</Label>
               <Textarea
+                aria-label="Course description"
                 value={draft.description ?? ""}
                 onChange={(event) => patch({ description: event.target.value })}
                 className="min-h-20"
@@ -228,6 +241,7 @@ function CourseEditorPage() {
               <div className="space-y-2">
                 <Label>Tags (comma separated)</Label>
                 <Input
+                  aria-label="Course tags (comma separated)"
                   value={draft.tags.join(", ")}
                   onChange={(event) =>
                     patch({
@@ -243,6 +257,7 @@ function CourseEditorPage() {
                 <Label>Estimated minutes</Label>
                 <Input
                   type="number"
+                  aria-label="Estimated minutes"
                   value={draft.estimatedMinutes ?? ""}
                   onChange={(event) =>
                     patch({
@@ -398,6 +413,7 @@ function CourseEditorPage() {
                 <div className="space-y-2">
                   <Label>Module title</Label>
                   <Input
+                    aria-label="Module title"
                     value={module.title}
                     onChange={(event) => setModule(module.id, { title: event.target.value })}
                   />
@@ -582,6 +598,7 @@ function LessonEditor({
             <div className="space-y-2">
               <Label>Lesson title</Label>
               <Input
+                aria-label="Lesson title"
                 value={lesson.title}
                 onChange={(event) => onChange({ title: event.target.value })}
               />
@@ -590,6 +607,7 @@ function LessonEditor({
               <Label>Minutes</Label>
               <Input
                 type="number"
+                aria-label="Lesson minutes"
                 value={lesson.estimatedMinutes ?? ""}
                 onChange={(event) =>
                   onChange({
