@@ -233,7 +233,7 @@ export function latexToPlain(text: string): string {
     .replace(/\\begin\{(?:cases|aligned|array|matrix|pmatrix|bmatrix)\}/g, " ")
     .replace(/\\end\{(?:cases|aligned|array|matrix|pmatrix|bmatrix)\}/g, " ")
     .replace(/\\\\/g, "; ")
-    .replace(/\\[()\[\]]/g, "");
+    .replace(/\\[()[\]]/g, "");
   // \frac{a}{b} / \dfrac / \tfrac, nested one level at a time.
   for (let i = 0; i < 8; i++) {
     const next = out.replace(
