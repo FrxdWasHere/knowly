@@ -79,6 +79,7 @@ import {
 import {
   buildFlashcardSides,
   displayCorrectLetters,
+  flashcardSelectionFromOptions,
   fillBlankSegments,
   filterFlashcardFaces,
   matchingRightLetter,
@@ -4089,7 +4090,13 @@ export async function deckFlashcardsDocxBlob(
   });
   const dims = docxPageGeometry(options).dims;
   const sides = filterFlashcardFaces(
-    buildFlashcardSides(deck, options.subset ?? "all", options.typeFilter ?? "all"),
+    buildFlashcardSides(
+      deck,
+      options.subset ?? "all",
+      options.typeFilter ?? "all",
+      Date.now(),
+      flashcardSelectionFromOptions(options),
+    ),
     options.sides ?? "both",
   );
   // Pair fronts with backs by question; a front-only / back-only export
