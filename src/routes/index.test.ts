@@ -50,6 +50,36 @@ describe("landing screenshot slots", () => {
   });
 });
 
+describe("landing signed-in redirect (Fred, 22 Dec 2026)", () => {
+  it("wires the cloud-failed state into the landing redirect", () => {
+    expect(SOURCE).toContain('cloudFailed: cloudStatus === "error"');
+    expect(SOURCE).toContain("resolveLandingRedirect({");
+  });
+
+  it("shows an opening splash, not the marketing page, while a signed-in destination is undecided", () => {
+    expect(SOURCE).toContain("if (signedIn || (authLoading && storedAuthHint))");
+    expect(SOURCE).toContain("Opening your workspace…");
+    // The live region wraps only the non-interactive status block; the
+    // escape link is a sibling, and nothing is left permanently aria-busy.
+    expect(SOURCE).toContain('<div role="status" className="flex flex-col items-center gap-5">');
+    expect(SOURCE).not.toContain('aria-busy="true"');
+    // Escape hatch to the page that owns retry / continue-offline.
+    expect(SOURCE).toContain("Taking a while? Go to sign-in");
+    // Spinner respects reduced motion / Potato calm state.
+    expect(SOURCE).toContain("motion-safe:animate-spin");
+    // Stored-session/demo hint prevents a marketing flash while auth
+    // restoration resolves; signed-out visitors get no splash.
+    expect(SOURCE).toContain("hasStoredAuthHint(Object.keys(window.localStorage))");
+    expect(SOURCE).toContain("isDemoSessionStored()");
+  });
+
+  it("keeps the signed-out Potato Mode toggle reachable on the landing page", () => {
+    // The splash only replaces the page for signed-in visitors; the
+    // header toggle below stays for everyone else.
+    expect(SOURCE).toContain("aria-pressed={potatoMode}");
+  });
+});
+
 describe("landing naming", () => {
   it("never calls the feature Study Forge", () => {
     expect(SOURCE).not.toContain("Study Forge");

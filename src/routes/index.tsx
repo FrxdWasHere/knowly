@@ -42,10 +42,12 @@ import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { useKnowly } from "@/store/knowly";
 import {
+  hasStoredAuthHint,
   isCloudOnboardingStateSettled,
   resolveLandingRedirect,
   resolveOnboardingRoute,
 } from "@/lib/post-signin-redirect";
+import { isDemoSessionStored } from "@/lib/demo-session";
 import { isDevHatchEnabled } from "@/lib/developer-mode";
 import { CONTACT_ISSUES_URL, SITE_NAME, canonicalUrl, socialImageMeta } from "@/lib/site-metadata";
 
@@ -137,6 +139,17 @@ function Landing() {
   const { state, hydrated, updateSettings } = useKnowly();
   const { configured, loading: authLoading, user, isDemoSession } = useAuth();
   const { status: cloudStatus } = useCloudSync();
+  // Probably-signed-in hint, read once synchronously so a returning
+  // signed-in (or demo) visitor gets the opening splash instead of a
+  // flash of marketing while auth restoration resolves. Hint only —
+  // routing still waits for the real session.
+  const [storedAuthHint] = useState(() => {
+    try {
+      return hasStoredAuthHint(Object.keys(window.localStorage)) || isDemoSessionStored();
+    } catch {
+      return false;
+    }
+  });
   const [hatchTaps, setHatchTaps] = useState(0);
   const [hatchOpen, setHatchOpen] = useState(false);
   const potatoMode = state.settings.potatoMode;
@@ -237,16 +250,18 @@ function Landing() {
   // stay here, including a user who just signed out (their local workspace
   // is still complete, and bouncing them back into the dashboard would
   // make sign-out look broken).
+  const signedIn = Boolean(user) || isDemoSession;
   const landingRedirect = resolveLandingRedirect({
     authLoading,
     hydrated,
-    authenticated: Boolean(user) || isDemoSession,
+    authenticated: signedIn,
     cloudConfigured: configured,
     cloudSettled: isCloudOnboardingStateSettled({
       configured,
       userId: user?.id,
       status: cloudStatus,
     }),
+    cloudFailed: cloudStatus === "error",
     onboardingComplete: state.onboardingComplete,
   });
   useEffect(() => {
@@ -254,6 +269,42 @@ function Landing() {
       void navigate({ to: landingRedirect, replace: true });
     }
   }, [landingRedirect, navigate]);
+
+  // Signed in but the destination is not decided yet (local state still
+  // hydrating, or onboarding incomplete locally while the account's cloud
+  // state loads): show an opening splash, never the marketing page with
+  // its "Sign in" buttons. The redirect effect above fires the moment the
+  // decision lands; the sign-in link is the escape hatch if sync hangs,
+  // since /login owns the retry / continue-offline panel.
+  if (signedIn || (authLoading && storedAuthHint)) {
+    return (
+      <div
+        className={`grid min-h-dvh place-items-center bg-background px-5 text-foreground ${calmTexture ? "kx-calm" : ""}`}
+      >
+        <div className="panel flex w-full max-w-sm flex-col items-center gap-5 p-8 text-center">
+          <div role="status" className="flex flex-col items-center gap-5">
+            <span className="icon-tile size-12 bg-primary/10">
+              <Logo className="size-7" alt="" />
+            </span>
+            <div
+              aria-hidden="true"
+              className="size-8 rounded-full border-2 border-surface-hover border-t-primary motion-safe:animate-spin"
+            />
+            <p className="font-display text-lg font-semibold">Opening your workspace…</p>
+            <p className="text-sm leading-6 text-muted-foreground">
+              You are signed in, so we are skipping the homepage.
+            </p>
+          </div>
+          <Link
+            to="/login"
+            className={`inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-primary underline underline-offset-4 hover:text-primary-hover ${FOCUS_RING}`}
+          >
+            Taking a while? Go to sign-in
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
