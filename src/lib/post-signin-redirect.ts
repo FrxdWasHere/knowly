@@ -32,14 +32,49 @@ export function resolveOnboardingRoute(input: {
   return input.onboardingComplete ? "/dashboard" : "/onboarding";
 }
 
+export type LandingRoute = OnboardingRoute | "/login";
+
+/**
+ * Synchronous hint that this device probably has a signed-in session, from
+ * the storage keys present before auth restoration resolves. Used ONLY to
+ * choose the opening splash over the marketing page on `/` while auth is
+ * still loading — never to grant access or route anywhere. A stale/expired
+ * token simply shows the splash until auth resolves signed-out, then the
+ * landing page renders as normal.
+ */
+export function hasStoredAuthHint(storageKeys: Iterable<string>): boolean {
+  for (const key of storageKeys) {
+    if (/^sb-.+-auth-token$/.test(key)) return true;
+  }
+  return false;
+}
+
 /**
  * Whether the landing page (/) should bounce an already-signed-in visitor
  * straight into the app, and where. Logged-out visitors stay on the landing
  * page — including a signed-out user whose local workspace is still
  * complete, so signing out never bounces straight back into the dashboard.
+ *
+ * A signed-in visitor whose local workspace already completed onboarding
+ * goes straight to the dashboard WITHOUT waiting for the cloud load to
+ * settle: sync keeps running in the background (the provider lives at the
+ * root), and AppPage re-checks onboarding once the account's cloud state
+ * lands, redirecting to /onboarding with a return-to if this account turns
+ * out not to have onboarded. Waiting for "synced" here trapped signed-in
+ * users on the marketing page whenever sync was slow, offline, or failed
+ * (Fred, 22 Dec 2026: "when im logged in it should go straight to
+ * dashboard").
+ *
+ * The one case that still waits is a signed-in account whose local flag
+ * says onboarding is incomplete while its cloud state is still loading —
+ * that flag may be the default on a new device, and the account may have
+ * onboarded elsewhere (bug 2). If that load FAILS, the visitor goes to
+ * /login, which owns the Retry / Continue-offline panel, instead of being
+ * stranded on the landing page with a "Sign in" button.
+ *
  * Returns null while the decision cannot be made yet (auth still loading,
- * local state hydrating, or the signed-in account's cloud state unsettled);
- * the caller waits instead of guessing.
+ * local state hydrating, or the case above); the caller shows an opening
+ * splash for a signed-in visitor instead of the marketing page.
  */
 export function resolveLandingRedirect(input: {
   /** The auth session is still loading — we do not know yet if anyone is signed in. */
@@ -52,17 +87,16 @@ export function resolveLandingRedirect(input: {
   cloudConfigured: boolean;
   /** The initial cloud load for this account has synced. */
   cloudSettled: boolean;
-  /** The local onboarding flag — only trustworthy once the cloud load settled. */
+  /** The initial cloud load for this account failed (status "error"). */
+  cloudFailed: boolean;
+  /** The local onboarding flag. */
   onboardingComplete: boolean;
-}): OnboardingRoute | null {
-  if (input.authLoading || !input.authenticated) return null;
-  return resolveOnboardingRoute({
-    hydrated: input.hydrated,
-    authenticated: input.authenticated,
-    cloudConfigured: input.cloudConfigured,
-    cloudSettled: input.cloudSettled,
-    onboardingComplete: input.onboardingComplete,
-  });
+}): LandingRoute | null {
+  if (input.authLoading || !input.authenticated || !input.hydrated) return null;
+  if (input.onboardingComplete) return "/dashboard";
+  if (!input.cloudConfigured || input.cloudSettled) return "/onboarding";
+  if (input.cloudFailed) return "/login";
+  return null;
 }
 
 /**
