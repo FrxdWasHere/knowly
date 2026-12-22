@@ -22,7 +22,13 @@ import {
   oceanDeckColor,
 } from "@/lib/defaults";
 import { DEFAULT_CUSTOM_THEME } from "@/lib/themes";
-import { evaluateAchievements, levelFromXp, ACHIEVEMENTS } from "@/lib/gamification";
+import {
+  currentStreak,
+  evaluateAchievements,
+  levelFromXp,
+  quizScorePercentage,
+  ACHIEVEMENTS,
+} from "@/lib/gamification";
 import { addLeagueWeekXp, backfillLeagueXpWeek, weekStartKey } from "@/lib/social/league-logic";
 import { dayKey } from "@/lib/answers";
 import {
@@ -2806,6 +2812,13 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
             ? {
                 ...d,
                 lastStudiedAt: Date.now(),
+                // Phase 11: "mastered" must mean currently mastered. A
+                // lapse ("again") un-masters the card instead of leaving
+                // mastery at 100% for a card just forgotten.
+                masteredIds:
+                  grade === "again"
+                    ? d.masteredIds.filter((id) => id !== questionId)
+                    : d.masteredIds,
                 srs: {
                   ...(d.srs ?? {}),
                   [questionId]: schedule(d.srs?.[questionId], grade, Date.now(), s.settings.srs),
@@ -2866,6 +2879,10 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           return {
             ...d,
             lastStudiedAt: Date.now(),
+            masteredIds:
+              newGrade === "again"
+                ? d.masteredIds.filter((id) => id !== questionId)
+                : d.masteredIds,
             srs: {
               ...(d.srs ?? {}),
               [questionId]: amendSrsGrade(
@@ -3579,7 +3596,13 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       // forget and no-ops entirely when social is unconfigured, so
       // offline solo study is unaffected. See src/lib/social-sync.ts.
       const now = Date.now();
-      const accuracy = input.answered ? (input.correct / input.answered) * 100 : 0;
+      // Phase 11: session percentage is a score over everything asked,
+      // skips included (blanks), matching the quiz result percentage.
+      const accuracy = quizScorePercentage(input.correct, input.answered + input.skipped);
+      // A session that answered nothing (all skipped, duel bonus) is not
+      // study: it must not extend the streak, mark today studied, earn
+      // night-owl/early-bird, or count as a completed quiz.
+      const studied = input.answered > 0;
       const summary: SessionSummary = {
         id: createId(),
         date: now,
@@ -3590,7 +3613,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         skipped: input.skipped,
         durationMs: input.durationMs,
         xpEarned: input.xpEarned,
-        percentage: Math.round(accuracy),
+        percentage: accuracy,
         isDuelWinBonus: input.isDuelWinBonus,
         isLiveRoom: input.isLiveRoom,
       };
@@ -3608,10 +3631,12 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
               [syncWeekStart]: backfillLeagueXpWeek(syncHistory, syncWeekStart),
             };
       const syncToday = dayKey();
-      const nextStudyDaysForSync = {
-        ...stateRef.current.progress.studyDays,
-        [syncToday]: (stateRef.current.progress.studyDays[syncToday] ?? 0) + input.answered,
-      };
+      const nextStudyDaysForSync = studied
+        ? {
+            ...stateRef.current.progress.studyDays,
+            [syncToday]: (stateRef.current.progress.studyDays[syncToday] ?? 0) + input.answered,
+          }
+        : stateRef.current.progress.studyDays;
       // Item 79: streak / level before and after, for the feed's
       // milestone and level-up events. The streak formula mirrors the
       // updater below exactly (same day -> same streak; yesterday ->
@@ -3619,8 +3644,9 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       const beforeProgress = stateRef.current.progress;
       const todayKey = dayKey();
       const yesterdayKey = dayKey(Date.now() - DAY_MS);
-      const streakAfter =
-        beforeProgress.lastStudyDay === todayKey
+      const streakAfter = !studied
+        ? currentStreak(beforeProgress)
+        : beforeProgress.lastStudyDay === todayKey
           ? beforeProgress.streak
           : beforeProgress.lastStudyDay === yesterdayKey
             ? beforeProgress.streak + 1
@@ -3631,8 +3657,13 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         const today = dayKey();
         const p = s.progress;
         const yesterday = dayKey(Date.now() - DAY_MS);
-        const streak =
-          p.lastStudyDay === today ? p.streak : p.lastStudyDay === yesterday ? p.streak + 1 : 1;
+        const streak = !studied
+          ? p.streak
+          : p.lastStudyDay === today
+            ? p.streak
+            : p.lastStudyDay === yesterday
+              ? p.streak + 1
+              : 1;
         const hour = new Date().getHours();
         const conceptStats = { ...p.conceptStats };
         for (const [k, v] of Object.entries(input.conceptStats)) {
@@ -3652,17 +3683,21 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           studyTimeMs: p.studyTimeMs + input.durationMs,
           streak,
           longestStreak: Math.max(p.longestStreak, streak),
-          lastStudyDay: today,
-          studyDays: {
-            ...p.studyDays,
-            [today]: (p.studyDays[today] ?? 0) + input.answered,
-          },
-          nightOwl: p.nightOwl || hour < 4,
-          earlyBird: p.earlyBird || (hour >= 4 && hour < 7),
-          quizzesCompleted: p.quizzesCompleted + (input.mode === "quiz" ? 1 : 0),
+          lastStudyDay: studied ? today : p.lastStudyDay,
+          studyDays: studied
+            ? {
+                ...p.studyDays,
+                [today]: (p.studyDays[today] ?? 0) + input.answered,
+              }
+            : p.studyDays,
+          nightOwl: p.nightOwl || (studied && hour < 4),
+          earlyBird: p.earlyBird || (studied && hour >= 4 && hour < 7),
+          quizzesCompleted: p.quizzesCompleted + (input.mode === "quiz" && studied ? 1 : 0),
           perfectQuizzes:
             p.perfectQuizzes +
-            (input.mode === "quiz" && input.answered > 0 && input.correct === input.answered
+            (input.mode === "quiz" &&
+            input.answered > 0 &&
+            input.correct === input.answered + input.skipped
               ? 1
               : 0),
           bestAccuracy: Math.max(p.bestAccuracy, accuracy),
@@ -3717,7 +3752,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         // A racing second recordSession self-heals on its own sync.
         leagueXpByWeek: nextAccumulatorForSync,
         studyDays: nextStudyDaysForSync,
-        streakBefore: beforeProgress.streak,
+        streakBefore: currentStreak(beforeProgress),
         streakAfter,
         levelBefore,
         levelAfter,

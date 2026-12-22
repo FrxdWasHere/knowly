@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useKnowly } from "@/store/knowly";
 import { dayKey } from "@/lib/answers";
+import { currentStreak } from "@/lib/gamification";
 import { DAY_MS } from "@/lib/srs";
 import { cn } from "@/lib/utils";
 
@@ -276,7 +277,7 @@ function GoalsPage() {
             <span className="icon-tile size-9 rounded-xl bg-primary/10 text-primary">
               <Flame className="size-4" />
             </span>
-            <p className="kpi-value mt-3">{progress.streak}</p>
+            <p className="kpi-value mt-3">{currentStreak(progress)}</p>
             <p className="kpi-label mt-2">Current streak (days)</p>
           </div>
           <div className="panel p-6">
@@ -381,7 +382,7 @@ function GoalsPage() {
           <ul className="mt-4 space-y-3">
             {STREAK_MILESTONES.map((m) => {
               const achieved = progress.longestStreak >= m.days;
-              const pct = Math.min(100, (progress.streak / m.days) * 100);
+              const pct = Math.min(100, (currentStreak(progress) / m.days) * 100);
               return (
                 <li
                   key={m.days}
@@ -398,7 +399,7 @@ function GoalsPage() {
                       </Badge>
                     ) : (
                       <span className="text-xs text-muted-foreground">
-                        {progress.streak}/{m.days}
+                        {currentStreak(progress)}/{m.days}
                       </span>
                     )}
                   </div>

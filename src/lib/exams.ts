@@ -1,6 +1,7 @@
 import { createId } from "./id";
 import { isSafeColor } from "./safe-url";
 import { shuffleArray } from "./answers";
+import { isCardActive } from "./srs";
 import type { Course, Deck, Module, Question, QuestionType } from "./types";
 import { EXAM_THEMES, type ExamTheme } from "./exam-print";
 import { questionSchema, validateQuestionList } from "./schema";
@@ -681,6 +682,9 @@ export interface DeckExamOptions {
 export function buildExamFromDeck(deck: Deck, options: DeckExamOptions): Exam {
   const filtered = deck.questions.filter(
     (q) =>
+      // Paused cards are out of every study surface (see isCardActive);
+      // an exam built from the deck must not resurrect them (Phase 11).
+      isCardActive(deck, q.id) &&
       (!options.types?.length || options.types.includes(q.type)) &&
       (!options.difficulties?.length || options.difficulties.includes(q.difficulty)),
   );

@@ -50,7 +50,7 @@ import { collectDue } from "@/lib/srs";
 import { useKnowly } from "@/store/knowly";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { toast } from "sonner";
-import { levelFromXp, ACHIEVEMENTS } from "@/lib/gamification";
+import { currentStreak, levelFromXp, ACHIEVEMENTS } from "@/lib/gamification";
 import { dayKey, formatDuration } from "@/lib/answers";
 import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -998,7 +998,7 @@ function Dashboard() {
           >
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
               <p className="kpi-value text-4xl">
-                {progress.streak}
+                {currentStreak(progress)}
                 <span className="text-base font-semibold text-muted-foreground"> days</span>
               </p>
               <span className="chip tabular-nums">Longest {progress.longestStreak}</span>

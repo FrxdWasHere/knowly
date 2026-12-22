@@ -18,6 +18,7 @@ import {
   partitionPersistableExamQuestions,
 } from "@/lib/exams";
 import { QUESTION_TYPE_DEFS } from "@/lib/question-types";
+import { isCardActive } from "@/lib/srs";
 import type { Deck, Difficulty, QuestionType } from "@/lib/types";
 import { useKnowly } from "@/store/knowly";
 
@@ -51,14 +52,17 @@ export function DeckExamDialog({
   const { available, excluded } = useMemo(() => {
     const filtered = deck.questions.filter(
       (q) =>
+        // Paused cards never enter the paper (buildExamFromDeck), so the
+        // promised count must not include them either.
+        isCardActive(deck, q.id) &&
         (!types.length || types.includes(q.type)) &&
         (!difficulties.length || difficulties.includes(q.difficulty)),
     );
     const partition = partitionPersistableExamQuestions(filtered);
     return { available: partition.usable.length, excluded: partition.excluded };
-  }, [deck.questions, types, difficulties]);
+  }, [deck, types, difficulties]);
   const presentTypes = QUESTION_TYPE_DEFS.filter((d) =>
-    deck.questions.some((q) => q.type === d.id),
+    deck.questions.some((q) => q.type === d.id && isCardActive(deck, q.id)),
   );
 
   // 0 minutes = untimed; anything negative / non-finite / over the cap must

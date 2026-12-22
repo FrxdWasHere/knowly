@@ -350,8 +350,8 @@ export function LiveRoom({
       deck_title: room.deck_title,
       score: myResult.score,
       percentage:
-        myResult.answeredCount > 0
-          ? Math.round((myResult.correctCount / myResult.answeredCount) * 100)
+        room.question_count > 0
+          ? Math.round((myResult.correctCount / room.question_count) * 100)
           : 0,
       xp_earned: xp,
     }).catch(() => {
