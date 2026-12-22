@@ -59,18 +59,22 @@ import {
   type PaperDims,
 } from "@/lib/docx-paper-design";
 import {
-  PRINT_MARGIN_PX,
+  PRINT_MARGIN_HALF_INCH_MM,
   SPACING_DEFAULT,
   defaultCoursePrintOptions,
   getPaperDims,
   normalizeSpacing,
+  printMarginsToPx,
+  resolvePrintMargins,
   type CoursePrintOptions,
   type PaperFontScale,
   type PaperFooterStyle,
   type PaperOrientation,
   type PaperSizeId,
+  type CustomPaperSize,
   type PaperSpacing,
   type PaperTypeface,
+  type PrintMarginsMm,
 } from "@/lib/print-options";
 import {
   buildFlashcardSides,
@@ -133,6 +137,42 @@ import { latexToDocxMath } from "@/lib/docx-math";
 export interface DocxExportWarning {
   field: string;
   source: string;
+}
+
+/** Page geometry a Word export actually uses: the chosen sheet (custom
+ *  sizes included) and the chosen per-side margins. Every exporter and
+ *  assembleDocx resolve through here so the .docx can never silently
+ *  fall back to A4 / 0.5in while the preview shows something else. */
+export interface DocxPageGeometryOptions {
+  paper: PaperSizeId;
+  orientation: PaperOrientation;
+  customPaper?: CustomPaperSize;
+  margins?: PrintMarginsMm;
+  /** Legacy uniform margin (flashcards / cheat sheets); `margins` wins. */
+  marginMm?: number;
+}
+export function docxPageGeometry(
+  options: DocxPageGeometryOptions,
+  fallbackMarginMm: number = PRINT_MARGIN_HALF_INCH_MM,
+) {
+  const dims = getPaperDims(options.paper, options.orientation, options.customPaper);
+  const marginsMm = resolvePrintMargins(options.margins, options.marginMm, fallbackMarginMm);
+  const marginsPx = printMarginsToPx(marginsMm);
+  // Word page margins are twips (1/1440in); convert from mm directly so
+  // 12.7mm lands on exactly 720 twips (0.5in), not a px-rounded value.
+  const toTwips = (mm: number) => Math.round((mm * 1440) / 25.4);
+  return {
+    dims,
+    marginsMm,
+    marginsPx,
+    marginTwips: {
+      top: toTwips(marginsMm.top),
+      right: toTwips(marginsMm.right),
+      bottom: toTwips(marginsMm.bottom),
+      left: toTwips(marginsMm.left),
+    },
+    contentWidthPx: Math.max(120, dims.width - marginsPx.left - marginsPx.right),
+  };
 }
 
 export class DocxExportWarnings {
@@ -2042,7 +2082,7 @@ export async function courseDocxBlob(
     fallbackAccent: resolveHex(course.color),
     style: options.printStyle,
   });
-  const dims = getPaperDims(options.paper, options.orientation);
+  const dims = docxPageGeometry(options).dims;
   const modules = course.modules ?? [];
   // Body size + shared scale for this export: question numbers, metas,
   // TOC furniture and code blocks all derive from it.
@@ -2755,6 +2795,12 @@ export async function courseDocxSplitZip(
 export interface ModuleDocxOptions {
   paper: PaperSizeId;
   orientation: PaperOrientation;
+  /** User-defined sheet, used when `paper` is "custom". */
+  customPaper?: CustomPaperSize;
+  /** Per-side content margins in mm; the old 0.5in default when unset. */
+  margins?: PrintMarginsMm;
+  /** Legacy uniform margin; `margins` wins when both are set. */
+  marginMm?: number;
   fontScale: PaperFontScale;
   /** Word-style point size that wins over `fontScale` when set. */
   fontSizePt?: number;
@@ -2796,7 +2842,7 @@ export async function moduleDocxBlob(
     fallbackAccent: resolveHex(module.color),
     style: options.printStyle,
   });
-  const dims = getPaperDims(options.paper, options.orientation);
+  const dims = docxPageGeometry(options).dims;
   const themedTitle = Boolean(options.includeTitlePage && design.style === "design");
   const titleInk = themedTitle ? design.cover.ink : design.ink;
   const titleMuted = themedTitle ? design.cover.muted : design.muted;
@@ -3052,6 +3098,12 @@ export async function moduleDocxBlob(
 export interface CheatSheetDocxOptions {
   paper: PaperSizeId;
   orientation: PaperOrientation;
+  /** User-defined sheet, used when `paper` is "custom". */
+  customPaper?: CustomPaperSize;
+  /** Per-side content margins in mm; the old 0.5in default when unset. */
+  margins?: PrintMarginsMm;
+  /** Legacy uniform margin; `margins` wins when both are set. */
+  marginMm?: number;
   fontScale: PaperFontScale;
   /** Word-style point size that wins over `fontScale` when set. */
   fontSizePt?: number;
@@ -3169,7 +3221,7 @@ export async function cheatSheetDocxBlob(
     fallbackAccent: resolveHex(sheet.color),
     style: options.printStyle,
   });
-  const dims = getPaperDims(options.paper, options.orientation);
+  const dims = docxPageGeometry(options).dims;
   const sections = sheet.sections ?? [];
   const filledPoints = sections
     .flatMap((s) => s?.points ?? [])
@@ -3634,7 +3686,12 @@ export async function examDocxBlob(
     courseColor ? resolveHex(courseColor) : undefined,
   );
   const design = appearance.design;
-  const dims = getPaperDims(coursePrintOptions.paper, coursePrintOptions.orientation);
+  const dims = docxPageGeometry({
+    paper: options.paper ?? coursePrintOptions.paper,
+    orientation: options.orientation ?? coursePrintOptions.orientation,
+    customPaper: options.customPaper ?? coursePrintOptions.customPaper,
+    margins: options.margins ?? coursePrintOptions.margins,
+  }).dims;
   const baseFontSizeHalfPoints = appearance.fontSizeHalfPoints;
   // Exam title/subject come from the shared scale, not ad-hoc factors.
   const scale = docxTypeScale(baseFontSizeHalfPoints);
@@ -3850,6 +3907,10 @@ export async function examDocxBlob(
     // the course default ("normal") always won.
     options: {
       ...coursePrintOptions,
+      paper: options.paper ?? coursePrintOptions.paper,
+      orientation: options.orientation ?? coursePrintOptions.orientation,
+      customPaper: options.customPaper ?? coursePrintOptions.customPaper,
+      margins: options.margins ?? coursePrintOptions.margins,
       fontScale: options.fontSize,
       fontSizePt: options.fontSizePt,
       spacing: options.spacing === "roomy" ? 114 : 90,
@@ -4026,7 +4087,7 @@ export async function deckFlashcardsDocxBlob(
     fallbackAccent: resolveHex(deck.color),
     style: options.printStyle,
   });
-  const dims = getPaperDims(options.paper, options.orientation);
+  const dims = docxPageGeometry(options).dims;
   const sides = filterFlashcardFaces(
     buildFlashcardSides(deck, options.subset ?? "all", options.typeFilter ?? "all"),
     options.sides ?? "both",
@@ -4228,6 +4289,9 @@ export async function deckFlashcardsDocxBlob(
       ...defaultCoursePrintOptions,
       paper: options.paper,
       orientation: options.orientation,
+      customPaper: options.customPaper,
+      margins: options.margins,
+      marginMm: options.marginMm,
       fontScale: options.fontScale ?? "normal",
       fontSizePt: options.fontSizePt,
     },
@@ -4370,7 +4434,8 @@ function pageHeader(
 
 /**
  * Assemble the final Word document from content, design, and paper settings.
- * Page size, 0.5in margin, themed typography and furniture.
+ * Chosen page size (custom included) and per-side margins, themed
+ * typography and furniture.
  */
 async function assembleDocx({
   title,
@@ -4390,9 +4455,7 @@ async function assembleDocx({
   title: string;
   description?: string;
   children: (Paragraph | Table)[];
-  options: {
-    paper: PaperSizeId;
-    orientation: PaperOrientation;
+  options: DocxPageGeometryOptions & {
     fontScale: PaperFontScale;
     /** Word-style point size that wins over `fontScale` when set. */
     fontSizePt?: number;
@@ -4411,8 +4474,9 @@ async function assembleDocx({
   warnings?: DocxExportWarnings;
   signal?: AbortSignal;
 }): Promise<Blob> {
-  const dims = getPaperDims(options.paper, options.orientation);
-  const contentWidth = px(dims.width - PRINT_MARGIN_PX * 2);
+  const geometry = docxPageGeometry(options);
+  const dims = geometry.dims;
+  const contentWidth = px(geometry.contentWidthPx);
   const bodyFontSizeHalfPoints = docxBodyFontSizeHalfPoints(options.fontScale, options.fontSizePt);
   // One document font for every export (see DOCX_DOCUMENT_FONT): the
   // saved typeface and the theme's body/heading fonts never reach the
@@ -4558,13 +4622,9 @@ async function assembleDocx({
                   ? PageOrientation.LANDSCAPE
                   : PageOrientation.PORTRAIT,
             },
-            // Matches the printed sheet's fixed 0.5in content margin.
-            margin: {
-              top: px(PRINT_MARGIN_PX),
-              bottom: px(PRINT_MARGIN_PX),
-              left: px(PRINT_MARGIN_PX),
-              right: px(PRINT_MARGIN_PX),
-            },
+            // The margins picked in the studio, per side (0.5in each
+            // side only when nothing was ever picked).
+            margin: geometry.marginTwips,
           },
         },
         ...(bodyHeader || coverHeader

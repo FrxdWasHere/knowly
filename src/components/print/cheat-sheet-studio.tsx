@@ -191,6 +191,9 @@ export function CheatSheetPrintStudio({
           // there.
           paper: printOptions.paper,
           orientation: printOptions.orientation,
+          customPaper: printOptions.customPaper,
+          margins: printOptions.margins,
+          marginMm: printOptions.marginMm,
           fontScale: printOptions.fontSize,
           fontSizePt: printOptions.fontSizePt,
           typeface: defaultCoursePrintOptions.typeface,

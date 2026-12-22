@@ -61,7 +61,10 @@ export function ExamPaper({
     <article
       className={cn(
         "exam-sheet mx-auto w-full max-w-[820px] px-5 py-8 sm:px-10",
-        mode === "paper" && "bg-white text-black print:max-w-none print:px-0",
+        // Paper mode: the studio sheet owns ALL geometry (size +
+        // margins); the article adds no padding of its own, on screen
+        // or in print, so preview content width == print content width.
+        mode === "paper" && "bg-white text-black px-0 py-0 sm:px-0 print:max-w-none print:p-0",
       )}
       style={{ ...style, fontFamily: "var(--document-body-font)" }}
       data-exam-theme={theme}
@@ -183,7 +186,12 @@ export function ExamPaper({
                 <li
                   key={q.id}
                   className={
-                    q.type === "essay" || q.parts?.length || q.stimulus
+                    q.type === "essay" ||
+                    q.parts?.length ||
+                    q.stimulus ||
+                    q.stimulusTable ||
+                    q.stimulusChart ||
+                    q.diagram
                       ? "break-inside-auto"
                       : "break-inside-avoid"
                   }
@@ -384,7 +392,7 @@ function PrintStimulus({ question }: { question: Exam["sections"][number]["quest
         </div>
       )}
       {question.stimulusTable && (
-        <table className="w-full border-collapse text-sm">
+        <table className="w-full table-fixed border-collapse text-sm [overflow-wrap:anywhere]">
           <thead>
             <tr>
               {question.stimulusTable.columns.map((c, i) => (
@@ -539,7 +547,7 @@ function PrintAnswerSpaceInner({
   }
   if (question.type === "grid-selection" && question.grid) {
     return (
-      <table className="border-collapse text-sm">
+      <table className="w-full table-fixed border-collapse text-sm [overflow-wrap:anywhere]">
         <thead>
           <tr>
             <th className="border border-current/30 px-2 py-1" />
