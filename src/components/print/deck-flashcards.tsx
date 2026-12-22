@@ -909,8 +909,7 @@ export function backPrompt(question: string, maxLength = 140): string {
   return `${text.slice(0, cut).trimEnd()}…`;
 }
 
-/** Smallest a sheet's font auto-shrinks to before the card is flagged as
-    clipped instead (#36). */
+/** Smallest a sheet's font auto-shrinks to (#36). */
 export const MIN_FLASHCARD_FONT_PX = 8;
 
 /**
@@ -1434,18 +1433,16 @@ function FlashcardSheet({
   // Overflow detection (#36): the sheet is fixed-size with overflow-hidden,
   // so long content used to be cut off silently — worst on A7. Measure the
   // sheet in the preview and auto-shrink the font for this sheet until it
-  // fits; if it still overflows at the floor, flag it instead of printing
-  // a cut-off card. The sheet ref reads layout pixels, which the preview
+  // fits. The sheet ref reads layout pixels, which the preview
   // scale transform doesn't change.
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const [fontSize, setFontSize] = useState(fontPx);
-  const [clipped, setClipped] = useState(false);
   // What the fit measurement actually depends on, as one stable string:
   // the faces' content, the card/sheet geometry they are poured into,
   // and the margins. Keying the reset on this (not just `fontPx`)
   // means a sheet whose content, margins or layout changed starts
-  // measuring again from the full size instead of keeping a shrink —
-  // or a clipped flag — earned by different content. A string, not
+  // measuring again from the full size instead of keeping a shrink
+  // earned by different content. A string, not
   // the plan object: plans are rebuilt on every paper render, so
   // object identity would reset (and re-shrink) on unrelated renders,
   // while identical content keeps an identical key and never loops.
@@ -1463,7 +1460,6 @@ function FlashcardSheet({
   ]);
   useEffect(() => {
     setFontSize(fontPx);
-    setClipped(false);
   }, [fontPx, fitKey]);
   useLayoutEffect(() => {
     const sheet = sheetRef.current;
@@ -1481,20 +1477,14 @@ function FlashcardSheet({
       contentHeight = Math.max(contentHeight, el.scrollHeight);
       availableHeight = Math.max(availableHeight, el.clientHeight);
     });
-    if (!faces.length || contentHeight <= availableHeight + 1) {
-      if (clipped) setClipped(false);
-      return;
-    }
+    if (!faces.length || contentHeight <= availableHeight + 1) return;
     if (fontSize > MIN_FLASHCARD_FONT_PX) {
       const next = fitFlashcardFontPx(fontSize, contentHeight, availableHeight);
       if (next < fontSize) setFontSize(next);
-      else if (!clipped) setClipped(true);
-    } else if (!clipped) {
-      setClipped(true);
     }
     // Runs after every render of this sheet: the measured content is the
     // side itself, and the font steps above re-render until it fits.
-  }, [fontSize, clipped, plan]);
+  }, [fontSize, plan]);
   // Face size follows the plan: single-card faces at full size, and
   // multi-card faces at the grid's uniform scale (1.0 at true size —
   // a full A6 face on A4 must NOT take the old 70% shrink).
@@ -1521,7 +1511,6 @@ function FlashcardSheet({
         <div
           ref={sheetRef}
           data-sheet-index={sheetIndex}
-          data-overflow={clipped ? "clipped" : undefined}
           className={cn(
             "print-page deck-flashcards relative overflow-hidden bg-card",
             plan.multiCard && "multi-card-sheet",
@@ -1653,22 +1642,6 @@ function FlashcardSheet({
                 />
               ))}
             </>
-          )}
-          {clipped && (
-            // Preview-only diagnostic: it must never reach paper, or
-            // the warning itself would print on the clipped card.
-            <div
-              className="print-hide absolute inset-x-0"
-              style={{
-                bottom: footerBottomOffset(padBottom) + 26,
-                paddingLeft: padLeft,
-                paddingRight: padRight,
-              }}
-            >
-              <p className="rounded-md border border-warning/50 bg-warning/10 px-2.5 py-1 text-[10px] font-semibold text-warning">
-                Content clipped — use a larger paper size
-              </p>
-            </div>
           )}
           {showFooter && (
             <footer
