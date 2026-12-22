@@ -17,6 +17,41 @@ export function levelFromXp(xp: number) {
   return { level, intoLevel: remaining, needed: required, pct: (remaining / required) * 100 };
 }
 
+/**
+ * Score percentage over every question ASKED (Phase 11). A skipped
+ * question is a blank answer, exactly like one left unanswered when the
+ * clock expires (`completeTimedOutAttempt`) or a blank on a Proper Exam
+ * paper — dividing by non-skipped answers only let 1 correct + 29 skips
+ * score 100%, pass, and count as a perfect quiz. Accuracy among answers
+ * actually given is a different, separately-labelled stat.
+ */
+export function quizScorePercentage(correct: number, totalAsked: number): number {
+  return totalAsked > 0 ? Math.round((correct / totalAsked) * 100) : 0;
+}
+
+/**
+ * The streak as it stands TODAY (Phase 11). The stored streak only
+ * updates when a session is recorded, so without this a learner who
+ * last studied a month ago still saw their old streak as "current" on
+ * every surface until their next session reset it to 1. Studied today
+ * or yesterday = still alive; anything older (or never) = 0.
+ */
+export function currentStreak(
+  progress: { streak: number; lastStudyDay: string | null },
+  now: number = Date.now(),
+): number {
+  if (!progress.lastStudyDay || progress.streak <= 0) return 0;
+  const key = (t: number) => {
+    const d = new Date(t);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  return progress.lastStudyDay === key(now) || progress.lastStudyDay === key(yesterday.getTime())
+    ? progress.streak
+    : 0;
+}
+
 export function comboMultiplier(combo: number) {
   if (combo >= 15) return 3;
   if (combo >= 10) return 2.5;
@@ -82,16 +117,21 @@ export function firstAttemptPerQuestion(answers: AnswerRecord[]): AnswerRecord[]
  * and no time — and nothing here grades SRS.
  */
 export function completeTimedOutAttempt(pool: Question[], answers: AnswerRecord[]): AnswerRecord[] {
-  const unanswered: AnswerRecord[] = pool.slice(answers.length).map((question) => ({
-    questionId: question.id,
-    deckId: (question as Question & { deckId?: string }).deckId ?? "",
-    type: question.type,
-    difficulty: question.difficulty,
-    concept: question.concept,
-    correct: false,
-    skipped: false,
-    timeMs: 0,
-  }));
+  // By question id, not by count: a retry record (or any duplicate) in
+  // `answers` must not swallow a pool question from the remainder.
+  const answeredIds = new Set(answers.map((a) => a.questionId));
+  const unanswered: AnswerRecord[] = pool
+    .filter((question) => !answeredIds.has(question.id))
+    .map((question) => ({
+      questionId: question.id,
+      deckId: (question as Question & { deckId?: string }).deckId ?? "",
+      type: question.type,
+      difficulty: question.difficulty,
+      concept: question.concept,
+      correct: false,
+      skipped: false,
+      timeMs: 0,
+    }));
   return [...answers, ...unanswered];
 }
 
@@ -114,9 +154,8 @@ export function overrideQuizAnswer(
   const answers = result.answers.map((a, i) =>
     i === index ? { ...a, correct: true, overridden: true } : a,
   );
-  const answered = answers.filter((a) => !a.skipped).length;
   const score = answers.filter((a) => a.correct).length;
-  const percentage = answered ? Math.round((score / answered) * 100) : 0;
+  const percentage = quizScorePercentage(score, answers.length);
   let xpEarned = 0;
   if (xpEnabled) {
     let combo = 0;
@@ -159,9 +198,8 @@ export function mergeRetryAnswers(
     return { ...retry };
   });
   if (!changed) return null;
-  const answered = answers.filter((a) => !a.skipped).length;
   const score = answers.filter((a) => a.correct).length;
-  const percentage = answered ? Math.round((score / answered) * 100) : 0;
+  const percentage = quizScorePercentage(score, answers.length);
   let xpEarned = 0;
   if (xpEnabled) {
     let combo = 0;

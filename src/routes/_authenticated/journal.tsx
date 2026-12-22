@@ -413,7 +413,7 @@ function JournalPage() {
                 {session && (
                   <Badge variant="outline">
                     {session.deckTitles.join(", ") || session.mode} · {session.correct}/
-                    {session.answered} · {session.percentage}%
+                    {session.answered + session.skipped} · {session.percentage}%
                   </Badge>
                 )}
               </div>
@@ -439,7 +439,8 @@ function JournalPage() {
                     {s.deckTitles.join(", ") || "Study session"}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {fmtDate(s.date)} · {s.correct}/{s.answered} correct · {s.percentage}%
+                    {fmtDate(s.date)} · {s.correct}/{s.answered + s.skipped} correct ·{" "}
+                    {s.percentage}%
                   </p>
                 </div>
                 <Button size="sm" variant="outline" onClick={() => startNew(s.id)}>

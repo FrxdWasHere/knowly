@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useKnowly } from "@/store/knowly";
 import { dayKey, formatDuration } from "@/lib/answers";
 import { DAY_MS } from "@/lib/srs";
-import { levelFromXp } from "@/lib/gamification";
+import { currentStreak, levelFromXp } from "@/lib/gamification";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/stats")({
@@ -64,7 +64,7 @@ function StatsPage() {
     { label: "Questions answered", value: p.totalAnswered.toLocaleString() },
     { label: "Overall accuracy", value: `${accuracy}%` },
     { label: "Study time", value: formatDuration(p.studyTimeMs) },
-    { label: "Current streak", value: `${p.streak} d` },
+    { label: "Current streak", value: `${currentStreak(p)} d` },
     { label: "Longest streak", value: `${p.longestStreak} d` },
     { label: "Quizzes completed", value: `${p.quizzesCompleted}` },
     { label: "Perfect quizzes", value: `${p.perfectQuizzes}` },

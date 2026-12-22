@@ -33,7 +33,7 @@ import {
 import { useKnowly, useKnowlySelector } from "@/store/knowly";
 import { isDeveloperModeUnlocked } from "@/lib/developer-mode";
 import { useAuth } from "@/store/auth-context";
-import { levelFromXp } from "@/lib/gamification";
+import { currentStreak, levelFromXp } from "@/lib/gamification";
 import { collectDue } from "@/lib/srs";
 import { courseStats, lessonProgress, nextLesson } from "@/lib/courses";
 import type { Course } from "@/lib/types";
@@ -913,7 +913,7 @@ export function AppShell({
                 </button>
                 <span className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-surface-2 px-3 py-2 text-xs font-semibold min-[720px]:inline-flex">
                   <Flame className="size-3.5 text-primary" />
-                  {state.progress.streak} day
+                  {currentStreak(state.progress)} day
                 </span>
                 <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 py-2 text-xs font-semibold min-[720px]:inline-flex">
                   <Zap className="size-3.5 text-primary" />

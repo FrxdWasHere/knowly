@@ -31,7 +31,7 @@ export function GradeButtons({
           key={g.id}
           type="button"
           onClick={() => onGrade(g.id)}
-          aria-label={`${g.label} — ${g.hint}. Next review ${formatInterval(previewInterval(card, g.id, config))}. Press ${g.key}.`}
+          aria-label={`${g.label} — ${g.hint}. Next review ${formatInterval(previewInterval(card, g.id, config), config?.learningStepMinutes)}. Press ${g.key}.`}
           className={cn(
             "press group min-h-[56px] rounded-[1.25rem] border-[1.5px] px-4 py-3.5 text-left shadow-[3px_3px_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 active:translate-y-0 active:shadow-[1px_1px_0_var(--shadow-ink)]",
             g.className,
@@ -48,7 +48,7 @@ export function GradeButtons({
           </span>
           <span className="mt-1 block text-[11px] opacity-75">{g.hint}</span>
           <span className="mt-1.5 block font-mono text-[11px] font-semibold tabular-nums">
-            {formatInterval(previewInterval(card, g.id, config))}
+            {formatInterval(previewInterval(card, g.id, config), config?.learningStepMinutes)}
           </span>
         </button>
       ))}

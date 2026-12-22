@@ -40,8 +40,18 @@ export function similarity(a: string, b: string) {
 
 /** Strict numeric parse: "72 km/h" and "1,200" parse; "1e3" is 1000, "" is NaN (never 0). */
 export function parseNumericAnswer(given: string): number {
+  const cleaned = given.replace(/,/g, "");
+  // A simple fraction is its value: "1/2" is 0.5, never its numerator 1
+  // (Phase 11 — the plain number match below read the numerator, so a
+  // fraction answer passed against 1 and failed against 0.5). Only when
+  // the fraction leads the answer, so "72 km/h" stays 72.
+  const fraction = cleaned.match(/^\s*(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+  if (fraction) {
+    const denominator = Number(fraction[2]);
+    if (denominator !== 0) return Number(fraction[1]) / denominator;
+  }
   // Leading-decimal forms count too: ".5" is 0.5 and "-.5" is -0.5, never 5.
-  const match = given.replace(/,/g, "").match(/-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/);
+  const match = cleaned.match(/-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/);
   return match ? Number(match[0]) : NaN;
 }
 

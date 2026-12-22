@@ -54,6 +54,7 @@ import type { ActivityEvent, SocialProfile } from "@/lib/social/types";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { useAuth } from "@/store/auth-context";
 import { useKnowly } from "@/store/knowly";
+import { currentStreak } from "@/lib/gamification";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/social-profile")({
@@ -503,7 +504,7 @@ function SocialProfilePage() {
 
     const synced = await syncShowcaseStats({
       total_xp: progress.xp,
-      current_streak: progress.streak,
+      current_streak: currentStreak(progress),
       longest_streak: progress.longestStreak,
     });
     if (!synced.ok) {
@@ -544,7 +545,7 @@ function SocialProfilePage() {
 
   const showcase: { icon: typeof Zap; label: string; value: number; suffix?: string }[] = [
     { icon: Zap, label: "Total XP", value: progress.xp },
-    { icon: Flame, label: "Current streak", value: progress.streak, suffix: " days" },
+    { icon: Flame, label: "Current streak", value: currentStreak(progress), suffix: " days" },
     { icon: Trophy, label: "Longest streak", value: progress.longestStreak, suffix: " days" },
   ];
 
@@ -558,7 +559,7 @@ function SocialProfilePage() {
     avatar_image: avatarImage,
     is_verified: myProfile?.is_verified ?? false,
     total_xp: progress.xp,
-    current_streak: progress.streak,
+    current_streak: currentStreak(progress),
     longest_streak: progress.longestStreak,
     grade_level: gradeLevel,
     school: school.trim(),

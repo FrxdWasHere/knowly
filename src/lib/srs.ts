@@ -149,10 +149,15 @@ export function previewInterval(
       );
     case "good":
       if (c.reps === 0) return clamp(1);
+      // Relearning (interval 0 after an "again"): graduate to 1 day.
+      // Jumping straight to 3 rewarded a card the learner had just
+      // forgotten more than a brand-new card graded Good (Phase 11).
+      if (c.interval === 0) return clamp(1);
       if (c.interval <= 1) return clamp(3);
       return clamp(Math.max(1, Math.round(c.interval * c.ease * cfg.intervalModifier)));
     case "easy":
       if (c.reps === 0) return clamp(3);
+      if (c.interval === 0) return clamp(2);
       if (c.interval <= 1) return clamp(5);
       return clamp(
         Math.max(2, Math.round(c.interval * c.ease * cfg.easyBonus * cfg.intervalModifier)),
@@ -453,17 +458,26 @@ export function forecast(
   now = Date.now(),
   newCardCap?: number,
 ): ForecastDay[] {
+  // Local calendar days via setDate, not now + i*DAY_MS: across a DST
+  // transition the millisecond arithmetic lands on the wrong local date
+  // (duplicate/skipped buckets), so the forecast silently lost a day.
+  const dayAt = (offset: number) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + offset);
+    return d;
+  };
   const buckets = new Map<string, number>();
-  for (let i = 0; i < days; i++) buckets.set(dayKey(now + i * DAY_MS), 0);
+  for (let i = 0; i < days; i++) buckets.set(dayKey(dayAt(i)), 0);
   const todayKey = dayKey(now);
-  const lastKey = dayKey(now + (days - 1) * DAY_MS);
-  const tomorrowKey = days > 1 ? dayKey(now + DAY_MS) : null;
+  const lastKey = dayKey(dayAt(days - 1));
 
-  // Feature 121: with a new-card cap, brand-new cards past the cap are
-  // carried to tomorrow's bucket instead of all piling into today — the
-  // forecast then tells the learner what tomorrow actually holds.
+  // Feature 121 + Phase 11: capped new cards are introduced at the cap
+  // PER DAY, so the forecast spreads them across the coming days instead
+  // of piling every deferred card into tomorrow (500 new cards at a
+  // 20/day cap showed "480 tomorrow", a day that will never happen).
+  // A cap of 0 introduces none, so new cards stay out of the forecast.
   const cap = newCardCap == null ? null : clampDailyNewCardCap(newCardCap);
-  let newAdmittedToday = 0;
+  let newSeen = 0;
 
   for (const deck of decks) {
     const map = deck.srs ?? {};
@@ -473,16 +487,12 @@ export function forecast(
       const card = map[q.id];
       const isNew = !card || card.reps === 0;
       let key = isDue(card, now) ? todayKey : dayKey(card!.due);
-      if (
-        cap !== null &&
-        isNew &&
-        isDue(card, now) &&
-        tomorrowKey !== null &&
-        newAdmittedToday >= cap
-      ) {
-        key = tomorrowKey;
-      } else if (cap !== null && isNew && isDue(card, now)) {
-        newAdmittedToday += 1;
+      if (cap !== null && isNew && isDue(card, now)) {
+        if (cap === 0) continue;
+        const offset = Math.floor(newSeen / cap);
+        newSeen += 1;
+        if (offset >= days) continue;
+        key = dayKey(dayAt(offset));
       }
       if (key > lastKey) continue;
       const bucketKey = key < todayKey ? todayKey : key;
@@ -499,7 +509,7 @@ export function forecast(
         ? "Today"
         : i === 1
           ? "Tmrw"
-          : new Date(now + i * DAY_MS).toLocaleDateString(undefined, { weekday: "short" }),
+          : dayAt(i).toLocaleDateString(undefined, { weekday: "short" }),
   }));
 }
 
@@ -519,8 +529,10 @@ export function formatDue(due: number | null | undefined, now = Date.now()): str
   return `in ${months}mo`;
 }
 
-export function formatInterval(days: number): string {
-  if (days <= 0) return "10m";
+export function formatInterval(days: number, learningStepMinutes = 10): string {
+  // Interval 0 means "back in the learning step" — label it with the
+  // configured step, not a hardcoded 10m the learner may have changed.
+  if (days <= 0) return `${learningStepMinutes}m`;
   if (days === 1) return "1d";
   if (days < 30) return `${days}d`;
   const months = Math.round(days / 30);
@@ -600,9 +612,11 @@ export function amendSrsGrade(
     ...card,
     ease: clampEase(card.ease - easeDelta),
     // "again" always sets interval 0, so the pre-miss interval is
-    // unrecoverable; 0 is the honest restoration (a learning card). Other
-    // grades keep the stored interval: the re-grade below recomputes it.
-    interval: previousGrade === "again" ? 0 : card.interval,
+    // unrecoverable. Restore to 1 (not 0): the miss is being erased, so
+    // the re-grade must not take the just-lapsed graduation step a real
+    // lapse now gets — a corrected card keeps a learning-card step.
+    // Other grades keep the stored interval: the re-grade recomputes it.
+    interval: previousGrade === "again" ? 1 : card.interval,
     reps: Math.max(0, card.reps - 1),
     lapses: Math.max(0, card.lapses - (previousGrade === "again" ? 1 : 0)),
     streak: previousGrade === "again" ? 0 : Math.max(0, card.streak - 1),
@@ -714,13 +728,18 @@ export function examReadiness(
   });
 
   const workload = perDeck.reduce((sum, d) => sum + d.workload, 0);
-  const readyOn = perDeck.length ? Math.max(...perDeck.map((d) => d.readyOn)) : today;
+  // Phase 11: dailyCapacity is the learner's ONE daily budget, shared
+  // across decks — not a fresh budget per deck. Two 30-card decks at
+  // 30/day with the exam today used to report "on track" because each
+  // deck alone fit, while the learner owed 60 cards in a day.
+  const totalDaysNeeded = Math.ceil(workload / capacity);
+  const readyOn = today + Math.max(0, totalDaysNeeded - 1) * DAY_MS;
   return {
     daysLeft,
     workload,
     cardsPerDay: Math.ceil(workload / span),
     readyOn,
-    onTrack: perDeck.every((d) => d.onTrack),
+    onTrack: readyOn <= examDay,
     perDeck: perDeck.sort((a, b) => b.workload - a.workload),
   };
 }

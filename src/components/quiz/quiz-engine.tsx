@@ -51,6 +51,7 @@ import {
   mergeRetryAnswers,
   bestComboOfAnswers,
   completeTimedOutAttempt,
+  quizScorePercentage,
 } from "@/lib/gamification";
 import { gradeFromOutcome, isCardActive, type SrsCard, type SrsGrade } from "@/lib/srs";
 import { questionTypes } from "@/lib/schema";
@@ -661,7 +662,10 @@ export function QuizEngine({
           }
           const answered = answers.filter((a) => !a.skipped).length;
           const correct = answers.filter((a) => a.correct).length;
-          const percentage = answered ? Math.round((correct / answered) * 100) : 0;
+          // Phase 11: skips are blanks — the score divides by every
+          // question asked, matching timeout blanks, course quizzes and
+          // Proper Exams. (Accuracy among answered stays a live stat.)
+          const percentage = quizScorePercentage(correct, answers.length);
           const deckIds = Array.from(new Set(answers.map((a) => a.deckId)));
           const deckTitles = decks.filter((d) => deckIds.includes(d.id)).map((d) => d.title);
           const conceptStats: Record<string, { correct: number; total: number }> = {};
