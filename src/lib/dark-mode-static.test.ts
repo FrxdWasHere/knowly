@@ -226,8 +226,8 @@ describe("Chromium 109: scoped ring colours cannot poison box-shadow (CodeRabbit
 describe("device wipe clears the theme it promises to delete (CodeRabbit, PR #78)", () => {
   it("resetAll clears the device override and does not preserve the account theme", () => {
     const source = read("../store/knowly.tsx");
-    const resetAll = source.slice(source.indexOf("resetAll: () => {"));
-    const body = resetAll.slice(0, resetAll.indexOf("exportState:"));
+    const resetAll = source.slice(source.indexOf("const resetAll = useCallback"));
+    const body = resetAll.slice(0, resetAll.indexOf("const exportState"));
     expect(body).toContain("clearDeviceThemeMode();");
     expect(body).toContain("markDeviceThemeMigrated();");
     expect(body).not.toContain("theme: s.settings.theme");
