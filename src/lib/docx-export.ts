@@ -31,6 +31,7 @@ import {
   Packer,
   Paragraph,
   type ParagraphChild,
+  SectionType,
   ShadingType,
   TabStopType,
   Table,
@@ -69,6 +70,7 @@ import {
   type CoursePrintOptions,
   type PaperFontScale,
   type PaperFooterStyle,
+  type PaperColumns,
   type PaperOrientation,
   type PaperSizeId,
   type CustomPaperSize,
@@ -124,6 +126,7 @@ import {
 } from "@/lib/docx-utils";
 import { type ExamOptions, type ExamPaletteId, type ExamTheme } from "@/lib/exam-print";
 import { BLANK_TOKEN, countBlanks, displayAnswer } from "@/lib/interactive";
+import { flashcardAttemptTrackerLines } from "@/lib/flashcard-attempt-tracker";
 import { splitMath } from "@/lib/math";
 import { latexToDocxMath } from "@/lib/docx-math";
 
@@ -1483,6 +1486,8 @@ async function imageChildren(
   context: {
     warnings?: DocxExportWarnings;
     imageBudget?: DocxImageBudget;
+    /** Display cap for embedded images; halved in two-column exports so media stays inside its column. */
+    maxDisplayWidth?: number;
     maxImageBytes?: number;
   } = {},
 ): Promise<Paragraph[]> {
@@ -1543,7 +1548,8 @@ async function imageChildren(
       context.warnings?.add(label, "Image skipped: total image budget for this export is spent");
       return placeholder();
     }
-    const scale = Math.min(1, MAX_DISPLAY_WIDTH / image.width, MAX_DISPLAY_HEIGHT / image.height);
+    const maxWidth = context.maxDisplayWidth ?? MAX_DISPLAY_WIDTH;
+    const scale = Math.min(1, maxWidth / image.width, MAX_DISPLAY_HEIGHT / image.height);
     return [
       new Paragraph({
         alignment: AlignmentType.CENTER,
@@ -1577,6 +1583,7 @@ interface BlockContext {
   signal?: AbortSignal;
   /** Running total of embedded image bytes for this export. */
   imageBudget?: DocxImageBudget;
+  maxDisplayWidth?: number;
   /** Per-image byte cap (default DOCX_MAX_IMAGE_BYTES). */
   maxImageBytes?: number;
   /** Body size in half-points: block titles are sized relative to it. */
@@ -1628,7 +1635,8 @@ async function blockChildren(
   context: BlockContext = {},
 ): Promise<(Paragraph | Table)[]> {
   const out: (Paragraph | Table)[] = [];
-  const { decksById, questions, warnings, signal, imageBudget, maxImageBytes } = context;
+  const { decksById, questions, warnings, signal, imageBudget, maxImageBytes, maxDisplayWidth } =
+    context;
   // Block titles are small labels, like the print preview's 0.74em
   // small-caps callout titles — never larger than the body text, and
   // certainly never larger than the H1 (body × 1.8). They used to be a
@@ -1796,7 +1804,14 @@ async function blockChildren(
       );
     } else if (block.type === "image") {
       onStatus?.("Embedding image…");
-      out.push(...(await imageChildren(block, design, { warnings, imageBudget, maxImageBytes })));
+      out.push(
+        ...(await imageChildren(block, design, {
+          warnings,
+          imageBudget,
+          maxImageBytes,
+          maxDisplayWidth,
+        })),
+      );
     } else if (block.type === "divider") {
       // Better styled divider with more breathing room
       out.push(
@@ -2116,6 +2131,9 @@ export async function courseDocxBlob(
     // a compact hero shares page 1 with the contents that follow
     if (options.heroLayout !== "compact") newPage();
   }
+  // Cover stays full-width in two-column Word export (continuous
+  // section break after it); everything after flows in columns.
+  const coverChildCount = children.length;
 
   /* contents */
   if (options.includeToc) {
@@ -2433,6 +2451,7 @@ export async function courseDocxBlob(
           signal,
           imageBudget,
           maxImageBytes,
+          maxDisplayWidth: options.columns === 2 ? MAX_DISPLAY_WIDTH / 2 : undefined,
           bodyFontSizeHalfPoints: docxBodyFontSizeHalfPoints(options.fontScale, options.fontSizePt),
         }),
       );
@@ -2715,6 +2734,7 @@ export async function courseDocxBlob(
     footerLeft: course.title,
     runningHeader: options.runningHeader ? course.title : null,
     coverDark: Boolean(options.includeCover && options.coverStyle === "book" && art.cover),
+    singleColumnPrefixCount: coverChildCount,
     onStatus,
     warnings,
     signal,
@@ -2794,6 +2814,8 @@ export async function courseDocxSplitZip(
  * Export module options type.
  */
 export interface ModuleDocxOptions {
+  /** Two-column body flow; the title block stays full-width. */
+  columns?: PaperColumns;
   paper: PaperSizeId;
   orientation: PaperOrientation;
   /** User-defined sheet, used when `paper` is "custom". */
@@ -2933,6 +2955,9 @@ export async function moduleDocxBlob(
   if (options.includeTitlePage && options.heroLayout !== "compact") {
     children.push(new Paragraph({ children: [new PageBreak()] }));
   }
+  // Title block + objectives + title-page break stay full-width in
+  // two-column Word export; the lesson flow after it columns.
+  const titleChildCount = children.length;
 
   if (module.notes) {
     pushAll(
@@ -2957,6 +2982,7 @@ export async function moduleDocxBlob(
       signal,
       imageBudget,
       maxImageBytes,
+      maxDisplayWidth: options.columns === 2 ? MAX_DISPLAY_WIDTH / 2 : undefined,
       bodyFontSizeHalfPoints: docxBodyFontSizeHalfPoints(options.fontScale, options.fontSizePt),
     }),
   );
@@ -3065,6 +3091,7 @@ export async function moduleDocxBlob(
     footerLeft: module.title,
     runningHeader: null,
     coverDark: themedTitle && Boolean(art.cover),
+    singleColumnPrefixCount: titleChildCount,
     onStatus,
     warnings,
     signal,
@@ -3097,6 +3124,8 @@ export async function moduleDocxBlob(
  * ================================================================== */
 
 export interface CheatSheetDocxOptions {
+  /** Two-column body flow; the title block stays full-width. */
+  columns?: PaperColumns;
   paper: PaperSizeId;
   orientation: PaperOrientation;
   /** User-defined sheet, used when `paper` is "custom". */
@@ -3302,6 +3331,7 @@ export async function cheatSheetDocxBlob(
     footerLeft: sheet.title,
     runningHeader: null,
     coverDark: false,
+    singleColumnPrefixCount: 3,
     onStatus,
     warnings,
     signal,
@@ -3915,6 +3945,9 @@ export async function examDocxBlob(
       fontScale: options.fontSize,
       fontSizePt: options.fontSizePt,
       spacing: options.spacing === "roomy" ? 114 : 90,
+      // Deck questions already pair in a two-column table; a section
+      // column on top would nest columns inside columns.
+      columns: 1,
     },
     design,
     art,
@@ -4003,6 +4036,7 @@ function flashcardFrontLines(display: Question): { text: string; bold?: boolean 
     default:
       break;
   }
+  lines.push(...flashcardAttemptTrackerLines().map((text) => ({ text })));
   return lines;
 }
 
@@ -4301,6 +4335,7 @@ export async function deckFlashcardsDocxBlob(
       marginMm: options.marginMm,
       fontScale: options.fontScale ?? "normal",
       fontSizePt: options.fontSizePt,
+      columns: 1, // Front|Back table is the flashcard column layout.
     },
     design,
     art,
@@ -4455,6 +4490,7 @@ async function assembleDocx({
   runningHeader,
   headerAlignment = AlignmentType.CENTER,
   coverDark,
+  singleColumnPrefixCount = 0,
   onStatus,
   warnings,
   signal,
@@ -4469,6 +4505,7 @@ async function assembleDocx({
     typeface: PaperTypeface;
     spacing: PaperSpacing;
     footerStyle: PaperFooterStyle;
+    columns?: PaperColumns;
   };
   design: DocxPaperDesign;
   art: { cover?: Uint8Array; wash?: Uint8Array };
@@ -4477,6 +4514,8 @@ async function assembleDocx({
   headerAlignment?: (typeof AlignmentType)[keyof typeof AlignmentType];
   /** true when page one carries the dark/light themed cover art */
   coverDark: boolean;
+  /** Leading children (cover/title) kept full-width when columns=2. */
+  singleColumnPrefixCount?: number;
   onStatus?: (message: string) => void;
   warnings?: DocxExportWarnings;
   signal?: AbortSignal;
@@ -4616,43 +4655,81 @@ async function assembleDocx({
       },
       paragraphStyles: [headingStyle(1), headingStyle(2), headingStyle(3), headingStyle(4)],
     },
-    sections: [
-      {
-        properties: {
-          ...(coverHeader ? { titlePage: true } : {}),
-          page: {
-            size: {
-              width: px(dims.width),
-              height: px(dims.height),
-              orientation:
-                options.orientation === "landscape"
-                  ? PageOrientation.LANDSCAPE
-                  : PageOrientation.PORTRAIT,
-            },
-            // The margins picked in the studio, per side (0.5in each
-            // side only when nothing was ever picked).
-            margin: geometry.marginTwips,
+    sections: (() => {
+      const pageProps = {
+        page: {
+          size: {
+            width: px(dims.width),
+            height: px(dims.height),
+            orientation:
+              options.orientation === "landscape"
+                ? PageOrientation.LANDSCAPE
+                : PageOrientation.PORTRAIT,
           },
+          // The margins picked in the studio, per side (0.5in each
+          // side only when nothing was ever picked).
+          margin: geometry.marginTwips,
         },
-        ...(bodyHeader || coverHeader
+      };
+      const headers =
+        bodyHeader || coverHeader
           ? {
               headers: {
                 ...(bodyHeader ? { default: bodyHeader } : {}),
                 ...(coverHeader ? { first: coverHeader } : {}),
               },
             }
-          : {}),
-        ...(bodyFooter || coverFooter
+          : {};
+      const footers =
+        bodyFooter || coverFooter
           ? {
               footers: {
                 ...(bodyFooter ? { default: bodyFooter } : {}),
                 ...(coverFooter ? { first: coverFooter } : {}),
               },
             }
-          : {}),
-        children,
-      },
-    ],
+          : {};
+      const twoCol = options.columns === 2;
+      const prefix = twoCol ? Math.min(Math.max(singleColumnPrefixCount, 0), children.length) : 0;
+      if (!twoCol || prefix === 0) {
+        return [
+          {
+            properties: {
+              ...(coverHeader ? { titlePage: true } : {}),
+              ...pageProps,
+              ...(twoCol ? { column: { count: 2, space: 480, equalWidth: true } } : {}),
+            },
+            ...headers,
+            ...footers,
+            children,
+          },
+        ];
+      }
+      // Cover/title full-width, body in two columns on the same page
+      // flow: a continuous section break, never a forced new page
+      // (compact heroes and cheat-sheet titles share page 1).
+      return [
+        {
+          properties: {
+            ...(coverHeader ? { titlePage: true } : {}),
+            ...pageProps,
+          },
+          ...headers,
+          ...footers,
+          children: children.slice(0, prefix),
+        },
+        {
+          properties: {
+            type: SectionType.CONTINUOUS,
+            ...pageProps,
+            column: { count: 2, space: 480, equalWidth: true },
+          },
+          ...headers,
+          ...footers,
+          children: children.slice(prefix),
+        },
+      ];
+    })(),
   });
 
   onStatus?.("Compressing the Word document (90%)…");

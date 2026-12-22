@@ -23,6 +23,7 @@ import {
   SPACING_DEFAULT,
   type CustomPaperSize,
   type PaperFooterStyle,
+  type PaperColumns,
   type PaperOrientation,
   type PaperSizeId,
   type PrintMarginsMm,
@@ -45,6 +46,8 @@ export interface PrintBaseSettings {
   footerStyle: PaperFooterStyle;
   runningHeader: boolean;
   includeAnswerKey: boolean;
+  /** Flowing-document columns (1 classic, 2 newspaper). Flashcard N-up grid is its own geometry and opts out. */
+  columns: PaperColumns;
 }
 
 export const defaultPrintBaseSettings: PrintBaseSettings = {
@@ -64,6 +67,7 @@ export const defaultPrintBaseSettings: PrintBaseSettings = {
   footerStyle: "count",
   runningHeader: true,
   includeAnswerKey: true,
+  columns: 1,
 };
 
 const THEME_IDS = new Set(EXAM_THEMES.map((t) => t.id));
@@ -106,6 +110,7 @@ export function normalizePrintBase(value: unknown): Partial<PrintBaseSettings> {
     out.footerStyle = raw.footerStyle as PaperFooterStyle;
   if (typeof raw.runningHeader === "boolean") out.runningHeader = raw.runningHeader;
   if (typeof raw.includeAnswerKey === "boolean") out.includeAnswerKey = raw.includeAnswerKey;
+  if (raw.columns === 1 || raw.columns === 2) out.columns = raw.columns;
   return out;
 }
 
@@ -158,6 +163,7 @@ export interface PrintBaseFields {
   footerStyle?: PaperFooterStyle;
   runningHeader?: boolean;
   includeAnswerKey?: boolean;
+  columns?: PaperColumns;
 }
 
 /**
@@ -188,6 +194,7 @@ export function basePatchFor(
   take("footerStyle", true);
   take("runningHeader", true);
   take("includeAnswerKey", true);
+  take("columns", true);
   return patch;
 }
 
@@ -209,5 +216,6 @@ export function baseFieldsFrom(options: PrintBaseFields): Partial<PrintBaseSetti
   if (options.footerStyle !== undefined) out.footerStyle = options.footerStyle;
   if (options.runningHeader !== undefined) out.runningHeader = options.runningHeader;
   if (options.includeAnswerKey !== undefined) out.includeAnswerKey = options.includeAnswerKey;
+  if (options.columns === 1 || options.columns === 2) out.columns = options.columns;
   return out;
 }

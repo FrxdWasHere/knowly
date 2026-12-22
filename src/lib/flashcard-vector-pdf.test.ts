@@ -113,6 +113,35 @@ describe("flashcard vector PDF edge cases", () => {
     expect(back).toContain("Blanks: Paris");
   });
 
+  it("includes the five-attempt recall tracker on the front", () => {
+    const lines = vectorSideLines({
+      kind: "front",
+      questionIndex: 0,
+      question: q({}),
+      display: q({}),
+    });
+
+    expect(lines).toContain("1 | 2 | 3 | 4 | 5");
+    expect(lines).toContain("[  ] | [  ] | [  ] | [  ] | [  ]");
+    expect(lines).toContain(
+      "Recall codes: A Again (wrong) · H Hard · G Good (right) · E Easy · S Solid (mastered)",
+    );
+    const back = vectorSideLines({
+      kind: "back",
+      questionIndex: 0,
+      question: q({}),
+      display: q({}),
+    });
+    expect(back.join("\n")).not.toContain("Recall codes:");
+  });
+
+  it("uses the brand stripe by default and allows the monochrome variant", async () => {
+    const branded = await exportBlob([sheet(q({}))]);
+    const monochrome = await exportBlob([sheet(q({}))], { brandStripe: false });
+
+    expect(branded.bytes).toBeGreaterThan(monochrome.bytes);
+  });
+
   it("extracts embeddable images and placeholders the rest", () => {
     const png =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC";
@@ -221,7 +250,13 @@ describe("flashcard vector PDF edge cases", () => {
         question: q({ question: "", options: [] }),
         display: q({ question: "", options: [] }),
       }).lines,
-    ).toEqual(["(blank card)"]);
+    ).toEqual([
+      "(blank card)",
+      "",
+      "1 | 2 | 3 | 4 | 5",
+      "[  ] | [  ] | [  ] | [  ] | [  ]",
+      "Recall codes: A Again (wrong) · H Hard · G Good (right) · E Easy · S Solid (mastered)",
+    ]);
     expect(plainText("a\u0000b\u202ec")).toBe("abc");
   });
 

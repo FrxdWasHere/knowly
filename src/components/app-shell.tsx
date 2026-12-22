@@ -507,10 +507,10 @@ export function AppShell({
   const density = state.settings.density;
   const pad =
     density === "compact"
-      ? "p-3 sm:p-4 lg:p-5"
+      ? "p-2.5 sm:p-3 lg:p-4"
       : density === "spacious"
         ? "p-5 sm:p-7 lg:p-10"
-        : "p-4 sm:p-5 lg:p-6";
+        : "p-3 sm:p-4 lg:p-5";
   const wallpaper = useWallpaperUrl(state.settings.wallpaper);
   /** Mobile "More" popover: controlled, so it can close on an outside tap,
    *  Escape, or navigation. The old bare details element only closed when a
@@ -1509,21 +1509,19 @@ export function PageHeader({
   eyebrow?: ReactNode;
 }) {
   return (
-    <div className="anim-fade-up mb-5 flex flex-col gap-3 border-b border-border pb-4 sm:mb-6 sm:gap-4 sm:pb-5 lg:flex-row lg:items-end lg:justify-between lg:gap-6">
+    <div className="anim-fade-up mb-4 flex flex-col gap-2.5 border-b border-border pb-3 sm:mb-5 sm:gap-3 sm:pb-4 lg:flex-row lg:items-end lg:justify-between lg:gap-5">
       <div className="min-w-0 flex-1">
-        <span aria-hidden className="mb-3 block h-1 w-10 rounded-full bg-primary" />
-        {eyebrow && <p className="eyebrow mb-2">{eyebrow}</p>}
+        <span aria-hidden className="mb-2 block h-1 w-10 rounded-full bg-primary" />
+        {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
         <h1 className="break-words font-display text-[28px] font-bold leading-[1.08] tracking-[-0.02em] sm:text-[32px]">
           {title}
         </h1>
         {description && (
-          <p className="mt-2 max-w-2xl text-[15px] leading-6 text-muted-foreground">
-            {description}
-          </p>
+          <p className="mt-1.5 max-w-2xl text-sm leading-5 text-muted-foreground">{description}</p>
         )}
       </div>
       {action && (
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2.5 lg:w-auto lg:max-w-[52%] lg:justify-end">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:max-w-[45%] lg:justify-end">
           {action}
         </div>
       )}

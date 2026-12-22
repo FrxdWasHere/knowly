@@ -77,6 +77,9 @@ interface DocumentThemeDesign {
 const SERIF = 'Georgia, Cambria, "Palatino Linotype", serif';
 const SANS = 'Arial, Helvetica, "Segoe UI", system-ui, sans-serif';
 const KNOWLY_SANS = "var(--font-sans-family)";
+export const DOCUMENT_BRAND_LEMON = "#ffe66d";
+export const DOCUMENT_BRAND_GRAPE = "#8a4ada";
+export const DOCUMENT_BRAND_CORAL = "#c1282e";
 /**
  * The default Knowly body font — the classic theme's body font, DM Sans
  * via the app's --font-sans-family (src/styles.css). Print pins every theme
@@ -173,7 +176,7 @@ export const DOCUMENT_THEME_DESIGNS = {
     "solid",
     "0",
     "boxed",
-    "radial-gradient(rgba(27, 22, 16, 0.09) 1px, transparent 1.4px)",
+    "radial-gradient(rgba(27, 22, 16, 0.05) 1px, transparent 1.4px)",
   ),
   module: design(
     "#f4f6ff",
@@ -1288,6 +1291,11 @@ export function documentThemeStyle(
     // Neo-brutalist extras (classic carries them; other themes get inert
     // values so consumers can use the vars unconditionally).
     "--document-accent-2": theme === "classic" ? (darkApp ? "#c4a1f5" : "#8a4ada") : documentAccent,
+    "--document-brand-lemon": DOCUMENT_BRAND_LEMON,
+    "--document-brand-stripe":
+      theme === "classic"
+        ? "linear-gradient(90deg, var(--document-accent) 0 42%, var(--document-brand-lemon) 42% 72%, var(--document-accent-2) 72% 100%)"
+        : "none",
     "--document-rule-width": theme === "classic" ? "3px" : "2px",
     "--document-shadow":
       theme === "classic"
@@ -1304,7 +1312,7 @@ export function documentThemeStyle(
     // Accent block keeps the saturated brand colour in dark mode too:
     // coral behind cream text is already AA; lightening it to pass as
     // *text* on dark washed it to salmon.
-    "--document-accent-block": theme === "classic" ? "#c1282e" : documentAccent,
+    "--document-accent-block": theme === "classic" ? DOCUMENT_BRAND_CORAL : documentAccent,
     "--document-accent-block-ink": theme === "classic" ? "#fcf9f3" : page,
     "--document-heading-marker": selected.headingMarker,
     "--document-marker-shape": selected.markerShape,
@@ -1319,7 +1327,7 @@ export function documentThemeStyle(
     "--document-highlight": highlightBg,
     "--document-highlight-ink": highlightInk,
     backgroundImage: pattern,
-    ...(theme === "classic" && pattern !== "none" ? { backgroundSize: "22px 22px" } : {}),
+    ...(theme === "classic" && pattern !== "none" ? { backgroundSize: "32px 32px" } : {}),
     backgroundColor: page,
     color: ink,
   } as CSSProperties;

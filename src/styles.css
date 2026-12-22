@@ -144,15 +144,15 @@
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
+  --space-4: 14px;
+  --space-5: 16px;
   --space-6: 24px;
   --space-8: 32px;
   --space-10: 40px;
-  --gutter: 16px;
-  --section-gap: 20px;
-  --card-pad: 16px;
-  --card-gap: 12px;
+  --gutter: 12px;
+  --section-gap: 16px;
+  --card-pad: 14px;
+  --card-gap: 10px;
   --row-min-h: 44px;
   --text-meta: 12px;
   --text-body: 14px;
@@ -1269,8 +1269,8 @@
    cap's auto side margins grow with the viewport while the top and bottom
    stay at the shell padding, so the sides looked wider than the top and
    bottom. With the cap off, the shell padding is the margin on all four
-   sides — 16px at base, 20px at sm, 32px at lg on the default density
-   (12/16px compact, 20/28/40px spacious) — so the spacing is consistent
+   sides — 12px at base, 16px at sm, 20px at lg on the default density
+   (10/12/16px compact, 20/28/40px spacious) — so the spacing is consistent
    all around. Scoped to the dashboard only; every other page keeps the
    cap. The dashboard is a widget grid, not prose, so it stays readable
    full-width; the empty-library view keeps its own narrow centred column.
@@ -1677,12 +1677,22 @@
    corners, hard offset shadows, dot-grid. Print-safe: every fill degrades
    to a readable grey in B/W, and .print-friendly strips fills/shadows. */
 .exam-theme-classic {
+  position: relative;
   border-top: 6px solid var(--exam-accent);
   background-color: #fcf9f3;
-  background-image: radial-gradient(rgba(27, 22, 16, 0.09) 1px, transparent 1.4px);
-  background-size: 22px 22px;
+  background-image: radial-gradient(rgba(27, 22, 16, 0.05) 1px, transparent 1.4px);
+  background-size: 32px 32px;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
+}
+.exam-theme-classic::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0 auto;
+  height: 6px;
+  z-index: 2;
+  background: var(--document-brand-stripe);
+  pointer-events: none;
 }
 .exam-theme-classic .exam-heading {
   border-bottom: 3px solid #1b1610;
@@ -3318,8 +3328,19 @@
   background-image: none !important;
 }
 .paper-skin.paper-theme-classic .print-page {
-  --paper-wash: radial-gradient(rgba(27, 22, 16, 0.09) 1px, transparent 1.4px);
-  --paper-wash-size: 22px 22px;
+  --paper-wash: radial-gradient(rgba(27, 22, 16, 0.05) 1px, transparent 1.4px);
+  --paper-wash-size: 32px 32px;
+}
+.paper-skin.paper-theme-classic .print-page::before {
+  height: 5px;
+  background: var(--document-brand-stripe);
+}
+.paper-skin.paper-theme-classic .deck-flashcard-tile-bar {
+  height: 5px;
+}
+.print-friendly.paper-skin.paper-theme-classic .print-page::before {
+  height: 2px;
+  background: var(--document-accent);
 }
 .paper-skin.paper-theme-module .print-page {
   --paper-wash: radial-gradient(

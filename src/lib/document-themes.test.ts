@@ -28,6 +28,8 @@ describe("document theme designs", () => {
     expect(theme.border).toBe("#1b1610");
     const style = documentThemeStyle("classic", "paper") as Record<string, string>;
     expect(style["--document-accent-2"]).toBe("#8a4ada"); // grape
+    expect(style["--document-brand-lemon"]).toBe("#ffe66d");
+    expect(style["--document-brand-stripe"]).toContain("var(--document-brand-lemon)");
     expect(style["--document-rule-width"]).toBe("3px");
     expect(style["--document-shadow"]).toBe("4px 4px 0 #1b1610");
     expect(style["--document-mono-font"]).toBe("var(--font-mono-family)");

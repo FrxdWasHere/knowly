@@ -35,6 +35,7 @@ export function ExamPaper({
   showAnswerKey = false,
   studentName,
   seed,
+  columns = 1,
 }: {
   exam: Exam;
   answers: Record<string, string>;
@@ -47,6 +48,8 @@ export function ExamPaper({
   showAnswerKey?: boolean;
   studentName?: string;
   seed?: string;
+  /** Paper-mode question flow: 2 = newspaper columns under each full-width section heading. Screen sitting always stays single-column. */
+  columns?: 1 | 2;
 }) {
   const theme = exam.theme ?? "classic";
   const style = useMemo(
@@ -144,7 +147,7 @@ export function ExamPaper({
       {exam.sections.map((section) => (
         <section key={section.id} aria-label={section.title} className="mt-8">
           <h2
-            className="flex items-baseline justify-between gap-3 px-3 py-2 text-lg font-bold"
+            className="flex items-baseline justify-between gap-3 px-3 py-2 text-lg font-bold [break-after:avoid]"
             style={{
               background: "var(--document-block, var(--document-ink))",
               color: "var(--document-block-ink, var(--document-page))",
@@ -177,7 +180,13 @@ export function ExamPaper({
               <MathText text={section.stimulus} />
             </div>
           )}
-          <ol className="mt-4 space-y-7">
+          <ol
+            className={
+              mode === "paper" && columns === 2
+                ? "exam-questions-two-col mt-4 [column-count:2] [column-gap:2rem] [&>li]:mb-7 [&>li]:[overflow-wrap:break-word] [&_img]:max-w-full [&_table]:w-full [&_table]:[table-layout:fixed] [&_td]:[overflow-wrap:break-word] [&_th]:[overflow-wrap:break-word] [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden"
+                : "mt-4 space-y-7"
+            }
+          >
             {section.questions.map((q) => {
               number += 1;
               const item = itemById.get(q.id);
@@ -328,7 +337,13 @@ export function ExamPaper({
           >
             Answer key
           </h2>
-          <ol className="mt-3 space-y-2 text-[15px] leading-7">
+          <ol
+            className={
+              mode === "paper" && columns === 2
+                ? "mt-3 text-[15px] leading-7 [column-count:2] [column-gap:2rem] [&>li]:mb-2 [&>li]:[overflow-wrap:break-word]"
+                : "mt-3 space-y-2 text-[15px] leading-7"
+            }
+          >
             {exam.sections
               .flatMap((s) => s.questions)
               .map((q, i) => (

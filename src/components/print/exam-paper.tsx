@@ -782,8 +782,9 @@ export function ExamPaper({
       <ol
         className={cn(
           "mt-6",
-          gap,
-          options.columns === 2 && "md:columns-2 md:gap-10 md:[&>li]:mb-6",
+          options.columns === 2
+            ? "[column-count:2] [column-gap:2.5rem] [&>li]:mb-6 [&>li]:[overflow-wrap:break-word]"
+            : gap,
         )}
       >
         {displayQuestions.map(({ original: q, display, perm }, i) => (
@@ -875,7 +876,13 @@ export function ExamPaper({
           <h3 className="text-[1.2em] font-bold">
             Answer key — {options.title || "Practice Exam"}
           </h3>
-          <ol className="mt-3 space-y-2 text-[0.85em]">
+          <ol
+            className={
+              options.columns === 2
+                ? "mt-3 text-[0.85em] [column-count:2] [column-gap:2.5rem] [&>li]:mb-2"
+                : "mt-3 space-y-2 text-[0.85em]"
+            }
+          >
             {questions.map((q, i) => (
               <li key={q.id} className="break-inside-avoid">
                 <span className="font-bold">{examQuestionLabel(i, options.numberStyle)}</span>{" "}
