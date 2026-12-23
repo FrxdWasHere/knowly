@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Lock, Trophy } from "lucide-react";
 import { AppPage } from "@/components/app-page";
@@ -34,6 +35,17 @@ export const Route = createFileRoute("/_authenticated/achievements")({
 function AchievementsPage() {
   const { state } = useKnowly();
   const unlocked = state.progress.unlockedAchievements;
+  const [filter, setFilter] = useState<"all" | "unlocked" | "locked">("all");
+  const visible = ACHIEVEMENTS.filter((a) =>
+    filter === "all"
+      ? true
+      : filter === "unlocked"
+        ? unlocked.includes(a.id)
+        : !unlocked.includes(a.id),
+  );
+  const percent = ACHIEVEMENTS.length
+    ? Math.round((unlocked.length / ACHIEVEMENTS.length) * 100)
+    : 0;
 
   return (
     <div>
@@ -43,57 +55,126 @@ function AchievementsPage() {
         description={`${unlocked.length} of ${ACHIEVEMENTS.length} unlocked.`}
         action={
           <Badge variant="secondary" className="gap-1.5">
-            <Trophy className="size-3.5" />
-            {Math.round((unlocked.length / ACHIEVEMENTS.length) * 100)}% complete
+            <Trophy className="size-3.5" aria-hidden />
+            {percent}% complete
           </Badge>
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-        {ACHIEVEMENTS.map((a) => {
-          const has = unlocked.includes(a.id);
-          return (
-            <article
-              key={a.id}
-              className={cn(
-                "panel hover-lift relative flex gap-4 overflow-hidden p-6 transition-paper",
-                has
-                  ? "border-primary/40 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary"
-                  : "opacity-70",
-              )}
-            >
-              <div
+      <div
+        className="mb-4 h-2 overflow-hidden rounded-full bg-muted"
+        role="progressbar"
+        aria-label="Achievements unlocked"
+        aria-valuemin={0}
+        aria-valuemax={ACHIEVEMENTS.length}
+        aria-valuenow={unlocked.length}
+        aria-valuetext={`${unlocked.length} of ${ACHIEVEMENTS.length} unlocked`}
+      >
+        <div
+          className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none"
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+      <div
+        className="panel-quiet mb-6 flex flex-wrap items-center gap-2 p-3"
+        role="group"
+        aria-label="Filter achievements"
+      >
+        {(
+          [
+            ["all", `All (${ACHIEVEMENTS.length})`],
+            ["unlocked", `Unlocked (${unlocked.length})`],
+            ["locked", `Locked (${ACHIEVEMENTS.length - unlocked.length})`],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={filter === key}
+            onClick={() => setFilter(key)}
+            className={cn(
+              "press min-h-11 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
+              filter === key
+                ? "border-primary/40 bg-primary/10 text-primary"
+                : "border-border bg-surface text-muted-foreground shadow-sheet hover:border-primary/40 hover:text-foreground",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+        <p className="ml-auto text-sm text-muted-foreground" aria-live="polite">
+          Showing {visible.length}
+        </p>
+      </div>
+      {visible.length === 0 ? (
+        <div className="empty-state">
+          <p className="font-display text-xl font-semibold text-foreground">
+            {filter === "unlocked" ? "Nothing unlocked yet" : "Everything unlocked"}
+          </p>
+          <p className="max-w-md text-sm leading-6">
+            {filter === "unlocked"
+              ? "Study a deck or finish a review — your first badge lands here."
+              : "Every milestone is yours. Show all to admire the full set."}
+          </p>
+          <button
+            type="button"
+            onClick={() => setFilter("all")}
+            className="press mt-4 inline-flex min-h-11 items-center rounded-full border border-primary/40 bg-primary/10 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/15"
+          >
+            Show all achievements
+          </button>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {visible.map((a) => {
+            const has = unlocked.includes(a.id);
+            return (
+              <article
+                key={a.id}
                 className={cn(
-                  "grid size-12 shrink-0 place-items-center rounded-2xl border text-lg",
+                  "panel relative flex gap-4 overflow-hidden p-6",
                   has
-                    ? "border-primary/30 bg-primary/10 text-primary"
-                    : "border-border bg-surface-2 text-muted-foreground",
+                    ? "border-primary/40 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary"
+                    : "border-dashed",
                 )}
               >
-                {has ? (
-                  (() => {
-                    const Icon = achievementIcon(a.icon);
-                    return <Icon className="size-5" />;
-                  })()
-                ) : (
-                  <Lock className="size-4" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="font-display font-semibold tracking-tight">{a.name}</p>
-                <p className="mt-1.5 text-[13px] leading-5 text-muted-foreground">
-                  {a.description}
-                </p>
-                {has && (
-                  <Badge variant="outline" className="mt-3 text-[10px] text-primary">
-                    Unlocked
+                <div
+                  className={cn(
+                    "grid size-12 shrink-0 place-items-center rounded-2xl border text-lg",
+                    has
+                      ? "border-primary/30 bg-primary/10 text-primary"
+                      : "border-border bg-surface-2 text-muted-foreground",
+                  )}
+                >
+                  {has ? (
+                    (() => {
+                      const Icon = achievementIcon(a.icon);
+                      return <Icon className="size-5" aria-hidden />;
+                    })()
+                  ) : (
+                    <Lock className="size-4" aria-hidden />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="font-display font-semibold tracking-tight">{a.name}</p>
+                  <p className="mt-1.5 text-[13px] leading-5 text-muted-foreground">
+                    {a.description}
+                  </p>
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "mt-3 text-[10px]",
+                      has ? "text-primary" : "text-muted-foreground",
+                    )}
+                  >
+                    {has ? "Unlocked" : "Locked"}
                   </Badge>
-                )}
-              </div>
-            </article>
-          );
-        })}
-      </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

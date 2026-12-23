@@ -376,16 +376,19 @@ function NotesLibraryPage() {
             type="search"
             aria-label="Search notebooks"
             placeholder="Search notebooks and typed note text…"
-            className="pl-9"
+            className="pl-9 pr-11"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query) setQuery("");
+            }}
           />
           {query && (
             <button
               type="button"
               aria-label="Clear search"
               onClick={() => setQuery("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="press absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
             >
-              <X className="size-4" />
+              <X className="size-4" aria-hidden />
             </button>
           )}
         </div>
@@ -718,8 +721,10 @@ function NotebookCard({
       <div className="flex flex-1 flex-col p-5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="truncate font-display text-base font-semibold">{notebook.title}</h2>
-            <p className="truncate text-xs text-muted-foreground">
+            <h2 className="truncate font-display text-base font-semibold" title={notebook.title}>
+              {notebook.title}
+            </h2>
+            <p className="truncate text-xs text-muted-foreground" title={notebook.subject}>
               {notebook.subject} · edited {new Date(notebook.updatedAt).toLocaleDateString()}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -732,13 +737,14 @@ function NotebookCard({
           <button
             type="button"
             aria-label={notebook.favorite ? "Remove favourite" : "Favourite notebook"}
+            aria-pressed={Boolean(notebook.favorite)}
             onClick={onFavorite}
             className={cn(
               "hit-44 grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-surface-hover",
               notebook.favorite && "text-warning",
             )}
           >
-            <Heart className={cn("size-4", notebook.favorite && "fill-current")} />
+            <Heart className={cn("size-4", notebook.favorite && "fill-current")} aria-hidden />
           </button>
         </div>
         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -924,15 +930,16 @@ function NewNotebookPanel({
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-2">
           <Label>Cover colour</Label>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Cover colour">
             {NOTE_COLORS.map((item) => (
               <button
                 key={item}
                 type="button"
                 aria-label={`Use ${item}`}
+                aria-pressed={color === item}
                 onClick={() => setColor(item)}
                 className={cn(
-                  "size-7 rounded-full ring-2 ring-offset-2 ring-offset-background",
+                  "press hit-44 size-7 rounded-full ring-2 ring-offset-2 ring-offset-background",
                   color === item ? "ring-primary" : "ring-transparent",
                 )}
                 style={{ background: item }}
@@ -942,7 +949,12 @@ function NewNotebookPanel({
         </div>
         <div className="space-y-2">
           <Label>Emoji</Label>
-          <Input value={emoji} onChange={(event) => setEmoji(event.target.value)} maxLength={4} />
+          <Input
+            value={emoji}
+            onChange={(event) => setEmoji(event.target.value)}
+            maxLength={4}
+            aria-label="Emoji"
+          />
         </div>
         <div className="space-y-2">
           <Label>Link to course (optional)</Label>
