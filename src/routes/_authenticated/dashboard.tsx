@@ -1183,7 +1183,9 @@ function Dashboard() {
                       style={{ background: d.color }}
                     />
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold">{d.title}</span>
+                      <span className="block truncate text-sm font-semibold" title={d.title}>
+                        {d.title}
+                      </span>
                       <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
                         {d.questions.length} questions
                         <SrsDueChip deck={d} />
@@ -1217,7 +1219,9 @@ function Dashboard() {
                       {c.emoji || "📘"}
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold">{c.title}</span>
+                      <span className="block truncate text-sm font-semibold" title={c.title}>
+                        {c.title}
+                      </span>
                       <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                         {c.modules.length} modules · {stats.completedLessons}/{stats.lessons}{" "}
                         lessons · {c.subject}
@@ -1237,7 +1241,9 @@ function Dashboard() {
                     {m.emoji || "📦"}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold">{m.title}</span>
+                    <span className="block truncate text-sm font-semibold" title={m.title}>
+                      {m.title}
+                    </span>
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                       {m.questions.length} questions · {m.subject}
                     </span>
@@ -1271,7 +1277,9 @@ function Dashboard() {
                       to="/papers"
                       className="panel-quiet press flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm transition-colors hover:bg-surface-hover"
                     >
-                      <span className="truncate font-semibold">{p.title}</span>
+                      <span className="truncate font-semibold" title={p.title}>
+                        {p.title}
+                      </span>
                       <span className="shrink-0 text-xs text-muted-foreground">
                         {p.questions.length} questions ·{" "}
                         {best ? `best ${best.percentage}%` : "no sittings yet"}
@@ -1405,7 +1413,9 @@ function Dashboard() {
                     {n.emoji || "📓"}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold">{n.title}</span>
+                    <span className="block truncate text-sm font-semibold" title={n.title}>
+                      {n.title}
+                    </span>
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                       {n.pageIds.length} pages
                       {n.subject ? ` · ${n.subject}` : ""}
