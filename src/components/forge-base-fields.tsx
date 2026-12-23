@@ -1,4 +1,7 @@
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -9,7 +12,6 @@ import {
   type ResolvedForgeSource,
 } from "@/lib/forge-base";
 import { useKnowly } from "@/store/knowly";
-import { cn } from "@/lib/utils";
 
 /**
  * The shared base layer panel, identical in every Prompt Forge
@@ -92,25 +94,12 @@ export function ForgeBaseFields({
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Source</legend>
-        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Source kind">
-          {FORGE_SOURCE_KINDS.map((kind) => (
-            <button
-              key={kind.id}
-              type="button"
-              role="radio"
-              aria-checked={base.sourceKind === kind.id}
-              onClick={() => pickKind(kind.id)}
-              className={cn(
-                "press min-h-11 rounded-full border border-border bg-surface px-4 py-1.5 text-[13px] font-semibold transition-paper hover:border-primary/40",
-                base.sourceKind === kind.id
-                  ? "border-primary bg-primary text-primary-foreground shadow-sheet"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {kind.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="Source kind"
+          options={FORGE_SOURCE_KINDS.map((kind) => ({ value: kind.id, label: kind.label }))}
+          value={base.sourceKind}
+          onValueChange={pickKind}
+        />
         {base.sourceKind === "paste" ? (
           <Textarea
             value={base.pastedSource}
@@ -120,12 +109,11 @@ export function ForgeBaseFields({
             aria-label="Pasted source material"
           />
         ) : items.length ? (
-          <select
+          <NativeSelect
             value={
               items.some((item) => item.id === base.sourceId) ? base.sourceId : (items[0]?.id ?? "")
             }
             onChange={(e) => setBase({ sourceId: e.target.value })}
-            className="min-h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-base sm:text-sm"
             aria-label={`Source ${base.sourceKind}`}
           >
             {items.map((item) => (
@@ -133,7 +121,7 @@ export function ForgeBaseFields({
                 {item.title}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         ) : (
           <p className="text-xs text-muted-foreground">
             No {base.sourceKind.replace("-", " ")}s in your library yet — paste your own source
@@ -150,11 +138,9 @@ export function ForgeBaseFields({
       </fieldset>
 
       <label className="flex min-h-11 items-center gap-2 text-sm">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={base.includeTraps}
           onChange={(e) => setBase({ includeTraps: e.target.checked })}
-          className="size-4 accent-[var(--primary)]"
         />
         Call out exam traps and mind tricks
       </label>

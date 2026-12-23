@@ -149,6 +149,40 @@ const GROUP_ICONS: Record<PaletteContentGroup["heading"], LucideIcon> = {
   Modules: Blocks,
 };
 
+/**
+ * Matched-letter highlighting (21st Command Palette id 46285 pattern,
+ * reimplemented): underline the characters the query matched, in
+ * order, so a fuzzy result explains itself. Pure and exported for
+ * tests; returns plain text when the query is empty or does not
+ * subsequence-match the title (the match may live in keywords).
+ */
+export function highlightMatch(title: string, query: string): ReactNode {
+  const q = query.trim().toLowerCase();
+  if (!q) return title;
+  const lower = title.toLowerCase();
+  const marked = new Set<number>();
+  let qi = 0;
+  for (let i = 0; i < lower.length && qi < q.length; i++) {
+    if (lower[i] === q[qi]) {
+      marked.add(i);
+      qi++;
+    }
+  }
+  if (qi < q.length) return title;
+  return [...title].map((ch, i) =>
+    marked.has(i) ? (
+      <mark
+        key={i}
+        className="bg-transparent font-bold text-primary underline decoration-primary/60 decoration-2 underline-offset-2"
+      >
+        {ch}
+      </mark>
+    ) : (
+      <Fragment key={i}>{ch}</Fragment>
+    ),
+  );
+}
+
 /** The fancy row anatomy shared by content items and actions. */
 function PaletteRow({
   icon: Icon,
@@ -212,6 +246,7 @@ export function CommandPalette({
 }) {
   const navigate = useNavigate();
   const { state, updateSettings } = useKnowly();
+  const [query, setQuery] = useState("");
 
   const contentGroups = useMemo(
     () => buildPaletteContentGroups(state.decks, state.courses, state.modules),
@@ -226,9 +261,19 @@ export function CommandPalette({
   };
 
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange}>
+    <CommandDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setQuery("");
+        onOpenChange(next);
+      }}
+    >
       <DialogTitle className="sr-only">Command palette</DialogTitle>
-      <CommandInput placeholder="Jump to a page, deck, course, module or action…" />
+      <CommandInput
+        placeholder="Jump to a page, deck, course, module or action…"
+        value={query}
+        onValueChange={setQuery}
+      />
       <CommandList>
         <CommandEmpty>
           Nothing matches that. Try a page, deck, course, module, or action name.
@@ -237,7 +282,7 @@ export function CommandPalette({
         <CommandGroup heading="Pages">
           {targets.map((t) => (
             <CommandItem key={t.to} value={`page ${t.label}`} onSelect={() => go(t.to)}>
-              <PaletteRow icon={Compass} title={t.label} />
+              <PaletteRow icon={Compass} title={highlightMatch(t.label, query)} />
             </CommandItem>
           ))}
         </CommandGroup>
@@ -257,7 +302,7 @@ export function CommandPalette({
                   >
                     <PaletteRow
                       icon={Icon}
-                      title={item.title}
+                      title={highlightMatch(item.title, query)}
                       subtitle={item.subject || undefined}
                       chips={
                         <>
