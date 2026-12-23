@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Bookmark, ChevronDown, Search, Table2 } from "lucide-react";
+import { Bookmark, ChevronDown, Search, Table2, X } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { PopoutButton } from "@/components/popout-button";
@@ -137,6 +137,30 @@ function CardBrowserPage() {
         : "border-border bg-surface text-muted-foreground shadow-sheet hover:border-primary/40 hover:text-foreground",
     );
 
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+    (!deckId && deckFilter.length) ||
+    typeFilter.length ||
+    diffFilter.length ||
+    bookmarkedOnly ||
+    dueOnly,
+  );
+  const clearFilters = () => {
+    setSearch("");
+    setDeckFilter(deckId ? [deckId] : []);
+    setTypeFilter([]);
+    setDiffFilter([]);
+    setBookmarkedOnly(false);
+    setDueOnly(false);
+    setExpanded(null);
+  };
+  // A new filter set is a new list: don't keep a huge row window (or an
+  // expanded card that may no longer be visible) from the previous one.
+  useEffect(() => {
+    setRowLimit(200);
+    setExpanded(null);
+  }, [search, deckFilter, typeFilter, diffFilter, bookmarkedOnly, dueOnly, sort]);
+
   const toggleBookmark = (deckId: string, questionId: string) => {
     const deck = state.decks.find((d: Deck) => d.id === deckId);
     if (!deck) return;
@@ -154,7 +178,7 @@ function CardBrowserPage() {
         description="Every card in your library in one table — search it, filter it, star it, and peek at answers without leaving the page."
         action={
           <>
-            <span className="chip px-3.5 py-2">
+            <span className="chip px-3.5 py-2" aria-live="polite">
               <Table2 className="size-3.5" aria-hidden /> {filtered.length} of {total} cards
             </span>
             <PopoutButton />
@@ -169,9 +193,22 @@ function CardBrowserPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search questions, answers, concepts and tags…"
-            className="pl-9"
+            className="pl-9 pr-11"
             aria-label="Search cards"
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && search) setSearch("");
+            }}
           />
+          {search && (
+            <button
+              type="button"
+              aria-label="Clear card search"
+              onClick={() => setSearch("")}
+              className="press absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          )}
         </div>
 
         {deckId ? (
@@ -180,13 +217,24 @@ function CardBrowserPage() {
             {state.decks.find((deck) => deck.id === deckId)?.title ?? "this deck"}.
           </p>
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <button onClick={() => setDeckFilter([])} className={chip(!deckFilter.length)}>
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Filter by deck"
+          >
+            <button
+              type="button"
+              aria-pressed={!deckFilter.length}
+              onClick={() => setDeckFilter([])}
+              className={chip(!deckFilter.length)}
+            >
               All decks
             </button>
             {state.decks.map((d: Deck) => (
               <button
+                type="button"
                 key={d.id}
+                aria-pressed={deckFilter.includes(d.id)}
                 onClick={() =>
                   setDeckFilter((f) =>
                     f.includes(d.id) ? f.filter((x) => x !== d.id) : [...f, d.id],
@@ -204,9 +252,15 @@ function CardBrowserPage() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Filter by question type"
+        >
           {questionTypes.map((t) => (
             <button
+              type="button"
+              aria-pressed={typeFilter.includes(t as QuestionType)}
               key={t}
               onClick={() =>
                 setTypeFilter((f) =>
@@ -223,9 +277,15 @@ function CardBrowserPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Filter by difficulty"
+          >
             {(["easy", "medium", "hard"] as Difficulty[]).map((d) => (
               <button
+                type="button"
+                aria-pressed={diffFilter.includes(d)}
                 key={d}
                 onClick={() =>
                   setDiffFilter((f) => (f.includes(d) ? f.filter((x) => x !== d) : [...f, d]))
@@ -236,10 +296,18 @@ function CardBrowserPage() {
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="eyebrow mr-1">Sort</span>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Sort cards">
+            <span className="eyebrow mr-1" aria-hidden="true">
+              Sort
+            </span>
             {SORTS.map((s) => (
-              <button key={s.key} onClick={() => setSort(s.key)} className={chip(sort === s.key)}>
+              <button
+                type="button"
+                key={s.key}
+                aria-pressed={sort === s.key}
+                onClick={() => setSort(s.key)}
+                className={chip(sort === s.key)}
+              >
                 {s.label}
               </button>
             ))}
@@ -270,6 +338,15 @@ function CardBrowserPage() {
               ? "Import a deck to browse its cards here."
               : "Loosen the filters or clear the search."}
           </p>
+          {total > 0 && hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="press mt-4 inline-flex min-h-11 items-center rounded-full border border-primary/40 bg-primary/10 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/15"
+            >
+              Clear search &amp; filters
+            </button>
+          )}
         </div>
       ) : (
         <section className="panel divide-y divide-border overflow-hidden p-0">
@@ -285,7 +362,9 @@ function CardBrowserPage() {
               >
                 <div className="flex items-start gap-2 px-3 py-2 sm:px-4">
                   <button
+                    type="button"
                     onClick={() => toggleBookmark(deckId, q.id)}
+                    aria-pressed={bookmarked}
                     aria-label={bookmarked ? "Remove bookmark" : "Bookmark card"}
                     className="press grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-surface-hover"
                   >
@@ -297,10 +376,13 @@ function CardBrowserPage() {
                     />
                   </button>
                   <button
+                    type="button"
                     onClick={() => setExpanded(isOpen ? null : key)}
+                    aria-expanded={isOpen}
+                    aria-controls={`card-answer-${key.replace(/[^a-zA-Z0-9_-]/g, "-")}`}
                     className="press min-h-11 min-w-0 flex-1 rounded-2xl px-2 py-2 text-left"
                   >
-                    <p className="truncate text-[15px] font-medium leading-6">
+                    <p className="truncate text-[15px] font-medium leading-6" title={q.question}>
                       <MathText text={q.question} />
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -339,17 +421,27 @@ function CardBrowserPage() {
                         : formatDue(card.due)}
                   </span>
                   <button
+                    type="button"
                     onClick={() => setExpanded(isOpen ? null : key)}
+                    aria-expanded={isOpen}
+                    aria-controls={`card-answer-${key.replace(/[^a-zA-Z0-9_-]/g, "-")}`}
                     aria-label={isOpen ? "Collapse card" : "Expand card"}
                     className="press grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover"
                   >
                     <ChevronDown
-                      className={cn("size-4 transition-transform", isOpen && "rotate-180")}
+                      className={cn(
+                        "size-4 transition-transform motion-reduce:transition-none",
+                        isOpen && "rotate-180",
+                      )}
+                      aria-hidden
                     />
                   </button>
                 </div>
                 {isOpen && (
-                  <div className="border-t border-border bg-surface-2/60 px-5 py-5 sm:px-6">
+                  <div
+                    id={`card-answer-${key.replace(/[^a-zA-Z0-9_-]/g, "-")}`}
+                    className="border-t border-border bg-surface-2/60 px-5 py-5 sm:px-6"
+                  >
                     <p className="eyebrow">Answer</p>
                     <p className="mt-2 text-[15px] leading-7">
                       <MathText text={displayAnswer(q)} />

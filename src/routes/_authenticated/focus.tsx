@@ -108,15 +108,24 @@ function FocusPage() {
     [focusMin, shortMin, longMin],
   );
 
-  const advance = useCallback(() => {
-    if (phase === "focus") {
-      const rounds = completedRounds + 1;
-      setCompletedRounds(rounds);
-      goToPhase(rounds % roundsBeforeLong === 0 ? "long" : "short");
-    } else {
-      goToPhase("focus");
-    }
-  }, [phase, completedRounds, roundsBeforeLong, goToPhase]);
+  const advance = useCallback(
+    (countRound = true) => {
+      if (phase === "focus") {
+        // Skipping a focus block is not completing it: no round credit,
+        // and no long break earned by skipping.
+        if (!countRound) {
+          goToPhase("short");
+          return;
+        }
+        const rounds = completedRounds + 1;
+        setCompletedRounds(rounds);
+        goToPhase(rounds % roundsBeforeLong === 0 ? "long" : "short");
+      } else {
+        goToPhase("focus");
+      }
+    },
+    [phase, completedRounds, roundsBeforeLong, goToPhase],
+  );
 
   advanceRef.current = advance;
 
@@ -137,12 +146,32 @@ function FocusPage() {
     return () => window.clearInterval(id);
   }, [running, soundOn, phase]);
 
-  // Keep remaining in sync when lengths change while idle
+  // Keep remaining in sync when lengths change while idle at a full phase.
+  // Paused mid-phase, changing a length must not silently reset the clock
+  // to full and throw away the elapsed part of the block.
+  const prevPhaseLengthRef = useRef(phaseLength);
   useEffect(() => {
-    if (!running) setRemaining(phaseLength);
+    const prev = prevPhaseLengthRef.current;
+    prevPhaseLengthRef.current = phaseLength;
+    if (!running) {
+      setRemaining((r) => (r === prev ? phaseLength : Math.min(r, phaseLength)));
+    }
   }, [phaseLength, running]);
 
+  // The tab title carries the countdown so a backgrounded timer is glanceable.
+  useEffect(() => {
+    const inProgress = running || remaining < phaseLength;
+    document.title = inProgress
+      ? `${fmt(remaining)} · ${PHASE_LABEL[phase]} — Knowly`
+      : "Focus Timer — Knowly";
+    return () => {
+      document.title = "Focus Timer — Knowly";
+    };
+  }, [running, remaining, phaseLength, phase]);
+
+  const [confirmReset, setConfirmReset] = useState(false);
   const reset = () => {
+    setConfirmReset(false);
     setRunning(false);
     setPhase("focus");
     setRemaining(focusMin * 60);
@@ -188,7 +217,11 @@ function FocusPage() {
         >
           <Minus className="size-3.5" />
         </Button>
-        <span className="w-14 text-center text-sm font-semibold tabular-nums">
+        <span
+          className="w-14 text-center text-sm font-semibold tabular-nums"
+          aria-live="polite"
+          aria-label={`${label}: ${value} ${suffix}`}
+        >
           {value} {suffix}
         </span>
         <Button
@@ -214,7 +247,14 @@ function FocusPage() {
       />
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]">
-        <section className="panel anim-fade-up flex flex-col items-center justify-center gap-7 p-8 sm:p-12">
+        <section
+          className="panel anim-fade-up flex flex-col items-center justify-center gap-7 p-8 sm:p-12"
+          aria-label="Focus timer"
+        >
+          <p className="sr-only" aria-live="polite">
+            {PHASE_LABEL[phase]} phase{running ? ", running" : ""}. Round{" "}
+            {completedRounds + (phase === "focus" ? 1 : 0)} of {roundsBeforeLong}.
+          </p>
           <Badge variant={phase === "focus" ? "default" : "secondary"} className="gap-1.5">
             {phase === "focus" ? (
               <TimerIcon className="size-3.5" />
@@ -224,7 +264,16 @@ function FocusPage() {
             {PHASE_LABEL[phase]}
           </Badge>
 
-          <div className="relative" style={{ width: size, height: size }}>
+          <div
+            className="relative"
+            style={{ width: size, height: size }}
+            role="progressbar"
+            aria-label={`${PHASE_LABEL[phase]} progress`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(pct * 100)}
+            aria-valuetext={`${fmt(remaining)} remaining`}
+          >
             <svg width={size} height={size} className="-rotate-90">
               <circle
                 cx={size / 2}
@@ -250,7 +299,11 @@ function FocusPage() {
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="font-display text-6xl font-bold tabular-nums tracking-tight">
+              <span
+                className="font-display text-6xl font-bold tabular-nums tracking-tight"
+                role="timer"
+                aria-label={`${PHASE_LABEL[phase]}, ${fmt(remaining)} remaining`}
+              >
                 {fmt(remaining)}
               </span>
               <span className="eyebrow mt-2">
@@ -260,17 +313,34 @@ function FocusPage() {
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <Button size="lg" onClick={() => setRunning((r) => !r)}>
+            <Button
+              size="lg"
+              aria-pressed={running}
+              onClick={() => {
+                setConfirmReset(false);
+                setRunning((r) => !r);
+              }}
+            >
               {running ? <Pause className="size-4" /> : <Play className="size-4" />}
               {running ? "Pause" : remaining === phaseLength ? "Start" : "Resume"}
             </Button>
-            <Button variant="outline" onClick={() => advance()}>
+            <Button variant="outline" onClick={() => advance(false)}>
               <SkipForward className="size-4" />
               Skip phase
             </Button>
-            <Button variant="ghost" onClick={reset}>
+            <Button
+              variant={confirmReset ? "destructive" : "ghost"}
+              onClick={() => {
+                const inProgress = running || remaining < phaseLength || completedRounds > 0;
+                if (inProgress && !confirmReset) {
+                  setConfirmReset(true);
+                  return;
+                }
+                reset();
+              }}
+            >
               <RotateCcw className="size-4" />
-              Reset
+              {confirmReset ? "Tap again to reset sitting" : "Reset"}
             </Button>
           </div>
         </section>
@@ -285,6 +355,7 @@ function FocusPage() {
             <Button
               variant={soundOn ? "secondary" : "outline"}
               className="w-full"
+              aria-pressed={soundOn}
               onClick={() => setSoundOn((s) => !s)}
             >
               Chime {soundOn ? "on" : "off"}

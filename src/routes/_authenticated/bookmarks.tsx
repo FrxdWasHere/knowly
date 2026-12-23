@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Bookmark, ChevronDown, NotebookPen, Star, X } from "lucide-react";
+import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { MathText } from "@/components/math/math-text";
@@ -78,8 +79,16 @@ function BookmarksPage() {
   const toggleBookmark = (deckId: string, questionId: string) => {
     const deck = state.decks.find((d: Deck) => d.id === deckId);
     if (!deck) return;
+    const previous = deck.bookmarks;
     updateDeck(deckId, {
-      bookmarks: deck.bookmarks.filter((id) => id !== questionId),
+      bookmarks: previous.filter((id) => id !== questionId),
+    });
+    // One tap on the star used to silently unstar — offer the way back.
+    toast.success("Bookmark removed", {
+      action: {
+        label: "Undo",
+        onClick: () => updateDeck(deckId, { bookmarks: previous }),
+      },
     });
   };
 
@@ -97,12 +106,14 @@ function BookmarksPage() {
       return next;
     });
     updateDeck(deckId, { notes });
+    toast.success(text ? "Note saved" : "Note cleared");
   };
 
   const deleteNote = (deckId: string, questionId: string) => {
     const deck = state.decks.find((d: Deck) => d.id === deckId);
     if (!deck) return;
     const key = `${deckId}:${questionId}`;
+    const previousNotes = deck.notes;
     const notes = { ...deck.notes };
     delete notes[questionId];
     setDrafts((d) => {
@@ -111,6 +122,12 @@ function BookmarksPage() {
       return next;
     });
     updateDeck(deckId, { notes });
+    toast.success("Note deleted", {
+      action: {
+        label: "Undo",
+        onClick: () => updateDeck(deckId, { notes: previousNotes }),
+      },
+    });
   };
 
   const chip = (active: boolean) =>
@@ -129,7 +146,7 @@ function BookmarksPage() {
         description="Everything you've starred or written about, across every deck — reread it, reword it, or clear it out."
         action={
           <span className="chip px-3.5 py-2">
-            <Star className="size-3.5" /> {starred.length} starred ·{" "}
+            <Star className="size-3.5" aria-hidden /> {starred.length} starred ·{" "}
             <NotebookPen className="size-3.5" aria-hidden /> {noted.length} noted
           </span>
         }
@@ -146,7 +163,8 @@ function BookmarksPage() {
           onClick={() => setTab("starred")}
           className={chip(tab === "starred")}
         >
-          <Bookmark className="mr-1.5 inline size-3.5" /> Starred cards ({starred.length})
+          <Bookmark className="mr-1.5 inline size-3.5" aria-hidden /> Starred cards (
+          {starred.length})
         </button>
         <button
           type="button"
@@ -154,7 +172,7 @@ function BookmarksPage() {
           onClick={() => setTab("notes")}
           className={chip(tab === "notes")}
         >
-          <NotebookPen className="mr-1.5 inline size-3.5" /> Notes ({noted.length})
+          <NotebookPen className="mr-1.5 inline size-3.5" aria-hidden /> Notes ({noted.length})
         </button>
         {starred.length > 0 && (
           <Link
@@ -198,12 +216,14 @@ function BookmarksPage() {
                   <div className="flex items-start gap-2 px-3 py-2 sm:px-4">
                     {tab === "starred" ? (
                       <button
+                        type="button"
                         onClick={() => toggleBookmark(deckId, q.id)}
+                        aria-pressed={true}
                         aria-label="Remove bookmark"
                         title="Remove bookmark"
                         className="press grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-surface-hover"
                       >
-                        <Bookmark className="size-4 fill-primary text-primary" />
+                        <Bookmark className="size-4 fill-primary text-primary" aria-hidden />
                       </button>
                     ) : (
                       <span className="icon-tile size-11 shrink-0 bg-primary/10 text-primary">
@@ -211,10 +231,13 @@ function BookmarksPage() {
                       </span>
                     )}
                     <button
+                      type="button"
                       onClick={() => setExpanded(isOpen ? null : key)}
+                      aria-expanded={isOpen}
+                      aria-controls={`bookmark-answer-${key.replace(/[^a-zA-Z0-9_-]/g, "-")}`}
                       className="press min-h-11 min-w-0 flex-1 rounded-2xl px-2 py-2 text-left"
                     >
-                      <p className="truncate text-[15px] font-medium leading-6">
+                      <p className="truncate text-[15px] font-medium leading-6" title={q.question}>
                         <MathText text={q.question} />
                       </p>
                       {note.trim() && (
@@ -232,17 +255,27 @@ function BookmarksPage() {
                       </div>
                     </button>
                     <button
+                      type="button"
                       onClick={() => setExpanded(isOpen ? null : key)}
+                      aria-expanded={isOpen}
+                      aria-controls={`bookmark-answer-${key.replace(/[^a-zA-Z0-9_-]/g, "-")}`}
                       aria-label={isOpen ? "Collapse" : "Expand"}
                       className="press grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover"
                     >
                       <ChevronDown
-                        className={cn("size-4 transition-transform", isOpen && "rotate-180")}
+                        className={cn(
+                          "size-4 transition-transform motion-reduce:transition-none",
+                          isOpen && "rotate-180",
+                        )}
+                        aria-hidden
                       />
                     </button>
                   </div>
                   {isOpen && (
-                    <div className="border-t border-border bg-surface-2/60 px-5 py-5 sm:px-6">
+                    <div
+                      id={`bookmark-answer-${key.replace(/[^a-zA-Z0-9_-]/g, "-")}`}
+                      className="border-t border-border bg-surface-2/60 px-5 py-5 sm:px-6"
+                    >
                       <p className="eyebrow">Answer</p>
                       <p className="mt-2 text-[15px] leading-7">
                         <MathText text={displayAnswer(q)} />
@@ -259,6 +292,7 @@ function BookmarksPage() {
                         />
                         <div className="mt-3 flex flex-wrap items-center gap-2">
                           <button
+                            type="button"
                             onClick={() => saveNote(deckId, q.id)}
                             disabled={(draft ?? note).trim() === note.trim()}
                             className="press inline-flex min-h-11 items-center rounded-full border border-primary/40 bg-primary/10 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/15 disabled:opacity-40"
@@ -267,10 +301,11 @@ function BookmarksPage() {
                           </button>
                           {(note.trim() || (draft ?? "").trim()) && (
                             <button
+                              type="button"
                               onClick={() => deleteNote(deckId, q.id)}
                               className="press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-surface px-4 py-2 text-sm text-muted-foreground shadow-sheet transition-colors hover:border-destructive/40 hover:text-destructive"
                             >
-                              <X className="size-3" /> Delete note
+                              <X className="size-3" aria-hidden /> Delete note
                             </button>
                           )}
                           <Link

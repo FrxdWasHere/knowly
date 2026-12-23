@@ -11,6 +11,7 @@ import {
   Star,
   Trash2,
   Copy,
+  X,
 } from "lucide-react";
 import {
   MultiSelectToolbar,
@@ -147,8 +148,21 @@ function ModulesIndex() {
               type="search"
               aria-label="Search modules"
               placeholder="Search modules, subjects or tags…"
-              className="pl-9"
+              className="pl-9 pr-11"
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && query) setQuery("");
+              }}
             />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear module search"
+                onClick={() => setQuery("")}
+                className="press absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            )}
           </div>
           <Select value={sort} onValueChange={(value) => setSort(value as ModuleSort)}>
             <SelectTrigger className="w-52" aria-label="Sort modules">
@@ -324,10 +338,16 @@ function ModuleCard({
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h2 className="truncate font-display text-lg font-semibold tracking-tight">
+                <h2
+                  className="truncate font-display text-lg font-semibold tracking-tight"
+                  title={module.title}
+                >
                   <MathText text={module.title} />
                 </h2>
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                <ChevronRight
+                  className="size-4 shrink-0 text-muted-foreground transition-transform motion-safe:group-hover:translate-x-0.5 motion-reduce:transition-none"
+                  aria-hidden
+                />
               </div>
               <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <span className="sticker-chip bg-surface-2 text-foreground">{module.subject}</span>

@@ -67,6 +67,7 @@ function TimetablePage() {
   const { state, upsertSlot, deleteSlot } = useKnowly();
   const [draft, setDraft] = useState<ReturnType<typeof emptyDraft> | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<TimetableSlot | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const slots = useMemo(() => sortSlots(state.timetable), [state.timetable]);
   const weekDay = mondayIndex(new Date());
@@ -86,8 +87,12 @@ function TimetablePage() {
     });
   }, [state.timetable, nowTick]);
 
-  const openNew = () => setDraft(emptyDraft());
-  const openEdit = (slot: TimetableSlot) =>
+  const openNew = () => {
+    setFormError(null);
+    setDraft({ ...emptyDraft(), day: mondayIndex(new Date()) });
+  };
+  const openEdit = (slot: TimetableSlot) => {
+    setFormError(null);
     setDraft({
       id: slot.id,
       day: slot.day,
@@ -100,19 +105,25 @@ function TimetablePage() {
       deckId: slot.deckId ?? "",
       courseId: slot.courseId ?? "",
     });
+  };
 
   const save = () => {
     if (!draft) return;
+    const fail = (message: string, fieldId: string) => {
+      setFormError(message);
+      toast.error(message);
+      document.getElementById(fieldId)?.focus();
+    };
     if (!draft.title.trim()) {
-      toast.error("Give your class a name");
+      fail("Give your class a name", "slot-title");
       return;
     }
     if (!isValidTime(draft.start) || !isValidTime(draft.end)) {
-      toast.error("Pick a start and finish time");
+      fail("Pick a start and finish time", "slot-start");
       return;
     }
     if (draft.start === draft.end || toMinutes(draft.end) <= toMinutes(draft.start)) {
-      toast.error("The finish time must be after the start time");
+      fail("The finish time must be after the start time", "slot-end");
       return;
     }
     const clash = findOverlappingSlot(state.timetable, draft, draft.id || undefined);
@@ -120,8 +131,10 @@ function TimetablePage() {
       toast.error(`That overlaps with “${clash.title}”`, {
         description: `${DAY_NAMES[clash.day]} ${prettyTime(clash.start)} – ${prettyTime(clash.end)} — pick a time that doesn't clash.`,
       });
+      setFormError(`That overlaps with “${clash.title}” — pick a time that doesn't clash.`);
       return;
     }
+    setFormError(null);
     upsertSlot({
       id: draft.id || createId(),
       day: draft.day,
@@ -167,7 +180,10 @@ function TimetablePage() {
       />
 
       {comingUp && slots.length > 0 && (
-        <div className="panel-quiet mb-6 flex flex-wrap items-center gap-2.5 px-5 py-4 text-sm">
+        <div
+          className="panel-quiet mb-6 flex flex-wrap items-center gap-2.5 px-5 py-4 text-sm"
+          aria-live="polite"
+        >
           <GraduationCap className="size-4 text-primary" />
           {comingUp.kind === "now" ? (
             <span>
@@ -210,9 +226,16 @@ function TimetablePage() {
               onEdit={openEdit}
               onDelete={setConfirmDelete}
               comingUpTitle={comingUp?.slot.id}
-              onAdd={() =>
-                setDraft({ ...emptyDraft(), day, start: now.getHours() < 17 ? "09:00" : "19:00" })
-              }
+              onAdd={() => {
+                setFormError(null);
+                const start = now.getHours() < 17 ? "09:00" : "19:00";
+                setDraft({
+                  ...emptyDraft(),
+                  day,
+                  start,
+                  end: start === "19:00" ? "20:00" : "10:00",
+                });
+              }}
             />
           ))}
         </div>
@@ -232,11 +255,20 @@ function TimetablePage() {
             </DialogDescription>
           </DialogHeader>
           {draft && (
-            <div className="grid gap-4">
+            <form
+              className="grid gap-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                save();
+              }}
+            >
               <div className="space-y-2">
                 <Label htmlFor="slot-title">Class name</Label>
                 <Input
                   id="slot-title"
+                  autoFocus={!draft.id}
+                  aria-invalid={Boolean(formError && !draft.title.trim())}
+                  aria-describedby={formError ? "slot-form-error" : undefined}
                   value={draft.title}
                   onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                   placeholder="e.g. Maths, Chemistry, Band practice"
@@ -264,12 +296,12 @@ function TimetablePage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
-                  <Label>Day</Label>
+                  <Label htmlFor="slot-day">Day</Label>
                   <Select
                     value={String(draft.day)}
                     onValueChange={(v) => setDraft({ ...draft, day: Number(v) })}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="slot-day" aria-label="Day">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -312,12 +344,12 @@ function TimetablePage() {
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>Revise with a deck</Label>
+                  <Label htmlFor="slot-deck">Revise with a deck</Label>
                   <Select
                     value={draft.deckId}
                     onValueChange={(v) => setDraft({ ...draft, deckId: v === "none" ? "" : v })}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="slot-deck" aria-label="Revise with a deck">
                       <SelectValue placeholder="No deck" />
                     </SelectTrigger>
                     <SelectContent>
@@ -331,12 +363,12 @@ function TimetablePage() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Or with a course</Label>
+                  <Label htmlFor="slot-course">Or with a course</Label>
                   <Select
                     value={draft.courseId}
                     onValueChange={(v) => setDraft({ ...draft, courseId: v === "none" ? "" : v })}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="slot-course" aria-label="Or with a course">
                       <SelectValue placeholder="No course" />
                     </SelectTrigger>
                     <SelectContent>
@@ -351,14 +383,23 @@ function TimetablePage() {
                   </Select>
                 </div>
               </div>
-            </div>
+              {formError && (
+                <p
+                  id="slot-form-error"
+                  role="alert"
+                  className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+                >
+                  {formError}
+                </p>
+              )}
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setDraft(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit">{draft?.id ? "Save changes" : "Add class"}</Button>
+              </DialogFooter>
+            </form>
           )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDraft(null)}>
-              Cancel
-            </Button>
-            <Button onClick={save}>{draft?.id ? "Save changes" : "Add class"}</Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -417,7 +458,7 @@ function DayColumn({
         )}
       >
         <span
-          className={cn("text-xs font-semiboldr", today ? "text-primary" : "text-muted-foreground")}
+          className={cn("text-xs font-semibold", today ? "text-primary" : "text-muted-foreground")}
         >
           {name}
           {today && (
@@ -473,7 +514,7 @@ function SlotCard({
   return (
     <div
       className={cn(
-        "group rounded-2xl border p-3 text-xs shadow-sheet transition-paper hover:-translate-y-0.5",
+        "group rounded-2xl border p-3 text-xs shadow-sheet transition-paper motion-safe:hover:-translate-y-0.5",
         highlighted
           ? "border-primary/50 bg-primary/10"
           : "border-border bg-surface-2/50 hover:border-primary/40",
@@ -482,7 +523,9 @@ function SlotCard({
     >
       <div className="flex items-start justify-between gap-1">
         <div className="min-w-0">
-          <p className="truncate text-[13px] font-semibold leading-tight">{slot.title}</p>
+          <p className="truncate text-[13px] font-semibold leading-tight" title={slot.title}>
+            {slot.title}
+          </p>
           <p className="mt-0.5 text-[10px] text-muted-foreground">
             {prettyTime(slot.start)} – {prettyTime(slot.end)} · {slotMinutes(slot)}m
           </p>
@@ -509,7 +552,10 @@ function SlotCard({
         </div>
       </div>
       {(slot.room || slot.teacher) && (
-        <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
+        <p
+          className="mt-0.5 truncate text-[10px] text-muted-foreground"
+          title={[slot.room, slot.teacher].filter(Boolean).join(" · ")}
+        >
           {slot.room}
           {slot.room && slot.teacher ? " · " : ""}
           {slot.teacher}
@@ -534,7 +580,7 @@ function SlotCard({
         <Link
           to="/review"
           search={{ deck: deck.id }}
-          className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-primary hover:underline"
+          className="mt-1.5 inline-flex min-h-11 items-center gap-1 text-[10px] font-medium text-primary hover:underline focus-visible:underline"
         >
           Revise this deck
         </Link>
