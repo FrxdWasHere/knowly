@@ -82,16 +82,15 @@ describe("resolveDashboardLayout", () => {
   it("uses the Metro tile spans for the opening, KPI, and content bands", () => {
     expect(DEFAULT_PANEL_SPANS.launcher.xl).toBe(5);
     expect(DEFAULT_PANEL_SPANS.continue.xl).toBe(7);
-    expect(DEFAULT_PANEL_SPANS.goal.xl).toBe(2);
-    expect(DEFAULT_PANEL_SPANS.level.xl).toBe(2);
+    expect(DEFAULT_PANEL_SPANS.goal.xl).toBe(3);
+    expect(DEFAULT_PANEL_SPANS.level.xl).toBe(3);
     expect(DEFAULT_PANEL_SPANS.decks.xl).toBe(3);
     expect(DEFAULT_PANEL_SPANS.continue.xl + DEFAULT_PANEL_SPANS.launcher.xl).toBe(12);
     expect(
       DEFAULT_PANEL_SPANS.goal.xl +
         DEFAULT_PANEL_SPANS.level.xl +
         DEFAULT_PANEL_SPANS.due.xl +
-        DEFAULT_PANEL_SPANS.streak.xl +
-        DEFAULT_PANEL_SPANS.srs.xl,
+        DEFAULT_PANEL_SPANS.streak.xl,
     ).toBe(12);
     expect(
       DEFAULT_PANEL_SPANS["exam-readiness"].xl +

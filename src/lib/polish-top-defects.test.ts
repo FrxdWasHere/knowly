@@ -1,0 +1,105 @@
+/**
+ * Regression guards for the Ultimate Mission top-defects wave
+ * (23 Dec 2026 visual QA). Each assertion pins a root cause that a
+ * screenshot proved and a computed-style probe confirmed:
+ *
+ * 1. Astryx's reset colours headings/paragraphs from
+ *    --color-text-primary, so paper scopes must pin that token or a
+ *    dark app renders cream text on white paper.
+ * 2. Print studio grids need a minmax(0,1fr) single column, or their
+ *    min-content inflates the mobile layout viewport (~560px at 390px),
+ *    and the studio tab bar must not be a wrapping rounded-full oval.
+ * 3. Chat is full-bleed: the shell column needs a definite height or
+ *    the thread list stretches the page and the empty state centres
+ *    below the fold; chat also carries the page's h1.
+ * 4. Mobile bottom-nav pills use short labels that cannot overlap.
+ */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { getMobilePrimaryNavItems } from "./navigation";
+
+function read(rel: string): string {
+  return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+}
+
+describe("papers stay light: Astryx text tokens pinned in paper scopes", () => {
+  const css = read("../styles.css");
+
+  it("paper-skin pins --color-text-primary to the document ink", () => {
+    const block = css.match(/^\.paper-skin \{[^}]*\}/m)![0];
+    expect(block).toContain("--color-text-primary: var(--document-ink, #1f2937)");
+    expect(block).toContain("--color-text-secondary:");
+  });
+
+  it("light-sheet pins --color-text-primary to paper ink", () => {
+    const block = css.match(/^\.light-sheet \{[^}]*\}/m)![0];
+    expect(block).toContain("--color-text-primary: #1f2937");
+  });
+
+  it("document reading follows the document ink", () => {
+    expect(css).toContain("--color-text-primary: var(--document-ink);");
+  });
+});
+
+describe("mobile print: no oval tabs, no viewport inflation", () => {
+  it("studio tab bar is a grid on phones, pill only from sm up", () => {
+    const print = read("../routes/_authenticated/print.tsx");
+    expect(print).toContain("grid grid-cols-2");
+    expect(print).toContain("sm:rounded-full");
+    expect(print).not.toContain(
+      "flex flex-wrap gap-1.5 rounded-full border border-border bg-surface-2",
+    );
+  });
+
+  it("every print studio grid caps its single column at minmax(0,1fr)", () => {
+    for (const rel of [
+      "../routes/_authenticated/print.tsx",
+      "../components/print/cheat-sheet-studio.tsx",
+      "../components/print/course-print-studio.tsx",
+      "../components/print/deck-flashcards-studio.tsx",
+      "../components/print/module-print-studio.tsx",
+      "../components/print/proper-exam-studio.tsx",
+    ]) {
+      const source = read(rel);
+      expect(source, rel).toContain(
+        "grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]",
+      );
+      expect(source, rel).not.toContain("grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]");
+    }
+  });
+});
+
+describe("chat: definite height and an h1", () => {
+  it("shell gives the full-bleed column h-dvh", () => {
+    const shell = read("../components/app-shell.tsx");
+    expect(shell).toContain('fullBleed && "h-dvh min-h-0"');
+  });
+
+  it("chat route renders an h1 and a real empty state", () => {
+    const chat = read("../routes/_authenticated/chat.tsx");
+    expect(chat).toContain(">Chat</h1>");
+    expect(chat).toContain("Pick a chat to read it");
+  });
+});
+
+describe("mobile bottom nav: short labels cannot overlap", () => {
+  it("primary pills carry compact labels", () => {
+    const labels = getMobilePrimaryNavItems().map((item) => item.shortLabel ?? item.label);
+    expect(labels).toEqual(["Dashboard", "Review", "Decks", "Chat"]);
+    for (const label of labels) expect(label.length).toBeLessThanOrEqual(9);
+  });
+});
+
+describe("deck header: one primary, overflow menu for the rest", () => {
+  it("arena is secondary and secondary actions live in DeckActionsMenu", () => {
+    const deck = read("../routes/_authenticated/decks.$deckId.tsx");
+    expect(deck).toContain("DeckActionsMenu");
+    expect(deck).toContain(
+      '<Button variant="secondary" asChild>\n              <Link to="/arena/$deckId"',
+    );
+    expect(deck).not.toContain(
+      '<Button className="press" asChild>\n              <Link to="/arena/$deckId"',
+    );
+  });
+});

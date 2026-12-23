@@ -1360,6 +1360,16 @@
   border-color: var(--border);
 }
 
+/* Dark: the widget fill already matches the page exactly (no-box rule);
+   the side/bottom hairlines above would outline the invisible box, so
+   they go transparent. The 3px block-colour top rule stays — it is the
+   widget's identity, not a box outline. */
+.dark .workspace .dashboard-widget {
+  border-left-color: transparent;
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+}
+
 .workspace .dashboard-widget-body {
   min-width: 0;
 }
@@ -2666,6 +2676,22 @@
   --color-chart-3: #2563eb;
   --color-chart-4: #0f766e;
   --color-chart-5: #db2777;
+  /* Astryx tokens pinned too: Astryx's reset paints headings and
+     paragraphs with --color-text-primary (not inheritance), so in a
+     dark app the title, name lines, instructions and question stems
+     rendered cream on white paper while list text (inherited) stayed
+     dark — the washed-out print preview (23 Dec 2026). The document
+     ink wins where the sheet carries one; paper ink is the fallback. */
+  --color-text-primary: var(--document-ink, #1f2937);
+  --color-text-secondary: var(--document-muted, #5b6472);
+  --color-text-disabled: #5b6472;
+  --color-text-gray: #5b6472;
+  --color-background-body: #ffffff;
+  --color-background-card: #ffffff;
+  --color-background-popover: #ffffff;
+  --color-background-surface: #ffffff;
+  --color-background-muted: #eef1f5;
+  --color-background-inverted: #1f2937;
   color: #1f2937;
   color-scheme: light;
 }
@@ -2737,6 +2763,16 @@
   --color-warning-foreground: #0f172a;
   --color-destructive-foreground: #0f172a;
   --color-destructive-hover: #ffb5ae;
+  --color-text-primary: #f1f5f9;
+  --color-text-secondary: #cbd5e1;
+  --color-text-disabled: #cbd5e1;
+  --color-text-gray: #cbd5e1;
+  --color-background-body: #1e293b;
+  --color-background-card: #1e293b;
+  --color-background-popover: #1e293b;
+  --color-background-surface: #1e293b;
+  --color-background-muted: #273549;
+  --color-background-inverted: #f1f5f9;
   color: #f1f5f9;
 }
 /* Papers render as paper regardless of app mode (Fred, 16 Dec 2026) —
@@ -3325,6 +3361,18 @@
   --color-destructive: #b3261e;
   --color-destructive-foreground: #ffffff;
   --color-destructive-hover: #921f19;
+  /* Astryx heading/paragraph ink (see .paper-skin): a light sheet in a
+     dark app must not take the app's cream text token. */
+  --color-text-primary: #1f2937;
+  --color-text-secondary: #5b6472;
+  --color-text-disabled: #5b6472;
+  --color-text-gray: #5b6472;
+  --color-background-body: #ffffff;
+  --color-background-card: #ffffff;
+  --color-background-popover: #ffffff;
+  --color-background-surface: #ffffff;
+  --color-background-muted: #eef1f5;
+  --color-background-inverted: #1f2937;
   color: #1f2937;
   color-scheme: light;
 }
@@ -3694,6 +3742,11 @@
   color: var(--document-ink);
   background-color: var(--document-page);
   background-image: inherit;
+  /* Astryx's reset colours headings/paragraphs from this token, not by
+     inheritance — follow the document ink so a dark document theme in
+     a light app (or the reverse) keeps readable headings and prose. */
+  --color-text-primary: var(--document-ink);
+  --color-text-secondary: var(--document-muted);
 }
 .document-reading {
   font-family: var(--document-body-font);

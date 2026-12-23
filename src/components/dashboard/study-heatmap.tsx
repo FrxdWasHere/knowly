@@ -151,7 +151,9 @@ export function StudyHeatmap({
 }) {
   const columns = buildStudyHeatmap(dayCounts, weeks, today);
   const { activeDays, totalAnswered } = summarizeStudyHeatmap(columns);
-  const width = LABEL_LEFT + columns.length * STEP - GAP;
+  // +2 so today's outline stroke on the final column is not clipped by
+  // the viewBox edge (the stray bracket artifact in visual QA).
+  const width = LABEL_LEFT + columns.length * STEP - GAP + 2;
   const height = LABEL_TOP + 7 * STEP - GAP;
   const summary =
     activeDays === 0
@@ -180,7 +182,7 @@ export function StudyHeatmap({
         {monthLabels.map((label) => (
           <text
             key={`${label.label}-${label.x}`}
-            x={label.x}
+            x={Math.min(label.x, width - 20)}
             y={9}
             fontSize="8"
             fill="var(--muted-foreground)"

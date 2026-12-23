@@ -1567,6 +1567,7 @@ function ChatPage() {
             )}
           >
             <div className="shrink-0 px-3.5 pb-2 pt-4">
+              <h1 className="mb-3 font-display text-xl font-bold tracking-tight">Chat</h1>
               <div className="relative">
                 <Input
                   type="search"
@@ -1851,14 +1852,35 @@ function ChatPage() {
               <StudyRoomsHubPane onOpenRoom={(room) => selectRoom(room)} />
             ) : !selected ? (
               <div className="flex flex-1 items-center justify-center px-6 py-10">
-                <div className="empty-state w-full max-w-sm">
+                <div className="empty-state w-full max-w-md">
                   <span className="icon-tile size-14 bg-primary/10 text-primary" aria-hidden>
                     <MessageCircle className="size-6" />
                   </span>
-                  <p className="font-display text-lg font-semibold tracking-tight text-foreground">
+                  <h2 className="font-display text-xl font-semibold tracking-tight text-foreground">
                     Pick a chat to read it
+                  </h2>
+                  <p className="text-sm leading-6">
+                    {threads.length > 0
+                      ? `${threads.length} conversation${threads.length === 1 ? "" : "s"} on the left${
+                          threads.filter(isUnread).length > 0
+                            ? `, ${threads.filter(isUnread).length} unread`
+                            : ""
+                        }. Open one, or message a friend to start a new one.`
+                      : "No conversations yet — message a friend to start the first one."}
                   </p>
-                  <p className="text-sm leading-6">Or message a friend to start a new one.</p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button variant="outline" size="sm" className="min-h-11" asChild>
+                      <Link to="/friends">Find friends</Link>
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="min-h-11"
+                      onClick={() => setShowGroupForm(true)}
+                    >
+                      <Plus className="size-4" aria-hidden /> New group chat
+                    </Button>
+                  </div>
                 </div>
               </div>
             ) : (
