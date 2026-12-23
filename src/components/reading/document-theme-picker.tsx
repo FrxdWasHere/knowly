@@ -25,7 +25,7 @@ export function DocumentThemePicker({
         if (isDocumentTheme(theme)) onChange(theme);
       }}
     >
-      <SelectTrigger aria-label="Document reading theme" className="h-9 w-full gap-2 sm:w-52">
+      <SelectTrigger aria-label="Document reading theme" className="h-9 w-full gap-2 sm:w-64">
         <Palette className="size-4 shrink-0 text-primary" />
         <SelectValue>{getDocumentThemeLabel(value)}</SelectValue>
       </SelectTrigger>

@@ -114,17 +114,21 @@ export const DEFAULT_DASHBOARD_ORDER: readonly DashboardPanelId[] = [
   "duels",
 ];
 
-/** Default Metro-style tile widths on the dashboard's 12-column desktop grid. */
+/** Default Metro-style tile widths on the dashboard's 12-column desktop grid.
+ * The four KPI tiles (goal/level/due/streak) take 3 each — one full row.
+ * At 2 they were ~185px at 1440px wide: titles truncated to "To…", the
+ * progress ring squeezed the figures into one-word lines, and the streak
+ * heatmap shrank to illegibility (23 Dec 2026 visual QA). */
 export const DEFAULT_PANEL_SPANS: Readonly<Record<DashboardPanelId, { md: 1 | 2; xl: number }>> = {
   launcher: { md: 2, xl: 5 },
   srs: { md: 2, xl: 4 },
   continue: { md: 2, xl: 7 },
-  goal: { md: 1, xl: 2 },
+  goal: { md: 1, xl: 3 },
   "exam-readiness": { md: 2, xl: 4 },
   subjects: { md: 2, xl: 3 },
-  level: { md: 1, xl: 2 },
-  streak: { md: 1, xl: 2 },
-  due: { md: 1, xl: 2 },
+  level: { md: 1, xl: 3 },
+  streak: { md: 1, xl: 3 },
+  due: { md: 1, xl: 3 },
   activity: { md: 2, xl: 3 },
   weak: { md: 2, xl: 2 },
   decks: { md: 2, xl: 3 },

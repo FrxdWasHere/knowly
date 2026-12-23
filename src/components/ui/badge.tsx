@@ -31,7 +31,10 @@ function Badge({ className, variant = "default", children, ...props }: BadgeProp
   return (
     <AstryxBadge
       variant={variant === "destructive" ? "error" : "neutral"}
-      label={children}
+      // Icon + text children need their own inline-flex row: as a bare
+      // label node the svg sat on the text baseline and poked over the
+      // pill's top border (lesson "25 min" pill, 23 Dec 2026).
+      label={<span className="inline-flex items-center gap-1">{children}</span>}
       className={cn(badgeVariants({ variant }), className)}
       {...(props as React.HTMLAttributes<HTMLSpanElement>)}
     />
