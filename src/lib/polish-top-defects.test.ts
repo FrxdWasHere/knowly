@@ -43,10 +43,11 @@ describe("papers stay light: Astryx text tokens pinned in paper scopes", () => {
 });
 
 describe("mobile print: no oval tabs, no viewport inflation", () => {
-  it("studio tab bar is a grid on phones, pill only from sm up", () => {
+  it("studio tab bar is a grid on phones, sticky index strip from sm up", () => {
     const print = read("../routes/_authenticated/print.tsx");
     expect(print).toContain("grid grid-cols-2");
-    expect(print).toContain("sm:rounded-full");
+    expect(print).toContain("sticky top-[4.75rem]");
+    expect(print).toContain("sm:flex sm:flex-wrap");
     expect(print).not.toContain(
       "flex flex-wrap gap-1.5 rounded-full border border-border bg-surface-2",
     );
