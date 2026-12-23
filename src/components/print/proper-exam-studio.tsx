@@ -52,28 +52,39 @@ export function ProperExamPrintStudio({
       return 0;
     }
   });
-  const [columns, setColumns] = useState<1 | 2>(() => {
+  const [examColumns, setExamColumns] = useState<1 | 2 | null>(() => {
     try {
-      return window.localStorage.getItem(`knowly.exam-print-columns.${exam.id}`) === "2" ? 2 : 1;
+      const saved = window.localStorage.getItem(`knowly.exam-print-columns.${exam.id}`);
+      return saved === "2" ? 2 : saved === "1" ? 1 : null;
     } catch {
-      return 1;
+      return null;
     }
   });
-  const changeColumns = (value: string) => {
-    const next = value === "2" ? 2 : 1;
-    setColumns(next);
+  const changeExamColumns = (value: string) => {
+    const next = value === "shared" ? null : value === "2" ? 2 : 1;
+    setExamColumns(next);
     try {
-      window.localStorage.setItem(`knowly.exam-print-columns.${exam.id}`, String(next));
+      const key = `knowly.exam-print-columns.${exam.id}`;
+      if (next === null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, String(next));
     } catch {
       // Storage unavailable: the selected layout still applies this session.
     }
   };
+  const columns = examColumns ?? base.columns ?? 1;
   const patchBase = usePrintBaseSync(
     base,
     setBase,
-    { spacing: true, includeAnswerKey: true, palette: false, printStyle: false },
+    { spacing: true, includeAnswerKey: true, columns: true, palette: false, printStyle: false },
     true,
-    { spacing: true, includeAnswerKey: true, palette: false, printStyle: false, theme: false },
+    {
+      spacing: true,
+      includeAnswerKey: true,
+      columns: true,
+      palette: false,
+      printStyle: false,
+      theme: false,
+    },
   );
   const onPatch = (partial: Partial<PrintBaseSettings>) => {
     patchBase(partial);
@@ -107,6 +118,7 @@ export function ProperExamPrintStudio({
           capabilities={{
             spacing: true,
             includeAnswerKey: true,
+            columns: true,
             palette: false,
             printStyle: false,
           }}
@@ -120,18 +132,23 @@ export function ProperExamPrintStudio({
             seed match the key.
           </p>
           <div className="mt-4 space-y-2">
-            <Label htmlFor="proper-exam-columns">Question layout</Label>
-            <Select value={String(columns)} onValueChange={changeColumns}>
+            <Label htmlFor="proper-exam-columns">Exam-specific question layout</Label>
+            <Select
+              value={examColumns === null ? "shared" : String(examColumns)}
+              onValueChange={changeExamColumns}
+            >
               <SelectTrigger id="proper-exam-columns" className="min-h-11 w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="shared">Use shared setting</SelectItem>
                 <SelectItem value="1">Single column</SelectItem>
                 <SelectItem value="2">Two columns</SelectItem>
               </SelectContent>
             </Select>
             <p className="text-xs leading-5 text-muted-foreground">
-              Applies to the questions and answer key.
+              Override the shared column setting for this exam; applies to the questions and answer
+              key.
             </p>
           </div>
           <Button

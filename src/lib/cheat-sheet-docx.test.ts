@@ -169,4 +169,14 @@ describe("estimateCheatSheetDocx", () => {
     expect(estimate.bytes).toBeGreaterThan(0);
     expect(estimate.splitRecommended).toBe(false);
   });
+  it("columns=2 writes a continuous two-column section after the title", async () => {
+    const blob = await cheatSheetDocxBlob(filledSheet(), { ...cheatSheetOptions(), columns: 2 });
+    const xml = readZipText(await blob.arrayBuffer(), "word/document.xml");
+    expect(xml).toContain('<w:cols w:space="480" w:num="2"');
+    expect(xml).toContain('<w:type w:val="continuous"/>');
+    // Title precedes the column section break: it stays full-width.
+    expect(xml.indexOf("Cell membranes")).toBeLessThan(xml.indexOf("<w:cols"));
+    const single = await cheatSheetDocxBlob(filledSheet(), cheatSheetOptions());
+    expect(readZipText(await single.arrayBuffer(), "word/document.xml")).not.toContain("<w:cols");
+  });
 });

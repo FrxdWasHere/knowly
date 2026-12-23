@@ -50,6 +50,7 @@ export function ExamPaper({
   studentName?: string;
   seed?: string;
   layout?: "standard" | "academic";
+  /** Paper-mode question flow: 2 = newspaper columns under each full-width section heading. Screen sitting always stays single-column. */
   columns?: 1 | 2;
 }) {
   const theme = exam.theme ?? "classic";
@@ -193,6 +194,7 @@ export function ExamPaper({
               "flex items-baseline justify-between gap-3 px-3 py-2 text-lg font-bold",
               layout === "academic" &&
                 "border-b border-current/70 px-0 py-1 text-sm font-semibold uppercase tracking-wide",
+              "[break-after:avoid]",
             )}
             style={{
               background:
@@ -248,7 +250,15 @@ export function ExamPaper({
               <MathText text={section.stimulus} />
             </div>
           )}
-          <ol className={cn("mt-4 space-y-7", layout === "academic" && "mt-3 space-y-4")}>
+          <ol
+            className={cn(
+              "mt-4",
+              layout === "academic" && "mt-3",
+              mode === "paper" && columns === 2
+                ? "exam-questions-two-col [column-count:2] [column-gap:2rem] [&>li]:mb-7 [&>li]:[overflow-wrap:break-word] [&_img]:max-w-full [&_table]:w-full [&_table]:[table-layout:fixed] [&_td]:[overflow-wrap:break-word] [&_th]:[overflow-wrap:break-word] [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden"
+                : cn("space-y-7", layout === "academic" && "space-y-4"),
+            )}
+          >
             {section.questions.map((q) => {
               number += 1;
               const item = itemById.get(q.id);
@@ -445,8 +455,13 @@ export function ExamPaper({
           </h2>
           <ol
             className={cn(
-              "mt-3 space-y-2 text-[15px] leading-7",
-              layout === "academic" && "mt-2 space-y-1 text-[13px] leading-5",
+              "mt-3 text-[15px] leading-7",
+              layout === "academic" && "mt-2 text-[13px] leading-5",
+              mode === "paper" && columns === 2
+                ? "[column-count:2] [column-gap:2rem] [&>li]:mb-2 [&>li]:[overflow-wrap:break-word]"
+                : layout === "academic"
+                  ? "space-y-1"
+                  : "space-y-2",
             )}
           >
             {exam.sections

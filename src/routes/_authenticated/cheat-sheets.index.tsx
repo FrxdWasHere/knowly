@@ -136,6 +136,7 @@ function CheatSheetsPage() {
           theme: stored.theme,
           palette: stored.palette,
           printStyle: stored.printStyle,
+          columns: stored.columns,
         },
         undefined,
         warnings,

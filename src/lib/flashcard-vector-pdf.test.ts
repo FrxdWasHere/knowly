@@ -259,4 +259,81 @@ describe("flashcard vector PDF edge cases", () => {
     ]);
     expect(plainText("a\u0000b\u202ec")).toBe("abc");
   });
+
+  it("flattened printer-safe mode: one JPEG per sheet, no fonts", async () => {
+    const sheets = [sheet(q({})), sheet(q({ question: "π 中文 😀" }))];
+    const result = await exportBlob(sheets, {
+      mode: "flattened",
+      flattenedDpi: 150,
+      rasterizeSheet: async () => ({
+        dataUrl:
+          "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCABAAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD7LooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//2Q==",
+        clippedFaces: 0,
+        placeholderImages: 0,
+      }),
+    });
+    expect(result.mode).toBe("flattened");
+    expect(result.pages).toBe(2);
+    expect(result.notice).toContain("flattened printer-safe PDF at 150 DPI");
+    const text = Buffer.from(await result.blob!.arrayBuffer()).toString("latin1");
+    expect(text).not.toContain("/FontFile");
+    expect((text.match(/\/Subtype \/Image/g) ?? []).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("flattened mode cancels and fails loudly without canvas", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      exportBlob([sheet(q({}))], { mode: "flattened", signal: controller.signal }),
+    ).rejects.toThrow();
+    await expect(exportBlob([sheet(q({}))], { mode: "flattened" })).rejects.toThrow(
+      /browser canvas/,
+    );
+  });
+
+  it("plan names only the symbol fonts actually needed", () => {
+    expect(vectorPdfEligibility([sheet(q({ question: "π?" }))]).symbolFontsNeeded).toEqual([
+      "KaTeXMath",
+    ]);
+    expect(vectorPdfEligibility([sheet(q({}))]).symbolFontsNeeded).toEqual([]);
+  });
+
+  it("back lines are answer-only at 6+ per page, eligibility ignores omitted explanation", () => {
+    const side = {
+      kind: "back" as const,
+      questionIndex: 0,
+      question: q({
+        explanation: "Paris is the capital, ₱100.",
+        incorrectExplanation: "Rome is in Italy.",
+      }),
+      display: q({}),
+    };
+    expect(vectorSideLines(side, { cardsPerPage: 4 }).join("\n")).toContain("Paris is the capital");
+    const dense = vectorSideLines(side, { cardsPerPage: 6 });
+    expect(dense.join("\n")).toContain("Paris");
+    expect(dense.join("\n")).not.toContain("Paris is the capital");
+    expect(dense.join("\n")).not.toContain("Rome is in Italy");
+    const denseSheet: VectorPdfSheet = {
+      kind: "back",
+      cells: [side],
+      gridCols: 4,
+      gridRows: 2,
+      sheetNumber: 1,
+      totalSheets: 1,
+      multiCard: true,
+      layout: {
+        cardsPerPage: 8,
+        sheetWmm: 297,
+        sheetHmm: 210,
+        renderedCardWmm: 74.25,
+        renderedCardHmm: 105,
+        renderedGapMm: 0,
+        offsetXmm: 0,
+        offsetYmm: 0,
+      },
+    };
+    // The peso sign lives only in the omitted explanation, so the
+    // face stays pure vector at 8-up.
+    expect(vectorPdfEligibility([denseSheet]).rasterFaces).toBe(0);
+  });
 });

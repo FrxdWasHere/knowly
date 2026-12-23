@@ -105,3 +105,19 @@ describe("print base self-review fixes (PR #96)", () => {
     expect(fields).toEqual({ theme: "classic" });
   });
 });
+
+describe("print base columns", () => {
+  it("defaults single, persists two, rejects garbage", () => {
+    expect(defaultPrintBaseSettings.columns).toBe(1);
+    patchPrintBase({ columns: 2 });
+    expect(loadPrintBase()?.columns).toBe(2);
+    expect(normalizePrintBase({ columns: 3 }).columns).toBeUndefined();
+    expect(normalizePrintBase({ columns: "2" }).columns).toBeUndefined();
+  });
+  it("only projects onto studios that opt in (flashcards opt out)", () => {
+    expect(basePatchFor({ columns: 2 }, { columns: true }).columns).toBe(2);
+    expect(basePatchFor({ columns: 2 }, { columns: false }).columns).toBeUndefined();
+    expect(basePatchFor({ columns: 2 }, {}).columns).toBeUndefined();
+    expect(baseFieldsFrom({ columns: 2 }).columns).toBe(2);
+  });
+});
